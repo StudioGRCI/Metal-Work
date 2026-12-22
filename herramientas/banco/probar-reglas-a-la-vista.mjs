@@ -139,6 +139,8 @@ try {
     const historial = await fila.locator('[data-historial]').innerText()
     afirmar(/De Frena a Avisa/.test(historial) && historial.includes('Entrega del sistema'), 'su historial dice de qué a qué y que fue una entrega del sistema')
     afirmar((await pagina.locator('[data-distintas]').count()) === 0, 'con todas como se aprobaron (la 24 espera su entrega), no hay aviso arriba')
+    const fila24 = await pagina.locator('#regla-24').innerText()
+    afirmar(/Sigue en «Frena» hasta que su propia entrega la prepare/.test(fila24) && !fila24.includes('no se cambia desde aquí'), 'la 24 le dice a Gerencia por qué sigue frenando, sin hablarle de cambiarla')
     await pagina.evaluate(() => window.scrollTo(0, 0))
     await pagina.screenshot({ path: `${CAPTURAS}/reglas-gerencia-1440.png`, fullPage: false })
 
@@ -206,7 +208,7 @@ try {
         r.value = 'SE_QUITA'
       })
       await ventana.getByRole('button', { name: 'Guardar el cambio' }).click()
-      await ventana.getByText('lo aprobado en el plan: su candado y sus pantallas').waitFor({ timeout: 15000 })
+      await ventana.getByText('el sistema está preparado solo para esos dos').waitFor({ timeout: 15000 })
       const [r] = await consulta('select modo from public.reglas_entre_areas where codigo = $1', [QUE_AVISA])
       afirmar(r.modo === 'AVISA', '«Se quita» mandado a mano se rechaza y la regla sigue en «Avisa»')
       await ventana.getByRole('button', { name: 'Cancelar' }).click()
@@ -269,7 +271,7 @@ try {
     const numero = (await consulta('select numero from public.reglas_entre_areas where codigo=$1', [QUE_AVISA]))[0].numero
     const aviso = await pagina.locator('[data-distintas]').innerText()
     afirmar(
-      aviso.startsWith('Una regla está en otro modo que el aprobado') && aviso.includes(`Regla ${numero}:`),
+      aviso.startsWith('Una regla está distinta de lo aprobado') && aviso.includes(`Regla ${numero}:`),
       'arriba dice que la regla quedó distinta de lo aprobado, con su número y su nombre',
     )
     const alto = await pagina.locator('[data-distintas] a').evaluate((a) => a.getBoundingClientRect().height)

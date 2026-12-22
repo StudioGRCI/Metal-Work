@@ -76,7 +76,7 @@ export async function cambiarReglaEntreAreas(_previo: unknown, datos: FormData):
       error:
         posibles.length === 0
           ? `La regla «${regla.nombre}» se aprobó para que siga frenando: no se cambia desde aquí.`
-          : `La regla «${regla.nombre}» va en «Frena» o en «${MODOS_DE_REGLA[regla.modo_aprobado].etiqueta}», lo aprobado en el plan: su candado y sus pantallas se armaron para esos dos. Otro modo pide su propia entrega.`,
+          : `La regla «${regla.nombre}» va en «Frena» o en «${MODOS_DE_REGLA[regla.modo_aprobado].etiqueta}», lo aprobado en el plan: el sistema está preparado solo para esos dos. Otro modo necesita su propia entrega.`,
     }
   }
 

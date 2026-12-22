@@ -96,8 +96,8 @@ export default async function PaginaReglasEntreAreas({ searchParams }: PageProps
           <div className="rounded-[var(--radius-base)] border border-aviso/40 bg-aviso-suave px-4 py-3 text-sm text-texto" data-distintas>
             <p>
               {distintas.length === 1
-                ? 'Una regla está en otro modo que el aprobado en el plan:'
-                : `${distintas.length} reglas están en otro modo que el aprobado en el plan:`}
+                ? 'Una regla está distinta de lo aprobado en el plan:'
+                : `${distintas.length} reglas están distintas de lo aprobado en el plan:`}
             </p>
             <ul className="mt-1">
               {distintas.map((r) => (
@@ -189,15 +189,20 @@ function FilaDeRegla({ regla: r, cambia }: { regla: ReglaALaVista; cambia: boole
   const seCambia = cambia && r.gobernada && modosPosibles(r.modo_aprobado).length > 0
   const distinta = r.gobernada && distintaDeLoAprobado(r)
   return (
-    <li id={`regla-${r.numero}`} className="scroll-mt-20 grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-4 md:grid-cols-[2rem_minmax(0,1fr)_auto]" data-regla={r.codigo}>
-      <span className="tabular pt-0.5 text-sm font-semibold text-texto-suave" aria-hidden>
+    <li id={`regla-${r.numero}`} className="scroll-mt-20 grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-4 sm:grid-cols-[2rem_minmax(0,1fr)] md:grid-cols-[2rem_minmax(0,1fr)_auto]" data-regla={r.codigo}>
+      {/* En el teléfono el número va delante del título: su columna le quitaba ancho al texto. */}
+      <span className="tabular hidden pt-0.5 text-sm font-semibold text-texto-suave sm:block" aria-hidden>
         {r.numero}
       </span>
 
       <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="text-sm font-semibold text-texto">
-            <span className="sr-only">Regla {r.numero}: </span>
+            <span className="tabular text-texto-suave sm:sr-only">
+              <span className="sr-only">Regla </span>
+              {r.numero}
+              <span aria-hidden> · </span>
+            </span>
             {r.nombre}
           </h3>
           <Insignia tono={hoy.tono} data-modo={r.modo}>
@@ -222,13 +227,17 @@ function FilaDeRegla({ regla: r, cambia }: { regla: ReglaALaVista; cambia: boole
           </dd>
         </dl>
 
-        {/* Solo a quien la cambiaría: a Gerencia, que consulta, no le dice nada. */}
-        {cambia && !r.gobernada && (
+        {/* La que se aprobó para dejar de frenar y todavía frena (la 24) lo dice a
+            todos: sin eso Gerencia vería un desacuerdo sin motivo. «No se cambia
+            desde aquí», solo a quien la cambiaría. */}
+        {!r.gobernada && r.modo_aprobado !== 'FRENA' && (
           <p className="text-xs text-texto-suave">
-            {r.modo_aprobado === 'FRENA'
-              ? 'Se queda frenando: no se cambia desde aquí.'
-              : 'Su candado todavía no pasa por esta regla: va en su propia entrega, y hasta entonces no se cambia desde aquí.'}
+            Sigue en «{MODOS_DE_REGLA[r.modo].etiqueta}» hasta que su propia entrega la prepare para «
+            {MODOS_DE_REGLA[r.modo_aprobado].etiqueta}».{cambia ? ' Hasta entonces no se cambia desde aquí.' : ''}
           </p>
+        )}
+        {cambia && !r.gobernada && r.modo_aprobado === 'FRENA' && (
+          <p className="text-xs text-texto-suave">Se queda frenando: no se cambia desde aquí.</p>
         )}
 
         {r.cambios.length > 0 && (
@@ -243,7 +252,7 @@ function FilaDeRegla({ regla: r, cambia }: { regla: ReglaALaVista; cambia: boole
       </div>
 
       {seCambia && (
-        <div className="col-start-2 md:col-start-3 md:row-start-1">
+        <div className="sm:col-start-2 md:col-start-3 md:row-start-1">
           <CambiarRegla
             codigo={r.codigo}
             numero={r.numero}

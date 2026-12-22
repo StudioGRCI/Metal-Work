@@ -106,7 +106,11 @@ export function CambiarRegla({
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Regla ${numero}: ${nombre}`}
-        descripcion={`Hoy: ${modoConSusDias(modo, dias)}. Aprobado en el plan: ${modoConSusDias(modoAprobado, diasAprobados)}.`}
+        descripcion={
+          modo === modoAprobado && dias === diasAprobados
+            ? `Hoy: ${modoConSusDias(modo, dias)}, lo aprobado en el plan.`
+            : `Hoy: ${modoConSusDias(modo, dias)}. Aprobado en el plan: ${modoConSusDias(modoAprobado, diasAprobados)}.`
+        }
         ancho="md"
       >
         <form onSubmit={envio.alEnviar} className="space-y-4">
@@ -141,8 +145,7 @@ export function CambiarRegla({
                 ))}
               </div>
               <p className="mt-2 text-xs text-texto-suave">
-                Solo «Frena» o lo aprobado en el plan: la entrega que conectó esta regla preparó su candado y sus pantallas para
-                esos dos. Otro modo pide su propia entrega.
+                Solo estos dos: el sistema está preparado para ellos en esta regla. Otro modo necesita su propia entrega.
               </p>
             </fieldset>
 
@@ -204,7 +207,7 @@ export function CambiarRegla({
             alCancelar={() => setAbierta(false)}
             texto="Guardar el cambio"
             disabled={sinCambio}
-            nota={sinCambio ? 'Todavía no cambiaste el modo.' : undefined}
+            nota={sinCambio ? (opciones.includes('ESPERA') ? 'Todavía no cambiaste el modo ni los días.' : 'Todavía no cambiaste el modo.') : undefined}
           />
         </form>
       </Ventana>
