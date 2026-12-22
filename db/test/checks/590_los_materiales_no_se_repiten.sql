@@ -44,12 +44,12 @@ begin
   select id into v_otra from public.unidades_medida where activo and codigo <> 'UND' order by codigo limit 1;
   perform set_config('prueba.cat', v_cat::text, true);
   perform set_config('prueba.und', v_und::text, true);
-  foreach v in array array['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'p'] loop
+  foreach v in array array['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'p', 'q', 'r'] loop
     v_id := gen_random_uuid();
     perform set_config('prueba.' || v, v_id::text, true);
     insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id, stock_minimo, compra_por_mayor, observaciones)
     values (v_id, 'CHK590-' || upper(v), 'Broca ' || v || ' del check 590', v_cat, case when v = 'g' then v_otra else v_und end,
-            case when v = 'a' then 4 end, case when v = 'a' then 20 end,
+            case v when 'a' then 4 when 'q' then 2 end, case when v = 'a' then 20 end,
             -- Las más largas que caben: a cuál se unió tiene que leerse igual.
             case when v = 'a' then repeat('x', 1000) end);
   end loop;
@@ -107,6 +107,15 @@ select d.orden_compra_id, d.id, d.material_id, d.cantidad, pg_temp.id('log'), no
   from public.orden_compra_material_detalles d where d.orden_compra_id = pg_temp.id('oc4');
 -- `p` está en la lista de un código que todavía no tiene su OT.
 insert into public.codigo_materiales (codigo_interno, material_id, cantidad, creado_por) values ('CHK590-CODIGO', pg_temp.id('p'), 2, pg_temp.id('dis'));
+-- `q`, en la de una unidad que ya se entregó; `r`, en la de una que se trabaja.
+set local session_replication_role = replica;
+insert into public.unidades (id, codigo_interno) values (md5('chk590q')::uuid, 'CHK590-ENTREGADO'), (md5('chk590r')::uuid, 'CHK590-EN-TRABAJO');
+insert into public.ordenes_trabajo (numero, unidad_id, sede_id, descripcion, estado, abierta_en_taller)
+select x.numero, md5(x.unidad)::uuid, (select id from public.sedes order by codigo limit 1), 'OT del check 590', x.estado::public.estado_ot, true
+  from (values ('9590-2026', 'chk590q', 'ENTREGADA'), ('9591-2026', 'chk590r', 'EN_PROCESO')) as x(numero, unidad, estado);
+insert into public.codigo_materiales (codigo_interno, material_id, cantidad, creado_por)
+values ('CHK590-ENTREGADO', pg_temp.id('q'), 1, pg_temp.id('dis')), ('CHK590-EN-TRABAJO', pg_temp.id('r'), 1, pg_temp.id('dis'));
+set local session_replication_role = origin;
 -- De `e` llegó la mitad.
 update public.ordenes_compra_materiales set entregado_almacen_en = now(), entregado_almacen_por = pg_temp.id('log') where id = pg_temp.id('oc3');
 insert into public.movimientos_materiales (id, tipo, cantidad, registrado_por, material_id, origen, documento_referencia, cantidad_de_stock, orden_compra_detalle_id)
@@ -167,8 +176,9 @@ begin
   perform test.debe_fallar(pg_temp.unir('i', 'b', 10, 0, 10), '3. con un RQ abierto se espera a que se entregue', 'sigue abierto');
   perform test.debe_fallar(pg_temp.unir('e', 'b', 14, 4, 10), '3. con una compra a medias se espera lo que falta', 'falta llegar una parte de OC-9593-MW');
   perform test.debe_fallar(pg_temp.unir('l', 'b', 10, 0, 10), '3. lo que dejó el conductor se valida antes de unir', 'llegó con OC-9595-MW y espera en «Ingresos por validar»');
-  perform test.debe_fallar(pg_temp.unir('m', 'n', 0, 0, 0), '3. una compra que pide los dos dice cuál es', 'La OC-9596-MW pide los dos');
+  perform test.debe_fallar(pg_temp.unir('m', 'n', 0, 0, 0), '3. una compra que pide los dos dice cuál es', 'están pedidos los dos en OC-9596-MW');
   perform test.debe_fallar(pg_temp.unir('p', 'b', 10, 0, 10), '3. el de la lista de un código en trabajo lo cambia Diseño', 'está en la lista de materiales de CHK590-CODIGO');
+  perform test.debe_fallar(pg_temp.unir('r', 'b', 10, 0, 10), '3. y el de la lista de una unidad con su OT abierta', 'está en la lista de materiales de CHK590-EN-TRABAJO');
   perform test.debe_fallar(pg_temp.unir('g', 'b', 10, 2, 10), '3. con otra unidad y una compra en camino se espera a que llegue', 'otra unidad');
 end $$;
 reset role;
@@ -278,6 +288,19 @@ select test.afirmar((select material_id = pg_temp.id('l') and estado = 'OBSERVAD
   and (select material_id = pg_temp.id('n') from public.orden_compra_material_detalles where orden_compra_id = pg_temp.id('oc4')),
   '2. la evidencia del conductor no cambia, y lo que falta entra con el que queda');
 
+-- La lista de una unidad entregada no traba, y sigue diciendo el código que usó.
+set local role authenticated;
+do $$
+declare r record;
+begin
+  perform pg_temp.como('alm');
+  execute pg_temp.unir('q', 'n', 0, 0, 0) into r;
+  perform test.afirmar(r.codigo = 'CHK590-N', '2. lo que usó una unidad ya entregada se puede unir');
+end $$;
+reset role;
+select test.afirmar((select count(*) = 1 from public.codigo_materiales where codigo_interno = 'CHK590-ENTREGADO' and material_id = pg_temp.id('q') and quitado_en is null),
+  '2. y su lista conserva el código que usó');
+
 -- ============================================ 4. Son distintos
 set local role authenticated;
 do $$
@@ -304,5 +327,13 @@ select test.afirmar((select activo from public.materiales where id = pg_temp.id(
   '5. el que Diseño devuelve al catálogo vuelve a «por ver», con el que quedó al final');
 select test.afirmar((select stock_minimo = 4 and compra_por_mayor = 20 and observaciones = repeat('x', 1000) from public.materiales where id = pg_temp.id('a')),
   '5. y recupera su mínimo, su compra por mayor y sus observaciones: ya no dice que se unió a otro');
+-- Si alguien escribió otras observaciones entretanto, valen esas.
+select pg_temp.como('dis');
+set local role authenticated;
+update public.materiales set observaciones = 'Solo para melamina' where id = pg_temp.id('q');
+update public.materiales set activo = true where id = pg_temp.id('q');
+reset role;
+select test.afirmar((select stock_minimo = 2 and observaciones = 'Solo para melamina' from public.materiales where id = pg_temp.id('q')),
+  '5. lo que se escribió después de unirlo no se pisa, y el mínimo vuelve');
 
 rollback;

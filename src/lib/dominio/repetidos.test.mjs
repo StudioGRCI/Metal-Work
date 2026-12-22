@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { claveDelPar, paresPorVer, porQueNoQueda, totalPropuesto } from './repetidos.ts'
+import { claveDelPar, paresPorVer, ponerPrimeroLaFoto, porQueNoQueda, totalPropuesto } from './repetidos.ts'
 
 const material = (id, cambios = {}) => ({
   id,
@@ -82,4 +82,14 @@ test('el que no tiene la foto no puede quedar si el otro la tiene', () => {
   assert.equal(porQueNoQueda(material('b', { foto: 'b.jpg' }), material('a')), null)
   assert.equal(porQueNoQueda(material('a', { foto: 'a.jpg' }), material('b', { foto: 'b.jpg' })), null)
   assert.match(porQueNoQueda(material('a'), material('b', { deOficina: true })), /oficina/)
+})
+
+test('si ninguno puede quedar, dice a cuál ponerle la foto', () => {
+  const oficina = material('a', { descripcion: 'Archivador', deOficina: true })
+  const conFoto = material('b', { descripcion: 'Archivador lomo ancho', foto: 'b.jpg' })
+  assert.match(ponerPrimeroLaFoto(oficina, conFoto), /foto a «Archivador»/)
+  assert.equal(ponerPrimeroLaFoto(oficina, conFoto), ponerPrimeroLaFoto(conFoto, oficina), 'se mire por donde se mire')
+  assert.equal(ponerPrimeroLaFoto({ ...oficina, foto: 'a.jpg' }, conFoto), null, 'con la foto puesta, queda el de oficina')
+  assert.equal(ponerPrimeroLaFoto(material('a'), conFoto), null)
+  assert.match(ponerPrimeroLaFoto(oficina, material('c', { deOficina: true })), /Administración/)
 })

@@ -29,7 +29,8 @@ export const VER_INVENTARIO = {
   codigos: { etiqueta: 'Separado para códigos', cumple: (m: MaterialDelInventario) => m.separado > 0 },
   minimo: { etiqueta: 'Bajo el mínimo', cumple: (m: MaterialDelInventario) => bajoElMinimo(m) },
   'sin-saldo': { etiqueta: 'Sin saldo', cumple: (m: MaterialDelInventario) => m.existencia <= 0 },
-  'sin-subfamilia': { etiqueta: 'Sin subfamilia', cumple: (m: MaterialDelInventario) => m.subfamiliaId === null },
+  // No «Sin subfamilia»: así se llama la pastilla de arriba, que cuenta lo que abre con este filtro.
+  'sin-subfamilia': { etiqueta: 'Falta la subfamilia', cumple: (m: MaterialDelInventario) => m.subfamiliaId === null },
 } as const
 export type VerInventario = keyof typeof VER_INVENTARIO
 /** Lo que se ve sin elegir nada; no va en la dirección. */

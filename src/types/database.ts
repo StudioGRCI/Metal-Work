@@ -6198,6 +6198,7 @@ export type Database = {
           saldo_repetido: number | null
           saldo_queda: number | null
           saldo_final: number | null
+          antes: Json | null
           resuelto_por: string | null
           resuelto_en: string | null
           creado_en: string
@@ -6212,6 +6213,7 @@ export type Database = {
           saldo_repetido?: number | null
           saldo_queda?: number | null
           saldo_final?: number | null
+          antes?: Json | null
           resuelto_por?: string | null
           resuelto_en?: string | null
           creado_en?: string
@@ -6226,6 +6228,7 @@ export type Database = {
           saldo_repetido?: number | null
           saldo_queda?: number | null
           saldo_final?: number | null
+          antes?: Json | null
           resuelto_por?: string | null
           resuelto_en?: string | null
           creado_en?: string

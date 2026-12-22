@@ -310,7 +310,7 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
             </p>
           )}
           {grupos.length > 0 && paraComprar.materiales.some((m) => m.proveedorSinLeer) && (
-            <p role="status" className="mb-4 text-sm text-aviso" data-sin-proveedores="">
+            <p role="status" className="mb-4 rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto" data-sin-proveedores="">
               No se pudo leer a quién se le compra cada material: la lista sigue sin su proveedor. Recarga la pantalla para verlo.
             </p>
           )}

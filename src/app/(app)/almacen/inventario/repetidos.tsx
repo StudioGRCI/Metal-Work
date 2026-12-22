@@ -9,7 +9,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import { Ventana } from '@/components/ui/ventana'
 import { yaEntroLaPrimeraVez } from '@/lib/acciones'
-import { porQueNoQueda, totalPropuesto, type MaterialComparado } from '@/lib/dominio/repetidos'
+import { ponerPrimeroLaFoto, porQueNoQueda, totalPropuesto, type MaterialComparado } from '@/lib/dominio/repetidos'
 import { useEnvio } from '@/lib/envio'
 import { cantidad } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -181,7 +181,7 @@ function pistaDelTotal(queda: LadoDelPar, repetido: LadoDelPar): string {
   if (repetido.existencia === 0 && queda.existencia === 0) return 'Ninguno de los dos tiene saldo.'
   if (repetido.existencia === 0 || queda.existencia === 0) return 'Solo uno de los dos tiene saldo.'
   if (repetido.existencia === queda.existencia) {
-    return `Los dos dicen ${conUnidad(queda.existencia, queda.unidad)}. Si es lo mismo contado dos veces, déjalo así; si se contaron aparte, son ${conUnidad(queda.existencia + repetido.existencia, queda.unidad)}.`
+    return `Los dos dicen ${conUnidad(queda.existencia, queda.unidad)}. Si es lo mismo contado dos veces, son ${conUnidad(queda.existencia, queda.unidad)}; si se contaron aparte, ${conUnidad(queda.existencia + repetido.existencia, queda.unidad)}.`
   }
   return `Uno dice ${conUnidad(queda.existencia, queda.unidad)} y el otro ${conUnidad(repetido.existencia, repetido.unidad)}: cuenta lo que hay.`
 }
@@ -193,14 +193,16 @@ function UnirLosDos({ par, abierta, setAbierta, alUnir }: { par: ParPorVer; abie
   const [elegido, setElegido] = useState(par.queda.id)
   // Lo escrito va con los saldos que se miraban. Si uno cambia —se unió otro par con
   // el mismo material, entró una compra—, deja de valer y se vuelve a pedir: con la
-  // cantidad de antes, la unión descontaba lo que acababa de entrar.
+  // cantidad de antes, la unión descontaba lo que acababa de entrar. Tampoco se
+  // propone otra en su lugar: quien contó 8 enviaba 5 sin verlo.
   const [escrito, setEscrito] = useState<{ saldos: string; texto: string } | null>(null)
   const saldos = [par.queda, par.repetido].map((m) => `${m.id}:${m.existencia}`).sort().join('|')
   const deQueda = elegido === par.queda.id || porQueNoQueda(par.repetido, par.queda) !== null
   const queda = deQueda ? par.queda : par.repetido
   const repetido = deQueda ? par.repetido : par.queda
   const cambioElSaldo = escrito !== null && escrito.saldos !== saldos
-  const total = escrito && !cambioElSaldo ? escrito.texto : enTexto(totalPropuesto(queda, repetido))
+  const total = escrito ? (cambioElSaldo ? '' : escrito.texto) : enTexto(totalPropuesto(queda, repetido))
+  const faltaLaFoto = ponerPrimeroLaFoto(par.queda, par.repetido)
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     unirRepetidos,
     (r) => alUnir(r.mensaje ?? `Quedó «${queda.descripcion}» (${queda.codigo}).`),
@@ -247,10 +249,10 @@ function UnirLosDos({ par, abierta, setAbierta, alUnir }: { par: ParPorVer; abie
                     'flex min-h-11 gap-3 rounded-[var(--radius-base)] border p-3',
                     // Apagada por el fondo y no por la opacidad: el motivo tiene que leerse.
                     motivo ? 'cursor-not-allowed bg-superficie-2' : 'cursor-pointer',
-                    queda.id === m.id ? 'border-acento bg-acento-suave' : 'border-borde',
+                    queda.id === m.id && !motivo ? 'border-acento bg-acento-suave' : 'border-borde',
                   )}
                 >
-                  <input type="radio" name="queda" value={m.id} required disabled={Boolean(motivo)} checked={queda.id === m.id} onChange={() => elegir(m, otro)} className="mt-0.5" />
+                  <input type="radio" name="queda" value={m.id} required disabled={Boolean(motivo)} checked={queda.id === m.id && !motivo} onChange={() => elegir(m, otro)} className="mt-0.5" />
                   <span className="min-w-0">
                     <span className={cn('block text-sm font-medium break-words', motivo ? 'text-texto-suave' : 'text-texto')}>{m.descripcion}</span>
                     <span className="block text-xs break-words text-texto-suave">
@@ -263,28 +265,40 @@ function UnirLosDos({ par, abierta, setAbierta, alUnir }: { par: ParPorVer; abie
             })}
           </div>
         </fieldset>
-        <Campo etiqueta={`¿Cuánto hay en total${queda.unidad ? `, en ${queda.unidad}` : ''}?`} htmlFor={`total-${par.clave}`} requerido ayuda={`${cambioElSaldo ? 'El saldo cambió después de que lo escribiste. ' : ''}${pistaDelTotal(queda, repetido)}`} ayudaEnIcono={false}>
-          <Entrada
-            id={`total-${par.clave}`}
-            name="total"
-            inputMode="decimal"
-            autoComplete="off"
-            required
-            pattern="\d+([.,]\d{0,3})?"
-            title="De 0 en adelante, con hasta 3 decimales"
-            className="tabular w-40"
-            value={total}
-            onChange={(e) => setEscrito({ saldos, texto: e.target.value })}
-            disabled={enviando}
-          />
-        </Campo>
-        <p className="text-sm text-texto-suave">
-          Sale del catálogo «{repetido.descripcion}» (<span className="tabular">{repetido.codigo}</span>).{' '}
-          {queda.unidad === repetido.unidad
-            ? 'Lo que venga de él en una orden de compra entrará con el código que queda.'
-            : 'Si viene en una orden de compra, se une cuando llegue: se cuenta en otra unidad.'}
-        </p>
-        <PieDeVentana error={error} enviando={enviando} texto="Unir los dos" alCancelar={cerrar} />
+        {faltaLaFoto ? (
+          <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-falta-la-foto="">
+            {faltaLaFoto}
+          </p>
+        ) : (
+          <>
+            <Campo etiqueta={`¿Cuánto hay en total${queda.unidad ? `, en ${queda.unidad}` : ''}?`} htmlFor={`total-${par.clave}`} requerido ayuda={pistaDelTotal(queda, repetido)} ayudaEnIcono={false}>
+              <Entrada
+                id={`total-${par.clave}`}
+                name="total"
+                inputMode="decimal"
+                autoComplete="off"
+                required
+                pattern="\d+([.,]\d{0,3})?"
+                title="De 0 en adelante, con hasta 3 decimales"
+                className="tabular w-40"
+                value={total}
+                onChange={(e) => setEscrito({ saldos, texto: e.target.value })}
+                disabled={enviando}
+              />
+            </Campo>
+            {/* Siempre puesto: la región que nace con su texto no se anuncia. */}
+            <p role="status" className={cambioElSaldo ? 'text-sm text-aviso' : 'sr-only'} data-saldo-cambio={cambioElSaldo ? '' : undefined}>
+              {cambioElSaldo && `El saldo cambió${escrito.texto ? `: habías escrito ${escrito.texto}` : ''}. Cuenta otra vez y escríbelo.`}
+            </p>
+            <p className="text-sm text-texto-suave">
+              Sale del catálogo «{repetido.descripcion}» (<span className="tabular">{repetido.codigo}</span>).{' '}
+              {queda.unidad === repetido.unidad
+                ? 'Lo que venga de él en una orden de compra entrará con el código que queda.'
+                : 'Si está en una orden de compra por llegar, todavía no se puede unir: únelos cuando llegue, porque se cuenta en otra unidad.'}
+            </p>
+          </>
+        )}
+        <PieDeVentana error={error} enviando={enviando} texto={faltaLaFoto ? undefined : 'Unir los dos'} alCancelar={cerrar} />
       </form>
     </Ventana>
   )

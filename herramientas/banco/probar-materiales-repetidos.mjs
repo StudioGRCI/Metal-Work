@@ -136,6 +136,8 @@ const pares = await consulta(
      from public.materiales_repetidos x join public.materiales r on r.id = x.repetido_id join public.materiales q on q.id = x.queda_id
     where x.estado = 'POR_VER' and r.activo and q.activo and q.categoria_id = $1 and r.unidad_medida_id = q.unidad_medida_id
       and x.nota is null and not r.de_oficina
+      -- Una corrida anterior deja saldos en los suyos: se toma otro par.
+      and public.saldo_material_interno(r.id) <= 10 and public.saldo_material_interno(q.id) <= 10
       and not exists (select 1 from public.requerimiento_lineas l where l.material_id = r.id)
     order by q.descripcion limit 2`,
   [familia.id],
@@ -252,7 +254,7 @@ const conFotoDeLaBase = async (con) =>
     `cada subfamilia cuenta los suyos con foto (${subs.slice(0, 4).join(', ')}…)`,
   )
   const lesFalta = pagina.locator('[data-les-falta-la-foto]')
-  comprobar(limpio(await lesFalta.innerText()) === `a ${sinFoto.length} les falta`, `y la lista dice que a ${sinFoto.length} les falta`)
+  comprobar(limpio(await lesFalta.innerText()) === `a ${sinFoto.length} les falta la foto`, `y la lista dice que a ${sinFoto.length} les falta la foto`)
   await Promise.all([pagina.waitForURL((u) => u.searchParams.get('ver') === 'sin-foto', { timeout: 15000 }), lesFalta.click()])
   await pagina.locator(`tr[data-material="${sinFoto[0]}"]`).waitFor({ timeout: 15000 })
   comprobar(mismos(await codigosEnLista(pagina), sinFoto), 'y lleva a ellos')
@@ -307,7 +309,7 @@ const conFotoDeLaBase = async (con) =>
   await ventana.waitFor()
   const total = ventana.getByLabel(/^¿Cuánto hay en total/)
   comprobar((await total.inputValue()) === '10', 'con 10 y 10, propone 10: las mismas, contadas dos veces')
-  comprobar(limpio(await ventana.innerText()).includes('si se contaron aparte, son 20'), 'y dice que serían 20 si se contaron aparte')
+  comprobar(limpio(await ventana.innerText()).includes('si se contaron aparte, 20'), 'y dice que serían 20 si se contaron aparte')
   await capturar(pagina, 'repetidos-05-ventana-unir-1440')
 
   // El saldo se mueve con la ventana abierta: no entra nada.
@@ -370,9 +372,21 @@ const conFotoDeLaBase = async (con) =>
   await total.fill('30')
   await sumar(unir.q_id, 1)
   await ventana.getByRole('button', { name: 'Unir los dos' }).click()
-  await ventana.getByText('El saldo cambió después de que lo escribiste.').waitFor({ timeout: 15000 })
+  await ventana.getByText('El saldo cambió: habías escrito 30. Cuenta otra vez y escríbelo.').waitFor({ timeout: 15000 })
   comprobar((await total.inputValue()) === '' && (await saldo(unir.q_id)) === 12.5, 'lo que se escribió mirando otro saldo se vuelve a pedir, y no entró')
   await capturar(pagina, 'repetidos-05b-saldo-cambio-1440')
+  // Con los dos saldos iguales hay una cantidad que proponer: tampoco se cambia por la escrita.
+  await total.fill('30')
+  const iguales = Math.max(12.5, saldoDelTercero) + 1
+  await sumar(unir.q_id, iguales - 12.5)
+  await sumar(tercero.id, iguales - saldoDelTercero)
+  await ventana.getByRole('button', { name: 'Unir los dos' }).click()
+  await ventana.getByText('Los dos dicen').waitFor({ timeout: 15000 })
+  const avisa = limpio(await ventana.locator('[data-saldo-cambio]').innerText())
+  comprobar((await total.inputValue()) === '' && avisa.includes('habías escrito 30'), `con los saldos iguales tampoco se llena sola: «${avisa}»`)
+  await ventana.getByRole('button', { name: 'Unir los dos' }).click()
+  await pagina.waitForTimeout(1000)
+  comprobar((await ventana.isVisible()) && (await saldo(tercero.id)) === iguales, 'y otro toque sin contar no une nada')
   await ventana.getByRole('button', { name: 'Cancelar' }).click()
   await consulta(`delete from public.materiales_repetidos where id = $1 and estado = 'POR_VER'`, [parDelTercero])
 

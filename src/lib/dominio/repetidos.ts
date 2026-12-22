@@ -116,3 +116,13 @@ export function porQueNoQueda(queda: MaterialComparado, repetido: MaterialCompar
   if (repetido.foto !== null && queda.foto === null) return 'El otro es el que tiene la foto.'
   return null
 }
+
+/**
+ * Uno es de la base de oficina y el otro tiene la única foto: ninguno puede
+ * quedar todavía. Qué hacer primero, o `null` si no es el caso.
+ */
+export function ponerPrimeroLaFoto(a: MaterialComparado, b: MaterialComparado): string | null {
+  if (porQueNoQueda(a, b) === null || porQueNoQueda(b, a) === null) return null
+  if (a.deOficina === b.deOficina) return 'Los dos son de la base de oficina, que lleva Administración: no se unen desde aquí.'
+  return `Todavía no puede quedar ninguno. Ponle primero la foto a «${(a.deOficina ? a : b).descripcion}» en el inventario y después únelos.`
+}

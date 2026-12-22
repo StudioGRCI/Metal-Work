@@ -18,7 +18,7 @@
  *      movió y ofrece empezar de nuevo con el de ahora.
  *   6. En 390 la lista no se sale de costado, y «−» baja.
  *   7. Gerencia ve la misma lista sin mandos ni barra, en 1440 y en 390.
- *   Además, desde el filtro «Sin subfamilia» crea una subfamilia y clasifica
+ *   Además, desde el filtro «Falta la subfamilia» crea una subfamilia y clasifica
  *   en ella, con «Clasificar» la cambia, la búsqueda en
  *   todas las familias no ajusta, y «Cambios» se acota por fechas.
  *
@@ -318,7 +318,7 @@ const almacen = await entrar('almacen.local@metalwork.test')
     comprobar(sub === nombre, `«Clasificar» le pone ${nombre} y sale del filtro`)
   } else comprobar(false, `${FAMILIA} tiene algún material sin subfamilia para clasificar`)
   await pagina.goto(`${BASE}${TODO}`, { waitUntil: 'networkidle' })
-  comprobar((await pagina.locator('[data-clasificar]').count()) === 0, 'fuera del filtro «Sin subfamilia» no se ofrece clasificar en cada fila')
+  comprobar((await pagina.locator('[data-clasificar]').count()) === 0, 'fuera del filtro «Falta la subfamilia» no se ofrece clasificar en cada fila')
   // Con «Clasificar», una ya puesta se cambia.
   if (sinSub) {
     await Promise.all([

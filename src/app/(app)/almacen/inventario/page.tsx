@@ -94,7 +94,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
       titulo="Inventario por familia"
       ayuda={
         vista === 'repetidos'
-          ? `El mismo producto con dos códigos: se cuenta dos veces y se compra de más. ${clasifica ? 'Si son el mismo, elige qué código queda y cuánto hay en total; si no, di que son distintos. ' : 'Almacén dice si son el mismo o si son distintos. '}El que se une sale del catálogo y conserva su historial en el kardex. Si se unió por error, Diseño lo reactiva en «Materiales» y el par vuelve a esta lista.`
+          ? `El mismo producto con dos códigos: se cuenta dos veces y se compra de más. ${clasifica ? 'Si son el mismo, elige qué código queda y cuánto hay en total; si no, di que son distintos. ' : 'Almacén dice si son el mismo o si son distintos. '}El que se une sale del catálogo y conserva su historial en el kardex. Si se unió por error, Diseño lo reactiva en «Materiales» y el par vuelve a esta lista; revisa entonces la cantidad de los dos y el mínimo del que quedó, que pudo heredar el del otro.`
           : ajusta
             ? 'Abre con los materiales que tienen foto; los demás esperan en «Falta la foto» y pasan a la lista al ponérsela, tocando el cuadro de la cámara al lado del nombre. Elige una familia, sube o baja la cantidad de cada material y guarda los cambios juntos. Cada cambio queda en el kardex como ajuste, con lo que pasó, tu nombre y la hora; no se borra: si algo quedó mal, se corrige con otro cambio. Lo escrito no se pierde al buscar o filtrar dentro de la familia: la barra de abajo lo sigue contando. «Cambios» muestra todo lo que se ajustó a mano. Cambiar o quitar una foto deja la anterior guardada.'
             : 'La cantidad de cada material por familia, tal como la registra Almacén en su kardex. Abre con los que tienen foto; los demás están en «Falta la foto» hasta que Almacén se la ponga. Toca la foto para verla en grande. «Cambios» muestra lo que Almacén ajustó a mano, con quién y cuándo.'
@@ -401,7 +401,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
                       className="inline-flex min-h-11 items-center font-medium text-acento hover:underline md:min-h-0 pointer-coarse:min-h-11"
                       data-les-falta-la-foto={sinSuFoto}
                     >
-                      {sinSuFoto === 1 ? 'a 1 le falta' : `a ${sinSuFoto} les falta`}
+                      {sinSuFoto === 1 ? 'a 1 le falta la foto' : `a ${sinSuFoto} les falta la foto`}
                     </Link>
                   </>
                 )}

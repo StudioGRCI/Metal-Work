@@ -12,7 +12,7 @@ export type ParRevisado = {
   unido: boolean
   repetido: Nombrado
   queda: Nombrado
-  /** Vacío: lo unió la migración, por llamarse igual y no tener saldo. */
+  /** Vacío: lo unió la migración, por llamarse igual y no haberse usado nunca. */
   quien: string
   en: string
 }

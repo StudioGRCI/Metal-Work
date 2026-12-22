@@ -36,7 +36,8 @@
 --
 -- Deshacer una unión: devolver el material al catálogo en «Materiales» y corregir
 -- su cantidad en el inventario. Su par vuelve solo a «por ver», y él recupera su
--- mínimo, su compra por mayor y sus observaciones.
+-- mínimo, su compra por mayor y sus observaciones. El que quedó conserva el mínimo
+-- que heredó: si ya no le toca, Almacén lo cambia.
 
 -- ============================================================ la tabla
 create table if not exists public.materiales_repetidos (
@@ -211,7 +212,7 @@ begin
      and c.anulada_en is null and c.aprobacion not in ('RECHAZADA', 'ANULADA')
      and not exists (select 1 from public.movimientos_materiales m where m.orden_compra_detalle_id = d.id);
   if v_dicho is not null then
-    raise exception 'La % pide los dos, «%» y «%»: únelos cuando llegue.', v_dicho, v_r.descripcion, v_q.descripcion
+    raise exception '«%» y «%» están pedidos los dos en %: únelos cuando llegue.', v_r.descripcion, v_q.descripcion, v_dicho
       using errcode = 'check_violation';
   end if;
   v_unidad := v_r.unidad_medida_id = v_q.unidad_medida_id;
