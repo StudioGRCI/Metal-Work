@@ -69,6 +69,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Stamp,
   Tag,
   Target,
@@ -1027,6 +1028,17 @@ export const NAVEGACION = [
         icono: Settings,
         permiso: 'configuracion.ver',
         descripcion: 'Calendario laboral y catálogos del taller',
+        disponible: true,
+      },
+      // Cada regla entre áreas con su modo, sus días y su historial (plan de
+      // áreas conectadas pero independientes, entrega 7). La cambia solo quien
+      // administra el sistema; Gerencia la consulta desde «Entre áreas».
+      {
+        titulo: 'Reglas entre áreas',
+        ruta: '/configuracion/reglas-entre-areas',
+        icono: SlidersHorizontal,
+        permiso: PERMISO_ENTRE_AREAS,
+        descripcion: 'Qué frena, qué espera y qué avisa entre áreas, con su historial',
         disponible: true,
       },
     ],

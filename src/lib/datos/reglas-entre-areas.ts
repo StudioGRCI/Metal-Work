@@ -278,3 +278,94 @@ export async function comprasSinRevisionDeStock(ids: string[]): Promise<Map<stri
   }
   return porCompra
 }
+
+/** Un cambio de modo de una regla, como lo guarda su historial. */
+export type CambioDeRegla = {
+  id: string
+  modo_antes: ModoDeRegla
+  dias_antes: number | null
+  modo_despues: ModoDeRegla
+  dias_despues: number | null
+  motivo: string
+  /** «Administrador del sistema»; vacío si lo cambió una entrega del sistema (una migración). */
+  puesto: string | null
+  cuando: string
+}
+
+/** Una regla entre áreas, con lo que se aprobó en el plan y su historial. */
+export type ReglaALaVista = {
+  codigo: string
+  numero: number
+  grupo: string
+  nombre: string
+  espera: string
+  debe: string
+  que_dice: string
+  modo: ModoDeRegla
+  dias_de_espera: number | null
+  modo_aprobado: ModoDeRegla
+  dias_aprobados: number | null
+  que_pasara: string
+  entrega: number | null
+  gobernada: boolean
+  cambios: CambioDeRegla[]
+}
+
+/**
+ * Las reglas entre áreas con su historial, para la pantalla que las muestra
+ * (entrega 7). Las reglas las lee toda cuenta activa; su historial, quien
+ * administra el sistema o consulta «Entre áreas» (`entre_areas.ver`): la
+ * pantalla exige eso mismo. Si el historial no se pudo leer, lanza: una regla
+ * sin cambios a la vista diría que nunca cambió.
+ */
+export async function reglasALaVista(): Promise<ReglaALaVista[]> {
+  const supabase = await createClient()
+  const [reglas, cambios] = await Promise.all([
+    supabase
+      .from('reglas_entre_areas')
+      .select(
+        'codigo, numero, grupo, nombre, espera, debe, que_dice, modo, dias_de_espera, modo_aprobado, dias_aprobados, que_pasara, entrega, gobernada',
+      )
+      .order('numero'),
+    supabase
+      .from('reglas_entre_areas_cambios')
+      .select('id, regla_codigo, modo_antes, dias_antes, modo_despues, dias_despues, motivo, cambiado_puesto, cambiado_en')
+      .order('cambiado_en', { ascending: false }),
+  ])
+  if (reglas.error) throw new Error(`No se pudieron leer las reglas entre áreas: ${reglas.error.message}`)
+  if (cambios.error) throw new Error(`No se pudo leer el historial de las reglas entre áreas: ${cambios.error.message}`)
+
+  const porRegla = new Map<string, CambioDeRegla[]>()
+  for (const c of cambios.data ?? []) {
+    const lista = porRegla.get(c.regla_codigo) ?? []
+    lista.push({
+      id: c.id,
+      modo_antes: c.modo_antes as ModoDeRegla,
+      dias_antes: c.dias_antes,
+      modo_despues: c.modo_despues as ModoDeRegla,
+      dias_despues: c.dias_despues,
+      motivo: c.motivo,
+      puesto: c.cambiado_puesto,
+      cuando: c.cambiado_en,
+    })
+    porRegla.set(c.regla_codigo, lista)
+  }
+  return (reglas.data ?? []).map((r) => ({
+    ...r,
+    modo: r.modo as ModoDeRegla,
+    modo_aprobado: r.modo_aprobado as ModoDeRegla,
+    cambios: porRegla.get(r.codigo) ?? [],
+  }))
+}
+
+/**
+ * Solo el modo de hoy de cada regla, para la tarjeta de Configuración: sin el
+ * historial, que esa tarjeta no muestra. Si no se pudo leer, `null`: la
+ * tarjeta lo dice y el resto de Configuración se ve igual.
+ */
+export async function modosDeLasReglas(): Promise<ModoDeRegla[] | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('reglas_entre_areas').select('modo')
+  if (error) return null
+  return (data ?? []).map((r) => r.modo as ModoDeRegla)
+}

@@ -390,6 +390,21 @@ test('«Entre áreas»: Gerencia la lleva en lo principal y es su trabajo; sin e
   assert.ok(!rutas(menuDe(['compras.ver'], false, 'PUESTO_SIN_MENU')).includes('/entre-areas'))
 })
 
+test('«Reglas entre áreas»: en el catálogo del administrador; Gerencia llega desde «Entre áreas» y su menú no crece', () => {
+  const RUTA = '/configuracion/reglas-entre-areas'
+  // Quien administra el sistema las cambia: las tiene en su catálogo, en «Administración del sistema».
+  const admin = menuDe([], true, 'ADMIN')
+  assert.ok(rutas(admin.filter((g) => g.titulo === 'Administración del sistema')).includes(RUTA))
+  // Gerencia las consulta con «Las reglas» de «Entre áreas»: su menú, que entra justo en el monitor, no suma una fila.
+  const CON = [...GERENCIA, 'entre_areas.ver']
+  assert.ok(!rutas(menuDe(CON, false, 'GERENTE')).includes(RUTA))
+  // El puesto sin menú propio la ve solo con el permiso de «Entre áreas».
+  assert.ok(rutas(menuDe(['entre_areas.ver'], false, 'PUESTO_SIN_MENU')).includes(RUTA))
+  assert.ok(!rutas(menuDe(['configuracion.ver'], false, 'PUESTO_SIN_MENU')).includes(RUTA))
+  // En el catálogo del administrador se marca a sí misma, no a «Configuración».
+  assert.equal(rutaActiva(RUTA, rutas(admin)), RUTA)
+})
+
 test('un enlace a un documento se ofrece solo si cae en una pantalla del menú de quien mira', () => {
   // Los permisos de Logística y de Almacén en el banco el 2026-12-16 (`roles_permisos`).
   const LOGISTICA = ['adquisiciones.ver', 'almacen.stock', 'almacen.valorizar', 'compras.crear', 'compras.programar_recojo', 'compras.ver',
