@@ -45,7 +45,7 @@
       "tomas": [{ "captura": "03-sin-cuenta", "resalte": ["entrada", "sin"] }],
       "frases": [
         "Entra a Proveedores y busca al proveedor.",
-        "Su fila dice Sin cuenta."
+        "Su fila dice que todavía no tiene una cuenta."
       ]
     },
     {
