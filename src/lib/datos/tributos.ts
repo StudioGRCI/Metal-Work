@@ -40,9 +40,9 @@ export type OrdenDeTributo = {
   creado_en: string
   enQueVa: EnQueVaLaOrden
   /** La rechazada a la que reemplaza. */
-  reemplazaA: string | null
+  reemplazaA: { id: string; numero: string } | null
   /** La vigente que se emitió en su lugar, si Gerencia la rechazó: ya no espera a Contabilidad. */
-  reemplazadaPor: { id: string; numero: string; enQueVa: EnQueVaLaOrden } | null
+  reemplazadaPor: { id: string; numero: string } | null
   pagos: PagoDelTributo[]
   /** El pago vigente, si lo hay. */
   pago: PagoDelTributo | null
@@ -82,10 +82,11 @@ export async function ordenesDeTributo(): Promise<OrdenDeTributo[]> {
   const nuevaDe = new Map(ordenes.filter((o) => o.corrige_a && !o.anulada_en).map((o) => [o.corrige_a as string, o]))
   return ordenes.map((o) => {
     const nueva = nuevaDe.get(o.id)
+    const vieja = o.corrige_a ? porId.get(o.corrige_a) : undefined
     return {
       ...o,
-      reemplazaA: o.corrige_a ? (porId.get(o.corrige_a)?.numero ?? null) : null,
-      reemplazadaPor: nueva ? { id: nueva.id, numero: nueva.numero, enQueVa: nueva.enQueVa } : null,
+      reemplazaA: vieja ? { id: vieja.id, numero: vieja.numero } : null,
+      reemplazadaPor: nueva ? { id: nueva.id, numero: nueva.numero } : null,
     }
   })
 }

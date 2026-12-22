@@ -46,6 +46,39 @@ export function tributoEnTexto({ tributo, detalle, periodo }: LoQueSePaga): stri
   return `${nombre} de ${MESES[Number(mes) - 1] ?? mes} ${anio}`
 }
 
+/**
+ * Lo que no declara un mes que ya terminó: la cuota se paga en su mes y el otro
+ * tributo, cuando lo dice su recibo. La base les acepta hasta el mes siguiente.
+ */
+export const esPorCuotas = (tributo: string) => ['ITAN', 'FRACCIONAMIENTO'].includes(tributo)
+export const sinDeclaracion = (tributo: string) => tributo === 'OTRO' || esPorCuotas(tributo)
+
+/** Cómo se llama cada campo de la orden según lo que se paga: arbitrios no tiene declaración ni cronograma de SUNAT. */
+export function textosDeLaOrden(tributo: string) {
+  if (tributo === 'OTRO') {
+    return {
+      mes: 'Mes que se paga',
+      monto: 'En soles, el total que dice el recibo o la notificación.',
+      vence: 'El día que dice el recibo o la notificación.',
+      documento: 'Recibo o notificación',
+    }
+  }
+  if (esPorCuotas(tributo)) {
+    return {
+      mes: 'Mes de la cuota',
+      monto: 'En soles, lo que dice el cronograma o la resolución.',
+      vence: 'El día que dice el cronograma o la resolución.',
+      documento: 'Cronograma o resolución',
+    }
+  }
+  return {
+    mes: 'Mes que se declara',
+    monto: 'En soles, el total que dice la declaración.',
+    vence: 'El día que da el cronograma de SUNAT.',
+    documento: 'Declaración',
+  }
+}
+
 /** Dónde está cada orden, de Contabilidad a Tesorería. */
 export type EnQueVaLaOrden = 'POR_APROBAR' | 'RECHAZADA' | 'POR_PAGAR' | 'PAGADA' | 'ANULADA'
 
@@ -64,7 +97,7 @@ export function enQueVaLaOrden(o: { estado: string; anulada_en: string | null; p
   return o.pagada ? 'PAGADA' : 'POR_PAGAR'
 }
 
-/** Las pestañas de la lista, con su `?ver=`. Los avisos de la base llevan a las cinco primeras. */
+/** Las pestañas de la lista, con su `?ver=`. */
 export const VISTAS_TRIBUTOS = ['por-aprobar', 'por-pagar', 'rechazadas', 'pagadas', 'anuladas', 'todas'] as const
 export type VistaTributos = (typeof VISTAS_TRIBUTOS)[number]
 
@@ -76,14 +109,28 @@ export const VISTA_DE_LA_ORDEN: Record<EnQueVaLaOrden, Exclude<VistaTributos, 't
   ANULADA: 'anuladas',
 }
 
+/** Lleva a la pestaña en la que la orden está hoy, y a su fila. Lo mismo que `tributo_ruta` de la base, que va en los avisos. */
+export const rutaDeLaOrden = (id: string) => `/tributos?orden=${id}#opt-${id}`
+
+/**
+ * Primero lo que espera un paso, por su vencimiento; después lo demás, como
+ * llega (de lo último a lo más viejo). La rechazada que ya se volvió a emitir no
+ * espera a nadie.
+ */
+export function primeroLoQueEspera<T extends { enQueVa: EnQueVaLaOrden; vence: string; reemplazadaPor: unknown }>(ordenes: readonly T[]): T[] {
+  const espera = (o: T) => o.enQueVa === 'POR_APROBAR' || o.enQueVa === 'POR_PAGAR' || (o.enQueVa === 'RECHAZADA' && !o.reemplazadaPor)
+  return [...ordenes.filter(espera).sort((a, b) => a.vence.localeCompare(b.vence)), ...ordenes.filter((o) => !espera(o))]
+}
+
 /** La que ya hay del mismo tributo y mes: la segunda pide su nota. */
 export type OrdenVigente = LoQueSePaga & { numero: string; monto: number }
 
 const igual = (texto: string | null) => (texto ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
 
 /**
- * La orden vigente del mismo tributo y mes que la que se está escribiendo, o
- * `null`. La misma cuenta que hace `tributos_emitir`: la renta anual se mira por
+ * La orden de la lista con el mismo tributo y mes que la que se está escribiendo,
+ * o `null`: entre las vigentes, la que ya hay; entre las rechazadas, la que
+ * reemplaza. La misma cuenta que hace `tributos_emitir`: la renta anual se mira por
  * su año y el tributo «otro», por lo que dice.
  */
 export function laDelMismoMes(escrita: { tributo: string; detalle: string; mes: string }, vigentes: readonly OrdenVigente[]): OrdenVigente | null {
@@ -98,6 +145,12 @@ export function laDelMismoMes(escrita: { tributo: string; detalle: string; mes: 
         (escrita.tributo !== 'OTRO' || igual(v.detalle) === igual(escrita.detalle)),
     ) ?? null
   )
+}
+
+/** El que sigue a un mes o a un día: `2027-01`. */
+export function mesSiguiente(dia: string): string {
+  const [anio, mes] = dia.split('-').map(Number)
+  return mes === 12 ? `${anio + 1}-01` : `${anio}-${String(mes + 1).padStart(2, '0')}`
 }
 
 /** El mes anterior a hoy, `2026-11`: el que se declara casi siempre. */

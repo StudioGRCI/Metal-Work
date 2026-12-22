@@ -9,7 +9,7 @@ import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { enlaceCodigo, faltaParaCerrar, noEsUnidad } from '@/lib/dominio/codigos-internos'
 import { destinoDeCompra } from '@/lib/dominio/logistica'
 import { costoAAprobar } from '@/lib/dominio/subcontratos'
-import { tributoEnTexto } from '@/lib/dominio/tributos'
+import { rutaDeLaOrden, tributoEnTexto } from '@/lib/dominio/tributos'
 import { fecha, hoyLima, moneda, type CodigoMoneda } from '@/lib/format'
 import { apruebaSinOrden, puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -64,8 +64,12 @@ export type GrupoPorDecidir = {
 
 type Lectura = Omit<FilaPorDecidir, 'dias'>
 
-/** Lo que lee cada grupo: sus filas y, si hace falta, una nota o el enlace a su pantalla ya filtrado. */
-type Leido = { filas: Lectura[]; nota?: string | null; ruta?: string }
+/**
+ * Lo que lee cada grupo: sus filas y, si hace falta, una nota o el enlace a su
+ * pantalla ya filtrado. Con `enSuOrden`, las filas ya vienen como se deciden (los
+ * tributos, por su vencimiento) y no por lo que llevan esperando.
+ */
+type Leido = { filas: Lectura[]; nota?: string | null; ruta?: string; enSuOrden?: boolean }
 
 /** Una fecha sin hora espera desde el mediodía de Lima: a medianoche UTC caía el día anterior. */
 const delDia = (dia: string | null) => (dia ? `${dia.slice(0, 10)}T12:00:00-05:00` : null)
@@ -409,22 +413,26 @@ async function ordenesDeTributos(): Promise<Leido> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('ordenes_tributo')
-    .select('id, numero, tributo, detalle, periodo, monto, vence, creado_en')
+    .select('id, numero, tributo, detalle, periodo, monto, vence, nota, creado_en')
     .eq('estado', 'POR_APROBAR')
     .is('anulada_en', null)
+    .order('vence')
     .order('creado_en')
     .limit(300)
   if (error) throw new Error(`No se pudieron leer las órdenes de pago de tributos: ${error.message}`)
   const hoy = hoyLima()
   return {
+    enSuOrden: true,
     nota: siLlegoAlTope(data?.length ?? 0, 300),
     filas: (data ?? []).map((o) => ({
       id: o.id,
       que: `${o.numero} · ${tributoEnTexto(o)}`,
-      detalle: [moneda(Number(o.monto)), `${o.vence < hoy ? 'venció' : 'vence'} el ${fecha(o.vence)}`].join('\u00a0· '),
+      detalle: [moneda(Number(o.monto)), `${o.vence < hoy ? 'venció' : 'vence'} el ${fecha(o.vence)}`, o.nota && `Nota: ${o.nota}`]
+        .filter(Boolean)
+        .join('\u00a0· '),
       quien: 'Contabilidad',
       desde: o.creado_en,
-      ruta: `/tributos?ver=por-aprobar#opt-${o.id}`,
+      ruta: rutaDeLaOrden(o.id),
     })),
   }
 }
@@ -607,7 +615,7 @@ export async function porDecidir(perfil: PerfilSesion): Promise<{ grupos: GrupoP
     filas: leido.filas
       .map((f) => ({ ...f, dias: dias[i++] ?? null }))
       // Lo más antiguo primero; sin hora, al final.
-      .sort((a, b) => (a.desde ? Date.parse(a.desde) : Infinity) - (b.desde ? Date.parse(b.desde) : Infinity)),
+      .sort((a, b) => (leido.enSuOrden ? 0 : (a.desde ? Date.parse(a.desde) : Infinity) - (b.desde ? Date.parse(b.desde) : Infinity))),
   }))
   return { grupos, diasSinLeer }
 }

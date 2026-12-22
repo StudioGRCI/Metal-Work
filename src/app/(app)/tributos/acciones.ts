@@ -53,14 +53,14 @@ export async function emitirOrden(_previo: unknown, formulario: FormData): Promi
       detalle: z.string().max(80, 'El nombre del tributo pasa de 80 caracteres.'),
       mes: anual
         ? z.string().regex(/^20\d{2}$/, 'Elige el año que se declara.')
-        : z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, 'Elige el mes que se declara: el año y el mes, como 2026-12.'),
+        : z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, 'Elige el mes: el año y el mes, como 2026-12.'),
       monto: z.coerce
         .number('Escribe el monto a pagar en soles.')
         .positive('El monto va en soles, mayor que cero.')
         .max(9999999.99, 'El monto pasa de S/ 9 999 999.99.'),
       vence: z.iso.date('Pon el día en que vence el pago.'),
       nota: z.string().max(300, 'La nota pasa de 300 caracteres.'),
-      ruta: z.string().min(1, 'Adjunta la declaración.').max(200),
+      ruta: z.string().min(1, 'Adjunta el documento que dice el monto.').max(200),
       corrige: z.union([z.literal(''), z.guid()]),
     })
     .safeParse({
@@ -91,8 +91,10 @@ export async function emitirOrden(_previo: unknown, formulario: FormData): Promi
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'La orden no quedó emitida. Recarga la pantalla.' }
+  // Solo para nombrarla en el aviso: si no se lee, la orden ya quedó igual.
+  const { data: emitida } = await supabase.from('ordenes_tributo').select('numero').eq('id', d.id).maybeSingle()
   repintar()
-  return { ok: true, mensaje: 'Orden emitida: Gerencia recibió el aviso para aprobarla.' }
+  return { ok: true, mensaje: `${emitida ? `${emitida.numero} · ` : ''}Orden emitida: Gerencia recibió el aviso para aprobarla.` }
 }
 
 /** Gerencia aprueba la orden o la rechaza con su motivo. Mismo permiso que `tributos_decidir`. */

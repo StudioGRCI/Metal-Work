@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
@@ -10,7 +11,18 @@ import { Tarjeta } from '@/components/ui/tarjeta'
 import { cajaDeLosPagos, cuentasParaPagar, type CajaDelPago } from '@/lib/datos/caja'
 import { enlacesDeTributos, ordenesDeTributo, type OrdenDeTributo } from '@/lib/datos/tributos'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
-import { EN_QUE_VA_LA_ORDEN, PERMISOS_TRIBUTOS, tributoEnTexto, VISTA_DE_LA_ORDEN, VISTAS_TRIBUTOS, type OrdenVigente, type VistaTributos } from '@/lib/dominio/tributos'
+import {
+  EN_QUE_VA_LA_ORDEN,
+  PERMISOS_TRIBUTOS,
+  primeroLoQueEspera,
+  rutaDeLaOrden,
+  sinDeclaracion,
+  tributoEnTexto,
+  VISTA_DE_LA_ORDEN,
+  VISTAS_TRIBUTOS,
+  type OrdenVigente,
+  type VistaTributos,
+} from '@/lib/dominio/tributos'
 import { diaLima, fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
@@ -44,7 +56,7 @@ const VACIO: Record<VistaTributos, { titulo: string; descripcion: string }> = {
  * constancia. Los tres ven la misma lista; los botones son de quien da el paso,
  * con el mismo permiso que pide la base y sin el atajo del administrador.
  */
-export default async function PaginaTributos({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
+export default async function PaginaTributos({ searchParams }: { searchParams: Promise<{ ver?: string; orden?: string }> }) {
   const perfil = await exigirPermiso([...PERMISOS_TRIBUTOS])
   const emite = perfil.permisos.includes('tributos.emitir')
   const aprueba = perfil.permisos.includes('tributos.aprobar')
@@ -57,9 +69,12 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
   // La rechazada que ya se volvió a emitir no espera a nadie.
   const porReemitir = enVista('rechazadas').filter((o) => !o.reemplazadaPor)
   const porOmision: VistaTributos = aprueba ? 'por-aprobar' : paga ? 'por-pagar' : emite && porReemitir.length > 0 ? 'rechazadas' : 'todas'
+  // Un aviso trae la orden y no la pestaña: va a donde la orden está hoy. Con la
+  // pestaña en la dirección, quien da el paso se queda en su lista.
+  const pedida = ordenes.find((o) => o.id === params.orden)
+  if (pedida) redirect(`/tributos?ver=${VISTA_DE_LA_ORDEN[pedida.enQueVa]}#opt-${pedida.id}`)
   const ver = VISTAS_TRIBUTOS.find((v) => v === params.ver) ?? porOmision
-  // Lo que espera un paso, por su vencimiento; lo demás, de lo último a lo más viejo, como llega.
-  const lista = ver === 'por-aprobar' || ver === 'por-pagar' ? enVista(ver).sort((a, b) => a.vence.localeCompare(b.vence)) : enVista(ver)
+  const lista = primeroLoQueEspera(enVista(ver))
 
   const [enlaces, cajas] = await Promise.all([
     enlacesDeTributos(lista),
@@ -76,9 +91,10 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
     porReemitir.length > 0 && (porReemitir.length === 1 ? 'Una rechazada por volver a emitir.' : `${porReemitir.length} rechazadas por volver a emitir.`),
   ].filter(Boolean)
   const hoy = hoyLima()
-  const vigentes: OrdenVigente[] = ordenes
-    .filter((o) => o.enQueVa !== 'ANULADA' && o.enQueVa !== 'RECHAZADA')
-    .map(({ tributo, detalle, periodo, numero, monto }) => ({ tributo, detalle, periodo, numero, monto }))
+  const resumida = ({ tributo, detalle, periodo, numero, monto }: OrdenDeTributo): OrdenVigente => ({ tributo, detalle, periodo, numero, monto })
+  const vigentes = ordenes.filter((o) => o.enQueVa !== 'ANULADA' && o.enQueVa !== 'RECHAZADA').map(resumida)
+  // La base enlaza sola la última que Gerencia rechazó: la ventana dice cuál antes de emitir.
+  const rechazadas = [...porReemitir].sort((a, b) => (b.decidida_en ?? '').localeCompare(a.decidida_en ?? '')).map(resumida)
 
   return (
     <AvisoDeLaCaja>
@@ -93,7 +109,7 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
               : 'Una orden por cada tributo que se declara, con su monto, su vencimiento y su declaración. Gerencia la aprueba y Tesorería la paga con su constancia. Una orden emitida no se corrige: si quedó mal, se anula con su motivo y se emite otra. Los tributos no suben el costo de ninguna unidad.'
         }
         migas={[{ titulo: 'Contabilidad' }, { titulo: 'Pago de tributos' }]}
-        acciones={emite && <EmitirOrden hoy={hoy} vigentes={vigentes} />}
+        acciones={emite && <EmitirOrden hoy={hoy} vigentes={vigentes} rechazadas={rechazadas} />}
         estado={emite || aprueba ? <EstadoDeLasOrdenes /> : undefined}
       />
 
@@ -102,7 +118,7 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
         clave="ver"
         etiqueta="Qué ver"
         opciones={VISTAS_TRIBUTOS.map((v) => ({ valor: v, etiqueta: `${ETIQUETA[v]} (${enVista(v).length})` }))}
-        params={params}
+        params={{}}
         activo={ver}
         className="mb-5"
       />
@@ -130,6 +146,17 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
         )}
       </Tarjeta>
     </AvisoDeLaCaja>
+  )
+}
+
+/** 44 px en el teléfono. */
+const PARA_EL_DEDO = 'min-h-11 sm:min-h-9'
+
+function EnlaceOrden({ orden }: { orden: { id: string; numero: string } }) {
+  return (
+    <Link href={rutaDeLaOrden(orden.id)} className="tabular text-acento underline underline-offset-2">
+      {orden.numero}
+    </Link>
   )
 }
 
@@ -177,6 +204,27 @@ function Fila({
         <p className="tabular text-base font-semibold text-texto">{moneda(o.monto)}</p>
       </div>
       {o.nota && <p className="text-xs text-texto">Nota: {o.nota}</p>}
+      {/* Antes de los botones: en el teléfono el motivo quedaba debajo de ellos. */}
+      {o.motivo_rechazo && (
+        <p className="text-xs text-texto" data-motivo-rechazo>
+          Gerencia la rechazó el {fecha(o.decidida_en)}: {o.motivo_rechazo}
+        </p>
+      )}
+      {(o.reemplazaA || o.reemplazadaPor) && (
+        <p className="text-xs text-texto-suave">
+          {o.reemplazaA && (
+            <>
+              Reemplaza a la <EnlaceOrden orden={o.reemplazaA} />, que Gerencia rechazó.
+            </>
+          )}
+          {o.reemplazaA && o.reemplazadaPor && ' '}
+          {o.reemplazadaPor && (
+            <>
+              Se volvió a emitir con la <EnlaceOrden orden={o.reemplazadaPor} />.
+            </>
+          )}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-texto-suave">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {/* La rechazada que ya se volvió a emitir no pide nada: sin rojo. */}
@@ -186,10 +234,10 @@ function Fila({
               <Vencimiento dia={o.vence} saldo={o.monto} />
             </span>
           )}
-          <EnlaceArchivo enlace={enlaces[o.declaracion_ruta] ?? null} texto="Declaración" />
+          <EnlaceArchivo enlace={enlaces[o.declaracion_ruta] ?? null} texto={sinDeclaracion(o.tributo) ? 'Documento' : 'Declaración'} className={PARA_EL_DEDO} />
           {o.pago && (
             <>
-              <EnlaceArchivo enlace={enlaces[o.pago.constancia_ruta] ?? null} texto="Constancia" />
+              <EnlaceArchivo enlace={enlaces[o.pago.constancia_ruta] ?? null} texto="Constancia" className={PARA_EL_DEDO} />
               <span data-pago>
                 El {fecha(o.pago.fecha_pago)} · Op. <span className="tabular">{o.pago.operacion}</span>
                 {cajas && <CajaDeLaLinea cajas={cajas} id={o.pago.id} tipo="pago" monedaDocumento="PEN" />}
@@ -199,7 +247,7 @@ function Fila({
         </div>
         {(decide || laPaga || anulaPago || emiteDeNuevo || anula) && (
           <AccionesDeFila className="ml-auto">
-            {decide && <DecidirOrden orden={datos} vence={o.vence} />}
+            {decide && <DecidirOrden orden={datos} vence={o.vence} vencida={o.vence < hoy} nota={o.nota} />}
             {laPaga && <PagarOrden orden={datos} emitida={diaLima(o.creado_en)} aSunat={aSunat} hoy={hoy} cuentas={cuentas} />}
             {anulaPago && o.pago && <AnularPagoDeOrden pagoId={o.pago.id} numero={o.numero} />}
             {emiteDeNuevo && (
@@ -223,33 +271,6 @@ function Fila({
           </AccionesDeFila>
         )}
       </div>
-      {o.motivo_rechazo && (
-        <p className="text-xs text-texto" data-motivo-rechazo>
-          Gerencia la rechazó el {fecha(o.decidida_en)}: {o.motivo_rechazo}
-        </p>
-      )}
-      {(o.reemplazaA || o.reemplazadaPor) && (
-        <p className="text-xs text-texto-suave">
-          {o.reemplazaA && (
-            <>
-              Reemplaza a la <span className="tabular">{o.reemplazaA}</span>, que Gerencia rechazó.
-            </>
-          )}
-          {o.reemplazaA && o.reemplazadaPor && ' '}
-          {o.reemplazadaPor && (
-            <>
-              Se volvió a emitir con la{' '}
-              <Link
-                href={`/tributos?ver=${VISTA_DE_LA_ORDEN[o.reemplazadaPor.enQueVa]}#opt-${o.reemplazadaPor.id}`}
-                className="tabular text-acento hover:underline"
-              >
-                {o.reemplazadaPor.numero}
-              </Link>
-              .
-            </>
-          )}
-        </p>
-      )}
       {o.anulada_en && (
         <p className="text-xs text-texto-suave">
           Anulada el {fechaHora(o.anulada_en)}: {o.motivo_anulacion}
@@ -258,10 +279,13 @@ function Fila({
       {o.pagos
         .filter((p) => p.anulado_en)
         .map((p) => (
-          <p key={p.id} className="text-xs text-texto-suave" data-pago-anulado>
-            Pago del {fecha(p.fecha_pago)} anulado el {fechaHora(p.anulado_en)}: {p.motivo_anulacion}
-            <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento="PEN" />
-          </p>
+          <div key={p.id} className="flex flex-wrap items-center gap-2 text-xs text-texto-suave" data-pago-anulado>
+            <p>
+              Pago del {fecha(p.fecha_pago)} · Op. <span className="tabular">{p.operacion}</span>, anulado el {fechaHora(p.anulado_en)}: {p.motivo_anulacion}
+              <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento="PEN" />
+            </p>
+            <EnlaceArchivo enlace={enlaces[p.constancia_ruta] ?? null} texto="Constancia del pago anulado" className={PARA_EL_DEDO} />
+          </div>
         ))}
     </li>
   )

@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { CODIGOS_DE_TRIBUTO, EN_QUE_VA_LA_ORDEN, enQueVaLaOrden, laDelMismoMes, mesAnterior, tributoEnTexto, VISTA_DE_LA_ORDEN, VISTAS_TRIBUTOS } from './tributos.ts'
+import {
+  CODIGOS_DE_TRIBUTO,
+  EN_QUE_VA_LA_ORDEN,
+  enQueVaLaOrden,
+  laDelMismoMes,
+  mesAnterior,
+  mesSiguiente,
+  primeroLoQueEspera,
+  sinDeclaracion,
+  textosDeLaOrden,
+  tributoEnTexto,
+  VISTA_DE_LA_ORDEN,
+  VISTAS_TRIBUTOS,
+} from './tributos.ts'
 
 test('cada tributo se dice con su mes, como lo escribe la base', () => {
   assert.equal(tributoEnTexto({ tributo: 'IGV', detalle: null, periodo: '2026-12-01' }), 'IGV de diciembre 2026')
@@ -57,4 +70,26 @@ test('la renta anual se mira por su año y el otro tributo, por lo que dice', ()
 test('el mes que se propone es el anterior, también en enero', () => {
   assert.equal(mesAnterior('2026-12-22'), '2026-11')
   assert.equal(mesAnterior('2027-01-05'), '2026-12')
+})
+
+test('el mes siguiente cruza el año', () => {
+  assert.equal(mesSiguiente('2026-12-22'), '2027-01')
+  assert.equal(mesSiguiente('2027-01-05'), '2027-02')
+})
+
+test('primero lo que espera un paso, por su vencimiento; la rechazada ya emitida de nuevo no espera', () => {
+  const o = (numero, enQueVa, vence, reemplazadaPor = null) => ({ numero, enQueVa, vence, reemplazadaPor })
+  const lista = [
+    o('6', 'PAGADA', '2026-11-20'),
+    o('5', 'POR_APROBAR', '2027-01-20'),
+    o('4', 'RECHAZADA', '2026-12-20', { id: 'x' }),
+    o('3', 'RECHAZADA', '2027-01-10'),
+    o('2', 'ANULADA', '2026-12-01'),
+    o('1', 'POR_PAGAR', '2026-12-30'),
+  ]
+  assert.deepEqual(primeroLoQueEspera(lista).map((x) => x.numero), ['1', '3', '5', '6', '4', '2'])
+})
+
+test('lo que no se declara no habla de declaración ni de SUNAT', () => {
+  for (const t of CODIGOS_DE_TRIBUTO) assert.equal(/declara|SUNAT/i.test(Object.values(textosDeLaOrden(t)).join(' ')), !sinDeclaracion(t), t)
 })

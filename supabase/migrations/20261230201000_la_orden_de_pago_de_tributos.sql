@@ -192,17 +192,15 @@ begin
     if t <> 'orden_tributo_avisos' then
       perform public.activar_auditoria(t);
       execute format('grant select on public.%I to authenticated', t);
-      if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = t and policyname = 'ver_' || t) then
-        execute format('create policy %I on public.%I for select to authenticated using ((select public.tributos_ve()))', 'ver_' || t, t);
-      end if;
+      execute format('drop policy if exists %I on public.%I', 'ver_' || t, t);
+      execute format('create policy %I on public.%I for select to authenticated using ((select public.tributos_ve()))', 'ver_' || t, t);
     end if;
   end loop;
   -- La auditoría copia la fila entera, con lo que la empresa paga a SUNAT: se
   -- lee con lo mismo que la tabla, no solo con `auditoria.ver`.
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'audit_log' and policyname = 'tributos_con_su_permiso') then
-    create policy tributos_con_su_permiso on public.audit_log as restrictive for select to authenticated
-      using (tabla not in ('ordenes_tributo', 'ordenes_tributo_pagos') or (select public.tributos_ve()));
-  end if;
+  drop policy if exists tributos_con_su_permiso on public.audit_log;
+  create policy tributos_con_su_permiso on public.audit_log as restrictive for select to authenticated
+    using (tabla not in ('ordenes_tributo', 'ordenes_tributo_pagos') or (select public.tributos_ve()));
 end $$;
 
 -- 7. Lo que no se borra ni se corrige por debajo ---------------------------------------------------------
@@ -294,26 +292,29 @@ $$;
 revoke all on function public.tributos_archivo_vinculado(text) from public, anon;
 grant execute on function public.tributos_archivo_vinculado(text) to authenticated;
 
-do $$ begin
-  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'tributos_subir') then
-    create policy tributos_subir on storage.objects for insert to authenticated with check (
-      bucket_id = 'tributos' and owner_id = (select auth.uid())::text
-      and public.tributos_puede_subir(objects.name));
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'tributos_ver') then
-    create policy tributos_ver on storage.objects for select to authenticated using (
-      bucket_id = 'tributos'
-      and (owner_id = (select auth.uid())::text
-           or ((select public.tributos_ve()) and public.tributos_archivo_vinculado(objects.name))));
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'tributos_quitar_suelto') then
-    create policy tributos_quitar_suelto on storage.objects for delete to authenticated using (
-      bucket_id = 'tributos' and owner_id = (select auth.uid())::text
-      and not public.tributos_archivo_vinculado(objects.name));
-  end if;
-end $$;
+drop policy if exists tributos_subir on storage.objects;
+create policy tributos_subir on storage.objects for insert to authenticated with check (
+  bucket_id = 'tributos' and owner_id = (select auth.uid())::text
+  and public.tributos_puede_subir(objects.name));
+drop policy if exists tributos_ver on storage.objects;
+create policy tributos_ver on storage.objects for select to authenticated using (
+  bucket_id = 'tributos'
+  and (owner_id = (select auth.uid())::text
+       or ((select public.tributos_ve()) and public.tributos_archivo_vinculado(objects.name))));
+drop policy if exists tributos_quitar_suelto on storage.objects;
+create policy tributos_quitar_suelto on storage.objects for delete to authenticated using (
+  bucket_id = 'tributos' and owner_id = (select auth.uid())::text
+  and not public.tributos_archivo_vinculado(objects.name));
 
 -- 9. Ayudantes de las funciones ----------------------------------------------------------------------------
+-- A dónde lleva cada aviso: la pantalla abre la pestaña en la que la orden está
+-- hoy, no la de cuando salió el aviso.
+create or replace function public.tributo_ruta(p_orden uuid)
+returns text language sql stable set search_path to 'public' as $$
+  select '/tributos?orden=' || p_orden || '#opt-' || p_orden;
+$$;
+revoke all on function public.tributo_ruta(uuid) from public, anon, authenticated;
+
 -- El permiso, dicho como lo lee la gente. Sin el atajo del administrador: él ve
 -- las órdenes, pero cada paso es de su área.
 create or replace function public.tributos_exigir(p_permiso text)
@@ -399,9 +400,12 @@ declare
   v_ya      public.ordenes_tributo%rowtype;
   v_vieja   public.ordenes_tributo%rowtype;
   v_choca   public.ordenes_tributo%rowtype;
+  v_otra    public.ordenes_tributo%rowtype;
   v_obj     storage.objects%rowtype;
   v_numero  text;
   v_texto   text;
+  -- Una cuota, el ITAN o un arbitrio se paga en su mes; lo que se declara, desde el siguiente.
+  v_cuota   constant boolean := p_tributo in ('ITAN', 'FRACCIONAMIENTO', 'OTRO');
 begin
   if p_id is null then
     raise exception 'Vuelve a abrir el formulario de la orden.' using errcode = 'check_violation';
@@ -445,6 +449,11 @@ begin
     if extract(year from v_periodo) > extract(year from v_hoy) then
       raise exception 'La renta anual se declara de un año que ya empezó: revisa el año.' using errcode = 'check_violation';
     end if;
+  elsif v_cuota then
+    -- La cuota de enero que vence el 2 se emite en diciembre.
+    if v_periodo > (date_trunc('month', v_hoy) + interval '1 month')::date then
+      raise exception 'El mes que se paga es, a lo más, el siguiente: revísalo.' using errcode = 'check_violation';
+    end if;
   elsif v_periodo > date_trunc('month', v_hoy)::date then
     raise exception 'El mes que se declara todavía no empieza: revísalo.' using errcode = 'check_violation';
   end if;
@@ -454,8 +463,14 @@ begin
   if p_monto is null or p_monto <= 0 or p_monto > 9999999.99 or p_monto <> round(p_monto, 2) then
     raise exception 'Escribe el monto a pagar, en soles y mayor que cero, como dice la declaración.' using errcode = 'check_violation';
   end if;
-  if p_vence is null or p_vence < v_periodo or p_vence > v_hoy + 366 then
-    raise exception 'Pon el día en que vence el pago: después del mes que se declara y dentro de un año a lo más.' using errcode = 'check_violation';
+  if p_vence is null or p_vence > v_hoy + 366 then
+    raise exception 'Pon el día en que vence el pago, dentro de un año a lo más.' using errcode = 'check_violation';
+  end if;
+  if v_cuota and p_vence < v_periodo then
+    raise exception 'El pago vence en el mes que se paga o después: revisa el día.' using errcode = 'check_violation';
+  end if;
+  if not v_cuota and p_vence < (v_periodo + interval '1 month')::date then
+    raise exception 'Lo que se declara vence después de que termina su mes: revisa el día.' using errcode = 'check_violation';
   end if;
   if char_length(coalesce(v_nota, '')) > 300 then
     raise exception 'La nota pasa de 300 caracteres.' using errcode = 'check_violation';
@@ -465,10 +480,18 @@ begin
   -- Dos órdenes del mismo tributo y mes a la vez: la segunda espera a la primera.
   perform pg_advisory_xact_lock(hashtextextended('tributo:' || p_tributo || ':' || v_periodo || ':' || coalesce(v_detalle, ''), 0));
 
+  -- La otra orden vigente del mismo tributo y mes, si la hay.
+  select * into v_otra from public.ordenes_tributo o
+   where o.tributo = p_tributo and o.periodo = v_periodo and o.detalle is not distinct from v_detalle
+     and o.estado <> 'RECHAZADA' and o.anulada_en is null
+   order by o.creado_en limit 1;
+
   -- La rechazada que esta reemplaza: la que dijo Contabilidad o, si no dijo
   -- ninguna, la del mismo tributo y mes que nadie volvió a emitir. Sin esto, la
-  -- rechazada seguiría esperándola aunque ya la hubiera emitido de nuevo.
-  if v_corrige is null then
+  -- rechazada seguiría esperándola aunque ya la hubiera emitido de nuevo. Si ya
+  -- hay otra vigente, esta es por otra parte (los intereses, un saldo) y no se
+  -- adivina: daría por emitida de nuevo a una rechazada que sigue esperando.
+  if v_corrige is null and v_otra.id is null then
     select o.id into v_corrige from public.ordenes_tributo o
      where o.tributo = p_tributo and o.periodo = v_periodo and o.detalle is not distinct from v_detalle
        and o.estado = 'RECHAZADA' and o.anulada_en is null
@@ -488,15 +511,9 @@ begin
   end if;
 
   -- El mismo mes no se paga dos veces sin que alguien diga por qué.
-  if v_nota is null then
-    select * into v_choca from public.ordenes_tributo o
-     where o.tributo = p_tributo and o.periodo = v_periodo and o.detalle is not distinct from v_detalle
-       and o.estado <> 'RECHAZADA' and o.anulada_en is null
-     order by o.creado_en limit 1;
-    if found then
-      raise exception '% ya tiene la orden % por %. Si esta es por otra parte (un saldo, los intereses, una rectificatoria), escríbelo en la nota.',
-        v_texto, v_choca.numero, public.tributo_soles(v_choca.monto) using errcode = 'check_violation';
-    end if;
+  if v_nota is null and v_otra.id is not null then
+    raise exception '% ya tiene la orden % por %. Si esta es por otra parte (un saldo, los intereses, una rectificatoria), escríbelo en la nota.',
+      v_texto, v_otra.numero, public.tributo_soles(v_otra.monto) using errcode = 'check_violation';
   end if;
 
   v_obj := public.tributos_archivo(p_id, p_ruta);
@@ -510,8 +527,9 @@ begin
     v_texto || ' por ' || public.tributo_soles(p_monto)
       || case when p_vence < v_hoy then ' · venció el ' else ' · vence el ' end || to_char(p_vence, 'DD/MM/YYYY')
       || case when v_corrige is not null then '. Reemplaza a la ' || v_vieja.numero || ', que rechazaste' else '' end
+      || case when v_nota is not null then '. Nota: ' || v_nota else '' end
       || '. Tesorería lo paga cuando lo apruebes.',
-    '/tributos?ver=por-aprobar#opt-' || p_id, 'ordenes_tributo', p_id, v_yo);
+    public.tributo_ruta(p_id), 'ordenes_tributo', p_id, v_yo);
   return p_id;
 end;
 $$;
@@ -539,7 +557,7 @@ begin
   select * into v_orden from public.ordenes_tributo where id = p_id for update;
   if not found then raise exception 'Esa orden no existe.' using errcode = 'check_violation'; end if;
   if v_orden.anulada_en is not null then
-    raise exception 'Contabilidad anuló la orden %: ya no se decide.', v_orden.numero using errcode = 'check_violation';
+    raise exception 'Contabilidad anuló la orden %: ya no se decide. Recarga la pantalla para ver cómo quedó.', v_orden.numero using errcode = 'check_violation';
   end if;
   if v_orden.estado <> 'POR_APROBAR' then
     -- La misma decisión repetida (la respuesta se perdió) no cambia nada.
@@ -563,13 +581,13 @@ begin
       v_texto || ' por ' || public.tributo_soles(v_orden.monto)
         || case when v_orden.vence < v_hoy then ' · venció el ' else ' · vence el ' end || to_char(v_orden.vence, 'DD/MM/YYYY')
         || '. Gerencia lo aprobó.',
-      '/tributos?ver=por-pagar#opt-' || p_id, 'ordenes_tributo', p_id, v_yo);
+      public.tributo_ruta(p_id), 'ordenes_tributo', p_id, v_yo);
     perform public.notificar_a_permiso('tributos.emitir', 'Gerencia aprobó la orden ' || v_orden.numero,
       v_texto || ' · pasa a Tesorería para su pago.',
-      '/tributos?ver=por-pagar#opt-' || p_id, 'ordenes_tributo', p_id, v_yo);
+      public.tributo_ruta(p_id), 'ordenes_tributo', p_id, v_yo);
   else
     perform public.notificar_a_permiso('tributos.emitir', 'Gerencia rechazó la orden ' || v_orden.numero,
-      v_texto || ' · ' || v_motivo, '/tributos?ver=rechazadas#opt-' || p_id, 'ordenes_tributo', p_id, v_yo);
+      v_texto || ' · ' || v_motivo, public.tributo_ruta(p_id), 'ordenes_tributo', p_id, v_yo);
   end if;
   return p_id;
 end;
@@ -606,11 +624,11 @@ begin
   if v_orden.estado = 'POR_APROBAR' then
     perform public.notificar_a_permiso('tributos.aprobar', 'Orden de tributos anulada: ' || v_orden.numero,
       v_texto || ' · ya no espera tu aprobación. Contabilidad: ' || v_motivo,
-      '/tributos?ver=anuladas#opt-' || p_id, 'ordenes_tributo', p_id, v_yo);
+      public.tributo_ruta(p_id), 'ordenes_tributo', p_id, v_yo);
   elsif v_orden.estado = 'APROBADA' then
     perform public.notificar_a_permiso('tesoreria.registrar_pagos', 'Orden de tributos anulada: ' || v_orden.numero,
       v_texto || ' · ya no se paga. Contabilidad: ' || v_motivo,
-      '/tributos?ver=anuladas#opt-' || p_id, 'ordenes_tributo', p_id, v_yo);
+      public.tributo_ruta(p_id), 'ordenes_tributo', p_id, v_yo);
   end if;
   return p_id;
 end;
@@ -707,7 +725,7 @@ begin
   select * into v_orden from public.ordenes_tributo where id = p_orden_id for update;
   if not found then raise exception 'Esa orden no existe.' using errcode = 'check_violation'; end if;
   if v_orden.anulada_en is not null then
-    raise exception 'Contabilidad anuló la orden %: no se paga.', v_orden.numero using errcode = 'check_violation';
+    raise exception 'Contabilidad anuló la orden %: no se paga. Recarga la pantalla para ver cómo quedó.', v_orden.numero using errcode = 'check_violation';
   end if;
   if v_orden.estado = 'RECHAZADA' then
     raise exception 'Gerencia rechazó la orden %: no se paga.', v_orden.numero using errcode = 'check_violation';
@@ -740,7 +758,7 @@ begin
 
   perform public.notificar_a_permiso('tributos.emitir', 'Tributo pagado: ' || v_orden.numero,
     v_texto || ' por ' || public.tributo_soles(v_orden.monto) || ' · Tesorería adjuntó la constancia.',
-    '/tributos?ver=pagadas#opt-' || p_orden_id, 'ordenes_tributo', p_orden_id, v_yo);
+    public.tributo_ruta(p_orden_id), 'ordenes_tributo', p_orden_id, v_yo);
   return p_id;
 end;
 $$;
@@ -774,7 +792,7 @@ begin
   perform public.notificar_a_permiso('tributos.emitir', 'Pago anulado: ' || v_orden.numero,
     public.tributo_en_texto(v_orden.tributo, v_orden.detalle, v_orden.periodo)
       || ' · Tesorería anuló el pago: la orden vuelve a quedar por pagar. Motivo: ' || v_motivo,
-    '/tributos?ver=por-pagar#opt-' || v_orden.id, 'ordenes_tributo', v_orden.id, v_yo);
+    public.tributo_ruta(v_orden.id), 'ordenes_tributo', v_orden.id, v_yo);
   return p_id;
 end;
 $$;
@@ -843,8 +861,7 @@ begin
 
     insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id, creado_en)
     select u.id, left(v_titulo, 200), left(v_cuerpo, 500),
-           '/tributos?ver=' || case r.estado when 'POR_APROBAR' then 'por-aprobar' when 'APROBADA' then 'por-pagar' else 'rechazadas' end
-             || '#opt-' || r.id,
+           public.tributo_ruta(r.id),
            'ordenes_tributo', r.id, clock_timestamp()
       from public.usuarios u
      where u.activo

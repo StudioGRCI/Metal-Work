@@ -1506,9 +1506,9 @@ costo de ninguna unidad.
 
 | Qué | Quién | Cómo |
 | --- | --- | --- |
-| Emitir la orden: tributo, mes que se declara (o año, en la renta anual), monto, vencimiento y la declaración | `tributos.emitir` (Contabilidad) | `tributos_emitir`. La segunda del mismo tributo y mes (un saldo, los intereses, una rectificatoria) pide decir por qué en la nota. A Gerencia le llega el aviso. |
+| Emitir la orden: tributo, mes que se declara (o año, en la renta anual), monto, vencimiento y la declaración | `tributos.emitir` (Contabilidad) | `tributos_emitir`. La segunda del mismo tributo y mes (un saldo, los intereses, una rectificatoria) pide decir por qué en la nota. Lo que se declara es de un mes que ya empezó y vence después de que termina; una cuota (ITAN, fraccionamiento) u otro tributo puede ser hasta del mes siguiente. A Gerencia le llega el aviso, con la nota. |
 | Aprobarla o rechazarla con su motivo, en `/tributos` o desde «Por decidir» | `tributos.aprobar` (Gerencia) | `tributos_decidir`, una vez. Aprobada, avisa a Tesorería; rechazada, a Contabilidad. |
-| Volver a emitir la rechazada | `tributos.emitir` (Contabilidad) | Otra orden con otro número, que dice a cuál reemplaza. La rechazada no se corrige. |
+| Volver a emitir la rechazada | `tributos.emitir` (Contabilidad) | Otra orden con otro número, que dice a cuál reemplaza: la que se elige con «Volver a emitir» o, desde «Emitir orden de pago», la rechazada de ese tributo y mes si no hay otra vigente. La rechazada no se corrige. |
 | Pagarla entera, con la cuenta de la caja, el número de operación y la constancia | `tesoreria.registrar_pagos` y `tesoreria.caja` (Tesorería) | `tributos_pagar`, solo la aprobada y por el monto aprobado. El egreso sale solo en la caja diaria (`PAGO_TRIBUTO`). |
 | Anular un pago mal registrado, con su motivo | los mismos dos (Tesorería) | `tributos_anular_pago`: anula también su egreso y la orden vuelve a quedar por pagar. |
 | Anular la orden que no tiene pago, con su motivo | `tributos.emitir` (Contabilidad) | `tributos_anular`. Queda con su número, quién y cuándo. |
@@ -1517,6 +1517,8 @@ costo de ninguna unidad.
 La tarea `revisar_tributos` avisa a quien le toca el paso a los 5, 3 y 1 días de
 vencer, el mismo día, y una vez al vencer. El código de pago de SUNAT (NPS) vence
 el día en que se genera: lo saca Tesorería ese día y no se guarda en la orden.
+Cada aviso lleva a `/tributos?orden=…`, que abre la pestaña en la que la orden
+está hoy, no la de cuando salió el aviso.
 Lo comprueban el check 590 y `herramientas/banco/probar-orden-de-tributos.mjs`.
 
 ## El menú de cada puesto

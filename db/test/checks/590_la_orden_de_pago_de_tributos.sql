@@ -390,5 +390,55 @@ begin
   perform test.afirmar(v_n = 0, 'y no lo repite cada día');
 end $$;
 
+-- ============================================ 9. Por otra parte del mismo mes, y las cuotas
+-- Con otra vigente del mismo mes, la nueva es por otra parte: no se da por
+-- reemplazada a la rechazada que sigue esperando (auditoría, 2026-12-22).
+do $$
+declare v_vence date := pg_temp.dia('vence'); v_mes date := (pg_temp.dia('mes') - interval '1 month')::date;
+  v_base uuid := gen_random_uuid(); v_saldo uuid := gen_random_uuid(); v_interes uuid := gen_random_uuid(); v_saldo2 uuid := gen_random_uuid();
+begin
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform public.tributos_emitir(v_base, 'ONP', null, v_mes, 1000, v_vence, null, pg_temp.subir(v_base), null);
+  perform public.tributos_emitir(v_saldo, 'ONP', null, v_mes, 200, v_vence, 'saldo', pg_temp.subir(v_saldo), null);
+  reset role;
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.tributos_decidir(v_saldo, false, 'El saldo no es ese monto.');
+  reset role;
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform public.tributos_emitir(v_interes, 'ONP', null, v_mes, 35, v_vence, 'intereses', pg_temp.subir(v_interes), null);
+  perform test.afirmar((select corrige_a from public.ordenes_tributo where id = v_interes) is null,
+    'los intereses no reemplazan solos al saldo rechazado');
+  perform public.tributos_emitir(v_saldo2, 'ONP', null, v_mes, 190, v_vence, 'saldo', pg_temp.subir(v_saldo2), v_saldo);
+  perform test.afirmar((select corrige_a from public.ordenes_tributo where id = v_saldo2) = v_saldo, 'y el saldo todavía se vuelve a emitir');
+  reset role;
+  perform test.afirmar((select n.cuerpo like '%Nota: INTERESES%' and n.ruta = '/tributos?orden=' || v_interes || '#opt-' || v_interes
+                          from public.notificaciones n where n.usuario_id = pg_temp.id('gerente') and n.origen_id = v_interes),
+    'el aviso a Gerencia lleva la nota y abre la orden');
+end $$;
+
+-- El mes y el vencimiento: lo que se declara vence después de su mes; la cuota, desde él.
+do $$
+declare v_id uuid := gen_random_uuid(); v_ruta text;
+  v_este date := date_trunc('month', pg_temp.dia('hoy'))::date; v_sig date := (date_trunc('month', pg_temp.dia('hoy')) + interval '1 month')::date;
+begin
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  v_ruta := pg_temp.subir(v_id);
+  perform test.debe_fallar(format('select public.tributos_emitir(%L, ''RENTA_QUINTA'', null, %L, 10, %L, null, %L, null)', v_id, v_este, v_sig - 1, v_ruta),
+    'lo que se declara no vence en su propio mes', 'termina su mes');
+  perform test.debe_fallar(format('select public.tributos_emitir(%L, ''RENTA_QUINTA'', null, %L, 10, %L, null, %L, null)', v_id, v_sig, v_sig + 40, v_ruta),
+    'ni se declara el mes que no empieza', 'todavía no empieza');
+  perform test.debe_fallar(format('select public.tributos_emitir(%L, ''FRACCIONAMIENTO'', null, %L, 10, %L, null, %L, null)', v_id,
+      (v_sig + interval '1 month')::date, v_sig + 40, v_ruta), 'la cuota, a lo más del mes siguiente', 'el siguiente');
+  perform test.debe_fallar(format('select public.tributos_emitir(%L, ''FRACCIONAMIENTO'', null, %L, 10, %L, null, %L, null)', v_id, v_sig, v_sig - 1, v_ruta),
+    'y no vence antes de su mes', 'en el mes que se paga');
+  perform public.tributos_emitir(v_id, 'FRACCIONAMIENTO', null, v_sig, 10, v_sig + 1, null, v_ruta, null);
+  perform test.afirmar((select periodo from public.ordenes_tributo where id = v_id) = v_sig, 'la cuota del mes siguiente se emite antes de que empiece');
+  reset role;
+end $$;
+
 \echo 590 la orden de pago de tributos: ok
 rollback;

@@ -1251,19 +1251,30 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     },
   })
   // Las órdenes de pago de tributos (migración 20261230201000): Gerencia aprueba
-  // lo que emite Contabilidad, Tesorería paga (la vencida aparte, en rojo) y
+  // lo que emite Contabilidad, Tesorería paga (la vencida, aparte y en rojo) y
   // Contabilidad vuelve a emitir la rechazada. Sin el atajo del administrador:
   // no da ninguno de los tres pasos.
   const montoDeTributos = (filas: { monto: number }[]): MontoPendiente => ({ PEN: filas.reduce((n, f) => n + Number(f.monto), 0), USD: 0 })
-  if (perfil.permisos.includes('tributos.aprobar')) tareas.push({
-    clave: 'tributos_por_aprobar', ruta: '/tributos?ver=por-aprobar', tono: 'aviso',
-    texto: n => plural(n, 'orden de pago de tributos por aprobar', 'órdenes de pago de tributos por aprobar'),
-    contar: async () => {
-      const { data, error } = await supabase.from('ordenes_tributo').select('monto').eq('estado', 'POR_APROBAR').is('anulada_en', null).limit(1000)
-      if (error) throw new Error('No se pudo consultar el pendiente.')
-      return { cantidad: (data ?? []).length, monto: montoDeTributos(data ?? []) }
-    },
-  })
+  const cuentaDeTributos = (filas: { monto: number }[]) => ({ cantidad: filas.length, monto: montoDeTributos(filas) })
+  if (perfil.permisos.includes('tributos.aprobar')) {
+    let esperan: Promise<{ monto: number; vence: string }[]> | null = null
+    const porAprobar = () =>
+      (esperan ??= (async () => {
+        const { data, error } = await supabase.from('ordenes_tributo').select('monto, vence').eq('estado', 'POR_APROBAR').is('anulada_en', null).limit(1000)
+        if (error) throw new Error('No se pudo consultar el pendiente.')
+        return data ?? []
+      })())
+    tareas.push({
+      clave: 'tributos_vencidos_por_aprobar', ruta: '/tributos?ver=por-aprobar', tono: 'peligro',
+      texto: n => plural(n, 'orden de tributos vencida por aprobar', 'órdenes de tributos vencidas por aprobar'),
+      contar: async () => cuentaDeTributos((await porAprobar()).filter((o) => o.vence < hoy)),
+    })
+    tareas.push({
+      clave: 'tributos_por_aprobar', ruta: '/tributos?ver=por-aprobar', tono: 'aviso',
+      texto: n => plural(n, 'orden de pago de tributos por aprobar', 'órdenes de pago de tributos por aprobar'),
+      contar: async () => cuentaDeTributos((await porAprobar()).filter((o) => o.vence >= hoy)),
+    })
+  }
   if (perfil.permisos.includes('tesoreria.registrar_pagos')) {
     let aprobadas: Promise<{ vencidas: { monto: number }[]; resto: { monto: number }[] }> | null = null
     const porPagar = () =>
@@ -1281,16 +1292,15 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
         const sinPagar = (data ?? []).filter((o) => !pagosDe(o).some((p) => !p.anulado_en))
         return { vencidas: sinPagar.filter((o) => o.vence < hoy), resto: sinPagar.filter((o) => o.vence >= hoy) }
       })())
-    const cuenta = (filas: { monto: number }[]) => ({ cantidad: filas.length, monto: montoDeTributos(filas) })
     tareas.push({
       clave: 'tributos_vencidos', ruta: '/tributos?ver=por-pagar', tono: 'peligro',
       texto: n => plural(n, 'tributo vencido por pagar', 'tributos vencidos por pagar'),
-      contar: async () => cuenta((await porPagar()).vencidas),
+      contar: async () => cuentaDeTributos((await porPagar()).vencidas),
     })
     tareas.push({
       clave: 'tributos_por_pagar', ruta: '/tributos?ver=por-pagar', tono: 'aviso',
       texto: n => plural(n, 'tributo por pagar', 'tributos por pagar'),
-      contar: async () => cuenta((await porPagar()).resto),
+      contar: async () => cuentaDeTributos((await porPagar()).resto),
     })
   }
   if (perfil.permisos.includes('tributos.emitir')) tareas.push({

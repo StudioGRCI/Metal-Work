@@ -7,11 +7,14 @@
  *      mes pide su nota.
  *   2. Gerencia la ve en «Por decidir», aprueba una y rechaza otra con motivo.
  *   3. Contabilidad lee el motivo y la vuelve a emitir: la nueva la reemplaza.
+ *      Desde «Emitir orden de pago», la ventana dice a cuál rechazada reemplaza.
  *   4. Tesorería la paga con su constancia desde una cuenta de la caja: el
- *      egreso sale solo en la caja diaria. Anula ese pago y la paga otra vez.
+ *      egreso sale solo en la caja diaria. Anula ese pago y la paga otra vez,
+ *      cerrando la ventana con el envío en camino: el botón gira y entra uno.
  *   5. Contabilidad anula una sin pagar: queda con su número y su motivo.
  *   6. Logística y RR. HH. no la tienen en el menú ni entran por la dirección.
- *   7. Lo que la aplicación cuenta (globo, «Te toca») es lo que hay en la base.
+ *   7. Lo que la aplicación cuenta (globo, «Te toca») es lo que hay en la base,
+ *      y un aviso abre la orden en la pestaña en la que está hoy.
  *
  * Capturas a 390 y 1440 en CAPTURAS. Deja en la base las órdenes que emite.
  * Variables: BANCO_CLAVE, BASE, CAPTURAS, BANCO_BASE.
@@ -199,7 +202,9 @@ let igv, renta, otro
   // El otro tributo dice cuál es; con vencimiento pasado, avisa.
   await emitir.click()
   await v.waitFor()
-  await llenar(v, { tributo: 'OTRO', detalle: 'arbitrios de la municipalidad', monto: '890.5', vence: mas(-1) })
+  await v.locator('select[name="tributo"]').selectOption('OTRO')
+  comprobar(!/declara|SUNAT/i.test(limpio(await v.locator('form').innerText())), 'con «Otro» la ventana no habla de declaración ni de SUNAT')
+  await llenar(v, { tributo: 'OTRO', detalle: 'arbitrios de la municipalidad', monto: '890.5', vence: mas(-1), nota: 'Cuota del trimestre' })
   comprobar(limpio(await v.locator('[data-ya-vencio]').innerText()) !== '', 'un vencimiento pasado se avisa')
   await boton.click()
   await cerrada(v)
@@ -216,17 +221,25 @@ let igv, renta, otro
 {
   const { pagina, contexto, errores } = await entrar('gerencia')
   await mirarElMenu(pagina, 'Gerencia')
-  const esperan = (await consulta(`select count(*)::int n from ordenes_tributo where estado = 'POR_APROBAR' and anulada_en is null`))[0].n
+  const [cuentas] = await consulta(
+    `select count(*) filter (where vence < $1::date)::int vencidas, count(*) filter (where vence >= $1::date)::int resto
+       from ordenes_tributo where estado = 'POR_APROBAR' and anulada_en is null`,
+    [hoy],
+  )
   await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
-  comprobar(limpio(await pagina.locator('main').innerText()).includes(`${esperan} órdenes de pago de tributos por aprobar`), `«Te toca» dice las ${esperan} por aprobar`)
+  const teToca = limpio(await pagina.locator('main').innerText())
+  comprobar(new RegExp(`${cuentas.resto} (orden|órdenes) de pago de tributos por aprobar`).test(teToca), `«Te toca» dice las ${cuentas.resto} por aprobar`)
+  comprobar(new RegExp(`${cuentas.vencidas} (orden de tributos vencida|órdenes de tributos vencidas) por aprobar`).test(teToca), `y aparte las ${cuentas.vencidas} que ya vencieron`)
   await pagina.goto(`${BASE}/por-decidir`, { waitUntil: 'networkidle' })
-  const enlace = pagina.locator(`main a[href="/tributos?ver=por-aprobar#opt-${igv.id}"]:visible`).first()
+  const enlace = pagina.locator(`main a[href="/tributos?orden=${igv.id}#opt-${igv.id}"]:visible`).first()
   comprobar((await enlace.count()) === 1, '«Por decidir» trae la orden con su enlace')
+  comprobar(limpio(await pagina.locator('#tributos').innerText()).includes('Nota: CUOTA DEL TRIMESTRE'), 'y la nota de Contabilidad')
   await pagina.locator('#tributos').scrollIntoViewIfNeeded()
   await captura(pagina, 'gerencia-por-decidir-1440')
   await enlace.click()
-  await pagina.waitForURL((u) => u.pathname === '/tributos')
+  await pagina.waitForURL((u) => u.pathname === '/tributos' && u.searchParams.get('ver') === 'por-aprobar')
   await pagina.locator(`[data-orden-tributo="${igv.numero}"]`).waitFor()
+  comprobar(await pagina.locator(`[data-orden-tributo="${igv.numero}"]`).evaluate((f) => f.getBoundingClientRect().top < window.innerHeight), 'el enlace abre la pestaña de la orden con su fila a la vista')
   comprobar((await pagina.locator('[data-emitir-orden], [data-anular-orden], [data-pagar-orden]').count()) === 0, 'Gerencia no emite, no anula ni paga')
   await captura(pagina, 'gerencia-por-aprobar-1440')
 
@@ -241,6 +254,11 @@ let igv, renta, otro
   comprobar(a.estado === 'APROBADA' && a.decidida_por !== null, 'aprobada en la base, con quién la decidió')
   comprobar(limpio(await pagina.locator('[data-aviso-tributos]').innerText()).includes(`${igv.numero} · Orden aprobada`), 'el encabezado dice cuál aprobó')
 
+  await pagina.locator(`[data-aprobar-orden="${otro.numero}"]`).click()
+  await v.waitFor()
+  comprobar(limpio(await v.innerText()).includes('venció el') && limpio(await v.locator('[data-nota-de-la-orden]').innerText()).includes('CUOTA DEL TRIMESTRE'), 'la ventana dice que ya venció y muestra la nota')
+  await pagina.keyboard.press('Escape')
+  await cerrada(v)
   await pagina.locator(`[data-rechazar-orden="${renta.numero}"]`).click()
   await v.waitFor()
   await v.locator('textarea[name="motivo"]').fill('El monto no calza con la declaración')
@@ -267,8 +285,14 @@ let nueva
   const fila = pagina.locator(`[data-orden-tributo="${renta.numero}"]`)
   comprobar((await fila.count()) === 1 && limpio(await fila.innerText()).includes('no calza con la declaración'), 'entra a la rechazada y lee el motivo')
   await captura(pagina, 'contabilidad-rechazada-1440')
-  await pagina.locator(`[data-emitir-orden="${renta.numero}"]`).click()
   const v = pagina.locator(VENTANA)
+  await pagina.locator('[data-emitir-orden=""]').click()
+  await v.waitFor()
+  await llenar(v, { tributo: 'RENTA_MENSUAL', monto: '6015', vence: mas(3) })
+  comprobar(limpio(await v.locator('[data-ya-hay-orden]').innerText()).includes(`Reemplaza a la orden ${renta.numero}`), 'desde «Emitir orden de pago», la ventana dice a cuál rechazada reemplaza')
+  await pagina.keyboard.press('Escape')
+  await cerrada(v)
+  await pagina.locator(`[data-emitir-orden="${renta.numero}"]`).click()
   await v.waitFor()
   comprobar((await v.locator('input[name="monto"]').inputValue()) === '6150' && (await v.locator('select[name="tributo"]').inputValue()) === 'RENTA_MENSUAL', 'la nueva sale con los datos de la rechazada')
   await llenar(v, { monto: '6015' })
@@ -279,6 +303,14 @@ let nueva
   await fila.locator(`text=${nueva?.numero}`).waitFor({ timeout: 15000 }).catch(() => {})
   comprobar(limpio(await fila.innerText()).includes(`Se volvió a emitir con la ${nueva?.numero}`), 'la rechazada dice con cuál se volvió a emitir')
   comprobar((await fila.locator('button').count()) === 0, 'y ya no ofrece nada')
+  await fila.getByRole('link', { name: nueva?.numero }).click()
+  await pagina.waitForURL((u) => u.searchParams.get('ver') === 'por-aprobar', { timeout: 15000 }).catch(() => {})
+  comprobar((await pagina.locator(`[data-orden-tributo="${nueva?.numero}"]`).count()) === 1, 'y su número lleva a la nueva, donde está hoy')
+  // El aviso del rechazo es de antes: la orden se abre igual donde está.
+  const [aviso] = await consulta(`select ruta from notificaciones where origen_id = $1 and titulo ilike '%rechaz%' order by creado_en desc limit 1`, [renta.id])
+  await pagina.goto(`${BASE}${aviso?.ruta}`, { waitUntil: 'networkidle' })
+  await pagina.waitForURL((u) => u.searchParams.get('ver') === 'rechazadas', { timeout: 15000 }).catch(() => {})
+  comprobar((await fila.count()) === 1, 'el aviso del rechazo abre la rechazada')
 
   // 5. Anula una sin pagar.
   await pagina.goto(`${BASE}/tributos?ver=por-aprobar`, { waitUntil: 'networkidle' })
@@ -315,7 +347,7 @@ let nueva
   )
   if (!caja) throw new Error('No hay en el banco una cuenta de la caja en soles, activa y con el día abierto.')
   const v = pagina.locator(VENTANA)
-  async function pagar(operacion, foto) {
+  async function pagar(operacion, { foto, cerrarEnCamino } = {}) {
     await pagina.locator(`[data-pagar-orden="${igv.numero}"]`).click()
     await v.waitFor()
     await v.locator('input[name="operacion"]').fill(operacion)
@@ -323,12 +355,29 @@ let nueva
     await v.locator('input[name="archivo"]').setInputFiles(CONSTANCIA)
     if (foto) await captura(pagina, foto, false)
     const boton = v.locator('button[type="submit"]')
-    await boton.click()
-    await boton.click({ timeout: 400 }).catch(() => {})
-    await cerrada(v)
+    if (cerrarEnCamino) {
+      const lento = async (ruta) => {
+        if (ruta.request().headers()['next-action']) await new Promise((r) => setTimeout(r, 2500))
+        await ruta.continue()
+      }
+      await pagina.route('**/tributos**', lento)
+      await boton.click()
+      await v.getByRole('button', { name: 'Cancelar' }).click()
+      await cerrada(v)
+      const fila = pagina.locator(`[data-orden-tributo="${igv.numero}"]`)
+      comprobar(limpio(await fila.innerText()).includes('El pago se sigue enviando'), 'cerrada con el pago en camino, la fila dice que se sigue enviando')
+      await pagina.locator(`[data-pagar-orden="${igv.numero}"]`).click({ timeout: 800 }).catch(() => {})
+      comprobar((await v.count()) === 0, 'y su botón no abre otra ventana')
+      await fila.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+      await pagina.unroute('**/tributos**', lento)
+    } else {
+      await boton.click()
+      await boton.click({ timeout: 400 }).catch(() => {})
+      await cerrada(v)
+    }
     return hasta(() => consulta('select * from ordenes_tributo_pagos where orden_id = $1 and anulado_en is null', [igv.id]), (f) => f.length === 1)
   }
-  const [pago] = await pagar('00451278', 'tesoreria-pagar-1440')
+  const [pago] = await pagar('00451278', { foto: 'tesoreria-pagar-1440' })
   comprobar(Number(pago?.monto) === 18452.3 && pago?.operacion === '00451278', 'el pago queda entero, con su operación')
   const mov = async (id) =>
     (await consulta(`select caja_id, tipo::text, monto, anulado_en from movimientos_caja where origen = 'PAGO_TRIBUTO' and origen_id = $1`, [id]))[0]
@@ -350,7 +399,7 @@ let nueva
   comprobar(Boolean(anulado.anulado_en) && Boolean((await mov(pago.id))?.anulado_en), 'anulado el pago, su egreso también')
   await pagina.goto(`${BASE}/tributos?ver=por-pagar`, { waitUntil: 'networkidle' })
   comprobar(limpio(await pagina.locator(`[data-orden-tributo="${igv.numero}"]`).innerText()).includes('El número de operación era de otro pago'), 'vuelve a quedar por pagar y dice por qué se anuló')
-  const [otra] = await pagar('00451300')
+  const [otra] = await pagar('00451300', { cerrarEnCamino: true })
   comprobar(otra?.id !== pago.id, 'y se paga otra vez')
   comprobar(errores.length === 0, `sin errores de consola en Tesorería (${errores.join(' | ')})`)
   await contexto.close()

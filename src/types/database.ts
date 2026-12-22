@@ -28990,6 +28990,12 @@ export type Database = {
         }
         Returns: string
       }
+      tributo_ruta: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
+      }
       tributo_soles: {
         Args: {
           p_monto: number | null

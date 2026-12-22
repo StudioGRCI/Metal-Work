@@ -30,8 +30,11 @@ const ICONOS: Record<ClaveGrupo, typeof FilePenLine> = {
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
-/** Lo que más espera de un grupo: su primera fila con días, que ya viene la más antigua. */
-const masAntigua = (g: GrupoPorDecidir) => (g.aparte ? null : (g.filas.find((f) => f.dias !== null)?.dias ?? null))
+/** Lo que más espera de un grupo. No es su primera fila: los tributos van por su vencimiento. */
+function masAntigua(g: GrupoPorDecidir): number | null {
+  const dias = g.filas.map((f) => f.dias).filter((d): d is number => d !== null)
+  return g.aparte || dias.length === 0 ? null : Math.max(...dias)
+}
 
 /**
  * Lo que espera a Gerencia, reunido (plan 12, entrega 12.1). No se aprueba aquí:
