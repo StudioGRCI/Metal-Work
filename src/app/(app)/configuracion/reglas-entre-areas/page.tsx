@@ -12,7 +12,7 @@ import {
   GRUPOS_DE_REGLA,
   MODOS_DE_REGLA,
   modoConSusDias,
-  modosPosibles,
+  seCambiaDesdeLaPantalla,
   ORDEN_DE_LOS_MODOS,
   resumenDeModos,
 } from '@/lib/dominio/reglas-entre-areas'
@@ -186,7 +186,7 @@ function distintaDeLoAprobado(r: ReglaALaVista) {
 /** Una regla: quién espera a quién, su modo de hoy, lo aprobado y su historial. */
 function FilaDeRegla({ regla: r, cambia }: { regla: ReglaALaVista; cambia: boolean }) {
   const hoy = MODOS_DE_REGLA[r.modo]
-  const seCambia = cambia && r.gobernada && modosPosibles(r.modo_aprobado).length > 0
+  const seCambia = cambia && r.gobernada && seCambiaDesdeLaPantalla(r.modo, r.modo_aprobado)
   const distinta = r.gobernada && distintaDeLoAprobado(r)
   return (
     <li id={`regla-${r.numero}`} className="scroll-mt-20 grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-4 sm:grid-cols-[2rem_minmax(0,1fr)] md:grid-cols-[2rem_minmax(0,1fr)_auto]" data-regla={r.codigo}>

@@ -7,6 +7,9 @@
 -- espera; la de la entrega de la compra en «Se quita» le quitaba a Almacén el
 -- «recibir sin la entrega» (auditoría de la entrega 7, 2026-12-22).
 --
+-- «Frena» entra siempre: si una regla vuelve a frenar, vuelve lo de antes
+-- (decisión 6), también la que se aprobó frenando y alguien dejó en otro modo.
+--
 -- La pantalla ya ofrece solo esos dos y su acción rechaza los demás, pero la
 -- regla de negocio vive en la base: por la API, la cuenta del administrador
 -- podía poner cualquiera. Este disparador lo detiene cuando el cambio lo hace
@@ -28,7 +31,8 @@ begin
   if (new.modo is distinct from old.modo or new.dias_de_espera is distinct from old.dias_de_espera)
      and (public.usuario_actual() is not null
           or coalesce(current_setting('role', true), 'none') in ('authenticated', 'anon'))
-     and (new.modo_aprobado = 'FRENA' or new.modo not in ('FRENA', new.modo_aprobado)) then
+     and new.modo <> 'FRENA'
+     and (new.modo_aprobado = 'FRENA' or new.modo <> new.modo_aprobado) then
     if new.modo_aprobado = 'FRENA' then
       raise exception 'La regla % («%») se aprobó para que siga frenando: no se cambia desde aquí.', new.numero, new.nombre
         using errcode = 'check_violation';

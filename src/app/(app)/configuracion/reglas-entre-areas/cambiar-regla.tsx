@@ -65,8 +65,6 @@ export function CambiarRegla({
   const campoDias = useRef<HTMLInputElement>(null)
   useCursorAlRechazo(envio.enviando, errorDelMotivo ?? errorDeLosDias, () => (errorDelMotivo ? motivo.current : campoDias.current))
 
-  const diasElegidos = elegido === 'ESPERA' ? Number(diasEscritos) || null : null
-  const sinCambio = elegido === modo && diasElegidos === (modo === 'ESPERA' ? dias : null)
 
   function abrir() {
     setElegido(modo)
@@ -80,6 +78,11 @@ export function CambiarRegla({
   // dejarlo como está.
   const posibles = modosPosibles(modoAprobado)
   const opciones = ORDEN_DE_LOS_MODOS.filter((m) => posibles.includes(m) || m === modo)
+  // Los días se cambian solo en la que se aprobó esperando: en otra, «Espera»
+  // está fuera de lo aprobado y solo se ofrece para dejarla como está.
+  const conDias = elegido === 'ESPERA' && posibles.includes('ESPERA')
+  const diasElegidos = conDias ? Number(diasEscritos) || null : null
+  const sinCambio = elegido === modo && (!posibles.includes(modo) || diasElegidos === (modo === 'ESPERA' ? dias : null))
 
   const idMotivo = `motivo-${codigo}`
   const idDias = `dias-${codigo}`
@@ -146,12 +149,12 @@ export function CambiarRegla({
               </div>
               <p className="mt-2 text-xs text-texto-suave">
                 {opciones.length > posibles.length
-                  ? '«Frena» y lo aprobado en el plan, y el modo de hoy para dejarlo como está: el sistema está preparado solo para los dos primeros en esta regla.'
+                  ? 'El modo de hoy está fuera de lo aprobado y se muestra para dejarlo como está: el sistema está preparado solo para «Frena» y lo aprobado en el plan.'
                   : 'Solo estos dos: el sistema está preparado para ellos en esta regla. Otro modo necesita su propia entrega.'}
               </p>
             </fieldset>
 
-            {elegido === 'ESPERA' && (
+            {conDias && (
               <Campo
                 etiqueta="Días hábiles de espera"
                 htmlFor={idDias}
@@ -209,7 +212,7 @@ export function CambiarRegla({
             alCancelar={() => setAbierta(false)}
             texto="Guardar el cambio"
             disabled={sinCambio}
-            nota={sinCambio ? (opciones.includes('ESPERA') ? 'Todavía no cambiaste el modo ni los días.' : 'Todavía no cambiaste el modo.') : undefined}
+            nota={sinCambio ? (posibles.includes('ESPERA') ? 'Todavía no cambiaste el modo ni los días.' : 'Todavía no cambiaste el modo.') : undefined}
           />
         </form>
       </Ventana>

@@ -69,10 +69,16 @@ export const GRUPOS_DE_REGLA: { valor: GrupoDeRegla; etiqueta: string }[] = [
  * modo la pantalla prometería algo que el candado no cumple (una regla «por
  * confirmar» en «Espera» frena para siempre, porque su candado no dice desde
  * cuándo espera; «Se quita» en la 18 le quitaba a Almacén el «recibir sin la
- * entrega»). Otro modo pide su propia entrega. Vacío si se aprobó que frene.
+ * entrega»). Otro modo pide su propia entrega. «Frena» entra siempre: si una
+ * regla vuelve a frenar, vuelve lo de antes (decisión 6).
  */
 export function modosPosibles(modoAprobado: ModoDeRegla): ModoDeRegla[] {
-  return modoAprobado === 'FRENA' ? [] : ['FRENA', modoAprobado]
+  return modoAprobado === 'FRENA' ? ['FRENA'] : ['FRENA', modoAprobado]
+}
+
+/** Si la regla tiene a qué cambiar desde la pantalla: la aprobada frenando, solo si hoy está en otro modo. */
+export function seCambiaDesdeLaPantalla(modo: ModoDeRegla, modoAprobado: ModoDeRegla): boolean {
+  return modo !== 'FRENA' || modoAprobado !== 'FRENA'
 }
 
 /** El motivo y los días, como los pide `cambiar_regla_entre_areas`: aquí solo para la ayuda del formulario. */

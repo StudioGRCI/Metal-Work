@@ -79,4 +79,16 @@ select test.afirmar(
   (select modo from public.reglas_entre_areas where codigo = :'avisa') = 'AVISA',
   'y el administrador la devuelve a lo aprobado');
 
+-- 4. «Frena» entra siempre: también en la que se aprobó frenando y alguien
+-- dejó en otro modo (decisión 6: si vuelve a frenar, vuelve lo de antes).
+update public.reglas_entre_areas set modo_aprobado = 'FRENA', dias_aprobados = null, entrega = null where codigo = :'se_quita';
+select pg_temp.cambiar(:'se_quita', 'FRENA', null, 'Check 590: vuelve a frenar como se aprobó.');
+select test.afirmar(
+  (select modo from public.reglas_entre_areas where codigo = :'se_quita') = 'FRENA',
+  'la que se aprobó frenando y estaba quitada vuelve a «Frena»');
+select test.debe_fallar(
+  format('select pg_temp.cambiar(%L, %L, null, %L)', :'se_quita', 'SE_QUITA', 'Check 590: que se vuelva a quitar.'),
+  'y de ahí no sale a otro modo', 'se aprobó para que siga frenando');
+reset role;
+
 rollback;
