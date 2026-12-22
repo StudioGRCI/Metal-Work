@@ -18,7 +18,7 @@
  *      movió y ofrece empezar de nuevo con el de ahora.
  *   6. En 390 la lista no se sale de costado, y «−» baja.
  *   7. Gerencia ve la misma lista sin mandos ni barra, en 1440 y en 390.
- *   Además, desde el filtro «Sin subfamilia» crea una subfamilia y clasifica
+ *   Además, desde el filtro «Falta la subfamilia» crea una subfamilia y clasifica
  *   en ella, con «Clasificar» la cambia, la búsqueda en
  *   todas las familias no ajusta, y «Cambios» se acota por fechas.
  *
@@ -97,6 +97,9 @@ async function entrar(correo, viewport = MONITOR) {
   return { pagina, contexto, errores }
 }
 
+// La familia entera: el inventario abre con los que tienen foto (2026-12-22) y
+// en el banco casi ninguno la tiene.
+const TODO = `/almacen/inventario?familia=${familia.id}&ver=todo`
 const fila = (pagina, codigo) => pagina.locator(`tr[data-material="${codigo}"]`)
 const codigosEnLista = (pagina) => pagina.locator('tr[data-material]').evaluateAll((trs) => trs.map((t) => t.dataset.material))
 const existencia = async (pagina, codigo) => Number(await fila(pagina, codigo).locator('[data-existencia]').getAttribute('data-existencia'))
@@ -108,6 +111,11 @@ const almacen = await entrar('almacen.local@metalwork.test')
   const { pagina, errores } = almacen
   await pagina.goto(`${BASE}/almacen/inventario`, { waitUntil: 'networkidle' })
   const tarjeta = pagina.locator(`a[data-familia="${FAMILIA}"]`)
+  // Sin ninguna foto, la familia espera en «Falta la foto», plegada al final.
+  const abrirFaltaLaFoto = async () => {
+    if (!(await tarjeta.isVisible())) await pagina.locator('#falta-la-foto summary').click()
+  }
+  await abrirFaltaLaFoto()
   comprobar((await tarjeta.count()) === 1, `Almacén ve la tarjeta de ${FAMILIA}`)
   const [{ n }] = await consulta(`select count(*)::int as n from public.materiales where activo and categoria_id = $1`, [familia.id])
   comprobar((await tarjeta.innerText()).includes(`${n} materiales`), `la tarjeta cuenta ${n} materiales, como la base`)
@@ -115,6 +123,9 @@ const almacen = await entrar('almacen.local@metalwork.test')
 
   await Promise.all([pagina.waitForURL((u) => u.searchParams.get('familia') === familia.id, { timeout: 15000 }), tarjeta.click()])
   await pagina.waitForLoadState('networkidle')
+  const mostrar = pagina.getByRole('group', { name: 'Qué materiales mostrar' })
+  await Promise.all([pagina.waitForURL((u) => u.searchParams.get('ver') === 'todo', { timeout: 15000 }), mostrar.getByRole('link', { name: /^Todo/ }).click()])
+  await pagina.locator('tr[data-material]').nth(n - 1).waitFor({ timeout: 15000 })
   const codigos = await codigosEnLista(pagina)
   comprobar(codigos.length === n, `la familia lista sus ${n} materiales activos, también los que no tienen saldo (${codigos.length})`)
   const [a, b, c, d] = codigos
@@ -134,7 +145,6 @@ const almacen = await entrar('almacen.local@metalwork.test')
   await pagina.screenshot({ path: join(CAPTURAS, 'inventario-cambios-sin-guardar-1440.png') })
 
   // 3. Filtrar dentro de la familia no pierde lo escrito.
-  const mostrar = pagina.getByRole('group', { name: 'Qué materiales mostrar' })
   await Promise.all([
     pagina.waitForURL((u) => u.searchParams.get('ver') === 'sin-saldo', { timeout: 15000 }),
     mostrar.getByRole('link', { name: /^Sin saldo/ }).click(),
@@ -144,7 +154,7 @@ const almacen = await entrar('almacen.local@metalwork.test')
     (await barra(pagina).locator('[data-cuenta-cambios]').getAttribute('data-cuenta-cambios')) === '3',
     `filtrando «Sin saldo», la barra sigue con los 3 cambios («${(await barra(pagina).locator('[data-cuenta-cambios]').innerText()).trim()}»)`,
   )
-  await Promise.all([pagina.waitForURL((u) => !u.searchParams.has('ver'), { timeout: 15000 }), mostrar.getByRole('link', { name: /^Todo/ }).click()])
+  await Promise.all([pagina.waitForURL((u) => u.searchParams.get('ver') === 'todo', { timeout: 15000 }), mostrar.getByRole('link', { name: /^Todo/ }).click()])
   await fila(pagina, a).waitFor()
   comprobar(
     (await fila(pagina, a).locator('input[data-cantidad]').inputValue()) === String(antes.a + 2),
@@ -161,8 +171,10 @@ const almacen = await entrar('almacen.local@metalwork.test')
   comprobar((await barra(pagina).innerText()).includes('3 cambios sin guardar'), '«Quedarme» conserva los tres cambios')
 
   // «Atrás» hasta las familias y «Adelante» de vuelta: lo escrito sigue.
-  for (let i = 0; i < 3; i++) await pagina.goBack()
-  await pagina.locator(`a[data-familia="${FAMILIA}"]`).waitFor({ timeout: 15000 })
+  for (let i = 0; i < 4; i++) await pagina.goBack()
+  await tarjeta.waitFor({ state: 'attached', timeout: 15000 })
+  await pagina.goForward()
+  await pagina.waitForURL((u) => u.searchParams.get('familia') === familia.id, { timeout: 15000 })
   await pagina.goForward()
   await fila(pagina, a).waitFor({ timeout: 15000 })
   await barra(pagina).locator('[data-cuenta-cambios="3"]').waitFor({ timeout: 15000 })
@@ -230,7 +242,7 @@ const almacen = await entrar('almacen.local@metalwork.test')
   comprobar((await pagina.locator(`tr[data-material="${a}"]`).count()) === 1, '«Stock en almacén» ya tiene el material que estaba en 0')
 
   // 5. Saldo que cambió mientras editaba, con tres toques.
-  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}${TODO}`, { waitUntil: 'networkidle' })
   const antesD = await existencia(pagina, d)
   await fila(pagina, d).locator('input[data-cantidad]').fill(String(antesD + 4))
   await base.query(
@@ -243,9 +255,10 @@ const almacen = await entrar('almacen.local@metalwork.test')
   await ventana.waitFor()
   await ventana.getByLabel(/^Llegó material/).check()
   const [{ antesTres }] = await consulta(`select count(*)::int as "antesTres" from public.conteos_inventario`)
+  // Solo los del formulario: la pregunta por los avisos sale sola cada minuto.
   let envios = 0
   pagina.on('request', (r) => {
-    if (r.method() === 'POST' && r.headers()['next-action']) envios++
+    if (r.method() === 'POST' && r.headers()['next-action'] && r.headers()['content-type']?.startsWith('multipart/form-data')) envios++
   })
   const boton = ventana.getByRole('button', { name: 'Guardar en el kardex' })
   await boton.click()
@@ -268,7 +281,7 @@ const almacen = await entrar('almacen.local@metalwork.test')
     (await fila(pagina, d).locator('input[data-cantidad]').inputValue()) === String(antesD + 1) && (await barra(pagina).count()) === 0,
     '«Empezar de nuevo» deja la fila con el saldo de ahora y sin cambios',
   )
-  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}${TODO}`, { waitUntil: 'networkidle' })
   await fila(pagina, a).getByRole('button', { name: /^Subir 1 de / }).click()
   await fila(pagina, b).getByRole('button', { name: /^Subir 1 de / }).click()
   await barra(pagina).getByRole('button', { name: 'Descartar' }).click()
@@ -304,8 +317,8 @@ const almacen = await entrar('almacen.local@metalwork.test')
     const [{ sub }] = await consulta(`select s.nombre as sub from public.materiales m join public.subfamilias_material s on s.id = m.subfamilia_id where m.codigo = $1`, [sinSub])
     comprobar(sub === nombre, `«Clasificar» le pone ${nombre} y sale del filtro`)
   } else comprobar(false, `${FAMILIA} tiene algún material sin subfamilia para clasificar`)
-  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
-  comprobar((await pagina.locator('[data-clasificar]').count()) === 0, 'fuera del filtro «Sin subfamilia» no se ofrece clasificar en cada fila')
+  await pagina.goto(`${BASE}${TODO}`, { waitUntil: 'networkidle' })
+  comprobar((await pagina.locator('[data-clasificar]').count()) === 0, 'fuera del filtro «Falta la subfamilia» no se ofrece clasificar en cada fila')
   // Con «Clasificar», una ya puesta se cambia.
   if (sinSub) {
     await Promise.all([
@@ -335,7 +348,7 @@ const almacen = await entrar('almacen.local@metalwork.test')
   const { pagina, errores, contexto } = await entrar('almacen.local@metalwork.test', CELULAR)
   await pagina.goto(`${BASE}/almacen/inventario`, { waitUntil: 'networkidle' })
   await pagina.screenshot({ path: join(CAPTURAS, 'inventario-entrada-390.png') })
-  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}${TODO}`, { waitUntil: 'networkidle' })
   const [primero] = await codigosEnLista(pagina)
   const antes = await existencia(pagina, primero)
   await fila(pagina, primero).getByRole('button', { name: /^Bajar 1 de / }).click()
@@ -370,7 +383,7 @@ const almacen = await entrar('almacen.local@metalwork.test')
 // 7. Gerencia consulta.
 for (const viewport of [MONITOR, CELULAR]) {
   const { pagina, errores, contexto } = await entrar('gerencia.local@metalwork.test', viewport)
-  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}${TODO}`, { waitUntil: 'networkidle' })
   const filas = await codigosEnLista(pagina)
   comprobar(filas.length > 0, `Gerencia ve la lista (${filas.length}) en ${viewport.width}`)
   comprobar((await pagina.getByRole('button', { name: /^(Subir|Bajar) 1 de / }).count()) === 0, `Gerencia no tiene + ni − en ${viewport.width}`)

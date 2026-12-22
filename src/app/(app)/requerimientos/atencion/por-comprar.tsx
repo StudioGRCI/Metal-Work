@@ -10,6 +10,7 @@ import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import type { MaterialParaConteo } from '@/lib/datos/atencion-materiales'
 import type { ProveedorParaCompra } from '@/lib/datos/proveedores'
+import { proveedorEnUnaLinea, type ProveedorDelMaterial } from '@/lib/dominio/proveedor-de-material'
 import { cantidad, fecha } from '@/lib/format'
 
 /** Un insumo por comprar, con el material como lo nombra el catálogo para agruparlo. */
@@ -102,6 +103,8 @@ function GrupoDeInsumos({
     return [...grupos.entries()].sort(([, a], [, b]) => a[0].material.localeCompare(b[0].material, 'es'))
   }, [grupo.insumos])
 
+  const proveedorDe = useMemo(() => new Map(materiales.map((m) => [m.id, m.proveedor ?? null])), [materiales])
+
   function alternar(ids: string[], marcar: boolean) {
     setMarcados((previo) => {
       const nuevo = new Set(previo)
@@ -169,6 +172,7 @@ function GrupoDeInsumos({
                   total={unidades.size === 1 ? `${cantidad(total)} ${insumos[0].unidad}` : null}
                   marcados={marcados}
                   alternar={alternar}
+                  proveedor={proveedorDe.get(insumos[0].material_id ?? '') ?? null}
                 />
               )
             })
@@ -186,6 +190,7 @@ function MaterialPorComprar({
   total,
   marcados,
   alternar,
+  proveedor,
 }: {
   insumos: InsumoPorComprar[]
   todos: boolean
@@ -193,6 +198,8 @@ function MaterialPorComprar({
   total: string | null
   marcados: Set<string>
   alternar: (ids: string[], marcar: boolean) => void
+  /** A quién se le compra, para juntar en una orden lo del mismo proveedor. */
+  proveedor: ProveedorDelMaterial | null
 }) {
   const primero = insumos[0]
   const rqs = new Set(insumos.map((i) => i.requerimiento_id)).size
@@ -222,6 +229,7 @@ function MaterialPorComprar({
             {insumos.length} {insumos.length === 1 ? 'insumo' : 'insumos'}
             {rqs > 1 ? ` de ${rqs} RQ` : ''}
           </span>
+          {proveedor && <span className="block text-xs text-texto-suave">Proveedor: {proveedorEnUnaLinea(proveedor)}</span>}
         </TD>
         <TD colSpan={3} className="hidden sm:table-cell">
           <span className="font-semibold text-texto">{primero.material}</span>
@@ -231,6 +239,11 @@ function MaterialPorComprar({
             · {insumos.length} {insumos.length === 1 ? 'insumo' : 'insumos'}
             {rqs > 1 ? ` de ${rqs} RQ` : ''}
           </span>
+          {proveedor && (
+            <span className="mt-1 block text-xs text-texto-suave" data-proveedor="">
+              Proveedor: {proveedorEnUnaLinea(proveedor)}
+            </span>
+          )}
         </TD>
         <TD className="text-right tabular font-semibold whitespace-nowrap text-texto">{total ?? '—'}</TD>
       </TR>

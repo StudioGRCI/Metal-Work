@@ -188,7 +188,7 @@ const nombreFamilia = `MW-Inventario-${FAMILIA.toUpperCase().replace(/[^A-Z0-9]+
 let pdfEntero
 {
   const { pagina } = almacen
-  const entera = await compararCon(pagina, `familia=${familia.id}`, 'toda la familia', { nombreEsperado: nombreFamilia, nombreGenerador: yo.n })
+  const entera = await compararCon(pagina, `familia=${familia.id}&ver=todo`, 'toda la familia', { nombreEsperado: nombreFamilia, nombreGenerador: yo.n })
   pdfEntero = entera.pdf
   comprobar((await pagina.locator('[data-compartir]').count()) === 0, 'sin compartir archivos, «Compartir» no aparece y quedan «PDF» y «Excel»')
   await compararCon(pagina, `familia=${familia.id}&ver=sin-saldo`, 'solo sin saldo', { nombreEsperado: nombreFamilia, nombreGenerador: yo.n })
@@ -199,13 +199,13 @@ let pdfEntero
       .toUpperCase()
       .replace(/[^A-Z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
-    await compararCon(pagina, `familia=${familia.id}&sub=${conSub.id}`, `subfamilia ${conSub.nombre}`, { nombreEsperado: `${nombreFamilia}-${sub}`, nombreGenerador: yo.n })
+    await compararCon(pagina, `familia=${familia.id}&ver=todo&sub=${conSub.id}`, `subfamilia ${conSub.nombre}`, { nombreEsperado: `${nombreFamilia}-${sub}`, nombreGenerador: yo.n })
   } else console.log('  (la familia no tiene subfamilias con materiales: se salta ese caso)')
   const [palabra] = (await codigosEnLista(pagina)).length ? [((await pagina.locator('tr[data-material] p.font-medium').first().innerText()) || 'a').split(/\s+/)[0]] : ['a']
-  await compararCon(pagina, `familia=${familia.id}&q=${encodeURIComponent(palabra.toLowerCase())}`, `búsqueda «${palabra.toLowerCase()}»`, { nombreEsperado: nombreFamilia, nombreGenerador: yo.n })
+  await compararCon(pagina, `familia=${familia.id}&ver=todo&q=${encodeURIComponent(palabra.toLowerCase())}`, `búsqueda «${palabra.toLowerCase()}»`, { nombreEsperado: nombreFamilia, nombreGenerador: yo.n })
 
   // 3. Un cambio escrito y sin guardar.
-  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=todo`, { waitUntil: 'networkidle' })
   const aviso = pagina.locator('[data-estado-compartir]')
   comprobar((await aviso.innerText()).trim() === '', 'sin cambios escritos, no dice nada')
   const primera = pagina.locator('tr[data-material]').first()
@@ -226,7 +226,7 @@ let pdfEntero
   comprobar((await aviso.innerText()).trim() === '', 'con «+» y «−» de vuelta al saldo, al bajar no dice que hay un cambio')
 
   // Un filtro que no deja nada: no hay nada que compartir.
-  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&q=zzzzqqq`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=todo&q=zzzzqqq`, { waitUntil: 'networkidle' })
   comprobar(
     (await pagina.locator('[data-bajar-pdf]').isDisabled()) && (await pagina.locator('[data-bajar-excel]').isDisabled()),
     'con un filtro vacío, «PDF» y «Excel» se apagan',
@@ -234,7 +234,7 @@ let pdfEntero
   comprobar((await aviso.innerText()).trim() === '', 'y el renglón calla: lo dice la lista vacía debajo')
 
   // La sesión se cayó: no baja la página de ingreso como si fuera el PDF.
-  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=todo`, { waitUntil: 'networkidle' })
   await pagina.route('**/almacen/inventario/pdf?**', (r) => r.fulfill({ status: 307, headers: { location: '/ingresar' } }))
   let bajo = false
   pagina.once('download', () => (bajo = true))
@@ -250,7 +250,7 @@ let pdfEntero
 {
   const tel = await entrar('almacen.local@metalwork.test', CELULAR, { comparte: true })
   const { pagina } = tel
-  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=todo`, { waitUntil: 'networkidle' })
   const boton = pagina.locator('[data-compartir]')
   comprobar(await boton.isVisible(), 'con un navegador que comparte archivos, aparece «Compartir»')
   const ancho = await pagina.evaluate(() => document.documentElement.scrollWidth)
@@ -269,7 +269,7 @@ let pdfEntero
   await tel.contexto.close()
 
   const safari = await entrar('almacen.local@metalwork.test', CELULAR, { comparte: true, pideToque: true })
-  await safari.pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await safari.pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=todo`, { waitUntil: 'networkidle' })
   const otro = safari.pagina.locator('[data-compartir]')
   await otro.click()
   const estadoSafari = safari.pagina.locator('[data-estado-compartir]')
@@ -320,7 +320,7 @@ let pdfEntero
 // 4. Gerencia lo baja; Diseño y sin sesión, no.
 {
   const gerencia = await entrar('gerencia.local@metalwork.test', MONITOR, { comparte: true })
-  await gerencia.pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await gerencia.pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=todo`, { waitUntil: 'networkidle' })
   comprobar((await gerencia.pagina.locator('[data-modo-clasificar]').count()) === 0, 'Gerencia no ve «Clasificar»')
   comprobar(
     !(await gerencia.pagina.locator('[data-compartir]').isVisible()) &&
@@ -358,7 +358,7 @@ let pdfEntero
 // 1440 de Almacén, y la primera hoja del PDF en PNG.
 {
   const monitor = await entrar('almacen.local@metalwork.test', MONITOR, { comparte: true })
-  await monitor.pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  await monitor.pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=todo`, { waitUntil: 'networkidle' })
   await monitor.pagina.screenshot({ path: join(CAPTURAS, 'inventario-compartir-1440.png') })
   await monitor.contexto.close()
   execFileSync('pdftoppm', ['-r', '110', '-png', '-f', '1', '-l', '1', pdfEntero.ruta, join(CAPTURAS, 'inventario-pdf-hoja-1')])

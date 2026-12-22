@@ -4,6 +4,7 @@ import { fechasCorregidas } from '@/lib/datos/plazos-compras'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { esCategoriaDeOficina } from '@/lib/dominio/insumos-de-oficina'
 import { validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
+import type { ProveedorDelMaterial } from '@/lib/dominio/proveedor-de-material'
 import { createClient } from '@/lib/supabase/server'
 import type { Tablas, Vistas } from '@/types/database'
 
@@ -43,6 +44,10 @@ export type MaterialParaConteo = {
   unidad: string | null
   /** Su unidad está por confirmar: solo viene en el catálogo para comprar con la regla 20 avisando (entrega 4). */
   unidad_pendiente?: boolean
+  /** A quién se le compra (`conSuProveedor`): solo donde se compra. */
+  proveedor?: ProveedorDelMaterial | null
+  /** No se pudo leer a quién se le compra: la pantalla lo dice en vez de callarlo. */
+  proveedorSinLeer?: boolean
 }
 
 /** Para comprar: con la regla 20 avisando, también los materiales con la unidad por confirmar. */

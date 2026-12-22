@@ -62,6 +62,7 @@ const puesto = {
         'En **Órdenes de compra**, toca [[Nueva OC directa]].',
         'Elige el proveedor, escribe por qué se compra sin requerimiento y el código interno.',
         'Pon el comprobante, la entrega estimada, la moneda, el pago y los días de crédito, y cada material con su cantidad y su precio, con o sin IGV.',
+        'Bajo cada material sale a quién se le compró la última vez. Si todavía no elegiste proveedor, «Elegirlo para esta orden» lo pone.',
         'Si el material no está en el catálogo, dalo de alta desde la lista: Almacén lo revisa después.',
       ],
       captura: {

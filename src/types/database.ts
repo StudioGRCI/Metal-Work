@@ -6188,6 +6188,76 @@ export type Database = {
           }
         ]
       }
+      materiales_repetidos: {
+        Row: {
+          id: string
+          repetido_id: string
+          queda_id: string
+          estado: string
+          nota: string | null
+          saldo_repetido: number | null
+          saldo_queda: number | null
+          saldo_final: number | null
+          antes: Json | null
+          resuelto_por: string | null
+          resuelto_en: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          repetido_id: string
+          queda_id: string
+          estado?: string
+          nota?: string | null
+          saldo_repetido?: number | null
+          saldo_queda?: number | null
+          saldo_final?: number | null
+          antes?: Json | null
+          resuelto_por?: string | null
+          resuelto_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          repetido_id?: string
+          queda_id?: string
+          estado?: string
+          nota?: string | null
+          saldo_repetido?: number | null
+          saldo_queda?: number | null
+          saldo_final?: number | null
+          antes?: Json | null
+          resuelto_por?: string | null
+          resuelto_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "materiales_repetidos_queda_id_fkey"
+            columns: ["queda_id"]
+            isOneToOne: false
+            referencedRelation: "materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "materiales_repetidos_repetido_id_fkey"
+            columns: ["repetido_id"]
+            isOneToOne: true
+            referencedRelation: "materiales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "materiales_repetidos_resuelto_por_fkey"
+            columns: ["resuelto_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       movimientos_caja: {
         Row: {
           id: string
@@ -18108,6 +18178,14 @@ export type Database = {
           avisados: number | null
         }[]
       }
+      almacen_revisar_repetidos: {
+        Args: {
+          p_uno: string | null
+          p_otro: string | null
+          p_distintos: boolean | null
+        }
+        Returns: string
+      }
       almacen_unir_material: {
         Args: {
           p_id: string | null
@@ -18120,6 +18198,22 @@ export type Database = {
           unidad: string | null
           en_ordenes: number | null
           avisados: number | null
+        }[]
+      }
+      almacen_unir_repetidos: {
+        Args: {
+          p_repetido: string | null
+          p_queda: string | null
+          p_total: number | null
+          p_saldo_repetido: number | null
+          p_saldo_queda: number | null
+        }
+        Returns: {
+          codigo: string | null
+          descripcion: string | null
+          unidad: string | null
+          total: number | null
+          ordenes: number | null
         }[]
       }
       ampliar_plazo_de_etapa: {
@@ -24914,6 +25008,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      proveedores_de_materiales: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          material_id: string | null
+          proveedor: string | null
+          proveedor_id: string | null
+          orden: string | null
+          comprado_en: string | null
+          del_catalogo: string | null
+        }[]
+      }
       pruebas_abrir: {
         Args: {
           p_motivo: string | null
@@ -29156,6 +29261,15 @@ export type Database = {
           p_cotizacion: string | null
         }
         Returns: Json
+      }
+      unir_repetidos_interno: {
+        Args: {
+          p_repetido: string | null
+          p_queda: string | null
+          p_total: number | null
+          p_por: string | null
+        }
+        Returns: number
       }
       usuario_actual: {
         Args: Record<PropertyKey, never>
