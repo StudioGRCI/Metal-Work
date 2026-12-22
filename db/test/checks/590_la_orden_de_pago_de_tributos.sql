@@ -206,10 +206,12 @@ begin
   perform test.afirmar(pg_temp.avisos('contabilidad', 'Gerencia rechazó la orden %') = 1 and pg_temp.avisos('contabilidad2', 'Gerencia rechazó la orden %') = 1,
     'a Contabilidad le llega el rechazo');
 
-  -- La del mismo mes toma sola el lugar de la rechazada, sin pedir nota.
+  -- La nueva dice a cuál rechazada reemplaza, sin pedir nota; callada, se le pregunta.
   perform pg_temp.como('contabilidad');
   set local role authenticated;
-  perform public.tributos_emitir(pg_temp.id('renta2'), 'RENTA_MENSUAL', null, v_mes, 720, v_vence, null, pg_temp.subir(pg_temp.id('renta2')), null);
+  perform test.debe_fallar(format('select public.tributos_emitir(%L, ''RENTA_MENSUAL'', null, %L, 720, %L, null, %L, null)', pg_temp.id('renta2'), v_mes, v_vence,
+      pg_temp.subir(pg_temp.id('renta2'))), 'sin decir si la reemplaza no sale', 'Gerencia rechazó la orden');
+  perform public.tributos_emitir(pg_temp.id('renta2'), 'RENTA_MENSUAL', null, v_mes, 720, v_vence, null, pg_temp.subir(pg_temp.id('renta2')), pg_temp.id('renta'));
   perform test.afirmar((pg_temp.opt('renta2')).corrige_a = pg_temp.id('renta'), 'la nueva nombra a la rechazada');
   perform test.debe_fallar(format('select public.tributos_emitir(%L, ''RENTA_MENSUAL'', null, %L, 730, %L, ''otra'', %L, %L)', pg_temp.id('essalud'), v_mes, v_vence,
       pg_temp.subir(pg_temp.id('essalud')), pg_temp.id('renta')), 'la rechazada se reemplaza una sola vez', 'ya se volvió a emitir');
@@ -396,6 +398,7 @@ end $$;
 do $$
 declare v_vence date := pg_temp.dia('vence'); v_mes date := (pg_temp.dia('mes') - interval '1 month')::date;
   v_base uuid := gen_random_uuid(); v_saldo uuid := gen_random_uuid(); v_interes uuid := gen_random_uuid(); v_saldo2 uuid := gen_random_uuid();
+  v_cuota uuid := gen_random_uuid(); v_mora uuid := gen_random_uuid(); v_cuota2 uuid := gen_random_uuid(); v_ruta text;
 begin
   perform pg_temp.como('contabilidad');
   set local role authenticated;
@@ -413,6 +416,38 @@ begin
     'los intereses no reemplazan solos al saldo rechazado');
   perform public.tributos_emitir(v_saldo2, 'ONP', null, v_mes, 190, v_vence, 'saldo', pg_temp.subir(v_saldo2), v_saldo);
   perform test.afirmar((select corrige_a from public.ordenes_tributo where id = v_saldo2) = v_saldo, 'y el saldo todavía se vuelve a emitir');
+  -- La principal rechazada y sin otra vigente: los intereses tampoco la reemplazan solos.
+  perform public.tributos_emitir(v_cuota, 'ESSALUD', null, v_mes, 1000, v_vence, null, pg_temp.subir(v_cuota), null);
+  reset role;
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.tributos_decidir(v_cuota, false, 'El monto no calza con la planilla.');
+  reset role;
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  v_ruta := pg_temp.subir(v_mora);
+  perform test.debe_fallar(format('select public.tributos_emitir(%L, ''ESSALUD'', null, %L, 12, %L, null, %L, null)', v_mora, v_mes, v_vence, v_ruta),
+    'sin nota ni decir a cuál reemplaza, se le pregunta', 'Gerencia rechazó la orden');
+  perform public.tributos_emitir(v_mora, 'ESSALUD', null, v_mes, 12, v_vence, 'intereses', v_ruta, null);
+  perform test.afirmar((select corrige_a from public.ordenes_tributo where id = v_mora) is null, 'con su nota, sale aparte');
+  perform public.tributos_emitir(v_cuota2, 'ESSALUD', null, v_mes, 990, v_vence, 'monto corregido', pg_temp.subir(v_cuota2), v_cuota);
+  perform test.afirmar((select corrige_a from public.ordenes_tributo where id = v_cuota2) = v_cuota, 'y la principal se vuelve a emitir');
+  -- Aprobada y anulada con la ventana de Tesorería abierta: la constancia sube y
+  -- el motivo lo dice la función, no Storage («No tienes permiso»).
+  reset role;
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.tributos_decidir(v_mora, true, null);
+  reset role;
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform public.tributos_anular(v_mora, 'Los intereses van con la principal.');
+  reset role;
+  perform pg_temp.como('tesoreria');
+  set local role authenticated;
+  v_ruta := pg_temp.subir(v_mora);
+  perform test.debe_fallar(format('select public.tributos_pagar(%L, %L, %L, ''00592'', %L, %L, null)', gen_random_uuid(), v_mora, pg_temp.dia('hoy'), v_ruta, pg_temp.id('caja')),
+    'la que se acaba de anular no se paga y dice por qué', 'Contabilidad anuló la orden');
   reset role;
   perform test.afirmar((select n.cuerpo like '%Nota: INTERESES%' and n.ruta = '/tributos?orden=' || v_interes || '#opt-' || v_interes
                           from public.notificaciones n where n.usuario_id = pg_temp.id('gerente') and n.origen_id = v_interes),

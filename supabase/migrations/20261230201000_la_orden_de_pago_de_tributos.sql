@@ -264,7 +264,9 @@ create or replace trigger trg_orden_tributo_pago_guardia
 -- 8. Las declaraciones y las constancias en Storage ----------------------------------------------------------
 -- Privado, hasta 10 MB, PDF o foto. Ruta {orden}/{archivo}: Contabilidad sube la
 -- declaración antes de que la orden exista (la carpeta es el id con que se va a
--- emitir) y Tesorería la constancia, solo a una aprobada. Lo ve quien lo subió y
+-- emitir) y Tesorería la constancia, solo a una que Gerencia aprobó: si entretanto
+-- Contabilidad la anuló, el motivo lo dice `tributos_pagar` y la constancia se
+-- retira; rechazada aquí, la pantalla culpaba a un permiso. Lo ve quien lo subió y
 -- quien ve la orden; uno suelto lo retira su dueño. «Qué fila lo nombra» se
 -- pregunta con una función `security definer`: un `not exists` bajo RLS daría
 -- por suelto el archivo de una fila que su dueño ya no ve.
@@ -279,7 +281,7 @@ returns boolean language sql stable security definer set search_path to 'public'
           or (public.tiene_permiso('tesoreria.registrar_pagos')
               and exists (select 1 from public.ordenes_tributo o
                            where o.id::text = split_part(p_nombre, '/', 1)
-                             and o.estado = 'APROBADA' and o.anulada_en is null)));
+                             and o.estado = 'APROBADA')));
 $$;
 revoke all on function public.tributos_puede_subir(text) from public, anon;
 grant execute on function public.tributos_puede_subir(text) to authenticated;
@@ -415,7 +417,6 @@ begin
 
   -- El mismo envío repetido (la respuesta se perdió) se reconoce por su
   -- declaración, quién lo emitió y lo que dice; otro envío con el mismo id, no.
-  -- Lo que reemplaza no se compara: el sistema lo puede haber puesto solo.
   perform pg_advisory_xact_lock(hashtextextended(p_id::text, 0));
   select * into v_ya from public.ordenes_tributo where id = p_id;
   if found then
@@ -428,7 +429,7 @@ begin
     end if;
     if v_ya.declaracion_ruta = p_ruta and v_ya.tributo = p_tributo and v_ya.detalle is not distinct from v_detalle
        and v_ya.periodo = v_periodo and v_ya.monto = p_monto and v_ya.vence = p_vence
-       and v_ya.nota is not distinct from v_nota and (p_corrige is null or v_ya.corrige_a is not distinct from p_corrige) then
+       and v_ya.nota is not distinct from v_nota and v_ya.corrige_a is not distinct from p_corrige then
       return p_id;
     end if;
     raise exception 'La orden % ya quedó registrada la primera vez que la enviaste: recarga la pantalla para ver cómo quedó.', v_ya.numero
@@ -486,17 +487,20 @@ begin
      and o.estado <> 'RECHAZADA' and o.anulada_en is null
    order by o.creado_en limit 1;
 
-  -- La rechazada que esta reemplaza: la que dijo Contabilidad o, si no dijo
-  -- ninguna, la del mismo tributo y mes que nadie volvió a emitir. Sin esto, la
-  -- rechazada seguiría esperándola aunque ya la hubiera emitido de nuevo. Si ya
-  -- hay otra vigente, esta es por otra parte (los intereses, un saldo) y no se
-  -- adivina: daría por emitida de nuevo a una rechazada que sigue esperando.
-  if v_corrige is null and v_otra.id is null then
-    select o.id into v_corrige from public.ordenes_tributo o
+  -- La rechazada que esta reemplaza la dice Contabilidad; el sistema no la
+  -- adivina: la orden de los intereses daría por emitida de nuevo a la principal,
+  -- que nadie volvería a esperar. Sin decirlo y sin nota, si hay una rechazada
+  -- de ese tributo y mes por volver a emitir, se le pregunta.
+  if v_corrige is null and v_nota is null then
+    select * into v_vieja from public.ordenes_tributo o
      where o.tributo = p_tributo and o.periodo = v_periodo and o.detalle is not distinct from v_detalle
        and o.estado = 'RECHAZADA' and o.anulada_en is null
        and not exists (select 1 from public.ordenes_tributo n where n.corrige_a = o.id and n.anulada_en is null)
      order by o.decidida_en desc limit 1;
+    if found then
+      raise exception 'Gerencia rechazó la orden % de %. Si esta la reemplaza, recarga la pantalla y usa «Volver a emitir» en ella; si es por otra parte (un saldo, los intereses, una rectificatoria), escríbelo en la nota.',
+        v_vieja.numero, v_texto using errcode = 'check_violation';
+    end if;
   end if;
   if v_corrige is not null then
     select * into v_vieja from public.ordenes_tributo where id = v_corrige for update;

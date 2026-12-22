@@ -4,7 +4,7 @@ import { Ban, Check, FilePlus2, RotateCcw, Wallet, X } from 'lucide-react'
 import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
 
-import { EstadoDelEnvio, useFotosDelEnvio, type Desenlace } from '@/components/avance/selector-fotos'
+import { EstadoDelEnvio, useFotosDelEnvio, useLoQueDiceLaVentana } from '@/components/avance/selector-fotos'
 import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
@@ -26,7 +26,7 @@ import {
   sinDeclaracion,
   textosDeLaOrden,
   TRIBUTOS,
-  type OrdenVigente,
+  type OtraOrden,
 } from '@/lib/dominio/tributos'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
@@ -56,8 +56,7 @@ const ID_DEL_ESTADO = 'estado-de-la-orden-de-tributo'
 
 export function EstadoDeLasOrdenes() {
   const [aviso] = useEstadoCompartido<Aviso | null>(AVISO, null)
-  const [desenlace] = useEstadoCompartido<Desenlace | null>(`${CLAVE_NUEVA}:desenlace`, null)
-  const [sigue] = useEstadoCompartido(`${CLAVE_NUEVA}:sigue`, false)
+  const { desenlace, sigue } = useLoQueDiceLaVentana(CLAVE_NUEVA)
   return (
     <>
       <p role="status" className={aviso ? 'text-sm text-exito' : 'sr-only'} data-aviso-tributos>
@@ -104,16 +103,16 @@ export function EmitirOrden({
   corrige,
 }: {
   hoy: string
-  vigentes: OrdenVigente[]
-  /** Las que Gerencia rechazó y nadie volvió a emitir, la última primero: la del mismo tributo y mes la reemplaza la nueva. */
-  rechazadas?: OrdenVigente[]
+  vigentes: OtraOrden[]
+  /** Las que Gerencia rechazó y nadie volvió a emitir, la última primero: la ventana pregunta si la nueva reemplaza a la del mismo tributo y mes. */
+  rechazadas?: OtraOrden[]
   corrige?: OrdenRechazada
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const [, setAviso] = useEstadoCompartido<Aviso | null>(AVISO, null)
   const id = useIdDelEnvio('orden_tributo', undefined, corrige?.id ?? 'nueva')
-  const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, corrige ? `tributos:corrige:${corrige.id}` : CLAVE_NUEVA, corrige ? undefined : ID_DEL_ESTADO)
+  const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, corrige ? `tributos:corrige:${corrige.id}` : CLAVE_NUEVA, corrige ? undefined : ID_DEL_ESTADO, { guardar: true })
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     envio.conFotos(async (_previo: unknown, datos: FormData): Promise<ResultadoAccion> => {
       const archivo = sacarArchivo(datos)
@@ -211,8 +210,8 @@ function FormularioOrden({
 }: {
   id: string
   hoy: string
-  vigentes: OrdenVigente[]
-  rechazadas: OrdenVigente[]
+  vigentes: OtraOrden[]
+  rechazadas: OtraOrden[]
   corrige?: OrdenRechazada
   alEnviar: (evento: FormEvent<HTMLFormElement>) => void
   enviando: boolean
@@ -232,8 +231,12 @@ function FormularioOrden({
   const textos = textosDeLaOrden(tributo)
   const escrita = { tributo, detalle, mes: anual ? anio : mes }
   const choca = laDelMismoMes(escrita, vigentes)
-  // Lo mismo que hace la base: solo si no hay otra vigente de ese mes.
-  const reemplaza = corrige || choca ? null : laDelMismoMes(escrita, rechazadas)
+  // La que Gerencia rechazó de ese tributo y mes: si esta la reemplaza lo dice la
+  // persona. De entrada, sí; con otra vigente, esta suele ser por otra parte.
+  const rechazada = corrige ? null : laDelMismoMes(escrita, rechazadas)
+  const [marca, setMarca] = useState<{ de: string; reemplaza: boolean } | null>(null)
+  const reemplaza = rechazada !== null && (marca?.de === rechazada.id ? marca.reemplaza : !choca)
+  const porOtraParte = Boolean(choca) || (rechazada !== null && !reemplaza)
   const vencida = vence !== '' && vence < hoy
   const prefijo = `orden-${id.slice(0, 8)}`
   const esteAnio = Number(hoy.slice(0, 4))
@@ -241,7 +244,7 @@ function FormularioOrden({
   return (
     <form onSubmit={(e) => alEnviar(e)} className="space-y-4">
       <input type="hidden" name="id" value={id} />
-      {corrige && <input type="hidden" name="corrige" value={corrige.id} />}
+      {(corrige || reemplaza) && <input type="hidden" name="corrige" value={corrige?.id ?? rechazada?.id} />}
       <fieldset disabled={enviando} className="min-w-0 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Campo etiqueta="Tributo" htmlFor={`${prefijo}-tributo`} requerido>
@@ -335,25 +338,38 @@ function FormularioOrden({
           <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
         </Campo>
         <div className="space-y-2">
-          <p role="status" className={choca ? 'text-xs text-aviso' : reemplaza ? 'text-xs text-texto-suave' : 'sr-only'} data-ya-hay-orden>
-            {reemplaza && (
-              <>
-                Reemplaza a la orden <span className="tabular">{reemplaza.numero}</span> por <span className="tabular">{moneda(reemplaza.monto)}</span>, que
-                Gerencia rechazó.
-              </>
-            )}
+          <p role="status" className={choca || rechazada ? 'text-xs text-aviso' : 'sr-only'} data-ya-hay-orden>
             {choca && (
               <>
-                Ya está la orden <span className="tabular">{choca.numero}</span> por <span className="tabular">{moneda(choca.monto)}</span>. Si esta es por otra
-                parte (un saldo, los intereses, una rectificatoria), dilo en la nota.
+                Ya está la orden <span className="tabular">{choca.numero}</span> por <span className="tabular">{moneda(choca.monto)}</span>.{' '}
               </>
             )}
+            {rechazada && (
+              <>
+                Gerencia rechazó la orden <span className="tabular">{rechazada.numero}</span> por <span className="tabular">{moneda(rechazada.monto)}</span>.{' '}
+              </>
+            )}
+            {porOtraParte && 'Si esta es por otra parte (un saldo, los intereses, una rectificatoria), dilo en la nota.'}
           </p>
-          <Campo etiqueta="Nota" htmlFor={`${prefijo}-nota`} requerido={Boolean(choca)} ayuda={choca ? undefined : 'Solo si Gerencia tiene que saber algo más.'}>
+          {rechazada && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-texto sm:min-h-0">
+              <input
+                type="checkbox"
+                checked={reemplaza}
+                onChange={(e) => setMarca({ de: rechazada.id, reemplaza: e.target.checked })}
+                className="size-4 accent-[var(--acento)]"
+                data-reemplaza
+              />
+              <span>
+                Esta reemplaza a la <span className="tabular">{rechazada.numero}</span>
+              </span>
+            </label>
+          )}
+          <Campo etiqueta="Nota" htmlFor={`${prefijo}-nota`} requerido={porOtraParte} ayuda={porOtraParte ? undefined : 'Solo si Gerencia tiene que saber algo más.'}>
             <Entrada
               id={`${prefijo}-nota`}
               name="nota"
-              required={Boolean(choca)}
+              required={porOtraParte}
               maxLength={300}
               defaultValue={corrige?.nota ?? ''}
               autoComplete="off"
@@ -504,7 +520,7 @@ export function PagarOrden({
   const [vez, setVez] = useState(0)
   const pago = useIdDelEnvio('pago_tributo', undefined, orden.id)
   const avisar = useAvisoDeLaCaja()
-  const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, `tributos:paga:${orden.id}`)
+  const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, `tributos:paga:${orden.id}`, undefined, { guardar: true })
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     envio.conFotos(async (_previo: unknown, datos: FormData): Promise<ResultadoAccion> => {
       const archivo = sacarArchivo(datos)

@@ -562,7 +562,8 @@ const GRUPOS: DefGrupo[] = [
 
 /**
  * Los grupos que quien mira resuelve, cada uno con lo que espera del más
- * antiguo al más nuevo y sus días contados por la base con la fecha de Lima.
+ * antiguo al más nuevo (los tributos, por su vencimiento) y sus días contados
+ * por la base con la fecha de Lima.
  * Cada grupo averigua si es suyo y lo lee en una sola cadena, todos a la vez;
  * si la base no dice si este puesto aprueba compras, el grupo sale «sin leer»:
  * ni vacío ni leído con otro permiso.

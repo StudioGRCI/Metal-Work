@@ -7,10 +7,14 @@
  *      mes pide su nota.
  *   2. Gerencia la ve en «Por decidir», aprueba una y rechaza otra con motivo.
  *   3. Contabilidad lee el motivo y la vuelve a emitir: la nueva la reemplaza.
- *      Desde «Emitir orden de pago», la ventana dice a cuál rechazada reemplaza.
+ *      Desde «Emitir orden de pago», la ventana pregunta si reemplaza a la
+ *      rechazada; por otra parte del mismo mes (los intereses) pide su nota.
  *   4. Tesorería la paga con su constancia desde una cuenta de la caja: el
  *      egreso sale solo en la caja diaria. Anula ese pago y la paga otra vez,
  *      cerrando la ventana con el envío en camino: el botón gira y entra uno.
+ *      El que no entró sin conexión se dice al volver a su fila. La que
+ *      Contabilidad anula con la ventana de pagar abierta no se paga, dice por
+ *      qué y no deja la constancia suelta.
  *   5. Contabilidad anula una sin pagar: queda con su número y su motivo.
  *   6. Logística y RR. HH. no la tienen en el menú ni entran por la dirección.
  *   7. Lo que la aplicación cuenta (globo, «Te toca») es lo que hay en la base,
@@ -289,7 +293,12 @@ let nueva
   await pagina.locator('[data-emitir-orden=""]').click()
   await v.waitFor()
   await llenar(v, { tributo: 'RENTA_MENSUAL', monto: '6015', vence: mas(3) })
-  comprobar(limpio(await v.locator('[data-ya-hay-orden]').innerText()).includes(`Reemplaza a la orden ${renta.numero}`), 'desde «Emitir orden de pago», la ventana dice a cuál rechazada reemplaza')
+  comprobar(limpio(await v.locator('[data-ya-hay-orden]').innerText()).includes(`Gerencia rechazó la orden ${renta.numero}`), 'desde «Emitir orden de pago», la ventana dice cuál está rechazada')
+  const reemplaza = v.locator('[data-reemplaza]')
+  comprobar((await reemplaza.isChecked()) && (await v.locator('input[name="corrige"]').inputValue()) === renta.id, 'y propone reemplazarla')
+  await captura(pagina, 'contabilidad-reemplaza-1440', false)
+  await reemplaza.uncheck()
+  comprobar((await v.locator('input[name="corrige"]').count()) === 0 && (await v.locator('input[name="nota"][required]').count()) === 1, 'sin la marca sale aparte y pide su nota')
   await pagina.keyboard.press('Escape')
   await cerrada(v)
   await pagina.locator(`[data-emitir-orden="${renta.numero}"]`).click()
@@ -347,6 +356,11 @@ let nueva
   )
   if (!caja) throw new Error('No hay en el banco una cuenta de la caja en soles, activa y con el día abierto.')
   const v = pagina.locator(VENTANA)
+  // Demora lo que envía la pantalla, no lo que lee.
+  async function despacio(ruta) {
+    if (ruta.request().headers()['next-action']) await new Promise((r) => setTimeout(r, 2500))
+    await ruta.continue()
+  }
   async function pagar(operacion, { foto, cerrarEnCamino } = {}) {
     await pagina.locator(`[data-pagar-orden="${igv.numero}"]`).click()
     await v.waitFor()
@@ -356,11 +370,7 @@ let nueva
     if (foto) await captura(pagina, foto, false)
     const boton = v.locator('button[type="submit"]')
     if (cerrarEnCamino) {
-      const lento = async (ruta) => {
-        if (ruta.request().headers()['next-action']) await new Promise((r) => setTimeout(r, 2500))
-        await ruta.continue()
-      }
-      await pagina.route('**/tributos**', lento)
+      await pagina.route('**/tributos**', despacio)
       await boton.click()
       await v.getByRole('button', { name: 'Cancelar' }).click()
       await cerrada(v)
@@ -369,7 +379,7 @@ let nueva
       await pagina.locator(`[data-pagar-orden="${igv.numero}"]`).click({ timeout: 800 }).catch(() => {})
       comprobar((await v.count()) === 0, 'y su botón no abre otra ventana')
       await fila.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
-      await pagina.unroute('**/tributos**', lento)
+      await pagina.unroute('**/tributos**', despacio)
     } else {
       await boton.click()
       await boton.click({ timeout: 400 }).catch(() => {})
@@ -401,7 +411,66 @@ let nueva
   comprobar(limpio(await pagina.locator(`[data-orden-tributo="${igv.numero}"]`).innerText()).includes('El número de operación era de otro pago'), 'vuelve a quedar por pagar y dice por qué se anuló')
   const [otra] = await pagar('00451300', { cerrarEnCamino: true })
   comprobar(otra?.id !== pago.id, 'y se paga otra vez')
-  comprobar(errores.length === 0, `sin errores de consola en Tesorería (${errores.join(' | ')})`)
+
+  // Contabilidad anula una aprobada mientras Tesorería la tiene abierta para pagar.
+  const otros = await entrar('contabilidad')
+  await otros.pagina.goto(`${BASE}/tributos`, { waitUntil: 'networkidle' })
+  const w = otros.pagina.locator(VENTANA)
+  await otros.pagina.locator('[data-emitir-orden=""]').click()
+  await w.waitFor()
+  await llenar(w, { tributo: 'IGV', monto: '35', vence: mas(20), nota: 'Intereses' })
+  await w.locator('button[type="submit"]').click()
+  await cerrada(w)
+  const mora = (await hasta(nuevas, (f) => f.some((x) => x.tributo === 'IGV' && x.id !== igv.id))).find((x) => x.tributo === 'IGV' && x.id !== igv.id)
+  const ger = await entrar('gerencia')
+  await ger.pagina.goto(`${BASE}/tributos?ver=por-aprobar`, { waitUntil: 'networkidle' })
+  await ger.pagina.locator(`[data-aprobar-orden="${mora.numero}"]`).click()
+  await ger.pagina.locator(VENTANA).locator('button[type="submit"]').click()
+  await cerrada(ger.pagina.locator(VENTANA))
+  await ger.contexto.close()
+  await pagina.goto(`${BASE}/tributos?ver=por-pagar`, { waitUntil: 'networkidle' })
+  const laMora = pagina.locator(`[data-orden-tributo="${mora.numero}"]`)
+  const llenarElPago = async () => {
+    await pagina.locator(`[data-pagar-orden="${mora.numero}"]`).click()
+    await v.waitFor()
+    await v.locator('input[name="operacion"]').fill('00451399')
+    await v.locator('select[name="caja_id"]').selectOption(caja.id)
+    await v.locator('input[name="archivo"]').setInputFiles(CONSTANCIA)
+  }
+  // Sin conexión, cerrando la ventana y pasando a otra pestaña: al volver, la fila dice cómo terminó.
+  const sinRed = (ruta) => (ruta.request().headers()['next-action'] ? ruta.abort() : ruta.continue())
+  await llenarElPago()
+  await pagina.route('**/tributos**', sinRed)
+  await v.locator('button[type="submit"]').click()
+  await v.getByRole('button', { name: 'Cancelar' }).click()
+  await cerrada(v)
+  await pagina.getByRole('link', { name: /^Rechazadas/ }).click()
+  await pagina.waitForURL((u) => u.searchParams.get('ver') === 'rechazadas', { timeout: 20000 }).catch(() => {})
+  await pagina.unroute('**/tributos**', sinRed)
+  await pagina.getByRole('link', { name: /^En Tesorería/ }).click()
+  await laMora.filter({ hasText: 'El pago que se estaba enviando' }).waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar(limpio(await laMora.innerText()).includes('El pago que se estaba enviando'), 'el pago que no entró se dice al volver a su fila')
+
+  await llenarElPago()
+  await otros.pagina.goto(`${BASE}/tributos?ver=por-pagar`, { waitUntil: 'networkidle' })
+  await otros.pagina.locator(`[data-anular-orden="${mora.numero}"]`).click()
+  await w.waitFor()
+  await w.locator('textarea[name="motivo"]').fill('Los intereses van con la declaración')
+  await w.locator('button[type="submit"]').click()
+  await cerrada(w)
+  await otros.contexto.close()
+  await v.locator('button[type="submit"]').click()
+  const dice = v.locator('[role="alert"]').filter({ hasText: 'Contabilidad anuló la orden' })
+  await dice.waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar((await dice.count()) === 1, 'la que se anuló con la ventana abierta no se paga y dice que Contabilidad la anuló')
+  const suyos = await consulta(`select (select count(*)::int from ordenes_tributo_pagos where orden_id = $1) pagos,
+    (select count(*)::int from storage.objects where bucket_id = 'tributos' and name like $1::text || '/%' and name <> $2) sueltos`, [mora.id, mora.declaracion_ruta])
+  comprobar(suyos[0].pagos === 0 && suyos[0].sueltos === 0, 'sin pago ni constancia suelta')
+  await pagina.keyboard.press('Escape')
+  await cerrada(v)
+  // Los de «sin conexión» los provoca la prueba.
+  const deVerdad = errores.filter((e) => !e.includes('net::ERR_FAILED'))
+  comprobar(deVerdad.length === 0, `sin errores de consola en Tesorería (${deVerdad.join(' | ')})`)
   await contexto.close()
 
   const tel = await entrar('tesoreria', { width: 390, height: 844 })

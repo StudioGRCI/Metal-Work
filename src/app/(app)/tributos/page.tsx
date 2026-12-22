@@ -20,7 +20,7 @@ import {
   tributoEnTexto,
   VISTA_DE_LA_ORDEN,
   VISTAS_TRIBUTOS,
-  type OrdenVigente,
+  type OtraOrden,
   type VistaTributos,
 } from '@/lib/dominio/tributos'
 import { diaLima, fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
@@ -91,9 +91,12 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
     porReemitir.length > 0 && (porReemitir.length === 1 ? 'Una rechazada por volver a emitir.' : `${porReemitir.length} rechazadas por volver a emitir.`),
   ].filter(Boolean)
   const hoy = hoyLima()
-  const resumida = ({ tributo, detalle, periodo, numero, monto }: OrdenDeTributo): OrdenVigente => ({ tributo, detalle, periodo, numero, monto })
-  const vigentes = ordenes.filter((o) => o.enQueVa !== 'ANULADA' && o.enQueVa !== 'RECHAZADA').map(resumida)
-  // La base enlaza sola la última que Gerencia rechazó: la ventana dice cuál antes de emitir.
+  const resumida = ({ id, tributo, detalle, periodo, numero, monto }: OrdenDeTributo): OtraOrden => ({ id, tributo, detalle, periodo, numero, monto })
+  // De varias del mismo mes, la ventana nombra la primera, como la base; de las rechazadas, la última.
+  const vigentes = ordenes
+    .filter((o) => o.enQueVa !== 'ANULADA' && o.enQueVa !== 'RECHAZADA')
+    .map(resumida)
+    .reverse()
   const rechazadas = [...porReemitir].sort((a, b) => (b.decidida_en ?? '').localeCompare(a.decidida_en ?? '')).map(resumida)
 
   return (
@@ -177,7 +180,7 @@ function Fila({
   paga: boolean
   hoy: string
   cuentas: CuentaParaPagar[]
-  vigentes: OrdenVigente[]
+  vigentes: OtraOrden[]
   enlaces: Record<string, string>
   cajas: Map<string, CajaDelPago> | undefined
 }) {

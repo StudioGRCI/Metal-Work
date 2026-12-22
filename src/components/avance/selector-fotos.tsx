@@ -194,16 +194,19 @@ const entroSinFotos = (datos: unknown) =>
  * `clave`: la misma ventana pintada dos veces (la tarjeta del teléfono y la fila
  * del monitor) comparte `sigue` y `desenlace` (`useEstadoCompartido`); y con
  * ella, `EstadoDelEnvio` puede ir lejos del botón (el renglón de estado del
- * encabezado), con `idDelEstado` el que lleva allí.
+ * encabezado), con `idDelEstado` el que lleva allí. Con `guardar`, cómo terminó
+ * se dice también al volver, si la persona cerró la ventana y pasó a otra pestaña
+ * o pantalla (`useEstadoCompartido`): el pago de un tributo que no entró no se
+ * decía en ningún lado.
  */
-export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string) {
+export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string, { guardar = false }: { guardar?: boolean } = {}) {
   const [fotos, setFotos] = useState<FotoLista[]>([])
   // Cómo terminó el envío que salió con la ventana ya cerrada, si no entró.
-  const [desenlace, setDesenlace] = useEstadoCompartido<Desenlace | null>(clave && `${clave}:desenlace`, null)
+  const [desenlace, setDesenlace] = useEstadoCompartido<Desenlace | null>(clave && `${clave}:desenlace`, null, { guardar })
   // Ese envío sigue en camino. No es el `enviando` de useEnvio: ese sigue
   // encendido mientras la página se pone al día tras el ok, y junto al verde
   // asomaba «se sigue enviando» (vigesimoctava pasada).
-  const [sigue, setSigue] = useEstadoCompartido(clave && `${clave}:sigue`, false)
+  const [sigue, setSigue] = useEstadoCompartido(clave && `${clave}:sigue`, false, { guardar })
   const propio = useId()
   const idDelEstado = aparte ?? propio
   // El envío en curso, o el último.

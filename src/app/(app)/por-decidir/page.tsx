@@ -72,7 +72,7 @@ export default async function PaginaPorDecidir() {
             Decisiones tomadas
           </EnlaceBoton>
         }
-        ayuda="Lo que espera tu decisión en cotizaciones, compras y servicios, pagos, reportes diarios, trabajos sin orden, cierre de códigos, anulación de trámites, costos de subcontratos, recibos del personal y tributos, lo más antiguo primero. Aquí no se aprueba: cada fila abre su pantalla, donde se decide con su regla de siempre."
+        ayuda="Lo que espera tu decisión en cotizaciones, compras y servicios, pagos, reportes diarios, trabajos sin orden, cierre de códigos, anulación de trámites, costos de subcontratos, recibos del personal y tributos, lo más antiguo primero (los tributos, por su vencimiento). Aquí no se aprueba: cada fila abre su pantalla, donde se decide con su regla de siempre."
       />
 
       <div className="space-y-5">

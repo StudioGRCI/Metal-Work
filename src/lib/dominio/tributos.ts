@@ -122,23 +122,23 @@ export function primeroLoQueEspera<T extends { enQueVa: EnQueVaLaOrden; vence: s
   return [...ordenes.filter(espera).sort((a, b) => a.vence.localeCompare(b.vence)), ...ordenes.filter((o) => !espera(o))]
 }
 
-/** La que ya hay del mismo tributo y mes: la segunda pide su nota. */
-export type OrdenVigente = LoQueSePaga & { numero: string; monto: number }
+/** Otra orden del mismo tributo y mes: la vigente pide una nota; la rechazada, decir si se reemplaza. */
+export type OtraOrden = LoQueSePaga & { id: string; numero: string; monto: number }
 
 const igual = (texto: string | null) => (texto ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
 
 /**
  * La orden de la lista con el mismo tributo y mes que la que se está escribiendo,
- * o `null`: entre las vigentes, la que ya hay; entre las rechazadas, la que
- * reemplaza. La misma cuenta que hace `tributos_emitir`: la renta anual se mira por
+ * o `null`: entre las vigentes, la que ya hay; entre las rechazadas, la que puede
+ * reemplazar. La misma cuenta que hace `tributos_emitir`: la renta anual se mira por
  * su año y el tributo «otro», por lo que dice.
  */
-export function laDelMismoMes(escrita: { tributo: string; detalle: string; mes: string }, vigentes: readonly OrdenVigente[]): OrdenVigente | null {
+export function laDelMismoMes(escrita: { tributo: string; detalle: string; mes: string }, ordenes: readonly OtraOrden[]): OtraOrden | null {
   if (!escrita.tributo || !/^\d{4}(-\d{2})?$/.test(escrita.mes)) return null
   const anual = escrita.tributo === 'RENTA_ANUAL'
   const hasta = anual ? 4 : 7
   return (
-    vigentes.find(
+    ordenes.find(
       (v) =>
         v.tributo === escrita.tributo &&
         v.periodo.slice(0, hasta) === escrita.mes.slice(0, hasta) &&

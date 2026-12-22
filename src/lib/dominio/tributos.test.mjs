@@ -46,9 +46,9 @@ test('cada estado tiene su pestaña y ninguna se repite', () => {
 })
 
 const VIGENTES = [
-  { tributo: 'IGV', detalle: null, periodo: '2026-12-01', numero: 'OPT-0001-2027', monto: 100 },
-  { tributo: 'RENTA_ANUAL', detalle: null, periodo: '2026-12-01', numero: 'OPT-0002-2027', monto: 200 },
-  { tributo: 'OTRO', detalle: 'SENATI', periodo: '2026-12-01', numero: 'OPT-0003-2027', monto: 300 },
+  { id: '1', tributo: 'IGV', detalle: null, periodo: '2026-12-01', numero: 'OPT-0001-2027', monto: 100 },
+  { id: '2', tributo: 'RENTA_ANUAL', detalle: null, periodo: '2026-12-01', numero: 'OPT-0002-2027', monto: 200 },
+  { id: '3', tributo: 'OTRO', detalle: 'SENATI', periodo: '2026-12-01', numero: 'OPT-0003-2027', monto: 300 },
 ]
 
 test('la segunda del mismo tributo y mes se reconoce; la de otro mes o tributo, no', () => {
