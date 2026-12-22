@@ -98,17 +98,23 @@ async function entrar(puesto, ancho = 1440) {
   return { pagina, contexto }
 }
 
-/** Quita lo que dejó esta corrida: el historial con su marca y el modo de las dos reglas. */
+/**
+ * Quita lo que dejó esta corrida: el historial con su marca, su copia en la
+ * auditoría (de las tablas de las reglas, desde que empezó) y el modo de las
+ * dos reglas.
+ */
 async function limpiar(antes) {
   await base.query('begin')
   await base.query("set local session_replication_role = 'replica'")
   await base.query('delete from public.reglas_entre_areas_cambios where motivo like $1', [`${MARCA}%`])
+  await base.query("delete from public.audit_log where id > $1 and tabla in ('reglas_entre_areas', 'reglas_entre_areas_cambios')", [auditoriaAntes])
   for (const r of antes) {
     await base.query('update public.reglas_entre_areas set modo = $2, dias_de_espera = $3 where codigo = $1', [r.codigo, r.modo, r.dias_de_espera])
   }
   await base.query('commit')
 }
 
+const auditoriaAntes = (await consulta('select coalesce(max(id), 0)::bigint as n from public.audit_log'))[0].n
 const antes = await consulta('select codigo, modo, dias_de_espera from public.reglas_entre_areas where codigo = any($1)', [[QUE_AVISA, QUE_ESPERA]])
 if (antes.find((r) => r.codigo === QUE_AVISA)?.modo !== 'AVISA' || antes.find((r) => r.codigo === QUE_ESPERA)?.modo !== 'ESPERA') {
   console.error('El banco no tiene las reglas como las deja la entrega 4: corre preparar.sh.')

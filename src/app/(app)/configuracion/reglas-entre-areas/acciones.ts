@@ -53,7 +53,7 @@ export async function cambiarReglaEntreAreas(_previo: unknown, datos: FormData):
   const supabase = await createClient()
   const { data: regla, error: errorRegla } = await supabase
     .from('reglas_entre_areas')
-    .select('nombre, modo, dias_de_espera, modo_aprobado')
+    .select('numero, nombre, modo, dias_de_espera, modo_aprobado')
     .eq('codigo', v.codigo)
     .maybeSingle()
   if (errorRegla) return { ok: false, error: mensajeDeError(errorRegla) }
@@ -69,14 +69,16 @@ export async function cambiarReglaEntreAreas(_previo: unknown, datos: FormData):
     }
   }
 
+  // La base lo rechaza igual (migración 20261230200000); aquí se dice antes de
+  // llamarla, con el mismo texto.
   const posibles = modosPosibles(regla.modo_aprobado)
   if (!posibles.includes(v.modo)) {
     return {
       ok: false,
       error:
         posibles.length === 0
-          ? `La regla «${regla.nombre}» se aprobó para que siga frenando: no se cambia desde aquí.`
-          : `La regla «${regla.nombre}» va en «Frena» o en «${MODOS_DE_REGLA[regla.modo_aprobado].etiqueta}», lo aprobado en el plan: el sistema está preparado solo para esos dos. Otro modo necesita su propia entrega.`,
+          ? `La regla ${regla.numero} («${regla.nombre}») se aprobó para que siga frenando: no se cambia desde aquí.`
+          : `La regla ${regla.numero} («${regla.nombre}») va en «Frena» o en «${MODOS_DE_REGLA[regla.modo_aprobado].etiqueta}», lo aprobado en el plan: el sistema está preparado solo para esos dos. Otro modo necesita su propia entrega.`,
     }
   }
 
@@ -92,7 +94,7 @@ export async function cambiarReglaEntreAreas(_previo: unknown, datos: FormData):
   // quedó como estaba.
   const { data, error: errorDespues } = await supabase
     .from('reglas_entre_areas')
-    .select('nombre, modo, dias_de_espera')
+    .select('numero, nombre, modo, dias_de_espera')
     .eq('codigo', v.codigo)
     .maybeSingle()
   if (errorDespues) return { ok: false, error: mensajeDeError(errorDespues) }
@@ -102,6 +104,6 @@ export async function cambiarReglaEntreAreas(_previo: unknown, datos: FormData):
   revalidatePath('/configuracion')
   return {
     ok: true,
-    mensaje: `La regla «${data.nombre}» quedó en «${modoConSusDias(v.modo, dias)}». El cambio quedó en su historial.`,
+    mensaje: `La regla ${data.numero} («${data.nombre}») quedó en «${modoConSusDias(v.modo, dias)}». El cambio quedó en su historial.`,
   }
 }

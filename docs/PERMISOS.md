@@ -1247,7 +1247,7 @@ Lo que tiene que saber quien cruce permisos:
   aplicación (`faltaParaCerrar`), con el mismo trato del mes en curso.
   Las áreas que deben el paso no lo ven aquí: lo suyo lo tienen en su propia
   pantalla (Logística, en Compras › Valorización). Check 589.
-- **Las reglas a la vista** (entrega 7, sin migración):
+- **Las reglas a la vista** (entrega 7, migración `20261230200000`):
   `/configuracion/reglas-entre-areas` muestra cada regla con su modo de hoy,
   sus días de espera, lo aprobado en el plan y su historial. La abre quien
   tiene `entre_areas.ver` (Gerencia, que llega con «Las reglas» de «Entre
@@ -1256,7 +1256,11 @@ Lo que tiene que saber quien cruce permisos:
   `cambiar_regla_entre_areas` lo vuelve a exigir con `es_admin()`. El botón
   sale solo en las reglas que ya gobiernan su candado; el motivo, de 10 a 500
   letras, queda en `reglas_entre_areas_cambios` con «Administrador del
-  sistema». Sonda `probar-reglas-a-la-vista.mjs`.
+  sistema». Una persona la pone solo en «Frena» o en su modo aprobado: para
+  esos dos se prepararon su candado y sus pantallas. Lo rechazan la ventana,
+  la acción y la base (`trg_reglas_entre_areas_modo_frena_o_aprobado`); una
+  entrega del sistema, sin sesión, sigue libre. Check 590 y sonda
+  `probar-reglas-a-la-vista.mjs`.
 
 ## La OT avanza sola: el estado, el inicio y el acta
 

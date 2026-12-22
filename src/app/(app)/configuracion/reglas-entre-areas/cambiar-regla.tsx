@@ -145,7 +145,9 @@ export function CambiarRegla({
                 ))}
               </div>
               <p className="mt-2 text-xs text-texto-suave">
-                Solo estos dos: el sistema está preparado para ellos en esta regla. Otro modo necesita su propia entrega.
+                {opciones.length > posibles.length
+                  ? '«Frena» y lo aprobado en el plan, y el modo de hoy para dejarlo como está: el sistema está preparado solo para los dos primeros en esta regla.'
+                  : 'Solo estos dos: el sistema está preparado para ellos en esta regla. Otro modo necesita su propia entrega.'}
               </p>
             </fieldset>
 
