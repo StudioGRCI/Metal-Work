@@ -1,9 +1,12 @@
 // Administración (ADMINISTRACION). Desde el 28/11: los subcontratos de mano de obra pasan a RR. HH.
 // (PR 326), la OC de su oficina (PR 348, 352, 354, 358) y el aviso del código que pasa la entrega (PR 353).
+// Áreas conectadas, entrega 2 (PR 394): el acta de conformidad la registra Administración y el estado de la OT
+// sale de lo registrado.
 const puesto = {
   archivo: 'Manual-de-Administracion',
   // En el banco no hay activos: estos tres salen en la ficha de cada uno (activos/formularios.tsx).
-  botonesSinVer: ['Cargar SOAT o seguro', 'Vender o traspasar', 'Adjuntar documento notarial'],
+  // «Registrar entrega» sale en la pestaña Entrega de una OT terminada y liberada por Tesorería.
+  botonesSinVer: ['Cargar SOAT o seguro', 'Vender o traspasar', 'Adjuntar documento notarial', 'Registrar entrega'],
   cuenta: 'administracion',
   titulo: 'Administración',
   subtitulo: 'La OT de cada unidad, las garantías, los gastos y lo que compra la oficina',
@@ -23,6 +26,7 @@ const puesto = {
     ],
     registras: [
       'La **OT** de cada unidad aprobada, con su código interno y su fecha de entrega; la pausas o la reanudas con su motivo.',
+      'El **acta de conformidad** de la unidad que se entrega, y el aviso a Portería de que puede salir.',
       'La OT de **garantía** de un reclamo, o «No procede» con su motivo, y la garantía terminada.',
       'Los **subcontratos de otros terceros** y sus recibos; el **tipo de cambio**.',
       'Los **requerimientos de Administración** y la **OC de tu oficina**, que marcas «Recibido».',
@@ -38,6 +42,9 @@ const puesto = {
     ],
   },
   nuevo: [
+    'El **acta de conformidad la registras tú**: en la pestaña Entrega de la OT terminada, cuando Tesorería ya liberó la salida, toca [[Registrar entrega]] con quién recibe, su cargo, los meses de garantía y tus observaciones. La OT pasa sola a «Entregada».',
+    'El **estado de la OT sale de lo registrado**: el primer registro del taller la pasa a «En proceso», el avance al 100 % a «Terminada», y el acta o la salida del vehículo a «Entregada». La cabecera dice desde cuándo y por qué. Iniciarla ya no pide etapas.',
+    'En **Órdenes de trabajo**, el filtro «Falta el acta» junta las entregadas sin acta (la entregó la salida del vehículo), con su marca «Sin acta».',
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     '**Control de activos**: registras cada vehículo y equipo de la empresa con su placa, modelo y VIN, cargas su SOAT y su seguro con el vencimiento (te avisa a ti y a Gerencia a los 30, 15 y 7 días) y registras su venta o traspaso con los documentos notariales. Tesorería sube el pago; Contabilidad y Gerencia lo consultan. Bajas su reporte en Excel o PDF.',
     '**Gastos del mes**: los registra Tesorería al pagarlos, con su comprobante. Ves cuánto se va gastando en el año, el mes, la semana y el día, y bajas el reporte en Excel o PDF.',
@@ -84,6 +91,16 @@ const puesto = {
         'Si la OT ya está hecha en papel, **Subir el PDF de la OT** sigue en la misma tarjeta, por si pasa algo.',
         'Sin la OT, el código y la fecha, Diseño, el taller y el seguimiento de entregas no tienen con qué trabajar.',
         'Si hay que detener una OT, páusala con su motivo; reanúdala igual. La supervisión del taller recibe el aviso.',
+      ],
+    },
+    {
+      titulo: 'Registrar el acta de conformidad',
+      cuando: 'Cuando la OT está terminada y Tesorería liberó la salida: te llega a «Te toca».',
+      pasos: [
+        'En **Órdenes de trabajo**, abre la OT terminada. La cabecera dice desde cuándo está terminada y por qué: nadie la pasó a mano.',
+        'Ve a la pestaña **Entrega**: la tarjeta «Salida de la unidad» dice que Tesorería ya liberó y que el siguiente paso es tuyo.',
+        'Toca [[Registrar entrega]]: quién recibe la unidad, su cargo, los meses de garantía y tus observaciones. Guárdala: la OT pasa a «Entregada».',
+        'Sigue con el aviso a Portería de que la unidad puede salir. El acta queda con su número y no se borra.',
       ],
     },
     {

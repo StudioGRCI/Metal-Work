@@ -1,0 +1,113 @@
+{
+  "id": "como-cambiar-el-modo-de-una-regla-entre-areas",
+  "tarea": "Cómo cambiar el modo de una regla entre áreas",
+  "puesto": "Administrador del sistema",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Configuración, Reglas entre áreas, Frena, Avisa, Cambiar modo, Guardar el cambio, historial, Almacén, Logística, administrador.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Ajusta cuándo una regla frena, **con motivo y con historial**",
+      "frases": ["Ajusta cuándo una regla frena, y deja anotado por qué."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Las reglas vivían en el sistema", "Nadie veía cómo estaban ni quién las cambió"],
+      "ahora": { "captura": "06-historial", "resalte": ["historial"], "puntos": ["Cada regla a la vista", "Cada cambio con su motivo"] },
+      "frases": [
+        "Antes, las reglas vivían dentro del sistema, y nadie veía cómo estaban ni quién las cambió.",
+        "Ahora cada regla está a la vista, y cada cambio queda con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Reglas entre áreas",
+      "tomas": [{ "captura": "01-configuracion", "resalte": "tarjeta" }],
+      "frases": [
+        "En Configuración, entra a Reglas entre áreas.",
+        "Solo el administrador del sistema las cambia; Gerencia las consulta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca la regla",
+      "tomas": [
+        { "captura": "02-lista", "resalte": "regla" },
+        { "captura": "02-lista", "resalte": "modo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cada regla dice qué área espera a cuál, qué dice cuando frena, y lo aprobado en el plan.",
+        "A su lado ves su modo de hoy."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Cambiar modo»",
+      "tomas": [{ "captura": "03-ventana", "resalte": "ventana" }],
+      "frases": [
+        "Toca Cambiar modo.",
+        "Solo puedes elegir entre Frena y lo aprobado: el sistema está preparado para esos dos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el modo y escribe por qué",
+      "tomas": [
+        { "captura": "04-motivo", "resalte": ["modos", "motivo"] },
+        { "captura": "04-motivo", "resalte": "guardar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Elige Frena, y escribe por qué cambia.",
+        "Toca Guardar el cambio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira el aviso de arriba",
+      "tomas": [
+        { "captura": "05-frena", "resalte": "modo" },
+        { "captura": "05-distinta", "resalte": "aviso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La regla ya frena, como antes del plan.",
+        "Arriba, un aviso dice que esa regla está distinta de lo aprobado."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee el historial y vuelve a lo aprobado",
+      "tomas": [
+        { "captura": "06-historial", "resalte": "historial" },
+        { "captura": "07-vuelta", "resalte": ["modo", "historial"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En su historial queda de qué modo a cuál, quién lo hizo, cuándo, y su motivo.",
+        "Cuando se resuelva, vuelve a lo aprobado de la misma forma, también con su motivo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Cada cambio tiene dueño y motivo", "Lo aprobado está siempre a la vista"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque cada cambio de regla tiene dueño y motivo.",
+        "Y lo aprobado en el plan está siempre a la vista, para volver a él.",
+        "El sistema te muestra cómo está cada regla; tú decides cuándo ajustarla."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca la regla", "Elige el modo con su motivo", "Vuelve a lo aprobado"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca la regla en Configuración.",
+        "Dos: elige el modo, con su motivo.",
+        "Tres: cuando se resuelva, vuelve a lo aprobado."
+      ]
+    }
+  ]
+}

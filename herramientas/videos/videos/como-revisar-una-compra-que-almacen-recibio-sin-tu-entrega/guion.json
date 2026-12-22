@@ -1,0 +1,94 @@
+{
+  "id": "como-revisar-una-compra-que-almacen-recibio-sin-tu-entrega",
+  "tarea": "Cómo revisar una compra que Almacén recibió sin tu entrega",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Logística, Almacén, Te toca, Entre áreas, Órdenes de compra, Dar por revisada, entrega, motivo, Dashboard.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Entérate de lo que Almacén **recibió sin esperarte**",
+      "frases": ["Entérate de lo que Almacén recibió sin esperarte, y ciérralo en un toque."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La compra esperaba tu entrega", "Almacén no podía recibirla"],
+      "ahora": { "captura": "03-aviso", "resalte": ["aviso"], "puntos": ["Almacén la recibe con un motivo", "Tú la revisas cuando puedas"] },
+      "frases": [
+        "Antes, la compra que llegaba esperaba a que marcaras la entrega, y Almacén no podía recibirla.",
+        "Ahora Almacén la recibe con un motivo, y tú la revisas cuando puedas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira «Te toca» en tu Dashboard",
+      "tomas": [{ "captura": "01-te-toca", "resalte": "fila" }],
+      "frases": [
+        "En tu Dashboard, Te toca te dice que otra área siguió sin esperar tu paso.",
+        "Tócalo para ver cuál es."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee quién siguió y por qué",
+      "tomas": [{ "captura": "02-entre-areas", "resalte": ["lista", "fila"] }],
+      "frases": [
+        "En Entre áreas ves el documento, quién siguió sin esperarte, y su motivo.",
+        "También ves qué se espera de tu puesto, y desde cuándo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la orden de compra",
+      "tomas": [{ "captura": "03-aviso", "resalte": "aviso" }],
+      "frases": [
+        "En Órdenes de compra, la orden dice que Almacén la recibió sin tu entrega marcada.",
+        "Dice cuándo, con qué motivo, y que la entrega quedó hecha con su recepción."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Dar por revisada»",
+      "tomas": [
+        { "captura": "04-boton", "resalte": "revisada" },
+        { "captura": "05-revisada", "resalte": "oc", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Si todo está en orden, toca Dar por revisada.",
+        "El aviso se va de la orden, y el pendiente queda cerrado con sus días."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ya no queda nada pendiente",
+      "tomas": [{ "captura": "06-vacio", "resalte": "vacia" }],
+      "frases": [
+        "Vuelve a Entre áreas: ya no queda nada entre tu puesto y las demás áreas."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Nadie se queda parado esperando", "Sabes lo que hicieron sin ti"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque nadie se queda parado esperando tu paso.",
+        "Y tú sabes lo que hicieron sin ti, con su motivo.",
+        "El sistema te avisa; tú revisas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Mira «Te toca»", "Lee el motivo de Almacén", "Dala por revisada"],
+      "frases": [
+        "En resumen.",
+        "Uno: mira Te toca en tu Dashboard.",
+        "Dos: lee el motivo de Almacén.",
+        "Tres: dala por revisada, y el pendiente se cierra."
+      ]
+    }
+  ]
+}

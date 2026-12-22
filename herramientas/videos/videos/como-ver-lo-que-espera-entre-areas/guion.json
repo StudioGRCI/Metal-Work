@@ -1,0 +1,110 @@
+{
+  "id": "como-ver-lo-que-espera-entre-areas",
+  "tarea": "Cómo ver lo que espera entre áreas",
+  "puesto": "Gerencia",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Entre áreas, Gerencia, Logística, Contabilidad, Almacén, responsable, pendientes, días hábiles, orden de compra.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Sabe qué espera cada área **sin llamar a nadie**",
+      "frases": ["Sabe qué espera cada área, y desde cuándo, sin llamar a nadie."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Llamabas a cada área", "Nadie sabía quién debía el paso"],
+      "ahora": { "captura": "02-resumen", "resalte": ["resumen"], "puntos": ["Todo lo pendiente en una pantalla", "Con su responsable y sus días"] },
+      "frases": [
+        "Antes, para saber por qué algo no avanzaba, había que llamar a cada área.",
+        "Ahora todo lo pendiente está en una sola pantalla, con su responsable y sus días."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Entre áreas»",
+      "tomas": [{ "captura": "01-entrada", "resalte": ["entrada", "linea"] }],
+      "frases": [
+        "Entra a Entre áreas, en el menú principal.",
+        "Arriba, una línea te dice cuántos pendientes hay, de cuántas áreas, y cuál es el más antiguo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee el resumen por responsable",
+      "tomas": [
+        { "captura": "02-resumen", "resalte": "resumen" },
+        { "captura": "02-resumen", "resalte": "antiguo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El resumen pone a cada responsable con cuántos pendientes tiene.",
+        "A su lado ves hace cuánto espera el más antiguo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca un área para ver su lista",
+      "tomas": [
+        { "captura": "03-elegir", "resalte": "area" },
+        { "captura": "04-area", "resalte": ["area", "fila"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca un área, por ejemplo Logística.",
+        "La pantalla baja a su lista, con los que más esperan primero."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira el paso que falta y desde cuándo",
+      "tomas": [
+        { "captura": "05-fila", "resalte": ["documento", "paso"] },
+        { "captura": "05-fila", "resalte": ["desde", "abrir"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cada fila dice qué documento espera y cuál es el paso que falta.",
+        "También dice desde cuándo espera, y Abrir te lleva a ese documento."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira solo lo detenido",
+      "tomas": [{ "captura": "06-detenidos", "resalte": ["activa", "filtros"] }],
+      "frases": [
+        "Para ver solo lo que está detenido, toca la pastilla de dos días hábiles o más.",
+        "Quedan los pendientes que llevan tiempo esperando el mismo paso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige un responsable",
+      "tomas": [{ "captura": "07-responsable", "resalte": ["responsable", "area"] }],
+      "frases": [
+        "Con la lista de responsable, ves solo un área.",
+        "Así preparas tu conversación con esa área, con los datos a la mano."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Ninguna área se queda parada", "Lo que falta tiene dueño y días"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ninguna área se queda parada esperando a otra.",
+        "Lo que falta queda anotado, con su dueño y sus días.",
+        "El sistema te muestra dónde está el nudo; tú decides cómo resolverlo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Entra a Entre áreas", "Lee el resumen por responsable", "Mira lo detenido"],
+      "frases": [
+        "En resumen.",
+        "Uno: entra a Entre áreas.",
+        "Dos: lee el resumen por responsable.",
+        "Tres: mira lo detenido, sin llamar a nadie."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "id": "como-registrar-el-acta-de-conformidad",
+  "tarea": "Cómo registrar el acta de conformidad",
+  "puesto": "Administración",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. OT, orden de trabajo, acta de conformidad, Administración, Tesorería, portería, Registrar entrega, garantía.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Entrega la unidad con su acta, **sin esperar a nadie**",
+      "frases": ["Entrega la unidad con su acta, sin esperar a otro puesto."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El acta era de un puesto sin cuenta", "La OT se quedaba sin entregar"],
+      "ahora": { "captura": "06-entregada", "resalte": ["estado"], "puntos": ["Administración registra el acta", "La OT queda entregada sola"] },
+      "frases": [
+        "Antes, el acta la registraba un puesto que no tenía cuenta, y la orden se quedaba sin entregar.",
+        "Ahora la registras tú, desde Administración, y la orden queda entregada sola."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la orden terminada",
+      "tomas": [{ "captura": "01-lista", "resalte": ["entrada", "terminada"] }],
+      "frases": [
+        "Entra a Órdenes de trabajo y abre la orden terminada.",
+        "Nadie la pasó a mano: terminó sola cuando el taller completó el avance."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira de dónde salió el estado",
+      "tomas": [{ "captura": "02-cabecera", "resalte": "estado" }],
+      "frases": [
+        "Debajo del cliente, la cabecera dice desde cuándo está terminada, y por qué.",
+        "Así sabes que el estado sale de lo que el taller registró."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ve a la pestaña Entrega",
+      "tomas": [{ "captura": "03-entrega", "resalte": ["pestana", "siguiente"] }],
+      "frases": [
+        "En la pestaña Entrega ves la salida de la unidad.",
+        "Tesorería ya liberó la salida, y el siguiente paso es tuyo: el acta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Registrar entrega» y llena el acta",
+      "tomas": [
+        { "captura": "04-boton", "resalte": "registrar" },
+        { "captura": "05-ventana", "resalte": ["recibe", "garantia"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Registrar entrega, arriba a la derecha.",
+        "Escribe quién recibe la unidad, su cargo, los meses de garantía y tus observaciones."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Guarda: la orden queda entregada",
+      "tomas": [
+        { "captura": "05-ventana", "resalte": "guardar" },
+        { "captura": "06-entregada", "resalte": "estado", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Registrar entrega en la ventana.",
+        "La orden pasa a entregada, y la cabecera dice que fue por el acta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sigue con el aviso a portería",
+      "tomas": [{ "captura": "07-sigue", "resalte": ["acta", "pasos"] }],
+      "frases": [
+        "El acta queda con su número, y no se borra.",
+        "Lo que sigue es avisar a portería que la unidad puede salir."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La entrega no espera a un puesto sin cuenta", "El acta queda como evidencia"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque la entrega ya no espera a un puesto que no tiene cuenta.",
+        "Y el acta queda como evidencia de que el cliente recibió conforme.",
+        "El sistema te dice qué paso sigue; tú lo das."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre la orden terminada", "Registra el acta en Entrega", "Avisa a portería"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre la orden terminada.",
+        "Dos: registra el acta desde la pestaña Entrega.",
+        "Tres: avisa a portería que la unidad puede salir."
+      ]
+    }
+  ]
+}

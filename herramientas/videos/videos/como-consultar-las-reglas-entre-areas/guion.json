@@ -1,0 +1,107 @@
+{
+  "id": "como-consultar-las-reglas-entre-areas",
+  "tarea": "Cómo consultar las reglas entre áreas",
+  "puesto": "Gerencia",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Entre áreas, Las reglas, Reglas entre áreas, Frena, Espera, Avisa, Se quita, historial, Gerencia, Tesorería, Contabilidad, administrador.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Mira en un minuto **qué frena y qué avisa**",
+      "frases": ["Mira en un minuto qué frena entre áreas y qué solo avisa."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Las reglas vivían dentro del sistema", "Para saber cuál frenaba, había que preguntar"],
+      "ahora": { "captura": "02-resumen", "resalte": ["resumen"], "puntos": ["Todas a la vista", "Con su modo y lo aprobado"] },
+      "frases": [
+        "Antes, para saber qué regla frenaba, había que preguntar.",
+        "Ahora las ves todas, con su modo de hoy y lo aprobado en el plan."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra desde «Entre áreas»",
+      "tomas": [{ "captura": "01-entrada", "resalte": ["entrada", "reglas"] }],
+      "frases": [
+        "Entra a Entre áreas.",
+        "Arriba, toca Las reglas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee el resumen",
+      "tomas": [
+        { "captura": "02-resumen", "resalte": "resumen" },
+        { "captura": "02-resumen", "resalte": "filtros", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Arriba ves cuántas frenan, esperan, avisan o se quitaron, y el último cambio.",
+        "Con estos botones ves solo las de un modo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee una regla",
+      "tomas": [
+        { "captura": "03-regla", "resalte": "regla" },
+        { "captura": "03-regla", "resalte": "modo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cada regla dice qué área espera a cuál, qué dice cuando frena, y lo aprobado en el plan.",
+        "A su lado, su modo de hoy."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre su historial",
+      "tomas": [{ "captura": "04-historial", "resalte": "historial" }],
+      "frases": [
+        "Abre su historial: ves quién la cambió, cuándo, y por qué.",
+        "Gerencia consulta; el cambio lo hace el administrador del sistema."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira solo las que avisan",
+      "tomas": [{ "captura": "05-avisa", "resalte": ["avisa", "primera"] }],
+      "frases": [
+        "Toca Avisa: ves las que ya no frenan.",
+        "Su área sigue, y la otra recibe el aviso de lo que le toca."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La regla veinticuatro sigue frenando",
+      "tomas": [{ "captura": "06-regla-24", "resalte": "regla" }],
+      "frases": [
+        "Una sola sigue frenando hasta su propia entrega: la veinticuatro, de Tesorería y Contabilidad.",
+        "La pantalla lo dice debajo de la regla."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Sabes qué frena y por qué", "Cada cambio tiene dueño y motivo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque sabes qué frena, qué avisa, y por qué.",
+        "Cada cambio tiene dueño y motivo, y lo aprobado está siempre a la vista.",
+        "El sistema te muestra cómo está cada regla; tú decides si hay que ajustarla."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Entre áreas, Las reglas", "Filtra por modo", "Abre el historial"],
+      "frases": [
+        "En resumen.",
+        "Uno: entra a Entre áreas, y toca Las reglas.",
+        "Dos: filtra por modo.",
+        "Tres: abre el historial para ver quién cambió qué."
+      ]
+    }
+  ]
+}

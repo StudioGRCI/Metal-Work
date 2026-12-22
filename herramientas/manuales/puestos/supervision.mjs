@@ -36,6 +36,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    'La **OT avanza sola** con lo que tu gente registra: el primer registro del taller la pasa a «En proceso» y el avance al 100 % a «Terminada». Ya no espera a que un jefe la inicie ni pide etapas para empezar.',
     'La OT tiene la pestaña **Cotización aprobada**: qué cotización se aprobó y cuándo, lo que se fabrica, sus accesorios y la entrega comprometida. Sin precio ni forma de pago: eso lo ven Gerencia, Administración, Contabilidad y Tesorería.',
     'El **reporte diario** termina con lo que hará tu gente el siguiente día de taller: es obligatorio. El detalle tiene [[Descargar PDF]], en el formato de la empresa y sin costos.',
     'Junto a «Va en (%)» ves cuánto vale el plano en la unidad. **Acabados** no reporta por planos: reporta las actividades de su cronograma; el primer reporte pone el inicio real y el 100 % el fin.',
