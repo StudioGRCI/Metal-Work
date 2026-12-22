@@ -7,6 +7,7 @@ import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
+import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   CLASES_DE_AJUSTE,
@@ -21,14 +22,29 @@ import {
   type ClaseDeAjuste,
   type MaterialDelInventario,
 } from '@/lib/datos/inventario'
+import { paresAnotados, paresRevisados, type ParRevisado } from '@/lib/datos/repetidos'
 import { ALMACENES, ORDEN_ALMACENES } from '@/lib/dominio/almacen'
-import { SIN_SUBFAMILIA, VER_INVENTARIO, elegirDelInventario, filtroDeLaDireccion, huellaDeLaLista, type VerInventario } from '@/lib/dominio/inventario'
+import { coincideConPlural, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import {
+  SIN_SUBFAMILIA,
+  VER_INVENTARIO,
+  VER_POR_OMISION,
+  direccionDelMaterial,
+  elegirDelInventario,
+  filtroDeLaDireccion,
+  huellaDeLaLista,
+  pideLasFotos,
+  type VerInventario,
+} from '@/lib/dominio/inventario'
+import { proveedorEnUnaLinea } from '@/lib/dominio/proveedor-de-material'
+import { paresPorVer, type ParAnotado } from '@/lib/dominio/repetidos'
 import { cantidad, fechaHora } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 
 import { CompartirInventario, EstadoDeCompartir } from './compartir'
 import { ListaAjustable, type FilaDelInventario } from './lista-ajustable'
+import { ListaDeRepetidos, VolverARevisar, type LadoDelPar } from './repetidos'
 import { SubfamiliaNueva } from './subfamilia-nueva'
 
 export const metadata = { title: 'Inventario por familia' }
@@ -37,6 +53,8 @@ const RUTA = '/almacen/inventario'
 const POR_CLASIFICAR = 'POR_CLASIFICAR'
 /** Lo que se muestra de la búsqueda sin familia: más, y la lista ya no se recorre. */
 const TOPE_DE_BUSQUEDA = 200
+/** Las familias sin foto que se nombran en la sección plegada: con todas, el resumen medía media pantalla en el teléfono. */
+const NOMBRES_A_LA_VISTA = 4
 
 /**
  * El inventario por familia (entrega 2 del plan del 2026-12-09, aprobado por
@@ -45,23 +63,28 @@ const TOPE_DE_BUSQUEDA = 200
  * cada cambio anotado. Elige una familia, sube o baja las cantidades y las
  * guarda juntas; cada una queda en el kardex como ajuste (migración
  * 20261210300000). Gerencia ve lo mismo sin los mandos.
+ *
+ * Desde el 2026-12-22 abre con los que tienen foto; los demás esperan en «Falta
+ * la foto». «Repetidos» trae el mismo producto con dos códigos, para unirlos, y
+ * cada material dice a quién se le compra (migración 20261230500000).
  */
 export default async function PaginaInventario({ searchParams }: PageProps<'/almacen/inventario'>) {
   const perfil = await exigirPermiso('almacen.ver')
   const ajusta = puede(perfil, 'almacen.ajustar')
   const clasifica = puede(perfil, 'almacen.recibir')
   const params = await searchParams
-  const vista = params.vista === 'cambios' ? 'cambios' : 'lista'
+  const vista = params.vista === 'cambios' || params.vista === 'repetidos' ? params.vista : 'lista'
 
-  const pestanas = (familia: string | null) => (
+  const pestanas = (familia: string | null, repetidos: number | null) => (
     <PastillaFiltro
       ruta={RUTA}
       clave="vista"
       params={familia ? { familia } : {}}
-      activo={vista === 'cambios' ? 'cambios' : null}
+      activo={vista === 'lista' ? null : vista}
       etiqueta="Qué mostrar"
       opciones={[
         { valor: null, etiqueta: 'Inventario' },
+        { valor: 'repetidos', etiqueta: repetidos ? `Repetidos (${repetidos})` : 'Repetidos' },
         { valor: 'cambios', etiqueta: 'Cambios' },
       ]}
     />
@@ -70,9 +93,11 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
     <EncabezadoPagina
       titulo="Inventario por familia"
       ayuda={
-        ajusta
-          ? 'Elige una familia, sube o baja la cantidad de cada material y guarda los cambios juntos. Cada cambio queda en el kardex como ajuste, con lo que pasó, tu nombre y la hora; no se borra: si algo quedó mal, se corrige con otro cambio. Lo escrito no se pierde al buscar o filtrar dentro de la familia: la barra de abajo lo sigue contando. «Cambios» muestra todo lo que se ajustó a mano. La foto de cada material se pone tocando el cuadro de la cámara, al lado del nombre; «Sin foto» muestra a cuáles les falta. Cambiarla o quitarla deja la anterior guardada.'
-          : 'La cantidad de cada material por familia, tal como la registra Almacén en su kardex, con la foto que puso Almacén. Toca la foto para verla en grande. «Cambios» muestra lo que Almacén ajustó a mano, con quién y cuándo.'
+        vista === 'repetidos'
+          ? `El mismo producto con dos códigos: se cuenta dos veces y se compra de más. ${clasifica ? 'Si son el mismo, elige qué código queda y cuánto hay en total; si no, di que son distintos. ' : 'Almacén dice si son el mismo o si son distintos. '}El que se une sale del catálogo y conserva su historial en el kardex. Si se unió por error, Diseño lo reactiva en «Materiales» y el par vuelve a esta lista.`
+          : ajusta
+            ? 'Abre con los materiales que tienen foto; los demás esperan en «Falta la foto» y pasan a la lista al ponérsela, tocando el cuadro de la cámara al lado del nombre. Elige una familia, sube o baja la cantidad de cada material y guarda los cambios juntos. Cada cambio queda en el kardex como ajuste, con lo que pasó, tu nombre y la hora; no se borra: si algo quedó mal, se corrige con otro cambio. Lo escrito no se pierde al buscar o filtrar dentro de la familia: la barra de abajo lo sigue contando. «Cambios» muestra todo lo que se ajustó a mano. Cambiar o quitar una foto deja la anterior guardada.'
+            : 'La cantidad de cada material por familia, tal como la registra Almacén en su kardex. Abre con los que tienen foto; los demás están en «Falta la foto» hasta que Almacén se la ponga. Toca la foto para verla en grande. «Cambios» muestra lo que Almacén ajustó a mano, con quién y cuándo.'
       }
       // Con familia, la miga vuelve a todas: en el teléfono no hace falta otro botón.
       migas={[{ titulo: 'Almacén' }, familia ? { titulo: 'Inventario por familia', ruta: RUTA } : { titulo: 'Inventario por familia' }, ...(familia ? [{ titulo: familia }] : [])]}
@@ -94,7 +119,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
         {encabezado(null)}
         <div className="space-y-5">
           <div className="space-y-3">
-            {pestanas(familia?.id ?? null)}
+            {pestanas(familia?.id ?? null, null)}
             <GrupoDeFiltro rotulo="Familia" opciones={familias.length + 1}>
               <PastillaFiltro
                 ruta={RUTA}
@@ -141,18 +166,58 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
     )
   }
 
-  const [{ materiales: todos, sinEnCamino, sinFotos }, subfamilias] = await Promise.all([inventarioPorFamilia(), subfamiliasDelAlmacen()])
-  // La misma elección que el PDF y el Excel: lo que se comparte es lo que se ve.
-  // Sin las fotos leídas, «Sin foto» no filtra: contaría la familia entera.
-  const elegido = elegirDelInventario(todos, subfamilias, sinFotos && params.ver === 'sin-foto' ? { ...params, ver: undefined } : params)
-  // Sin las fotos leídas no se ofrece ponerlas: la base rechazaría la de un material que sí tiene.
-  const fotos = { pone: clasifica && !sinFotos, cuentaId: perfil.id }
+  const [{ materiales: todos, sinEnCamino, sinFotos, sinProveedores }, subfamilias, anotados] = await Promise.all([
+    inventarioPorFamilia(),
+    subfamiliasDelAlmacen(),
+    // En su pestaña, sin ellos no hay nada que mostrar; en la lista, solo falta la cuenta.
+    vista === 'repetidos'
+      ? paresAnotados()
+      : paresAnotados().catch((e: unknown) => {
+          console.error(e)
+          return null
+        }),
+  ])
   const avisoSinFotos = sinFotos && (
     <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto" data-sin-fotos="">
       No se pudieron leer las fotos de los materiales. Recarga la pantalla para verlas.
     </p>
   )
-  const { q, familias, buscados } = elegido
+  const avisoSinProveedores = sinProveedores && (
+    <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto" data-sin-proveedores="">
+      No se pudo leer a quién se le compra cada material. Recarga la pantalla para verlo.
+    </p>
+  )
+
+  if (vista === 'repetidos') {
+    return (
+      <>
+        {encabezado(null)}
+        <Repetidos
+          todos={todos}
+          anotados={anotados ?? []}
+          params={params}
+          une={clasifica && ajusta}
+          revisa={clasifica}
+          cuentaId={perfil.id}
+          pestanas={pestanas}
+          avisos={
+            <>
+              {avisoSinFotos}
+              {avisoSinProveedores}
+            </>
+          }
+        />
+      </>
+    )
+  }
+
+  const repetidos = anotados && paresPorVer(todos, anotados).length
+  // La misma elección que el PDF y el Excel: lo que se comparte es lo que se ve.
+  // Sin las fotos leídas se ve todo: «Con foto» saldría vacío.
+  const elegido = elegirDelInventario(todos, subfamilias, params, { sinFotos })
+  // Sin las fotos leídas no se ofrece ponerlas: la base rechazaría la de un material que sí tiene.
+  const fotos = { pone: clasifica && !sinFotos, cuentaId: perfil.id }
+  const { q, familias } = elegido
   const avisoSinEnCamino = sinEnCamino && ajusta && (
     <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
       No se pudo leer lo que viene en camino: al guardar no se avisará si un material tiene una compra por llegar.
@@ -161,28 +226,31 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
 
   // Sin familia: las tarjetas de cada una, por almacén, o lo buscado en todas.
   if (elegido.familia === null) {
+    // Lo buscado se encuentra tenga foto o no, primero lo que la tiene.
+    const buscados = sinFotos ? elegido.buscados : [...elegido.buscados.filter((m) => m.foto), ...elegido.buscados.filter((m) => !m.foto)]
     const enlaces = q ? await enlacesDeFotos(fotosDe(buscados.slice(0, TOPE_DE_BUSQUEDA))) : {}
+    const conCuentas = [...familias.values()]
+      .map((f) => {
+        const de = todos.filter((m) => m.familiaId === f.id)
+        return { ...f, total: de.length, conSaldo: de.filter((m) => m.existencia > 0).length, conFoto: de.filter((m) => m.foto).length }
+      })
+      .sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'))
+    // Sin las fotos leídas, todas las familias en su almacén, como si la tuvieran.
+    const aLaVista = conCuentas.filter((f) => sinFotos || f.conFoto > 0)
+    const sinNinguna = conCuentas.filter((f) => !sinFotos && f.conFoto === 0)
     const grupos = [...ORDEN_ALMACENES, POR_CLASIFICAR as typeof POR_CLASIFICAR]
-      .map((a) => ({
-        almacen: a,
-        familias: [...familias.values()]
-          .filter((f) => (a === POR_CLASIFICAR ? f.almacen === null : f.almacen === a))
-          .map((f) => {
-            const de = todos.filter((m) => m.familiaId === f.id)
-            return { ...f, total: de.length, conSaldo: de.filter((m) => m.existencia > 0).length }
-          })
-          .sort((x, y) => x.nombre.localeCompare(y.nombre, 'es')),
-      }))
+      .map((a) => ({ almacen: a, familias: aLaVista.filter((f) => (a === POR_CLASIFICAR ? f.almacen === null : f.almacen === a)) }))
       .filter((g) => g.familias.length > 0)
     return (
       <>
         {encabezado(null)}
         <div className="space-y-5">
           <div className="space-y-3">
-            {pestanas(null)}
-            <BuscadorSimple ruta={RUTA} etiqueta="Buscar un material" marcador="Material, código, familia o subfamilia" />
+            {pestanas(null, repetidos)}
+            <BuscadorSimple ruta={RUTA} etiqueta="Buscar un material" marcador="Material, código, familia o proveedor" />
           </div>
-          {q && avisoSinFotos}
+          {avisoSinFotos}
+          {q && avisoSinProveedores}
           {q ? (
             <Tarjeta>
               <TarjetaCabecera
@@ -203,9 +271,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
                 clave={`inventario:${perfil.id}:busqueda`}
                 materiales={buscados.slice(0, TOPE_DE_BUSQUEDA).map((m) => ({
                   ...aFila(m, enlaces),
-                  ...(m.familiaId
-                    ? { ir: { href: `${RUTA}?familia=${m.familiaId}&q=${encodeURIComponent(m.codigo)}`, texto: `${ajusta ? 'Ajustar' : 'Ver'} en ${m.familia}` } }
-                    : {}),
+                  ...(m.familiaId ? { ir: { href: direccionDelMaterial(RUTA, m), texto: `${ajusta ? 'Ajustar' : 'Ver'} en ${m.familia}` } } : {}),
                   subfamilia: m.subfamilia ? `${m.familia} › ${m.subfamilia}` : m.familia,
                 }))}
                 ajusta={false}
@@ -215,32 +281,40 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
                 vacio={{ titulo: `Nada con «${q}»`, descripcion: 'Prueba con otra palabra o con el código del material.' }}
               />
             </Tarjeta>
-          ) : grupos.length === 0 ? (
+          ) : conCuentas.length === 0 ? (
             <Tarjeta>
               <SinDatos enTabla={false} titulo="No hay materiales activos" descripcion="Aparecen aquí apenas Almacén da de alta el primero." />
             </Tarjeta>
           ) : (
-            grupos.map((g) => (
-              <section key={g.almacen} className="space-y-3" data-almacen={g.almacen}>
-                <h2 className="text-sm font-semibold text-texto">{g.almacen === POR_CLASIFICAR ? 'Por clasificar' : ALMACENES[g.almacen].etiqueta}</h2>
-                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {g.familias.map((f) => (
-                    <li key={f.id}>
-                      <Link
-                        href={`${RUTA}?familia=${f.id}`}
-                        className="block h-full rounded-[var(--radius-base)] border border-borde bg-superficie p-4 transition-colors hover:border-acento hover:bg-superficie-2"
-                        data-familia={f.nombre}
-                      >
-                        <p className="font-medium text-texto">{f.nombre}</p>
-                        <p className="mt-1 text-xs text-texto-suave">
-                          <span className="tabular">{f.total}</span> {f.total === 1 ? 'material' : 'materiales'} · <span className="tabular">{f.conSaldo}</span> con saldo
-                        </p>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))
+            <>
+              {grupos.map((g) => (
+                <section key={g.almacen} className="space-y-3" data-almacen={g.almacen}>
+                  <h2 className="text-sm font-semibold text-texto">{g.almacen === POR_CLASIFICAR ? 'Por clasificar' : ALMACENES[g.almacen].etiqueta}</h2>
+                  <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {g.familias.map((f) => (
+                      <TarjetaDeFamilia key={f.id} familia={f} href={`${RUTA}?familia=${f.id}`} sinFotos={sinFotos} />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {sinNinguna.length > 0 && (
+                // Plegada: pidieron ver solo los que tienen foto. El resumen nombra las primeras.
+                <SeccionDesplegable
+                  id="falta-la-foto"
+                  titulo={sinNinguna.length === 1 ? 'Falta la foto: 1 familia' : `Falta la foto: ${sinNinguna.length} familias`}
+                  descripcion={`${sinNinguna.slice(0, NOMBRES_A_LA_VISTA).map((f) => f.nombre).join(', ')}${
+                    sinNinguna.length > NOMBRES_A_LA_VISTA ? ` y ${sinNinguna.length - NOMBRES_A_LA_VISTA} más` : ''
+                  }. Pasan arriba con la primera foto.`}
+                  abierta={grupos.length === 0}
+                >
+                  <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-almacen="SIN_FOTO">
+                    {sinNinguna.map((f) => (
+                      <TarjetaDeFamilia key={f.id} familia={f} href={`${RUTA}?familia=${f.id}&ver=sin-foto`} sinFotos={false} />
+                    ))}
+                  </ul>
+                </SeccionDesplegable>
+              )}
+            </>
           )}
         </div>
       </>
@@ -259,13 +333,19 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
       .map(({ s, n }) => ({ valor: s.id, etiqueta: `${s.nombre} (${n})` })),
     ...(sinSub > 0 || sub === SIN_SUBFAMILIA ? [{ valor: SIN_SUBFAMILIA, etiqueta: `Sin subfamilia (${sinSub})` }] : []),
   ]
-  const opcionesDeVer = [
-    { valor: null, etiqueta: `Todo (${enLaSub.length})` },
-    ...(Object.keys(VER_INVENTARIO) as VerInventario[]).filter((v) => !(sinFotos && v === 'sin-foto')).map((v) => ({
-      valor: v,
+  // La primera es la que sale sin elegir nada, y no va en la dirección.
+  const porOmision: VerInventario = sinFotos ? 'todo' : VER_POR_OMISION
+  const opcionesDeVer = (Object.keys(VER_INVENTARIO) as VerInventario[])
+    .filter((v) => !(sinFotos && pideLasFotos(v)))
+    .map((v) => ({
+      valor: v === porOmision ? null : v,
       etiqueta: `${VER_INVENTARIO[v].etiqueta} (${enLaSub.filter(VER_INVENTARIO[v].cumple).length})`,
-    })),
-  ]
+    }))
+  const conVer = (v: VerInventario) =>
+    `${RUTA}?${new URLSearchParams([
+      ...Object.entries(sinClaves('ver')).flatMap(([k, x]) => (typeof x === 'string' ? [[k, x]] : [])),
+      ...(v === porOmision ? [] : [['ver', v]]),
+    ]).toString()}`
   // Lo que se comparte es lo de esta dirección: la familia y sus filtros. La
   // huella cambia al guardar un ajuste, y con ella el PDF ya preparado deja de valer.
   const direccion = filtroDeLaDireccion(elegido)
@@ -283,20 +363,21 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
       {encabezado(familia.nombre)}
       <div className="space-y-5">
         <div className="space-y-3">
-          {pestanas(familia.id)}
-          <BuscadorSimple ruta={RUTA} etiqueta="Buscar en la familia" marcador="Material o código" />
+          {pestanas(familia.id, repetidos)}
+          <BuscadorSimple ruta={RUTA} etiqueta="Buscar en la familia" marcador="Material, código o proveedor" />
           {opcionesDeSub.length > 1 && (
             <GrupoDeFiltro rotulo="Subfamilia" opciones={opcionesDeSub.length}>
               <PastillaFiltro ruta={RUTA} clave="sub" params={sinClaves('sub')} activo={sub} etiqueta="Qué subfamilia mostrar" opciones={opcionesDeSub} />
             </GrupoDeFiltro>
           )}
           <GrupoDeFiltro rotulo="Mostrar" opciones={opcionesDeVer.length}>
-            <PastillaFiltro ruta={RUTA} clave="ver" params={sinClaves('ver')} activo={ver} etiqueta="Qué materiales mostrar" opciones={opcionesDeVer} />
+            <PastillaFiltro ruta={RUTA} clave="ver" params={sinClaves('ver')} activo={ver === porOmision ? null : ver} etiqueta="Qué materiales mostrar" opciones={opcionesDeVer} />
           </GrupoDeFiltro>
         </div>
 
         {avisoSinEnCamino}
         {avisoSinFotos}
+        {avisoSinProveedores}
         {clasificando && <SubfamiliaNueva familiaId={familia.id} familia={familia.nombre} />}
 
         <Tarjeta data-lista-familia={familia.nombre}>
@@ -336,16 +417,28 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
           <EstadoDeCompartir key={version} version={version} />
           <ListaAjustable
             clave={claveDeLaLista}
-            verTodos={q || sub || ver ? `${RUTA}?familia=${familia.id}` : undefined}
+            verTodos={q || sub || ver !== 'todo' ? `${RUTA}?familia=${familia.id}${porOmision === 'todo' ? '' : '&ver=todo'}` : undefined}
             materiales={orden.map((m) => aFila(m, enlaces))}
             ajusta={ajusta}
             clasifica={clasificando}
             subfamilias={subsDeLaFamilia.map((s) => ({ id: s.id, nombre: s.nombre }))}
             fotos={fotos}
             vacio={
-              q
-                ? { titulo: `Nada con «${q}» en ${familia.nombre}`, descripcion: 'Prueba con otra palabra, o búscalo en todas las familias.' }
-                : { titulo: 'Nada con este filtro', descripcion: 'Elige otra subfamilia o «Todo».' }
+              ver === 'con-foto' && enLaSub.length > 0
+                ? {
+                    titulo: q ? `Nada con «${q}» entre los que tienen foto` : 'Ninguno tiene foto todavía',
+                    descripcion: enLaSub.length === 1 ? 'Hay 1 que espera su foto.' : `Hay ${enLaSub.length} que esperan su foto.`,
+                    accion: (
+                      <EnlaceBoton href={conVer('sin-foto')} variante="contorno">
+                        Ver los que faltan
+                      </EnlaceBoton>
+                    ),
+                  }
+                : ver === 'sin-foto' && enLaSub.length > 0
+                  ? { titulo: 'Todos tienen su foto', descripcion: 'No falta ninguna con este filtro.' }
+                  : q
+                    ? { titulo: `Nada con «${q}» en ${familia.nombre}`, descripcion: 'Prueba con otra palabra, o búscalo en todas las familias.' }
+                    : { titulo: 'Nada con este filtro', descripcion: 'Elige otra subfamilia o «Todo».' }
             }
           />
         </Tarjeta>
@@ -370,7 +463,187 @@ function aFila(m: MaterialDelInventario, enlaces: Record<string, string>): FilaD
     enCamino: m.enCamino,
     enCaminoOcs: m.enCaminoOcs,
     foto: m.foto ? { ruta: m.foto, url: enlaces[m.foto] ?? null } : null,
+    proveedor: m.proveedor ? proveedorEnUnaLinea(m.proveedor) : null,
   }
+}
+
+/** Una familia del índice: cuántos tienen foto, a cuántos les falta y lo que hay en total. */
+function TarjetaDeFamilia({
+  familia: f,
+  href,
+  sinFotos,
+}: {
+  familia: { nombre: string; total: number; conSaldo: number; conFoto: number }
+  href: string
+  sinFotos: boolean
+}) {
+  const faltan = f.total - f.conFoto
+  return (
+    <li>
+      <Link
+        href={href}
+        className="block h-full rounded-[var(--radius-base)] border border-borde bg-superficie p-4 transition-colors hover:border-acento hover:bg-superficie-2"
+        data-familia={f.nombre}
+      >
+        <p className="font-medium text-texto">{f.nombre}</p>
+        {!sinFotos && f.conFoto > 0 && (
+          <p className="mt-1 text-sm text-texto" data-con-foto={f.conFoto}>
+            <span className="tabular">{f.conFoto}</span> con foto
+            {faltan > 0 && (
+              <span className="text-texto-suave">
+                {' '}
+                · <span className="tabular">{faltan}</span> sin foto
+              </span>
+            )}
+          </p>
+        )}
+        <p className="mt-1 text-xs text-texto-suave">
+          <span className="tabular">{f.total}</span> {f.total === 1 ? 'material' : 'materiales'} · <span className="tabular">{f.conSaldo}</span> con saldo
+        </p>
+      </Link>
+    </li>
+  )
+}
+
+/**
+ * La pestaña «Repetidos»: los pares por revisar, por familia, y abajo lo que ya
+ * se decidió. Los ve quien ve el inventario; los resuelve Almacén.
+ */
+async function Repetidos({
+  todos,
+  anotados,
+  params,
+  une,
+  revisa,
+  cuentaId,
+  pestanas,
+  avisos,
+}: {
+  todos: MaterialDelInventario[]
+  anotados: ParAnotado[]
+  params: Record<string, string | string[] | undefined>
+  une: boolean
+  revisa: boolean
+  cuentaId: string
+  pestanas: (familia: string | null, repetidos: number | null) => React.ReactNode
+  avisos: React.ReactNode
+}) {
+  const pares = paresPorVer(todos, anotados)
+  const q = typeof params.q === 'string' ? params.q.trim().slice(0, 80) : ''
+  const palabras = palabrasDeBusqueda(q)
+  const dice = (...campos: (string | null)[]) => palabras.length === 0 || coincideConPlural(palabras, campos)
+  // Cada lado por separado: con los dos juntos, «1/8 7» encontraba el par de un 1/8 y un 7.
+  const buscados = pares.filter((p) => [p.queda, p.repetido].some((m) => dice(m.descripcion, m.codigo, m.familia, m.proveedor?.nombre ?? null)))
+  const familias = new Map<string, { nombre: string; n: number }>()
+  for (const { queda: m } of buscados) familias.set(m.familiaId, { nombre: m.familia, n: (familias.get(m.familiaId)?.n ?? 0) + 1 })
+  const familia = typeof params.familia === 'string' && familias.has(params.familia) ? params.familia : null
+  const mostrados = buscados
+    .filter((p) => familia === null || p.queda.familiaId === familia)
+    // El orden dentro de cada familia ya viene de `paresPorVer`.
+    .sort((a, b) => a.queda.familia.localeCompare(b.queda.familia, 'es'))
+  const [enlaces, revisados] = await Promise.all([
+    enlacesDeFotos(fotosDe(mostrados.flatMap((p) => [p.queda, p.repetido]))),
+    paresRevisados().catch((e: unknown) => {
+      console.error(e)
+      return null
+    }),
+  ])
+  const lado = (m: MaterialDelInventario): LadoDelPar => ({
+    id: m.id,
+    codigo: m.codigo,
+    descripcion: m.descripcion,
+    unidad: m.unidad,
+    existencia: m.existencia,
+    foto: m.foto,
+    deOficina: m.deOficina,
+    porRevisar: m.porRevisar,
+    subfamilia: m.subfamilia,
+    proveedor: m.proveedor ? proveedorEnUnaLinea(m.proveedor) : null,
+    imagen: m.foto ? { ruta: m.foto, url: enlaces[m.foto] ?? null } : null,
+  })
+  const yaVistos = revisados?.filter((p) => dice(p.repetido.descripcion, p.repetido.codigo) || dice(p.queda.descripcion, p.queda.codigo))
+  return (
+    <div className="space-y-5">
+      <div className="space-y-3">
+        {pestanas(familia, pares.length)}
+        <BuscadorSimple ruta={RUTA} etiqueta="Buscar un repetido" marcador="Material, código, familia o proveedor" />
+        {familias.size > 1 && (
+          <GrupoDeFiltro rotulo="Familia" opciones={familias.size + 1}>
+            <PastillaFiltro
+              ruta={RUTA}
+              clave="familia"
+              params={{ vista: 'repetidos', ...(q ? { q } : {}) }}
+              activo={familia}
+              etiqueta="De qué familia"
+              opciones={[
+                { valor: null, etiqueta: `Todas las familias (${buscados.length})` },
+                ...[...familias].sort(([, a], [, b]) => a.nombre.localeCompare(b.nombre, 'es')).map(([id, f]) => ({ valor: id, etiqueta: `${f.nombre} (${f.n})` })),
+              ]}
+            />
+          </GrupoDeFiltro>
+        )}
+      </div>
+      {avisos}
+      {/* Con otra búsqueda u otra familia empieza de nuevo: lo resuelto antes ya no va en esa lista. */}
+      <ListaDeRepetidos
+        key={`${familia ?? ''}|${q}`}
+        pares={mostrados.map((p) => ({ clave: p.clave, familia: p.queda.familia, queda: lado(p.queda), repetido: lado(p.repetido), nota: p.nota }))}
+        une={une}
+        revisa={revisa}
+        cuentaId={cuentaId}
+      />
+      {mostrados.length === 0 && (
+        <Tarjeta>
+          <SinDatos
+            enTabla={false}
+            titulo={q ? `Ningún par por revisar con «${q}»` : 'No queda ningún par por revisar'}
+            descripcion={q ? 'Prueba con otra palabra o con el código.' : 'Si se da de alta un material con el nombre de otro, el par aparece aquí.'}
+          />
+        </Tarjeta>
+      )}
+      {yaVistos === undefined ? (
+        <p role="status" className="rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
+          No se pudieron leer los que ya se revisaron. Recarga la pantalla para verlos.
+        </p>
+      ) : (
+        yaVistos.length > 0 && <YaRevisados pares={yaVistos} revisa={revisa} />
+      )}
+    </div>
+  )
+}
+
+/** Lo que se unió y lo que quedó como distinto, para consultar o volver a mirar. */
+function YaRevisados({ pares, revisa }: { pares: ParRevisado[]; revisa: boolean }) {
+  const unidos = pares.filter((p) => p.unido).length
+  const distintos = pares.length - unidos
+  return (
+    <SeccionDesplegable
+      titulo={`Ya revisados (${pares.length})`}
+      descripcion={[
+        unidos > 0 ? (unidos === 1 ? '1 se unió a otro' : `${unidos} se unieron a otro`) : null,
+        distintos > 0 ? (distintos === 1 ? '1 par quedó como distinto' : `${distintos} pares quedaron como distintos`) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    >
+      <ul className="-my-3 divide-y divide-borde" data-ya-revisados="">
+        {pares.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3" data-revisado={p.unido ? 'unido' : 'distintos'}>
+            <div className="min-w-0 flex-1 basis-60">
+              <p className="text-sm break-words text-texto">
+                «{p.repetido.descripcion}» <span className="tabular text-texto-suave">{p.repetido.codigo}</span> {p.unido ? 'se unió a' : 'es distinto de'} «{p.queda.descripcion}»{' '}
+                <span className="tabular text-texto-suave">{p.queda.codigo}</span>
+              </p>
+              <p className="mt-1 text-xs text-texto-suave">
+                <span className="tabular">{fechaHora(p.en)}</span> · {p.quien || 'El sistema: se llamaban igual y uno nunca se usó'}
+              </p>
+            </div>
+            {revisa && !p.unido && <VolverARevisar uno={p.repetido.id} otro={p.queda.id} nombre={`${p.repetido.descripcion} y ${p.queda.descripcion}`} />}
+          </li>
+        ))}
+      </ul>
+    </SeccionDesplegable>
+  )
 }
 
 /** Las fotos que se van a pintar: solo esas se firman. */

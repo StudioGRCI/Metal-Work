@@ -18,6 +18,7 @@ import { insumosPorSacarDelKardex, type InsumoPorSacar } from '@/lib/datos/karde
 import { catalogosDeMateriales } from '@/lib/datos/materiales'
 import { metradoDeRequerimientos, type MetradoDelInsumo } from '@/lib/datos/metrado-rq'
 import { proveedoresParaCompra, type ProveedorParaCompra } from '@/lib/datos/proveedores'
+import { conSuProveedor } from '@/lib/datos/proveedores-de-materiales'
 import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
 import { compraConUnidadPorConfirmar, esperasDeRequerimientos, reglasDeMateriales, type EsperaDelRequerimiento } from '@/lib/datos/reglas-entre-areas'
 import { cargarRequerimientos, catalogoParaRequerimiento, type MaterialParaRequerimiento, type RequerimientoListado } from '@/lib/datos/requerimientos'
@@ -116,12 +117,14 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
     !compra
       ? Promise.resolve([])
       : // Con la regla 20 avisando, también lo que tiene la unidad por confirmar (entrega 4).
-        compraConUnidadPorConfirmar().then((conUnidadPorConfirmar) =>
-          perfil.rol.codigo === 'ADMIN'
-            ? catalogoDeAlmacen({ conUnidadPorConfirmar })
-            : compraComoLogistica(perfil)
-              ? catalogoDePlanta({ conUnidadPorConfirmar })
-              : insumosDeOficina({ conUnidadPorConfirmar }),
+        conSuProveedor(
+          compraConUnidadPorConfirmar().then((conUnidadPorConfirmar) =>
+            perfil.rol.codigo === 'ADMIN'
+              ? catalogoDeAlmacen({ conUnidadPorConfirmar })
+              : compraComoLogistica(perfil)
+                ? catalogoDePlanta({ conUnidadPorConfirmar })
+                : insumosDeOficina({ conUnidadPorConfirmar }),
+          ),
         ),
     // Quien compra como Logística da de alta ahí mismo el material que no está en el
     // catálogo; la administradora no (el de su RQ lo resuelve Almacén).

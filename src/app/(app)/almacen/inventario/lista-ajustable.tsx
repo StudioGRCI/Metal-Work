@@ -38,6 +38,8 @@ export type FilaDelInventario = {
   enCaminoOcs: string | null
   /** Su foto vigente, o null si no tiene. */
   foto: FotoDeLaFila | null
+  /** «ACEROS SAC · OC-0001-MW», o null si no se sabe a quién se le compra. */
+  proveedor: string | null
   /** En la búsqueda de todas las familias: el enlace a la suya, donde se ajusta. */
   ir?: { href: string; texto: string }
 }
@@ -158,7 +160,7 @@ export function ListaAjustable({
   clasifica: boolean
   /** Las de la familia elegida, para clasificar. */
   subfamilias: { id: string; nombre: string }[]
-  vacio: { titulo: string; descripcion: string }
+  vacio: { titulo: string; descripcion: string; accion?: React.ReactNode }
   /**
    * El cuadro de la foto al lado de cada material: `pone` si es Almacén
    * (`almacen.recibir`), con su cuenta para la carpeta de la subida. Sin
@@ -319,7 +321,7 @@ export function ListaAjustable({
         </TablaCabecera>
         <tbody>
           {materiales.length === 0 ? (
-            <SinDatos colSpan={ajusta ? 4 : 3} titulo={vacio.titulo} descripcion={vacio.descripcion} />
+            <SinDatos colSpan={ajusta ? 4 : 3} titulo={vacio.titulo} descripcion={vacio.descripcion} accion={vacio.accion} />
           ) : (
             materiales.map((m) => {
               const e = editados[m.id]
@@ -341,6 +343,11 @@ export function ListaAjustable({
                       <span className="tabular">{m.codigo}</span>
                       {m.subfamilia ? ` · ${m.subfamilia}` : clasifica ? '' : ' · Sin subfamilia'}
                     </p>
+                    {m.proveedor && (
+                      <p className="mt-1 text-xs break-words text-texto-suave" data-proveedor="">
+                        Proveedor: {m.proveedor}
+                      </p>
+                    )}
                     {m.ir && (
                       <Link href={m.ir.href} className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-acento underline-offset-2 hover:underline md:min-h-0" data-ir-familia="">
                         {m.ir.texto}

@@ -22,6 +22,7 @@ import type { ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import { importeDeLinea, montosCompra, precioSinIgv, precioValido } from '@/lib/dominio/compra-materiales'
+import { deDondeSaleElProveedor, type ProveedorDelMaterial } from '@/lib/dominio/proveedor-de-material'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
 import { esRechazoDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
 import { pasoTrasLoQueQuedo, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
@@ -401,11 +402,13 @@ function FormularioCompraDirecta({
       catalogo.map((m) => ({
         valor: m.id,
         etiqueta: m.descripcion,
-        detalle: [m.codigo, m.unidad_pendiente ? `${m.unidad ?? 'unidad'} por confirmar` : m.unidad].filter(Boolean).join(' · '),
+        // Con su proveedor, para reconocerlo y para buscar por él lo que vende.
+        detalle: [m.codigo, m.unidad_pendiente ? `${m.unidad ?? 'unidad'} por confirmar` : m.unidad, m.proveedor?.nombre].filter(Boolean).join(' · '),
       })),
     [catalogo],
   )
   const unidadDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.unidad])), [catalogo])
+  const proveedorDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.proveedor ?? null])), [catalogo])
   // Los de unidad por confirmar (regla 20): se compran, y Almacén la confirma al recibirlos.
   const porConfirmar = useMemo(() => new Set(catalogo.filter((m) => m.unidad_pendiente).map((m) => m.id)), [catalogo])
   function pedirAlta(clave: string, texto: string) {
@@ -706,6 +709,13 @@ function FormularioCompraDirecta({
                 <Trash2 aria-hidden className="size-4" />
               </Boton>
               <ImporteDeLaLinea linea={l} conFactura={conFactura} divisa={divisa} />
+              <ProveedorDeLaLinea
+                proveedor={proveedorDe.get(l.material_id) ?? null}
+                elegido={proveedorId}
+                // Solo si está en el padrón de quien compra.
+                enElPadron={proveedores.find((p) => p.id === proveedorDe.get(l.material_id)?.proveedorId)}
+                alElegir={elegirProveedor}
+              />
               {porConfirmar.has(l.material_id) && (
                 <p className="text-xs text-texto-suave sm:col-span-4" data-unidad-por-confirmar>
                   Su unidad está por confirmar: se compra en {unidadDe.get(l.material_id) ?? 'la que tiene'} y Almacén la confirma al recibirlo.
@@ -907,6 +917,44 @@ function ImporteDeLaLinea({ linea, conFactura, divisa }: { linea: Linea; conFact
   return (
     <p className="text-xs text-texto-suave sm:col-span-4" data-importe-de-la-linea>
       {texto}
+    </p>
+  )
+}
+
+/**
+ * A quién se le compró el material de la línea (pedido de StudioGRCI,
+ * 2026-12-22). Mientras la orden no tiene proveedor, se elige desde aquí.
+ */
+function ProveedorDeLaLinea({ proveedor, elegido, enElPadron, alElegir }: {
+  proveedor: ProveedorDelMaterial | null
+  /** El de la orden, o vacío. */
+  elegido: string
+  enElPadron: ProveedorParaCompra | undefined
+  alElegir: (p: ProveedorParaCompra) => void
+}) {
+  const linea = useRef<HTMLParagraphElement>(null)
+  if (!proveedor) return null
+  return (
+    <p ref={linea} tabIndex={-1} className="text-xs text-texto-suave outline-none sm:col-span-4" data-proveedor-de-la-linea>
+      Proveedor: <span className="font-medium text-texto">{proveedor.nombre}</span> · {deDondeSaleElProveedor(proveedor)}
+      {enElPadron && elegido === enElPadron.id && ' · es el de esta orden'}
+      {enElPadron && !elegido && (
+        <>
+          {' '}
+          <button
+            type="button"
+            className="ml-1 inline-flex min-h-11 items-center px-1 font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
+            aria-label={`Elegir a ${proveedor.nombre} como proveedor de la orden`}
+            onClick={() => {
+              alElegir(enElPadron)
+              // El botón se va al elegirlo: el cursor se queda en su línea, que ahora dice que es el de la orden.
+              linea.current?.focus()
+            }}
+          >
+            Elegirlo para esta orden
+          </button>
+        </>
+      )}
     </p>
   )
 }

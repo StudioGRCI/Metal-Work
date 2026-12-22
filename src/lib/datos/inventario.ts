@@ -1,10 +1,12 @@
 import 'server-only'
 
+import { proveedoresDeMateriales } from '@/lib/datos/proveedores-de-materiales'
 import { reposicionDeStock } from '@/lib/datos/reposicion'
 import { stockEnAlmacen, type StockDeCodigo } from '@/lib/datos/stock-almacen'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { type Almacen, BUCKET_FOTOS_MATERIALES, esAlmacen } from '@/lib/dominio/almacen'
-import { elegirDelInventario, type InventarioDeUnaFamilia } from '@/lib/dominio/inventario'
+import { elegirDelInventario, esVerInventario, pideLasFotos, VER_POR_OMISION, type InventarioDeUnaFamilia } from '@/lib/dominio/inventario'
+import type { ProveedorDelMaterial } from '@/lib/dominio/proveedor-de-material'
 import { sumarDias } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
@@ -36,6 +38,12 @@ export type MaterialDelInventario = {
   enCaminoOcs: string | null
   /** La ruta de su foto vigente en `fotos-materiales`, o null si no tiene. */
   foto: string | null
+  /** A quién se le compra, o null si no se sabe. */
+  proveedor: ProveedorDelMaterial | null
+  /** De la base de oficina, que lleva Administración. */
+  deOficina: boolean
+  /** Propuesto y todavía por revisar en el kardex. */
+  porRevisar: boolean
 }
 
 /**
@@ -49,15 +57,17 @@ export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino
   sinEnCamino: boolean
   /** No se pudieron leer las fotos: todas salen sin foto, y la pantalla lo dice. */
   sinFotos: boolean
+  /** No se pudo leer a quién se le compra: la lista sale sin el proveedor, y la pantalla lo dice. */
+  sinProveedores: boolean
 }> {
   const supabase = await createClient()
-  const [catalogo, stock, reposicion, fotos] = await Promise.all([
+  const [catalogo, stock, reposicion, fotos, proveedores] = await Promise.all([
     todasLasFilas(
       () =>
         supabase
           .from('materiales')
           .select(
-            'id, codigo, descripcion, stock_minimo, unidad:unidades_medida(codigo), familia:categorias_material(id, nombre, almacen), subfamilia:subfamilias_material(id, nombre)',
+            'id, codigo, descripcion, stock_minimo, de_oficina, revision_almacen_pendiente, unidad:unidades_medida(codigo), familia:categorias_material(id, nombre, almacen), subfamilia:subfamilias_material(id, nombre)',
           )
           .eq('activo', true),
       ['id'],
@@ -71,6 +81,7 @@ export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino
         )
       : Promise.resolve([]),
     fotosVigentes(),
+    proveedoresDeMateriales(),
   ])
   if (catalogo.error) throw new Error(`No se pudo leer el catálogo de materiales: ${catalogo.error.message}`)
   const porMaterial = new Map(stock.map((s) => [s.material_id, s]))
@@ -97,17 +108,20 @@ export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino
         enCamino: r?.en_camino ?? 0,
         enCaminoOcs: r?.en_camino_ocs ?? null,
         foto: fotos?.get(m.id) ?? null,
+        proveedor: proveedores?.get(m.id) ?? null,
+        deOficina: m.de_oficina,
+        porRevisar: m.revision_almacen_pendiente,
       }
     })
     .sort((a, b) => a.descripcion.localeCompare(b.descripcion, 'es'))
-  return { materiales, sinEnCamino: reposicion === null, sinFotos: fotos === null }
+  return { materiales, sinEnCamino: reposicion === null, sinFotos: fotos === null, sinProveedores: proveedores === null }
 }
 
 /**
  * La foto vigente de cada material (migración 20261210400000), por material.
  * `null` si no se puede leer: la lista sale igual y la pantalla dice que las
  * fotos no se pudieron leer, sin ofrecer ponerlas (la base rechazaría la de un
- * material que sí tiene) ni el filtro «Sin foto», que contaría la familia entera.
+ * material que sí tiene) ni los filtros por foto, que saldrían vacíos o con todo.
  */
 async function fotosVigentes(): Promise<Map<string, string> | null> {
   const supabase = await createClient()
@@ -251,8 +265,8 @@ export async function familiasDelCatalogo(): Promise<{ id: string; nombre: strin
  */
 export async function inventarioParaCompartir(params: Record<string, string | string[] | undefined>): Promise<InventarioDeUnaFamilia | null> {
   const [{ materiales, sinFotos }, subfamilias] = await Promise.all([inventarioPorFamilia({ conEnCamino: false }), subfamiliasDelAlmacen()])
-  // Sin las fotos, «Sin foto» saldría con la familia entera: mejor no compartir nada.
-  if (sinFotos && params.ver === 'sin-foto') throw new Error('No se pudieron leer las fotos de los materiales.')
+  // Sin las fotos, «Con foto» saldría vacío y «Falta la foto», con la familia entera: mejor no compartir nada.
+  if (sinFotos && pideLasFotos(esVerInventario(params.ver) ? params.ver : VER_POR_OMISION)) throw new Error('No se pudieron leer las fotos de los materiales.')
   const elegido = elegirDelInventario(materiales, subfamilias, params)
   return elegido.familia === null ? null : elegido
 }

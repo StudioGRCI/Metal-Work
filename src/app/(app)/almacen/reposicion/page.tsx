@@ -8,9 +8,11 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
+import { proveedoresDeMateriales, veProveedoresDeMateriales } from '@/lib/datos/proveedores-de-materiales'
 import { reposicionDeStock, type MaterialParaReponer } from '@/lib/datos/reposicion'
 import { ALMACENES, esAlmacen } from '@/lib/dominio/almacen'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { proveedorEnUnaLinea, type ProveedorDelMaterial } from '@/lib/dominio/proveedor-de-material'
 import { cantidad } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -44,7 +46,9 @@ export default async function PaginaReposicion({ searchParams }: PageProps<'/alm
   const palabras = palabrasDeBusqueda(q)
 
   // El buscador filtra todo, también las cifras: buscar «disco» dice cuántos discos faltan.
-  const todos = (await reposicionDeStock()).filter((m) => palabras.length === 0 || coincide(palabras, [m.codigo, m.descripcion, m.categoria]))
+  // Y con el proveedor, «aceros» dice qué comprarle de una vez. Lo ve quien ve el almacén o las compras.
+  const [lista, proveedores] = await Promise.all([reposicionDeStock(), veProveedoresDeMateriales(perfil) ? proveedoresDeMateriales() : Promise.resolve(null)])
+  const todos = lista.filter((m) => palabras.length === 0 || coincide(palabras, [m.codigo, m.descripcion, m.categoria, proveedores?.get(m.material_id)?.nombre]))
   const porReponer = todos.filter((m) => m.comprar > 0)
   const sinMinimo = todos.filter((m) => m.stock_minimo === null && m.salio_90_dias > 0)
   const mostrados = vista === 'reponer' ? porReponer : vista === 'sin-minimo' ? sinMinimo : todos
@@ -121,7 +125,7 @@ export default async function PaginaReposicion({ searchParams }: PageProps<'/alm
       />
 
       <div className="max-w-md">
-        <BuscadorSimple ruta="/almacen/reposicion" etiqueta="Buscar material" marcador="Código o descripción, por ejemplo disco" />
+        <BuscadorSimple ruta="/almacen/reposicion" etiqueta="Buscar material" marcador={proveedores ? 'Código, descripción o proveedor' : 'Código o descripción, por ejemplo disco'} />
       </div>
 
       {compra && porReponer.length > 0 && (
@@ -161,7 +165,7 @@ export default async function PaginaReposicion({ searchParams }: PageProps<'/alm
             {mostrados.length === 0 ? (
               <SinDatos titulo={vacio.titulo} descripcion={vacio.descripcion} />
             ) : (
-              mostrados.map((m) => <Fila key={m.material_id} m={m} fija={fija} />)
+              mostrados.map((m) => <Fila key={m.material_id} m={m} fija={fija} proveedor={proveedores?.get(m.material_id) ?? null} />)
             )}
           </tbody>
         </Tabla>
@@ -181,7 +185,7 @@ function Cifra({ nombre, children, className, desdeXl = false }: { nombre: strin
   )
 }
 
-function Fila({ m, fija }: { m: MaterialParaReponer; fija: boolean }) {
+function Fila({ m, fija, proveedor }: { m: MaterialParaReponer; fija: boolean; proveedor: ProveedorDelMaterial | null }) {
   const u = m.unidad ?? ''
   const almacen = m.almacen && esAlmacen(m.almacen) ? ALMACENES[m.almacen].etiqueta : 'Por clasificar'
   return (
@@ -192,6 +196,11 @@ function Fila({ m, fija }: { m: MaterialParaReponer; fija: boolean }) {
           <span className="font-mono">{m.codigo}</span> · {almacen}
           {m.categoria && m.categoria !== almacen ? ` · ${m.categoria}` : ''}
         </p>
+        {proveedor && (
+          <p className="text-xs break-words text-texto-suave" data-proveedor="">
+            Proveedor: {proveedorEnUnaLinea(proveedor)}
+          </p>
+        )}
         {bajoMinimo(m) && (
           <Insignia tono={m.comprar > 0 ? 'peligro' : 'aviso'} className="mt-1">
             {m.comprar > 0 ? 'Bajo el mínimo' : m.en_camino > 0 ? 'Bajo el mínimo, ya viene' : 'Bajo el mínimo, en una OC por aprobar'}

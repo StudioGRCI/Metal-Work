@@ -30,6 +30,8 @@ export async function GET(request: NextRequest) {
       separado: m.separado,
       codigos: m.porCodigo.map((c) => c.codigo),
       stockMinimo: m.stockMinimo,
+      proveedor: m.proveedor?.nombre ?? null,
+      proveedorSegun: m.proveedor ? (m.proveedor.orden ?? 'Almacén') : null,
     })),
     generadoEn: new Date(),
     generadoPor: `${perfil.nombres} ${perfil.apellidos}`.trim(),
