@@ -794,7 +794,7 @@ export const NAVEGACION = [
         disponible: true,
       },
       { titulo: 'Adquisiciones', ruta: '/adquisiciones', icono: Receipt, permiso: 'adquisiciones.ver', descripcion: 'Cada OC y OS de su RQ a su pago, con sus documentos; y cada factura con sus OC', disponible: true },
-      // Contabilidad emite la orden, Gerencia la aprueba y Tesorería la paga (migración 20261230201000).
+      // Contabilidad emite la orden, Gerencia la aprueba y Tesorería la paga (migración 20261230601000).
       {
         titulo: 'Pago de tributos',
         ruta: '/tributos',

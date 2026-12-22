@@ -1,5 +1,5 @@
 /**
- * La orden de pago de tributos (migración 20261230201000), con clic real y la
+ * La orden de pago de tributos (migración 20261230601000), con clic real y la
  * cuenta de cada puesto (nunca ADMIN):
  *
  *   1. Contabilidad la emite desde su menú con su declaración: toma su número

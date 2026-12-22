@@ -1,7 +1,7 @@
 import type { Tono } from '@/components/ui/etiqueta-estado'
 
 /**
- * Las órdenes de pago de tributos (migración 20261230201000): Contabilidad
+ * Las órdenes de pago de tributos (migración 20261230601000): Contabilidad
  * emite, Gerencia aprueba y Tesorería paga. Puro, sin consultas: lo usan el
  * servidor y el navegador. Las reglas las exige la base.
  */

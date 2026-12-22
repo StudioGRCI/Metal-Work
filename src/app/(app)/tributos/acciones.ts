@@ -11,7 +11,7 @@ import { exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 /*
- * Las órdenes de pago de tributos (migración 20261230201000). Cada acción exige
+ * Las órdenes de pago de tributos (migración 20261230601000). Cada acción exige
  * el mismo permiso que su función de la base, sin el atajo del administrador:
  * Contabilidad (`tributos.emitir`) emite y anula, Gerencia (`tributos.aprobar`)
  * aprueba o rechaza, y Tesorería (`tesoreria.registrar_pagos` y

@@ -408,7 +408,7 @@ async function recibosDelPersonal(): Promise<Leido> {
   }
 }
 
-/** Las órdenes de pago de tributos que emitió Contabilidad (migración 20261230201000). */
+/** Las órdenes de pago de tributos que emitió Contabilidad (migración 20261230601000). */
 async function ordenesDeTributos(): Promise<Leido> {
   const supabase = await createClient()
   const { data, error } = await supabase

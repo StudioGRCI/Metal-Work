@@ -107,7 +107,7 @@ create table if not exists public.ordenes_tributo (
     or (anulada_en is not null and anulada_por is not null and char_length(btrim(coalesce(motivo_anulacion, ''))) between 10 and 500))
 );
 comment on table public.ordenes_tributo is
-  'La orden de pago de un tributo (OPT-0001-2027): la emite Contabilidad con su declaración, la aprueba Gerencia y la paga Tesorería. No se borra: se anula. No entra al costo de ninguna unidad. Migración 20261230201000.';
+  'La orden de pago de un tributo (OPT-0001-2027): la emite Contabilidad con su declaración, la aprueba Gerencia y la paga Tesorería. No se borra: se anula. No entra al costo de ninguna unidad. Migración 20261230601000.';
 comment on column public.ordenes_tributo.periodo is
   'El primer día del mes que se declara; en la renta anual, el 1 de diciembre de su año.';
 -- La que reemplaza a una rechazada es una sola mientras esté vigente. El
@@ -148,7 +148,7 @@ create table if not exists public.ordenes_tributo_pagos (
     or (anulado_en is not null and anulado_por is not null and char_length(btrim(coalesce(motivo_anulacion, ''))) between 10 and 500))
 );
 comment on table public.ordenes_tributo_pagos is
-  'El pago de Tesorería de una orden de tributos, con su número de operación y su constancia. Uno vigente por orden. No se borra: se anula. Migración 20261230201000.';
+  'El pago de Tesorería de una orden de tributos, con su número de operación y su constancia. Uno vigente por orden. No se borra: se anula. Migración 20261230601000.';
 -- Los pagos de una orden, también los anulados (b); sirve a la llave.
 create index if not exists ix_orden_tributo_pagos_orden on public.ordenes_tributo_pagos (orden_id);
 create unique index if not exists uq_orden_tributo_pago_vigente
@@ -168,7 +168,7 @@ create table if not exists public.orden_tributo_avisos (
   constraint uq_orden_tributo_aviso unique (orden_id, dias)
 );
 comment on table public.orden_tributo_avisos is
-  'Cada aviso de una orden de tributos por vencer (a 5, 3 y 1 días y el mismo día) o vencida que salió, para no repetirlo. Lo escribe solo la revisión diaria. Migración 20261230201000.';
+  'Cada aviso de una orden de tributos por vencer (a 5, 3 y 1 días y el mismo día) o vencida que salió, para no repetirlo. Lo escribe solo la revisión diaria. Migración 20261230601000.';
 
 -- 6. Quién ve qué ------------------------------------------------------------------------------------
 -- Contabilidad, Gerencia y Tesorería ven todas y en qué van; los demás puestos,

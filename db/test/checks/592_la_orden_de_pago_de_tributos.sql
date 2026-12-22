@@ -1,4 +1,4 @@
--- La orden de pago de tributos (migraciones 20261230200000 y 20261230201000;
+-- La orden de pago de tributos (migraciones 20261230600000 y 20261230601000;
 -- StudioGRCI, 2026-12-22). Contabilidad la emite con su declaración; Gerencia la
 -- aprueba o la rechaza; Tesorería paga entera la aprobada, desde la caja; la
 -- rechazada se vuelve a emitir; el mismo mes no se paga dos veces sin decir por
@@ -18,9 +18,9 @@ begin
                            'tesoreria2:TESORERIA', 'administracion:ADMINISTRACION', 'supervisor_general:SUPERVISOR_GENERAL', 'admin:ADMIN'] loop
     v_id := gen_random_uuid();
     v_rol := split_part(v, ':', 2);
-    insert into auth.users (id, email) values (v_id, split_part(v, ':', 1) || '.590@prueba.local');
+    insert into auth.users (id, email) values (v_id, split_part(v, ':', 1) || '.592@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
-    select v_id, upper(split_part(v, ':', 1)), 'Check 590', split_part(v, ':', 1) || '.590@prueba.local', r.id,
+    select v_id, upper(split_part(v, ':', 1)), 'Check 592', split_part(v, ':', 1) || '.592@prueba.local', r.id,
            (select id from public.areas order by codigo limit 1)
       from public.roles r where r.codigo = v_rol;
     perform set_config('prueba.' || split_part(v, ':', 1), v_id::text, true);
@@ -479,5 +479,5 @@ begin
   reset role;
 end $$;
 
-\echo 590 la orden de pago de tributos: ok
+\echo 592 la orden de pago de tributos: ok
 rollback;

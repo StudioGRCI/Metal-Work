@@ -51,7 +51,7 @@ const VACIO: Record<VistaTributos, { titulo: string; descripcion: string }> = {
 }
 
 /**
- * Las órdenes de pago de tributos (migración 20261230201000): Contabilidad las
+ * Las órdenes de pago de tributos (migración 20261230601000): Contabilidad las
  * emite con su declaración, Gerencia las aprueba y Tesorería las paga con su
  * constancia. Los tres ven la misma lista; los botones son de quien da el paso,
  * con el mismo permiso que pide la base y sin el atajo del administrador.

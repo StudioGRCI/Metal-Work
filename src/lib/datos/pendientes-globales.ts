@@ -1250,7 +1250,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       return count ?? 0
     },
   })
-  // Las órdenes de pago de tributos (migración 20261230201000): Gerencia aprueba
+  // Las órdenes de pago de tributos (migración 20261230601000): Gerencia aprueba
   // lo que emite Contabilidad, Tesorería paga (la vencida, aparte y en rojo) y
   // Contabilidad vuelve a emitir la rechazada. Sin el atajo del administrador:
   // no da ninguno de los tres pasos.

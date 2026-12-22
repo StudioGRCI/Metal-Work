@@ -7,6 +7,6 @@
 -- no se borra nunca, se anula con su motivo.
 --
 -- Va sola porque Postgres no deja usar en la misma transacción un valor de
--- enum recién agregado: la migración 20261230201000 crea la serie con él.
+-- enum recién agregado: la migración 20261230601000 crea la serie con él.
 -- =============================================================================
 alter type public.tipo_correlativo add value if not exists 'ORDEN_TRIBUTO';

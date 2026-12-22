@@ -46,7 +46,7 @@ export const PANTALLA_DEL_ORIGEN: Record<string, { ruta: string; nombre: string 
   PAGO_RECIBO_HONORARIOS: { ruta: '/tesoreria/recibos-por-honorarios?ver=pagados', nombre: 'Recibos por honorarios' },
   PAGO_RXH_PERSONAL: { ruta: '/tesoreria/recibos-por-honorarios?de=personal&ver=pagados', nombre: 'Recibos por honorarios del personal' },
   PAGO_PLANILLA_DIARIA: { ruta: '/planilla-diaria', nombre: 'Planilla diaria' },
-  // La orden pagada, con su botón de anular el pago (migración 20261230201000).
+  // La orden pagada, con su botón de anular el pago (migración 20261230601000).
   PAGO_TRIBUTO: { ruta: '/tributos?ver=pagadas', nombre: 'Pago de tributos' },
   COBRO_FACTURA_VENTA: { ruta: '/tesoreria/por-cobrar', nombre: 'Cuentas por cobrar' },
   // La devolución del proveedor se registra y se anula en la tarjeta de su OC con boleta.

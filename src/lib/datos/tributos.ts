@@ -4,7 +4,7 @@ import { BUCKET_TRIBUTOS, enQueVaLaOrden, type EnQueVaLaOrden } from '@/lib/domi
 import { createClient } from '@/lib/supabase/server'
 
 /*
- * Las órdenes de pago de tributos (migración 20261230201000). La política deja
+ * Las órdenes de pago de tributos (migración 20261230601000). La política deja
  * ver todas a Contabilidad, Gerencia y Tesorería, y ninguna a los demás
  * puestos. El select es explícito.
  */
