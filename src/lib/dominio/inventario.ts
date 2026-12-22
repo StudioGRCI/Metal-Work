@@ -12,16 +12,31 @@ import { coincideConPlural, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 /** La subfamilia elegida «sin subfamilia», en la dirección. */
 export const SIN_SUBFAMILIA = 'sin'
 
+/**
+ * El inventario abre con los que tienen foto (pedido de StudioGRCI,
+ * 2026-12-22: «que quede solamente las que están con fotos, y las que faltan se
+ * irán agregando»). Los demás no se borran ni se esconden de los pedidos ni de
+ * las compras: esperan en «Falta la foto», y al ponérsela pasan a la lista.
+ * Los otros filtros miran toda la familia: lo que está bajo el mínimo hay que
+ * verlo tenga foto o no.
+ */
 export const VER_INVENTARIO = {
+  'con-foto': { etiqueta: 'Con foto', enElDocumento: 'Solo los que tienen foto', cumple: (m: MaterialDelInventario) => m.foto !== null },
+  // Para que Almacén encuentre a cuáles les falta (migración 20261210400000).
+  'sin-foto': { etiqueta: 'Falta la foto', enElDocumento: 'Solo los que no tienen foto', cumple: (m: MaterialDelInventario) => m.foto === null },
+  todo: { etiqueta: 'Todo', enElDocumento: null, cumple: () => true },
   libre: { etiqueta: 'Con algo libre', cumple: (m: MaterialDelInventario) => m.libre > 0 },
   codigos: { etiqueta: 'Separado para códigos', cumple: (m: MaterialDelInventario) => m.separado > 0 },
   minimo: { etiqueta: 'Bajo el mínimo', cumple: (m: MaterialDelInventario) => bajoElMinimo(m) },
   'sin-saldo': { etiqueta: 'Sin saldo', cumple: (m: MaterialDelInventario) => m.existencia <= 0 },
-  'sin-subfamilia': { etiqueta: 'Sin subfamilia', cumple: (m: MaterialDelInventario) => m.subfamiliaId === null },
-  // Para que Almacén encuentre a cuáles les falta (migración 20261210400000).
-  'sin-foto': { etiqueta: 'Sin foto', cumple: (m: MaterialDelInventario) => m.foto === null },
+  // No «Sin subfamilia»: así se llama la pastilla de arriba, que cuenta lo que abre con este filtro.
+  'sin-subfamilia': { etiqueta: 'Falta la subfamilia', cumple: (m: MaterialDelInventario) => m.subfamiliaId === null },
 } as const
 export type VerInventario = keyof typeof VER_INVENTARIO
+/** Lo que se ve sin elegir nada; no va en la dirección. */
+export const VER_POR_OMISION = 'con-foto' satisfies VerInventario
+/** Los que no se pueden responder si las fotos no se pudieron leer. */
+export const pideLasFotos = (v: VerInventario) => v === 'con-foto' || v === 'sin-foto'
 export const esVerInventario = (v: unknown): v is VerInventario => typeof v === 'string' && v in VER_INVENTARIO
 
 export function bajoElMinimo(m: Pick<MaterialDelInventario, 'stockMinimo' | 'existencia'>) {
@@ -49,7 +64,7 @@ export type InventarioDeUnaFamilia = Omit<InventarioSinFamilia, 'familia'> & {
   sub: string | null
   nombreSub: string | null
   enLaSub: MaterialDelInventario[]
-  ver: VerInventario | null
+  ver: VerInventario
   /** Primero lo que tiene saldo; lo demás después, que también se cuenta. */
   orden: MaterialDelInventario[]
 }
@@ -58,12 +73,14 @@ export function elegirDelInventario(
   todos: MaterialDelInventario[],
   subfamilias: { id: string; familiaId: string; nombre: string }[],
   params: Parametros,
+  /** Las fotos no se pudieron leer: nada se filtra por ellas, o la lista saldría vacía. */
+  { sinFotos = false }: { sinFotos?: boolean } = {},
 ): InventarioSinFamilia | InventarioDeUnaFamilia {
   const q = texto(params.q).trim().slice(0, 80)
   const familias = new Map<string, FamiliaDelInventario>()
   for (const m of todos) if (m.familiaId && !familias.has(m.familiaId)) familias.set(m.familiaId, { id: m.familiaId, nombre: m.familia, almacen: m.almacen })
   const palabras = palabrasDeBusqueda(q)
-  const buscados = palabras.length ? todos.filter((m) => coincideConPlural(palabras, [m.descripcion, m.codigo, m.familia, m.subfamilia])) : todos
+  const buscados = palabras.length ? todos.filter((m) => coincideConPlural(palabras, [m.descripcion, m.codigo, m.familia, m.subfamilia, m.proveedor?.nombre ?? null])) : todos
   const familia = familias.get(texto(params.familia)) ?? null
   if (!familia) return { q, familias, familia: null, buscados }
 
@@ -72,11 +89,22 @@ export function elegirDelInventario(
   const pedidaSub = texto(params.sub)
   const sub = pedidaSub === SIN_SUBFAMILIA || subsDeLaFamilia.some((s) => s.id === pedidaSub) ? pedidaSub : null
   const enLaSub = sub === null ? deLaFamilia : deLaFamilia.filter((m) => (sub === SIN_SUBFAMILIA ? m.subfamiliaId === null : m.subfamiliaId === sub))
-  const ver = esVerInventario(params.ver) ? params.ver : null
-  const mostrados = ver === null ? enLaSub : enLaSub.filter(VER_INVENTARIO[ver].cumple)
+  const pedido: VerInventario = esVerInventario(params.ver) ? params.ver : VER_POR_OMISION
+  const ver: VerInventario = sinFotos && pideLasFotos(pedido) ? 'todo' : pedido
+  const mostrados = enLaSub.filter(VER_INVENTARIO[ver].cumple)
   const orden = [...mostrados.filter((m) => m.existencia > 0), ...mostrados.filter((m) => m.existencia <= 0)]
   const nombreSub = sub === SIN_SUBFAMILIA ? 'sin subfamilia' : (subsDeLaFamilia.find((s) => s.id === sub)?.nombre ?? null)
   return { q, familias, familia, buscados, deLaFamilia, subsDeLaFamilia, sub, nombreSub, enLaSub, ver, orden }
+}
+
+/**
+ * La dirección de un material dentro de su familia, donde se ajusta: con el
+ * filtro que lo muestra, que sin foto no es el de siempre.
+ */
+export function direccionDelMaterial(ruta: string, m: Pick<MaterialDelInventario, 'familiaId' | 'codigo' | 'foto'>): string {
+  const p = new URLSearchParams({ familia: m.familiaId, q: m.codigo })
+  if (m.foto === null) p.set('ver', 'sin-foto')
+  return `${ruta}?${p.toString()}`
 }
 
 /**
@@ -86,7 +114,7 @@ export function elegirDelInventario(
 export function filtroDeLaDireccion(r: InventarioDeUnaFamilia): string {
   const p = new URLSearchParams({ familia: r.familia.id })
   if (r.sub) p.set('sub', r.sub)
-  if (r.ver) p.set('ver', r.ver)
+  if (r.ver !== VER_POR_OMISION) p.set('ver', r.ver)
   if (r.q) p.set('q', r.q)
   return p.toString()
 }
@@ -107,9 +135,10 @@ export function huellaDeLaLista(orden: MaterialDelInventario[]): string {
 
 /** «Pintura y acabados › Galones · Bajo el mínimo · con «blanco»», para el documento. */
 export function queSeComparte(r: InventarioDeUnaFamilia): { familia: string; detalle: string[] } {
+  const ver = VER_INVENTARIO[r.ver]
   return {
     familia: r.nombreSub ? `${r.familia.nombre} › ${r.nombreSub}` : r.familia.nombre,
-    detalle: [r.ver ? `Solo: ${VER_INVENTARIO[r.ver].etiqueta.toLowerCase()}` : null, r.q ? `Búsqueda: «${r.q}»` : null].filter((x): x is string => x !== null),
+    detalle: ['enElDocumento' in ver ? ver.enElDocumento : `Solo: ${ver.etiqueta.toLowerCase()}`, r.q ? `Búsqueda: «${r.q}»` : null].filter((x): x is string => x !== null),
   }
 }
 

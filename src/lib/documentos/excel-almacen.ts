@@ -461,6 +461,9 @@ export type MaterialDeInventarioExcel = {
   separado: number
   codigos: string[]
   stockMinimo: number | null
+  /** A quién se le compra, y de dónde sale: su última orden o «Almacén». */
+  proveedor: string | null
+  proveedorSegun: string | null
 }
 
 /**
@@ -492,6 +495,9 @@ export async function generarInventarioExcel({ familia, detalle, materiales, gen
     { titulo: 'Para qué códigos', ancho: 30 },
     { titulo: 'Mínimo', ancho: 11 },
     { titulo: 'Bajo el mínimo', ancho: 12 },
+    { titulo: 'Proveedor', ancho: 34 },
+    // El número de su última orden, o «Almacén» si el nombre sale de su Excel.
+    { titulo: 'Proveedor según', ancho: 18 },
   ]
   const hoja = libro.addWorksheet('Inventario', {
     views: [{ state: 'frozen', ySplit: 4 }],
@@ -510,14 +516,14 @@ export async function generarInventarioExcel({ familia, detalle, materiales, gen
     hoja.getCell(4, i + 1).value = c.titulo
   })
   encabezado(hoja.getRow(4))
-  hoja.autoFilter = { from: 'A4', to: `J${Math.max(5, materiales.length + 4)}` }
+  hoja.autoFilter = { from: 'A4', to: `L${Math.max(5, materiales.length + 4)}` }
 
   let fila = 5
   for (const m of materiales) {
     const r = hoja.getRow(fila++)
     const bajo = m.stockMinimo !== null && m.existencia < m.stockMinimo
     // «Sí» en su columna, para filtrarlo; el rojo solo no se ve impreso en blanco y negro.
-    r.values = [m.codigo, m.descripcion, m.unidad, m.subfamilia ?? 'Sin subfamilia', m.existencia, m.libre, m.separado || null, m.codigos.join(', '), m.stockMinimo, bajo ? 'Sí' : '']
+    r.values = [m.codigo, m.descripcion, m.unidad, m.subfamilia ?? 'Sin subfamilia', m.existencia, m.libre, m.separado || null, m.codigos.join(', '), m.stockMinimo, bajo ? 'Sí' : '', m.proveedor, m.proveedorSegun]
     for (const c of [5, 6, 7, 9]) r.getCell(c).numFmt = '#,##0.###'
     r.getCell(5).font = { bold: true }
     if (bajo) {

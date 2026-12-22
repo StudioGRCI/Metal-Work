@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
 import { TOPE_DE_UN_GUARDADO } from '@/lib/dominio/almacen'
+import { cantidad } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -14,6 +15,7 @@ const dato = (formulario: FormData, nombre: string) => {
 }
 
 const RECARGA = 'Uno de los cambios no se pudo leer. Recarga la lista.'
+const RECARGA_EL_PAR = 'No se pudo leer qué materiales son. Recarga la pantalla.'
 // La columna guarda hasta diez cifras enteras (numeric(14,4)): más, y la base caería en inglés.
 const TOPE = 9_999_999_999
 
@@ -186,4 +188,83 @@ export async function quitarFotoMaterial(_previo: unknown, formulario: FormData)
 
   revalidatePath('/almacen/inventario')
   return { ok: true, mensaje: 'Foto quitada.' }
+}
+
+const esquemaDeLaUnion = z.object({
+  repetido: z.guid({ message: 'Recarga la pantalla: los materiales ya no están como se ven.' }),
+  queda: z.guid({ message: 'Elige qué código queda.' }),
+  total: z
+    .string()
+    .trim()
+    .transform((t) => t.replace(',', '.'))
+    .pipe(z.string().regex(/^\d+(\.\d{0,3})?$/, 'Escribe cuánto hay en total: de 0 en adelante, con hasta 3 decimales.'))
+    .transform(Number)
+    .pipe(z.number().max(TOPE, 'La cantidad es demasiado grande: revisa lo escrito.')),
+  // Los saldos que se vieron: si uno se movió, la base pide mirar otra vez.
+  saldo_repetido: z.coerce.number({ message: RECARGA_EL_PAR }),
+  saldo_queda: z.coerce.number({ message: RECARGA_EL_PAR }),
+})
+
+/**
+ * Une dos códigos que son el mismo material (migración 20261230500000), con los
+ * dos permisos que exige `almacen_unir_repetidos`: quita uno del catálogo y
+ * corrige el saldo en el kardex. No borra nada. El mismo envío otra vez devuelve
+ * lo que ya quedó.
+ */
+export async function unirRepetidos(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'almacen.recibir') || !puede(perfil, 'almacen.ajustar')) return { ok: false, error: 'No tienes permiso para unir materiales.' }
+
+  const v = esquemaDeLaUnion.safeParse(
+    Object.fromEntries(['repetido', 'queda', 'total', 'saldo_repetido', 'saldo_queda'].map((c) => [c, dato(formulario, c)])),
+  )
+  if (!v.success) return { ok: false, error: v.error.issues[0]?.message ?? 'Revisa cuánto hay en total.' }
+
+  const db = await createClient()
+  const { data, error } = await db.rpc('almacen_unir_repetidos', {
+    p_repetido: v.data.repetido,
+    p_queda: v.data.queda,
+    p_total: v.data.total,
+    p_saldo_repetido: v.data.saldo_repetido,
+    p_saldo_queda: v.data.saldo_queda,
+  })
+  if (error) {
+    // El saldo se movió mientras se miraba: el par se pone al día con la ventana abierta.
+    if (error.message?.includes('cambió mientras lo mirabas')) revalidatePath('/almacen/inventario')
+    return { ok: false, error: mensajeDeError(error) }
+  }
+  const queda = data?.[0]
+  if (!queda || Number(queda.total) !== v.data.total) return { ok: false, error: NO_TOCO_NADA }
+
+  for (const ruta of ['/almacen/inventario', '/almacen/kardex', '/almacen/stock', '/almacen/reposicion', '/materiales', '/compras/ordenes']) revalidatePath(ruta)
+  const ordenes = queda.ordenes ?? 0
+  return {
+    ok: true,
+    mensaje: [
+      `Quedó «${queda.descripcion}» (${queda.codigo}) con ${cantidad(v.data.total)}${queda.unidad ? ` ${queda.unidad}` : ''}.`,
+      ordenes > 0 ? `Lo que viene en ${ordenes === 1 ? '1 orden de compra' : `${ordenes} órdenes de compra`} entra con ese código.` : null,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  }
+}
+
+/** Dice que dos materiales parecidos son distintos, o los devuelve a la lista (`almacen.recibir`, como `almacen_revisar_repetidos`). */
+export async function revisarRepetidos(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'almacen.recibir')) return { ok: false, error: 'No tienes permiso para revisar los materiales repetidos.' }
+
+  const v = z
+    .object({ uno: z.guid({ message: RECARGA_EL_PAR }), otro: z.guid({ message: RECARGA_EL_PAR }), distintos: z.enum(['si', 'no'], { message: RECARGA_EL_PAR }) })
+    .safeParse({ uno: dato(formulario, 'uno'), otro: dato(formulario, 'otro'), distintos: dato(formulario, 'distintos') })
+  if (!v.success) return { ok: false, error: v.error.issues[0]?.message ?? RECARGA_EL_PAR }
+
+  const distintos = v.data.distintos === 'si'
+  const db = await createClient()
+  const { data, error } = await db.rpc('almacen_revisar_repetidos', { p_uno: v.data.uno, p_otro: v.data.otro, p_distintos: distintos })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== (distintos ? 'DISTINTOS' : 'POR_VER')) return { ok: false, error: NO_TOCO_NADA }
+
+  revalidatePath('/almacen/inventario')
+  return { ok: true, mensaje: distintos ? 'Son distintos: los dos siguen en el catálogo.' : 'El par volvió a la lista por revisar.' }
 }

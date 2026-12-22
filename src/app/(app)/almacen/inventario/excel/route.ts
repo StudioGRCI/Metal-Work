@@ -13,7 +13,7 @@ import { exigirPermiso } from '@/lib/sesion'
  */
 export async function GET(request: NextRequest) {
   const perfil = await exigirPermiso('almacen.ver')
-  const r = await inventarioParaCompartir(Object.fromEntries(request.nextUrl.searchParams))
+  const r = await inventarioParaCompartir(Object.fromEntries(request.nextUrl.searchParams), { conProveedor: true })
   if (!r) return NextResponse.json({ error: 'Esa familia no está en el inventario.' }, { status: 404 })
   const { familia, detalle } = queSeComparte(r)
 
@@ -30,6 +30,8 @@ export async function GET(request: NextRequest) {
       separado: m.separado,
       codigos: m.porCodigo.map((c) => c.codigo),
       stockMinimo: m.stockMinimo,
+      proveedor: m.proveedor?.nombre ?? null,
+      proveedorSegun: m.proveedor ? (m.proveedor.orden ?? 'Almacén') : null,
     })),
     generadoEn: new Date(),
     generadoPor: `${perfil.nombres} ${perfil.apellidos}`.trim(),
