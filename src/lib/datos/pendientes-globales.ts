@@ -1250,6 +1250,73 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       return count ?? 0
     },
   })
+  // Las órdenes de pago de tributos (migración 20261230601000): Gerencia aprueba
+  // lo que emite Contabilidad, Tesorería paga (la vencida, aparte y en rojo) y
+  // Contabilidad vuelve a emitir la rechazada. Sin el atajo del administrador:
+  // no da ninguno de los tres pasos.
+  const montoDeTributos = (filas: { monto: number }[]): MontoPendiente => ({ PEN: filas.reduce((n, f) => n + Number(f.monto), 0), USD: 0 })
+  const cuentaDeTributos = (filas: { monto: number }[]) => ({ cantidad: filas.length, monto: montoDeTributos(filas) })
+  if (perfil.permisos.includes('tributos.aprobar')) {
+    let esperan: Promise<{ monto: number; vence: string }[]> | null = null
+    const porAprobar = () =>
+      (esperan ??= (async () => {
+        const { data, error } = await supabase.from('ordenes_tributo').select('monto, vence').eq('estado', 'POR_APROBAR').is('anulada_en', null).limit(1000)
+        if (error) throw new Error('No se pudo consultar el pendiente.')
+        return data ?? []
+      })())
+    tareas.push({
+      clave: 'tributos_vencidos_por_aprobar', ruta: '/tributos?ver=por-aprobar', tono: 'peligro',
+      texto: n => plural(n, 'orden de tributos vencida por aprobar', 'órdenes de tributos vencidas por aprobar'),
+      contar: async () => cuentaDeTributos((await porAprobar()).filter((o) => o.vence < hoy)),
+    })
+    tareas.push({
+      clave: 'tributos_por_aprobar', ruta: '/tributos?ver=por-aprobar', tono: 'aviso',
+      texto: n => plural(n, 'orden de pago de tributos por aprobar', 'órdenes de pago de tributos por aprobar'),
+      contar: async () => cuentaDeTributos((await porAprobar()).filter((o) => o.vence >= hoy)),
+    })
+  }
+  if (perfil.permisos.includes('tesoreria.registrar_pagos')) {
+    let aprobadas: Promise<{ vencidas: { monto: number }[]; resto: { monto: number }[] }> | null = null
+    const porPagar = () =>
+      (aprobadas ??= (async () => {
+        const { data, error } = await supabase
+          .from('ordenes_tributo')
+          .select('monto, vence, pagos:ordenes_tributo_pagos!ordenes_tributo_pagos_orden_id_fkey(anulado_en)')
+          .eq('estado', 'APROBADA')
+          .is('anulada_en', null)
+          // Las aprobadas se quedan aprobadas también pagadas: unas cien al año.
+          .order('creado_en', { ascending: false })
+          .limit(1000)
+        if (error) throw new Error('No se pudo consultar el pendiente.')
+        const pagosDe = (o: { pagos: unknown }) => ([] as { anulado_en: string | null }[]).concat((o.pagos ?? []) as never)
+        const sinPagar = (data ?? []).filter((o) => !pagosDe(o).some((p) => !p.anulado_en))
+        return { vencidas: sinPagar.filter((o) => o.vence < hoy), resto: sinPagar.filter((o) => o.vence >= hoy) }
+      })())
+    tareas.push({
+      clave: 'tributos_vencidos', ruta: '/tributos?ver=por-pagar', tono: 'peligro',
+      texto: n => plural(n, 'tributo vencido por pagar', 'tributos vencidos por pagar'),
+      contar: async () => cuentaDeTributos((await porPagar()).vencidas),
+    })
+    tareas.push({
+      clave: 'tributos_por_pagar', ruta: '/tributos?ver=por-pagar', tono: 'aviso',
+      texto: n => plural(n, 'tributo por pagar', 'tributos por pagar'),
+      contar: async () => cuentaDeTributos((await porPagar()).resto),
+    })
+  }
+  if (perfil.permisos.includes('tributos.emitir')) tareas.push({
+    clave: 'tributos_rechazados', ruta: '/tributos?ver=rechazadas', tono: 'peligro',
+    texto: n => plural(n, 'orden de tributos rechazada por Gerencia', 'órdenes de tributos rechazadas por Gerencia'),
+    contar: async () => {
+      // La que ya se volvió a emitir (otra vigente la nombra) no espera a nadie.
+      const [rechazadas, nuevas] = await Promise.all([
+        supabase.from('ordenes_tributo').select('id').eq('estado', 'RECHAZADA').is('anulada_en', null).limit(1000),
+        supabase.from('ordenes_tributo').select('corrige_a').not('corrige_a', 'is', null).is('anulada_en', null).limit(1000),
+      ])
+      if (rechazadas.error || nuevas.error) throw new Error('No se pudo consultar el pendiente.')
+      const reemplazadas = new Set((nuevas.data ?? []).map((o) => o.corrige_a))
+      return (rechazadas.data ?? []).filter((o) => !reemplazadas.has(o.id)).length
+    },
+  })
   // Gerencia aprueba el costo del subcontrato de mano de obra antes de que se pague (D4).
   if (perfil.rol.codigo !== 'ADMIN' && puede(perfil, 'subcontratos.aprobar_costo')) tareas.push({
     clave: 'costos_de_subcontratos', ruta: '/subcontratos?tipo=MANO_OBRA&estado=costo', tono: 'aviso',

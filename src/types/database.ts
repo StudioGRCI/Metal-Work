@@ -6965,6 +6965,44 @@ export type Database = {
           }
         ]
       }
+      orden_tributo_avisos: {
+        Row: {
+          id: string
+          orden_id: string
+          dias: number
+          dia_revision: string
+          avisados: number
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          orden_id: string
+          dias: number
+          dia_revision: string
+          avisados?: number
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          orden_id?: string
+          dias?: number
+          dia_revision?: string
+          avisados?: number
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orden_tributo_avisos_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_tributo"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       ordenes_compra_materiales: {
         Row: {
           id: string
@@ -7625,6 +7663,183 @@ export type Database = {
             columns: ["unidad_id"]
             isOneToOne: false
             referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      ordenes_tributo: {
+        Row: {
+          id: string
+          numero: string
+          tributo: string
+          detalle: string | null
+          periodo: string
+          monto: number
+          vence: string
+          nota: string | null
+          declaracion_ruta: string
+          declaracion_mime: string
+          declaracion_tamano: number
+          corrige_a: string | null
+          estado: string
+          motivo_rechazo: string | null
+          decidida_por: string | null
+          decidida_en: string | null
+          emitida_por: string
+          anulada_por: string | null
+          anulada_en: string | null
+          motivo_anulacion: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          numero: string
+          tributo: string
+          detalle?: string | null
+          periodo: string
+          monto: number
+          vence: string
+          nota?: string | null
+          declaracion_ruta: string
+          declaracion_mime: string
+          declaracion_tamano: number
+          corrige_a?: string | null
+          estado?: string
+          motivo_rechazo?: string | null
+          decidida_por?: string | null
+          decidida_en?: string | null
+          emitida_por?: string
+          anulada_por?: string | null
+          anulada_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          numero?: string
+          tributo?: string
+          detalle?: string | null
+          periodo?: string
+          monto?: number
+          vence?: string
+          nota?: string | null
+          declaracion_ruta?: string
+          declaracion_mime?: string
+          declaracion_tamano?: number
+          corrige_a?: string | null
+          estado?: string
+          motivo_rechazo?: string | null
+          decidida_por?: string | null
+          decidida_en?: string | null
+          emitida_por?: string
+          anulada_por?: string | null
+          anulada_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ordenes_tributo_anulada_por_fkey"
+            columns: ["anulada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_tributo_corrige_a_fkey"
+            columns: ["corrige_a"]
+            isOneToOne: true
+            referencedRelation: "ordenes_tributo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_tributo_decidida_por_fkey"
+            columns: ["decidida_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_tributo_emitida_por_fkey"
+            columns: ["emitida_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      ordenes_tributo_pagos: {
+        Row: {
+          id: string
+          orden_id: string
+          fecha_pago: string
+          monto: number
+          operacion: string
+          constancia_ruta: string
+          constancia_mime: string
+          constancia_tamano: number
+          registrado_por: string
+          anulado_por: string | null
+          anulado_en: string | null
+          motivo_anulacion: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          orden_id: string
+          fecha_pago: string
+          monto: number
+          operacion: string
+          constancia_ruta: string
+          constancia_mime: string
+          constancia_tamano: number
+          registrado_por?: string
+          anulado_por?: string | null
+          anulado_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          orden_id?: string
+          fecha_pago?: string
+          monto?: number
+          operacion?: string
+          constancia_ruta?: string
+          constancia_mime?: string
+          constancia_tamano?: number
+          registrado_por?: string
+          anulado_por?: string | null
+          anulado_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ordenes_tributo_pagos_anulado_por_fkey"
+            columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_tributo_pagos_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: true
+            referencedRelation: "ordenes_tributo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_tributo_pagos_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           }
         ]
@@ -26318,6 +26533,16 @@ export type Database = {
           cuentas: number | null
         }[]
       }
+      revisar_tributos: {
+        Args: {
+          p_hoy?: string | null
+        }
+        Returns: {
+          tipo: string | null
+          ordenes: number | null
+          cuentas: number | null
+        }[]
+      }
       revisar_version_plano: {
         Args: {
           p_id: string | null
@@ -28862,6 +29087,103 @@ export type Database = {
           pago: string | null
         }[]
       }
+      tributo_en_texto: {
+        Args: {
+          p_tributo: string | null
+          p_detalle: string | null
+          p_periodo: string | null
+        }
+        Returns: string
+      }
+      tributo_ruta: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
+      }
+      tributo_soles: {
+        Args: {
+          p_monto: number | null
+        }
+        Returns: string
+      }
+      tributos_anular: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      tributos_anular_pago: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      tributos_archivo: {
+        Args: {
+          p_orden: string | null
+          p_ruta: string | null
+        }
+        Returns: string
+      }
+      tributos_archivo_vinculado: {
+        Args: {
+          p_nombre: string | null
+        }
+        Returns: boolean
+      }
+      tributos_decidir: {
+        Args: {
+          p_id: string | null
+          p_aprobar: boolean | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
+      tributos_emitir: {
+        Args: {
+          p_id: string | null
+          p_tributo: string | null
+          p_detalle: string | null
+          p_periodo: string | null
+          p_monto: number | null
+          p_vence: string | null
+          p_nota: string | null
+          p_ruta: string | null
+          p_corrige: string | null
+        }
+        Returns: string
+      }
+      tributos_exigir: {
+        Args: {
+          p_permiso: string | null
+        }
+        Returns: string
+      }
+      tributos_pagar: {
+        Args: {
+          p_id: string | null
+          p_orden_id: string | null
+          p_fecha_pago: string | null
+          p_operacion: string | null
+          p_ruta: string | null
+          p_caja: string | null
+          p_monto_cuenta: number | null
+        }
+        Returns: string
+      }
+      tributos_puede_subir: {
+        Args: {
+          p_nombre: string | null
+        }
+        Returns: boolean
+      }
+      tributos_ve: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       ultima_ot_anulada_de_la_venta: {
         Args: {
           p_cotizacion: string | null
@@ -29248,7 +29570,7 @@ export type Database = {
       magnitud_medida: "UNIDAD" | "MASA" | "LONGITUD" | "AREA" | "VOLUMEN"
       moneda: "PEN" | "USD"
       prioridad_ot: "BAJA" | "NORMAL" | "ALTA" | "URGENTE"
-      tipo_correlativo: "ORDEN_TRABAJO" | "REQUERIMIENTO" | "ORDEN_COMPRA" | "INGRESO_ALMACEN" | "SALIDA_ALMACEN" | "DEVOLUCION_ALMACEN" | "AJUSTE_INVENTARIO" | "PARTE_DIARIO" | "ACTA_CONFORMIDAD" | "INSPECCION_CALIDAD" | "TRANSFERENCIA_ALMACEN" | "RECEPCION_COMPRA" | "ORDEN_SERVICIO" | "PLANILLA_DIARIA" | "SUBCONTRATO" | "REPORTE_INCIDENTE" | "REPORTE_AVERIA" | "RECLAMO_GARANTIA" | "TRAMITE"
+      tipo_correlativo: "ORDEN_TRABAJO" | "REQUERIMIENTO" | "ORDEN_COMPRA" | "INGRESO_ALMACEN" | "SALIDA_ALMACEN" | "DEVOLUCION_ALMACEN" | "AJUSTE_INVENTARIO" | "PARTE_DIARIO" | "ACTA_CONFORMIDAD" | "INSPECCION_CALIDAD" | "TRANSFERENCIA_ALMACEN" | "RECEPCION_COMPRA" | "ORDEN_SERVICIO" | "PLANILLA_DIARIA" | "SUBCONTRATO" | "REPORTE_INCIDENTE" | "REPORTE_AVERIA" | "RECLAMO_GARANTIA" | "TRAMITE" | "ORDEN_TRIBUTO"
       tipo_documento_cliente: "RUC" | "DNI" | "CE" | "PASAPORTE"
       tipo_evento_ot: "CREACION" | "CAMBIO_ESTADO" | "AVANCE" | "MATERIAL" | "DOCUMENTO" | "INSPECCION" | "PAUSA" | "REANUDACION" | "COMENTARIO" | "ENTREGA"
       tipo_trabajo_ot: "FABRICACION" | "REPARACION" | "REPOTENCIACION" | "MANTENIMIENTO" | "GARANTIA"

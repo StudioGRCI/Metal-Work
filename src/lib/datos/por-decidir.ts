@@ -9,6 +9,7 @@ import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { enlaceCodigo, faltaParaCerrar, noEsUnidad } from '@/lib/dominio/codigos-internos'
 import { destinoDeCompra } from '@/lib/dominio/logistica'
 import { costoAAprobar } from '@/lib/dominio/subcontratos'
+import { rutaDeLaOrden, tributoEnTexto } from '@/lib/dominio/tributos'
 import { fecha, hoyLima, moneda, type CodigoMoneda } from '@/lib/format'
 import { apruebaSinOrden, puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -21,7 +22,7 @@ import { createClient } from '@/lib/supabase/server'
  * con su sesión, así que el RLS y las funciones de la base dejan fuera lo que
  * no es suyo. Un grupo que no se pudo leer lo dice: nunca sale como vacío.
  */
-export type ClaveGrupo = 'cotizaciones' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites' | 'subcontratos' | 'rxh'
+export type ClaveGrupo = 'cotizaciones' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites' | 'subcontratos' | 'rxh' | 'tributos'
 
 export type FilaPorDecidir = {
   id: string
@@ -63,8 +64,12 @@ export type GrupoPorDecidir = {
 
 type Lectura = Omit<FilaPorDecidir, 'dias'>
 
-/** Lo que lee cada grupo: sus filas y, si hace falta, una nota o el enlace a su pantalla ya filtrado. */
-type Leido = { filas: Lectura[]; nota?: string | null; ruta?: string }
+/**
+ * Lo que lee cada grupo: sus filas y, si hace falta, una nota o el enlace a su
+ * pantalla ya filtrado. Con `enSuOrden`, las filas ya vienen como se deciden (los
+ * tributos, por su vencimiento) y no por lo que llevan esperando.
+ */
+type Leido = { filas: Lectura[]; nota?: string | null; ruta?: string; enSuOrden?: boolean }
 
 /** Una fecha sin hora espera desde el mediodía de Lima: a medianoche UTC caía el día anterior. */
 const delDia = (dia: string | null) => (dia ? `${dia.slice(0, 10)}T12:00:00-05:00` : null)
@@ -403,6 +408,35 @@ async function recibosDelPersonal(): Promise<Leido> {
   }
 }
 
+/** Las órdenes de pago de tributos que emitió Contabilidad (migración 20261230601000). */
+async function ordenesDeTributos(): Promise<Leido> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('ordenes_tributo')
+    .select('id, numero, tributo, detalle, periodo, monto, vence, nota, creado_en')
+    .eq('estado', 'POR_APROBAR')
+    .is('anulada_en', null)
+    .order('vence')
+    .order('creado_en')
+    .limit(300)
+  if (error) throw new Error(`No se pudieron leer las órdenes de pago de tributos: ${error.message}`)
+  const hoy = hoyLima()
+  return {
+    enSuOrden: true,
+    nota: siLlegoAlTope(data?.length ?? 0, 300),
+    filas: (data ?? []).map((o) => ({
+      id: o.id,
+      que: `${o.numero} · ${tributoEnTexto(o)}`,
+      detalle: [moneda(Number(o.monto)), `${o.vence < hoy ? 'venció' : 'vence'} el ${fecha(o.vence)}`, o.nota && `Nota: ${o.nota}`]
+        .filter(Boolean)
+        .join('\u00a0· '),
+      quien: 'Contabilidad',
+      desde: o.creado_en,
+      ruta: rutaDeLaOrden(o.id),
+    })),
+  }
+}
+
 type DefGrupo = {
   clave: ClaveGrupo
   titulo: string
@@ -513,11 +547,23 @@ const GRUPOS: DefGrupo[] = [
     resuelve: (p) => p.rol.codigo !== 'ADMIN' && puede(p, 'rrhh.aprobar_rxh'),
     leer: recibosDelPersonal,
   },
+  {
+    clave: 'tributos',
+    corto: 'Tributos',
+    titulo: 'Órdenes de pago de tributos por aprobar',
+    pantalla: { titulo: 'Pago de tributos', ruta: '/tributos?ver=por-aprobar' },
+    accion: 'Aprobar o rechazar',
+    cuenta: { uno: 'por aprobar', varios: 'por aprobar' },
+    // El administrador entra por `es_admin()`: la aprobación es de Gerencia.
+    resuelve: (p) => p.permisos.includes('tributos.aprobar'),
+    leer: ordenesDeTributos,
+  },
 ]
 
 /**
  * Los grupos que quien mira resuelve, cada uno con lo que espera del más
- * antiguo al más nuevo y sus días contados por la base con la fecha de Lima.
+ * antiguo al más nuevo (los tributos, por su vencimiento) y sus días contados
+ * por la base con la fecha de Lima.
  * Cada grupo averigua si es suyo y lo lee en una sola cadena, todos a la vez;
  * si la base no dice si este puesto aprueba compras, el grupo sale «sin leer»:
  * ni vacío ni leído con otro permiso.
@@ -570,7 +616,7 @@ export async function porDecidir(perfil: PerfilSesion): Promise<{ grupos: GrupoP
     filas: leido.filas
       .map((f) => ({ ...f, dias: dias[i++] ?? null }))
       // Lo más antiguo primero; sin hora, al final.
-      .sort((a, b) => (a.desde ? Date.parse(a.desde) : Infinity) - (b.desde ? Date.parse(b.desde) : Infinity)),
+      .sort((a, b) => (leido.enSuOrden ? 0 : (a.desde ? Date.parse(a.desde) : Infinity) - (b.desde ? Date.parse(b.desde) : Infinity))),
   }))
   return { grupos, diasSinLeer }
 }

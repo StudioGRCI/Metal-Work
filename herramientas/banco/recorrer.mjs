@@ -109,6 +109,7 @@ const RUTAS = [
   ['subcontratos-del-area', '/subcontratos/area'],
   ['recibos-por-honorarios', '/tesoreria/recibos-por-honorarios'],
   ['caja-diaria', '/tesoreria/caja-diaria'],
+  ['tributos', '/tributos?ver=todas'],
   ['ssoma', '/ssoma'],
   ['ssoma-anulados', '/ssoma?vista=anulados'],
   reporteSsomaId && ['ssoma-reporte', `/ssoma/${reporteSsomaId}`],

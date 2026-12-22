@@ -1,0 +1,160 @@
+import type { Tono } from '@/components/ui/etiqueta-estado'
+
+/**
+ * Las órdenes de pago de tributos (migración 20261230601000): Contabilidad
+ * emite, Gerencia aprueba y Tesorería paga. Puro, sin consultas: lo usan el
+ * servidor y el navegador. Las reglas las exige la base.
+ */
+
+/** El bucket privado de la declaración y de la constancia: la ruta es `{orden}/{archivo}`. */
+export const BUCKET_TRIBUTOS = 'tributos'
+
+/** Quién abre la pantalla: los tres puestos del circuito, con los mismos permisos que `tributos_ve()`. */
+export const PERMISOS_TRIBUTOS = ['tributos.emitir', 'tributos.aprobar', 'tesoreria.registrar_pagos'] as const
+
+/** Cada tributo como lo dice la gente, en el orden en que se eligen. Los mismos de `ck_orden_tributo_datos`. */
+export const TRIBUTOS = {
+  IGV: 'IGV',
+  RENTA_MENSUAL: 'Renta mensual',
+  RENTA_CUARTA: 'Retención de renta de cuarta',
+  RENTA_QUINTA: 'Retención de renta de quinta',
+  ESSALUD: 'EsSalud',
+  ONP: 'ONP',
+  RENTA_ANUAL: 'Renta anual',
+  ITAN: 'ITAN',
+  FRACCIONAMIENTO: 'Cuota de fraccionamiento',
+  OTRO: 'Otro tributo',
+} as const
+
+export type Tributo = keyof typeof TRIBUTOS
+
+export const CODIGOS_DE_TRIBUTO = Object.keys(TRIBUTOS) as [Tributo, ...Tributo[]]
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre']
+
+type LoQueSePaga = { tributo: string; detalle: string | null; periodo: string }
+
+/**
+ * «IGV de diciembre 2026», «Renta anual 2026», «SENATI de noviembre 2026»: lo
+ * mismo que `tributo_en_texto` de la base, que lo escribe en los avisos y en la
+ * caja diaria. `periodo` es el primer día del mes (`2026-12-01`).
+ */
+export function tributoEnTexto({ tributo, detalle, periodo }: LoQueSePaga): string {
+  const [anio, mes] = periodo.split('-')
+  if (tributo === 'RENTA_ANUAL') return `Renta anual ${anio}`
+  const nombre = tributo === 'OTRO' ? (detalle ?? TRIBUTOS.OTRO) : (TRIBUTOS[tributo as Tributo] ?? tributo)
+  return `${nombre} de ${MESES[Number(mes) - 1] ?? mes} ${anio}`
+}
+
+/**
+ * Lo que no declara un mes que ya terminó: la cuota se paga en su mes y el otro
+ * tributo, cuando lo dice su recibo. La base les acepta hasta el mes siguiente.
+ */
+export const esPorCuotas = (tributo: string) => ['ITAN', 'FRACCIONAMIENTO'].includes(tributo)
+export const sinDeclaracion = (tributo: string) => tributo === 'OTRO' || esPorCuotas(tributo)
+
+/** Cómo se llama cada campo de la orden según lo que se paga: arbitrios no tiene declaración ni cronograma de SUNAT. */
+export function textosDeLaOrden(tributo: string) {
+  if (tributo === 'OTRO') {
+    return {
+      mes: 'Mes que se paga',
+      monto: 'En soles, el total que dice el recibo o la notificación.',
+      vence: 'El día que dice el recibo o la notificación.',
+      documento: 'Recibo o notificación',
+    }
+  }
+  if (esPorCuotas(tributo)) {
+    return {
+      mes: 'Mes de la cuota',
+      monto: 'En soles, lo que dice el cronograma o la resolución.',
+      vence: 'El día que dice el cronograma o la resolución.',
+      documento: 'Cronograma o resolución',
+    }
+  }
+  return {
+    mes: 'Mes que se declara',
+    monto: 'En soles, el total que dice la declaración.',
+    vence: 'El día que da el cronograma de SUNAT.',
+    documento: 'Declaración',
+  }
+}
+
+/** Dónde está cada orden, de Contabilidad a Tesorería. */
+export type EnQueVaLaOrden = 'POR_APROBAR' | 'RECHAZADA' | 'POR_PAGAR' | 'PAGADA' | 'ANULADA'
+
+export const EN_QUE_VA_LA_ORDEN: Record<EnQueVaLaOrden, { etiqueta: string; tono: Tono }> = {
+  POR_APROBAR: { etiqueta: 'Espera a Gerencia', tono: 'aviso' },
+  RECHAZADA: { etiqueta: 'Gerencia la rechazó', tono: 'peligro' },
+  POR_PAGAR: { etiqueta: 'En Tesorería', tono: 'info' },
+  PAGADA: { etiqueta: 'Pagada', tono: 'exito' },
+  ANULADA: { etiqueta: 'Anulada', tono: 'neutro' },
+}
+
+export function enQueVaLaOrden(o: { estado: string; anulada_en: string | null; pagada: boolean }): EnQueVaLaOrden {
+  if (o.anulada_en) return 'ANULADA'
+  if (o.estado === 'RECHAZADA') return 'RECHAZADA'
+  if (o.estado === 'POR_APROBAR') return 'POR_APROBAR'
+  return o.pagada ? 'PAGADA' : 'POR_PAGAR'
+}
+
+/** Las pestañas de la lista, con su `?ver=`. */
+export const VISTAS_TRIBUTOS = ['por-aprobar', 'por-pagar', 'rechazadas', 'pagadas', 'anuladas', 'todas'] as const
+export type VistaTributos = (typeof VISTAS_TRIBUTOS)[number]
+
+export const VISTA_DE_LA_ORDEN: Record<EnQueVaLaOrden, Exclude<VistaTributos, 'todas'>> = {
+  POR_APROBAR: 'por-aprobar',
+  RECHAZADA: 'rechazadas',
+  POR_PAGAR: 'por-pagar',
+  PAGADA: 'pagadas',
+  ANULADA: 'anuladas',
+}
+
+/** Lleva a la pestaña en la que la orden está hoy, y a su fila. Lo mismo que `tributo_ruta` de la base, que va en los avisos. */
+export const rutaDeLaOrden = (id: string) => `/tributos?orden=${id}#opt-${id}`
+
+/**
+ * Primero lo que espera un paso, por su vencimiento; después lo demás, como
+ * llega (de lo último a lo más viejo). La rechazada que ya se volvió a emitir no
+ * espera a nadie.
+ */
+export function primeroLoQueEspera<T extends { enQueVa: EnQueVaLaOrden; vence: string; reemplazadaPor: unknown }>(ordenes: readonly T[]): T[] {
+  const espera = (o: T) => o.enQueVa === 'POR_APROBAR' || o.enQueVa === 'POR_PAGAR' || (o.enQueVa === 'RECHAZADA' && !o.reemplazadaPor)
+  return [...ordenes.filter(espera).sort((a, b) => a.vence.localeCompare(b.vence)), ...ordenes.filter((o) => !espera(o))]
+}
+
+/** Otra orden del mismo tributo y mes: la vigente pide una nota; la rechazada, decir si se reemplaza. */
+export type OtraOrden = LoQueSePaga & { id: string; numero: string; monto: number }
+
+const igual = (texto: string | null) => (texto ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
+
+/**
+ * La orden de la lista con el mismo tributo y mes que la que se está escribiendo,
+ * o `null`: entre las vigentes, la que ya hay; entre las rechazadas, la que puede
+ * reemplazar. La misma cuenta que hace `tributos_emitir`: la renta anual se mira por
+ * su año y el tributo «otro», por lo que dice.
+ */
+export function laDelMismoMes(escrita: { tributo: string; detalle: string; mes: string }, ordenes: readonly OtraOrden[]): OtraOrden | null {
+  if (!escrita.tributo || !/^\d{4}(-\d{2})?$/.test(escrita.mes)) return null
+  const anual = escrita.tributo === 'RENTA_ANUAL'
+  const hasta = anual ? 4 : 7
+  return (
+    ordenes.find(
+      (v) =>
+        v.tributo === escrita.tributo &&
+        v.periodo.slice(0, hasta) === escrita.mes.slice(0, hasta) &&
+        (escrita.tributo !== 'OTRO' || igual(v.detalle) === igual(escrita.detalle)),
+    ) ?? null
+  )
+}
+
+/** El que sigue a un mes o a un día: `2027-01`. */
+export function mesSiguiente(dia: string): string {
+  const [anio, mes] = dia.split('-').map(Number)
+  return mes === 12 ? `${anio + 1}-01` : `${anio}-${String(mes + 1).padStart(2, '0')}`
+}
+
+/** El mes anterior a hoy, `2026-11`: el que se declara casi siempre. */
+export function mesAnterior(hoy: string): string {
+  const [anio, mes] = hoy.split('-').map(Number)
+  return mes === 1 ? `${anio - 1}-12` : `${anio}-${String(mes - 1).padStart(2, '0')}`
+}
