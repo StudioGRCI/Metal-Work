@@ -32,8 +32,12 @@ export const TIPOS_DE_DOCUMENTO = [
 ] as const
 export type TipoDeDocumento = (typeof TIPOS_DE_DOCUMENTO)[number]
 
-/** Lo que es cada fila del tablero: un documento, los planos de un código o un pendiente del registro. */
-export type TipoDeFila = TipoDeDocumento | 'PLANOS' | 'PENDIENTE'
+/**
+ * Lo que es cada fila del tablero: un documento, los planos de un código, un
+ * pendiente del registro o lo que un área todavía debe para cerrar el costeo
+ * de una unidad terminada.
+ */
+export type TipoDeFila = TipoDeDocumento | 'PLANOS' | 'PENDIENTE' | 'COSTEO'
 
 export type FilaEntreAreas = {
   /** Única en el tablero: el documento y, si espera a dos a la vez, el paso. */

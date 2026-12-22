@@ -20815,6 +20815,18 @@ export type Database = {
         }
         Returns: string
       }
+      costeo_lo_que_falta_calculado: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          orden: number | null
+          area: string | null
+          que: string | null
+          paso: string | null
+          desde: string | null
+        }[]
+      }
       costeo_ot_en_soles: {
         Args: {
           p_orden: string | null
@@ -20827,6 +20839,19 @@ export type Database = {
           monto: number | null
           tipo_cambio: number | null
           monto_pen: number | null
+        }[]
+      }
+      costeos_por_cerrar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          codigo: string | null
+          ot_numero: string | null
+          ot_estado: string | null
+          desde: string | null
+          orden: number | null
+          area: string | null
+          que: string | null
+          paso: string | null
         }[]
       }
       cotizacion_aprobada_de_la_ot: {

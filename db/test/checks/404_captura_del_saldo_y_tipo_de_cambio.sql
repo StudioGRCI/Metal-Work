@@ -274,8 +274,11 @@ end $$;
 do $$
 begin
   -- Desde la 20261026160000 lo registran Contabilidad o Administración (DKS, 2026-10-26).
-  perform test.afirmar((select bool_and(prosrc not like '%lo carga Tesorería%' and prosrc like '%lo registran Contabilidad o Administración%')
-                          from pg_proc where proname = 'cerrar_costeo_codigo' and pronamespace = 'public'::regnamespace),
+  -- Desde la 20261230100000 lo que falta lo dice `costeo_lo_que_falta_calculado`, que el cierre llama.
+  perform test.afirmar((select bool_and(prosrc not like '%lo carga Tesorería%')
+                               and bool_or(prosrc like '%lo registran Contabilidad o Administración%')
+                          from pg_proc where proname in ('cerrar_costeo_codigo', 'costeo_lo_que_falta_calculado')
+                                         and pronamespace = 'public'::regnamespace),
                        'el cierre del costeo, si falta el cambio, manda a Contabilidad o Administración y no a Tesorería');
 end $$;
 
