@@ -398,7 +398,6 @@ declare
   v_detalle text := nullif(upper(regexp_replace(btrim(coalesce(p_detalle, '')), '\s+', ' ', 'g')), '');
   v_nota    text := nullif(upper(regexp_replace(btrim(coalesce(p_nota, '')), '\s+', ' ', 'g')), '');
   v_periodo date := date_trunc('month', p_periodo)::date;
-  v_corrige uuid := p_corrige;
   v_ya      public.ordenes_tributo%rowtype;
   v_vieja   public.ordenes_tributo%rowtype;
   v_choca   public.ordenes_tributo%rowtype;
@@ -491,7 +490,7 @@ begin
   -- adivina: la orden de los intereses daría por emitida de nuevo a la principal,
   -- que nadie volvería a esperar. Sin decirlo y sin nota, si hay una rechazada
   -- de ese tributo y mes por volver a emitir, se le pregunta.
-  if v_corrige is null and v_nota is null then
+  if p_corrige is null and v_nota is null then
     select * into v_vieja from public.ordenes_tributo o
      where o.tributo = p_tributo and o.periodo = v_periodo and o.detalle is not distinct from v_detalle
        and o.estado = 'RECHAZADA' and o.anulada_en is null
@@ -502,13 +501,13 @@ begin
         v_vieja.numero, v_texto using errcode = 'check_violation';
     end if;
   end if;
-  if v_corrige is not null then
-    select * into v_vieja from public.ordenes_tributo where id = v_corrige for update;
+  if p_corrige is not null then
+    select * into v_vieja from public.ordenes_tributo where id = p_corrige for update;
     if not found or v_vieja.estado <> 'RECHAZADA' or v_vieja.anulada_en is not null then
       raise exception 'La orden que ibas a volver a emitir ya no está rechazada: recarga la pantalla para ver cómo quedó.'
         using errcode = 'check_violation';
     end if;
-    select * into v_choca from public.ordenes_tributo where corrige_a = v_corrige and anulada_en is null;
+    select * into v_choca from public.ordenes_tributo where corrige_a = p_corrige and anulada_en is null;
     if found then
       raise exception 'La orden % ya se volvió a emitir con el número %.', v_vieja.numero, v_choca.numero using errcode = 'check_violation';
     end if;
@@ -525,12 +524,12 @@ begin
   insert into public.ordenes_tributo (id, numero, tributo, detalle, periodo, monto, vence, nota,
                                       declaracion_ruta, declaracion_mime, declaracion_tamano, corrige_a, emitida_por)
   values (p_id, v_numero, p_tributo, v_detalle, v_periodo, p_monto, p_vence, v_nota,
-          p_ruta, v_obj.metadata->>'mimetype', (v_obj.metadata->>'size')::integer, v_corrige, v_yo);
+          p_ruta, v_obj.metadata->>'mimetype', (v_obj.metadata->>'size')::integer, p_corrige, v_yo);
 
   perform public.notificar_a_permiso('tributos.aprobar', 'Tributo por aprobar: ' || v_numero,
     v_texto || ' por ' || public.tributo_soles(p_monto)
       || case when p_vence < v_hoy then ' · venció el ' else ' · vence el ' end || to_char(p_vence, 'DD/MM/YYYY')
-      || case when v_corrige is not null then '. Reemplaza a la ' || v_vieja.numero || ', que rechazaste' else '' end
+      || case when p_corrige is not null then '. Reemplaza a la ' || v_vieja.numero || ', que rechazaste' else '' end
       || case when v_nota is not null then '. Nota: ' || v_nota else '' end
       || '. Tesorería lo paga cuando lo apruebes.',
     public.tributo_ruta(p_id), 'ordenes_tributo', p_id, v_yo);

@@ -28,7 +28,7 @@ import { exigirPermiso } from '@/lib/sesion'
 
 import { EnlaceArchivo } from '../subcontratos/enlace-archivo'
 import { Vencimiento } from '../tesoreria/vencimiento'
-import { AnularOrden, AnularPagoDeOrden, DecidirOrden, EmitirOrden, EstadoDeLasOrdenes, PagarOrden } from './formularios'
+import { AnularOrden, AnularPagoDeOrden, DecidirOrden, EmitirOrden, EstadoDeLasOrdenes, PagarOrden, PagoQueNoEntro } from './formularios'
 
 export const metadata = { title: 'Pago de tributos' }
 
@@ -252,7 +252,7 @@ function Fila({
           <AccionesDeFila className="ml-auto">
             {decide && <DecidirOrden orden={datos} vence={o.vence} vencida={o.vence < hoy} nota={o.nota} />}
             {laPaga && <PagarOrden orden={datos} emitida={diaLima(o.creado_en)} aSunat={aSunat} hoy={hoy} cuentas={cuentas} />}
-            {anulaPago && o.pago && <AnularPagoDeOrden pagoId={o.pago.id} numero={o.numero} />}
+            {anulaPago && o.pago && <AnularPagoDeOrden ordenId={o.id} pagoId={o.pago.id} numero={o.numero} />}
             {emiteDeNuevo && (
               <EmitirOrden
                 hoy={hoy}
@@ -279,6 +279,7 @@ function Fila({
           Anulada el {fechaHora(o.anulada_en)}: {o.motivo_anulacion}
         </p>
       )}
+      {paga && o.enQueVa === 'ANULADA' && <PagoQueNoEntro ordenId={o.id} />}
       {o.pagos
         .filter((p) => p.anulado_en)
         .map((p) => (

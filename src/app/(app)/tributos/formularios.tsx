@@ -4,7 +4,7 @@ import { Ban, Check, FilePlus2, RotateCcw, Wallet, X } from 'lucide-react'
 import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
 
-import { EstadoDelEnvio, useFotosDelEnvio, useLoQueDiceLaVentana } from '@/components/avance/selector-fotos'
+import { EstadoDelEnvio, useFotosDelEnvio, useLoQueDiceLaVentana, type Desenlace } from '@/components/avance/selector-fotos'
 import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
@@ -76,6 +76,24 @@ export function EstadoDeLasOrdenes() {
   )
 }
 
+/** El envío del pago de una orden: lo comparten su botón y, si entretanto se anuló, su fila. */
+const claveDelPago = (ordenId: string) => `tributos:paga:${ordenId}`
+
+/** Cómo terminó el último envío de una ventana, para callarlo cuando deja de ser cierto. */
+function useOlvidarElDesenlace(clave: string) {
+  const [, setDesenlace] = useEstadoCompartido<Desenlace | null>(`${clave}:desenlace`, null, { guardar: true })
+  return () => setDesenlace(null)
+}
+
+/**
+ * El pago que no entró porque Contabilidad anuló la orden mientras iba: la fila
+ * ya no tiene su botón, y a quien pagó en el banco hay que decirle que aquí no quedó.
+ */
+export function PagoQueNoEntro({ ordenId }: { ordenId: string }) {
+  const { desenlace, sigue } = useLoQueDiceLaVentana(claveDelPago(ordenId))
+  return <EstadoDelEnvio id={`pago-que-no-entro-${ordenId}`} sigue={sigue} desenlace={desenlace} registro="El pago" />
+}
+
 /** La orden que Gerencia rechazó: la nueva sale con sus datos, para cambiar lo que estaba mal. */
 export type OrdenRechazada = {
   id: string
@@ -112,6 +130,7 @@ export function EmitirOrden({
   const [vez, setVez] = useState(0)
   const [, setAviso] = useEstadoCompartido<Aviso | null>(AVISO, null)
   const id = useIdDelEnvio('orden_tributo', undefined, corrige?.id ?? 'nueva')
+  const olvidarLaNueva = useOlvidarElDesenlace(CLAVE_NUEVA)
   const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, corrige ? `tributos:corrige:${corrige.id}` : CLAVE_NUEVA, corrige ? undefined : ID_DEL_ESTADO, { guardar: true })
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     envio.conFotos(async (_previo: unknown, datos: FormData): Promise<ResultadoAccion> => {
@@ -126,6 +145,8 @@ export function EmitirOrden({
     (r) => {
       const emitida = id.id
       id.otro()
+      // «…usa «Volver a emitir» en ella»: hecho, el rechazo de la otra ventana ya no va.
+      olvidarLaNueva()
       if (!envio.seCerroAlEnviar()) setAbierta(false)
       setAviso({ mensaje: r.mensaje ?? 'Orden emitida.', emitida: emitida ?? undefined })
     },
@@ -350,6 +371,7 @@ function FormularioOrden({
               </>
             )}
             {porOtraParte && 'Si esta es por otra parte (un saldo, los intereses, una rectificatoria), dilo en la nota.'}
+            {reemplaza && !choca && 'Si esta es por otra parte (un saldo, los intereses, una rectificatoria), quita la marca y dilo en la nota.'}
           </p>
           {rechazada && (
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-texto sm:min-h-0">
@@ -520,7 +542,7 @@ export function PagarOrden({
   const [vez, setVez] = useState(0)
   const pago = useIdDelEnvio('pago_tributo', undefined, orden.id)
   const avisar = useAvisoDeLaCaja()
-  const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, `tributos:paga:${orden.id}`, undefined, { guardar: true })
+  const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, claveDelPago(orden.id), undefined, { guardar: true })
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     envio.conFotos(async (_previo: unknown, datos: FormData): Promise<ResultadoAccion> => {
       const archivo = sacarArchivo(datos)
@@ -655,11 +677,14 @@ function FormularioPago({
 }
 
 /** Tesorería anula, con su motivo, un pago mal registrado: la orden vuelve a quedar por pagar. */
-export function AnularPagoDeOrden({ pagoId, numero }: { pagoId: string; numero: string }) {
+export function AnularPagoDeOrden({ ordenId, pagoId, numero }: { ordenId: string; pagoId: string; numero: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
+  const olvidarElPago = useOlvidarElDesenlace(claveDelPago(ordenId))
   const { alEnviar, enviando, error } = useEnvio(anularPagoDeOrden, (r) => {
     setAbierta(false)
+    // «Mira si quedó»: quedó, y ahora se anula.
+    olvidarElPago()
     avisar(r.mensaje ?? null)
   })
   return (

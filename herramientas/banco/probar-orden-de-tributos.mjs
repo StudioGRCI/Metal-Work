@@ -296,6 +296,7 @@ let nueva
   comprobar(limpio(await v.locator('[data-ya-hay-orden]').innerText()).includes(`Gerencia rechazó la orden ${renta.numero}`), 'desde «Emitir orden de pago», la ventana dice cuál está rechazada')
   const reemplaza = v.locator('[data-reemplaza]')
   comprobar((await reemplaza.isChecked()) && (await v.locator('input[name="corrige"]').inputValue()) === renta.id, 'y propone reemplazarla')
+  comprobar((await v.locator('[data-ya-hay-orden]').innerText()).includes('quita la marca'), 'y dice qué hacer si es por otra parte')
   await captura(pagina, 'contabilidad-reemplaza-1440', false)
   await reemplaza.uncheck()
   comprobar((await v.locator('input[name="corrige"]').count()) === 0 && (await v.locator('input[name="nota"][required]').count()) === 1, 'sin la marca sale aparte y pide su nota')

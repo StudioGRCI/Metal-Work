@@ -213,6 +213,10 @@ begin
       pg_temp.subir(pg_temp.id('renta2'))), 'sin decir si la reemplaza no sale', 'Gerencia rechazó la orden');
   perform public.tributos_emitir(pg_temp.id('renta2'), 'RENTA_MENSUAL', null, v_mes, 720, v_vence, null, pg_temp.subir(pg_temp.id('renta2')), pg_temp.id('renta'));
   perform test.afirmar((pg_temp.opt('renta2')).corrige_a = pg_temp.id('renta'), 'la nueva nombra a la rechazada');
+  perform test.afirmar(public.tributos_emitir(pg_temp.id('renta2'), 'RENTA_MENSUAL', null, v_mes, 720, v_vence, null,
+      (pg_temp.opt('renta2')).declaracion_ruta, pg_temp.id('renta')) = pg_temp.id('renta2'), 'el mismo envío repetido no emite otra');
+  perform test.debe_fallar(format('select public.tributos_emitir(%L, ''RENTA_MENSUAL'', null, %L, 720, %L, null, %L, null)', pg_temp.id('renta2'), v_mes, v_vence,
+      (pg_temp.opt('renta2')).declaracion_ruta), 'y sin decir a cuál reemplaza ya no es el mismo', 'la primera vez');
   perform test.debe_fallar(format('select public.tributos_emitir(%L, ''RENTA_MENSUAL'', null, %L, 730, %L, ''otra'', %L, %L)', pg_temp.id('essalud'), v_mes, v_vence,
       pg_temp.subir(pg_temp.id('essalud')), pg_temp.id('renta')), 'la rechazada se reemplaza una sola vez', 'ya se volvió a emitir');
   perform test.debe_fallar(format('select public.tributos_emitir(%L, ''ESSALUD'', null, %L, 730, %L, null, %L, %L)', pg_temp.id('essalud'), v_mes, v_vence,
@@ -393,8 +397,8 @@ begin
 end $$;
 
 -- ============================================ 9. Por otra parte del mismo mes, y las cuotas
--- Con otra vigente del mismo mes, la nueva es por otra parte: no se da por
--- reemplazada a la rechazada que sigue esperando (auditoría, 2026-12-22).
+-- La nueva no reemplaza sola a la rechazada que sigue esperando, haya o no otra
+-- vigente de ese mes: puede ser por los intereses (auditoría, 2026-12-22).
 do $$
 declare v_vence date := pg_temp.dia('vence'); v_mes date := (pg_temp.dia('mes') - interval '1 month')::date;
   v_base uuid := gen_random_uuid(); v_saldo uuid := gen_random_uuid(); v_interes uuid := gen_random_uuid(); v_saldo2 uuid := gen_random_uuid();

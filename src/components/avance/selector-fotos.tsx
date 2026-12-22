@@ -197,7 +197,8 @@ const entroSinFotos = (datos: unknown) =>
  * encabezado), con `idDelEstado` el que lleva allí. Con `guardar`, cómo terminó
  * se dice también al volver, si la persona cerró la ventana y pasó a otra pestaña
  * o pantalla (`useEstadoCompartido`): el pago de un tributo que no entró no se
- * decía en ningún lado.
+ * decía en ningún lado. Si se desmonta con la ventana abierta y el envío en
+ * camino («Atrás»), cuenta como cerrada, como en `useEnvioDeLaVentana`.
  */
 export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string, { guardar = false }: { guardar?: boolean } = {}) {
   const [fotos, setFotos] = useState<FotoLista[]>([])
@@ -320,6 +321,20 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
     setFotos([])
   }
 
+  // Va después de `cerrar`: la regla de React no deja tocar el envío una vez que un efecto lo usa.
+  useEffect(
+    () => () => {
+      const enCurso = intento.current
+      if (!guardar || !enCurso || enCurso.termino || enCurso.sinVentana) return
+      enCurso.sinVentana = true
+      // Fuera de la pintada que lo desmonta: no se avisa a quien se va.
+      queueMicrotask(() => {
+        if (!enCurso.termino) setSigue(true)
+      })
+    },
+    [guardar, setSigue],
+  )
+
   return {
     fotos,
     setFotos,
@@ -439,7 +454,7 @@ export function useEnvioDeLaVentana(
   return { desenlace: vigente, sigue, idDelEstado, empezar, cerrar, cerradaMientrasIba }
 }
 
-/** Lo que `useEnvioDeLaVentana(clave)` dice, para pintarlo lejos del botón (el encabezado). */
+/** Lo que `useEnvioDeLaVentana(clave)` dice, o `useFotosDelEnvio` con `guardar`, para pintarlo lejos del botón (el encabezado). */
 export function useLoQueDiceLaVentana(clave: string) {
   const [desenlace] = useEstadoCompartido<Desenlace | null>(`${clave}:desenlace`, null, { guardar: true })
   const [sigue] = useEstadoCompartido(`${clave}:sigue`, false, { guardar: true })
