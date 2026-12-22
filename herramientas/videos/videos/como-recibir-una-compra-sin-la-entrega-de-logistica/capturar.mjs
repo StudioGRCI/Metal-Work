@@ -8,16 +8,17 @@
  * Logística todavía no marcó su entrega. Almacén la recibe igual, con la guía y un motivo corto; el
  * material entra al kardex y a Logística le queda el pendiente, con aviso.
  *
- * Sobre un banco recién preparado: la OC-7035-MW de la demostración está aprobada, por recoger y sin
- * la entrega de Logística. Se detiene si ya no ofrece «Recibir». Deja la compra recibida: rehacer el
+ * Sobre un banco recién preparado: la demostración trae OC aprobadas, por recoger y sin la entrega de
+ * Logística; se toma la primera. Se detiene si ya no ofrece «Recibir». Deja la compra recibida: rehacer el
  * banco antes de otra corrida. Después va «Cómo revisar una compra que Almacén recibió sin tu
  * entrega» (Logística), que parte de esta recepción.
  */
 import { abrir, cenido, cerrar, formatoPedido, IMPORTES, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-// De los datos de demostración del banco; la OC-7036-MW también sirve (OC=OC-7036-MW).
-const OC = process.env.OC ?? 'OC-7035-MW'
+// La OC sale del banco: la primera que Control de compras ofrece «Recibir» sin la entrega de Logística
+// (o la que se pida con OC=…). El número no va escrito aquí: la serie es la misma de producción.
+let OC = process.env.OC ?? ''
 const GUIA = 'GR-0458'
 const MOTIVO = 'El proveedor dejó la compra en el almacén.'
 
@@ -35,6 +36,15 @@ const principal = pagina.locator('main')
 
 try {
   // 1. Control de compras: la OC aprobada que Logística no marcó como entregada ofrece «Recibir».
+  if (!OC) {
+    await ir('/almacen/compras?vista=pendientes')
+    await principal.locator('h1').waitFor()
+    OC = (await principal.locator('[data-recibir-sin-entrega]').first().getAttribute('data-recibir-sin-entrega', { timeout: 20000 }).catch(() => '')) ?? ''
+    if (!OC) {
+      console.error('Ninguna OC ofrece «Recibir» sin la entrega de Logística: corre esta captura sobre un banco recién preparado.')
+      process.exit(1)
+    }
+  }
   await ir(`/almacen/compras?vista=pendientes&q=${encodeURIComponent(OC)}`)
   const recibir = principal.locator(`[data-recibir-sin-entrega="${OC}"]`).first()
   if (!(await recibir.count())) {

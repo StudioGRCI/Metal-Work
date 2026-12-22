@@ -7,14 +7,23 @@
  * Regla 18 del plan de áreas conectadas (entrega 3), del lado de quien debe el paso: Almacén recibió
  * la compra sin que Logística marcara la entrega, y a Logística le queda un pendiente en «Te toca».
  * Va después de «Cómo recibir una compra sin la entrega de Logística» (Almacén), sobre el mismo
- * banco: la OC-7035-MW tiene que estar recibida por Almacén y su pendiente abierto. Se detiene si no.
+ * banco: la OC recibida por Almacén, con su pendiente abierto. Se detiene si no.
  * «Dar por revisada» cierra el pendiente: rehacer el banco antes de otra corrida.
  */
-import { abrir, cenido, cerrar, formatoPedido, IMPORTES, tapando } from '../../scripts/captura.mjs'
+import { abrir, cenido, cerrar, enLaBaseDelBanco, formatoPedido, IMPORTES, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-// La misma OC que recibió Almacén en el video anterior (OC=OC-7036-MW si allí se usó esa).
-const OC = process.env.OC ?? 'OC-7035-MW'
+// La misma OC que recibió Almacén en el video anterior: la del último pendiente abierto de la regla 18
+// (o la que se pida con OC=…). El número no va escrito aquí: la serie es la misma de producción.
+const OC =
+  process.env.OC ??
+  enLaBaseDelBanco(
+    `select documento_nombre from public.pendientes_entre_areas where regla_codigo = 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA' and cerrado_en is null order by abierto_en desc limit 1`,
+  ).trim()
+if (!OC) {
+  console.error('No hay ninguna compra recibida sin la entrega de Logística: corre antes el video de Almacén.')
+  process.exit(1)
+}
 
 const { pagina, ir, tomar: tomarEntera } = await abrir({
   video: import.meta.url,

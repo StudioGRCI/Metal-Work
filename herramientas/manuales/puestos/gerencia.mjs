@@ -38,7 +38,7 @@ const puesto = {
   },
   nuevo: [
     '**Entre áreas**, en tu menú: cada documento que espera el paso de un área, con el paso que falta y hace cuántos días. Arriba, cuántos pendientes hay y cuál es el más antiguo; el resumen por responsable baja a su tarjeta, y el filtro «2 días hábiles o más» deja solo lo detenido. Es de consulta: cada documento se atiende en su pantalla.',
-    'Cuando un área sigue sin esperar a otra, lo hace con un **motivo**, y el pendiente queda a nombre del área que debe hasta que da su paso. Lo ves en Entre áreas con sus días. Solo siguen frenando la firma, la plata y la evidencia.',
+    'Cuando un área sigue sin esperar a otra (con un **motivo**, si la regla lo pide), el pendiente queda a nombre del área que debe hasta que da su paso. Lo ves en Entre áreas con sus días. Solo siguen frenando la firma, la plata y la evidencia.',
     'El **estado de la OT sale de lo registrado**: el primer registro del taller la pasa a «En proceso», el avance al 100 % a «Terminada», y el acta o la salida del vehículo a «Entregada». La cabecera dice desde cuándo y por qué. Iniciarla ya no pide etapas.',
     'Apruebas una **OS aunque su proveedor no tenga cuenta bancaria**, con un motivo corto: a Logística le queda registrar la cuenta, y Tesorería no paga sin ella.',
     '**Las reglas entre áreas**: en Entre áreas, [[Las reglas]] muestra cada una con su modo de hoy (Frena, Espera, Avisa o Se quita), lo aprobado en el plan y su historial. Las cambia solo el administrador del sistema, con motivo; tú las consultas.',

@@ -98,6 +98,16 @@ const puesto = {
       ],
     },
     {
+      titulo: 'Registrar la cuenta de un proveedor que Gerencia aprobó sin ella',
+      cuando: 'Cuando «Te toca» dice que Gerencia aprobó una OS sin la cuenta bancaria del proveedor.',
+      pasos: [
+        'En tu Dashboard, toca la fila de «Te toca»: en Entre áreas ves la OS, el motivo de Gerencia y que te toca registrar la cuenta.',
+        'Entra a **Proveedores** y busca al proveedor: su fila dice «Sin cuenta». Toca [[Editar]].',
+        'En sus cuentas bancarias, escribe el banco, el número de cuenta o CCI, el titular y la moneda, y guarda.',
+        'El pendiente se cierra solo, con sus días, y Tesorería ya puede pagar la OS.',
+      ],
+    },
+    {
       titulo: 'Programar el recojo',
       cuando: 'Cuando hay OC por recoger.',
       pasos: [

@@ -1,0 +1,110 @@
+{
+  "id": "como-registrar-la-cuenta-de-un-proveedor-aprobado-sin-ella",
+  "tarea": "Cómo registrar la cuenta de un proveedor aprobado sin ella",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Te toca, Entre áreas, Proveedores, Sin cuenta, Editar, Cuentas bancarias, Guardar cambios, Gerencia, Tesorería, Logística, orden de servicio.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Deja lista la cuenta, y **Tesorería ya puede pagar**",
+      "frases": ["Registra la cuenta que falta, y Tesorería ya puede pagar el servicio."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Sin la cuenta del proveedor, Gerencia no aprobaba el servicio", "El trabajo se detenía por un dato"],
+      "ahora": { "captura": "02-entre-areas", "resalte": ["fila"], "puntos": ["Gerencia aprueba con un motivo", "Tú registras la cuenta antes del pago"] },
+      "frases": [
+        "Antes, sin la cuenta del proveedor, Gerencia no podía aprobar el servicio.",
+        "Ahora lo aprueba con un motivo, y a ti te toca registrar la cuenta antes del pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira «Te toca» en tu Dashboard",
+      "tomas": [{ "captura": "01-te-toca", "resalte": "fila" }],
+      "frases": [
+        "En tu Dashboard, Te toca te dice que otra área siguió sin esperar tu paso.",
+        "Tócalo para ver cuál es."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué falta y por qué",
+      "tomas": [{ "captura": "02-entre-areas", "resalte": "fila" }],
+      "frases": [
+        "En Entre áreas ves la orden de servicio, y el motivo de Gerencia.",
+        "Lo que te toca es registrar la cuenta bancaria del proveedor."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca al proveedor",
+      "tomas": [{ "captura": "03-sin-cuenta", "resalte": ["entrada", "sin"] }],
+      "frases": [
+        "Entra a Proveedores y busca al proveedor.",
+        "Su fila dice Sin cuenta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Editar»",
+      "tomas": [
+        { "captura": "04-editar", "resalte": "editar" },
+        { "captura": "05-cuentas", "resalte": "cuentas", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Editar.",
+        "Baja hasta sus cuentas bancarias."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe la cuenta y guarda",
+      "tomas": [
+        { "captura": "06-escrita", "resalte": "cuentas" },
+        { "captura": "06-guardar", "resalte": "guardar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe el banco, el número de cuenta y la moneda. Si el titular es el mismo proveedor, déjalo vacío.",
+        "Toca Guardar cambios."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El pendiente se cierra solo",
+      "tomas": [
+        { "captura": "07-guardada", "resalte": "prov" },
+        { "captura": "08-vacio", "resalte": "vacia", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La fila ya muestra su cuenta.",
+        "Y en Entre áreas no queda nada: el pendiente se cerró solo, con sus días."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El servicio no se detuvo", "La plata sigue cuidada"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el servicio que urgía no se detuvo por un dato.",
+        "Y la plata sigue cuidada: Tesorería no paga sin la cuenta.",
+        "El sistema te dice qué falta; tú lo completas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Mira Te toca", "Edita al proveedor", "Registra su cuenta"],
+      "frases": [
+        "En resumen.",
+        "Uno: mira Te toca en tu Dashboard.",
+        "Dos: busca al proveedor y toca Editar.",
+        "Tres: registra su cuenta, y el pendiente se cierra."
+      ]
+    }
+  ]
+}
