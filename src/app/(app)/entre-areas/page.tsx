@@ -166,6 +166,7 @@ export default async function PaginaEntreAreas({ searchParams }: PageProps<'/ent
 
   const veCodigos = puede(perfil, 'codigos_internos.ver')
   const decide = puede(perfil, PERMISOS_POR_DECIDIR)
+  const veReglas = puede(perfil, PERMISO_ENTRE_AREAS)
   const menu = menuDeQuienMira(perfil)
 
   return (
@@ -175,10 +176,20 @@ export default async function PaginaEntreAreas({ searchParams }: PageProps<'/ent
         descripcion={descripcion}
         ayuda={`Cada documento que hoy espera el paso de un área, con lo que se espera de ella y hace cuántos días: cotizaciones, requerimientos, órdenes de compra y de servicio, órdenes de trabajo, reportes diarios, averías, los planos que un área todavía no marcó recibidos y lo que cada área todavía debe para cerrar el costeo de una unidad terminada. El que espera a dos áreas sale en las dos. Va agrupado por responsable (el área, el puesto o el proveedor que debe el paso), del que más lleva esperando al que menos. «${DETENIDO}» cuenta los días de trabajo de la empresa, sin feriados, que el documento lleva esperando el mismo paso. Aquí no se resuelve nada: cada fila abre su pantalla, donde se atiende con su regla de siempre.`}
         acciones={
-          decide ? (
-            <EnlaceBoton href="/por-decidir" variante="contorno" tamano="sm">
-              Por decidir
-            </EnlaceBoton>
+          decide || veReglas ? (
+            <>
+              {decide && (
+                <EnlaceBoton href="/por-decidir" variante="contorno" tamano="sm">
+                  Por decidir
+                </EnlaceBoton>
+              )}
+              {/* Las reglas que deciden qué frena y qué avisa (entrega 7): Gerencia las consulta aquí. */}
+              {veReglas && (
+                <EnlaceBoton href="/configuracion/reglas-entre-areas" variante="contorno" tamano="sm">
+                  Las reglas
+                </EnlaceBoton>
+              )}
+            </>
           ) : undefined
         }
       />

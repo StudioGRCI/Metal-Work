@@ -932,6 +932,12 @@ select test.afirmar(
   'cerrado el primero, el mismo documento puede dejar otro pendiente, y el cerrado queda como estaba');
 
 -- 3.5 La regla que espera: frena hasta cumplir sus días hábiles.
+-- Aquí se prueba lo que hace cada modo, no cuál se aprobó: la regla de prueba
+-- se aprueba en el que toca, porque una persona la pone solo en «Frena» o en lo
+-- aprobado (migración 20261230200000, check 590).
+reset role;
+update public.reglas_entre_areas set modo_aprobado = 'ESPERA', dias_aprobados = 2 where codigo = 'QA_REGLA_580';
+set local role authenticated;
 select test.como_usuario(:'adm_id');
 select public.cambiar_regla_entre_areas('QA_REGLA_580', 'ESPERA', 2, 'QA: ahora espera dos días hábiles');
 select test.como_usuario(:'alm_id');
@@ -976,6 +982,7 @@ select test.afirmar(
 select test.debe_fallar(
   $$update public.reglas_entre_areas set modo = 'SE_QUITA', dias_de_espera = null where codigo = 'QA_REGLA_580'$$,
   'tampoco la regla que ya deja seguir cambia de modo escribiendo en la tabla', 'se cambia con cambiar_regla_entre_areas');
+update public.reglas_entre_areas set modo_aprobado = 'SE_QUITA', dias_aprobados = null where codigo = 'QA_REGLA_580';
 select test.como_usuario(:'adm_id');
 select public.cambiar_regla_entre_areas('QA_REGLA_580', 'SE_QUITA', null, 'QA: el paso deja de pedirse');
 select test.como_usuario(:'alm_id');
@@ -989,7 +996,7 @@ select test.afirmar(
 -- deja el candado.
 update public.reglas_entre_areas
    set pide_motivo = false, documento_tipo = 'PERSONA', documento_tabla = null, permiso_que_espera = null,
-       funcion_que_ve = null
+       funcion_que_ve = null, modo_aprobado = 'AVISA'
  where codigo = 'QA_REGLA_580';
 select test.como_usuario(:'adm_id');
 select public.cambiar_regla_entre_areas('QA_REGLA_580', 'AVISA', null, 'QA: el dato por confirmar avisa');
