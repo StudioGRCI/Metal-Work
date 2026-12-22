@@ -9,6 +9,7 @@ import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { enlaceCodigo, faltaParaCerrar, noEsUnidad } from '@/lib/dominio/codigos-internos'
 import { destinoDeCompra } from '@/lib/dominio/logistica'
 import { costoAAprobar } from '@/lib/dominio/subcontratos'
+import { tributoEnTexto } from '@/lib/dominio/tributos'
 import { fecha, hoyLima, moneda, type CodigoMoneda } from '@/lib/format'
 import { apruebaSinOrden, puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -21,7 +22,7 @@ import { createClient } from '@/lib/supabase/server'
  * con su sesión, así que el RLS y las funciones de la base dejan fuera lo que
  * no es suyo. Un grupo que no se pudo leer lo dice: nunca sale como vacío.
  */
-export type ClaveGrupo = 'cotizaciones' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites' | 'subcontratos' | 'rxh'
+export type ClaveGrupo = 'cotizaciones' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites' | 'subcontratos' | 'rxh' | 'tributos'
 
 export type FilaPorDecidir = {
   id: string
@@ -403,6 +404,31 @@ async function recibosDelPersonal(): Promise<Leido> {
   }
 }
 
+/** Las órdenes de pago de tributos que emitió Contabilidad (migración 20261230201000). */
+async function ordenesDeTributos(): Promise<Leido> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('ordenes_tributo')
+    .select('id, numero, tributo, detalle, periodo, monto, vence, creado_en')
+    .eq('estado', 'POR_APROBAR')
+    .is('anulada_en', null)
+    .order('creado_en')
+    .limit(300)
+  if (error) throw new Error(`No se pudieron leer las órdenes de pago de tributos: ${error.message}`)
+  const hoy = hoyLima()
+  return {
+    nota: siLlegoAlTope(data?.length ?? 0, 300),
+    filas: (data ?? []).map((o) => ({
+      id: o.id,
+      que: `${o.numero} · ${tributoEnTexto(o)}`,
+      detalle: [moneda(Number(o.monto)), `${o.vence < hoy ? 'venció' : 'vence'} el ${fecha(o.vence)}`].join('\u00a0· '),
+      quien: 'Contabilidad',
+      desde: o.creado_en,
+      ruta: `/tributos?ver=por-aprobar#opt-${o.id}`,
+    })),
+  }
+}
+
 type DefGrupo = {
   clave: ClaveGrupo
   titulo: string
@@ -512,6 +538,17 @@ const GRUPOS: DefGrupo[] = [
     // El administrador entra por `es_admin()`: la aprobación es de Gerencia.
     resuelve: (p) => p.rol.codigo !== 'ADMIN' && puede(p, 'rrhh.aprobar_rxh'),
     leer: recibosDelPersonal,
+  },
+  {
+    clave: 'tributos',
+    corto: 'Tributos',
+    titulo: 'Órdenes de pago de tributos por aprobar',
+    pantalla: { titulo: 'Pago de tributos', ruta: '/tributos?ver=por-aprobar' },
+    accion: 'Aprobar o rechazar',
+    cuenta: { uno: 'por aprobar', varios: 'por aprobar' },
+    // El administrador entra por `es_admin()`: la aprobación es de Gerencia.
+    resuelve: (p) => p.permisos.includes('tributos.aprobar'),
+    leer: ordenesDeTributos,
   },
 ]
 

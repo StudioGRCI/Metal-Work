@@ -50,6 +50,7 @@ import {
   PackageCheck,
   PackagePlus,
   PackageSearch,
+  Percent,
   ListChecks,
   ListOrdered,
   MessageSquareWarning,
@@ -792,6 +793,15 @@ export const NAVEGACION = [
         disponible: true,
       },
       { titulo: 'Adquisiciones', ruta: '/adquisiciones', icono: Receipt, permiso: 'adquisiciones.ver', descripcion: 'Cada OC y OS de su RQ a su pago, con sus documentos; y cada factura con sus OC', disponible: true },
+      // Contabilidad emite la orden, Gerencia la aprueba y Tesorería la paga (migración 20261230201000).
+      {
+        titulo: 'Pago de tributos',
+        ruta: '/tributos',
+        icono: Percent,
+        permiso: ['tributos.emitir', 'tributos.aprobar', 'tesoreria.registrar_pagos'],
+        descripcion: 'La orden de pago de cada tributo: su declaración, la aprobación de Gerencia y la constancia',
+        disponible: true,
+      },
       // Los registra Tesorería con el comprobante de cada pago; Administración y quien ve los costos los consultan (20261212130000).
       { titulo: 'Gastos del mes', ruta: '/costos/gastos-generales', icono: Wallet, permiso: ['tesoreria.gastos_del_mes', 'costos.gastos_generales', 'costos.ver'], descripcion: 'Servicios del local y gastos de operación, con el comprobante de cada pago', disponible: true },
       // Lo que cada área gasta para trabajar y no carga a ninguna unidad (plan del
@@ -1261,7 +1271,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       {
         titulo: 'Contabilidad',
         consulta: true,
-        rutas: ['/adquisiciones', '/contabilidad/facturacion', '/tesoreria/tipo-de-cambio', '/costos/gastos-generales', '/gasto-operativo'],
+        // Los tributos los aprueba: por eso le cuentan como suyos (`alInicio`).
+        rutas: ['/adquisiciones', '/contabilidad/facturacion', '/tributos', '/tesoreria/tipo-de-cambio', '/costos/gastos-generales', '/gasto-operativo'],
       },
       {
         titulo: 'Tesorería',
@@ -1315,6 +1326,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       '/tramites',
       '/subcontratos',
       '/rrhh/recibos-por-honorarios',
+      '/tributos',
     ],
   },
   // Cerrado desde #28, como lo estuvo Gerencia hasta el 2026-11-25.
@@ -1336,6 +1348,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/tesoreria/por-pagar',
           '/tesoreria/pagos-de-servicio',
           '/tesoreria/recibos-por-honorarios',
+          // Los tributos que Gerencia aprobó, con su constancia (2026-12-22).
+          '/tributos',
           // Los pagos del local y de la operación, con su comprobante (pedido 15 de Administración).
           '/costos/gastos-generales',
           // El SOAT, el seguro y la notaría de los activos, con su comprobante (pedido 18).
@@ -1367,6 +1381,8 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
         rutas: [
           '/adquisiciones',
           '/contabilidad/facturacion',
+          // La orden de pago de cada tributo que declara (2026-12-22).
+          '/tributos',
           '/tramites/documentacion',
           '/compras/servicios',
           '/rrhh/recibos-por-honorarios',
@@ -1925,4 +1941,5 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/tramites', corto: 'Trámites' },
   { ruta: '/tramites/documentacion', corto: 'Unidades' },
   { ruta: '/tramites/produce', corto: 'PRODUCE' },
+  { ruta: '/tributos', corto: 'Tributos' },
 ]

@@ -1,4 +1,4 @@
-import { BadgeCheck, FilePenLine, FileUser, Hammer, HardHat, Lock, NotebookPen, Stamp, Wallet } from 'lucide-react'
+import { BadgeCheck, FilePenLine, FileUser, Hammer, HardHat, Lock, NotebookPen, Percent, Stamp, Wallet } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -25,6 +25,7 @@ const ICONOS: Record<ClaveGrupo, typeof FilePenLine> = {
   tramites: Stamp,
   subcontratos: HardHat,
   rxh: FileUser,
+  tributos: Percent,
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
@@ -68,7 +69,7 @@ export default async function PaginaPorDecidir() {
             Decisiones tomadas
           </EnlaceBoton>
         }
-        ayuda="Lo que espera tu decisión en cotizaciones, compras y servicios, pagos, reportes diarios, trabajos sin orden, cierre de códigos y anulación de trámites, lo más antiguo primero. Aquí no se aprueba: cada fila abre su pantalla, donde se decide con su regla de siempre."
+        ayuda="Lo que espera tu decisión en cotizaciones, compras y servicios, pagos, reportes diarios, trabajos sin orden, cierre de códigos, anulación de trámites, costos de subcontratos, recibos del personal y tributos, lo más antiguo primero. Aquí no se aprueba: cada fila abre su pantalla, donde se decide con su regla de siempre."
       />
 
       <div className="space-y-5">

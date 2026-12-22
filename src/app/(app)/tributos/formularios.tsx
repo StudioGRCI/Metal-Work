@@ -1,0 +1,613 @@
+'use client'
+
+import { Ban, Check, FilePlus2, RotateCcw, Wallet, X } from 'lucide-react'
+import Link from 'next/link'
+import { useState, type FormEvent } from 'react'
+
+import { EstadoDelEnvio, useFotosDelEnvio, type Desenlace } from '@/components/avance/selector-fotos'
+import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
+import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
+import { Boton } from '@/components/ui/boton'
+import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
+import { ElegirArchivo } from '@/components/ui/elegir-archivo'
+import { EnvioAnterior } from '@/components/ui/envio-anterior'
+import { PieDeVentana } from '@/components/ui/pie-de-ventana'
+import { Ventana } from '@/components/ui/ventana'
+import type { ResultadoAccion } from '@/lib/acciones'
+import { subirArchivoTributo } from '@/lib/archivos-tributos'
+import type { CuentaParaPagar } from '@/lib/dominio/caja'
+import { MAXIMO_MB_SUBCONTRATOS } from '@/lib/dominio/subcontratos'
+import { BUCKET_TRIBUTOS, laDelMismoMes, mesAnterior, TRIBUTOS, type OrdenVigente } from '@/lib/dominio/tributos'
+import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { useEstadoCompartido } from '@/lib/estado-compartido'
+import { fecha, moneda, sumarDias } from '@/lib/format'
+
+import { anularOrden, anularPagoDeOrden, decidirOrden, emitirOrden, pagarOrden } from './acciones'
+
+const ACEPTA = 'application/pdf,image/jpeg,image/png,image/webp'
+
+/** El archivo del campo, o `null` si no eligieron ninguno. Se saca del FormData: a la acción viaja solo su ruta. */
+function sacarArchivo(datos: FormData): File | null {
+  const archivo = datos.get('archivo')
+  datos.delete('archivo')
+  return archivo instanceof File && archivo.name !== '' ? archivo : null
+}
+
+/**
+ * Lo último que se hizo con una orden, en el renglón de estado del encabezado:
+ * al decidirla o anularla, su fila se va de la lista con lo que dijera ella.
+ */
+const AVISO = 'tributos:aviso'
+type Aviso = { mensaje: string; numero?: string; emitida?: string }
+
+/** El envío de «Emitir orden de pago»: el botón y el renglón de estado lo comparten. */
+const CLAVE_NUEVA = 'tributos:nueva'
+const ID_DEL_ESTADO = 'estado-de-la-orden-de-tributo'
+
+export function EstadoDeLasOrdenes() {
+  const [aviso] = useEstadoCompartido<Aviso | null>(AVISO, null)
+  const [desenlace] = useEstadoCompartido<Desenlace | null>(`${CLAVE_NUEVA}:desenlace`, null)
+  const [sigue] = useEstadoCompartido(`${CLAVE_NUEVA}:sigue`, false)
+  return (
+    <>
+      <p role="status" className={aviso ? 'text-sm text-exito' : 'sr-only'} data-aviso-tributos>
+        {aviso?.numero && <span className="tabular">{aviso.numero} · </span>}
+        {aviso?.mensaje}
+        {aviso?.emitida && (
+          <>
+            {' '}
+            <Link href={`/tributos?ver=por-aprobar#opt-${aviso.emitida}`} className="font-medium underline underline-offset-2">
+              Ver la orden
+            </Link>
+          </>
+        )}
+      </p>
+      <EstadoDelEnvio id={ID_DEL_ESTADO} sigue={sigue} desenlace={desenlace} registro="La orden" femenino className="text-sm" />
+    </>
+  )
+}
+
+/** La orden que Gerencia rechazó: la nueva sale con sus datos, para cambiar lo que estaba mal. */
+export type OrdenRechazada = {
+  id: string
+  numero: string
+  tributo: string
+  detalle: string | null
+  periodo: string
+  monto: number
+  vence: string
+  nota: string | null
+  motivo: string | null
+}
+
+/**
+ * Contabilidad emite la orden de pago de un tributo: cuál es, el mes, el monto,
+ * cuándo vence y la declaración. Con `corrige`, es la que reemplaza a una que
+ * Gerencia rechazó. El envío y su id viven aquí y no en la ventana: tras «No
+ * llegó la respuesta», volver a abrirla pregunta si aquella entró; y cerrada en
+ * vuelo, junto al botón se dice cómo terminó (`useFotosDelEnvio`, sin fotos).
+ */
+export function EmitirOrden({ hoy, vigentes, corrige }: { hoy: string; vigentes: OrdenVigente[]; corrige?: OrdenRechazada }) {
+  const [abierta, setAbierta] = useState(false)
+  const [vez, setVez] = useState(0)
+  const [, setAviso] = useEstadoCompartido<Aviso | null>(AVISO, null)
+  const id = useIdDelEnvio('orden_tributo', undefined, corrige?.id ?? 'nueva')
+  const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, corrige ? `tributos:corrige:${corrige.id}` : CLAVE_NUEVA, corrige ? undefined : ID_DEL_ESTADO)
+  const { alEnviar, enviando, error, limpiar } = useEnvio(
+    envio.conFotos(async (_previo: unknown, datos: FormData): Promise<ResultadoAccion> => {
+      const archivo = sacarArchivo(datos)
+      if (!archivo) return { ok: false, error: 'Adjunta la declaración.' }
+      id.salio()
+      return subirArchivoTributo(String(datos.get('id')), archivo, (ruta) => {
+        datos.set('ruta', ruta)
+        return emitirOrden(null, datos)
+      })
+    }),
+    (r) => {
+      const emitida = id.id
+      id.otro()
+      if (!envio.seCerroAlEnviar()) setAbierta(false)
+      setAviso({ mensaje: r.mensaje ?? 'Orden emitida.', emitida: emitida ?? undefined })
+    },
+    { alYaEntrar: id.otro },
+  )
+  function cerrar() {
+    envio.cerrar()
+    setAbierta(false)
+  }
+  const ocupado = envio.sigue || (enviando && !abierta)
+  return (
+    <>
+      <Boton
+        type="button"
+        tamano={corrige ? 'sm' : 'md'}
+        ocupado={ocupado}
+        aria-describedby={envio.sigue ? envio.idDelEstado : undefined}
+        onClick={() => {
+          limpiar()
+          setAviso(null)
+          envio.abrir()
+          id.abrir()
+          setVez((v) => v + 1)
+          setAbierta(true)
+        }}
+        data-emitir-orden={corrige?.numero ?? ''}
+      >
+        {!ocupado && (corrige ? <RotateCcw aria-hidden className="size-4" /> : <FilePlus2 aria-hidden className="size-4" />)}
+        {corrige ? 'Volver a emitir' : 'Emitir orden de pago'}
+      </Boton>
+      {corrige && (
+        <EstadoDelEnvio
+          id={envio.idDelEstado}
+          sigue={envio.sigue}
+          desenlace={envio.desenlace}
+          registro="La orden"
+          femenino
+          className="order-last basis-full md:text-right"
+        />
+      )}
+      <Ventana
+        abierta={abierta}
+        alCerrar={cerrar}
+        titulo={corrige ? `Volver a emitir la orden ${corrige.numero}` : 'Emitir una orden de pago de tributos'}
+        descripcion={
+          corrige
+            ? `Gerencia la rechazó: «${corrige.motivo ?? ''}». La nueva toma otro número y la reemplaza.`
+            : 'Copia los datos de la declaración y adjúntala. Gerencia recibe el aviso para aprobarla; después la paga Tesorería.'
+        }
+        ancho="md"
+      >
+        <EnvioAnterior texto={id.anterior} />
+        {id.id && (
+          <FormularioOrden
+            key={`${vez}:${id.id}`}
+            id={id.id}
+            hoy={hoy}
+            vigentes={vigentes}
+            corrige={corrige}
+            alEnviar={alEnviar}
+            enviando={enviando}
+            error={error}
+            alCancelar={cerrar}
+          />
+        )}
+      </Ventana>
+    </>
+  )
+}
+
+/** Lo que no es una declaración mensual: su mes es el de la cuota. */
+const POR_CUOTAS = ['ITAN', 'FRACCIONAMIENTO']
+
+function FormularioOrden({
+  id,
+  hoy,
+  vigentes,
+  corrige,
+  alEnviar,
+  enviando,
+  error,
+  alCancelar,
+}: {
+  id: string
+  hoy: string
+  vigentes: OrdenVigente[]
+  corrige?: OrdenRechazada
+  alEnviar: (evento: FormEvent<HTMLFormElement>) => void
+  enviando: boolean
+  error: string | null
+  alCancelar: () => void
+}) {
+  const [tributo, setTributo] = useState(corrige?.tributo ?? '')
+  const [detalle, setDetalle] = useState(corrige?.detalle ?? '')
+  const [mes, setMes] = useState(corrige?.periodo.slice(0, 7) ?? mesAnterior(hoy))
+  // La renta anual se declara del año que ya terminó.
+  const [anio, setAnio] = useState(corrige?.periodo.slice(0, 4) ?? String(Number(hoy.slice(0, 4)) - 1))
+  const [vence, setVence] = useState(corrige?.vence ?? '')
+  const anual = tributo === 'RENTA_ANUAL'
+  const cuota = POR_CUOTAS.includes(tributo)
+  const choca = laDelMismoMes({ tributo, detalle, mes: anual ? anio : mes }, vigentes)
+  const vencida = vence !== '' && vence < hoy
+  const prefijo = `orden-${id.slice(0, 8)}`
+  const esteAnio = Number(hoy.slice(0, 4))
+
+  return (
+    <form onSubmit={(e) => alEnviar(e)} className="space-y-4">
+      <input type="hidden" name="id" value={id} />
+      {corrige && <input type="hidden" name="corrige" value={corrige.id} />}
+      <fieldset disabled={enviando} className="min-w-0 space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo etiqueta="Tributo" htmlFor={`${prefijo}-tributo`} requerido>
+            <Seleccion id={`${prefijo}-tributo`} name="tributo" required value={tributo} onChange={(e) => setTributo(e.target.value)}>
+              <option value="">Elige el tributo</option>
+              {Object.entries(TRIBUTOS).map(([valor, etiqueta]) => (
+                <option key={valor} value={valor}>
+                  {etiqueta}
+                </option>
+              ))}
+            </Seleccion>
+          </Campo>
+          {anual ? (
+            <Campo etiqueta="Año que se declara" htmlFor={`${prefijo}-anio`} requerido>
+              <Seleccion id={`${prefijo}-anio`} name="anio" required value={anio} onChange={(e) => setAnio(e.target.value)} className="tabular">
+                {Array.from({ length: 10 }, (_, i) => String(esteAnio - i)).map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </Seleccion>
+            </Campo>
+          ) : (
+            <Campo etiqueta={cuota ? 'Mes de la cuota' : 'Mes que se declara'} htmlFor={`${prefijo}-mes`} requerido>
+              {/* El navegador que no tiene calendario de meses lo deja escribir: 2026-12. */}
+              <Entrada
+                id={`${prefijo}-mes`}
+                name="mes"
+                type="month"
+                required
+                pattern="\d{4}-\d{2}"
+                placeholder="2026-12"
+                max={hoy.slice(0, 7)}
+                value={mes}
+                onChange={(e) => setMes(e.target.value)}
+                className="tabular"
+              />
+            </Campo>
+          )}
+          {tributo === 'OTRO' && (
+            <Campo
+              etiqueta="Qué tributo es y a quién se le paga"
+              htmlFor={`${prefijo}-detalle`}
+              requerido
+              ayuda="Por ejemplo, arbitrios a la municipalidad."
+              className="sm:col-span-2"
+            >
+              <Entrada
+                id={`${prefijo}-detalle`}
+                name="detalle"
+                required
+                minLength={3}
+                maxLength={80}
+                value={detalle}
+                onChange={(e) => setDetalle(e.target.value)}
+                autoComplete="off"
+                className="uppercase placeholder:normal-case"
+              />
+            </Campo>
+          )}
+          <Campo etiqueta="Monto a pagar" htmlFor={`${prefijo}-monto`} requerido ayuda="En soles, el total que dice la declaración.">
+            <Entrada
+              id={`${prefijo}-monto`}
+              name="monto"
+              type="number"
+              inputMode="decimal"
+              min={0.01}
+              max={9999999.99}
+              step="0.01"
+              required
+              defaultValue={corrige?.monto ?? ''}
+              className="tabular"
+            />
+          </Campo>
+          <Campo etiqueta="Vence" htmlFor={`${prefijo}-vence`} requerido ayuda="El día que da el cronograma de SUNAT.">
+            <Entrada
+              id={`${prefijo}-vence`}
+              name="vence"
+              type="date"
+              required
+              max={sumarDias(hoy, 366)}
+              value={vence}
+              onChange={(e) => setVence(e.target.value)}
+            />
+          </Campo>
+        </div>
+        <p role="status" className={vencida ? 'text-xs text-aviso' : 'sr-only'} data-ya-vencio>
+          {vencida && 'Ese día ya pasó: la orden sale vencida.'}
+        </p>
+        <Campo etiqueta="Declaración" htmlFor={`${prefijo}-archivo`} requerido ayuda={cuota ? 'El cronograma o la resolución que dice la cuota.' : undefined}>
+          <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
+        </Campo>
+        <div className="space-y-2">
+          <p role="status" className={choca ? 'text-xs text-aviso' : 'sr-only'} data-ya-hay-orden>
+            {choca && (
+              <>
+                Ya está la orden <span className="tabular">{choca.numero}</span> por <span className="tabular">{moneda(choca.monto)}</span>. Si esta es por otra
+                parte (un saldo, los intereses, una rectificatoria), dilo en la nota.
+              </>
+            )}
+          </p>
+          <Campo etiqueta="Nota" htmlFor={`${prefijo}-nota`} requerido={Boolean(choca)} ayuda={choca ? undefined : 'Solo si Gerencia tiene que saber algo más.'}>
+            <Entrada
+              id={`${prefijo}-nota`}
+              name="nota"
+              required={Boolean(choca)}
+              maxLength={300}
+              defaultValue={corrige?.nota ?? ''}
+              autoComplete="off"
+              className="uppercase"
+            />
+          </Campo>
+        </div>
+      </fieldset>
+      <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de pago" />
+    </form>
+  )
+}
+
+/** Lo que cada ventana dice de la orden: su número, qué se paga y cuánto. */
+type DatosDeLaOrden = { id: string; numero: string; texto: string; monto: number }
+
+/** Gerencia aprueba o rechaza. Corrige lo que la fila muestra: la ventana espera a la pantalla al día. */
+export function DecidirOrden({ orden, vence }: { orden: DatosDeLaOrden; vence: string }) {
+  const [abierta, setAbierta] = useState<'aprobar' | 'rechazar' | null>(null)
+  const [, setAviso] = useEstadoCompartido<Aviso | null>(AVISO, null)
+  const { alEnviar, enviando, error } = useEnvio(
+    decidirOrden,
+    (r) => {
+      setAbierta(null)
+      setAviso({ mensaje: r.mensaje ?? 'Decisión guardada.', numero: orden.numero })
+    },
+    { corrige: true },
+  )
+  const aprobar = abierta === 'aprobar'
+  function abrir(que: 'aprobar' | 'rechazar') {
+    setAviso(null)
+    setAbierta(que)
+  }
+  return (
+    <>
+      <Boton type="button" tamano="sm" onClick={() => abrir('aprobar')} data-aprobar-orden={orden.numero}>
+        <Check aria-hidden className="size-4" />
+        Aprobar
+      </Boton>
+      <Boton type="button" tamano="sm" variante="contornoPeligro" onClick={() => abrir('rechazar')} data-rechazar-orden={orden.numero}>
+        <X aria-hidden className="size-4" />
+        Rechazar
+      </Boton>
+      <Ventana
+        abierta={abierta !== null}
+        alCerrar={() => setAbierta(null)}
+        titulo={aprobar ? `Aprobar la orden ${orden.numero}` : `Rechazar la orden ${orden.numero}`}
+        descripcion={
+          aprobar
+            ? `${orden.texto}: ${moneda(orden.monto)}, vence el ${fecha(vence)}. Con tu aprobación, Tesorería recibe el aviso para pagarla.`
+            : `${orden.texto}: ${moneda(orden.monto)}. Contabilidad recibe tu motivo para emitirla de nuevo; esta no se paga.`
+        }
+        ancho="md"
+      >
+        <form onSubmit={alEnviar} className="space-y-4">
+          <input type="hidden" name="id" value={orden.id} />
+          <input type="hidden" name="decision" value={aprobar ? 'aprobar' : 'rechazar'} />
+          {!aprobar && (
+            <Campo etiqueta="Por qué la rechazas" htmlFor={`rechazar-${orden.id}`} requerido>
+              <AreaTexto id={`rechazar-${orden.id}`} name="motivo" rows={3} required minLength={10} maxLength={500} />
+            </Campo>
+          )}
+          <PieDeVentana
+            error={error}
+            enviando={enviando}
+            alCancelar={() => setAbierta(null)}
+            texto={aprobar ? 'Aprobar' : 'Rechazar'}
+            variante={aprobar ? 'primario' : 'peligro'}
+          />
+        </form>
+      </Ventana>
+    </>
+  )
+}
+
+/** Contabilidad anula, con su motivo, una orden que todavía no se paga. */
+export function AnularOrden({ orden }: { orden: DatosDeLaOrden }) {
+  const [abierta, setAbierta] = useState(false)
+  const [, setAviso] = useEstadoCompartido<Aviso | null>(AVISO, null)
+  const { alEnviar, enviando, error } = useEnvio(
+    anularOrden,
+    (r) => {
+      setAbierta(false)
+      setAviso({ mensaje: r.mensaje ?? 'Orden anulada.', numero: orden.numero })
+    },
+    { corrige: true },
+  )
+  return (
+    <>
+      <Boton
+        type="button"
+        tamano="sm"
+        variante="fantasma"
+        onClick={() => {
+          setAviso(null)
+          setAbierta(true)
+        }}
+        data-anular-orden={orden.numero}
+      >
+        <Ban aria-hidden className="size-4" />
+        Anular
+      </Boton>
+      <Ventana
+        abierta={abierta}
+        alCerrar={() => setAbierta(false)}
+        titulo={`Anular la orden ${orden.numero}`}
+        descripcion={`${orden.texto}: ${moneda(orden.monto)}. No se borra: queda con su número y su motivo, y ya no se paga.`}
+        ancho="md"
+      >
+        <form onSubmit={alEnviar} className="space-y-4">
+          <input type="hidden" name="id" value={orden.id} />
+          <Campo etiqueta="Motivo" htmlFor={`anular-${orden.id}`} requerido>
+            <AreaTexto id={`anular-${orden.id}`} name="motivo" rows={3} required minLength={10} maxLength={500} />
+          </Campo>
+          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Anular" variante="peligro" />
+        </form>
+      </Ventana>
+    </>
+  )
+}
+
+/**
+ * Tesorería paga la orden entera, desde una cuenta de la caja, y adjunta la
+ * constancia. La constancia sube primero y, si el pago no entra, se retira; el
+ * id vive en el botón: tras «No llegó la respuesta», volver a abrir pregunta si
+ * aquel pago entró.
+ */
+export function PagarOrden({
+  orden,
+  emitida,
+  aSunat,
+  hoy,
+  cuentas,
+}: {
+  orden: DatosDeLaOrden
+  /** El día en que se emitió: el pago no puede ser de antes. */
+  emitida: string
+  aSunat: boolean
+  hoy: string
+  cuentas: CuentaParaPagar[]
+}) {
+  const [abierta, setAbierta] = useState(false)
+  const [vez, setVez] = useState(0)
+  const pago = useIdDelEnvio('pago_tributo', undefined, orden.id)
+  const avisar = useAvisoDeLaCaja()
+  return (
+    <>
+      <Boton
+        type="button"
+        tamano="sm"
+        onClick={() => {
+          avisar(null)
+          pago.abrir()
+          setVez((v) => v + 1)
+          setAbierta(true)
+        }}
+        data-pagar-orden={orden.numero}
+      >
+        <Wallet aria-hidden className="size-4" />
+        Registrar el pago
+      </Boton>
+      <Ventana
+        abierta={abierta}
+        alCerrar={() => setAbierta(false)}
+        titulo={`Pagar la orden ${orden.numero}`}
+        descripcion={`${orden.texto}: ${moneda(orden.monto)}.${aSunat ? ' El NPS de SUNAT vence el mismo día en que se genera: sácalo cuando vayas a pagar.' : ''}`}
+        ancho="sm"
+      >
+        <EnvioAnterior texto={pago.anterior} />
+        {pago.id && (
+          <FormularioPago
+            key={vez}
+            id={pago.id}
+            ordenId={orden.id}
+            emitida={emitida}
+            hoy={hoy}
+            cuentas={cuentas}
+            alSalir={pago.salio}
+            alYaEntrar={pago.otro}
+            alCerrar={() => setAbierta(false)}
+            alPagar={(mensaje) => {
+              setAbierta(false)
+              pago.otro()
+              avisar(mensaje)
+            }}
+          />
+        )}
+      </Ventana>
+    </>
+  )
+}
+
+function FormularioPago({
+  id,
+  ordenId,
+  emitida,
+  hoy,
+  cuentas,
+  alSalir,
+  alYaEntrar,
+  alCerrar,
+  alPagar,
+}: {
+  id: string
+  ordenId: string
+  emitida: string
+  hoy: string
+  cuentas: CuentaParaPagar[]
+  alSalir: () => void
+  alYaEntrar: () => void
+  alCerrar: () => void
+  alPagar: (mensaje: string | null) => void
+}) {
+  const [dia, setDia] = useState(hoy)
+
+  async function pagar(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
+    const archivo = sacarArchivo(datos)
+    if (!archivo) return { ok: false, error: 'Adjunta la constancia del pago.' }
+    alSalir()
+    return subirArchivoTributo(ordenId, archivo, (ruta) => {
+      datos.set('ruta', ruta)
+      return pagarOrden(null, datos)
+    })
+  }
+  const { alEnviar, enviando, error } = useEnvio(pagar, (r) => alPagar(r.mensaje ?? null), { alYaEntrar })
+  const prefijo = `pago-tributo-${id.slice(0, 8)}`
+
+  return (
+    <form onSubmit={alEnviar} className="space-y-4">
+      <SinCuentasEnLaCaja cuentas={cuentas} tipo="pago" />
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="orden_id" value={ordenId} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Campo etiqueta="Día del pago" htmlFor={`${prefijo}-fecha`} requerido ayuda={`Desde el ${fecha(emitida)}, cuando se emitió.`}>
+          <Entrada
+            id={`${prefijo}-fecha`}
+            name="fecha_pago"
+            type="date"
+            required
+            value={dia}
+            onChange={(e) => setDia(e.target.value)}
+            min={emitida}
+            max={hoy}
+          />
+        </Campo>
+        <Campo etiqueta="N.º de operación" htmlFor={`${prefijo}-operacion`} requerido ayuda="El que sale en la constancia.">
+          <Entrada id={`${prefijo}-operacion`} name="operacion" required maxLength={60} autoComplete="off" className="tabular" />
+        </Campo>
+        <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} prefijo={prefijo} />
+      </div>
+      <Campo etiqueta="Constancia del pago" htmlFor={`${prefijo}-archivo`} requerido>
+        <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
+      </Campo>
+      <PieDeVentana error={error} enviando={enviando} alCancelar={alCerrar} texto="Registrar el pago" disabled={cuentas.length === 0} />
+    </form>
+  )
+}
+
+/** Tesorería anula, con su motivo, un pago mal registrado: la orden vuelve a quedar por pagar. */
+export function AnularPagoDeOrden({ pagoId, numero }: { pagoId: string; numero: string }) {
+  const [abierta, setAbierta] = useState(false)
+  const avisar = useAvisoDeLaCaja()
+  const { alEnviar, enviando, error } = useEnvio(anularPagoDeOrden, (r) => {
+    setAbierta(false)
+    avisar(r.mensaje ?? null)
+  })
+  return (
+    <>
+      <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-pago-orden={numero}>
+        <Ban aria-hidden className="size-4" />
+        Anular pago
+      </Boton>
+      <Ventana
+        abierta={abierta}
+        alCerrar={() => setAbierta(false)}
+        titulo={`Anular el pago de la orden ${numero}`}
+        descripcion="No se borra: queda con su motivo y su constancia, y la orden vuelve a quedar por pagar. La caja diaria anula su egreso y Contabilidad recibe el aviso."
+        ancho="md"
+      >
+        <form onSubmit={alEnviar} className="space-y-4">
+          <input type="hidden" name="id" value={pagoId} />
+          <Campo etiqueta="Motivo" htmlFor={`anular-pago-${pagoId}`} requerido>
+            <AreaTexto id={`anular-pago-${pagoId}`} name="motivo" rows={3} required minLength={10} maxLength={500} />
+          </Campo>
+          <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Anular" variante="peligro" />
+        </form>
+      </Ventana>
+    </>
+  )
+}

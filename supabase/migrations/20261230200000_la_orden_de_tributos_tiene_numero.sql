@@ -1,0 +1,12 @@
+-- =============================================================================
+-- LA ORDEN DE PAGO DE TRIBUTOS TIENE NÚMERO
+-- -----------------------------------------------------------------------------
+-- StudioGRCI, 2026-12-22: Contabilidad emite una orden por cada tributo que hay
+-- que pagar, Gerencia la aprueba y Tesorería la paga. Es un documento numerado,
+-- OPT-0001-2027, con la forma del TR de los trámites y el RG de las garantías:
+-- no se borra nunca, se anula con su motivo.
+--
+-- Va sola porque Postgres no deja usar en la misma transacción un valor de
+-- enum recién agregado: la migración 20261230201000 crea la serie con él.
+-- =============================================================================
+alter type public.tipo_correlativo add value if not exists 'ORDEN_TRIBUTO';

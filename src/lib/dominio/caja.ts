@@ -27,6 +27,7 @@ export const ORIGEN_MOVIMIENTO: Record<string, string> = {
   PAGO_RECIBO_HONORARIOS: 'Pago de recibo por honorarios',
   PAGO_RXH_PERSONAL: 'Pago de recibo por honorarios del personal',
   PAGO_PLANILLA_DIARIA: 'Pago de planilla diaria',
+  PAGO_TRIBUTO: 'Pago de orden de tributos',
   COBRO_FACTURA_VENTA: 'Cobro de factura de venta',
   DEVOLUCION_ORDEN_COMPRA: 'Devolución de proveedor (OC con boleta)',
   REEMBOLSO_NOTA_CREDITO: 'Devolución de proveedor (nota de crédito)',
@@ -45,6 +46,8 @@ export const PANTALLA_DEL_ORIGEN: Record<string, { ruta: string; nombre: string 
   PAGO_RECIBO_HONORARIOS: { ruta: '/tesoreria/recibos-por-honorarios?ver=pagados', nombre: 'Recibos por honorarios' },
   PAGO_RXH_PERSONAL: { ruta: '/tesoreria/recibos-por-honorarios?de=personal&ver=pagados', nombre: 'Recibos por honorarios del personal' },
   PAGO_PLANILLA_DIARIA: { ruta: '/planilla-diaria', nombre: 'Planilla diaria' },
+  // La orden pagada, con su botón de anular el pago (migración 20261230201000).
+  PAGO_TRIBUTO: { ruta: '/tributos?ver=pagadas', nombre: 'Pago de tributos' },
   COBRO_FACTURA_VENTA: { ruta: '/tesoreria/por-cobrar', nombre: 'Cuentas por cobrar' },
   // La devolución del proveedor se registra y se anula en la tarjeta de su OC con boleta.
   DEVOLUCION_ORDEN_COMPRA: { ruta: '/tesoreria/por-pagar#compras-con-boleta', nombre: 'Cuentas por pagar' },
