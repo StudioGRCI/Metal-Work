@@ -161,6 +161,13 @@ try {
     await v.locator('#gm-concepto').selectOption('ELECTRICIDAD')
     await v.locator('#gm-descripcion').fill(DETALLE)
     await v.locator('#gm-monto').fill('1234.56')
+    // Desde la 20270104300000 el pago sale de una cuenta y la caja diaria se mueve sola; la depreciación, no.
+    await v.locator('#gm-concepto').selectOption('DEPRECIACION_MAQUINARIA')
+    comprobar((await v.locator('select[name="caja_id"]').count()) === 0, 'la depreciación no pide cuenta: no es un pago')
+    await v.locator('#gm-concepto').selectOption('ELECTRICIDAD')
+    const [caja] = await consulta(`select c.id, c.nombre from cajas c where c.activa and c.moneda = 'PEN' and c.fecha_inicio <= $1
+      and not exists (select 1 from cierres_caja x where x.caja_id = c.id and x.anulado_en is null and x.fecha >= $1) order by c.nombre limit 1`, [hoy])
+    await v.locator('select[name="caja_id"]').selectOption(caja.id)
     // Sin comprobante no sale: el navegador lo pide antes de enviar.
     await v.getByRole('button', { name: 'Registrar gasto' }).click()
     await pagina.waitForTimeout(500)
@@ -173,6 +180,9 @@ try {
     await pagina.getByText('Gasto registrado con su comprobante').waitFor({ timeout: 20000 })
     const gastos = await consulta(`select id, reparto, tasa, fecha_pago::text, comprobante_ruta, comprobante_nombre from gastos_generales_mes where descripcion = $1`, [DETALLE])
     comprobar(gastos.length === 1, `tres toques, un solo gasto (${gastos.length})`)
+    const egresos = await consulta(`select caja_id, tipo, monto::float, fecha::text, descripcion, anulado_en from movimientos_caja where origen = 'GASTO_DEL_MES' and origen_id = $1`, [gastos[0]?.id])
+    comprobar(egresos.length === 1 && egresos[0].caja_id === caja.id && egresos[0].tipo === 'EGRESO' && egresos[0].monto === 1234.56 && egresos[0].fecha === hoy,
+      `y un solo egreso de S/ 1,234.56 en ${caja.nombre} («${egresos[0]?.descripcion}»)`)
     comprobar(gastos[0]?.reparto === 'HORAS' && gastos[0]?.tasa === null, 'la base lo guarda POR HORAS, sin tasa')
     comprobar(gastos[0]?.fecha_pago === hoy, `con el día del pago (${gastos[0]?.fecha_pago})`)
     const archivo = await consulta(`select 1 from storage.objects where bucket_id = 'gastos-del-mes' and name = $1`, [gastos[0]?.comprobante_ruta ?? ''])
@@ -180,6 +190,7 @@ try {
     await pagina.reload({ waitUntil: 'networkidle' })
     const fila = pagina.locator('tr', { hasText: DETALLE })
     const textoFila = limpio(await fila.innerText())
+    comprobar(textoFila.includes(caja.nombre), `la fila dice de qué cuenta salió: «${textoFila}»`)
     comprobar(textoFila.includes('1,234.56') && textoFila.includes('voucher-luz.pdf'), `la lista trae la luz con su importe y su comprobante: «${textoFila}»`)
     comprobar((await fila.locator('[data-comprobante-gasto]').first().getAttribute('href'))?.includes('gastos-del-mes') === true, 'el comprobante se abre con su enlace')
     const despuesHoy = limpio(await pagina.locator('[data-tramo="dia"]').innerText())
@@ -302,6 +313,8 @@ try {
     await v.waitFor({ state: 'hidden', timeout: 20000 })
     const [g] = await consulta(`select estado from gastos_generales_mes where id = $1`, [gasto.id])
     comprobar(g?.estado === 'ANULADO', 'la luz queda anulada, a la vista')
+    const [egreso] = await consulta(`select anulado_en is not null as anulado from movimientos_caja where origen = 'GASTO_DEL_MES' and origen_id = $1`, [gasto.id])
+    comprobar(egreso?.anulado === true, 'y su egreso en la caja se anula con ella')
     comprobar(!(await esperado()).some((l) => !l.concepto.startsWith('Sueldos')), 'y deja de sumar en la unidad')
     await contexto.close()
   }
