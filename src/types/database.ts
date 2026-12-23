@@ -12336,6 +12336,10 @@ export type Database = {
           actualizado_por: string | null
           creado_en: string
           actualizado_en: string
+          facturas: string[]
+          sin_comprobante_en: string | null
+          sin_comprobante_por: string | null
+          llegada: string | null
         }
         Insert: {
           id?: string
@@ -12351,6 +12355,10 @@ export type Database = {
           actualizado_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          facturas?: string[]
+          sin_comprobante_en?: string | null
+          sin_comprobante_por?: string | null
+          llegada?: string | null
         }
         Update: {
           id?: string
@@ -12366,6 +12374,10 @@ export type Database = {
           actualizado_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          facturas?: string[]
+          sin_comprobante_en?: string | null
+          sin_comprobante_por?: string | null
+          llegada?: string | null
         }
         Relationships: [
           {
@@ -12401,6 +12413,13 @@ export type Database = {
             columns: ["orden_servicio_id"]
             isOneToOne: true
             referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recepcion_documentos_compra_sin_comprobante_por_fkey"
+            columns: ["sin_comprobante_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           }
         ]
@@ -18500,8 +18519,10 @@ export type Database = {
         Args: {
           p_orden_compra: string | null
           p_orden_servicio: string | null
-          p_factura: string | null
+          p_facturas: string[] | null
+          p_sin_comprobante: boolean | null
           p_guia: string | null
+          p_llegada: string | null
           p_observacion: string | null
           p_mostrado: string | null
         }
@@ -21444,6 +21465,10 @@ export type Database = {
           recibio: string | null
           recepcion_actualizada_en: string | null
           comprobante_registrado: string | null
+          facturas: string[] | null
+          sin_comprobante_en: string | null
+          llegada: string | null
+          facturas_sin_registrar: string[] | null
         }[]
       }
       control_documental_de_servicios: {

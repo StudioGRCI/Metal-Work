@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
 import { cantidad as conDecimales } from '@/lib/format'
+import { cuantosDistintos, diceCajaChica, esLlegada, LLEGADA_EN_LA_FILA, LLEGADAS, separarComprobantes, type Llegada } from '@/lib/dominio/control-de-compras'
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -18,8 +19,11 @@ function dato(formulario: FormData, nombre: string) {
 const DOCUMENTOS_RECIBIDOS = z.object({
   tipo: z.enum(['OC', 'OS'], { message: 'Elige la orden de compra o de servicio.' }),
   orden_id: z.guid({ message: 'Elige la orden de compra o de servicio.' }),
-  factura: z.string().max(40, 'El comprobante va con su serie y su número, hasta 40 caracteres.'),
+  // Uno por comprobante. Cuál no se lee lo dice la base, que lo nombra.
+  facturas: z.array(z.string().max(300, 'El comprobante va con su serie y su número.')).max(50, 'Una orden lleva hasta 10 comprobantes.'),
+  sin_comprobante: z.boolean(),
   guia: z.string().max(40, 'La guía va con su serie y su número, hasta 40 caracteres.'),
+  llegada: z.enum(LLEGADAS, { message: 'Elige si el producto es local o enviado.' }).nullable(),
   observacion: z.string().max(500, 'La observación va hasta 500 caracteres.'),
   // Cuándo cambió la fila que mostró la pantalla, tal como la dio la base (con
   // sus microsegundos: pasarla por `Date` la cortaría y no calzaría nunca).
@@ -27,11 +31,17 @@ const DOCUMENTOS_RECIBIDOS = z.object({
 })
 
 /**
- * Lo que Almacén recibió de una OC u OS: la factura y la guía del proveedor, con
- * su número, y la nota de la fila. El mismo permiso que exige la base
+ * Lo que Almacén recibió de una OC u OS: los comprobantes y la guía del
+ * proveedor, con su número (o que es de caja chica, sin comprobante), si es
+ * local o enviado, y la nota de la fila. El mismo permiso que exige la base
  * (`anotar_documentos_recibidos` → `almacen.recibir`); la tabla no se escribe
  * directo. Vaciar un número quita su marca. Si otra pantalla anotó algo
  * después de que esta mostró la fila, la base lo rechaza en vez de pisarlo.
+ *
+ * La ventana de una pestaña abierta antes de la migración 20270118100000 llega a
+ * esta misma acción y manda una sola factura, sin caja chica ni «Producto local
+ * o enviado»: leído aquí, eso borraba lo que esa ventana no enseña. Va por la
+ * firma de antes, que lo conserva.
  */
 export async function anotarDocumentosRecibidos(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -39,36 +49,59 @@ export async function anotarDocumentosRecibidos(_previo: unknown, formulario: Fo
   const v = DOCUMENTOS_RECIBIDOS.safeParse({
     tipo: dato(formulario, 'tipo'),
     orden_id: dato(formulario, 'orden_id'),
-    factura: dato(formulario, 'factura'),
+    facturas: formulario.getAll('factura').flatMap((f) => (typeof f === 'string' ? separarComprobantes(f) : [])),
+    sin_comprobante: formulario.has('sin_comprobante'),
     guia: dato(formulario, 'guia'),
+    llegada: dato(formulario, 'llegada') || null,
     observacion: dato(formulario, 'observacion'),
     mostrado: dato(formulario, 'mostrado'),
   })
   if (!v.success) return { ok: false, error: v.error.issues[0]?.message ?? 'Revisa la factura, la guía y la observación.' }
+  if (v.data.facturas.some(diceCajaChica)) {
+    return { ok: false, error: 'Si es de caja chica y no trajo comprobante, borra lo escrito y marca «Caja chica, sin comprobante».' }
+  }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('anotar_documentos_recibidos', {
+  const comun = {
     p_orden_compra: v.data.tipo === 'OC' ? v.data.orden_id : null,
     p_orden_servicio: v.data.tipo === 'OS' ? v.data.orden_id : null,
-    p_factura: v.data.factura,
     p_guia: v.data.guia,
     p_observacion: v.data.observacion,
     p_mostrado: v.data.mostrado || null,
+  }
+  const lista = { p_facturas: v.data.facturas, p_sin_comprobante: v.data.sin_comprobante, p_llegada: v.data.llegada }
+  const deAntes = { p_factura: dato(formulario, 'factura') }
+  const { data, error } = await supabase.rpc('anotar_documentos_recibidos', {
+    ...comun,
+    // Los tipos conocen solo la firma nueva.
+    ...(formulario.has('ventana') ? lista : (deAntes as unknown as typeof lista)),
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (!data) return { ok: false, error: NO_TOCO_NADA }
 
   revalidatePath('/almacen/compras')
-  const partes = [v.data.factura && 'la factura', v.data.guia && 'la guía'].filter(Boolean)
+  const { guia, sin_comprobante, llegada } = v.data
+  const facturas = cuantosDistintos(v.data.facturas)
+  const partes = [facturas > 1 ? 'las facturas' : facturas === 1 && 'la factura', guia && 'la guía'].filter(Boolean)
   return {
     ok: true,
-    mensaje: partes.length > 0 ? `Anotado: llegó ${partes.join(' y ')}.` : 'Guardado: sin factura ni guía recibidas.',
+    mensaje: sin_comprobante
+      ? `Anotado: compra de caja chica, sin comprobante${guia ? ', y llegó la guía' : ''}.`
+      : partes.length > 0
+        ? `Anotado: ${facturas > 1 ? 'llegaron' : 'llegó'} ${partes.join(' y ')}.`
+        : llegada
+          ? `Anotado: ${LLEGADA_EN_LA_FILA[llegada].toLowerCase()}. ${v.data.tipo === 'OC' ? 'La factura y la guía siguen' : 'La factura sigue'} sin anotar.`
+          : 'Guardado: sin factura ni guía recibidas.',
   }
 }
 
 export type RecepcionDeAhora = {
+  facturas: string[]
+  /** Todas en un texto: es lo que lee la ventana de una pestaña de antes de la migración 20270118100000. */
   factura: string | null
+  sinComprobante: boolean
   guia: string | null
+  llegada: Llegada | null
   observacion: string | null
   /** Cuándo cambió, tal como lo da la base, para volver a anotar sobre esto. */
   mostrado: string | null
@@ -87,15 +120,18 @@ export async function leerRecepcionDeAhora(tipo: 'OC' | 'OS', ordenId: string): 
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('recepcion_documentos_compra')
-    .select('factura_numero, guia_numero, observacion, actualizado_en')
+    .select('facturas, sin_comprobante_en, guia_numero, llegada, observacion, actualizado_en')
     .eq(tipo === 'OC' ? 'orden_compra_id' : 'orden_servicio_id', id.data)
     .maybeSingle()
   if (error) return { ok: false, error: mensajeDeError(error) }
   return {
     ok: true,
     datos: {
-      factura: data?.factura_numero ?? null,
+      facturas: data?.facturas ?? [],
+      factura: data?.facturas?.join(' / ') || null,
+      sinComprobante: Boolean(data?.sin_comprobante_en),
       guia: data?.guia_numero ?? null,
+      llegada: esLlegada(data?.llegada) ? data.llegada : null,
       observacion: data?.observacion ?? null,
       mostrado: data?.actualizado_en ?? null,
     },
@@ -250,10 +286,11 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
 }
 
 /**
- * La guía con que llegó la compra queda anotada en «Almacén recibió» si todavía
- * no hay nada anotado de esa OC: sin eso la fila pedía otra vez la guía que se
- * acababa de escribir. Si ya hay algo anotado no se toca (la base no pisa lo de
- * otra pantalla). Devuelve lo que hay que decir si no quedó anotada.
+ * La guía con que llegó la compra queda anotada en «Almacén recibió» si esa OC
+ * todavía no tiene una: sin eso la fila pedía otra vez la guía que se acababa de
+ * escribir. Lo demás que ya se anotó (que es local, que es de caja chica, la
+ * factura) se queda como está; con otra guía anotada, esa se queda y se dice.
+ * Devuelve lo que hay que agregar al mensaje.
  */
 async function anotarLaGuiaSiFalta(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -265,18 +302,24 @@ async function anotarLaGuiaSiFalta(
   if (guia.length < 3 || guia.length > 40) return NO_QUEDO
   const { data: anotado, error } = await supabase
     .from('recepcion_documentos_compra')
-    .select('id')
+    .select('facturas, sin_comprobante_en, guia_numero, llegada, observacion, actualizado_en')
     .eq('orden_compra_id', ordenCompra)
     .maybeSingle()
   if (error) return NO_QUEDO
-  if (anotado) return ''
+  if (anotado?.guia_numero) {
+    return anotado.guia_numero === guia.replace(/\s+/g, ' ').toUpperCase()
+      ? ''
+      : ` En «Almacén recibió» sigue la guía ${anotado.guia_numero}; la ${guia} quedó en el kardex.`
+  }
   const { error: alAnotar } = await supabase.rpc('anotar_documentos_recibidos', {
     p_orden_compra: ordenCompra,
     p_orden_servicio: null,
-    p_factura: null,
+    p_facturas: anotado?.facturas ?? [],
+    p_sin_comprobante: Boolean(anotado?.sin_comprobante_en),
     p_guia: guia,
-    p_observacion: null,
-    p_mostrado: null,
+    p_llegada: anotado?.llegada ?? null,
+    p_observacion: anotado?.observacion ?? null,
+    p_mostrado: anotado?.actualizado_en ?? null,
   })
   return alAnotar ? NO_QUEDO : ''
 }
