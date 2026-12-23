@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/types/database'
 
@@ -7,14 +8,16 @@ export type MaterialParaValorizar = Database['public']['Functions']['materiales_
 
 /**
  * Lo que hay en almacén con su último precio de compra (y si fue con OC), el que
- * fijó Logística y el que usa el costeo. La función exige `almacen.valorizar`, `almacen.ver` o `costos.ver`:
- * Logística no lee los movimientos del almacén, recibe solo esto.
+ * fijó Logística y el que usa el costeo. La función exige `almacen.valorizar`,
+ * `almacen.ver` o `costos.ver`: Logística no lee los movimientos del almacén,
+ * recibe solo esto. Se lee de mil en mil: en una sola consulta, los últimos de la
+ * lista quedaban sin su precio.
  */
 export async function materialesParaValorizar(): Promise<MaterialParaValorizar[]> {
   const db = await createClient()
-  const { data, error } = await db.rpc('materiales_para_valorizar')
+  const { data, error } = await todasLasFilas(() => db.rpc('materiales_para_valorizar'), ['descripcion', 'material_id'])
   if (error) throw new Error(`No se pudo leer la valorización del almacén: ${error.message}`)
-  return data ?? []
+  return data
 }
 
 /**
