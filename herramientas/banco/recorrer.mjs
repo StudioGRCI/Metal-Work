@@ -115,6 +115,7 @@ const RUTAS = [
   reporteSsomaId && ['ssoma-reporte', `/ssoma/${reporteSsomaId}`],
   ['tramites', '/tramites'],
   ['tramites-anulados', '/tramites?vista=anulados'],
+  ['disenos-por-codigo', '/tramites/disenos'],
   tramiteId && ['tramite', `/tramites/${tramiteId}`],
   ['sin-permiso', '/sin-permiso'],
 ].filter(Boolean)

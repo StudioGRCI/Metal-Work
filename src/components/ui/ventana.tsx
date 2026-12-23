@@ -283,7 +283,7 @@ export function Ventana({
       >
         <div className="flex items-start justify-between gap-4 border-b border-borde px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <h2 id={idTitulo} className="text-base font-semibold text-texto">
+            <h2 id={idTitulo} className="text-base font-semibold break-words text-texto">
               {titulo}
             </h2>
             {descripcion && (
