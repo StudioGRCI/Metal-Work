@@ -26319,6 +26319,7 @@ export type Database = {
           fuera: number | null
           fuera_antes: number | null
           ya_repuesto: number | null
+          fuera_seguro: number | null
         }[]
       }
       prestamo_cerrar_con_su_rq: {
