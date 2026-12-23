@@ -42,7 +42,8 @@
 --     tomado entero, por la factura de su OC o por otra del mismo RUC: es la
 --     consecuencia de la primera decisión (lo pagado ya está descontado de una
 --     factura del proveedor y no queda nada que esperar). Si después llega la
---     factura propia de la OC, se paga por ella en «Facturas por pagar».
+--     factura propia de la OC, se paga por ella en «Facturas por pagar». Si lo
+--     tomado se suelta (la factura se anula o se corrige), se vuelve a abrir (2.4).
 --   · La regla 24 gobierna su candado y pasa a «Avisa», con su fila en el
 --     historial; si el administrador la vuelve a «Frena», todo como antes.
 --
@@ -63,10 +64,10 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "compras_del_cierre(uuid[])": ["11b78cfc0ce1db0e5f216f61cae887dc", "5a2f3919ffc16093befb29815afd66b5"],
+    "compras_del_cierre(uuid[])": ["11b78cfc0ce1db0e5f216f61cae887dc", "94b754f3380238d73142a759d35d863e"],
     "bloquear_cierre(uuid[],uuid)": ["314959d7bb33c19d5782a638fd547b76", "79086d77c54d642ab0585d61211dfcee"],
-    "conciliar_pago_directo(uuid[])": ["a520abfdbdf802851f47d88fb49764f4", "85c7e27ddcfc839735983a030457f63d"],
-    "pago_a_cuenta_con_su_factura(uuid)": ["8c5f2b9499ed1a91334b21634d90312e", "b2cd029870e89dce0b74fa8ccb048bde"],
+    "conciliar_pago_directo(uuid[])": ["a520abfdbdf802851f47d88fb49764f4", "8a2f7ba709706fb9d056bb58042b2edd"],
+    "pago_a_cuenta_con_su_factura(uuid)": ["8c5f2b9499ed1a91334b21634d90312e", "6cfb7507121c606b6f746d94f92339ec"],
     "compras_con_factura_sin_registrar()": ["4226f95a6d31e8ba4c0bf54a6d503738", "9e4ee2588774f0b39c6a42c4d21956fe"],
     "lo_que_falta_a_cuenta(uuid)": ["9053879d4040a3d57ab52b498a4b536f", "10719c714a3be1e3b3c2561a0c1c87bc"]
   }';
@@ -236,7 +237,7 @@ begin
        where not (c.id = any(v_cierre)));
     v_cierre := v_cierre || v_nuevas;
     if cardinality(v_cierre) > 200 then
-      raise exception 'Estas OC con boleta comparten facturas con más de 200 OC: avisa al administrador del sistema.'
+      raise exception 'Estas OC comparten facturas con más de 200 OC: avisa al administrador del sistema.'
         using errcode = 'check_violation';
     end if;
   end loop;
@@ -532,8 +533,48 @@ begin
 end;
 $function$;
 
--- 2.4 El pendiente de Contabilidad se cierra también cuando lo pagado a cuenta
--- lo tomaron facturas del mismo RUC, aunque la OC no tenga factura suya.
+-- 2.4 El pendiente de Contabilidad vuelve a abrirse si lo pagado a cuenta que
+-- ya estaba tomado se suelta (la factura que lo tomaba se anuló, cambió de RUC o
+-- su OC volvió a esperar a Gerencia): quedaba CERRADO con plata sin descontar,
+-- y Contabilidad dejaba de ver que le falta la factura (lo vieron los dos
+-- auditores). Se reabre el último cerrado, con su aviso otra vez sin leer.
+create or replace function public.pago_a_cuenta_reabre_el_pendiente(p_compra uuid)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_id uuid;
+begin
+  -- En la misma fila que el candado que abre y el que cierra.
+  perform pg_advisory_xact_lock(hashtextextended('entre_areas:FACTURA_REGISTRADA_PARA_PAGAR:' || p_compra::text, 0));
+  if exists (select 1 from public.pendientes_entre_areas e
+              where e.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and e.documento_tipo = 'ORDEN_COMPRA'
+                and e.documento_id = p_compra and e.estado = 'ABIERTO') then
+    return;
+  end if;
+  update public.pendientes_entre_areas e
+     set estado = 'ABIERTO', cerrado_en = null, cerrado_por = null, cerrado_puesto = null, dias_habiles_que_tardo = null
+   where e.id = (select c.id from public.pendientes_entre_areas c
+                  where c.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and c.documento_tipo = 'ORDEN_COMPRA'
+                    and c.documento_id = p_compra and c.estado = 'CERRADO'
+                  order by c.cerrado_en desc, c.id
+                  limit 1)
+  returning e.id into v_id;
+  if v_id is not null then
+    update public.notificaciones n set leida_en = null
+     where n.origen_tabla = 'pendientes_entre_areas' and n.origen_id = v_id and n.leida_en is not null;
+  end if;
+end;
+$$;
+comment on function public.pago_a_cuenta_reabre_el_pendiente(uuid) is
+  'Regla 24 (entrega 24A): vuelve a abrir el pendiente de Contabilidad de la OC cuando lo pagado a cuenta deja de estar tomado entero. Interna.';
+revoke all on function public.pago_a_cuenta_reabre_el_pendiente(uuid) from public, anon, authenticated;
+
+-- 2.5 El pendiente de Contabilidad se cierra también cuando lo pagado a cuenta
+-- lo tomaron facturas del mismo RUC, aunque la OC no tenga factura suya; y se
+-- vuelve a abrir si lo tomado se suelta.
 create or replace function public.pago_a_cuenta_con_su_factura(p_compra uuid)
 returns void
 language plpgsql
@@ -547,6 +588,7 @@ declare
   v_entera boolean;
   v_otra   text;
   v_mon    text;
+  v_cabe   numeric;
 begin
   select * into v_c from public.ordenes_compra_materiales where id = p_compra;
   if not found or not v_c.con_factura then
@@ -567,6 +609,8 @@ begin
   if not exists (select 1 from public.facturas_de_la_compra(p_compra)) then
     if v_pagado > 0.005 and v_tomado >= v_pagado - 0.005 then
       perform public.entre_areas_cerrar('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', p_compra);
+    elsif v_pagado > v_tomado + 0.005 then
+      perform public.pago_a_cuenta_reabre_el_pendiente(p_compra);
     end if;
     return;
   end if;
@@ -576,6 +620,26 @@ begin
       public.nombre_de_oc(v_c.numero, v_c.referencia), case when v_c.moneda = 'USD' then 'US$ ' else 'S/ ' end || to_char(v_pagado, 'FM999G999G990D00'),
       public.factura_parcial_comun(p_compra)
       using errcode = 'check_violation';
+  end if;
+  -- Lo que sus facturas pueden tomar por su total, sin lo que Tesorería les
+  -- pagó aparte. Si lo pagado cabe ahí y no lo tomaron, es porque las ocupa lo
+  -- pagado a cuenta de otra OC del RUC, que ya está descontado: la factura está
+  -- bien y lo de esta OC queda a cuenta para la próxima factura. Sin esto, la
+  -- factura corregida de una OC a otra del mismo proveedor no se podía guardar
+  -- (lo vio el auditor).
+  select coalesce(sum(a.total - coalesce((select sum(x.monto) from public.pagos_adquisicion x
+                                           where x.adquisicion_id = a.id and x.anulado_en is null
+                                             and x.pago_orden_compra_id is null), 0)), 0)
+    into v_cabe
+    from public.facturas_de_la_compra(p_compra) f
+    join public.adquisiciones a on a.id = f.adquisicion_id and a.moneda = v_c.moneda;
+  if v_pagado > v_tomado + 0.005 and v_pagado <= v_cabe + 0.005 then
+    if v_entera then
+      perform public.entre_areas_cerrar('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', p_compra);
+    else
+      perform public.pago_a_cuenta_reabre_el_pendiente(p_compra);
+    end if;
+    return;
   end if;
   if v_pagado > v_tomado + 0.005 then
     v_mon := case when v_c.moneda = 'USD' then 'US$ ' else 'S/ ' end;
@@ -604,6 +668,7 @@ begin
         using errcode = 'check_violation';
     end if;
     -- Factura parcial: lo que sobra sigue a cuenta y Contabilidad sigue debiendo la del resto.
+    perform public.pago_a_cuenta_reabre_el_pendiente(p_compra);
     return;
   end if;
   perform public.entre_areas_cerrar('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', p_compra);

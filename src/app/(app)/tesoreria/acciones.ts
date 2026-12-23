@@ -8,7 +8,7 @@ import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
-import { nombreMoneda, SE_DESCONTO_DE_OTRA } from '@/lib/dominio/caja'
+import { nombreMoneda, PAGO_A_CUENTA_SIN_LEER, SE_DESCONTO_DE_OTRA } from '@/lib/dominio/caja'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { moneda } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -237,7 +237,7 @@ const NO_PAGA_COMPRAS = 'Los pagos de las OC con boleta los registra Tesorería.
  * leía «F001-…» y la tomaba por la suya.
  */
 async function dondeQuedoElPagoACuenta(supabase: Awaited<ReturnType<typeof createClient>>, pago: string): Promise<string> {
-  const sinLeer = 'Pago a cuenta registrado. No se pudo leer si ya se descontó de una factura del proveedor: míralo en «Facturas por pagar».'
+  const sinLeer = `Pago a cuenta registrado. ${PAGO_A_CUENTA_SIN_LEER} de una factura del proveedor: míralo en «Facturas por pagar».`
   const [suPago, tomas] = await Promise.all([
     supabase.from('pagos_orden_compra').select('monto, moneda, orden_compra_id').eq('id', pago).maybeSingle(),
     supabase.from('pagos_adquisicion').select('adquisicion_id, monto').eq('pago_orden_compra_id', pago).is('anulado_en', null),
@@ -279,16 +279,17 @@ async function dondeQuedoElPagoACuenta(supabase: Awaited<ReturnType<typeof creat
     const importe = moneda(Number(f.monto), m)
     const num = numero.get(f.adquisicion_id) ?? 'una factura'
     if (ocs.some((o) => o.id === suOc)) propias.push(`${num} (${importe})`)
-    else ajenas.push(`${num} ${ocs.length > 0 ? `de la ${ocs.map((o) => o.nombre).join(' y la ')}` : 'sin OC'} (${importe})`)
+    else ajenas.push(`la ${num} ${ocs.length > 0 ? `de la ${ocs.map((o) => o.nombre).join(' y la ')}` : 'sin OC'} (${importe})`)
   }
   const tomado = filas.reduce((t, f) => t + Number(f.monto), 0)
   const queda = Math.round((Number(suPago.data.monto) - tomado) * 100) / 100
   const deSus = propias.length > 0 ? `${propias.length > 1 ? 'sus facturas' : 'su factura'} ${propias.join(', ')}` : ''
+  const y = (lista: string[]) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} y ${lista[lista.length - 1]}` : lista[0])
   const donde =
     ajenas.length > 0
-      ? `${SE_DESCONTO_DE_OTRA}${ajenas.length > 1 ? 's facturas' : ' factura'} del proveedor: ${ajenas.join(', ')}${deSus ? `, y de ${deSus}` : ''}`
-      : `se descontó de ${deSus}`
-  return `Pago a cuenta registrado: ${donde}${queda > 0.005 ? `. ${moneda(queda, m)} quedan a cuenta para su próxima factura` : ''}.`
+      ? `${SE_DESCONTO_DE_OTRA}${ajenas.length > 1 ? 's facturas' : ' factura'} del proveedor, ${y(ajenas)}${deSus ? `, y de ${deSus}` : ''}`
+      : `Se descontó de ${deSus}`
+  return `Pago a cuenta registrado. ${donde}.${queda > 0.005 ? ` ${moneda(queda, m)} quedan a cuenta para su próxima factura.` : ''}`
 }
 
 function repintarPagosDeCompra() {
@@ -359,7 +360,7 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
   // El pago que completa el total cancela la OC aunque se marcara «a cuenta»: lo dice la fila guardada.
   // Si no se pudo leer, no se adivina con lo que marcó el formulario.
   const [guardado, caja, aCuenta] = await Promise.all([
-    supabase.from('pagos_orden_compra').select('cancela, monto').eq('id', d.id).maybeSingle(),
+    supabase.from('pagos_orden_compra').select('cancela').eq('id', d.id).maybeSingle(),
     cajaTrasElPago('PAGO_ORDEN_COMPRA', d.id, d.caja_id, d.fecha_pago, 'pago'),
     dato(formulario, 'con_factura') === 'si' ? dondeQuedoElPagoACuenta(supabase, d.id) : Promise.resolve(null),
   ])

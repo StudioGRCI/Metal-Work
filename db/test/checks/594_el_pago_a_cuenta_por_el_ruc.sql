@@ -36,8 +36,8 @@ begin
   values ('CHK594-PLA', 'Plancha LAF 3 mm 4x8 (594)', current_setting('prueba.cat')::uuid, current_setting('prueba.und')::uuid)
   returning id::text into v;
   perform set_config('prueba.mat', v, true);
-  -- Nueve proveedores de prueba, cada uno con su RUC válido: pv1 … pv6 y pv8 … pv10.
-  foreach n in array array[1, 2, 3, 4, 5, 6, 8, 9, 10] loop
+  -- Once proveedores de prueba, cada uno con su RUC válido: pv1 … pv6 y pv8 … pv12.
+  foreach n in array array[1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12] loop
     insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
     select '20600059' || lpad(n::text, 2, '0') || d, 'PROVEEDOR DE PRUEBA 594-' || n, 'Av. Argentina 594, Lima', '999 594 ' || lpad(n::text, 3, '0')
       from generate_series(0, 9) d
@@ -52,7 +52,8 @@ begin
   returning id::text into v;
   perform set_config('prueba.pv7', v, true);
   foreach v in array array['rq', 'rq2', 'oj', 'ok', 'ol', 'om', 'on', 'pj2', 'pk2', 'pl', 'pm', 'pn', 'pn2', 'pn3',
-                           'fj', 'fk', 'fm', 'fr', 'fv', 'oa', 'ob', 'oc', 'od', 'oe', 'og', 'oh', 'oi',
+                           'fj', 'fk', 'fm', 'fr', 'fv', 'op', 'oq', 'os', 'pp', 'pq', 'ps', 'fp', 'fq', 'c8', 'c9',
+                           'oa', 'ob', 'oc', 'od', 'oe', 'og', 'oh', 'oi',
                            'pa', 'pb', 'pc', 'pe', 'pg', 'ph', 'pi', 'f1', 'fa', 'f2', 'f3', 'f6', 'f7', 'c7',
                            'x1', 'x2', 'x3', 'x6'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
@@ -398,7 +399,7 @@ select public.emitir_requerimiento(pg_temp.id('rq2'), pg_temp.id('area_mtz'),
   'PLA_SR_O4_1_26/23', 'Armado de la baranda de la plataforma 23', null,
   (select jsonb_agg(jsonb_build_object('descripcion', 'Insumo ' || n, 'cantidad', 3,
           'unidad_medida_id', current_setting('prueba.und'), 'categoria_id', current_setting('prueba.cat')))
-     from generate_series(1, 5) n));
+     from generate_series(1, 8) n));
 reset role;
 select pg_temp.como('almacenero');
 set local role authenticated;
@@ -408,13 +409,14 @@ select pg_temp.como('comprador');
 set local role authenticated;
 select pg_temp.generar('oj', 1::smallint, 'pv8', 'CONTADO', 'rq2'), pg_temp.generar('ok', 2::smallint, 'pv8', 'CONTADO', 'rq2'),
        pg_temp.generar('ol', 3::smallint, 'pv9', 'CONTADO', 'rq2'), pg_temp.generar('om', 4::smallint, 'pv9', 'CONTADO', 'rq2'),
-       pg_temp.generar('on', 5::smallint, 'pv10', 'CONTADO', 'rq2');
+       pg_temp.generar('on', 5::smallint, 'pv10', 'CONTADO', 'rq2'), pg_temp.generar('op', 6::smallint, 'pv11', 'CONTADO', 'rq2'),
+       pg_temp.generar('oq', 7::smallint, 'pv12', 'CONTADO', 'rq2'), pg_temp.generar('os', 8::smallint, 'pv12', 'CONTADO', 'rq2');
 reset role;
 select pg_temp.como('gerente');
 set local role authenticated;
-select public.aprobar_compra(pg_temp.id(x)) from unnest(array['oj', 'ok', 'ol', 'om', 'on']) x;
+select public.aprobar_compra(pg_temp.id(x)) from unnest(array['oj', 'ok', 'ol', 'om', 'on', 'op', 'oq', 'os']) x;
 reset role;
-select set_config('prueba.total_' || x, pg_temp.total(x)::text, true) from unnest(array['oj', 'ok', 'ol', 'om']) x;
+select set_config('prueba.total_' || x, pg_temp.total(x)::text, true) from unnest(array['oj', 'ok', 'ol', 'om', 'oq', 'os']) x;
 select pg_temp.como('tesoreria');
 set local role authenticated;
 select pg_temp.pagar('pj2', 'oj', current_setting('prueba.total_oj')::numeric),
@@ -493,5 +495,64 @@ select test.afirmar(pg_temp.tomado('fr', 'pn') = 100 and pg_temp.saldo('fr') = 0
 select test.afirmar((select count(*) = 0 from public.pagos_adquisicion x
                       where x.adquisicion_id = pg_temp.id('fr') and x.anulado_en is not null),
   'y a la R no se le anuló ninguna toma');
+
+-- ============================================ 15. El pendiente vuelve a abrirse si lo tomado se suelta
+-- La factura sin OC toma lo pagado a cuenta de la P y el pendiente se cierra.
+-- Contabilidad le corrige el RUC: era de otro proveedor. Lo de la P queda sin
+-- descontar; antes el pendiente seguía cerrado y Contabilidad no veía que le
+-- falta la factura de la P.
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select pg_temp.pagar('pp', 'op', 100);
+reset role;
+select pg_temp.como('contabilidad');
+set local role authenticated;
+select pg_temp.registrar_factura('fp', 'pv11', null, 'F594-017', 150);
+reset role;
+select test.afirmar(pg_temp.tomado('fp', 'pp') = 100 and pg_temp.pendiente('op') = 'CERRADO',
+  'la factura sin OC toma lo pagado a cuenta de la P y el pendiente se cierra');
+select pg_temp.como('contabilidad');
+set local role authenticated;
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('justificantes-correccion', pg_temp.id('fp') || '/' || pg_temp.id('c8') || '.pdf', pg_temp.id('contabilidad')::text,
+        '{"mimetype": "application/pdf", "size": 3072}'::jsonb);
+set constraints all deferred;
+select public.corregir_factura_compra(pg_temp.id('c8'), pg_temp.id('fp'), 'El RUC de la factura se anotó mal',
+  pg_temp.id('fp') || '/' || pg_temp.id('c8') || '.pdf', 'factura.pdf',
+  jsonb_build_object('ruc_proveedor', current_setting('prueba.ruc5'), 'proveedor', 'PROVEEDOR DE PRUEBA 594-5'));
+set constraints all immediate;
+reset role;
+select test.afirmar(pg_temp.tomado('fp', 'pp') = 0
+                    and (select monto from public.anticipo_sin_descontar_del_ruc(current_setting('prueba.ruc11'), 'PEN')) = 100
+                    and pg_temp.pendiente('op') = 'ABIERTO',
+  'con el RUC de otro proveedor, la factura suelta lo de la P y el pendiente de Contabilidad vuelve a abrirse');
+
+-- ============================================ 16. La factura corregida de una OC a otra del mismo proveedor
+-- La Q y la S, del mismo proveedor, pagadas enteras a cuenta. Contabilidad
+-- enlazó la factura a la Q y era de la S. Antes, la corrección caía con «sus
+-- facturas toman solo S/ 0.00» aunque la factura y el pago eran iguales.
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select pg_temp.pagar('pq', 'oq', current_setting('prueba.total_oq')::numeric),
+       pg_temp.pagar('ps', 'os', current_setting('prueba.total_os')::numeric);
+reset role;
+select pg_temp.como('contabilidad');
+set local role authenticated;
+select pg_temp.registrar_factura('fq', 'pv12', 'oq', 'F594-018', current_setting('prueba.total_oq')::numeric);
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+values ('justificantes-correccion', pg_temp.id('fq') || '/' || pg_temp.id('c9') || '.pdf', pg_temp.id('contabilidad')::text,
+        '{"mimetype": "application/pdf", "size": 3072}'::jsonb);
+set constraints all deferred;
+select test.afirmar(public.corregir_factura_compra(pg_temp.id('c9'), pg_temp.id('fq'), 'La factura es de la otra OC del proveedor',
+  pg_temp.id('fq') || '/' || pg_temp.id('c9') || '.pdf', 'factura.pdf',
+  jsonb_build_object('ordenes', jsonb_build_array(pg_temp.id('os')))) is not null,
+  'Contabilidad corrige la OC de la factura');
+set constraints all immediate;
+reset role;
+select test.afirmar(pg_temp.saldo('fq') = 0
+                    and (select monto from public.anticipo_sin_descontar_del_ruc(current_setting('prueba.ruc12'), 'PEN'))
+                        = current_setting('prueba.total_os')::numeric
+                    and pg_temp.pendiente('os') = 'CERRADO',
+  'la factura sigue pagada, lo de la otra OC queda a cuenta para la próxima factura y el pendiente de la S se cierra');
 
 rollback;

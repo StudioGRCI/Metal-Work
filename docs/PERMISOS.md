@@ -1405,9 +1405,12 @@ candado y queda en AVISA.
 
 Lo que tiene que saber quien cruce permisos:
 - El pendiente de Contabilidad se cierra cuando lo pagado a cuenta queda tomado
-  entero, por la factura de su OC o por otra del mismo RUC.
+  entero, por la factura de su OC o por otra del mismo RUC, y se vuelve a abrir
+  si lo tomado se suelta (la factura se anula, cambia de RUC o su OC vuelve a
+  esperar a Gerencia).
 - Las funciones nuevas (`facturas_a_cuenta_del_ruc`, `compras_a_cuenta_del_ruc`,
-  `compra_a_cuenta_viva`, `anticipo_sin_descontar_del_ruc`) son internas: nadie
+  `compra_a_cuenta_viva`, `anticipo_sin_descontar_del_ruc`,
+  `pago_a_cuenta_reabre_el_pendiente`) son internas: nadie
   las llama por la API. El reparto del RUC mira solo las OC con algo por
   repartir: la ya repartida queda como está. Lo que una factura ya tomó se
   queda en ella; lo nuevo va primero a las facturas de su OC y después a las

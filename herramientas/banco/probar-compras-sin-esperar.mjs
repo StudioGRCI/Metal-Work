@@ -353,7 +353,7 @@ async function seDescuentaAlInstante(ancho, oc) {
     (t) => /Pago a cuenta registrado/.test(t),
     10000,
   )
-  comprobar(/se descontó de (su factura|otra factura del proveedor:) F/.test(aviso) && !/lo toma la factura de la OC/.test(aviso), `el aviso dice de qué factura se descontó: «${aviso.slice(0, 200)}»`)
+  comprobar(/Se descontó de (su factura F|otra factura del proveedor, la F)/.test(aviso) && !/lo toma la factura de la OC/.test(aviso), `el aviso dice de qué factura se descontó: «${aviso.slice(0, 200)}»`)
   const tomas = await consulta(
     `select a.numero_documento, x.monto from public.pagos_adquisicion x join public.adquisiciones a on a.id = x.adquisicion_id
       where x.pago_orden_compra_id = $1 and x.anulado_en is null`,
