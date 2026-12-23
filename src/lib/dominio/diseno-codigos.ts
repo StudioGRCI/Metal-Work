@@ -129,6 +129,9 @@ export const DIAS_POR_VENCER = 3
  * de plazos»: terminada a tiempo o con atraso; si no terminó, vencida, por
  * vencer, a tiempo o sin fecha. `limite` es el último día que todavía es «por
  * vencer» (hoy más tres días hábiles, de la base); sin él, tres días corridos.
+ * Los días que faltan van de calendario y se dice: los plazos del código, al
+ * lado, cuentan días hábiles, y «25» y «21» para la misma fecha se leían como
+ * un error.
  */
 export function plazoEtapa(e: EtapaConFechas, hoy: string, limite?: string | null): Def {
   if (e.fin_real) {
@@ -139,9 +142,9 @@ export function plazoEtapa(e: EtapaConFechas, hoy: string, limite?: string | nul
   }
   if (!e.fin_plan) return { etiqueta: 'Sin fecha comprometida', tono: 'neutro' }
   const faltan = diasEntre(hoy, e.fin_plan)
-  if (faltan < 0) return { etiqueta: `Vencida hace ${-faltan} ${faltan === -1 ? 'día' : 'días'}`, tono: 'peligro' }
+  if (faltan < 0) return { etiqueta: `Vencida hace ${-faltan} ${faltan === -1 ? 'día' : 'días'} de calendario`, tono: 'peligro' }
   if (faltan === 0) return { etiqueta: 'Vence hoy', tono: 'aviso' }
-  if (limite ? e.fin_plan <= limite : faltan <= DIAS_POR_VENCER) return { etiqueta: `Vence en ${faltan} ${faltan === 1 ? 'día' : 'días'}`, tono: 'aviso' }
+  if (limite ? e.fin_plan <= limite : faltan <= DIAS_POR_VENCER) return { etiqueta: `Vence en ${faltan} ${faltan === 1 ? 'día' : 'días'} de calendario`, tono: 'aviso' }
   return { etiqueta: `Vence el ${fecha(e.fin_plan)}`, tono: 'info' }
 }
 

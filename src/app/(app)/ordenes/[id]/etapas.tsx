@@ -21,13 +21,16 @@ import { cantidad, fecha, fechaHora, porcentaje, porcentajeCorto } from '@/lib/f
 import { porQueNoSePoneAlDia, refrescarSiEsDeLaPestana, sePuedePonerAlDia, useCursorAlRechazo, useEnvio, volverACargar, type SinPonerseAlDia } from '@/lib/envio'
 import { useGuardadoEnLaPestana } from '@/lib/guardado-en-la-pestana'
 import { cn } from '@/lib/utils'
-import type { Vistas } from '@/types/database'
+import type { EtapaDeOrden } from '@/lib/datos/ordenes'
 
 import { definirEtapas, programarEtapa } from './acciones-etapas'
 
-type Etapa = Vistas<'ot_tablero_etapas'> & { observaciones: string | null; area_id: string | null; peso_pct: number | null; horas_reales: number | null; creado_en: string | null }
+type Etapa = EtapaDeOrden
 type Area = { id: string; nombre: string; codigo: string }
 type ActividadPorVincular = { id: string; nombre: string; area_id: string }
+
+/** En las etapas de antes, el porcentaje ya dice las demás. */
+const ESTADOS_QUE_EL_AVANCE_NO_DICE = ['PAUSADA', 'REQUIERE_REVISION', 'OMITIDA']
 
 export function Etapas({
   cuenta,
@@ -39,6 +42,7 @@ export function Etapas({
   esNueva,
   puedeDefinir,
   puedeProgramar,
+  deAntes = false,
 }: {
   /** La persona de la sesión: lo que no se le guardó queda en la pestaña a su nombre. */
   cuenta: string
@@ -46,11 +50,17 @@ export function Etapas({
   etapas: Etapa[]
   areas: Area[]
   actividadesPorVincular: ActividadPorVincular[]
-  /** La fecha del taller (hoyLima), resuelta en el servidor. */
-  hoy: string
+  /** La fecha del taller (hoyLima), resuelta en el servidor; `null` si ya nada vence (la OT cerrada). */
+  hoy: string | null
   esNueva: boolean
   puedeDefinir: boolean
   puedeProgramar: boolean
+  /**
+   * Las etapas que la OT traía de antes de trabajar por su código interno: van
+   * dentro de su sección plegada, sin tarjeta propia ni «Vencida», y dicen en
+   * cuánto quedaron. Quien puede definirlas o programarlas lo sigue haciendo.
+   */
+  deAntes?: boolean
 }) {
   const [programando, setProgramando] = useState<string | null>(null)
   // Mientras unas fechas se guardan, ninguna fila abre ni cierra las suyas: abrir
@@ -126,6 +136,156 @@ export function Etapas({
   // Los avisos de quién hace qué («Diseño puede vincular cada plano…»,
   // «Programa el inicio y fin…») se retiraron el 2026-10-01: confundían más de
   // lo que ayudaban. Lo dicen los botones de cada uno.
+  const editar = puedeDefinir && etapas.length > 0 && !editando && (
+    <Boton ref={lapiz} variante="secundario" tamano="sm" onClick={() => { setDicho(''); llevarElCursor.current = true; setEditando(true) }}>
+      <Pencil aria-hidden className="size-3.5" />
+      {deAntes ? 'Corregir estas etapas' : 'Editar o agregar etapa'}
+    </Boton>
+  )
+  const contenido = (
+    <>
+      <p role="status" className="sr-only">{dicho}</p>
+      {nota && (
+        <div className="space-y-3 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave p-3 text-sm text-texto" data-etapas-sin-guardar>
+          {nota.que && <p className="font-medium wrap-anywhere">{nota.que}</p>}
+          <ListaDe titulo={nota.que ? 'Lo que habías puesto:' : 'De lo que habías puesto antes, todavía falta:'}
+            lineas={nota.pedidos.map((p) => textoDelPedido(p, nombreDelArea))} />
+          {nota.cambios.length > CAMBIOS_A_LA_VISTA
+            ? <Pliegue titulo={`Qué cambió (${nota.cambios.length})`}><Lineas lineas={nota.cambios} /></Pliegue>
+            : nota.cambios.length > 0 && <ListaDe titulo="Qué cambió:" lineas={nota.cambios} />}
+          <Boton type="button" variante="secundario" tamano="sm" onClick={() => {
+            anotar(() => rechazado?.sola ?? null)
+            if (rechazado) setRechazado({ ...rechazado, habia: null })
+            ;(conFormulario ? titulo : lapiz).current?.focus()
+          }}>
+            Quitar esta nota
+          </Boton>
+        </div>
+      )}
+      {/* En la OT cerrada (`hoy` null) ya nada queda pendiente de contemplar. */}
+      {esNueva && !deAntes && hoy !== null && etapas.length > 0 && !editando && (
+        <div className="rounded-[var(--radius-base)] border border-borde p-3">
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+            <span className="text-texto">Contemplado en etapas: <strong className="tabular">{porcentajeCorto(contemplado)}</strong></span>
+            <span className={faltaContemplar > 0 ? 'text-aviso' : 'text-exito'}>
+              {faltaContemplar > 0 ? <>Falta contemplar: <strong className="tabular">{porcentajeCorto(faltaContemplar)}</strong></> : 'El 100 % está contemplado'}
+            </span>
+          </div>
+          <Progreso valor={contemplado} etiqueta="Porcentaje contemplado en etapas" alto="sm" />
+          {faltaContemplar > 0 && (
+            <p className="mt-2 text-xs text-texto-suave">Mientras falte, esa parte cuenta como pendiente en el avance de la OT.</p>
+          )}
+        </div>
+      )}
+      {conFormulario ? (
+        <div className="rounded-[var(--radius-base)] border border-borde bg-superficie-2 p-4 sm:p-5">
+          <FormularioDefinicion ordenId={ordenId} areas={areas} etapas={etapas} deAntes={deAntes}
+            conversion={etapas.length === 0 && !esNueva}
+            actividadesPorVincular={etapas.length === 0 ? actividadesPorVincular : []}
+            refTitulo={titulo}
+            alEmpezar={() => setEditando(true)}
+            alGuardar={(mensaje, partida, guardadas) => {
+              setDicho(mensaje)
+              anotar((actual) => trasGuardar(actual, partida, guardadas))
+              alCerrarElFormulario()
+            }}
+            alAnotar={(rechazo, partida, escrito) => {
+              setRechazado({ habia: vigente, sola: sumarALaNota(null, rechazo, partida, escrito) })
+              anotar((actual) => sumarALaNota(actual, rechazo, partida, escrito))
+            }}
+            alPonerseAlDia={() => { setRechazado(null); alCerrarElFormulario() }}
+            alCerrar={alCerrarElFormulario} />
+        </div>
+      ) : (
+        <ol className="space-y-2">
+          {etapas.map((etapa) => {
+            const estado = definir(ESTADO_ETAPA, etapa.estado)
+            const programa = programaDeEtapa(etapa, hoy)
+            const area = etapa.area_id ? areas.find((a) => a.id === etapa.area_id)?.nombre ?? 'Área asignada' : null
+            const abierta = programando === etapa.etapa_id
+
+            return (
+              <li
+                key={etapa.etapa_id}
+                id={`etapa-${etapa.etapa_id}`}
+                className={cn(
+                  'scroll-mt-2 rounded-[var(--radius-base)] border p-3 sm:p-4',
+                  programa.vencida ? 'border-peligro/40' : 'border-borde',
+                )}
+              >
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                  <span className="tabular grid size-7 shrink-0 place-items-center rounded-full bg-superficie-2 text-xs font-semibold text-texto-suave">
+                    {etapa.orden_secuencia}
+                  </span>
+
+                  <div className="min-w-0 flex-1 basis-56">
+                    <p className="text-sm font-medium wrap-anywhere text-texto">{etapa.etapa}</p>
+                    <p className="mt-0.5 text-xs text-texto-suave">
+                      {[
+                        area,
+                        etapa.peso_pct !== null ? (deAntes ? `pesaba ${porcentajeCorto(etapa.peso_pct)}` : `${porcentajeCorto(etapa.peso_pct)} del avance`) : null,
+                        // Las horas solo pesan en el plan histórico; en las OT
+                        // nuevas valen 0 y decirlo era ruido.
+                        Number(etapa.horas_estimadas ?? 0) > 0 ? `${cantidad(etapa.horas_estimadas)} h estimadas` : null,
+                        etapa.fecha_fin_real ? `terminada el ${fecha(etapa.fecha_fin_real)}` : null,
+                        // Cuándo la guardó Diseño: lo pidió Diseño (2026-10-01).
+                        etapa.creado_en ? `guardada el ${fechaHora(etapa.creado_en)}` : null,
+                      ].filter(Boolean).join(' · ')}
+                    </p>
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-texto-suave">
+                      <CalendarDays aria-hidden className="size-3.5 shrink-0" />
+                      {programa.inicio || programa.fin ? (
+                        <span className="tabular">{fecha(programa.inicio) ?? '—'} → {fecha(programa.fin) ?? '—'}</span>
+                      ) : (
+                        <span className="text-texto-tenue">Sin fechas programadas</span>
+                      )}
+                      {programa.vencida && <Insignia tono="peligro">Vencida</Insignia>}
+                      {programa.tocaAhora && <Insignia tono="aviso">Toca ahora</Insignia>}
+                    </p>
+                  </div>
+
+                  {/* La barra ocupa la línea entera en el teléfono, donde si no
+                      se queda apretada entre el nombre y la insignia. */}
+                  {deAntes ? (
+                    <span className="tabular text-xs text-texto-suave">
+                      Quedó en {porcentajeCorto(etapa.avance_porcentaje)}{ESTADOS_QUE_EL_AVANCE_NO_DICE.includes(etapa.estado ?? '') && ` · ${estado.etiqueta}`}
+                    </span>
+                  ) : (
+                    <div className="flex w-full items-center gap-3 sm:w-auto">
+                      <Progreso valor={etapa.avance_porcentaje} mostrarValor alto="sm" className="flex-1 sm:w-44 sm:flex-none" />
+                      <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+                    </div>
+                  )}
+
+                  {puedeProgramar && (
+                    <Boton variante={abierta ? 'fantasma' : 'secundario'} tamano="sm"
+                      disabled={guardando}
+                      onClick={() => setProgramando(abierta ? null : etapa.etapa_id)}
+                      aria-expanded={abierta}>
+                      {abierta ? 'Cerrar' : programa.inicio || programa.fin ? 'Cambiar fechas' : 'Programar fechas'}
+                    </Boton>
+                  )}
+                </div>
+
+                {/* Cierra solo el suyo. La llave con las fechas lo rehace con
+                    las de la base si la página se pone al día con el
+                    formulario abierto y otras fechas (las guardó otra
+                    pestaña u otra persona): no se queda mostrando las de
+                    antes para volver a mandarlas. */}
+                {abierta && (
+                  <FormularioProgramacion key={`${etapa.fecha_inicio_programada ?? ''}:${etapa.fecha_fin_programada ?? ''}`} ordenId={ordenId} etapa={etapa}
+                    alCambiarEnvio={setGuardando}
+                    alTerminar={() => setProgramando((p) => (p === etapa.etapa_id ? null : p))} />
+                )}
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </>
+  )
+  if (deAntes) return <div className="space-y-3" data-etapas-de-antes>{contenido}{editar}</div>
+
   return (
     <Tarjeta>
       <TarjetaCabecera
@@ -141,148 +301,11 @@ export function Etapas({
         acciones={
           <div className="flex flex-wrap items-center gap-2">
             {vencidas > 0 && <Insignia tono="peligro">{vencidas} {vencidas === 1 ? 'vencida' : 'vencidas'}</Insignia>}
-            {puedeDefinir && etapas.length > 0 && !editando && (
-              <Boton ref={lapiz} variante="secundario" tamano="sm" onClick={() => { setDicho(''); llevarElCursor.current = true; setEditando(true) }}>
-                <Pencil aria-hidden className="size-3.5" />
-                Editar o agregar etapa
-              </Boton>
-            )}
+            {editar}
           </div>
         }
       />
-      <TarjetaCuerpo className="space-y-3 p-3 sm:p-4">
-        <p role="status" className="sr-only">{dicho}</p>
-        {nota && (
-          <div className="space-y-3 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave p-3 text-sm text-texto" data-etapas-sin-guardar>
-            {nota.que && <p className="font-medium wrap-anywhere">{nota.que}</p>}
-            <ListaDe titulo={nota.que ? 'Lo que habías puesto:' : 'De lo que habías puesto antes, todavía falta:'}
-              lineas={nota.pedidos.map((p) => textoDelPedido(p, nombreDelArea))} />
-            {nota.cambios.length > CAMBIOS_A_LA_VISTA
-              ? <Pliegue titulo={`Qué cambió (${nota.cambios.length})`}><Lineas lineas={nota.cambios} /></Pliegue>
-              : nota.cambios.length > 0 && <ListaDe titulo="Qué cambió:" lineas={nota.cambios} />}
-            <Boton type="button" variante="secundario" tamano="sm" onClick={() => {
-              anotar(() => rechazado?.sola ?? null)
-              if (rechazado) setRechazado({ ...rechazado, habia: null })
-              ;(conFormulario ? titulo : lapiz).current?.focus()
-            }}>
-              Quitar esta nota
-            </Boton>
-          </div>
-        )}
-        {esNueva && etapas.length > 0 && !editando && (
-          <div className="rounded-[var(--radius-base)] border border-borde p-3">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
-              <span className="text-texto">Contemplado en etapas: <strong className="tabular">{porcentajeCorto(contemplado)}</strong></span>
-              <span className={faltaContemplar > 0 ? 'text-aviso' : 'text-exito'}>
-                {faltaContemplar > 0 ? <>Falta contemplar: <strong className="tabular">{porcentajeCorto(faltaContemplar)}</strong></> : 'El 100 % está contemplado'}
-              </span>
-            </div>
-            <Progreso valor={contemplado} etiqueta="Porcentaje contemplado en etapas" alto="sm" />
-            {faltaContemplar > 0 && (
-              <p className="mt-2 text-xs text-texto-suave">Mientras falte, esa parte cuenta como pendiente en el avance de la OT.</p>
-            )}
-          </div>
-        )}
-        {conFormulario ? (
-          <div className="rounded-[var(--radius-base)] border border-borde bg-superficie-2 p-4 sm:p-5">
-            <FormularioDefinicion ordenId={ordenId} areas={areas} etapas={etapas}
-              conversion={etapas.length === 0 && !esNueva}
-              actividadesPorVincular={etapas.length === 0 ? actividadesPorVincular : []}
-              refTitulo={titulo}
-              alEmpezar={() => setEditando(true)}
-              alGuardar={(mensaje, partida, guardadas) => {
-                setDicho(mensaje)
-                anotar((actual) => trasGuardar(actual, partida, guardadas))
-                alCerrarElFormulario()
-              }}
-              alAnotar={(rechazo, partida, escrito) => {
-                setRechazado({ habia: vigente, sola: sumarALaNota(null, rechazo, partida, escrito) })
-                anotar((actual) => sumarALaNota(actual, rechazo, partida, escrito))
-              }}
-              alPonerseAlDia={() => { setRechazado(null); alCerrarElFormulario() }}
-              alCerrar={alCerrarElFormulario} />
-          </div>
-        ) : (
-          <ol className="space-y-2">
-            {etapas.map((etapa) => {
-              const estado = definir(ESTADO_ETAPA, etapa.estado)
-              const programa = programaDeEtapa(etapa, hoy)
-              const area = etapa.area_id ? areas.find((a) => a.id === etapa.area_id)?.nombre ?? 'Área asignada' : null
-              const abierta = programando === etapa.etapa_id
-
-              return (
-                <li
-                  key={etapa.etapa_id}
-                  id={`etapa-${etapa.etapa_id}`}
-                  className={cn(
-                    'scroll-mt-2 rounded-[var(--radius-base)] border p-3 sm:p-4',
-                    programa.vencida ? 'border-peligro/40' : 'border-borde',
-                  )}
-                >
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                    <span className="tabular grid size-7 shrink-0 place-items-center rounded-full bg-superficie-2 text-xs font-semibold text-texto-suave">
-                      {etapa.orden_secuencia}
-                    </span>
-
-                    <div className="min-w-0 flex-1 basis-56">
-                      <p className="text-sm font-medium wrap-anywhere text-texto">{etapa.etapa}</p>
-                      <p className="mt-0.5 text-xs text-texto-suave">
-                        {[
-                          area,
-                          etapa.peso_pct !== null ? `${porcentajeCorto(etapa.peso_pct)} del avance` : null,
-                          // Las horas solo pesan en el plan histórico; en las OT
-                          // nuevas valen 0 y decirlo era ruido.
-                          Number(etapa.horas_estimadas ?? 0) > 0 ? `${cantidad(etapa.horas_estimadas)} h estimadas` : null,
-                          etapa.fecha_fin_real ? `terminada el ${fecha(etapa.fecha_fin_real)}` : null,
-                          // Cuándo la guardó Diseño: lo pidió Diseño (2026-10-01).
-                          etapa.creado_en ? `guardada el ${fechaHora(etapa.creado_en)}` : null,
-                        ].filter(Boolean).join(' · ')}
-                      </p>
-                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-texto-suave">
-                        <CalendarDays aria-hidden className="size-3.5 shrink-0" />
-                        {programa.inicio || programa.fin ? (
-                          <span className="tabular">{fecha(programa.inicio) ?? '—'} → {fecha(programa.fin) ?? '—'}</span>
-                        ) : (
-                          <span className="text-texto-tenue">Sin fechas programadas</span>
-                        )}
-                        {programa.vencida && <Insignia tono="peligro">Vencida</Insignia>}
-                        {programa.tocaAhora && <Insignia tono="aviso">Toca ahora</Insignia>}
-                      </p>
-                    </div>
-
-                    {/* La barra ocupa la línea entera en el teléfono, donde si no
-                        se queda apretada entre el nombre y la insignia. */}
-                    <div className="flex w-full items-center gap-3 sm:w-auto">
-                      <Progreso valor={etapa.avance_porcentaje} mostrarValor alto="sm" className="flex-1 sm:w-44 sm:flex-none" />
-                      <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
-                    </div>
-
-                    {puedeProgramar && (
-                      <Boton variante={abierta ? 'fantasma' : 'secundario'} tamano="sm"
-                        disabled={guardando}
-                        onClick={() => setProgramando(abierta ? null : etapa.etapa_id)}
-                        aria-expanded={abierta}>
-                        {abierta ? 'Cerrar' : programa.inicio || programa.fin ? 'Cambiar fechas' : 'Programar fechas'}
-                      </Boton>
-                    )}
-                  </div>
-
-                  {/* Cierra solo el suyo. La llave con las fechas lo rehace con
-                      las de la base si la página se pone al día con el
-                      formulario abierto y otras fechas (las guardó otra
-                      pestaña u otra persona): no se queda mostrando las de
-                      antes para volver a mandarlas. */}
-                  {abierta && (
-                    <FormularioProgramacion key={`${etapa.fecha_inicio_programada ?? ''}:${etapa.fecha_fin_programada ?? ''}`} ordenId={ordenId} etapa={etapa}
-                      alCambiarEnvio={setGuardando}
-                      alTerminar={() => setProgramando((p) => (p === etapa.etapa_id ? null : p))} />
-                  )}
-                </li>
-              )
-            })}
-          </ol>
-        )}
-      </TarjetaCuerpo>
+      <TarjetaCuerpo className="space-y-3 p-3 sm:p-4">{contenido}</TarjetaCuerpo>
     </Tarjeta>
   )
 }
@@ -329,10 +352,12 @@ const agregadasYQuitadas = (enDuda: string[], conocidas: EtapaEscrita[]): EtapaE
   return [...otras.values()]
 }
 
-function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesPorVincular, refTitulo, alEmpezar, alGuardar, alAnotar, alPonerseAlDia, alCerrar }: {
+function FormularioDefinicion({ ordenId, areas, etapas, deAntes, conversion, actividadesPorVincular, refTitulo, alEmpezar, alGuardar, alAnotar, alPonerseAlDia, alCerrar }: {
   ordenId: string
   areas: Area[]
   etapas: Etapa[]
+  /** Las que la OT traía antes del código: se corrigen, y una nueva va en el código. */
+  deAntes: boolean
   conversion: boolean
   actividadesPorVincular: ActividadPorVincular[]
   /**
@@ -421,6 +446,8 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
   }
   const [etapaActividad, setEtapaActividad] = useState('')
   const total = seleccion.reduce((suma, item) => suma + Number(item.peso || 0), 0)
+  // Las de antes no se agregan aquí: sin ninguna, pedía «Agrega la primera» y no había con qué.
+  const esLaUltimaDeAntes = deAntes && seleccion.length === 1
   const etapasDiseno = seleccion.filter((item) => areas.find((area) => area.id === item.area)?.codigo === 'DIS')
   const actividadExistente = actividadesPorVincular[0]
   const etapasDeActividad = seleccion.filter((item) => item.area === actividadExistente?.area_id)
@@ -449,9 +476,11 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
       {enDuda.map((envio, i) => <input key={i} type="hidden" name="enviadas" value={envio} />)}
       {conversion && <input type="hidden" name="conversion" value="1" />}
       <div>
-        <h3 ref={refTitulo} tabIndex={-1} className="scroll-mt-20 text-base font-semibold text-texto outline-none">{corrigiendo ? 'Editar o agregar etapas' : 'Definir etapas de esta OT'}</h3>
+        <h3 ref={refTitulo} tabIndex={-1} className="scroll-mt-20 text-base font-semibold text-texto outline-none">{deAntes ? 'Corregir las etapas de antes' : corrigiendo ? 'Editar o agregar etapas' : 'Definir etapas de esta OT'}</h3>
         <p className="mt-1 text-sm text-texto-suave">
-          {corrigiendo
+          {deAntes
+            ? 'Cambia el nombre, el área o el peso de lo que quedó en la OT. Una etapa nueva va en el código interno; una con avance no se quita.'
+            : corrigiendo
             ? 'Cambia el nombre, el área o el peso de cada etapa, o agrega otra. Se puede guardar por partes hasta llegar al 100 %; una etapa con avance no se quita.'
             : 'Crea cada etapa con su área responsable y su peso. Puedes guardar por partes: lo que falte para el 100 % queda por contemplar y se completa después. Administración añadirá las fechas.'}
         </p>
@@ -470,9 +499,10 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
               <div className="flex items-center gap-1">
                 <Boton type="button" variante="fantasma" tamano="sm" disabled={indice === 0} onClick={() => mover(indice, -1)} aria-label={`Subir ${etiqueta}`}>↑</Boton>
                 <Boton type="button" variante="fantasma" tamano="sm" disabled={indice === seleccion.length - 1} onClick={() => mover(indice, 1)} aria-label={`Bajar ${etiqueta}`}>↓</Boton>
-                <Boton type="button" variante="fantasma" tamano="sm" disabled={item.avance > 0 || item.iniciada}
+                <Boton type="button" variante="fantasma" tamano="sm" disabled={item.avance > 0 || item.iniciada || esLaUltimaDeAntes}
                   onClick={() => setSeleccion((actual) => actual.filter((fila) => fila.id !== item.id))}
-                  aria-label={`Quitar ${etiqueta}`} title={item.avance > 0 || item.iniciada ? 'La etapa ya tiene avance' : undefined}>Quitar</Boton>
+                  aria-label={`Quitar ${etiqueta}`}
+                  title={item.avance > 0 || item.iniciada ? 'La etapa ya tiene avance' : esLaUltimaDeAntes ? 'Es la última: aquí no se agregan etapas nuevas' : undefined}>Quitar</Boton>
               </div>
             </div>
             <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(12rem,1fr)_8rem] lg:items-end">
@@ -494,11 +524,11 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
         })}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Boton type="button" variante={seleccion.length === 0 ? 'primario' : 'secundario'} tamano="sm" onClick={() => {
+        {!deAntes && <Boton type="button" variante={seleccion.length === 0 ? 'primario' : 'secundario'} tamano="sm" onClick={() => {
           alEmpezar()
           setSeleccion((actual) => [...actual, { id: crypto.randomUUID(), nombre: '', area: '', peso: 0, avance: 0, iniciada: false }])
-        }}>+ Agregar etapa</Boton>
-        {seleccion.length > 0 && <p className={`text-sm font-medium tabular ${total === 100 ? 'text-exito' : total > 100 ? 'text-peligro' : 'text-texto-suave'}`} role="status">
+        }}>+ Agregar etapa</Boton>}
+        {seleccion.length > 0 && !deAntes && <p className={`text-sm font-medium tabular ${total === 100 ? 'text-exito' : total > 100 ? 'text-peligro' : 'text-texto-suave'}`} role="status">
           Contemplado: {porcentajeCorto(total)}{total < 100 ? ` · falta contemplar ${porcentajeCorto(100 - total)}` : total === 100 ? ' · completo' : ''}
         </p>}
       </div>

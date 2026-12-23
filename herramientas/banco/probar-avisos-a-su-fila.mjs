@@ -206,7 +206,8 @@ for (const [n, ancho] of [[0, 390], [1, 1440]]) {
     await pagina.locator('button[aria-label^="Avisos"]').first().click()
     await pagina.locator('#panel-avisos li', { hasText: `Compra por aprobar: ${numero}` }).locator('button').first().click()
     await pagina.waitForURL((u) => u.pathname === '/compras/aprobacion')
-    await pagina.locator('[data-del-aviso]').waitFor({ timeout: 15000 }).catch(() => {})
+    // La segunda vez la fila ya está marcada: se espera a que reciba el cursor, no un rato fijo.
+    await pagina.waitForFunction(() => document.activeElement?.hasAttribute('data-del-aviso'), null, { timeout: 15000 }).catch(() => {})
     await pagina.waitForTimeout(600)
     return marcaDe(pagina)
   }
