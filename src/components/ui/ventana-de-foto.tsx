@@ -12,8 +12,11 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { useAccion, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 
-/** La foto vigente de algo: su ruta, si se pudo firmar su enlace y, si salió de un PDF que quien mira puede abrir, dónde se abre. */
-export type FotoVigente = { ruta: string; url: string | null; enlaceDelPdf?: string | null }
+/**
+ * La foto vigente de algo: su ruta, si se pudo firmar su enlace y, si salió de un
+ * PDF, dónde se abre (`enlaceDelPdf`) o, a quien no lo puede abrir, qué se le dice (`nota`).
+ */
+export type FotoVigente = { ruta: string; url: string | null; enlaceDelPdf?: string | null; nota?: string | null }
 
 type Accion = (previo: unknown, formulario: FormData) => Promise<ResultadoAccion>
 
@@ -31,6 +34,9 @@ const TEXTOS = {
     noSeAbrio: 'No se pudo abrir la foto ahora. Recarga la pantalla para verla.',
     siQuitar: 'Sí, quitarla',
     yaNoEsta: 'Esta foto ya no está puesta: se quitó. La anterior queda guardada como registro.',
+    lista: 'Foto lista para guardar.',
+    enDuda: (de: string, que: 'guardó' | 'quitó') => `No se sabe si la foto de ${de} se ${que}: no llegó la respuesta. Búscala para ver cómo quedó.`,
+    seActualizo: 'El sistema se actualizó mientras tenías la pantalla abierta: la foto no se guardó. Vuelve a cargar la pantalla y elígela otra vez.',
     noSubio: 'La foto no subió: vuelve a intentarlo, o quítala con la ✕ y elige otra.',
   },
   diseno: {
@@ -42,6 +48,9 @@ const TEXTOS = {
     noSeAbrio: 'No se pudo abrir el diseño ahora. Recarga la pantalla para verlo.',
     siQuitar: 'Sí, quitarlo',
     yaNoEsta: 'Este diseño ya no está puesto: se quitó. El anterior queda guardado como registro.',
+    lista: 'Diseño listo para guardar.',
+    enDuda: (de: string, que: 'guardó' | 'quitó') => `No se sabe si el diseño de ${de} se ${que}: no llegó la respuesta. Búscalo para ver cómo quedó.`,
+    seActualizo: 'El sistema se actualizó mientras tenías la pantalla abierta: el diseño no se guardó. Vuelve a cargar la pantalla y elígelo otra vez.',
     noSubio: 'El diseño no subió: vuelve a intentarlo, o quítalo con la ✕ y elige otro.',
   },
 } as const
@@ -113,9 +122,11 @@ export function VentanaDeFoto({
   /**
    * Lo que se guardó, para la región de la lista: la fila puede irse al
    * ponerse al día (con «Sin foto», la que recibió su foto sale del filtro) y
-   * se llevaría una región suya sin que el lector la oyera.
+   * se llevaría una región suya sin que el lector la oyera. Con `enDuda` no
+   * llegó la respuesta: si la fila se fue con su ventana, es lo único que lo dice,
+   * y la lista lo pinta a la vista.
    */
-  alDecir: (texto: string) => void
+  alDecir: (texto: string, enDuda?: boolean) => void
   boton: (b: BotonDeLaFoto) => ReactNode
 }) {
   const [abierta, setAbierta] = useState(false)
@@ -136,9 +147,13 @@ export function VentanaDeFoto({
     irA.current = null
     if (va) ({ elegir, pregunta, cambiar: botonCambiar })[va].current?.focus()
   }, [cambiando, quitando])
-  const delEnvio = useFotosDelEnvio(bucket)
-  const { fotos, setFotos } = delEnvio
   const textos = TEXTOS[cosa]
+  const delEnvio = useFotosDelEnvio(bucket, undefined, undefined, { seActualizo: textos.seActualizo })
+  const { fotos, setFotos } = delEnvio
+  // Al elegir se va el botón de elegir, y al quitar con la ✕, la ✕: mismo cuidado.
+  useEffect(() => {
+    if (document.activeElement === document.body) elegir.current?.focus()
+  }, [fotos.length])
   const Icono = cosa === 'foto' ? Camera : ImagePlus
   const envio = useEnvio(
     delEnvio.conFotos(poner),
@@ -146,7 +161,7 @@ export function VentanaDeFoto({
       alDecir(`${r.mensaje ?? textos.guardada} ${titulo}.`)
       setAbierta(false)
     },
-    { corrige: true, documento },
+    { corrige: true, documento, alQuedarEnDuda: () => alDecir(textos.enDuda(titulo, 'guardó'), true), alYaEntrar: () => alDecir('') },
   )
   const quitar = useAccion(
     accionQuitar,
@@ -154,7 +169,7 @@ export function VentanaDeFoto({
       alDecir(`${r.mensaje ?? textos.quitada} ${titulo}.`)
       setAbierta(false)
     },
-    { corrige: true, documento },
+    { corrige: true, documento, alQuedarEnDuda: () => alDecir(textos.enDuda(titulo, 'quitó'), true), alYaEntrar: () => alDecir('') },
   )
   const subiendo = haySubiendo(fotos)
   const fallidas = hayFallidas(fotos)
@@ -219,6 +234,11 @@ export function VentanaDeFoto({
                 />
               ) : (
                 <p className="rounded-[var(--radius-base)] bg-superficie-2 px-3 py-6 text-center text-sm text-texto-suave">{textos.noSeAbrio}</p>
+              )}
+              {foto.nota && !cambiando && !quitando && (
+                <p className="text-sm text-texto-suave" data-nota-del-diseno="">
+                  {foto.nota}
+                </p>
               )}
               {!cambiando && !quitando && (abreElPdf || (conEnlace && url)) && (
                 <a
@@ -324,6 +344,10 @@ export function VentanaDeFoto({
                   ladoMaximo={ladoMaximo}
                   hastaMbPdf={hastaMbPdf}
                 />
+                {/* Siempre montada: la que nace con su texto no se anuncia. */}
+                <p role="status" className="sr-only" data-estado-de-la-subida="">
+                  {subiendo ? `Preparando ${textos.la}…` : lista ? textos.lista : ''}
+                </p>
                 {hayPorReintentar(fotos) && !subiendo && <p className="pt-2 text-sm text-peligro">{textos.noSubio}</p>}
               </fieldset>
               <PieDeVentana

@@ -1,5 +1,7 @@
 import { ListaDxf } from '@/components/codigo-interno/dxf'
 import { ListaEtapas } from '@/components/codigo-interno/etapas'
+import { ImagenDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
+import { AvisoSinImagenes } from '@/components/codigo-interno/miniatura-del-codigo'
 import { FichaTecnicaDeLaUnidad } from '@/components/codigo-interno/ficha-tecnica'
 import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
 import { ListaPlanos } from '@/components/codigo-interno/planos'
@@ -11,6 +13,7 @@ import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
+import { imagenesParaVer } from '@/lib/datos/imagenes-de-codigo'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
@@ -233,7 +236,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   // no se pudieron leer, la página abre sin el cronograma.
   const etapasEnPagina = enPagina.flatMap(([, c]) => c.etapas)
   // Lo que Diseño le debe a cada unidad de esta página (plan 6.1), en lectura.
-  const [debe, fichas, planosDe, diasDelTramo] = await Promise.all([
+  const [debe, fichas, planosDe, diasDelTramo, disenos] = await Promise.all([
     loQueDebeDiseno(enPagina.map(([codigo]) => codigo)).catch((e: unknown) => {
       console.error('[planos] lo que debe Diseño:', e)
       return null
@@ -257,6 +260,8 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       console.error('[planos] los días de taller del cronograma:', e)
       return null
     }),
+    // El diseño de cada código, que pone el Tramitador.
+    imagenesParaVer(enPagina.map(([codigo]) => codigo)),
   ])
   // Los planos vigentes de cada código y área, para conectarlos a una actividad.
   const planosParaActividad = (codigo: string, area: string | null) =>
@@ -332,6 +337,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
             { valor: 'terminados', etiqueta: `Terminados (${cantidad(terminados.length)})` },
           ]}
         />
+        {disenos === null && <AvisoSinImagenes />}
       </div>
 
       {/* Una vez, arriba de la lista, y no en cada código: lo demás de la página sí se leyó. */}
@@ -367,6 +373,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
             <li key={codigo} data-codigo={codigo}>
               <Tarjeta>
                 <TarjetaCabecera
+                  imagen={disenos?.has(codigo) && <ImagenDelCodigo codigo={codigo} unidad={deQueOt(codigo, ots.get(codigo))} imagen={disenos.get(codigo) ?? null} forma="cabecera" />}
                   titulo={<span className="font-mono break-all">{codigo}</span>}
                   descripcion={deQueOt(codigo, ots.get(codigo))}
                   acciones={

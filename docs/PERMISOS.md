@@ -774,8 +774,9 @@ comprobada con los roles reales en la base local (check 594)
 y con clic real en el banco (`herramientas/banco/probar-imagen-de-codigo.mjs`).
 El código no dice cómo es la unidad; con su diseño se reconoce de un vistazo. Se
 pone una imagen (el dibujo o el render) o el PDF del plano: el navegador dibuja su
-primera hoja, que es la imagen, y guarda además el PDF completo. Va por el código y no por la unidad, como los planos y los DXF: un código existe
-desde antes de tener su unidad registrada. Cada código lleva un solo diseño
+primera hoja, que es la imagen, y guarda además el PDF completo. Va por el código
+y no por la unidad, como los planos y los DXF: un código existe desde antes de
+tener su unidad registrada. Cada código lleva un solo diseño
 vigente; el que se cambia o se quita no se borra, queda en `codigo_imagenes` con
 quién y cuándo.
 
@@ -784,8 +785,8 @@ quién y cuándo.
 | Poner o cambiar el diseño de un código: una imagen JPG, PNG, WEBP o HEIC, que el navegador achica a 2000 px y hasta 5 MB, o un PDF de hasta 20 MB | `tramites.gestionar`: Tramitador | `poner_imagen_de_codigo` (`security definer`), el mismo permiso que la acción `ponerImagenDeCodigo` y que la política de subida del bucket privado `imagenes-codigo`, que además pide la carpeta de su cuenta. Mira en Storage el tipo y el peso de cada archivo. Recibe la imagen que la pantalla mostraba: si otra persona la cambió mientras tanto, no la pisa y lo dice. Solo códigos de unidades: PLANTA, OFICINA y las OT no llevan |
 | Quitarlo | `tramites.gestionar`: Tramitador | `quitar_imagen_de_codigo`, el mismo permiso que `quitarImagenDeCodigo` |
 | Ver la lista «Diseños por código», con los que faltan | `tramites.gestionar`: Tramitador | `codigos_internos_con_imagen`, el mismo permiso que la pantalla `/tramites/disenos`. Da el código, la placa, el vehículo y el cliente: el Tramitador no lee `unidades` |
-| Ver el diseño al lado del código, y en grande (Códigos internos, Planos y las demás listas de Diseño, Planos y etapas, y la documentación de la unidad) | Quien ya ve códigos internos, los códigos de Diseño, las OT o los trámites: Tramitador, Gerencia, Administración, Contabilidad, Diseño, Supervisión, Almacén y Calidad, entre otros. Portería no | `ve_imagen_de_codigos()`, en la política de lectura de `codigo_imagenes` y en la del bucket. El cuadro pide una copia achicada a `/codigos-internos/imagen/[id]`, que lee la fila y el archivo con la sesión de quien mira, por esas mismas dos políticas. La tabla no tiene `grant` de escritura |
-| Abrir el PDF completo | Quien ve la documentación de las unidades o los planos de todas las áreas: Tramitador, Gerencia, Administración, Contabilidad, Diseño, Almacén, Calidad y el Supervisor General. La supervisión de un área ve solo la imagen: sus planos siguen siendo los de la suya | `ve_pdf_de_codigos()`, en la política de lectura del bucket (los `.pdf`), en la ruta `/codigos-internos/imagen/[id]/pdf` y en el enlace, que solo sale a quien puede abrirlo |
+| Ver el diseño al lado del código, y en grande (Códigos internos, Planos y las demás listas de Diseño, Planos y etapas de la supervisión, Seguimiento por código, y la documentación de la unidad) | Quien ya ve códigos internos, los códigos de Diseño, las OT o los trámites: Tramitador, Gerencia, Administración, Contabilidad, Diseño, Supervisión, Almacén y Calidad, entre otros. Portería no | `ve_imagen_de_codigos()`, en la política de lectura de `codigo_imagenes` y en la del bucket. El cuadro pide una copia achicada a `/codigos-internos/imagen/[id]`, que lee la fila y el archivo con la sesión de quien mira, por esas mismas dos políticas. La tabla no tiene `grant` de escritura |
+| Abrir el PDF completo | Quien ve la documentación de las unidades o los planos de todas las áreas: Tramitador, Gerencia, Administración, Contabilidad, Diseño, Almacén, Calidad y el Supervisor General. La supervisión de un área ve solo la imagen, y la ventana le dice que es la primera hoja: sus planos siguen siendo los de la suya | `ve_pdf_de_codigos()`, en la política de lectura del bucket (los `.pdf`), en la ruta `/codigos-internos/imagen/[id]/pdf` y en el enlace, que solo sale a quien puede abrirlo |
 
 El diseño va con el código: si a la unidad le corrigen el suyo («Editar OT»), se
 queda en el de antes, como sus planos. Ese código sigue en «Diseños por código»,

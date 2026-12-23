@@ -39,11 +39,15 @@ function CodigoPartible({ codigo }: { codigo: string }) {
 export function Galeria({ codigos, cuentaId }: { codigos: TarjetaDeCodigo[]; cuentaId: string }) {
   // La de la lista y no una por tarjeta: con «Sin diseño», la que recibe el suyo
   // sale del filtro y se llevaría lo dicho.
-  const [dicho, setDicho] = useState('')
+  const [dicho, setDicho] = useState({ texto: '', enDuda: false })
   return (
     <>
-      <p role="status" className="sr-only" data-dicho-de-imagen="">
-        {dicho}
+      <p
+        role="status"
+        className={dicho.enDuda ? 'rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto' : 'sr-only'}
+        data-dicho-de-imagen=""
+      >
+        {dicho.texto}
       </p>
       <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 min-[1700px]:grid-cols-5" aria-label="Códigos internos">
         {codigos.map((c) => (
@@ -55,7 +59,7 @@ export function Galeria({ codigos, cuentaId }: { codigos: TarjetaDeCodigo[]; cue
               pone
               cuentaId={cuentaId}
               forma="tarjeta"
-              alDecir={setDicho}
+              alDecir={(texto, enDuda = false) => setDicho({ texto, enDuda })}
             />
             <div className="min-w-0 space-y-1 pb-1 sm:px-1">
               <h2 className="text-sm font-semibold break-words text-texto">

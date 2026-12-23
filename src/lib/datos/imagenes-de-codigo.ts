@@ -38,17 +38,30 @@ export async function imagenesDeCodigos(codigos: readonly string[]): Promise<Map
   )
 }
 
-/** La de un solo código, para su ficha, con su enlace firmado para verla en grande y si quien mira abre su PDF. */
-export async function imagenDelCodigo(codigo: string): Promise<ImagenLeida> {
-  const imagenes = await imagenesDeCodigos([codigo]).catch((e: unknown) => {
+/**
+ * Las de varios códigos para abrirlas en grande ahí mismo: con su enlace firmado
+ * y si quien mira abre su PDF. `null` si no se pudieron leer.
+ */
+export async function imagenesParaVer(codigos: readonly string[]): Promise<Map<string, ImagenDeCodigo> | null> {
+  const imagenes = await imagenesDeCodigos(codigos).catch((e: unknown) => {
     console.error('[imagenes-de-codigo]', e)
     return null
   })
-  if (imagenes === null) return 'sin-leer'
-  const suya = imagenes.get(normalizarCodigo(codigo))
-  if (!suya) return null
-  const [enlaces, pdf] = await Promise.all([enlacesDeImagenes([suya.ruta]), suya.conPdf ? veElPdf() : false])
-  return { id: suya.id, ruta: suya.ruta, url: enlaces[suya.ruta] ?? null, pdf }
+  if (imagenes === null) return null
+  const suyas = [...imagenes.values()]
+  const [enlaces, abre] = await Promise.all([enlacesDeImagenes(suyas.map((i) => i.ruta)), suyas.some((i) => i.conPdf) ? veElPdf() : false])
+  return new Map(
+    [...imagenes].map(([codigo, i]) => [
+      codigo,
+      { id: i.id, ruta: i.ruta, url: enlaces[i.ruta] ?? null, pdf: !i.conPdf ? null : abre ? 'abre' : 'no-abre' },
+    ]),
+  )
+}
+
+/** La de un solo código, para su ficha. */
+export async function imagenDelCodigo(codigo: string): Promise<ImagenLeida> {
+  const imagenes = await imagenesParaVer([codigo])
+  return imagenes === null ? 'sin-leer' : (imagenes.get(normalizarCodigo(codigo)) ?? null)
 }
 
 /** Si esta cuenta abre el PDF completo del diseño (`ve_pdf_de_codigos`, la misma puerta que el archivo). */
@@ -86,7 +99,7 @@ export type CodigoConSuImagen = {
   /** Si alguna unidad activa lleva el código; si no, solo está en otros documentos o en su diseño. */
   registrada: boolean
   /** Su diseño; el enlace se firma solo para los que se pintan. */
-  imagen: { id: string; ruta: string; pdf: boolean } | null
+  imagen: Pick<ImagenDeCodigo, 'id' | 'ruta' | 'pdf'> | null
   imagen_en: string | null
   imagen_de: string | null
 }
@@ -114,7 +127,7 @@ export async function codigosConSuImagen(): Promise<CodigoConSuImagen[]> {
             cliente: c.cliente,
             registrada: c.registrada === true,
             // El Tramitador abre siempre el PDF: lo puso su puesto.
-            imagen: c.imagen_id && c.imagen_ruta ? { id: c.imagen_id, ruta: c.imagen_ruta, pdf: c.con_pdf === true } : null,
+            imagen: c.imagen_id && c.imagen_ruta ? { id: c.imagen_id, ruta: c.imagen_ruta, pdf: c.con_pdf === true ? 'abre' : null } : null,
             imagen_en: c.imagen_en,
             imagen_de: c.imagen_de,
           },

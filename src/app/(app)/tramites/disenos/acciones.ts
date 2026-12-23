@@ -29,6 +29,11 @@ function ponerAlDia() {
   revalidatePath('/codigos-internos')
   revalidatePath('/codigos-internos/detalle')
   revalidatePath('/diseno/codigo')
+  revalidatePath('/diseno/planos')
+  revalidatePath('/diseno/materiales')
+  revalidatePath('/diseno/etapas')
+  revalidatePath('/diseno/dxf')
+  revalidatePath('/planos')
   revalidatePath('/seguimiento')
   revalidatePath('/seguimiento/codigo')
 }

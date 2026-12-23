@@ -20,7 +20,7 @@ import {
 } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { tamanoArchivo } from '@/lib/format'
-import { primeraHojaDelPdf } from '@/lib/primera-hoja-del-pdf'
+import { HojaEnBlanco, primeraHojaDelPdf } from '@/lib/primera-hoja-del-pdf'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
@@ -219,8 +219,10 @@ const entroSinFotos = (datos: unknown) =>
  * o pantalla (`useEstadoCompartido`): el pago de un tributo que no entró no se
  * decía en ningún lado. Si se desmonta con la ventana abierta y el envío en
  * camino («Atrás»), cuenta como cerrada, como en `useEnvioDeLaVentana`.
+ * `seActualizo`, lo que se dice en una pestaña de antes del último despliegue
+ * donde no hay nada escrito que copiar (`VentanaDeFoto`).
  */
-export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string, { guardar = false }: { guardar?: boolean } = {}) {
+export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string, { guardar = false, seActualizo = SE_ACTUALIZO_CON_FOTOS }: { guardar?: boolean; seActualizo?: string } = {}) {
   const [fotos, setFotos] = useState<FotoLista[]>([])
   // Cómo terminó el envío que salió con la ventana ya cerrada, si no entró.
   const [desenlace, setDesenlace] = useEstadoCompartido<Desenlace | null>(clave && `${clave}:desenlace`, null, { guardar })
@@ -305,7 +307,7 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
             quitarFotosSueltas(bucket, [...new Set([...este.fotos, ...actuales.current])])
             setFotos([])
           }
-          return { ok: false, error: conFotosQueElegir ? SE_ACTUALIZO_CON_FOTOS : SE_ACTUALIZO_EL_SISTEMA }
+          return { ok: false, error: conFotosQueElegir ? seActualizo : SE_ACTUALIZO_EL_SISTEMA }
         }
         // Lo cortó la traba antes de salir: no se envió nada. Lo demás no se sabe.
         const corte = e instanceof OtraCuentaEnLaPestana
@@ -702,16 +704,19 @@ export function SelectorFotos({
       // PDF llega cuando se dibuja su primera hoja.
       const delPdf = hastaMbPdf !== undefined && esPdf(foto.archivo)
       let achicada: File | null = null
+      let enBlanco = false
       try {
         achicada = delPdf
           ? await primeraHojaDelPdf(foto.archivo, { ladoMaximo })
           : await comprimirFoto(foto.archivo, { siempre: comprimir === 'siempre', ladoMaximo })
-      } catch {
-        achicada = null
+      } catch (e) {
+        enBlanco = e instanceof HojaEnBlanco
       }
       if (retiradas.has(foto)) return quitadas.has(foto) ? 'quitada' : 'retirada'
       const falla = !achicada
-        ? porQueNoSeAbrio(delPdf)
+        ? enBlanco
+          ? 'La primera hoja de este PDF sale en blanco: elige otro, o una imagen del dibujo.'
+          : porQueNoSeAbrio(delPdf)
         : achicada.size > maximoMb * 1024 * 1024
           ? `Aun achicada pesa más de ${maximoMb} MB.`
           : null
@@ -836,7 +841,7 @@ export function SelectorFotos({
             )}
 
             {foto.subiendo && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/50 text-xs font-medium text-white">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 text-xs font-medium text-white">
                 {!foto.vistaPrevia && <FileText aria-hidden className="size-6" />}
                 {foto.vistaPrevia ? 'subiendo…' : 'abriendo el PDF…'}
               </div>
@@ -908,6 +913,17 @@ export function SelectorFotos({
           />
         </label>}
       </div>
+
+      {/* Del dibujo no se sabe si es la REV 02 o la 03: antes de guardarlo se dice cuál se eligió. */}
+      {cosa === 'imagen' &&
+        fotos
+          .filter((f) => f.vistaPrevia && !f.error)
+          .map((f, i) => (
+            <p key={`${f.archivo.name}-nombre-${i}`} className="mt-1 text-xs break-all text-texto" data-archivo-elegido="">
+              {nombreDe(f)}
+              {f.pdf && ` · ${tamanoArchivo(f.pdf.archivo.size)}`}
+            </p>
+          ))}
 
       {(fallidas.length > 0 || quitadasAlActualizar > 0) && (
         <ul className="mt-2 space-y-1" aria-label={cosa === 'imagen' ? 'Lo que no entró' : 'Fotos que no entraron'}>

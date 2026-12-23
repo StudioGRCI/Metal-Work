@@ -18,6 +18,8 @@ import { cn } from '@/lib/utils'
 
 const CAJA = 'relative grid shrink-0 place-items-center overflow-hidden rounded-[var(--radius-base)] border'
 const FORMA = {
+  /** Al lado del código en la cabecera de su tarjeta, como la miniatura de una lista. */
+  cabecera: 'aspect-[4/3] w-16 sm:w-20',
   /** Al lado del título de la ficha. */
   ficha: 'aspect-[4/3] w-20 sm:w-28',
   /** A todo el ancho de su tarjeta. */
@@ -51,7 +53,7 @@ export function ImagenDelCodigo({
   cuentaId?: string
   forma?: keyof typeof FORMA
   /** La región de la lista. Sin ella, el cuadro lleva la suya: en una ficha no se va a ningún lado. */
-  alDecir?: (texto: string) => void
+  alDecir?: (texto: string, enDuda?: boolean) => void
 }) {
   const [dicho, setDicho] = useState('')
   const [rota, setRota] = useState<string | null>(null)
@@ -77,7 +79,14 @@ export function ImagenDelCodigo({
         titulo={codigo}
         descripcion={unidad ?? undefined}
         cosa="diseno"
-        foto={imagen && { ruta: imagen.ruta, url: imagen.url, enlaceDelPdf: imagen.pdf ? enlaceDelPdf(imagen.id) : null }}
+        foto={
+          imagen && {
+            ruta: imagen.ruta,
+            url: imagen.url,
+            enlaceDelPdf: imagen.pdf === 'abre' ? enlaceDelPdf(imagen.id) : null,
+            nota: imagen.pdf === 'no-abre' ? 'Es solo la primera hoja del plano. Si necesitas el PDF completo, pídelo a Diseño.' : null,
+          }
+        }
         pone={pone}
         campos={{ codigo }}
         documento={codigo}

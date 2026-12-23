@@ -14,10 +14,11 @@ export const LADO_IMAGEN_CODIGO = 2000
 
 /**
  * El diseño vigente: cuál es, la ruta de su imagen y, si se pudo firmar, su enlace
- * por una hora para verla en grande. `pdf`: salió de un plano y quien mira puede
- * abrirlo completo (`ve_pdf_de_codigos`).
+ * por una hora para verla en grande. `pdf`, si salió de un plano: `abre` si quien
+ * mira puede abrirlo completo (`ve_pdf_de_codigos`), `no-abre` si solo ve su
+ * primera hoja, y la ventana se lo dice; `null` si se puso una imagen.
  */
-export type ImagenDeCodigo = { id: string; ruta: string; url: string | null; pdf: boolean }
+export type ImagenDeCodigo = { id: string; ruta: string; url: string | null; pdf: 'abre' | 'no-abre' | null }
 
 /** La de una ficha: la imagen, `null` si no tiene, o que no se pudo leer si tiene. */
 export type ImagenLeida = ImagenDeCodigo | null | 'sin-leer'
