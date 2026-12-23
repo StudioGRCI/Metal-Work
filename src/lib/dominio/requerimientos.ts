@@ -140,6 +140,8 @@ export function quienAtiende(perfil: Pick<PerfilSesion, 'permisos' | 'rol'>): Qu
 // alcanzó), al visto de lo que se pasa del metrado, a Gerencia o al conductor. El recojo es del área que pidió.
 const ESPERAS_DE_OTROS = new Set([
   'VALIDACION', 'SUSTENTO', 'VISTO_DISENO', 'COMPRA_CORTA', 'OC_POR_APROBAR', 'PENDIENTE_RECOJO', 'EN_RECOJO', 'RECOGIDO',
+  // Lo prestado a otro código: lo pide Requerimientos y vuelve con su RQ de reposición, que tiene su propia fila.
+  'PRESTADO_POR_PEDIR', 'PRESTADO',
 ])
 
 /**

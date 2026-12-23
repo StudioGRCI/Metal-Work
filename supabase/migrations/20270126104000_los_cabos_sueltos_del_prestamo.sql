@@ -13,6 +13,8 @@
 --      y el resto queda libre, y el aviso lo dice.
 --   4. `prestado_de_requerimientos`: cuánto de cada insumo está prestado, para que el requerimiento no
 --      diga «para recoger» de lo que no está.
+--   5. El recorrido decía «Ya llegó todo: falta marcarlo listo para recoger» del requerimiento con algo
+--      prestado, o que lo recoja el área si ya estaba listo. Ahora dice que espera su reposición, y a quién le toca pedirla.
 --
 -- No borra ni corrige datos. Idempotente.
 -- =============================================================================
@@ -159,3 +161,38 @@ comment on function public.prestado_de_requerimientos(uuid[]) is
   'Cuánto de cada insumo le prestó Almacén a otro código y todavía no se repone. Solo trae los insumos con algo prestado (migración 20270126104000).';
 revoke all on function public.prestado_de_requerimientos(uuid[]) from public, anon;
 grant execute on function public.prestado_de_requerimientos(uuid[]) to authenticated;
+
+-- 5. El recorrido dice que espera la reposición ----------------------------------------------------
+select pg_temp.cambiar('recorrido_de_requerimientos(uuid[])', '7a26570ea5e77d70acde8a4a6298edcf', array[
+  array[$t$  -- El único paso sin columna: el RQ listo$t$, $t$  -- Lo que Almacén le prestó a otro código y no se repone: había llegado, pero no está (20270126104000).
+  prestadas as (
+    select l.requerimiento_id as rq, l.id as linea, sum(x.cantidad) as cantidad, bool_or(p.estado = 'PENDIENTE') as falta_pedir
+      from public.prestamos_entre_codigos p
+      cross join lateral jsonb_to_recordset(p.lineas) as x(linea uuid, cantidad numeric)
+      join public.requerimiento_lineas l on l.id = x.linea
+     where p.estado in ('PENDIENTE', 'REPOSICION_PEDIDA') and l.requerimiento_id = any(p_ids)
+     group by l.requerimiento_id, l.id
+  ),
+  -- `queda`: al RQ listo le queda algo por recoger además de lo prestado.
+  prestados as (
+    select z.rq, bool_or(z.falta_pedir) as falta_pedir,
+           exists (select 1 from public.v_rq_lineas_para_salida v left join prestadas y on y.linea = v.linea_id
+                    where v.requerimiento_id = z.rq and v.pendiente > coalesce(y.cantidad, 0)) as queda
+      from prestadas z
+     group by z.rq
+  ),
+  -- El único paso sin columna: el RQ listo$t$],
+  array[$t$             when q.estado = 'LISTO_EN_ALMACEN' then coalesce(q.area, 'El área que lo pidió')
+$t$, $t$             when (g.rq is not null or q.estado = 'LISTO_EN_ALMACEN' and not z.queda) and z.falta_pedir then 'Requerimientos'
+             when q.estado = 'LISTO_EN_ALMACEN' and not z.queda then 'Almacén'
+             when q.estado = 'LISTO_EN_ALMACEN' then coalesce(q.area, 'El área que lo pidió')
+$t$],
+  array[$t$             when q.estado = 'LISTO_EN_ALMACEN' then 'RECOJO_DEL_AREA'
+$t$, $t$             when z.rq is not null and (g.rq is not null or q.estado = 'LISTO_EN_ALMACEN' and not z.queda)
+               then case when z.falta_pedir then 'PRESTADO_POR_PEDIR' else 'PRESTADO' end
+             when q.estado = 'LISTO_EN_ALMACEN' then 'RECOJO_DEL_AREA'
+$t$],
+  array[$t$      left join salidas x on x.rq = q.id
+$t$, $t$      left join salidas x on x.rq = q.id
+      left join prestados z on z.rq = q.id
+$t$]]);

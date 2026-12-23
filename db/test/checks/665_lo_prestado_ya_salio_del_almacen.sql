@@ -428,6 +428,18 @@ select pg_temp.presta('b', 5);
 select pg_temp.entra('requerimientos');
 select pg_temp.igual((select string_agg(x.item || ': ' || trim_scale(x.prestado), ', ') from public.prestado_de_requerimientos(array[pg_temp.id('a'), pg_temp.id('b')]) x
     where x.requerimiento_id = pg_temp.id('b')) || ' · ' || (select count(*) from public.prestado_de_requerimientos(array[pg_temp.id('a')])), '1: 5 · 0', 'El requerimiento de B dice que sus 5 están prestados, y el de A no dice nada');
+create or replace function pg_temp.espera(p_rq text) returns text language sql as $$
+  select x.puesto || ' ' || x.espera from public.recorrido_de_requerimientos(array[pg_temp.id(p_rq)]) x where x.situacion = 'AHORA';
+$$;
+select pg_temp.igual(pg_temp.espera('a') || ', ' || pg_temp.espera('b'), 'Almacén YA_LLEGO_TODO, Requerimientos PRESTADO_POR_PEDIR',
+  'Y su recorrido espera el RQ de reposición, no que lo marquen listo');
+savepoint prestado;
+select pg_temp.lista('b');
+select pg_temp.entra('requerimientos');
+select pg_temp.igual(pg_temp.espera('b'), 'Requerimientos PRESTADO_POR_PEDIR', 'Tampoco dice que lo recoja el área si ya estaba listo');
+select public.registrar_rq_de_reposicion(pg_temp.prestamo('b'), pg_temp.id('repone b'), (select id from public.areas where codigo = 'MTZ'), 'Reposición de lo prestado', null);
+select pg_temp.igual(pg_temp.espera('b'), 'Almacén PRESTADO', 'Con el RQ de reposición registrado, solo espera');
+rollback to prestado;
 select pg_temp.entra('almacenero');
 select public.registrar_ingreso_almacen(pg_temp.id('regresa C'), pg_temp.id('m1'), 5, 'DEVOLUCION', 'Vale 665', null, 'PEN', pg_temp.id('préstamo b'));
 savepoint regreso;
