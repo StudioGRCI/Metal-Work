@@ -11,8 +11,9 @@
 --      aprobado.
 --   5. Aprobada la siguiente corrección, vale esa.
 --   6. Si el IGV de la versión aprobada quedó sin confirmar, abrir una corrección
---      no le cambia el total a Facturación; el margen sigue vacío, como antes, y
---      lo que se confirme en ese rato es de la corrección.
+--      no le cambia el total a Facturación y el margen sigue vacío, como antes.
+--      Lo que Ventas confirma en ese rato es de su corrección; lo que contesta
+--      Gerencia o Administración, del precio aprobado, y ninguno pisa al otro.
 --   7. `cotizacion_lo_aprobado`: nada si nunca se aprobó o está anulada, y nadie
 --      la llama de afuera.
 --
@@ -72,7 +73,8 @@ create or replace function pg_temp.lo_de_gerencia() returns jsonb language sql a
                  from public.codigos_internos_costo('QA620_A_27/01') k),
     'ot', (select jsonb_build_array(m.moneda_venta, m.precio_venta, m.incluye_igv, m.precio_neto_pen) from public.margen_ot(pg_temp.id('ot1')) m),
     'presupuesto_ot', (select p.presupuesto_pen from public.presupuesto_ot(pg_temp.id('ot1')) p),
-    'aprobada', (select jsonb_build_array(a.monto_venta, a.version) from public.cotizacion_aprobada_de_la_ot(pg_temp.id('ot1')) a));
+    'aprobada', (select jsonb_build_array(a.monto_venta, a.version) from public.cotizacion_aprobada_de_la_ot(pg_temp.id('ot1')) a),
+    'recorrido', (select jsonb_build_array(r.cotizacion_unidad, r.cotizacion_unidades) from public.codigo_interno_recorrido('QA620_A_27/01') r));
 $$;
 -- Lo que lee Contabilidad de la cotización: la bandeja, cada unidad y lo vendido
 -- del primer código. Sin `en_correccion`, que sí tiene que cambiar.
@@ -135,6 +137,7 @@ begin
     'el código, con su parte de lo aprobado: ' || (g->>'codigo'));
   perform test.afirmar(g->'ot' = '["PEN", 118000.00, true, 100000.00]'::jsonb and (g->>'presupuesto_ot')::numeric = 86956.52,
     'la OT, lo mismo: ' || (g->>'ot') || ' · ' || (g->>'presupuesto_ot'));
+  perform test.afirmar(g->'recorrido' = '[1, 2]'::jsonb, '«De la cotización al cobro» dice unidad 1 de 2: ' || (g->>'recorrido'));
   perform set_config('prueba.gerencia_antes', g::text, true);
 
   perform pg_temp.como('contabilidad');
@@ -305,7 +308,36 @@ begin
   set local role authenticated;
   select * into m from public.margen_ot(pg_temp.id('ot1'));
   perform test.afirmar(m.precio_venta = 150000 and m.incluye_igv is null and m.precio_neto_pen is null and m.margen_pct is null,
-    'el margen no toma el IGV de otra versión: sale vacío hasta que se apruebe una con el suyo');
+    'el margen no toma el IGV de otra versión: sale vacío hasta que se confirme el suyo');
+
+  -- El expediente se lo pregunta a Gerencia: contesta por el precio aprobado, y la
+  -- corrección de Ventas se queda con lo que Ventas dijo.
+  perform public.confirmar_igv_cotizacion(pg_temp.id('cot'), false);
+  select * into m from public.margen_ot(pg_temp.id('ot1'));
+  perform test.afirmar(m.incluye_igv = false and m.precio_neto_pen = 150000 and m.margen_pct is not null,
+    'Gerencia confirma el IGV del precio aprobado y el margen sale: ' || coalesce(m.precio_neto_pen::text, 'vacío'));
+  perform public.confirmar_igv_cotizacion(pg_temp.id('cot'), false);
+  reset role;
+  perform test.afirmar((select i.incluye_igv and i.version = 5 from public.cotizaciones_pdf_igv i where i.cotizacion_id = pg_temp.id('cot')),
+    'el de la corrección sigue siendo el que dijo Ventas');
+  perform pg_temp.como('administracion');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.confirmar_igv_cotizacion(%L, true)', pg_temp.id('cot')),
+    'el precio aprobado que ya tiene su IGV no se cambia desde otra pantalla', 'ya está confirmado como «sin IGV»');
+  reset role;
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  x := pg_temp.lo_de_contabilidad();
+  reset role;
+  perform test.afirmar(x = antes, 'a Facturación tampoco se le mueve nada: ' || x::text);
+
+  -- Aprobada la corrección, vale lo suyo: 99 000 con IGV en dos unidades.
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  update public.cotizaciones_pdf set estado = 'APROBADA' where id = pg_temp.id('cot');
+  select * into m from public.margen_ot(pg_temp.id('ot1'));
+  perform test.afirmar(m.precio_venta = 49500 and m.incluye_igv and m.precio_neto_pen = 41949.15,
+    'al aprobarla, el margen usa el IGV que Ventas confirmó: ' || coalesce(m.precio_neto_pen::text, 'vacío'));
   reset role;
 end $$;
 rollback to savepoint sin_confirmar;

@@ -1774,16 +1774,23 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
   aprobada: su total, su moneda, su IGV, sus unidades y la fecha en que se
   aprobó. Lo de la corrección entra recién cuando Gerencia la aprueba, y la
   bandeja de Facturación la sigue marcando «en corrección», sin dejar facturar.
-  Si el IGV de la versión aprobada quedó sin confirmar, el margen sale vacío y
-  lo que se confirme durante la corrección es de la corrección: se completa al
-  aprobarla. Lo resuelve `cotizacion_lo_aprobado`, que no se llama de afuera: la
-  leen solo las funciones que ya exigen su permiso. Comprobado con el check
-  `620`.
+  Si el IGV de la versión aprobada quedó sin confirmar, el margen sale vacío
+  hasta que Gerencia o Administración lo confirmen en el expediente: con una
+  corrección abierta, su respuesta va a la versión aprobada, y la de quien
+  registró la cotización, a su corrección (`confirmar_igv_cotizacion`; antes
+  las dos caían en la corrección y la última pisaba a la otra). Lo resuelve
+  `cotizacion_lo_aprobado`, que no se llama de afuera: la leen solo las
+  funciones que ya exigen su permiso. Comprobado con el check `620`.
 - La misma migración carga la merma y el presupuesto de cada OT al código con
   que se costea: los de una garantía o un mantenimiento van a «OT N», no a la
-  unidad fabricada, y el estado de cuenta de los contratistas nombra la OT de
-  cada código. No cambia quién los fija ni quién los lee. Comprobado con los
-  checks `621` y `559`.
+  unidad fabricada, lo mismo que lo que almacén le despacha a esa OT, y el
+  estado de cuenta de los contratistas nombra la OT de cada código. No cambia
+  quién los fija ni quién los lee. Comprobado con los checks `621` y `559`.
+- Y lo que vuelve al proveedor sin reposición deja de contar como comprado en
+  el Costeo, en el gasto y en las compras del código: en la OC de dos códigos lo
+  cargaba entero el que seguía en la línea. El IGV de la boleta de una parte va
+  con la misma cuenta (`compras_devueltas_sin_reponer`, interna). Nadie gana ni
+  pierde un permiso. Comprobado con el check `622`.
 - `ordenes_trabajo` no guarda un monto de cotización. Lo que Tesorería cobra
   sale de la factura de venta (`facturas_venta`), no de la cotización.
 - La cotización de venta no se arma ni se costea dentro de la aplicación. Se

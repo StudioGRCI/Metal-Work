@@ -20752,6 +20752,13 @@ export type Database = {
         }
         Returns: string[]
       }
+      compras_devueltas_sin_reponer: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          detalle_id: string | null
+          cantidad: number | null
+        }[]
+      }
       compras_en_gestion: {
         Args: Record<PropertyKey, never>
         Returns: {

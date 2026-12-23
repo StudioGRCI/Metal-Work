@@ -5,7 +5,8 @@
 --
 --   1. Fabricación con merma de 5 % y presupuesto de 40 000.
 --   2. La unidad vuelve por garantía: merma de 40 % y presupuesto de 3 000 en esa
---      OT. La fabricación no se mueve; la garantía lleva lo suyo.
+--      OT. La fabricación no se mueve; la garantía lleva lo suyo, también lo que
+--      almacén le despachó por su OT sin escribir un código.
 --   3. El mantenimiento de una unidad sin código, igual, en «OT N».
 --   4. Dos OT que sí van por el código de la unidad: manda la última merma y los
 --      presupuestos se suman, como antes.
@@ -51,14 +52,19 @@ begin
   insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
   values ('CHK621-1', 'Plancha de prueba 621', (select id from public.categorias_material order by 1 limit 1),
           (select id from public.unidades_medida order by 1 limit 1)) returning id into v_m;
-  -- S/ 1 000 a la unidad, S/ 200 a la garantía y S/ 100 al mantenimiento, con el
-  -- código con que el almacén los despacha.
+  -- S/ 1 000 a la unidad, S/ 200 a la garantía (120 con su código y 80 despachados
+  -- por su OT, que llevan el código de la unidad en el destino) y S/ 100 al
+  -- mantenimiento.
   set local session_replication_role = replica;
   insert into public.movimientos_materiales (id, tipo, material_id, cantidad, origen, documento_referencia, registrado_por, recibido_por_nombre,
                                              codigo_unidad, codigo_interno, cantidad_de_stock, precio_unitario, moneda)
   select gen_random_uuid(), 'SALIDA', v_m, x.cantidad, 'SALIDA_GENERAL', 'Para el taller', current_setting('prueba.administracion')::uuid,
          'Área de Maestranza', x.codigo, x.codigo, x.cantidad, 10, 'PEN'
-    from (values ('QA621_A_27/01', 100), ('OT 62102-2027', 20), ('OT 62103-2027', 10)) x(codigo, cantidad);
+    from (values ('QA621_A_27/01', 100), ('OT 62102-2027', 12), ('OT 62103-2027', 10)) x(codigo, cantidad);
+  insert into public.movimientos_materiales (id, tipo, material_id, cantidad, origen, documento_referencia, registrado_por, responsable_id,
+                                             requerimiento_detalle_id, orden_id, unidad_id, codigo_unidad, cantidad_de_stock, precio_unitario, moneda)
+  values (gen_random_uuid(), 'DESPACHO', v_m, 8, 'DESPACHO', 'Para la garantía', current_setting('prueba.administracion')::uuid,
+          current_setting('prueba.administracion')::uuid, gen_random_uuid(), current_setting('prueba.gar')::uuid, v_uni, 'QA621_A_27/01', 8, 10, 'PEN');
   set local session_replication_role = origin;
 end $$;
 

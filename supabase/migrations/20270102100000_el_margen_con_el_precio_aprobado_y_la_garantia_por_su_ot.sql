@@ -18,32 +18,43 @@
 --    aprobada; si no, la última versión que se archivó aprobada. La usan el
 --    costeo del código y el margen de la OT (el presupuesto y el cierre salen de
 --    ellos), y las tres lecturas de Facturación que tenían el mismo error: lo
---    vendido de un código, la bandeja y lo de cada unidad. La bandeja dice
+--    vendido de un código, la bandeja y lo de cada unidad. El recorrido del
+--    código cuenta también las unidades aprobadas. La bandeja dice
 --    además la fecha y la carrocería de lo aprobado: con la corrección rechazada
 --    ponía «Aprobada el» y el día del rechazo.
 --
---    Lo que no resuelve: si el IGV de la versión aprobada quedó sin confirmar
---    (el formulario lo exige, pero anotarlo puede fallar), el margen sale vacío
---    como antes, y confirmarlo durante la corrección contesta por la corrección,
---    no por la aprobada. Se completa al aprobarla. En producción, el 23/12/2026,
---    todas las aprobadas lo tienen.
+--    Si el IGV de la versión aprobada quedó sin confirmar (el formulario lo
+--    exige, pero anotarlo puede fallar), el margen sale vacío como antes, y el
+--    expediente de la OT lo pregunta con el precio aprobado. Con una corrección
+--    abierta esa respuesta iba a la corrección y pisaba lo que Ventas dijo de
+--    ella: desde aquí va a la versión aprobada (`confirmar_igv_cotizacion`).
 --
 -- 2. La garantía y el mantenimiento se costean por el número de su OT
 --    (20261120500000), pero la merma que Diseño evalúa y el presupuesto que se
 --    fija en esas OT iban al código de la unidad: la merma de la garantía
 --    reemplazaba a la de fabricación y los dos presupuestos se sumaban. Desde
---    aquí los dos van con `codigo_de_costeo_de_la_ot`, como los gastos de la OT.
+--    aquí los dos van con `codigo_de_costeo_de_la_ot`, como los gastos de la OT,
+--    y con ellos el material despachado para esa OT sin un código escrito: es
+--    sobre lo que se calcula la merma.
 --    El estado de cuenta de los contratistas tenía lo mismo con el número de OT:
 --    al abrir una garantía, el trabajo de fabricación pasaba a mostrar esa OT.
 --
--- 3. `codigo_interno_lineas` guarda un solo plan (`plan_cache_mode`): en una
+-- 3. Lo que vuelve al proveedor sin reposición seguía contando como comprado, y
+--    en la OC de dos códigos lo cargaba uno solo: al volver a la lista de lo que
+--    falta comprar, su insumo se separa de la línea, y la línea entera quedaba
+--    para el código que seguía en ella. Las compras del código van desde aquí sin lo
+--    devuelto. Las compras no suman al costo; el IGV de la boleta de una parte,
+--    sí, y va con la misma cuenta. El descuento de una nota de crédito no cambia:
+--    es dinero que se dejó de pagar, y se reparte entero entre lo que quedó.
+--
+-- 4. `codigo_interno_lineas` guarda un solo plan (`plan_cache_mode`): en una
 --    conexión nueva, Postgres la planificaba otra vez en cada una de las
 --    primeras llamadas, y cada lista la llama dos veces.
 --
 -- Nadie gana ni pierde un permiso, ninguna columna cambia y no se toca ninguna
 -- fila. Con todas las cotizaciones aprobadas y sin OT de garantía ni de
--- mantenimiento (así está producción el 23/12/2026) cada función devuelve lo
--- mismo que antes.
+-- mantenimiento (así está producción el 23/12/2026) solo cambian las compras de
+-- las OC con algo devuelto que no se repone.
 -- =============================================================================
 
 -- 0. La guarda: se reescriben enteras, así que tienen que ser las que conoce el repositorio ----------
@@ -54,12 +65,15 @@ do $$
 declare
   conocidas constant jsonb := '{
     "margen_ot(uuid)": ["31a5d97beec1781a0967f69640473dee", "a3875ae517abdda41e79fe6f19ff145e"],
-    "codigo_interno_lineas(text,boolean)": ["0a1ace0146220c80018ec2d41526616e", "eceb6c0dfe32307ed918b633c6162340"],
+    "codigo_interno_lineas(text,boolean)": ["0a1ace0146220c80018ec2d41526616e", "19e3a23af2cefc53d5bea74f472f5d48"],
     "codigos_internos_costo_calculado(text)": ["bb161aca193fc68361cee063d7d22d72", "aecb7f59c97d7bf9f0ead27b83715d35"],
     "codigo_interno_lo_vendido(text)": ["043e0d1a3af3344c82682960b743b71f", "29d1c91585919dd8a70d992b13158da3"],
     "cotizaciones_para_facturar()": ["324b09d17d3f2e40ccc21a7924fd5791", "240707bfae4bb3555508f3d6d6b0721c"],
     "facturacion_por_unidad(uuid[])": ["2799a895d429a8b8c32672c3c819ede0", "bf1ea38c1601d90bb5f410046c53961b"],
-    "estado_de_cuenta_contratistas(date)": ["c11d4303ea1b8d1daaf0383aedc9d613", "16b9fbb5022d68ea24797cee1195e738"]
+    "estado_de_cuenta_contratistas(date)": ["c11d4303ea1b8d1daaf0383aedc9d613", "16b9fbb5022d68ea24797cee1195e738"],
+    "confirmar_igv_cotizacion(uuid,boolean)": ["4d09f22eef99e4bf8e84b471d1779bfb", "242bc5aa1593b5fe24976d72e5306d0a"],
+    "codigo_interno_recorrido(text)": ["3560c133732a6ff3ee8b64e044814868", "33055cded4c6f2b278fc607d87b0c572"],
+    "codigo_interno_lineas_igv_de_parte(text)": ["d2d5e275f22c29843d4057051224c551", "3c99f1bcddcb208730e3581bcd0fbe2e"]
   }';
   firma text;
   huella text;
@@ -125,6 +139,33 @@ $$;
 comment on function public.cotizacion_lo_aprobado(uuid) is
   'Lo que Gerencia aprobó de una cotización: el total, la moneda, si trae IGV (vacío si no se confirmó para esa versión), las unidades, cuándo, y el último IGV confirmado hasta esa versión, que es el que usa Facturación. La fila si está aprobada; con una corrección por revisar o rechazada, la última versión que se archivó aprobada. Una fila, o ninguna si nunca se aprobó o está anulada. Sin pedir permiso: la llaman el costeo, el margen y Facturación, que exigen el suyo. Migración 20270102100000.';
 revoke all on function public.cotizacion_lo_aprobado(uuid) from public, anon, authenticated;
+
+-- Lo devuelto al proveedor que no se repone, por línea de OC: lo mismo que `sin_reponer` de
+-- `cuenta_de_la_linea_de_compra`, de todas las líneas a la vez.
+create or replace function public.compras_devueltas_sin_reponer()
+returns table (detalle_id uuid, cantidad numeric)
+language plpgsql
+stable
+rows 50
+set search_path to 'public'
+as $$
+#variable_conflict use_column
+begin
+  return query
+  select m.orden_compra_detalle_id, sum(m.cantidad::numeric - r.repuesto)
+    from public.movimientos_materiales m
+    cross join lateral (
+      select coalesce(sum(x.cantidad::numeric), 0) as repuesto
+        from public.movimientos_materiales x
+       where x.repone_devolucion = m.id) r
+   where m.tipo = 'DEVOLUCION_PROVEEDOR' and not m.se_repone and m.orden_compra_detalle_id is not null
+   group by m.orden_compra_detalle_id
+  having sum(m.cantidad::numeric - r.repuesto) > 0;
+end;
+$$;
+comment on function public.compras_devueltas_sin_reponer() is
+  'Cuánto de cada línea de OC volvió al proveedor y no se repone. Sin pedir permiso: la llaman las líneas del costeo, que solo leen funciones con el suyo. Migración 20270102100000.';
+revoke all on function public.compras_devueltas_sin_reponer() from public, anon, authenticated;
 
 -- 2. El margen de la OT: su parte del precio que Gerencia aprobó ---------------------------------------
 CREATE OR REPLACE FUNCTION public.margen_ot(p_orden uuid)
@@ -236,7 +277,12 @@ begin
     select 'MANO_OBRA_SIN_COSTO', e.codigo, e.fecha, e.horas, null::numeric, e.trabajador_id, e.reporte_id, e.trabajo_id, e.labor from espera e
   ), salida_base as (
     select m.id, m.registrado_en, m.material_id, m.precio_unitario, m.moneda, m.documento_referencia, rq.numero as rq_numero,
-           public.normalizar_codigo_interno(coalesce(m.codigo_interno, rq.codigo_interno, u.codigo_interno, uo.codigo_interno,
+           -- Lo despachado para una garantía o un mantenimiento, sin un código escrito,
+           -- es de su OT y no de la unidad: el mismo código donde va su merma.
+           public.normalizar_codigo_interno(coalesce(m.codigo_interno, rq.codigo_interno,
+                                                     case when ot.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO')
+                                                          then public.codigo_de_costeo_de_la_ot(ot.tipo_trabajo::text, ot.numero, null) end,
+                                                     u.codigo_interno, uo.codigo_interno,
                                                      case when m.unidad_id is null then m.codigo_unidad end)) as codigo,
            greatest(m.cantidad - coalesce((select sum(x.cantidad) from public.movimientos_materiales x
                                             where x.devolucion_de = m.id), 0), 0)::numeric as cantidad,
@@ -318,19 +364,23 @@ begin
       from porcion p
   ), compra_linea as (
     -- La línea sin insumos (la directa, o la OC de antes) va entera al código de la OC.
+    -- Lo que volvió al proveedor sin reposición no cuenta como comprado: su insumo se
+    -- separa de la línea para comprarlo otra vez, y sin descontarlo el código que se
+    -- queda en la línea cargaba con ella entera (20270102100000).
     select c.id, coalesce(r.codigo, public.normalizar_codigo_interno(c.codigo_interno)) as codigo,
-           d.id as detalle_id, d.precio_unitario,
-           d.cantidad * d.precio_unitario * coalesce(r.parte, 1) as importe
+           d.id as detalle_id, d.precio_unitario, v.cantidad is not null as con_devuelto,
+           (d.cantidad - coalesce(v.cantidad, 0)) * d.precio_unitario * coalesce(r.parte, 1) as importe
       from public.ordenes_compra_materiales c
       left join public.orden_compra_material_detalles d on d.orden_compra_id = c.id
       left join reparto r on r.detalle_id = d.id
+      left join public.compras_devueltas_sin_reponer() v on v.detalle_id = d.id
      where c.aprobacion not in ('RECHAZADA', 'ANULADA')
   ), compra as (
     select l.codigo, c.id, public.nombre_de_oc(c.numero, c.referencia) as numero,
            (c.creado_en at time zone 'America/Lima')::date as fecha, c.proveedor, c.moneda,
            coalesce(sum(l.importe) filter (where l.precio_unitario is not null), 0)::numeric as monto,
            count(l.detalle_id) filter (where l.precio_unitario is null)::integer as sin_precio,
-           count(l.detalle_id)::numeric as lineas
+           count(l.detalle_id)::numeric as lineas, bool_or(l.con_devuelto) as con_devuelto
       from compra_linea l
       join public.ordenes_compra_materiales c on c.id = l.id
      where l.codigo is not null
@@ -422,7 +472,8 @@ begin
     join public.materiales mat on mat.id = v.material_id
     left join public.unidades_medida um on um.id = mat.unidad_medida_id
   union all
-  select c.codigo, 'COMPRAS', c.fecha, c.proveedor::text, null::text, c.lineas,
+  select c.codigo, 'COMPRAS', c.fecha, c.proveedor::text,
+         case when c.con_devuelto then 'Sin lo devuelto al proveedor que no se repone' end::text, c.lineas,
          case when c.lineas = 1 then 'línea' else 'líneas' end::text, null::numeric, null::numeric, c.moneda::text,
          round(c.monto, 2), c.sin_precio, c.numero::text, c.id
     from compra c
@@ -488,7 +539,7 @@ begin
 end;
 $function$;
 comment on function public.codigo_interno_lineas(text, boolean) is
-  'Las líneas del costeo de un código interno (o de todos), sin pedir permiso: mano de obra, materiales (lo salido con el código TODOS LOS ACTIVOS se reparte en partes iguales entre los códigos que trabajaron ese mes), compras (no van al total; la OC con insumos de varios códigos se reparte entre ellos), órdenes de servicio, recibos por honorarios de los subcontratos y, cuando se pide la mano de obra, los gastos del mes (por horas de cada unidad en el mes, con el sueldo de la oficina; los registrados antes con tasa o en partes iguales, así), los egresos de caja con el código, los gastos aprobados en la OT de la unidad, la merma que Diseño evaluó en ella (la de una garantía o un mantenimiento, en el código de su OT) y el recargo de las horas extras. Solo la llaman codigo_interno_costeo (Gerencia), codigos_internos_costo, codigo_interno_gasto y codigos_internos_gasto (Requerimientos, sin la mano de obra) y codigo_interno_compras. documento de las líneas de compras, del IGV de la boleta de una parte y de la nota de crédito: el nombre de la OC armado por nombre_de_oc.';
+  'Las líneas del costeo de un código interno (o de todos), sin pedir permiso: mano de obra, materiales (lo salido con el código TODOS LOS ACTIVOS se reparte en partes iguales entre los códigos que trabajaron ese mes), compras (no van al total; sin lo devuelto al proveedor que no se repone; la OC con insumos de varios códigos se reparte entre ellos), órdenes de servicio, recibos por honorarios de los subcontratos y, cuando se pide la mano de obra, los gastos del mes (por horas de cada unidad en el mes, con el sueldo de la oficina; los registrados antes con tasa o en partes iguales, así), los egresos de caja con el código, los gastos aprobados en la OT de la unidad, la merma que Diseño evaluó en ella (la de una garantía o un mantenimiento, en el código de su OT) y el recargo de las horas extras. Solo la llaman codigo_interno_costeo (Gerencia), codigos_internos_costo, codigo_interno_gasto y codigos_internos_gasto (Requerimientos, sin la mano de obra) y codigo_interno_compras. documento de las líneas de compras, del IGV de la boleta de una parte y de la nota de crédito: el nombre de la OC armado por nombre_de_oc.';
 
 -- 4. El costeo de cada código: el precio aprobado, y el presupuesto de cada OT en su código ------------
 CREATE OR REPLACE FUNCTION public.codigos_internos_costo_calculado(p_codigo text)
@@ -970,3 +1021,215 @@ end;
 $function$;
 comment on function public.estado_de_cuenta_contratistas(date) is
   'El estado de cuenta de los contratistas de mano de obra a una fecha de corte (el Excel de Subcontratos): el costo total (lo pactado, o lo facturado si lo pasa; terminado, lo facturado), el avance del reporte diario en el corte y siete días antes, y lo pagado en bruto antes y en la semana del corte. La OT es la que se costea con el código del subcontrato: la de fabricación, por el de su unidad; la garantía y el mantenimiento, por su número; sin una OT así, va vacía y el cliente es el de la unidad (20270102100000).';
+
+-- 9. El IGV que se confirma con una corrección abierta ------------------------------------------------
+-- El expediente de la OT pregunta por el precio que Gerencia aprobó. Con una corrección abierta, la
+-- respuesta se guardaba en la corrección y pisaba lo que Ventas había dicho de ella.
+CREATE OR REPLACE FUNCTION public.confirmar_igv_cotizacion(p_cotizacion uuid, p_incluye_igv boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_version integer;
+  v_estado  text;
+  v_numero  text;
+  v_registro uuid;
+  v_archivada boolean;
+  v_aprobada record;
+begin
+  if not (public.es_admin()
+          or public.tiene_permiso('cotizaciones.crear')
+          or public.tiene_permiso('cotizaciones.revisar')
+          or public.tiene_permiso('cotizaciones.liberar_tesoreria')) then
+    raise exception 'No tienes permiso para confirmar si el precio de la cotización incluye IGV.'
+      using errcode = 'insufficient_privilege';
+  end if;
+  if p_incluye_igv is null then
+    raise exception 'Indica si el precio de la cotización incluye IGV o no.';
+  end if;
+
+  select c.version, c.estado::text, c.numero, c.registrado_por, c.archivada_en is not null
+    into v_version, v_estado, v_numero, v_registro, v_archivada
+    from public.cotizaciones_pdf c where c.id = p_cotizacion;
+  if not found then
+    raise exception 'La cotización no existe.';
+  end if;
+  if v_estado = 'ANULADA' then
+    raise exception 'La cotización % está anulada: su precio ya no se usa.', v_numero;
+  end if;
+
+  -- Con una corrección por revisar o rechazada, el IGV de la corrección lo dice
+  -- quien la sube, que es quien registró la cotización. Los demás contestan por el
+  -- precio que Gerencia aprobó, el que ven en el expediente: va a esa versión, si
+  -- le faltaba, y no toca la corrección. El administrador puede ser los dos:
+  -- contesta por la corrección mientras ella no tenga el suyo.
+  if v_estado <> 'APROBADA'
+     and v_registro is distinct from public.usuario_actual()
+     and not (public.es_admin()
+              and not exists (select 1 from public.cotizaciones_pdf_igv i
+                               where i.cotizacion_id = p_cotizacion and i.version = v_version)) then
+    select v.id, v.incluye_igv into v_aprobada
+      from public.cotizaciones_pdf_versiones v
+     where v.cotizacion_id = p_cotizacion and v.estado_al_archivar = 'APROBADA'
+     order by v.version desc
+     limit 1;
+    if found then
+      if v_aprobada.incluye_igv is null then
+        if v_archivada then
+          raise exception 'La cotización % está archivada: desarchívala antes de confirmar su IGV.', v_numero
+            using errcode = 'check_violation';
+        end if;
+        update public.cotizaciones_pdf_versiones set incluye_igv = p_incluye_igv where id = v_aprobada.id;
+      elsif v_aprobada.incluye_igv <> p_incluye_igv then
+        raise exception 'El precio aprobado de la cotización % ya está confirmado como «%». Recarga la pantalla.',
+          v_numero, case when v_aprobada.incluye_igv then 'incluye IGV' else 'sin IGV' end
+          using errcode = 'check_violation';
+      end if;
+      return;
+    end if;
+  end if;
+
+  insert into public.cotizaciones_pdf_igv (cotizacion_id, version, incluye_igv, confirmado_por, confirmado_en)
+  values (p_cotizacion, v_version, p_incluye_igv, public.usuario_actual(), now())
+  on conflict (cotizacion_id) do update
+    set version = excluded.version,
+        incluye_igv = excluded.incluye_igv,
+        confirmado_por = excluded.confirmado_por,
+        confirmado_en = excluded.confirmado_en;
+end;
+$function$;
+comment on function public.confirmar_igv_cotizacion(uuid, boolean) is
+  'Anota si el precio de una cotización trae IGV, para la versión vigente. Con una corrección por revisar o rechazada, quien la registró contesta por la corrección; los demás (Gerencia, Administración), por la última versión aprobada, si le faltaba (20270102100000). Lo pide el alta de la cotización, su corrección y el expediente de la OT.';
+
+-- 10. «De la cotización al cobro»: las unidades que Gerencia aprobó -----------------------------------
+CREATE OR REPLACE FUNCTION public.codigo_interno_recorrido(p_codigo text)
+ RETURNS TABLE(cotizacion_id uuid, cotizacion_numero text, cotizacion_estado text, cotizacion_fecha date, cotizaciones integer, ot_id uuid, ot_numero text, ot_estado text, ot_tipo text, ot_del_taller boolean, ot_entregada_el date, ordenes integer, cotizacion_unidad integer, cotizacion_unidades integer)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+declare
+  v_codigo constant text := public.normalizar_codigo_interno(p_codigo);
+begin
+  perform public.exigir_permiso('codigos_internos.ver');
+  if v_codigo is null then
+    return;
+  end if;
+
+  return query
+  with ot as (
+    select o.id, o.numero::text as numero, o.estado::text as estado, o.tipo_trabajo::text as tipo,
+           o.abierta_en_taller, o.cotizacion_pdf_id, o.creado_en, coalesce(o.numero_de_unidad, 1)::integer as unidad
+      from public.ordenes_trabajo o
+      join public.unidades u on u.id = o.unidad_id
+     where public.normalizar_codigo_interno(u.codigo_interno) = v_codigo
+       and o.estado::text <> 'ANULADA'
+  ), cot as (
+    -- Las cotizaciones del código. La de una unidad, con la regla del costeo: su
+    -- OT no anulada más reciente es de este código. La de varias unidades es de
+    -- cada uno de sus códigos: basta que una OT vigente suya lo lleve, y esa OT
+    -- dice qué unidad es.
+    select c.id, c.numero::text as numero, c.estado::text as estado,
+           (c.creado_en at time zone 'America/Lima')::date as fecha,
+           public.cotizacion_fue_aprobada(c.id) as aprobada, c.creado_en,
+           case when n.unidades > 1 then
+             (select o.unidad from ot o where o.cotizacion_pdf_id = c.id order by o.creado_en desc limit 1) end as unidad,
+           n.unidades
+      from public.cotizaciones_pdf c
+      -- Las que Gerencia aprobó, como en «Factura y cobro»: las de una corrección no valen todavía.
+      left join lateral public.cotizacion_lo_aprobado(c.id) a on true
+      cross join lateral (select coalesce(a.unidades, c.cantidad_unidades::integer) as unidades) n
+     where c.id in (select cotizacion_pdf_id from ot where cotizacion_pdf_id is not null)
+       and c.estado::text <> 'ANULADA'
+       and (n.unidades > 1 or public.codigo_interno_de_cotizacion(c.id) = v_codigo)
+  ), la_cot as (
+    select * from cot order by aprobada desc, creado_en desc limit 1
+  ), la_ot as (
+    select o.* from ot o
+     order by (o.cotizacion_pdf_id is not distinct from (select id from la_cot)) desc,
+              (o.tipo = 'GARANTIA') asc,
+              o.creado_en desc
+     limit 1
+  )
+  select k.id, k.numero, k.estado, k.fecha, (select count(*)::integer from cot),
+         o.id, o.numero, o.estado, o.tipo, o.abierta_en_taller,
+         (select max(e.fecha_entrega) from public.ot_entregas e where e.orden_id = o.id),
+         (select count(*)::integer from ot),
+         k.unidad, case when k.unidades > 1 then k.unidades end
+    from (select 1) x
+    left join la_cot k on true
+    left join la_ot o on true;
+end;
+$function$;
+comment on function public.codigo_interno_recorrido(text) is
+  'La cotización y la OT que cuentan la historia del código, elegidas con la regla del costeo; de la cotización de varias unidades, qué unidad es este código (cotizacion_unidad de cotizacion_unidades), de las que Gerencia aprobó. Lo lee quien ve los códigos internos. Migraciones 20261126640000, 20261126998900 y 20270102100000.';
+
+-- 11. Lo devuelto al proveedor, en el IGV de la boleta de una parte ----------------------------------
+CREATE OR REPLACE FUNCTION public.codigo_interno_lineas_igv_de_parte(p_codigo text)
+ RETURNS TABLE(codigo text, fuente text, fecha date, concepto text, detalle text, cantidad numeric, unidad text, horas numeric, precio_unitario numeric, moneda text, monto numeric, sin_precio integer, documento text, referencia_id uuid)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+begin
+  return query
+  with parte as (
+    -- El IGV que la boleta trae dentro: la tasa es la misma de total_orden_compra.
+    select b.id, b.numero_documento, b.fecha_emision, b.orden_compra_id,
+           b.monto_de_la_parte - round(b.monto_de_la_parte / 1.18, 2) as igv
+      from public.documentos_compra_material b
+      join public.ordenes_compra_materiales c on c.id = b.orden_compra_id
+     where b.monto_de_la_parte is not null and b.parte_trae_igv and b.anulado_en is null
+       and c.con_factura and c.aprobacion not in ('RECHAZADA', 'ANULADA')
+  ), porcion as (
+    select rl.orden_compra_detalle_id as detalle_id, public.normalizar_codigo_interno(rq.codigo_interno) as codigo,
+           sum(greatest(rl.cantidad - coalesce(rl.cantidad_en_stock, 0), 0))::numeric as falta
+      from public.requerimiento_lineas rl
+      join public.requerimientos rq on rq.id = rl.requerimiento_id
+     where rl.orden_compra_detalle_id is not null
+     group by 1, 2
+  ), reparto as (
+    select p.detalle_id, p.codigo,
+           coalesce(p.falta / nullif(sum(p.falta) over (partition by p.detalle_id), 0),
+                    1.0 / count(*) over (partition by p.detalle_id))::numeric as parte
+      from porcion p
+  ), linea as (
+    -- Lo de la OC que va a cada código, y lo de toda la OC, con los mismos precios.
+    select x.id, x.numero_documento, x.fecha_emision, x.igv, c.moneda,
+           public.nombre_de_oc(c.numero, c.referencia) as compra,
+           coalesce(r.codigo, public.normalizar_codigo_interno(c.codigo_interno)) as codigo,
+           -- Lo devuelto que no se repone cuenta en toda la OC y en ningún código: su
+           -- IGV vuelve con su dinero, y no lo carga el otro código.
+           sum((d.cantidad - coalesce(v.cantidad, 0)) * d.precio_unitario * coalesce(r.parte, 1))::numeric as importe,
+           bool_or(bool_or(v.cantidad is not null)) over (partition by x.id) as con_devuelto,
+           sum(sum(d.cantidad * d.precio_unitario * coalesce(r.parte, 1))) over (partition by x.id)::numeric as base
+      from parte x
+      join public.ordenes_compra_materiales c on c.id = x.orden_compra_id
+      join public.orden_compra_material_detalles d on d.orden_compra_id = c.id and d.precio_unitario is not null
+      left join reparto r on r.detalle_id = d.id
+      left join public.compras_devueltas_sin_reponer() v on v.detalle_id = d.id
+     where x.igv > 0
+     group by x.id, x.numero_documento, x.fecha_emision, x.igv, c.moneda, c.id, c.numero, c.referencia,
+              coalesce(r.codigo, public.normalizar_codigo_interno(c.codigo_interno))
+  )
+  select l.codigo, 'MATERIALES'::text, l.fecha_emision,
+         ('IGV de la boleta ' || l.numero_documento || ' (una parte)')::text,
+         ('Pagó IGV que no se recupera: '
+          || case when l.importe >= l.base then 'todo va a este código'
+                  else trim(trailing '.' from to_char(round(l.importe / l.base * 100, 2), 'FM990.99'))
+                       || ' % va a este código, lo de la OC que es suyo'
+                       || case when l.con_devuelto then ', sin lo devuelto al proveedor' else '' end end)::text,
+         1::numeric, null::text, null::numeric,
+         round(l.igv * l.importe / l.base, 2), l.moneda::text, round(l.igv * l.importe / l.base, 2),
+         0, l.compra::text, l.id
+    from linea l
+   where l.codigo is not null and l.importe > 0 and l.base > 0
+     and (public.normalizar_codigo_interno(p_codigo) is null or l.codigo = public.normalizar_codigo_interno(p_codigo));
+end;
+$function$;
+comment on function public.codigo_interno_lineas_igv_de_parte(text) is
+  'El IGV de la boleta de una parte de la OC en cada código: lo de la OC que quedó en ese código sobre toda la OC, sin lo devuelto al proveedor que no se repone (20270102100000). La llama codigo_interno_lineas, no la gente.';
