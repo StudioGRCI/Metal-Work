@@ -11,6 +11,13 @@
  * espera a los controles de la página. Si la pantalla redirige ya en el
  * navegador, la espera vuelve a empezar en la página de llegada: tras ingresar
  * caía con «Execution context was destroyed» (vigésima pasada).
+ *
+ * Y a que se pinte lo que ya llegó. El menú sale primero y la pantalla llega
+ * después: React la deja escondida al final de la página y la pone en su sitio
+ * hasta 0,3 s más tarde, para no parpadear. En ese rato <main> tiene solo el
+ * esqueleto, que ya está tomado, y la prueba leía cero filas donde había tres
+ * (Tipo de cambio, 2026-12-23). Se mira con la página ya cargada entera: una
+ * prueba que retiene una cuenta a propósito no se queda esperándola.
  */
 export async function conReact(pagina, ms = 60000) {
   const limite = Date.now() + ms
@@ -22,6 +29,7 @@ export async function conReact(pagina, ms = 60000) {
         const tomado = (el) => Object.keys(el).some((k) => k.startsWith('__reactFiber'))
         return tomado(raiz) && [...raiz.querySelectorAll('button, input, select, textarea, a[href], summary')].every(tomado)
       }, null, { timeout: Math.max(1000, limite - Date.now()), polling: 100 })
+      if (await pintarLoQueLlego(pagina)) continue
       // Lo hidratado se confirma en el cuadro siguiente.
       await pagina.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(listo))))
       return
@@ -39,6 +47,15 @@ export async function conReact(pagina, ms = 60000) {
       throw new Error(`React no tomó la pantalla en ${ms / 1000} s: ${JSON.stringify(como)} (${e.message.split('\n')[0]})`)
     }
   }
+}
+
+/** Espera a que lo que ya llegó ocupe su sitio. Dice si algo cambió: hay que volver a esperar a React. */
+async function pintarLoQueLlego(pagina) {
+  const porPintar = () => document.readyState === 'complete' && document.querySelector('template[id^="B:"], div[hidden][id^="S:"]') !== null
+  if (!(await pagina.evaluate(porPintar))) return false
+  return pagina.waitForFunction(() => !document.querySelector('template[id^="B:"], div[hidden][id^="S:"]'), null, { timeout: 3000, polling: 50 })
+    // Lo que no llega (la conexión se cortó) no se espera más: la prueba mira lo que hay.
+    .then(() => true, () => false)
 }
 
 /** Cada `goto` y `reload` de la página espera a React (`conReact`). */

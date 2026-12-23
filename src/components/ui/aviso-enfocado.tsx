@@ -20,6 +20,8 @@ export function AvisoEnfocado({
   aviso = false,
   sinQuitarloAQuienEscribe = false,
   sinMoverLaPagina = false,
+  soloSiQuedoSuelto = false,
+  sinQuitarloAOtroAviso = false,
   className,
 }: {
   children: React.ReactNode
@@ -36,10 +38,26 @@ export function AvisoEnfocado({
   sinQuitarloAQuienEscribe?: boolean
   /** Para el que reemplaza solo al botón que tenía el cursor: lo recibe donde está, aunque la persona ya mire otra cosa. */
   sinMoverLaPagina?: boolean
+  /**
+   * Para el que reemplaza al botón que se tocó en una lista (`ListaQueSeDecide`):
+   * toma el cursor si ese botón se lo llevó al irse. Si la persona ya está en otra
+   * fila, se queda con ella.
+   */
+  soloSiQuedoSuelto?: boolean
+  /**
+   * Con `soloSiQuedoSuelto`, para el que llega solo (otra persona decidió esa fila): no
+   * se lo quita al de la fila que se acaba de decidir. Se lo llevaba a otra más abajo,
+   * y con Tab se saltaban las que seguían esperando en medio.
+   */
+  sinQuitarloAOtroAviso?: boolean
   className?: string
 }) {
   const elemento = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
+    // `main`: ahí lo deja la ventana cuyo botón ya no existe (`devolverElCursor`).
+    // Otro aviso: el de la fila que se decidió antes, que ya se leyó.
+    const suelto = sinQuitarloAOtroAviso ? 'body, main' : 'body, main, [role="status"]'
+    if (soloSiQuedoSuelto && document.activeElement && !document.activeElement.matches(suelto)) return
     if (sinQuitarloAQuienEscribe && document.activeElement?.matches('input, textarea, select')) {
       // Sin el cursor, por lo menos a la vista.
       elemento.current?.scrollIntoView({ block: 'nearest' })

@@ -8,11 +8,12 @@
  *      aprobar» cuando la decide, también al que no la decidió.
  *   2. Gerencia abre «Compra por aprobar» desde la campana, en 390 y 1440: cae
  *      en esa compra, marcada, con el cursor y entera a la vista. Aprueba, y la
- *      marca no salta a la fila de «Anular» de esa OC ni sale «ya no espera tu
- *      aprobación» de lo que acaba de decidir. El aviso de esa compra, abierto
- *      otra vez desde la campana sin salir de la pantalla, y también entrando de
- *      nuevo, cae en «Decididas», no en «Anular»; y si la compra sigue por
- *      aprobar, vuelve a bajar hasta ella.
+ *      marca sigue en su tarjeta, no salta a la fila de «Anular» de esa OC, ni
+ *      sale «ya no espera tu aprobación» de lo que acaba de decidir. El aviso de
+ *      esa compra, abierto otra vez desde la campana sin salir de la pantalla,
+ *      cae en esa tarjeta, que dice «Aprobada»; entrando de nuevo, en
+ *      «Decididas», no en «Anular»; y si la compra sigue por aprobar, vuelve a
+ *      bajar hasta ella.
  *   3. Una clase de aviso de cada una que tiene el banco, abierta por la cuenta
  *      que la recibió, en 390: la fila marcada y a la vista, o la pantalla dice
  *      que ya no está; sin errores y sin salirse de costado. `SOLO_CIRCUITO=1`
@@ -235,14 +236,17 @@ for (const [n, ancho] of [[0, 390], [1, 1440]]) {
   await pagina.locator(`[data-anulable="${numero}"]`).waitFor({ state: 'attached', timeout: 15000 })
   await pagina.waitForTimeout(1200)
   const despues = await marcaDe(pagina)
-  comprobar(!despues.anular && despues.marcadas === 0, `[Gerencia ${ancho}] aprobada, la marca no salta a otra fila ${JSON.stringify(despues)}`)
+  comprobar(
+    !despues.anular && despues.marcadas === 1 && despues.documento?.includes(oc[n]) && /Aprobada/.test(despues.nombre),
+    `[Gerencia ${ancho}] aprobada, la marca sigue en su tarjeta y no salta a otra fila ${JSON.stringify(despues)}`,
+  )
   comprobar(despues.dice === null, `[Gerencia ${ancho}] ni dice «ya no está» de lo que acaba de decidir: «${despues.dice ?? ''}»`)
   await pagina.screenshot({ path: `${CAPTURAS}/aviso-gerencia-aprobo-${ancho}.png` })
 
   const reabierto = await desdeLaCampana()
   comprobar(
     !reabierto.anular && reabierto.documento?.includes(oc[n]) && reabierto.conElCursor && reabierto.aLaVista,
-    `[Gerencia ${ancho}] ya aprobada y sin salir de la pantalla, el mismo aviso cae en «Decididas» ${JSON.stringify(reabierto)}`,
+    `[Gerencia ${ancho}] ya aprobada y sin salir de la pantalla, el mismo aviso cae en su tarjeta, no en «Anular» ${JSON.stringify(reabierto)}`,
   )
   comprobar(/Aprobada/.test(reabierto.nombre), `[Gerencia ${ancho}] y el lector de pantalla dice qué se decidió: «${reabierto.nombre}»`)
 

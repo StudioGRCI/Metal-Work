@@ -146,7 +146,8 @@ export async function cargarAtencionMateriales(permisos: {
   const idsRequerimiento = [...new Set((atencion.data ?? []).map((linea) => linea.requerimiento_id).filter((id): id is string => Boolean(id)))]
   const consultaCompras = supabase.from('v_orden_compra_material_pendiente')
     .select('id, requerimiento_id, requerimiento_detalle_id, proveedor, referencia, fecha_estimada, cantidad_comprada, cantidad_recibida, cantidad_pendiente, orden_compra_id')
-    .order('fecha_estimada', { nullsFirst: false }).limit(300)
+    // El desempate: sin él, la compra que se acaba de guardar cambiaba de lugar con las de su misma fecha.
+    .order('fecha_estimada', { nullsFirst: false }).order('orden_compra_id').order('id').limit(300)
   if (ordenId && idsRequerimiento.length > 0) consultaCompras.in('requerimiento_id', idsRequerimiento)
   const compras = (permisos.verCompras || permisos.recibir || permisos.crearCompra) && (!ordenId || idsRequerimiento.length > 0)
     ? await consultaCompras : { data: [], error: null }

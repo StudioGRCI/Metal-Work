@@ -53,10 +53,10 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "La orden sale de tu lista",
+      "rotulo": "La orden ya no espera tu firma",
       "tomas": [{ "captura": "04-aprobada", "resalte": "titulo" }],
       "frases": [
-        "La orden queda aprobada, y sale de lo que espera tu firma."
+        "La orden queda aprobada, y ya no espera tu firma."
       ]
     },
     {

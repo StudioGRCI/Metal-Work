@@ -4,8 +4,9 @@
 //
 //   1. 429, 500, 503, 504 o un corte al abrir una pantalla: sale la de error con
 //      «Reintentar» en la misma dirección, y al volver el servicio la abre.
-//   2. Falla solo la segunda consulta, la de la pantalla: tampoco dice «tu cuenta
-//      todavía no tiene un perfil». Y si falla solo la primera, abre igual.
+//   2. Abrir una pantalla pregunta quién es una sola vez: si esa falla, error sin
+//      decir «tu cuenta todavía no tiene un perfil»; si fallan las que sigan, abre
+//      igual. El proxy comprueba la firma del pase sin preguntar.
 //   3. Con el pase vencido (429, 503 o un corte al renovarlo) la sesión no se
 //      borra, la pantalla no se queda en blanco y al volver el servicio se sigue
 //      sin escribir la clave otra vez.
@@ -14,6 +15,7 @@
 //   6. El sondeo de cada minuto no saca a quien no está haciendo nada.
 //   7. Lo que sí es quedarse sin sesión sigue llevando al ingreso, con la
 //      dirección completa: al entrar se vuelve a la pantalla con sus filtros.
+//      También la que se cerró desde otro lado y cuyo pase aún vale por su firma.
 //   8. «Cerrar sesión» cierra aunque el servicio falle: quien se siente después
 //      en esa computadora no entra con la cuenta de antes.
 //   9. La pestaña que renueva su pase por su cuenta tampoco pierde la sesión.
@@ -120,13 +122,23 @@ const partes = {
 
   async 2() {
     const { pagina, contexto } = await entrar()
-    await fallar({ ruta: '/user', estado: 503, saltar: 1 })
-    await pagina.goto(BASE + PANTALLA, { waitUntil: 'load' })
-    comprobar(donde(pagina) === PANTALLA && (await reintentar(pagina).isVisible()), `falla solo la consulta de la pantalla: error con «Reintentar» (quedó en ${donde(pagina)})`)
-    comprobar(!/perfil/.test(await texto(pagina)), 'y no dice que la cuenta no tiene un perfil')
+    // Quieta: lo que la pantalla de llegada siga pidiendo gastaría la falla.
+    await pagina.waitForLoadState('networkidle')
     await fallar({ ruta: '/user', estado: 503, veces: 1 })
     await pagina.goto(BASE + PANTALLA, { waitUntil: 'load' })
-    comprobar(donde(pagina) === PANTALLA && !(await reintentar(pagina).isVisible()), `falla solo la del proxy: la pantalla abre igual (quedó en ${donde(pagina)})`)
+    comprobar(donde(pagina) === PANTALLA && (await reintentar(pagina).isVisible()), `falla la única pregunta: error con «Reintentar» (quedó en ${donde(pagina)})`)
+    comprobar(!/perfil/.test(await texto(pagina)), 'y no dice que la cuenta no tiene un perfil')
+    await pagina.waitForLoadState('networkidle')
+    await fallar({ ruta: '/user', estado: 503, saltar: 1 })
+    await pagina.goto(BASE + PANTALLA, { waitUntil: 'networkidle' })
+    comprobar(donde(pagina) === PANTALLA && !(await reintentar(pagina).isVisible()), `fallan de la segunda en adelante: abre igual, porque no hay segunda (quedó en ${donde(pagina)})`)
+    // Con los enlaces del menú que Next adelanta: cada uno preguntaba quién es.
+    let adelantados = 0
+    pagina.on('request', (r) => { if (r.headers()['next-router-prefetch']) adelantados++ })
+    await fallar({ ruta: '/user', veces: 0 })
+    await pagina.goto(BASE + PANTALLA, { waitUntil: 'networkidle' })
+    const [{ vistos = 0 }] = await (await fetch(`${BANCO}/falla-de-cuentas`)).json()
+    comprobar(vistos === 1, `la pantalla y los ${adelantados} enlaces que Next adelanta preguntan una vez en total (${vistos})`)
     await contexto.close()
   },
 
@@ -214,6 +226,17 @@ const partes = {
     await fallar({ ruta: '/token', estado: 429, veces: 1 })
     await pagina.goto(BASE + PANTALLA, { waitUntil: 'load' })
     comprobar(donde(pagina).startsWith('/ingresar') && !/perfil/.test(await texto(pagina)), `si solo el proxy tropieza, ingreso sin «no tiene un perfil» (quedó en ${donde(pagina)})`)
+    await fallar()
+    await contexto.clearCookies()
+    await pagina.goto(`${BASE}/ingresar?redirigir=${encodeURIComponent(PANTALLA)}`, { waitUntil: 'load' })
+    await escribirLaClave(pagina)
+
+    // Le cambiaron la clave o salió en otro aparato: la firma todavía vale, y quién es ya no.
+    await pagina.waitForLoadState('networkidle')
+    await fallar({ ruta: '/user', estado: 403 })
+    await pagina.goto(BASE + PANTALLA, { waitUntil: 'load' })
+    await pagina.waitForURL((u) => u.pathname === '/ingresar', { timeout: 15000 }).catch(() => {})
+    comprobar(donde(pagina) === `/ingresar?redirigir=${encodeURIComponent(PANTALLA)}`, `la sesión cerrada desde otro lado lleva al ingreso, con la dirección completa (quedó en ${donde(pagina)})`)
     await fallar()
     await contexto.clearCookies()
     await pagina.goto(`${BASE}/ingresar?redirigir=${encodeURIComponent(PANTALLA)}`, { waitUntil: 'load' })

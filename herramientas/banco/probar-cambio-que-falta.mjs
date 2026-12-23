@@ -187,8 +187,8 @@ const ir = async (pagina, ruta) => {
 }
 /** Lo que pide «Te toca» de esta pantalla: sus textos, en orden. */
 const teToca = async (pagina) => {
-  await pagina.locator('[data-te-toca]').waitFor({ state: 'visible', timeout: 15000 })
-  return (await pagina.locator(`[data-te-toca] a[href^="${RUTA}"]`).allInnerTexts()).map(limpio)
+  await pagina.locator('[data-te-toca]:visible').waitFor({ state: 'visible', timeout: 15000 })
+  return (await pagina.locator(`[data-te-toca]:visible a[href^="${RUTA}"]`).allInnerTexts()).map(limpio)
 }
 /** El número del globo de «Tipo de cambio» en el menú del monitor. */
 const globo = async (pagina) => {
@@ -261,7 +261,7 @@ try {
     comprobar(f.includes(`S/ ${n2(suma.pen_cobrado)}`) && f.includes(`US$ ${n2(suma.usd_cobrado)}`), `Gerencia ${ancho}: lo cobrado, en las dos`)
     comprobar(f.includes(`por cobrar S/ ${n2(suma.pen_saldo)} y US$ ${n2(suma.usd_saldo)}`), `Gerencia ${ancho}: por cobrar es el saldo (US$ ${n2(suma.usd_saldo)}, no US$ ${n2(suma.usd - suma.usd_cobrado)})`)
     await sinCorrerse(pagina, ancho, 'Dashboard de Gerencia')
-    await pagina.locator('h2', { hasText: 'Códigos internos' }).evaluate((e) => e.scrollIntoView({ block: 'start' }))
+    await pagina.locator('h2:visible', { hasText: 'Códigos internos' }).evaluate((e) => e.scrollIntoView({ block: 'start' }))
     await pagina.evaluate((baja) => window.scrollBy(0, baja), ancho < 500 ? -80 : -900)
     await pagina.screenshot({ path: join(CAPTURAS, `dashboard-gerencia-${ancho}.png`) })
     await ir(pagina, `${RUTA}?fecha=${D1}`)
@@ -406,7 +406,7 @@ try {
   comprobar((await globo(pagina)) === alFinal.length, `con el de hoy, el globo queda en ${alFinal.length} (dice ${await globo(pagina)})`)
   await pagina.locator('nav a[href="/"]').first().click()
   await pagina.waitForURL((u) => u.pathname === '/')
-  await pagina.locator('[data-te-toca]').waitFor()
+  await pagina.locator('[data-te-toca]:visible').waitFor()
   comprobar(!(await teToca(pagina)).some((t) => t.includes(pideHoy)), 'y «Te toca» ya no lo pide, sin recargar')
   const [anteriores] = await q(`select count(*)::integer as n from public.tipos_de_cambio where fecha < $1::date - 60`, [HOY])
   await ir(pagina, RUTA)
