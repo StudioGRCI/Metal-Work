@@ -192,7 +192,10 @@ no van seguidos. Chromium sin ventana no muestra un PDF: la hoja se pasa a image
 PDF (`pdftotext -bbox-layout`, los dos de poppler-utils). El RUC, la dirección, los teléfonos, los
 correos, la cuenta y los importes del papel salen borrosos. `como-ajustar-el-inventario-por-familia`
 (Almacén) le da fuera de cámara un ingreso a cuatro pinturas, cuenta en cámara (una menos y una
-más), lo guarda como «Conteo», clasifica la BASE AL ACEITE en PINTURA y mira «Cambios».
+más), lo guarda como «Conteo», clasifica la BASE AL ACEITE en PINTURA y mira «Cambios». Se rehízo el
+2026-12-23, cuando el inventario pasó a abrir con los que tienen foto (PR 412): Almacén les pone
+antes, con su cuenta, una foto dibujada en el mismo `capturar.mjs`, y el proveedor real del catálogo
+se cambia en el banco por el de la demostración.
 
 Los videos de las facturas y los pagos (entrega 7) también salen de la demostración tal como
 viene, y los seis pueden ir seguidos sobre un mismo banco recién preparado, porque cada uno toca

@@ -11,10 +11,13 @@
  *      ahí y la ventana abierta con lo escrito. Una segunda pantalla abierta
  *      antes no pisa lo que anotó la primera: dice que recargue.
  *   4. «Pendientes» trae lo que falta de cualquier día; la descarga es un Excel.
+ *      Sin factura ni guía, cada OC dice cómo va su material: de la entrega que
+ *      Almacén observó con cantidad 0 no dice que «ya entró».
  *   5. En el teléfono (390) y en el monitor (1440) entra sin desbordarse.
  *   6. Contabilidad y Tesorería lo leen sin el botón de anotar; Ventas no entra.
  *
- * Necesita en el banco al menos una OC u OS de hoy. Variables: BANCO_CLAVE,
+ * Deja en el banco la factura anotada y una entrega observada con cantidad 0.
+ * Necesita al menos una OC u OS de hoy. Variables: BANCO_CLAVE,
  * BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
 import { mkdirSync } from 'node:fs'
@@ -171,12 +174,51 @@ try {
   }
 
   // ============================================ 4. Pendientes y Excel
+  // Una entrega que Almacén observa con cantidad 0, con su sesión: no entró nada.
+  const observadas = () => consulta(
+    `select id, numero, material from public.control_de_compras_almacen(null, null)
+      where tipo = 'OC' and material = 'OBSERVADO' and factura_numero is null and guia_numero is null`)
+  if ((await observadas()).length === 0) {
+    const [dejada] = await consulta(
+      `select i.orden_compra_id as compra, jsonb_agg(jsonb_build_object('id', i.id, 'cantidad', 0, 'observacion', 'Prueba: llegó otra cosa y se devolvió')) as lineas
+         from public.ingresos_pendientes_almacen i
+         join public.control_de_compras_almacen(null, null) c on c.id = i.orden_compra_id
+        where i.estado = 'PENDIENTE' and c.material = 'POR_VALIDAR' and c.factura_numero is null and c.guia_numero is null
+        group by i.orden_compra_id limit 1`)
+    if (dejada) {
+      const [almacen] = await consulta(`select id from auth.users where email = 'almacen.local@metalwork.test'`)
+      await base.query('begin')
+      await base.query(
+        `select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`,
+        [almacen.id])
+      await base.query('set local role authenticated')
+      await base.query('select public.validar_ingresos_compra($1, $2::jsonb, $3)', [dejada.compra, JSON.stringify(dejada.lineas), 'PRUEBA'])
+      await base.query('commit')
+    }
+  }
   await pagina.goto(`${BASE}/almacen/compras?vista=pendientes`, { waitUntil: 'networkidle' })
   const pendientes = await consulta(
     `select count(*)::int as n from public.control_de_compras_almacen(null, null)
       where factura_numero is null or material not in ('LLEGO', 'NO_APLICA')`)
   const nPendientes = await pagina.locator('tbody tr[data-compra]').count()
   comprobar(nPendientes === pendientes[0].n, `4. «Pendientes» trae lo que falta de cualquier día (${nPendientes} de ${pendientes[0].n})`)
+  const DICE = {
+    LLEGO: 'El material ya entró.',
+    PARCIAL: 'El material no está completo.',
+    OBSERVADO: 'Nada quedó en almacén: la entrega está observada.',
+  }
+  const sinPapeles = await consulta(
+    `select numero, material from public.control_de_compras_almacen(null, null)
+      where tipo = 'OC' and numero is not null and factura_numero is null and guia_numero is null and material = any($1)`, [[...Object.keys(DICE), 'POR_VALIDAR']])
+  comprobar(sinPapeles.some((c) => c.material === 'OBSERVADO'), '4. Hay una entrega observada con cantidad 0 y sin sus papeles')
+  for (const c of sinPapeles) {
+    const dice = limpio(await pagina.locator(`tbody tr[data-compra="${c.numero}"] td[data-rotulo="Almacén recibió"]`).textContent())
+    const suya = DICE[c.material]
+    comprobar(
+      Object.values(DICE).every((d) => dice.includes(d) === (d === suya)) && /falta anotar/i.test(dice),
+      `4. ${c.numero} (${c.material}) dice ${suya ? `«${suya}»` : 'solo que falta anotar sus papeles'}`)
+  }
+  await pagina.screenshot({ path: join(CAPTURAS, 'control-pendientes-1440.png'), fullPage: true })
   const [descarga] = await Promise.all([pagina.waitForEvent('download'), pagina.getByRole('link', { name: 'Descargar pendientes' }).click()])
   comprobar(descarga.suggestedFilename().endsWith('.xlsx'), `4. La descarga es un Excel: ${descarga.suggestedFilename()}`)
   comprobar(errores.length === 0, `Sin errores de consola en el monitor${errores.length ? `: ${errores.join(' | ')}` : ''}`)
@@ -188,6 +230,8 @@ try {
   const ancho = await tel.pagina.evaluate(() => document.documentElement.scrollWidth)
   comprobar(ancho <= 390, `5. En el teléfono no se desborda (${ancho} px)`)
   await tel.pagina.screenshot({ path: join(CAPTURAS, 'control-compras-390.png'), fullPage: true })
+  await tel.pagina.goto(`${BASE}/almacen/compras?vista=pendientes`, { waitUntil: 'networkidle' })
+  await tel.pagina.screenshot({ path: join(CAPTURAS, 'control-pendientes-390.png'), fullPage: true })
   comprobar(tel.errores.length === 0, `Sin errores de consola en el teléfono${tel.errores.length ? `: ${tel.errores.join(' | ')}` : ''}`)
   await tel.contexto.close()
 

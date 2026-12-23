@@ -49,6 +49,24 @@ const MATERIAL: Record<MaterialDeLaCompra, { texto: string; tono: 'exito' | 'avi
   NO_APLICA: { texto: 'Servicio', tono: 'neutro' },
 }
 
+/**
+ * Lo que dice «Almacén recibió» cuando todavía no se anotó ni la factura ni la
+ * guía, según cómo va el material. Antes decía «El material ya entró» también de
+ * la entrega que Almacén observó con cantidad 0, de la que no entró nada.
+ *
+ * El estado sale de lo que quedó (lo que entró menos lo devuelto), y cada frase
+ * tiene que ser cierta también tras devolver la compra entera: por eso lo
+ * observado habla de lo que hay y no de si entró, y lo que está por verificar no
+ * dice nada del material, que ya lo dice su insignia.
+ */
+const FALTAN_LOS_PAPELES = 'Falta anotar la factura y la guía.'
+const SIN_PAPELES: Partial<Record<MaterialDeLaCompra, { material?: string; falta: string }>> = {
+  LLEGO: { material: 'El material ya entró.', falta: FALTAN_LOS_PAPELES },
+  PARCIAL: { material: 'El material no está completo.', falta: FALTAN_LOS_PAPELES },
+  POR_VALIDAR: { falta: FALTAN_LOS_PAPELES },
+  OBSERVADO: { material: 'Nada quedó en almacén: la entrega está observada.', falta: 'Si dejaron la factura o la guía, falta anotarlas.' },
+}
+
 const esDia = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
 const nombreDe = (f: FilaControlDeCompras) => (f.tipo === 'OC' ? nombreDeOc(f) : (f.numero ?? 'OS sin número'))
 
@@ -260,6 +278,7 @@ function Fila({
 }) {
   const nombre = nombreDe(f)
   const monto = f.total === null ? '—' : moneda(f.total, f.moneda)
+  const sinPapeles = SIN_PAPELES[f.material]
   return (
     <TR data-compra={nombre}>
       <TD>
@@ -292,9 +311,10 @@ function Fila({
               {f.factura_numero ? <span className="font-mono">{f.factura_numero}</span> : <span className="text-aviso">Falta la factura</span>}
               {f.guia_numero && <span className="block text-xs text-texto-suave">Guía {f.guia_numero}</span>}
             </p>
-          ) : ['LLEGO', 'PARCIAL', 'POR_VALIDAR', 'OBSERVADO'].includes(f.material) ? (
+          ) : sinPapeles ? (
             <p className="text-sm text-texto-suave">
-              El material ya entró. <span className="text-texto-tenue">Falta anotar la factura y la guía.</span>
+              {sinPapeles.material && `${sinPapeles.material} `}
+              <span className="text-texto-tenue">{sinPapeles.falta}</span>
             </p>
           ) : (
             <p className="text-sm text-texto-tenue">Nada todavía</p>

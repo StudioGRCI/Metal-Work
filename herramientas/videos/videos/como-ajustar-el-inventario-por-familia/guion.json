@@ -4,7 +4,7 @@
   "puesto": "Almacén",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Inventario por familia, subfamilia, Almacén, kardex, pintura, Conteo, Llegó material, Se consumió, Corrección, Clasificar, Cambios, galones.",
+  "pista_whisper": "Metal Work. Inventario por familia, subfamilia, Almacén, kardex, pintura, foto, Falta la foto, proveedor, Todo, Conteo, Llegó material, Se consumió, Corrección, Clasificar, Cambios, galones.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["Contabas y subías el Excel", "No quedaba qué cambió ni por qué"],
-      "ahora": { "captura": "04-ajuste", "resalte": ["campo", "cuenta"], "puntos": ["Ajustas por familia", "Cada cambio queda en el kardex"] },
+      "ahora": { "captura": "05-ajuste", "resalte": ["campo", "cuenta"], "puntos": ["Ajustas por familia", "Cada cambio queda en el kardex"] },
       "frases": [
         "Antes, contabas el almacén y subías el Excel, sin saber después qué cambió ni por qué.",
         "Ahora ajustas por familia, y cada cambio queda en el kardex."
@@ -35,26 +35,42 @@
     },
     {
       "tipo": "paso",
+      "rotulo": "Abre con los que tienen foto",
+      "tomas": [
+        { "captura": "02-familia", "resalte": "conFoto" },
+        { "captura": "02-familia", "resalte": "faltaLaFoto", "desdeFrase": 1 },
+        { "captura": "02-familia", "resalte": "todo", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La lista abre con los materiales que ya tienen foto.",
+        "Los demás esperan en el filtro Falta la foto, y pasan a la lista cuando se la pones.",
+        "Si vas a contarlos todos, toca Todo."
+      ]
+    },
+    {
+      "tipo": "paso",
       "rotulo": "Filtra por subfamilia",
       "tomas": [
-        { "captura": "02-subfamilia", "resalte": "subfamilia" },
-        { "captura": "02-subfamilia", "resalte": "mostrar", "desdeFrase": 1 }
+        { "captura": "03-subfamilia", "resalte": "subfamilia" },
+        { "captura": "03-subfamilia", "resalte": "minimo", "desdeFrase": 1 }
       ],
       "frases": [
         "Toca la subfamilia; aquí, Pintura.",
-        "Debajo puedes ver solo lo que está bajo el mínimo, o lo que no tiene saldo."
+        "Debajo también puedes ver solo lo que está bajo el mínimo."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "Sube, baja o escribe lo que contaste",
       "tomas": [
-        { "captura": "03-fila", "resalte": "saldo" },
-        { "captura": "04-ajuste", "resalte": "bajar", "desdeFrase": 1 },
-        { "captura": "04-ajuste", "resalte": "campo", "desdeFrase": 2 }
+        { "captura": "04-fila", "resalte": "saldo" },
+        { "captura": "04-fila", "resalte": "proveedor", "desdeFrase": 1 },
+        { "captura": "05-ajuste", "resalte": "bajar", "desdeFrase": 2 },
+        { "captura": "05-ajuste", "resalte": "campo", "desdeFrase": 3 }
       ],
       "frases": [
         "Cada material dice cuánto hay en almacén.",
+        "Y debajo del nombre, su proveedor, si ya está anotado.",
         "Si contaste uno menos, toca el menos.",
         "O escribe la cantidad que contaste."
       ]
@@ -63,9 +79,9 @@
       "tipo": "paso",
       "rotulo": "Guarda y di qué pasó",
       "tomas": [
-        { "captura": "05-barra", "resalte": ["cuenta", "guardar"] },
-        { "captura": "06-que-paso", "resalte": "resumen", "desdeFrase": 1 },
-        { "captura": "06-que-paso", "resalte": "conteo", "desdeFrase": 2 }
+        { "captura": "06-barra", "resalte": ["cuenta", "guardar"] },
+        { "captura": "07-que-paso", "resalte": "resumen", "desdeFrase": 1 },
+        { "captura": "07-que-paso", "resalte": "conteo", "desdeFrase": 2 }
       ],
       "frases": [
         "Abajo se cuentan los cambios sin guardar. Toca Guardar.",
@@ -76,7 +92,7 @@
     {
       "tipo": "paso",
       "rotulo": "Queda en el kardex",
-      "tomas": [{ "captura": "07-guardado", "resalte": ["listo", "negro"] }],
+      "tomas": [{ "captura": "08-guardado", "resalte": ["listo", "negro"] }],
       "frases": [
         "Los cambios entran juntos al kardex, con tu nombre y la hora."
       ]
@@ -85,8 +101,8 @@
       "tipo": "paso",
       "rotulo": "Clasifica lo que no tiene subfamilia",
       "tomas": [
-        { "captura": "08-clasificar", "resalte": "selector" },
-        { "captura": "09-cambios", "resalte": "lote", "desdeFrase": 1 }
+        { "captura": "09-clasificar", "resalte": "selector" },
+        { "captura": "10-cambios", "resalte": "lote", "desdeFrase": 1 }
       ],
       "frases": [
         "Con Clasificar, le pones su subfamilia a lo que no la tiene.",

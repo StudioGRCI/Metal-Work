@@ -249,7 +249,10 @@ export function Ventana({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center overflow-y-auto bg-black/50 p-0 sm:items-start sm:p-4 sm:py-10"
+      // En el monitor, el margen de arriba y el de abajo no pasan del 4 % del
+      // alto: con el 92 % de la ventana más larga suman justo la pantalla. Con 40 px
+      // fijos, a 900 de alto sobraban 8 y el fondo se rodaba.
+      className="fixed inset-0 z-[60] flex items-end justify-center overflow-y-auto bg-black/50 p-0 sm:items-start sm:p-4 sm:py-[min(2.5rem,4dvh)]"
       // El envío de un formulario de la ventana es solo suyo: React lo deja
       // subir por el portal hasta el formulario de la pantalla que la abre, y
       // «Registrar unidad» en la orden nueva registraba también la orden, sin
@@ -301,7 +304,12 @@ export function Ventana({
           </button>
         </div>
 
-        <div ref={contenido} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+        {/* `relative`: lo que solo lee el lector (`sr-only`, en absoluto) tiene que
+            medir desde aquí. Sin eso medía desde el fondo, que crecía lo que mide
+            el contenido entero y se podía rodar: al bajar por una ventana larga en
+            el teléfono (la OC directa, 1 567 px), la ventana se iba hacia arriba y
+            quedaba el fondo gris (2026-12-23). */}
+        <div ref={contenido} className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           <SeActualizoEnLaVentana id={idVieja} alAbrir={viejaAlAbrir} />
           <TrabaDeLaVentana value={traba}>{children}</TrabaDeLaVentana>
           {/* El envío y lo que sigue a su respuesta cuentan su tiempo desde cero.
