@@ -49,12 +49,12 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "cuenta_de_la_linea_de_compra(uuid)": ["6784531be9044a4e7ba0fcf17c84cfed", "d54b7c85ac6caf459d55d6b84b862fdf"],
+    "cuenta_de_la_linea_de_compra(uuid)": ["6784531be9044a4e7ba0fcf17c84cfed", "42ed2eee0756bdd738e3adb78a505114"],
     "llegado_de_la_linea_de_compra(uuid,numeric)": ["ccb3980fa5cb7be264dc014a0c8aa111", "0d187fc8912f5cbd6b6c68c494ef42e6"],
     "reabrir_rq_por_lo_devuelto(uuid,numeric,numeric,text)": ["a73371b127590ae9976bf4094542c9d2", "4aa97e775189c83e385642f0532161bf"],
-    "recomprar_lo_devuelto(uuid,uuid)": ["a8b81252736e4c38621e624ab519839a", "c0f1b223fcfa5dddb216411b47b483cf"],
-    "oc_ya_esta_pagada(uuid)": ["595df5f859ece77a0faefc662ff1ebef", "351b2a4724579b9edc3119b54270f97c"],
-    "adquisiciones_control(uuid[])": ["83cc17a49ca365cc6493528d3cbbd66d", "5c3f1fd59decdcca955e8eed52de845c"],
+    "recomprar_lo_devuelto(uuid,uuid)": ["a8b81252736e4c38621e624ab519839a", "ffc86a4d74fc1a81cd166da35b6022e8"],
+    "oc_ya_esta_pagada(uuid)": ["9f1aa8e497a0fa23ec3232fad95bfa31", "384b935eadcc625ca801ea499ca6b723"],
+    "adquisiciones_control(uuid[])": ["83cc17a49ca365cc6493528d3cbbd66d", "75db4992ce28a6d23a4e4241d624087c"],
     "facturado_de_compras(uuid[])": ["a1d1a827bf6197c3f118f076e55e7a8d", "33e158daf8e7088147add0c0f4cb7f0b"],
     "pago_directo_de_la_compra(uuid)": ["12d434762188e2a45b19765e235c2fae", "5ef1487bd49d6e48c2aa0facb53242de"],
     "compras_devueltas_sin_reponer()": ["4b4fe8106e71523012dd7f9a50ac2020", "4e1489719d0f991d2991ac0be6a07553"],
@@ -1503,20 +1503,17 @@ stable
 security definer
 set search_path to 'public'
 as $function$
-  select exists (select 1 from public.pagos_orden_compra p
-                  where p.orden_compra_id = p_compra and p.anulado_en is null and p.cancela)
+  -- Pagada por sus pagos como la cuenta la base (20270122100000), contra lo que se le debe: la que
+  -- se cerró después de pagarle lo que llegó no guarda en ese pago que la canceló.
+  select exists (select 1 from public.pago_que_cancela_la_compra(p_compra, null) x
+                  where x.pago_id is not null or x.sin_completar)
       or (public.compra_no_espera_factura(p_compra)
           and exists (select 1 from public.facturas_de_la_compra(p_compra) f)
           and not exists (select 1 from public.facturas_de_la_compra(p_compra) f
                             join public.adquisiciones a on a.id = f.adquisicion_id
                            where a.total > coalesce((select sum(p.monto) from public.pagos_adquisicion p
                                                       where p.adquisicion_id = a.id and p.anulado_en is null), 0)))
-      or public.compra_sin_nada_que_pagar(p_compra)
-      or exists (select 1 from public.ordenes_compra_materiales c
-                  cross join lateral public.pago_que_cancela_la_compra(c.id, null) k
-                  where c.id = p_compra and not c.con_factura
-                    and exists (select 1 from public.orden_compra_material_detalles d where d.orden_compra_id = c.id and d.no_llega > 0)
-                    and (k.pago_id is not null or k.sin_completar));
+      or public.compra_sin_nada_que_pagar(p_compra);
 $function$;
 revoke all on function public.oc_ya_esta_pagada(uuid) from public, anon, authenticated;
 
@@ -2228,14 +2225,17 @@ $f$),
       -- De la cerrada que va por su boleta, pagado justo lo que se le debe, nadie la dio «por
       -- cancelada»: igual se dejó de pagarle lo devuelto.
       ('public.devolucion_reembolsada(uuid)',
-       $f$x.anulado_en is null and x.cancela_sin_completar)
+       $f$                                              and exists (select 1 from public.pago_que_cancela_la_compra(c.id, null) x
+                                                           where x.sin_completar)
 $f$,
-       $f$x.anulado_en is null
-                                                             and (x.cancela_sin_completar
-                                                                  or (not c.con_factura
-                                                                      and not exists (select 1 from public.facturas_de_la_compra(c.id))
-                                                                      and exists (select 1 from public.orden_compra_material_detalles y
-                                                                                   where y.orden_compra_id = c.id and y.no_llega > 0))))
+       $f$                                              and (exists (select 1 from public.pago_que_cancela_la_compra(c.id, null) x
+                                                            where x.sin_completar)
+                                                   or (not c.con_factura
+                                                       and exists (select 1 from public.pagos_orden_compra x
+                                                                    where x.orden_compra_id = c.id and x.anulado_en is null)
+                                                       and not exists (select 1 from public.facturas_de_la_compra(c.id))
+                                                       and exists (select 1 from public.orden_compra_material_detalles y
+                                                                    where y.orden_compra_id = c.id and y.no_llega > 0)))
 $f$),
       -- La nota de crédito dice si es por lo que no llegó (sección 2c).
       ('public.registrar_nota_credito(uuid,uuid,text,date,numeric,text,uuid,text,text)',

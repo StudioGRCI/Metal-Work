@@ -12,7 +12,8 @@
 --      precio, otra moneda— pide revisar la factura, y nunca propone un monto.
 --   5. La OC con boleta: lo que el proveedor devolvió de lo que se le regresó no
 --      tapa lo que tiene que devolver por lo que no llegó, y el aviso, la fila y el pago
---      cuentan lo mismo: lo que llegó sin lo que se le regresó.
+--      cuentan lo mismo: lo que llegó sin lo que se le regresó. Y si se anula un pago con el
+--      que contaba el «Sí, queda pagada» (20270122100000), vuelve a deber solo hasta eso.
 --   6. Pagada por la boleta y con factura: lo que sobra se reclama, con IGV o sin él,
 --      y con la factura de solo una parte.
 --   7. El borrador de Contabilidad, la boleta de una parte y la pagada fuera.
@@ -64,7 +65,7 @@ begin
                            'd', 'x', 'i', 'fi', 'i2', 'fi2', 'u', 'bo', 'fbo', 'p', 's', 'del_area',
                            'q1', 'q2', 'fq', 'o', 'fo', 'us', 'fus', 'z', 'fz1', 'fz2', 't', 'ft', 'i3', 'fi3', 'i4', 'fi4', 'g', 'fg', 'g2', 'fg2',
                            'pp', 'h', 'fh', 'ac', 'fac', 'ac2', 'ac3', 'fac2', 'ad1', 'ad2', 'bo2', 'fad1', 'fad2', 'fad3', 'fad4', 'fad5', 'fad6', 'ad3', 'ad4', 'ad5', 'fad7', 'fad8', 'fad9',
-                           'n1', 'fn1', 'n2', 'fn2', 'n3', 'fn3', 'n4', 'n5', 'fn4', 'r1', 'r2', 'r3', 'i5', 'fi5', 'i6', 'fi6', 'corr', 'y', 'fy', 'e1', 'fe1', 'e2', 'e3', 'fe2', 'e4', 'fe4'] loop
+                           'n1', 'fn1', 'n2', 'fn2', 'n3', 'fn3', 'n4', 'n5', 'fn4', 'r1', 'r2', 'r3', 'r4', 'i5', 'fi5', 'i6', 'fi6', 'corr', 'y', 'fy', 'e1', 'fe1', 'e2', 'e3', 'fe2', 'e4', 'fe4'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -197,6 +198,11 @@ begin
   return (select x.pagado::integer || ' ' || x.cancelada || ' ' || x.de_mas::integer from public.compras_con_boleta_por_pagar() x where x.id = pg_temp.id(p_oc));
 end $$;
 
+-- Lo que la base cuenta como pagado para cerrar los avisos, y como resuelto de lo que se regresó.
+create or replace function pg_temp.pagada(p_oc text) returns boolean language sql security definer as $$ select public.oc_ya_esta_pagada(pg_temp.id(p_oc)); $$;
+create or replace function pg_temp.lo_regresado_resuelto(p_oc text) returns boolean language sql security definer as $$
+  select bool_and(public.devolucion_reembolsada(m.id)) from public.movimientos_materiales m where m.orden_compra_detalle_id = pg_temp.linea(p_oc, 'm1') and m.tipo = 'DEVOLUCION_PROVEEDOR'; $$;
+
 set local role authenticated;
 select pg_temp.como('comprador');
 select pg_temp.emitir(x, true) from unnest(array['a1', 'a2', 'c1', 'c2', 'w', 'v', 'n', 'k', 'j1', 'j2', 'q1', 'q2', 'o', 'us', 'z', 't', 'h', 'bo', 'p', 'pp',
@@ -207,14 +213,14 @@ select pg_temp.emitir(x, true) from unnest(array['ac', 'ac2', 'ac3']) x;
 select set_config('prueba.proveedor', current_setting('prueba.tercer_proveedor'), true);
 select pg_temp.emitir('ad1', true), pg_temp.emitir('ad2', true, true), pg_temp.emitir('ad3', true), pg_temp.emitir('ad4', true), pg_temp.emitir('ad5', true, true), pg_temp.emitir('bo2', false, true);
 select set_config('prueba.proveedor', current_setting('prueba.el_de_siempre'), true);
-select pg_temp.emitir(x, false) from unnest(array['d', 'x', 'i', 'i2', 'i3', 'i4', 'g', 'g2', 'u', 's', 'del_area', 'r1', 'r2', 'r3', 'i5', 'i6']) x;
+select pg_temp.emitir(x, false) from unnest(array['d', 'x', 'i', 'i2', 'i3', 'i4', 'g', 'g2', 'u', 's', 'del_area', 'r1', 'r2', 'r3', 'r4', 'i5', 'i6']) x;
 set constraints all immediate;
 set constraints all deferred;
 select pg_temp.llega(x, 4) from unnest(array['a1', 'a2', 'c1', 'w', 'n', 'k', 'j1', 'q1', 'o', 'us', 'z', 'h', 'i', 'i2', 'i3', 'i4', 'g', 'g2', 'u', 'p', 'pp', 'ac', 'ac2', 'n1', 'n4', 'n5', 'y', 'e2', 'e4', 'i6']) x;
 select pg_temp.llega('c2', 10), pg_temp.llega('v', 8), pg_temp.llega('t', 8), pg_temp.llega('j2', 5), pg_temp.llega('q2', 5), pg_temp.llega('b1', 4, 4), pg_temp.llega('d', 6), pg_temp.llega('x', 6),
        pg_temp.llega('ad1', 4), pg_temp.llega('ad2', 4, 2), pg_temp.llega('ad3', 4), pg_temp.llega('ad4', 4), pg_temp.llega('ad5', 4, 5), pg_temp.llega('bo2', 4, 2),
        pg_temp.llega('bo', 0), pg_temp.llega('s', 0), pg_temp.llega('ac3', 0), pg_temp.llega('n2', 8), pg_temp.llega('n3', 9), pg_temp.llega('e1', 8), pg_temp.llega('e3', 10),
-       pg_temp.llega('r1', 6), pg_temp.llega('r2', 6), pg_temp.llega('r3', 6), pg_temp.llega('i5', 9);
+       pg_temp.llega('r1', 6), pg_temp.llega('r2', 6), pg_temp.llega('r3', 6), pg_temp.llega('r4', 6), pg_temp.llega('i5', 9);
 
 -- ============================================ 1. Cuánto se paga de toda la factura
 -- 2360 por dos OC de 1180; de cada una llegaron 4: se deben 944.
@@ -352,6 +358,22 @@ select test.afirmar(pg_temp.le_dicen('tesoreria', 'r3', '%págale sin eso y sin 
 select pg_temp.pagar('r1', 300);
 select test.afirmar(pg_temp.en_tesoreria('r1') = '400 true 0', 'pagados los 300, no se debe más');
 select test.afirmar(pg_temp.de_la_oc('tesoreria', 'r1') = '200 0 false' and pg_temp.de_la_oc('comprador', 'r1') = '- - -', 'la fila descuenta los mismos 200, que solo lee quien ve los documentos de pago');
+-- Lo regresado que ya no se le paga está resuelto, aunque nadie la diera por pagada con menos.
+select test.afirmar(pg_temp.lo_regresado_resuelto('r2'), 'lo que se regresó y no se le paga no espera que el proveedor lo devuelva');
+-- De los 400 se pagan 100 y 200, y con el segundo Tesorería la da por pagada. Anulado el primero, eso ya no vale:
+-- debe 200, no los 800 que faltan para su total.
+select pg_temp.regresa('r4', 2), pg_temp.cerrar('r4'), pg_temp.pagar('r4', 100);
+select test.afirmar(not pg_temp.pagada('r4') and pg_temp.en_tesoreria('r4') = '100 false 0', 'con 100 de 400, debe');
+select pg_temp.pagar('r4', 200, true);
+select test.afirmar(pg_temp.pagada('r4') and pg_temp.en_tesoreria('r4') = '300 true 0', 'dada por pagada con 300');
+select test.afirmar((select not (x.sin_completar_al_anular ->> p.id::text)::boolean from public.compras_con_boleta_por_pagar() x
+      join public.pagos_orden_compra p on p.orden_compra_id = x.id and p.monto = 100 where x.id = pg_temp.id('r4')), 'la ventana sabe que sin el primero deja de estarlo');
+select public.anular_pago_compra((select id from public.pagos_orden_compra where orden_compra_id = pg_temp.id('r4') and monto = 100), 'Ese voucher era de otra compra');
+select test.afirmar(not pg_temp.pagada('r4') and pg_temp.en_tesoreria('r4') = '200 false 0' and (select s.saldo from public.situacion_de_pago_de_compra(pg_temp.id('r4')) s) = 200,
+  'anulado el primero, faltan 200 de lo que se le debe');
+select test.debe_fallar($$ select pg_temp.pagar('r4', 801) $$, 'el tope sigue siendo su total', 'S/');
+select pg_temp.pagar('r4', 200);
+select test.afirmar(pg_temp.pagada('r4') and pg_temp.en_tesoreria('r4') = '400 true 0', 'y pagados, queda pagada sin que nadie la dé por cancelada');
 -- El proveedor devolvió todo lo pagado: no se le debe hasta que la vuelva a cobrar.
 select pg_temp.pagar('u', 1000), pg_temp.reembolsa('u', 1000), pg_temp.cerrar('u');
 select test.afirmar(pg_temp.le_dicen('tesoreria', 'u', '%ya devolvió todo lo que se le pagó: no se le debe nada%') = 1, 'devuelto todo, no se le debe nada');
