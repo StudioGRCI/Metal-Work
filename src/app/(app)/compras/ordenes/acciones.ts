@@ -4,10 +4,11 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { esDeOtroDespliegue } from '@/lib/compilacion'
 import { cambiosDelFormulario, datosDeCorreccion } from '@/lib/correccion-accion'
 import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO, FALTA_CODIGO_INTERNO_DEL_AREA } from '@/lib/dominio/codigo-interno'
 import { compraComoLogistica, exigirSesion, puede } from '@/lib/sesion'
-import { esRechazoDeLaUnidad, precioEnTexto } from '@/lib/dominio/compra-materiales'
+import { precioEnTexto, unidadesDelRechazo } from '@/lib/dominio/compra-materiales'
 import { PRECIO_DE_COMPRA } from '@/lib/precio-de-compra'
 import { createClient } from '@/lib/supabase/server'
 import { REGLAS_DE_MATERIALES } from '@/lib/dominio/seguir-sin-esperar'
@@ -31,13 +32,13 @@ function refrescar() {
 
 /**
  * Por qué no salió la orden. Si la unidad de un material cambió con la ventana
- * abierta, la lista de detrás se pone al día: la línea pasa a la unidad de
- * ahora, con la cantidad por escribir.
+ * abierta, la línea ya se pone en la de ahora con lo que dice el rechazo; la
+ * lista de detrás se pone al día al cerrar, salvo en una pestaña de otro
+ * despliegue, donde Next recargaría el documento entero.
  */
-function noSalio(error: { message: string; code?: string }, pantalla: string): ResultadoAccion {
+function noSalio(error: { message: string; code?: string }, formulario: FormData): ResultadoAccion {
   const mensaje = mensajeDeError(error)
-  if (esRechazoDeLaUnidad(mensaje)) revalidatePath(pantalla)
-  return { ok: false, error: mensaje }
+  return { ok: false, error: mensaje, alCerrarSePoneAlDia: unidadesDelRechazo(mensaje).size > 0 && !esDeOtroDespliegue(formulario.get('compilacion')) }
 }
 
 const LINEAS = z
@@ -183,7 +184,7 @@ export async function emitirCompraDirecta(_previo: unknown, formulario: FormData
     p_con_factura: d.con_factura,
     p_codigo_interno: d.codigo_interno,
   })
-  if (error) return noSalio(error, '/compras/ordenes')
+  if (error) return noSalio(error, formulario)
   if (data !== d.operacion_id) return { ok: false, error: 'La compra no quedó registrada. Recarga la pantalla.' }
 
   const numero = await numeroEmitido(supabase, d.operacion_id)
@@ -221,7 +222,7 @@ export async function emitirCompraDelArea(_previo: unknown, formulario: FormData
     p_con_factura: d.con_factura,
     p_codigo_interno: d.codigo_interno,
   })
-  if (error) return noSalio(error, '/compras/mi-area')
+  if (error) return noSalio(error, formulario)
   if (data !== d.operacion_id) return { ok: false, error: 'La compra no quedó registrada. Recarga la pantalla.' }
 
   const numero = await numeroEmitido(supabase, d.operacion_id)
@@ -300,7 +301,7 @@ export async function emitirCompraDeInsumos(_previo: unknown, formulario: FormDa
     p_moneda: d.moneda,
     p_con_factura: d.con_factura,
   })
-  if (error) return noSalio(error, '/requerimientos/atencion')
+  if (error) return noSalio(error, formulario)
   if (data !== d.operacion_id) return { ok: false, error: 'La compra no quedó registrada. Recarga la pantalla.' }
 
   const numero = await numeroEmitido(supabase, d.operacion_id)

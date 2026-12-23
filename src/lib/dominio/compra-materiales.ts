@@ -178,14 +178,18 @@ export function igvCompra(subtotal: number) {
   return Math.round(subtotal * 18) / 100
 }
 
-/** En qué unidad va una línea de la orden, lo que hay que decir de ella y si no es la que se pidió. */
+/**
+ * En qué unidad va una línea de la orden (null, no se sabe) y lo que hay que
+ * decir de ella. `choca`: no es la que se pidió, así que la cantidad pedida no
+ * sirve tal cual.
+ */
 export type UnidadDeCompra = { unidad: string | null; nota: string | null; choca: boolean }
 
 /**
- * En qué unidad se compra una línea que junta insumos de RQ, y lo que hay que
- * decir de ella. El material con la unidad por confirmar va en la que se pidió:
- * la base la pone al enlazar el insumo (`fn_rq_linea_unidad_al_comprar`). La
- * confirmada no cambia, así que lo pedido en otra se vuelve a escribir en ella.
+ * En qué unidad se compra una línea que junta insumos de RQ. El material con la
+ * unidad por confirmar va en la que se pidió: la base la pone al enlazar el
+ * insumo (`fn_rq_linea_unidad_al_comprar`). La confirmada no cambia, así que lo
+ * pedido en otra se vuelve a escribir en ella.
  */
 export function unidadDeCompra(material: { unidad: string | null; unidad_pendiente?: boolean } | undefined, pedidas: string[]): UnidadDeCompra {
   const distintas = [...new Set(pedidas)].sort()
@@ -193,7 +197,7 @@ export function unidadDeCompra(material: { unidad: string | null; unidad_pendien
   if (!material) return { unidad: distintas.length === 1 ? distintas[0] : null, nota: null, choca: false }
   if (material.unidad_pendiente) {
     if (distintas.length > 1) {
-      const sola = material.unidad && distintas.includes(material.unidad) ? `, o deja en la orden solo lo pedido en ${material.unidad}` : ''
+      const sola = material.unidad && distintas.includes(material.unidad) ? `, o cancela y marca en la lista solo lo pedido en ${material.unidad}` : ''
       return {
         unidad: null,
         nota: `Se pidió en ${distintas.join(' y en ')}, y su unidad está por confirmar: pide a Almacén que confirme en qué se cuenta${sola}.`,
@@ -209,36 +213,61 @@ export function unidadDeCompra(material: { unidad: string | null; unidad_pendien
   }
   const otras = distintas.filter((u) => u !== material.unidad)
   if (!material.unidad || otras.length === 0) return { unidad: material.unidad, nota: null, choca: false }
-  return {
-    unidad: material.unidad,
-    nota: `Se pidió en ${otras.join(' y en ')} y este material se cuenta en ${material.unidad}: escribe la cantidad en ${material.unidad}.`,
-    choca: true,
-  }
+  return { unidad: material.unidad, nota: `Se pidió en ${otras.join(' y en ')} y este material se cuenta en ${material.unidad}`, choca: true }
 }
 
-/** Lo que se escribió en la cantidad y la unidad que se leía al lado; `null` en la unidad, ninguna todavía. */
-export type CantidadEscrita = { valor: string; unidad: string | null }
+/** Lo que se escribió en la cantidad o en el precio, y la unidad que se leía al lado; `null` en la unidad, ninguna todavía. */
+export type Escrito = { valor: string; unidad: string | null }
 
 // Lo escrito mientras se pedía en dos unidades no vale después para ninguna.
 const seLeia = (va: UnidadDeCompra) => va.unidad ?? (va.choca ? 'dos unidades' : null)
 
 /** Lo que se acaba de escribir, con la unidad en que se está leyendo. */
-export function escribirCantidad(valor: string, va: UnidadDeCompra): CantidadEscrita {
+export function escribirEn(va: UnidadDeCompra, valor: string): Escrito {
   return { valor, unidad: seLeia(va) }
 }
 
 /**
- * La cantidad de la línea. Una cifra vale en la unidad en que se escribió: si el
- * material se cuenta en otra (se eligió otro, o Almacén la cambió con la ventana
- * abierta) hay que escribirla de nuevo, porque 110 KG no son 110 UND. Sin nada
- * escrito, lo que se pidió, salvo que esté en otra unidad.
+ * Lo escrito, si vale todavía. Una cifra vale en la unidad en que se escribió: si
+ * el material se cuenta en otra (se eligió otro, o cambió con la ventana abierta)
+ * hay que escribirla de nuevo, porque ni 110 KG son 110 UND ni S/ 6 el kilo son
+ * S/ 6 la unidad.
  */
-export function cantidadDeLaLinea(escrita: CantidadEscrita | null, va: UnidadDeCompra, pedido: string): string {
-  if (escrita) return escrita.unidad === null || escrita.unidad === seLeia(va) ? escrita.valor : ''
-  return va.choca ? '' : pedido
+export function loEscrito(escrito: Escrito | null, va: UnidadDeCompra): string | null {
+  if (!escrito) return null
+  return escrito.unidad === null || escrito.unidad === seLeia(va) ? escrito.valor : ''
 }
 
-/** La base no dejó salir la orden porque el material se cuenta en otra unidad que la de la pantalla: la pantalla se pone al día. */
-export function esRechazoDeLaUnidad(error: string | null | undefined): boolean {
-  return /: la orden no salió\. Escribe la cantidad en /.test(error ?? '')
+/** La cantidad de la línea: la escrita y, sin nada escrito, lo que se pidió, salvo que esté en otra unidad. */
+export function cantidadDeLaLinea(escrita: Escrito | null, va: UnidadDeCompra, pedido: string): string {
+  return loEscrito(escrita, va) ?? (va.choca ? '' : pedido)
+}
+
+/**
+ * Lo que se dice al lado de la cantidad: qué se vació y en qué unidad se escribe,
+ * o en cuál se compra. `falta` si hay algo que la persona tiene que hacer.
+ */
+export function notaDeLaLinea(va: UnidadDeCompra, cantidad: Escrito | null, precio: Escrito | null): { texto: string; falta: boolean } | null {
+  if (!va.unidad) return va.nota ? { texto: va.nota, falta: va.choca } : null
+  const deOtra = (e: Escrito | null) => (e && e.valor !== '' && loEscrito(e, va) === '' ? e.unidad : null)
+  const faltan = [
+    (va.choca ? cantidadDeLaLinea(cantidad, va, '') === '' : deOtra(cantidad)) && 'la cantidad',
+    deOtra(precio) && 'el precio',
+  ].filter(Boolean)
+  if (faltan.length > 0) {
+    const motivo = va.choca ? va.nota : `Este material se cuenta en ${va.unidad} y estaba escrito en ${deOtra(cantidad) ?? deOtra(precio)}`
+    return { texto: `${motivo}: escribe ${faltan.join(' y ')} en ${va.unidad}.`, falta: true }
+  }
+  if (va.choca) return { texto: `${va.nota}: se compra en ${va.unidad}.`, falta: false }
+  return va.nota ? { texto: va.nota, falta: false } : null
+}
+
+/**
+ * Los materiales que ya no se cuentan en la unidad de la pantalla, por su código,
+ * con la de ahora; vacío si el rechazo es de otra cosa. Sale del texto de la base
+ * (`exigir_la_unidad_de_la_pantalla`), que los nombra a todos.
+ */
+export function unidadesDelRechazo(error: string | null | undefined): Map<string, string> {
+  if (!error?.startsWith('La orden no salió: «')) return new Map()
+  return new Map([...error.matchAll(/» \(([^()]+)\) se cuenta en ([^\s.;]+)/g)].map((m) => [m[1], m[2]]))
 }

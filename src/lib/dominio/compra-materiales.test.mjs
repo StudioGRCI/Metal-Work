@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {cantidadDeLaLinea,esRechazoDeLaUnidad,escribirCantidad,igvCompra,importeDeLinea,lineasGuardadas,montosCompra,precioConIgv,precioEnTexto,precioSinIgv,precioValido,unidadDeCompra} from './compra-materiales.ts'
+import {cantidadDeLaLinea,escribirEn,igvCompra,importeDeLinea,lineasGuardadas,loEscrito,montosCompra,notaDeLaLinea,precioConIgv,precioEnTexto,precioSinIgv,precioValido,unidadDeCompra,unidadesDelRechazo} from './compra-materiales.ts'
 
 test('cada línea se redondea al céntimo y la que no tiene precio no suma',()=>{
  assert.equal(importeDeLinea({cantidad:0.005,precio:1},true),0.01)
@@ -116,7 +116,7 @@ test('lo que se compra para un RQ va en la unidad en que se pidió',()=>{
  // Dos RQ en unidades distintas no se suman: la base no deja salir la orden.
  const dos=unidadDeCompra(porConfirmar,['UND','KG'])
  assert.equal(dos.unidad,null)
- assert.ok(dos.choca&&dos.nota.endsWith('pide a Almacén que confirme en qué se cuenta, o deja en la orden solo lo pedido en UND.'))
+ assert.ok(dos.choca&&dos.nota.endsWith('pide a Almacén que confirme en qué se cuenta, o cancela y marca en la lista solo lo pedido en UND.'))
  // Si ninguno lo pidió en la que figura, quitar uno no alcanza.
  assert.ok(unidadDeCompra(porConfirmar,['KG','M']).nota.endsWith('pide a Almacén que confirme en qué se cuenta.'))
 })
@@ -125,34 +125,58 @@ test('con la unidad confirmada se compra en ella, y se dice si se pidió en otra
  const enUnd={unidad:'UND'}
  assert.deepEqual(unidadDeCompra(enUnd,['UND']),{unidad:'UND',nota:null,choca:false})
  assert.deepEqual(unidadDeCompra(enUnd,['KG']),
-  {unidad:'UND',nota:'Se pidió en KG y este material se cuenta en UND: escribe la cantidad en UND.',choca:true})
+  {unidad:'UND',nota:'Se pidió en KG y este material se cuenta en UND',choca:true})
  // Sin material elegido, la cantidad que viene puesta es la que se pidió.
  assert.deepEqual(unidadDeCompra(undefined,['KG']),{unidad:'KG',nota:null,choca:false})
  assert.deepEqual(unidadDeCompra(undefined,[]),{unidad:null,nota:null,choca:false})
 })
 
-test('la cantidad vale en la unidad en que se escribió',()=>{
- const kg=unidadDeCompra({unidad:'UND',unidad_pendiente:true},['KG']),und=unidadDeCompra({unidad:'UND'},['KG'])
+const enKg=unidadDeCompra({unidad:'UND',unidad_pendiente:true},['KG']),enUnd=unidadDeCompra({unidad:'UND'},['KG'])
+
+test('la cantidad y el precio valen en la unidad en que se escribieron',()=>{
  // Sin escribir nada: lo que se pidió, y vacía si el material se cuenta en otra.
- assert.equal(cantidadDeLaLinea(null,kg,'110'),'110')
- assert.equal(cantidadDeLaLinea(null,und,'110'),'')
+ assert.equal(cantidadDeLaLinea(null,enKg,'110'),'110')
+ assert.equal(cantidadDeLaLinea(null,enUnd,'110'),'')
  // Lo escrito en KG se vacía si pasa a UND, y vuelve si vuelve a KG.
- const escrita=escribirCantidad('100',kg)
- assert.equal(cantidadDeLaLinea(escrita,kg,'110'),'100')
- assert.equal(cantidadDeLaLinea(escrita,und,'110'),'')
- assert.equal(cantidadDeLaLinea(escribirCantidad('12',und),und,'110'),'12')
+ const escrita=escribirEn(enKg,'100')
+ assert.equal(cantidadDeLaLinea(escrita,enKg,'110'),'100')
+ assert.equal(cantidadDeLaLinea(escrita,enUnd,'110'),'')
+ assert.equal(cantidadDeLaLinea(escribirEn(enUnd,'12'),enUnd,'110'),'12')
+ // S/ 6 el kilo no son S/ 6 la unidad.
+ assert.equal(loEscrito(escribirEn(enKg,'6'),enUnd),'')
+ assert.equal(loEscrito(escribirEn(enKg,'6'),enKg),'6')
+ assert.equal(loEscrito(null,enKg),null)
  // Borrarla la deja vacía: no vuelve a salir lo que se pidió.
- assert.equal(cantidadDeLaLinea(escribirCantidad('',kg),kg,'110'),'')
+ assert.equal(cantidadDeLaLinea(escribirEn(enKg,''),enKg,'110'),'')
  // En la directa se puede escribir antes de elegir el material.
- assert.equal(cantidadDeLaLinea(escribirCantidad('5',unidadDeCompra(undefined,[])),unidadDeCompra({unidad:'UND'},[]),''),'5')
+ assert.equal(cantidadDeLaLinea(escribirEn(unidadDeCompra(undefined,[]),'5'),unidadDeCompra({unidad:'UND'},[]),''),'5')
  // Lo escrito mientras se pedía en dos unidades no vale para ninguna.
  const dos=unidadDeCompra({unidad:'UND',unidad_pendiente:true},['KG','UND'])
- assert.equal(cantidadDeLaLinea(escribirCantidad('6',dos),dos,'6'),'6')
- assert.equal(cantidadDeLaLinea(escribirCantidad('6',dos),unidadDeCompra({unidad:'UND'},['KG','UND']),'6'),'')
+ assert.equal(cantidadDeLaLinea(escribirEn(dos,'6'),dos,'6'),'6')
+ assert.equal(cantidadDeLaLinea(escribirEn(dos,'6'),unidadDeCompra({unidad:'UND'},['KG','UND']),'6'),'')
 })
 
-test('el rechazo de la base por la unidad se reconoce por su texto',()=>{
+test('la nota dice qué se vació y en qué unidad se escribe',()=>{
+ const nota=(...x)=>notaDeLaLinea(...x)
+ assert.deepEqual(nota(enKg,null,null),{texto:'Su unidad está por confirmar: se compra en KG, como se pidió, y Almacén la confirma al recibirlo.',falta:false})
+ assert.deepEqual(nota(enUnd,null,null),{texto:'Se pidió en KG y este material se cuenta en UND: escribe la cantidad en UND.',falta:true})
+ // Con el precio ya escrito por kilo, los dos; escrita la cantidad, falta el precio; escritos los dos, ya no falta nada.
+ const porKilo=escribirEn(enKg,'6'),doce=escribirEn(enUnd,'12')
+ assert.deepEqual(nota(enUnd,null,porKilo),{texto:'Se pidió en KG y este material se cuenta en UND: escribe la cantidad y el precio en UND.',falta:true})
+ assert.deepEqual(nota(enUnd,doce,porKilo),{texto:'Se pidió en KG y este material se cuenta en UND: escribe el precio en UND.',falta:true})
+ assert.deepEqual(nota(enUnd,doce,escribirEn(enUnd,'50')),{texto:'Se pidió en KG y este material se cuenta en UND: se compra en UND.',falta:false})
+ // La directa no trae insumos: lo escrito en UND, cuando el material pasó a KG.
+ const directa=unidadDeCompra({unidad:'KG'},[]),enUnidades=escribirEn(unidadDeCompra({unidad:'UND'},[]),'25')
+ assert.deepEqual(nota(directa,enUnidades,null),{texto:'Este material se cuenta en KG y estaba escrito en UND: escribe la cantidad en KG.',falta:true})
+ assert.equal(nota(directa,escribirEn(directa,'25'),escribirEn(directa,'6')),null)
+ assert.equal(nota(directa,null,null),null)
+ // En dos unidades, solo lo que hay que resolver.
+ assert.equal(nota(unidadDeCompra({unidad:'UND',unidad_pendiente:true},['KG','UND']),null,porKilo).falta,true)
+})
+
+test('del rechazo de la base salen los materiales que cambiaron y su unidad de ahora',()=>{
  // Tal como lo escribe `exigir_la_unidad_de_la_pantalla` (check 663).
- assert.ok(esRechazoDeLaUnidad('«Plancha» (PL-1) se cuenta en UND y aquí la cantidad estaba en KG: la orden no salió. Escribe la cantidad en UND.'))
- for(const otro of [null,'','El insumo 1 del RQ-0001-2026 se pidió en KG y «Plancha» (PL-1) sigue en UND: hay 5 UND en el almacén.'])assert.equal(esRechazoDeLaUnidad(otro),false)
+ assert.deepEqual([...unidadesDelRechazo('La orden no salió: «Plancha (1/8)» (PL-1) se cuenta en UND y aquí la cantidad estaba en KG. Escribe otra vez la cantidad y el precio.')],[['PL-1','UND']])
+ assert.deepEqual([...unidadesDelRechazo('La orden no salió: «Perfil» (PE-2) se cuenta en KG y aquí la cantidad estaba en UND; «Tubo» (TU-3) se cuenta en M2. Escribe otra vez la cantidad y el precio.')],[['PE-2','KG'],['TU-3','M2']])
+ for(const otro of [null,'','El insumo 1 del RQ-0001-2026 se pidió en KG y «Plancha» (PL-1) sigue en UND: hay 5 UND en el almacén.'])assert.equal(unidadesDelRechazo(otro).size,0)
 })

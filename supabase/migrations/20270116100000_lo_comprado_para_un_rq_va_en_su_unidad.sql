@@ -20,6 +20,9 @@
 --   · La pantalla manda, en cada línea, la unidad en que se leía la cantidad. Si
 --     cambió con la ventana abierta (Almacén lo contó, otra compra la puso), la
 --     orden no sale: 110 KG no se emiten como 110 UND. Sin ese dato, como antes.
+--   · Con una orden viva de 3 UND para un RQ que lo pidió en KG, Diseño podía
+--     pasar a KG ese material ya confirmado, y la orden se leía 3 KG. Una orden
+--     cuenta en la unidad del material (`pedidos_abiertos_del_material`).
 --
 -- Nada se corrige hacia atrás: en producción no hay ninguna compra de un
 -- material con la unidad por confirmar. Idempotente. Los permisos no cambian.
@@ -198,21 +201,21 @@ security definer
 set search_path to 'public'
 as $function$
 declare
-  v_l record;
+  v_cambiaron text;
 begin
   -- Primero se toman, en orden, y después se leen: quien la esté cambiando termina antes.
   perform 1 from public.materiales m
     where m.id in (select (x->>'material_id')::uuid from jsonb_array_elements(p_lineas) x where x ? 'unidad')
     order by m.id for share;
-  select m.descripcion, m.codigo, u.codigo as unidad, x->>'unidad' as leida into v_l
+  -- La pantalla lee de aquí la unidad de cada uno (`unidadesDelRechazo`): si cambia el texto, cambia allá.
+  select string_agg(format('«%s» (%s) se cuenta en %s', m.descripcion, m.codigo, u.codigo)
+                    || coalesce(' y aquí la cantidad estaba en ' || (x->>'unidad'), ''), '; ' order by m.descripcion, m.codigo) into v_cambiaron
     from jsonb_array_elements(p_lineas) x
     join public.materiales m on m.id = (x->>'material_id')::uuid
     join public.unidades_medida u on u.id = m.unidad_medida_id
-   where x ? 'unidad' and u.codigo is distinct from x->>'unidad'
-   order by m.descripcion limit 1;
-  if found then
-    raise exception '«%» (%) se cuenta en %: la orden no salió. Escribe la cantidad en %.', v_l.descripcion, v_l.codigo,
-      v_l.unidad || coalesce(' y aquí la cantidad estaba en ' || v_l.leida, ''), v_l.unidad using errcode = 'check_violation';
+   where x ? 'unidad' and u.codigo is distinct from x->>'unidad';
+  if v_cambiaron is not null then
+    raise exception 'La orden no salió: %. Escribe otra vez la cantidad y el precio.', v_cambiaron using errcode = 'check_violation';
   end if;
 end;
 $function$;
@@ -234,7 +237,28 @@ select pg_temp.corregir('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,
 $v$
   -- Cada RQ que esperaba su compra pasa a «En compra» (avisa a Almacén).
 $v$,
-$n$  perform public.exigir_la_unidad_de_la_pantalla(p_lineas);
+$n$  if not v_ya then
+    perform public.exigir_la_unidad_de_la_pantalla(p_lineas);
+  end if;
 
   -- Cada RQ que esperaba su compra pasa a «En compra» (avisa a Almacén).
+$n$);
+-- El reintento de la que ya había salido no se revisa: decir que no salió sería falso.
+select pg_temp.corregir('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)',
+$v$  v_rq       record;
+begin
+$v$,
+$n$  v_rq       record;
+  v_ya       boolean := exists (select 1 from public.ordenes_compra_materiales where id = p_id);
+begin
+$n$);
+
+-- 4. Una orden cuenta en la unidad del material --------------------------------
+-- Tomaba la del insumo aunque el material ya estuviera confirmado en otra. La
+-- del insumo solo manda mientras la suya está por confirmar.
+select pg_temp.corregir('public.pedidos_abiertos_del_material(uuid,uuid)',
+$v$public.nombre_de_oc(c.numero, c.referencia), coalesce(l.unidad_medida_id, m.unidad_medida_id)
+$v$,
+$n$public.nombre_de_oc(c.numero, c.referencia),
+         case when m.unidad_pendiente then coalesce(l.unidad_medida_id, m.unidad_medida_id) else m.unidad_medida_id end
 $n$);

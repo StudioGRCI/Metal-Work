@@ -22,20 +22,22 @@ import type { ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import {
-  type CantidadEscrita,
   cantidadDeLaLinea,
-  escribirCantidad,
-  esRechazoDeLaUnidad,
+  escribirEn,
+  type Escrito,
   importeDeLinea,
+  loEscrito,
   montosCompra,
+  notaDeLaLinea,
   precioSinIgv,
   precioValido,
   unidadDeCompra,
+  unidadesDelRechazo,
 } from '@/lib/dominio/compra-materiales'
 import { deDondeSaleElProveedor, type ProveedorDelMaterial } from '@/lib/dominio/proveedor-de-material'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
 import { esRechazoDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
-import { pasoTrasLoQueQuedo, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { laCompilacionDeLaPestana, pasoTrasLoQueQuedo, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { cantidad as formatoCantidad, moneda as formatoMoneda, precioUnitario } from '@/lib/format'
 import { NO_QUEDO_SIN_RESPUESTA, NO_SE_CONFIRMO, esOtroArchivoEnLaRuta, subirArchivoPrivado } from '@/lib/subida-privada'
 
@@ -48,9 +50,10 @@ import { AvisoFacturaDeLaOrden, CamposDeLaFactura, faltaEnLaFactura, useDatosDeF
 /**
  * Una línea de la orden: un material, su precio como lo da el proveedor (con
  * IGV o sin IGV) y los insumos de RQ que compra (vacío en la directa).
- * `escrita` es la cantidad que se escribió; null, lo que falta de sus insumos.
+ * La cantidad y el precio llevan la unidad en que se escribieron; sin nada
+ * escrito, la cantidad es lo que falta de sus insumos.
  */
-type Linea = { clave: string; material_id: string; escrita: CantidadEscrita | null; precio: string; conIgv: boolean; insumos: InsumoParaCompra[] }
+type Linea = { clave: string; material_id: string; cantidad: Escrito | null; precio: Escrito | null; conIgv: boolean; insumos: InsumoParaCompra[] }
 
 /** Lo que se dice al emitir; `aRevisar` si la orden salió pero su comprobante no quedó, o no se sabe. */
 export type Emitida = { texto: string; aRevisar: boolean }
@@ -83,7 +86,7 @@ export type InsumoParaCompra = {
 }
 
 function lineaVacia(conIgv = false): Linea {
-  return { clave: crypto.randomUUID(), material_id: '', escrita: null, precio: '', conIgv, insumos: [] }
+  return { clave: crypto.randomUUID(), material_id: '', cantidad: null, precio: null, conIgv, insumos: [] }
 }
 
 const redondeo = (n: number) => Math.round(n * 1000) / 1000
@@ -420,16 +423,26 @@ function FormularioCompraDirecta({
       })),
     [catalogo],
   )
-  const porId = useMemo(() => new Map(catalogo.map((m) => [m.id, m])), [catalogo])
+  // Los que cambiaron de unidad con la ventana abierta, por lo que dijo el rechazo:
+  // valen hasta que la lista se ponga al día.
+  const [cambiadas, setCambiadas] = useState<{ en: MaterialParaConteo[]; unidades: Map<string, string> }>({ en: materiales, unidades: new Map() })
+  const deAhora = cambiadas.en === materiales ? cambiadas.unidades : null
+  const porId = useMemo(() => {
+    const conLaDeAhora = (m: MaterialParaConteo) => {
+      const unidad = deAhora?.get(m.codigo)
+      return unidad ? { ...m, unidad, unidad_pendiente: false } : m
+    }
+    return new Map(catalogo.map((m) => [m.id, conLaDeAhora(m)]))
+  }, [catalogo, deAhora])
   // En qué unidad va cada línea: la de unidad por confirmar (regla 20) se compra
   // en la que se pidió, y Almacén la confirma al recibirla.
   const vaEn = (l: Linea, material: Pick<MaterialParaConteo, 'unidad' | 'unidad_pendiente'> | undefined) =>
     unidadDeCompra(material, l.insumos.map((x) => x.unidad))
-  // La cantidad sale de lo escrito y de la unidad de ahora: si el material pasó a
-  // contarse en otra, queda por escribir.
+  // La cantidad y el precio salen de lo escrito y de la unidad de ahora: si el
+  // material pasó a contarse en otra, quedan por escribir y la nota lo dice.
   const lineas = llenadas.map((l) => {
     const va = vaEn(l, porId.get(l.material_id))
-    return { ...l, va, cantidad: cantidadDeLaLinea(l.escrita, va, loPedido(l.insumos)) }
+    return { ...l, va, cantidad: cantidadDeLaLinea(l.cantidad, va, loPedido(l.insumos)), precio: loEscrito(l.precio, va) ?? '', nota: notaDeLaLinea(va, l.cantidad, l.precio) }
   })
   const proveedorDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.proveedor ?? null])), [catalogo])
   const sinSuProveedor = useMemo(() => new Set(catalogo.filter((m) => m.proveedorSinLeer).map((m) => m.id)), [catalogo])
@@ -468,16 +481,14 @@ function FormularioCompraDirecta({
   }
   // Lo escrito antes de elegir el material vale en la unidad del que se elige.
   function conMaterial(l: Linea, material: Pick<MaterialParaConteo, 'id' | 'unidad' | 'unidad_pendiente'> | undefined): Linea {
-    const escrita = l.escrita?.unidad === null ? escribirCantidad(l.escrita.valor, vaEn(l, material)) : l.escrita
-    return { ...l, material_id: material?.id ?? '', escrita }
-  }
-  function cambiar(clave: string, cambio: Partial<Pick<Linea, 'escrita' | 'precio'>>) {
-    setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)))
+    const deEste = (e: Escrito | null) => (e?.unidad === null ? escribirEn(vaEn(l, material), e.valor) : e)
+    return { ...l, material_id: material?.id ?? '', cantidad: deEste(l.cantidad), precio: deEste(l.precio) }
   }
   // Una cotización viene toda con IGV o toda sin IGV: lo que se elige en una
   // línea vale también para las que todavía no tienen precio.
   function cambiarIgv(clave: string, conIgv: boolean) {
-    setLineas((ls) => ls.map((l) => (l.clave === clave || l.precio === '' ? { ...l, conIgv } : l)))
+    const conPrecio = new Set(lineas.filter((l) => l.precio !== '').map((l) => l.clave))
+    setLineas((ls) => ls.map((l) => (l.clave === clave || !conPrecio.has(l.clave) ? { ...l, conIgv } : l)))
   }
 
   const { alEnviar, enviando, error, limpiar } = useEnvio(
@@ -501,6 +512,7 @@ function FormularioCompraDirecta({
       // Antes de emitir: la orden no sale con una factura sin su número o su fecha.
       const falta = adjuntando && conFactura ? faltaEnLaFactura(datosFactura.numero, datosFactura.fecha) : null
       if (falta) return { ok: false, error: `${falta} O quita el PDF para adjuntarlo después.` }
+      datos.set('compilacion', laCompilacionDeLaPestana() ?? '')
       datos.set(
         'lineas',
         JSON.stringify(
@@ -521,6 +533,8 @@ function FormularioCompraDirecta({
         : deArea
           ? await emitirCompraDelArea(null, datos)
           : await emitirCompraDirecta(null, datos)
+      const cambiaron = unidadesDelRechazo(emitida.ok ? null : emitida.error)
+      if (cambiaron.size > 0) setCambiadas({ en: materiales, unidades: new Map([...(deAhora ?? []), ...cambiaron]) })
       // La orden ya había entrado y su archivo no: sin respuesta de la primera
       // vez, el comprobante nunca se envió. Se dice dónde adjuntarlo, como en la OS.
       if (!emitida.ok && adjuntando && yaEntroLaPrimeraVez(emitida.error)) {
@@ -570,22 +584,34 @@ function FormularioCompraDirecta({
     { alYaEntrar: ids.otros },
   )
 
-  const listas = lineas.every((l) => l.material_id && Number(l.cantidad) > 0 && precioValido(l.precio))
+  // Sin unidad no sale: el material pedido en dos, que la base rechaza siempre.
+  const listas = lineas.every((l) => l.material_id && l.va.unidad && Number(l.cantidad) > 0 && precioValido(l.precio))
   // Al volver de un rechazo por el archivo, el cursor va a él; si no, al aviso (`PieDeVentana`).
   const campoFactura = useRef<HTMLInputElement>(null)
   const delMotivo = esRechazoDelMotivo(error)
-  const laNombra = (l: Linea) => Boolean(error?.includes(`(${porId.get(l.material_id)?.codigo})`))
-  // La línea que pasó a otra unidad con la ventana abierta quedó con la cantidad
-  // por escribir: el rechazo va junto a ella, no al pie, y se va al escribirla.
-  const cambioDeUnidad = esRechazoDeLaUnidad(error) ? lineas.find((l) => laNombra(l) && l.cantidad === '') : undefined
+  const laNombra = (l: Pick<Linea, 'material_id'>) => Boolean(error?.includes(`(${porId.get(l.material_id)?.codigo})`))
+  // Las líneas que pasaron a otra unidad con la ventana abierta quedaron por
+  // escribir: el rechazo va junto a ellas, no al pie, y se va al escribir.
+  const porEscribir = unidadesDelRechazo(error).size > 0 ? lineas.filter((l) => laNombra(l) && l.nota?.falta) : []
   useCursorAlRechazo(enviando, error, () => {
     if (delMotivo) return document.getElementById('ocd-motivo-para-seguir')
-    if (cambioDeUnidad) return document.getElementById(`ocd-cant-${cambioDeUnidad.clave}`)
+    if (porEscribir.length > 0) return document.getElementById(`ocd-cant-${porEscribir[0].clave}`)
     return / está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null
   })
+  function escribir(l: (typeof lineas)[number], campo: 'cantidad' | 'precio', valor: string) {
+    if (porEscribir.includes(l)) limpiar()
+    setLineas((ls) => ls.map((x) => (x.clave === l.clave ? { ...x, [campo]: escribirEn(l.va, valor) } : x)))
+  }
+  // El rechazo que nombra un material se va con él: al elegir otro o quitar la línea.
+  function soltarRechazo(l: (typeof lineas)[number]) {
+    if (laNombra(l)) limpiar()
+  }
   // Y «se compra en KG» no se queda al lado del rechazo que dice que no: manda el rechazo.
-  const notaDe = (l: (typeof lineas)[number]) =>
-    l === cambioDeUnidad ? error : !l.va.choca && laNombra(l) ? null : l.va.nota
+  const notaDe = (l: (typeof lineas)[number]) => {
+    if (!l.nota || (!l.nota.falta && laNombra(l))) return null
+    if (porEscribir.includes(l)) return { texto: `La orden no salió. ${l.nota.texto}`, color: 'text-peligro' }
+    return { texto: l.nota.texto, color: l.nota.falta ? 'text-aviso' : 'text-texto-suave' }
+  }
 
   return (
     <>
@@ -704,7 +730,10 @@ function FormularioCompraDirecta({
                   id={`ocd-mat-${l.clave}`}
                   requerido
                   valor={l.material_id}
-                  onChange={(v) => setLineas((ls) => ls.map((x) => (x.clave === l.clave ? conMaterial(x, porId.get(v)) : x)))}
+                  onChange={(v) => {
+                    soltarRechazo(l)
+                    setLineas((ls) => ls.map((x) => (x.clave === l.clave ? conMaterial(x, porId.get(v)) : x)))
+                  }}
                   marcador="Elige del catálogo…"
                   marcadorBusqueda="Nombre o código…"
                   opciones={opcionesMaterial.filter((o) => o.valor === l.material_id || !lineas.some((x) => x.material_id === o.valor))}
@@ -721,22 +750,21 @@ function FormularioCompraDirecta({
                   required
                   value={l.cantidad}
                   aria-describedby={notaDe(l) ? `ocd-unidad-${l.clave}` : undefined}
-                  aria-invalid={l === cambioDeUnidad || undefined}
-                  onChange={(e) => {
-                    if (l === cambioDeUnidad) limpiar()
-                    cambiar(l.clave, { escrita: escribirCantidad(e.target.value, l.va) })
-                  }}
+                  aria-invalid={porEscribir.includes(l) || undefined}
+                  // Al traerla el cursor desde abajo, que se lea su etiqueta con la unidad.
+                  className="scroll-mt-16"
+                  onChange={(e) => escribir(l, 'cantidad', e.target.value)}
                 />
               </Campo>
               {/* En el teléfono, debajo de la cantidad; en el monitor, debajo de la fila. */}
               {notaDe(l) && (
                 <p
                   id={`ocd-unidad-${l.clave}`}
-                  role={l === cambioDeUnidad ? 'alert' : undefined}
-                  className={`text-xs sm:order-1 sm:col-span-4 ${l === cambioDeUnidad ? 'text-peligro' : l.va.choca ? 'text-aviso' : 'text-texto-suave'}`}
+                  role={porEscribir.includes(l) ? 'alert' : undefined}
+                  className={`text-xs sm:order-1 sm:col-span-4 ${notaDe(l)?.color}`}
                   data-unidad-por-confirmar
                 >
-                  {notaDe(l)}
+                  {notaDe(l)?.texto}
                 </p>
               )}
               <PrecioConOSinIgv
@@ -748,7 +776,7 @@ function FormularioCompraDirecta({
                 moneda={divisa}
                 requerido
                 sinEquivalencia
-                alCambiar={(v) => cambiar(l.clave, { precio: v })}
+                alCambiar={(v) => escribir(l, 'precio', v)}
                 alCambiarIgv={(v) => cambiarIgv(l.clave, v)}
               />
               <Boton
@@ -757,7 +785,10 @@ function FormularioCompraDirecta({
                 tamano="icono"
                 aria-label={`Quitar el material ${i + 1}${l.insumos.length > 0 ? ' y sus insumos' : ''}`}
                 disabled={lineas.length === 1}
-                onClick={() => setLineas((ls) => ls.filter((x) => x.clave !== l.clave))}
+                onClick={() => {
+                  soltarRechazo(l)
+                  setLineas((ls) => ls.filter((x) => x.clave !== l.clave))
+                }}
               >
                 <Trash2 aria-hidden className="size-4" />
               </Boton>
@@ -924,7 +955,7 @@ function FormularioCompraDirecta({
             />
           </>
         )}
-        <PieDeVentana error={delMotivo || cambioDeUnidad ? null : error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
+        <PieDeVentana error={delMotivo || porEscribir.length > 0 ? null : error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
       </form>
       {altaDeMaterial && (
         <VentanaMaterialNuevo
@@ -964,7 +995,7 @@ function ImporteDeLaLinea({ linea, conFactura, divisa }: { linea: { cantidad: st
     texto = <>Importe sin IGV <span className="tabular font-medium text-texto">{importe}</span></>
   }
   return (
-    <p className="text-xs text-texto-suave sm:col-span-4" data-importe-de-la-linea>
+    <p className="text-xs text-texto-suave sm:order-2 sm:col-span-4" data-importe-de-la-linea>
       {texto}
     </p>
   )
@@ -986,14 +1017,14 @@ function ProveedorDeLaLinea({ proveedor, sinLeer, elegido, enElPadron, alElegir 
   const linea = useRef<HTMLParagraphElement>(null)
   if (sinLeer) {
     return (
-      <p className="text-xs text-texto-suave sm:col-span-4" data-proveedor-sin-leer="">
+      <p className="text-xs text-texto-suave sm:order-2 sm:col-span-4" data-proveedor-sin-leer="">
         No se pudo leer a quién se le compra este material. Elige el proveedor arriba.
       </p>
     )
   }
   if (!proveedor) return null
   return (
-    <p ref={linea} tabIndex={-1} className="text-xs text-texto-suave outline-none sm:col-span-4" data-proveedor-de-la-linea>
+    <p ref={linea} tabIndex={-1} className="text-xs text-texto-suave outline-none sm:order-2 sm:col-span-4" data-proveedor-de-la-linea>
       Proveedor: <span className="font-medium text-texto">{proveedor.nombre}</span> · {deDondeSaleElProveedor(proveedor)}
       {enElPadron && elegido === enElPadron.id && ' · es el de esta orden'}
       {enElPadron && !elegido && (

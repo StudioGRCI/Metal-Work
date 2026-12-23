@@ -8,8 +8,11 @@
 --      por qué; con otro material sí, y pedido en la misma unidad, también.
 --   4. Con la unidad ya confirmada nada cambia, ni al comprar ni en el catálogo.
 --   5. La cantidad vale en la unidad que mostraba la pantalla: si Almacén confirma
---      otra con la ventana abierta, lo mismo reenviado no sale. En la directa, igual.
---   6. Nadie llama las internas.
+--      otra con la ventana abierta, lo mismo reenviado no sale. En la directa y en
+--      la de un área, igual. El reintento de la que ya salió devuelve la misma.
+--   6. Una orden viva cuenta en la unidad del material: Diseño no la cambia por
+--      debajo, aunque el RQ que atiende lo haya pedido en otra.
+--   7. Nadie llama las internas.
 --
 -- Cada paso con el rol que lo da —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
@@ -50,7 +53,7 @@ end $$;
 do $$
 declare v text; v_id uuid; v_cat uuid;
 begin
-  foreach v in array array['ALMACENERO:alm:ALM', 'DISENO:dis:DIS', 'COMPRADOR:log:LOG', 'GERENTE:ger:GGE', 'REQUERIMIENTOS:req:REQ'] loop
+  foreach v in array array['ALMACENERO:alm:ALM', 'DISENO:dis:DIS', 'COMPRADOR:log:LOG', 'GERENTE:ger:GGE', 'REQUERIMIENTOS:req:REQ', 'RECURSOS_HUMANOS:rh:RRH'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, split_part(v, ':', 2) || '.663@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -76,7 +79,7 @@ begin
   returning id into v_id;
   perform set_config('prueba.proveedor', v_id::text, true);
   foreach v in array array['rq_kg', 'rq_contado', 'rq_dos_kg', 'rq_dos_und', 'rq_und', 'rq_fijo', 'rq_abierta',
-                           'oc_kg', 'oc_contado', 'oc_dos', 'oc_und', 'oc_fijo', 'oc_abierta', 'oc_directa', 'conteo', 'ingreso', 'mov'] loop
+                           'oc_kg', 'oc_contado', 'oc_dos', 'oc_und', 'oc_fijo', 'oc_abierta', 'oc_directa', 'oc_area', 'conteo', 'ingreso', 'mov'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -177,9 +180,9 @@ select pg_temp.como('log');
 set local role authenticated;
 select test.debe_fallar($$ select pg_temp.comprar('oc_abierta', array['rq_abierta'], 'p_abierta', 110, 'KG') $$,
   '5. los 110 KG de la pantalla no salen como 110 UND',
-  '«Material p_abierta del check 663» (CHK663-P_ABIERTA) se cuenta en UND y aquí la cantidad estaba en KG: la orden no salió. Escribe la cantidad en UND.');
+  'La orden no salió: «Material p_abierta del check 663» (CHK663-P_ABIERTA) se cuenta en UND y aquí la cantidad estaba en KG. Escribe otra vez la cantidad y el precio.');
 select test.debe_fallar($$ select pg_temp.comprar('oc_abierta', array['rq_abierta'], 'p_abierta', 110, 'ninguna') $$,
-  '5. ni la que se escribió sin leer ninguna', '(CHK663-P_ABIERTA) se cuenta en UND: la orden no salió. Escribe la cantidad en UND.');
+  '5. ni la que se escribió sin leer ninguna', '(CHK663-P_ABIERTA) se cuenta en UND. Escribe otra vez la cantidad y el precio.');
 select test.afirmar(pg_temp.comprar('oc_abierta', array['rq_abierta'], 'p_abierta', 12, 'UND') = pg_temp.id('oc_abierta'), '5. escrita en UND, sale');
 -- La directa que se abrió leyendo UND, cuando ya se compró en KG para un RQ.
 create function pg_temp.directa(p_unidad text) returns uuid language sql as $$
@@ -187,17 +190,46 @@ create function pg_temp.directa(p_unidad text) returns uuid language sql as $$
     jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('p_kg'), 'cantidad', 5, 'precio', 6, 'unidad', p_unidad)),
     null, 'CONTADO', 0, 'PEN', false, 'PLANTA') $$;
 select test.debe_fallar($$ select pg_temp.directa('UND') $$, '5. la directa abierta en UND tampoco sale en KG',
-  'se cuenta en KG y aquí la cantidad estaba en UND: la orden no salió.');
+  '(CHK663-P_KG) se cuenta en KG y aquí la cantidad estaba en UND.');
 select test.afirmar(not exists (select 1 from public.ordenes_compra_materiales where id = pg_temp.id('oc_directa')), '5. y no deja ninguna orden');
 select test.afirmar(pg_temp.directa('KG') = pg_temp.id('oc_directa') and pg_temp.directa('KG') = pg_temp.id('oc_directa'),
   '5. en KG sí, y el reintento devuelve la misma');
+select test.afirmar(pg_temp.comprar('oc_kg', array['rq_kg'], 'p_kg', 110, 'UND') = pg_temp.id('oc_kg'),
+  '5. y el de la orden que ya salió no dice que no salió');
+reset role;
+select pg_temp.como('rh');
+set local role authenticated;
+create function pg_temp.del_area(p_unidad text) returns uuid language sql as $$
+  select public.emitir_compra_del_area(pg_temp.id('oc_area'), pg_temp.id('proveedor'), null, 'Para la oficina, check 663',
+    jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('fijo'), 'cantidad', 5, 'precio', 6, 'unidad', p_unidad)),
+    null, 'CONTADO', 0, 'PEN', false, 'OFICINA') $$;
+select test.debe_fallar($$ select pg_temp.del_area('KG') $$, '5. la de un área tampoco sale en otra unidad',
+  '(CHK663-FIJO) se cuenta en UND y aquí la cantidad estaba en KG.');
+select test.debe_fallar($$ select public.emitir_compra_del_area(pg_temp.id('oc_area'), pg_temp.id('proveedor'), null, 'Para la oficina, check 663',
+    jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('fijo'), 'cantidad', 5, 'precio', 6, 'unidad', 'KG'),
+                      jsonb_build_object('material_id', pg_temp.id('otro'), 'cantidad', 5, 'precio', 6, 'unidad', 'M')),
+    null, 'CONTADO', 0, 'PEN', false, 'OFICINA') $$, '5. y si cambiaron varios, los nombra a todos',
+  '(CHK663-FIJO) se cuenta en UND y aquí la cantidad estaba en KG; «Material otro del check 663» (CHK663-OTRO) se cuenta en UND y aquí la cantidad estaba en M. Escribe');
+select test.afirmar(pg_temp.del_area('UND') = pg_temp.id('oc_area'), '5. y en la suya, sí');
+reset role;
 
--- ============================================ 6. Nadie llama las internas
+-- ============================================ 6. La orden viva cuenta en la unidad del material
+-- «oc_contado» compra 3 UND de «otro» para un insumo pedido en KG.
+select pg_temp.como('dis');
+set local role authenticated;
+select test.debe_fallar($$ update public.materiales set unidad_medida_id = pg_temp.id('kg') where id = pg_temp.id('otro') $$,
+  '6. Diseño no la pasa a KG con una orden de 3 UND en camino', 'está pedido en OC-');
+reset role;
+select test.afirmar(pg_temp.unidad('otro') = 'UND', '6. y la orden se sigue leyendo en UND');
+select pg_temp.como('log');
+set local role authenticated;
+
+-- ============================================ 7. Nadie llama las internas
 select test.debe_fallar(format('select public.avisar_a_diseno_de_la_unidad(%L, %L, %L)', pg_temp.id('p_dos'), pg_temp.id('kg'), 'x'),
-  '6. Logística no llama la que avisa a Diseño', 'permission denied');
+  '7. Logística no llama la que avisa a Diseño', 'permission denied');
 select test.debe_fallar(format('select public.poner_unidad_del_material(%L, %L)', pg_temp.id('p_dos'), pg_temp.id('kg')),
-  '6. ni la que escribe la unidad', 'permission denied');
-select test.debe_fallar($$ select public.exigir_la_unidad_de_la_pantalla('[]') $$, '6. ni la que revisa la unidad de la pantalla', 'permission denied');
+  '7. ni la que escribe la unidad', 'permission denied');
+select test.debe_fallar($$ select public.exigir_la_unidad_de_la_pantalla('[]') $$, '7. ni la que revisa la unidad de la pantalla', 'permission denied');
 reset role;
 
 rollback;
