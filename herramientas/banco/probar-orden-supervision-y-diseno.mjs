@@ -208,7 +208,7 @@ try {
       await base.query('delete from materiales where codigo = $1', [MATERIAL_QA.codigo])
       const sembrado = await uno(
         `insert into materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente)
-         select $1, $2, categoria_id, unidad_medida_id, true from materiales where activo order by codigo limit 1 returning id`,
+         select $1, $2, categoria_id, unidad_medida_id, true from materiales where activo and not de_oficina order by codigo limit 1 returning id`,
         [MATERIAL_QA.codigo, MATERIAL_QA.descripcion],
       )
       try {
