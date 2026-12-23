@@ -48,7 +48,7 @@ export function Bitacora({
     <Tarjeta>
       <TarjetaCabecera
         titulo="Historial de la OT"
-        ayuda="Cambios de la OT, etapas, planos, materiales, solicitudes y reportes, con fecha y persona que actuó. Un cambio de estado «por lo registrado» lo dio el sistema con lo que alguien registró: el primer registro del taller, el avance al 100 % o la salida del vehículo."
+        ayuda="Cambios de la OT, etapas, planos, materiales, solicitudes y reportes, con fecha y persona que actuó. Un cambio de estado «por lo registrado» lo dio el sistema con lo que alguien registró: el primer registro del taller, las etapas que cerraron sus áreas, el término que dio Administración o la salida del vehículo."
       />
 
       {puedeComentar && (

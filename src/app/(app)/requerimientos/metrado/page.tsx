@@ -2,6 +2,7 @@ import Link from 'next/link'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Recorrido } from '@/components/ui/recorrido'
@@ -128,6 +129,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
         }
         migas={[{ titulo: 'Requerimientos', ruta: '/requerimientos' }, { titulo: 'Por autorizar' }]}
       />
+      <IrALaTarjetaDelAviso siNoEsta="El pedido del aviso ya no espera tu visto bueno: ya se decidió o el pedido cambió." />
 
       {/* 20 px entre los bloques (la escala de la skill diseno), sin márgenes sueltos. */}
       <div className="space-y-5">
@@ -174,7 +176,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
               </Tarjeta>
             ) : (
               porAutorizar.map((r) => (
-                <Tarjeta key={r.id} className="overflow-hidden" data-rq={r.numero}>
+                <Tarjeta key={r.id} className="overflow-hidden" data-rq={r.numero} data-fila-de={r.id}>
                   {/* Si el recorrido dice que lo tiene otro (un insumo espera sustento), se dice quién. */}
                   <CabeceraDelRq
                     rq={r}
@@ -218,7 +220,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
               </p>
             </div>
             {sinSustento.map((r) => (
-              <Tarjeta key={r.id} className="overflow-hidden" data-rq={r.numero}>
+              <Tarjeta key={r.id} className="overflow-hidden" data-rq={r.numero} data-fila-de={r.id}>
                 <CabeceraDelRq rq={r} cargaMetrado={cargaMetrado} veMetrado={veMetrado} pidio={pidio(r)} espera={ahora(r)} verQuien />
                 <ul className="divide-y divide-borde border-t border-borde">
                   {de(r, ['SIN_SUSTENTO', 'RECHAZADO']).map((l) => {
@@ -259,7 +261,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
               </p>
             </div>
             {autorizados.map((r) => (
-              <Tarjeta key={r.id} className="overflow-hidden" data-rq={r.numero} data-autorizado>
+              <Tarjeta key={r.id} className="overflow-hidden" data-rq={r.numero} data-fila-de={r.id} data-autorizado>
                 <CabeceraDelRq rq={r} cargaMetrado={cargaMetrado} veMetrado={veMetrado} pidio={pidio(r)} />
                 <ul className="divide-y divide-borde border-t border-borde">
                   {autorizadas(r).map((l) => {

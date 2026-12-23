@@ -52,7 +52,7 @@ const puesto = {
         'Escribe qué se tramita, revisa la entidad y anota el N.º de expediente, si ya lo tienes.',
         'Si ya se presentó, pon la fecha: queda En trámite; si no, Por iniciar. Pon la fecha límite y regístralo: sale con su número TR.',
         'Si renuevas un documento que el sistema no tiene, la fecha límite es el día en que vence. Si ya venció, pon el día en que venció: la ventana te avisa que sale en Vencidos hasta que lo cierres.',
-        'La tarjeta y las placas de una OT de fabricación las abre el sistema cuando la unidad llega al 100 %, «Por iniciar» y con su fecha límite.',
+        'La tarjeta y las placas de una OT de fabricación las abre el sistema cuando la OT termina, «Por iniciar» y con su fecha límite.',
       ],
       captura: {
         ruta: '/tramites',

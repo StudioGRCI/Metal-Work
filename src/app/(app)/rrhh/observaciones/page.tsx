@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
@@ -76,6 +77,7 @@ export default async function PaginaObservaciones({ searchParams }: PageProps<'/
           )
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="La observación del aviso no está en este mes: elige el mes del permiso." />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         {persona ? (
@@ -195,7 +197,7 @@ function Registro({ observacion: o, registra, mostrarPersona }: { observacion: O
   const nombre = o.trabajador ? `${o.trabajador.nombres} ${o.trabajador.apellidos}` : 'Persona sin ficha'
   const anulada = o.anulado_en !== null
   return (
-    <li className={`flex items-start justify-between gap-3 px-4 py-3 ${anulada ? 'opacity-60' : ''}`}>
+    <li data-fila-de={o.id} className={`flex items-start justify-between gap-3 px-4 py-3 ${anulada ? 'opacity-60' : ''}`}>
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <Insignia tono={anulada ? 'neutro' : tipo.tono}>

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -79,6 +80,7 @@ export default async function PaginaAprobacionCompras() {
         descripcion={resumen}
         migas={[{ titulo: 'Compras' }, { titulo: 'Aprobación' }]}
       />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso ya no espera tu aprobación: ya se decidió o la orden cambió." />
 
       {/* 20 px entre bloques (la escala de la skill diseno; entrega 6). */}
       <div className="space-y-5">
@@ -142,7 +144,8 @@ export default async function PaginaAprobacionCompras() {
                   {decididas.map((c) => {
                     const estado = APROBACION_COMPRA[c.aprobacion]
                     return (
-                      <TR key={`${c.tipo}-${c.id}`}>
+                      // El aviso de lo ya decidido cae aquí, donde dice quién y cuándo, no en «Anular».
+                      <TR key={`${c.tipo}-${c.id}`} data-fila-de={c.id}>
                         <TD>
                           <NombreDeLaOrden numero={c.sin_numero ? null : c.numero} referencia={c.referencia} proveedor={c.proveedor} />
                           <p className="text-xs text-texto-suave">{destinoDeCompra(c)}</p>
@@ -158,7 +161,9 @@ export default async function PaginaAprobacionCompras() {
                           </p>
                         </TD>
                         <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">{moneda(c.monto, divisa(c.moneda))}</TD>
-                        <TD className="hidden md:table-cell">{estado && <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>}</TD>
+                        <TD className="hidden md:table-cell" data-nombra-la-fila>
+                          {estado && <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>}
+                        </TD>
                         <TD className="hidden text-texto-suave md:table-cell">
                           {c.decidida_por ?? '—'}
                           <p className="text-xs">{fechaHora(c.decidida_en)}</p>
@@ -311,7 +316,7 @@ function CompraPorAprobar({
   const origen = ORIGEN_COMPRA[c.origen === 'DIRECTA' && deRq ? 'RQ' : c.origen]
   return (
     // Con su ancla: «Por decidir» salta a esta compra y la resalta.
-    <Tarjeta id={`${c.tipo}-${c.id}`} className="scroll-mt-20 target:border-acento">
+    <Tarjeta id={`${c.tipo}-${c.id}`} data-fila-de={c.id} className="scroll-mt-20 target:border-acento">
       <TarjetaCabecera
         titulo={`${c.sin_numero ? 'OC sin número' : c.numero} · ${c.proveedor}`}
         descripcion={[

@@ -1,6 +1,7 @@
 import { Download, FileText, HandCoins } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { FacturaDeVenta } from '@/components/finanzas/factura-de-venta'
 import { GruposPorVencimiento } from '@/components/finanzas/grupos-por-vencimiento'
@@ -9,7 +10,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { solicitudesPendientesTesoreria } from '@/lib/datos/costos-ot'
-import { COBRADAS_A_LA_VISTA, cotizacionesAprobadas, facturasDeVenta, saldoDeFacturasPorCodigo } from '@/lib/datos/facturacion'
+import { COBRADAS_A_LA_VISTA, cotizacionesAprobadas, facturasDeVenta, saldoDeFacturasPorCodigo, type CotizacionAprobada } from '@/lib/datos/facturacion'
 import { PERMISOS_BAJAR_COTIZACION, rutaParaBajarCotizacion } from '@/lib/descarga'
 import { ventaSinEsperar } from '@/lib/datos/reglas-entre-areas'
 import { revisionesDeSalidaPendientes } from '@/lib/datos/vehiculos'
@@ -26,6 +27,18 @@ import { SolicitudesOT } from '../solicitudes-ot'
 export const metadata = { title: 'Cuentas por cobrar' }
 
 const codigo = (m: string | null): CodigoMoneda => (m === 'USD' ? 'USD' : 'PEN')
+
+/** Lo que le toca del total, lo facturado y lo cobrado de una unidad de la cotización. */
+const cobroDeLaUnidad = (c: CotizacionAprobada, u: CotizacionAprobada['unidades'][number]): CobroDelCodigo => ({
+  total: u.parte,
+  facturado: u.facturado,
+  cobrado: u.cobrado,
+  moneda: codigo(c.moneda),
+  cotizaciones: 1,
+  unidad: u.de > 1 ? { numero: u.numero, de: u.de } : null,
+  monedasDistintas: false,
+  otraMoneda: u.facturadoOtraMoneda > 0 ? { facturado: u.facturadoOtraMoneda, cobrado: u.cobradoOtraMoneda } : null,
+})
 
 /**
  * Las facturas de venta que registró Contabilidad (migración 20261015124000):
@@ -83,40 +96,36 @@ export default async function PaginaPorCobrar() {
   for (const c of cotizaciones) {
     for (const u of c.unidades) {
       if (!u.codigo) continue
-      const total = u.parte
       const previo = cobrosPorCodigo[u.codigo]
-      // Lo facturado en la otra moneda va aparte, sin sumarse ni compararse con el total (20261126960000).
-      const facturadoOtra = u.facturadoOtraMoneda
-      const cobradoOtra = u.cobradoOtraMoneda
       if (!previo) {
-        cobrosPorCodigo[u.codigo] = {
-          total,
-          facturado: u.facturado,
-          cobrado: u.cobrado,
-          moneda: codigo(c.moneda),
-          cotizaciones: 1,
-          unidad: u.de > 1 ? { numero: u.numero, de: u.de } : null,
-          monedasDistintas: false,
-          otraMoneda: facturadoOtra > 0 ? { facturado: facturadoOtra, cobrado: cobradoOtra } : null,
-        }
-      } else if (previo.moneda !== codigo(c.moneda)) {
-        previo.monedasDistintas = true
-        previo.cotizaciones += 1
-        previo.unidad = null
-      } else {
-        previo.unidad = null
-        if (facturadoOtra > 0) {
-          previo.otraMoneda = {
-            facturado: (previo.otraMoneda?.facturado ?? 0) + facturadoOtra,
-            cobrado: (previo.otraMoneda?.cobrado ?? 0) + cobradoOtra,
-          }
-        }
-        previo.total = previo.total === null || total === null ? null : previo.total + total
-        previo.facturado += u.facturado
-        previo.cobrado += u.cobrado
-        previo.cotizaciones += 1
+        cobrosPorCodigo[u.codigo] = cobroDeLaUnidad(c, u)
+        continue
       }
+      previo.unidad = null
+      previo.cotizaciones += 1
+      if (previo.moneda !== codigo(c.moneda)) {
+        previo.monedasDistintas = true
+        continue
+      }
+      // Lo facturado en la otra moneda va aparte, sin sumarse ni compararse con el total (20261126960000).
+      if (u.facturadoOtraMoneda > 0) {
+        previo.otraMoneda = {
+          facturado: (previo.otraMoneda?.facturado ?? 0) + u.facturadoOtraMoneda,
+          cobrado: (previo.otraMoneda?.cobrado ?? 0) + u.cobradoOtraMoneda,
+        }
+      }
+      previo.total = previo.total === null || u.parte === null ? null : previo.total + u.parte
+      previo.facturado += u.facturado
+      previo.cobrado += u.cobrado
     }
+  }
+  // El código de una OT anulada ya no tiene OT que diga cuál es su venta: lo cobrado sale de la
+  // cotización y la unidad de esa OT (migración 20270101100000).
+  const cobrosDeOtAnulada: Record<string, CobroDelCodigo> = {}
+  for (const s of salidas) {
+    const c = s.ot_anulada?.cotizacion_id ? cotizaciones.find((x) => x.cotizacion_id === s.ot_anulada?.cotizacion_id) : undefined
+    const u = c?.unidades.find((x) => x.numero === s.ot_anulada?.unidad)
+    if (c && u) cobrosDeOtAnulada[s.id] = cobroDeLaUnidad(c, u)
   }
   const abreVehiculos = puede(perfil, 'vehiculos.ver') || puede(perfil, 'vehiculos.registrar')
 
@@ -129,8 +138,9 @@ export default async function PaginaPorCobrar() {
           avisado ? 'Registra cada cobro con su voucher.' : 'Los cobros los registra Tesorería, con su voucher.'
         }`}
       />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso ya no está por cobrar: ya se cobró, se anuló o ya se revisó." />
 
-      {salidas.length > 0 && <RevisionesDeSalida revisiones={salidas} paraTi={avisado} cobros={veCotizaciones ? cobrosPorCodigo : null} porCobrarDeFacturas={porCobrarPorCodigo} abreVehiculos={abreVehiculos} />}
+      {salidas.length > 0 && <RevisionesDeSalida revisiones={salidas} paraTi={avisado} cobros={veCotizaciones ? cobrosPorCodigo : null} cobrosDeOtAnulada={cobrosDeOtAnulada} porCobrarDeFacturas={porCobrarPorCodigo} abreVehiculos={abreVehiculos} />}
       {solicitudes.length > 0 && <SolicitudesOT solicitudes={solicitudes} />}
 
       <Tarjeta>

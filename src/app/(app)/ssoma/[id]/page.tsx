@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Recorrido } from '@/components/ui/recorrido'
 import { SinDatos } from '@/components/ui/tabla'
@@ -79,6 +80,7 @@ export default async function PaginaReporteSsoma({ params }: PageProps<'/ssoma/[
         migas={[{ titulo: 'SSOMA', ruta: '/ssoma' }, { titulo: r.numero }]}
         acciones={anula && <AnularReporte id={r.id} numero={r.numero} />}
       />
+      <IrALaTarjetaDelAviso />
 
       <div className="space-y-5">
         <Tarjeta>

@@ -15,7 +15,7 @@
  * Al cambiar este archivo, subir VERSION: el navegador instala el nuevo y
  * borra la copia vieja de la página.
  */
-const VERSION = 'metal-work-3'
+const VERSION = 'metal-work-4'
 const SIN_CONEXION = '/sin-conexion.html'
 
 self.addEventListener('install', (evento) => {
@@ -64,8 +64,10 @@ self.addEventListener('push', (evento) => {
     icon: '/iconos/icono-192.png',
     badge: '/iconos/insignia-96.png',
     lang: 'es-PE',
-    // El mismo aviso no se apila dos veces si llega repetido.
-    tag: id ?? undefined,
+    // El mismo aviso no se apila dos veces si llega repetido, pero suena: vuelve
+    // cuando se reabre con algo nuevo (más archivos DXF), y sin `renotify` el
+    // celular lo cambiaba callado. Va solo con `tag`: sin ella, el navegador lo rechaza.
+    ...(id ? { tag: id, renotify: true } : {}),
     data: {
       url: id ? `/avisos/abrir/${id}` : '/avisos',
       id,

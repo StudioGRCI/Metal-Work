@@ -12,6 +12,7 @@ import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-
 import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { DelDocumento } from '@/components/estructura/del-documento'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
@@ -114,6 +115,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
         migas={[{ titulo, ruta: `/diseno/${vista}` }, { titulo: codigo }]}
         imagen={imagen && <ImagenDelCodigo codigo={codigo} unidad={resumen?.unidad} imagen={imagen} />}
       />
+      <IrALaTarjetaDelAviso />
       <FranjaCambioDeCliente cambio={cambioDeCliente} />
       {esUnidadDeDiseno(codigo) && <FranjaCambioDeAccesorios codigo={codigo} />}
 
