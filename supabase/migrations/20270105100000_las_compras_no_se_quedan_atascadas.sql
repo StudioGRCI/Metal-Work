@@ -1,7 +1,7 @@
 -- =============================================================================
 -- LAS COMPRAS NO SE QUEDAN ATASCADAS (supervisión del 23/12/2026, punto 05)
 -- -----------------------------------------------------------------------------
--- Cuatro errores que dejaban una orden de compra sin salida, o que mandaban a la
+-- Cinco errores que dejaban una orden de compra sin salida, o que mandaban a la
 -- persona equivocada. Cada uno se volvió a comprobar con la cuenta del puesto:
 --
 --   1. LO QUE FALTA DE UNA COMPRA QUE TRAJO EL CONDUCTOR NO SE PODÍA RECIBIR.
@@ -23,9 +23,9 @@
 --        · por recoger, o con el conductor en camino: se rechaza, sale de la
 --          lista y al conductor le llega el aviso de no recogerla, igual que al
 --          anularla;
---        · ya recogida o ya en Almacén, con su guía vigente, con la factura que
---          registró Contabilidad o con un pago de Tesorería: no se rechaza, y el
---          mensaje dice la salida. Siempre queda una: Logística corrige y
+--        · ya recogida o ya en Almacén, con su guía vigente, con la factura de
+--          Contabilidad, con la boleta de una parte o con un pago de Tesorería:
+--          no se rechaza, y el mensaje dice la salida. Siempre queda una: Logística corrige y
 --          Gerencia la aprueba.
 --      Y el conductor no sale a recoger (ni marca recogida) una compra que
 --      volvió a esperar a Gerencia. Si ya había salido cuando cambió el precio,
@@ -43,6 +43,11 @@
 --   4. EL TEXTO QUE MANDABA A LOGÍSTICA A ANULAR LA GUÍA. La guía de remisión la
 --      carga y la anula Contabilidad, en Adquisiciones (20261020171000).
 --
+--   5. EL REQUERIMIENTO SEGUÍA «OBSERVADO» CON TODO YA RECIBIDO. Llegó lo que
+--      faltaba y el RQ decía que Almacén no lo recibió completo, y que le tocaba a
+--      Logística traerlo. Lo observado deja de contar cuando a la línea de la OC
+--      ya no le falta llegar nada; la observación queda en el kardex.
+--
 -- Ninguna función cambia de forma: los tipos de la aplicación no cambian, y los
 -- permisos de cada una quedan como estaban. No borra ni corrige datos: el
 -- 23/12/2026 producción no tenía ninguna compra en estos estados. Idempotente.
@@ -56,8 +61,8 @@ do $$
 declare
   conocidas constant jsonb := '{
     "lineas_por_recibir_sin_entrega()": ["9677ae829b875aa458f6ac27d6dc93e7", "54b017f5b451378dc74528d32afbed39"],
-    "rechazar_compra(uuid,text)": ["9d568e3c2745de959caf968332ee2979", "e2c2eef8accec28fa907444693cc369c"],
-    "fn_compra_recojo()": ["8e356aa7725140d32ca0f2b0643d33ba", "1faae0bc33102208ee13f6f31805f0a1"],
+    "rechazar_compra(uuid,text)": ["9d568e3c2745de959caf968332ee2979", "d629e41ebbaebd4ecac795bf2a3a56d4"],
+    "fn_compra_recojo()": ["8e356aa7725140d32ca0f2b0643d33ba", "3db03ddb41cc75619e442e92b2a2cf4a"],
     "en_camino_por_material(uuid)": ["c2f72da5969e1e9bf5395fc23116baf6", "92dcd43ed46da51ed3f02d307e0f535c"]
   }';
   firma text;
@@ -138,6 +143,7 @@ declare
   v_lineas   jsonb;
   v_nombre   text;
   v_doc      text;
+  v_borrador boolean;
   v_en_lista boolean;
 begin
   if not public.es_aprobador_compras() then
@@ -162,37 +168,51 @@ begin
   -- La OC aprobada que Logística corrigió vuelve aquí con lo que ya le pasó. Si
   -- rechazarla dejara algo sin salida, no se rechaza y se dice qué hacer. El
   -- mismo orden de `motivo_para_no_anular_compra`, que no sirve tal cual: a la
-  -- que espera aprobación le responde «recházala».
+  -- que espera aprobación le responde «recházala», y frena por la factura que
+  -- Logística le anexó. Aquí ese anexo no frena: la OC recién emitida ya puede
+  -- traerlo, y rechazada no se factura.
   if v_compra.entregado_almacen_en is not null
      or exists (select 1 from public.ingresos_pendientes_almacen i where i.orden_compra_id = p_compra)
      or exists (select 1 from public.movimientos_materiales m
                   join public.orden_compra_material_detalles d on d.id = m.orden_compra_detalle_id
                  where d.orden_compra_id = p_compra) then
-    raise exception 'La % ya se dejó en Almacén: no se rechaza. Si lo que cambió no va, que Logística la corrija y la apruebas.', v_nombre
+    raise exception 'La % ya se dejó en Almacén: no se rechaza. Tu motivo no se guardó: si lo que cambió no va, pídele a Logística que la corrija y después apruébala.', v_nombre
       using errcode = 'check_violation';
   end if;
   if v_compra.recojo in ('RECOGIDO', 'DEJADO') then
-    raise exception 'El conductor ya recogió la %: no se rechaza con el material en camino. Si lo que cambió no va, que Logística la corrija y la apruebas.', v_nombre
+    raise exception 'El conductor ya recogió la %: no se rechaza con el material en camino. Tu motivo no se guardó: si lo que cambió no va, pídele a Logística que la corrija y después apruébala.', v_nombre
       using errcode = 'check_violation';
   end if;
   select g.numero into v_doc from public.guias_remision_compra g
    where g.orden_compra_id = p_compra and g.anulada_en is null order by g.cargada_en limit 1;
   if found then
-    raise exception 'La % ya tiene su guía %. Para rechazarla, que Contabilidad anule antes la guía, en Adquisiciones; si no, que Logística corrija la compra y la apruebas.', v_nombre, v_doc
+    raise exception 'La % ya tiene su guía %: todavía no se rechaza y tu motivo no se guardó. Pídele a Contabilidad que anule antes la guía, en Adquisiciones; o a Logística que corrija la compra, y después apruébala.', v_nombre, v_doc
       using errcode = 'check_violation';
   end if;
-  select a.numero_documento into v_doc
+  select a.numero_documento, a.estado = 'BORRADOR' into v_doc, v_borrador
     from public.adquisiciones a
    where a.orden_compra_id = p_compra
       or exists (select 1 from public.adquisiciones_ordenes_compra l
                   where l.adquisicion_id = a.id and l.orden_compra_id = p_compra and l.quitada_en is null)
    order by a.creado_en limit 1;
   if found then
-    raise exception 'Contabilidad registró la factura % para la %. Para rechazarla, que Contabilidad corrija antes la factura y le quite esta OC; si no, que Logística corrija la compra y la apruebas.',
-      coalesce(v_doc, 'sin número'), v_nombre using errcode = 'check_violation';
+    -- El borrador no se corrige (se completa): a Contabilidad no se le puede pedir que le quite la OC.
+    raise exception 'Contabilidad % la factura % para la %. Todavía no se rechaza y tu motivo no se guardó. %',
+      case when v_borrador then 'tiene en borrador' else 'registró' end, coalesce(v_doc, 'sin número'), v_nombre,
+      case when v_borrador then 'Pídele a Logística que corrija la compra y después apruébala.'
+           else 'Pídele a Contabilidad que corrija antes la factura y le quite esta OC; o a Logística que corrija la compra, y después apruébala.' end
+      using errcode = 'check_violation';
+  end if;
+  -- La boleta de una parte (20261022200000) ya no dejaba borrar las líneas: aquí se dice la salida entera.
+  select d.numero_documento into v_doc from public.documentos_compra_material d
+   where d.orden_compra_id = p_compra and d.monto_de_la_parte is not null and d.anulado_en is null order by d.creado_en limit 1;
+  if found then
+    raise exception 'La % tiene anexada la boleta % de una parte: todavía no se rechaza y tu motivo no se guardó. Pídele a Logística que la anule antes%; o que corrija la compra, y después apruébala.', v_nombre, v_doc,
+      case when exists (select 1 from public.pagos_parte_con_boleta x where x.orden_compra_id = p_compra and x.anulado_en is null)
+           then ', cuando Tesorería anule lo que le pagó' else '' end using errcode = 'check_violation';
   end if;
   if exists (select 1 from public.pagos_orden_compra p where p.orden_compra_id = p_compra and p.anulado_en is null) then
-    raise exception 'Tesorería ya le registró un pago a la %: no se rechaza. Si lo que cambió no va, que Logística la corrija y la apruebas.', v_nombre
+    raise exception 'Tesorería ya le registró un pago a la %: no se rechaza. Tu motivo no se guardó: si lo que cambió no va, pídele a Logística que la corrija y después apruébala.', v_nombre
       using errcode = 'check_violation';
   end if;
   v_en_lista := exists (select 1 from public.programacion_recojo p where p.orden_compra_id = p_compra and p.posicion is not null);
@@ -299,7 +319,7 @@ begin
        and new.aprobacion in ('POR_APROBAR', 'RECHAZADA', 'ANULADA') then
       raise exception '%', case when new.aprobacion = 'POR_APROBAR'
           then 'Logística corrigió la ' || public.nombre_de_oc(new.numero, new.referencia)
-               || ' y ahora espera la aprobación de Gerencia: recógela cuando esté aprobada.'
+               || ' y ahora espera la aprobación de Gerencia: déjala en tu lista y recógela cuando esté aprobada.'
           else public.mensaje_compra_sin_aprobar(new) end using errcode = 'check_violation';
     end if;
     -- El conductor sale a recoger lo que Logística le puso en su lista.
@@ -377,6 +397,30 @@ begin
   end if;
   if (char_length(v_def) - char_length(replace(v_def, v_vieja, ''))) / char_length(v_vieja) <> 1 then
     raise exception 'motivo_para_no_anular_compra(uuid) cambió: no tiene la frase de la guía que conoce el repositorio. Revisarla a mano antes de seguir.';
+  end if;
+  execute replace(v_def, v_vieja, v_nueva);
+end $$;
+
+-- 5. Lo observado que ya se completó no detiene el requerimiento -----------------------------------------
+-- También una frase y no la función entera, por lo mismo. Vale igual para lo que
+-- llegó completo con una nota («dos llegaron rayadas») y para lo devuelto que el
+-- proveedor repone, que tiene su propio paso (POR_REPONER) más abajo.
+do $$
+declare
+  v_def   text := replace(pg_get_functiondef('public.avance_de_requerimientos(uuid[])'::regprocedure), E'\r', '');
+  v_vieja constant text := $f$when bool_or(i.estado = 'OBSERVADO') then 'OBSERVADO'$f$;
+  v_nueva constant text := $f$when bool_or(case when i.estado = 'OBSERVADO' then
+                               -- Lo observado cuenta mientras a su línea de la OC le falte llegar algo (20270105100000).
+                               (select k.neto + k.sin_reponer + k.por_reponer < d.cantidad::numeric
+                                  from public.orden_compra_material_detalles d
+                                 cross join lateral public.cuenta_de_la_linea_de_compra(d.id) k
+                                 where d.id = i.orden_compra_detalle_id) end) then 'OBSERVADO'$f$;
+begin
+  if position(v_nueva in v_def) > 0 then
+    return;
+  end if;
+  if (char_length(v_def) - char_length(replace(v_def, v_vieja, ''))) / char_length(v_vieja) <> 1 then
+    raise exception 'avance_de_requerimientos(uuid[]) cambió: no tiene la frase de lo observado que conoce el repositorio. Revisarla a mano antes de seguir.';
   end if;
   execute replace(v_def, v_vieja, v_nueva);
 end $$;

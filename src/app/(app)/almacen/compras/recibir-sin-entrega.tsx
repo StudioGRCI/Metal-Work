@@ -153,8 +153,7 @@ export function RecibirSinEntrega({
             </Campo>
             {yaRecibida ? (
               <p className="text-sm text-texto-suave">
-                La entrega de esta compra ya quedó registrada: lo que llega ahora entra con su misma orden y su precio, sin
-                pedirte un motivo.
+                Entra contra esta misma orden, con su precio.
               </p>
             ) : (
               <MotivoParaSeguir

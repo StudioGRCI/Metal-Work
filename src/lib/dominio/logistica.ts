@@ -75,11 +75,14 @@ export function situacionCompra(c: {
   /** La OC de un área administrativa (migración 20261204420000): la recibe el área, no el almacén. */
   area?: string | null
   recibida_en?: string | null
+  /** Ya no le falta llegar nada (`completa_en` de su plazo): lo que Almacén observó al recibirla ya llegó. */
+  completa?: boolean
 }): { etiqueta: string; tono: Tono } {
   if (c.aprobacion === 'POR_APROBAR') return { etiqueta: 'Espera a Gerencia', tono: 'aviso' }
   if (c.aprobacion === 'RECHAZADA') return { etiqueta: 'Rechazada', tono: 'peligro' }
   if (c.aprobacion === 'ANULADA') return { etiqueta: 'Anulada', tono: 'peligro' }
   if (c.area) return c.recibida_en ? { etiqueta: `Recibida por ${c.area}`, tono: 'exito' } : { etiqueta: `La recibe ${c.area}`, tono: 'neutro' }
+  if (c.recojo === 'DEJADO' && c.validacion === 'OBSERVADO' && c.completa) return { etiqueta: 'Llegó completa', tono: 'exito' }
   if (c.recojo === 'DEJADO' && c.validacion && VALIDACION_INGRESO[c.validacion]) {
     const v = VALIDACION_INGRESO[c.validacion]
     return { etiqueta: v.etiqueta, tono: v.tono }

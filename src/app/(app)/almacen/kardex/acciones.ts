@@ -835,7 +835,7 @@ export async function validarIngresosCompra(_previo: unknown, formulario: FormDa
   return {
     ok: true,
     mensaje: observadas > 0
-      ? 'Ingreso validado. Lo observado le llegó a Logística para que lo resuelva; cuando llegue lo que falta, recíbelo en el Control de compras.'
+      ? 'Ingreso validado. Lo observado le llegó a Logística para que lo resuelva.'
       : 'Ingreso validado: ya está en el kardex con su saldo.',
   }
 }

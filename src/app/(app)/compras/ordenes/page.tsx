@@ -416,7 +416,7 @@ function FilaCompra({
     </a>
   )
   const origen = ORIGEN_COMPRA[c.origen === 'DIRECTA' && c.requerimientos.length > 0 ? 'RQ' : c.origen]
-  const situacion = situacionCompra(c)
+  const situacion = situacionCompra({ ...c, completa: Boolean(plazo?.completa_en) })
   const corregida = correccionDeLaFecha(recorrido)
   // Quién la tiene ahora y hace cuántos días; abierto, cada paso y lo que anotó Logística.
   const historia = (

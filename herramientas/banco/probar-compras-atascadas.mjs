@@ -204,13 +204,19 @@ async function recibirLoQueFalta(ancho, oc, sinEntregar) {
   await entrega.locator('textarea[name^="observacion_"]').fill('Llegaron 12; el proveedor manda 8 el lunes')
   await entrega.locator('input[name="documento"]').fill(`T001-${ancho}`)
   await entrega.locator('button[type="submit"]').click()
-  const aviso = alm.getByText(/cuando llegue lo que falta, recíbelo en el Control de compras/)
+  const aviso = alm.getByRole('status').filter({ hasText: /Cuando llegue lo que falta, recíbelo en el Control de compras/ })
   await aviso.first().waitFor({ timeout: 20000 }).catch(() => {})
   comprobar((await aviso.count()) >= 1, 'validada en parte, el aviso dice dónde se recibe lo que falta')
   await capturar(alm, `compras-atascadas-${ancho}-01-kardex-validado.png`, aviso.first())
+  const aLaVista = await aviso.first().evaluate((el) => { const r = el.getBoundingClientRect(); return document.activeElement === el && r.top >= 0 && r.bottom <= innerHeight }).catch(() => false)
+  comprobar(aLaVista, 'el aviso queda a la vista y con el cursor')
   comprobar((await hasta(() => entro(oc), (n) => n > 0)) === 12, 'entraron 12 de 20')
 
-  await ir(alm, control(oc))
+  // El aviso lleva a esa OC en el control.
+  await aviso.first().getByRole('link', { name: 'Control de compras' }).click()
+  await alm.waitForURL((u) => u.pathname === '/almacen/compras' && u.searchParams.get('q') === oc.numero, { timeout: 20000 }).catch(() => {})
+  await alm.waitForLoadState('networkidle')
+  comprobar(alm.url().includes(encodeURIComponent(oc.numero)), 'y su enlace abre esa OC en el control')
   const boton = alm.locator(`[data-recibir-sin-entrega="${oc.numero}"][data-ya-recibida]`).first()
   comprobar((await boton.count()) === 1 && /Recibir lo que falta/.test(await boton.innerText()), 'el control ofrece «Recibir lo que falta»')
   const fila = alm.locator(`tr[data-compra="${oc.numero}"]`).first()
@@ -224,7 +230,7 @@ async function recibirLoQueFalta(ancho, oc, sinEntregar) {
   let ventana = alm.locator(`form#recibir-${oc.id}`)
   await ventana.waitFor({ timeout: 10000 })
   const dice = limpio(await ventana.innerText())
-  comprobar((await ventana.locator('input[name="motivo_para_seguir"]').count()) === 0 && /Faltan llegar 8/.test(dice) && /ya quedó registrada/.test(dice),
+  comprobar((await ventana.locator('input[name="motivo_para_seguir"]').count()) === 0 && /Faltan llegar 8/.test(dice) && /Entra contra esta misma orden/.test(dice),
     `la ventana dice cuánto falta y no pide motivo: «${dice.slice(0, 260)}»`)
   comprobar((await ventana.locator('input[name^="cantidad_"]').inputValue()) === '8', 'y trae puesto lo que falta')
   await ventana.locator('input[name^="cantidad_"]').fill('5')
@@ -286,7 +292,7 @@ async function rechazarLaQueSalio(ancho, enLista, recogida) {
   const formulario = await rechazar(recogida)
   const alerta = formulario.getByRole('alert')
   await alerta.waitFor({ timeout: 15000 }).catch(() => {})
-  comprobar(/ya recogió la OC-.* no se rechaza.*que Logística la corrija y la apruebas/.test(limpio(await alerta.innerText().catch(() => ''))),
+  comprobar(/ya recogió la OC-.* no se rechaza.*Tu motivo no se guardó.*pídele a Logística que la corrija/.test(limpio(await alerta.innerText().catch(() => ''))),
     `la recogida no se rechaza y dice la salida: «${limpio(await alerta.innerText().catch(() => ''))}»`)
   await capturar(ger, `compras-atascadas-${ancho}-06-gerencia-no-puede.png`)
   const quedo = await estado(recogida)

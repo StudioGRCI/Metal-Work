@@ -40,7 +40,7 @@ begin
    where public.ruc_es_valido('2060000651' || d) limit 1
   returning id::text into v;
   perform set_config('prueba.proveedor', v, true);
-  foreach v in array array['suelta', 'lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada', 'nueva', 'g1', 'f1', 'c1', 'p1'] loop
+  foreach v in array array['suelta', 'lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada', 'nueva', 'borrador', 'parte', 'g1', 'f1', 'c1', 'p1', 'f2', 'd1', 'p2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -82,7 +82,7 @@ create or replace function pg_temp.rechazar(p_oc text) returns uuid language sql
 
 select pg_temp.como('comprador');
 set local role authenticated;
-select pg_temp.emitir(x) from unnest(array['suelta', 'lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada', 'nueva']) x;
+select pg_temp.emitir(x) from unnest(array['suelta', 'lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada', 'nueva', 'borrador', 'parte']) x;
 set constraints all immediate;
 set constraints all deferred;
 reset role;
@@ -91,11 +91,11 @@ set local role authenticated;
 -- La que nunca se aprobó se rechaza como siempre.
 select pg_temp.rechazar('nueva');
 select test.afirmar(pg_temp.esta('nueva') = 'RECHAZADA/-/0', 'la compra que nunca se aprobó se rechaza como siempre');
-select public.aprobar_compra(pg_temp.id(x)) from unnest(array['suelta', 'lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada']) x;
+select public.aprobar_compra(pg_temp.id(x)) from unnest(array['suelta', 'lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada', 'borrador', 'parte']) x;
 reset role;
 select pg_temp.como('comprador');
 set local role authenticated;
-select public.programar_recojo(pg_temp.id(x), 40, null) from unnest(array['lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada']) x;
+select public.programar_recojo(pg_temp.id(x), 40, null) from unnest(array['lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada', 'borrador', 'parte']) x;
 reset role;
 select pg_temp.como('conductor');
 set local role authenticated;
@@ -130,7 +130,7 @@ reset role;
 -- ============================================ 1. Logística sube el precio: todas vuelven a Gerencia
 select pg_temp.como('comprador');
 set local role authenticated;
-select pg_temp.precio(x, 120) from unnest(array['suelta', 'lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada']) x;
+select pg_temp.precio(x, 120) from unnest(array['suelta', 'lista', 'camino', 'recogida', 'dejada', 'guia', 'factura', 'pagada', 'borrador', 'parte']) x;
 set constraints all immediate;
 set constraints all deferred;
 reset role;
@@ -175,9 +175,9 @@ select test.afirmar(pg_temp.rechazar('lista') = pg_temp.id('lista') and pg_temp.
 
 -- ============================================ 3. Lo que ya no se puede deshacer no se rechaza
 select test.debe_fallar($$ select pg_temp.rechazar('recogida') $$,
-  'la que el conductor ya tiene no se rechaza, y dice la salida', 'no se rechaza con el material en camino. Si lo que cambió no va, que Logística la corrija y la apruebas');
+  'la que el conductor ya tiene no se rechaza, y dice la salida', 'no se rechaza con el material en camino. Tu motivo no se guardó: si lo que cambió no va, pídele a Logística que la corrija y después apruébala');
 select test.debe_fallar($$ select pg_temp.rechazar('dejada') $$, 'la que ya se dejó en Almacén tampoco', 'ya se dejó en Almacén: no se rechaza');
-select test.debe_fallar($$ select pg_temp.rechazar('guia') $$, 'con su guía vigente, la anula antes Contabilidad', 'que Contabilidad anule antes la guía, en Adquisiciones');
+select test.debe_fallar($$ select pg_temp.rechazar('guia') $$, 'con su guía vigente, la anula antes Contabilidad', 'Pídele a Contabilidad que anule antes la guía, en Adquisiciones');
 select test.debe_fallar($$ select pg_temp.rechazar('factura') $$, 'con la factura registrada, Contabilidad le quita antes la OC', 'corrija antes la factura y le quite esta OC');
 reset role;
 select test.afirmar(
@@ -190,11 +190,38 @@ begin
   insert into public.pagos_orden_compra (id, orden_compra_id, fecha_pago, moneda, monto, cancela, operacion, archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
   values (pg_temp.id('p1'), pg_temp.id('pagada'), current_setting('prueba.hoy')::date, 'PEN', 500, false, 'OP-651',
           pg_temp.id('pagada') || '/x.pdf', 'application/pdf', 900, pg_temp.id('tesoreria'));
+  -- La factura que Contabilidad dejó en borrador, y la boleta de una parte que Logística anexó.
+  insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago, estado, registrado_por)
+  select pg_temp.id('f2'), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, 'F001-652', current_setting('prueba.hoy')::date,
+         current_setting('prueba.hoy')::date, 'PEN', 1416, 'CONTADO', 'BORRADOR', pg_temp.id('contabilidad')
+    from public.proveedores p where p.id = pg_temp.id('proveedor');
+  insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id, parcial) values (pg_temp.id('f2'), pg_temp.id('borrador'), false);
+  insert into public.documentos_compra_material (id, orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes,
+                                                 subido_por, numero_documento, fecha_emision, monto_de_la_parte, parte_trae_igv)
+  values (pg_temp.id('d1'), pg_temp.id('parte'), 'COMPROBANTE', 'boleta.pdf', pg_temp.id('parte') || '/' || pg_temp.id('d1') || '.pdf',
+          'application/pdf', 2048, pg_temp.id('comprador'), 'B001-651', current_setting('prueba.hoy')::date, 300, true);
   set local session_replication_role = origin;
 end $$;
 select pg_temp.como('gerente');
 set local role authenticated;
 select test.debe_fallar($$ select pg_temp.rechazar('pagada') $$, 'ni la que Tesorería ya pagó', 'ya le registró un pago');
+select test.debe_fallar($$ select pg_temp.rechazar('borrador') $$,
+  'con la factura en borrador, que no se corrige, solo queda que Logística corrija la compra', 'tiene en borrador la factura F001-652');
+select test.debe_fallar($$ select pg_temp.rechazar('parte') $$, 'con la boleta de una parte, Logística la anula antes',
+  'Pídele a Logística que la anule antes; o que corrija la compra');
+reset role;
+do $$
+begin
+  set local session_replication_role = replica;
+  insert into public.pagos_parte_con_boleta (id, documento_compra_id, orden_compra_id, fecha_pago, moneda, monto, operacion, archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
+  values (pg_temp.id('p2'), pg_temp.id('d1'), pg_temp.id('parte'), current_setting('prueba.hoy')::date, 'PEN', 300, 'OP-652',
+          pg_temp.id('d1') || '/x.pdf', 'application/pdf', 900, pg_temp.id('tesoreria'));
+  set local session_replication_role = origin;
+end $$;
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.debe_fallar($$ select pg_temp.rechazar('parte') $$, 'y ya pagada, después de que Tesorería anule ese pago',
+  'que la anule antes, cuando Tesorería anule lo que le pagó');
 reset role;
 
 -- ============================================ 4. Las salidas que dice el mensaje sirven

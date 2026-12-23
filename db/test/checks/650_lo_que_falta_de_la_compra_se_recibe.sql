@@ -10,6 +10,8 @@
 --   3. Validada en cero, se recibe entera después.
 --   4. Lo que espera reposición no entra por aquí.
 --   5. Solo Almacén la lee; la que está con el conductor sigue sin ofrecerse.
+--   6. El requerimiento que esperaba esa compra deja de estar «Observado» cuando
+--      llega lo que faltaba, y con lo que llegó completo aunque tenga una nota.
 -- Con la cuenta de cada puesto —ADMIN solo para mover la regla, que es lo suyo—
 -- y `set local role authenticated`. Termina en rollback.
 \set ON_ERROR_STOP on
@@ -38,7 +40,7 @@ begin
    where public.ruc_es_valido('2060000650' || d) limit 1
   returning id::text into v;
   perform set_config('prueba.proveedor', v, true);
-  foreach v in array array['oc', 'oc0', 'ocr', 'occ', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'dev', 'rep'] loop
+  foreach v in array array['oc', 'oc0', 'ocr', 'occ', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'dev', 'rep', 'rq', 'rqc', 'occ2', 'm8', 'm9', 'm10'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -78,26 +80,26 @@ create or replace function pg_temp.por_validar(p_oc text) returns bigint languag
 create or replace function pg_temp.control(p_oc text) returns text language sql as $$
   select material from public.control_de_compras_almacen(null, null) where id = pg_temp.id(p_oc); $$;
 
--- Logística emite cuatro OC, Gerencia las aprueba, Logística las programa y el
--- conductor deja tres; la cuarta sigue con él.
+-- Logística emite cinco OC, Gerencia las aprueba, Logística las programa y el
+-- conductor deja tres; las otras dos siguen con él.
 select pg_temp.como('comprador');
 set local role authenticated;
-select pg_temp.emitir('oc', 'per', 200), pg_temp.emitir('oc0', 'per', 25), pg_temp.emitir('ocr', 'tub', 10), pg_temp.emitir('occ', 'tub', 4);
+select pg_temp.emitir('oc', 'per', 200), pg_temp.emitir('oc0', 'per', 25), pg_temp.emitir('ocr', 'tub', 10), pg_temp.emitir('occ', 'tub', 4), pg_temp.emitir('occ2', 'tub', 5);
 set constraints all immediate;
 set constraints all deferred;
 reset role;
 select pg_temp.como('gerente');
 set local role authenticated;
-select public.aprobar_compra(pg_temp.id(x)) from unnest(array['oc', 'oc0', 'ocr', 'occ']) x;
+select public.aprobar_compra(pg_temp.id(x)) from unnest(array['oc', 'oc0', 'ocr', 'occ', 'occ2']) x;
 reset role;
 select pg_temp.como('comprador');
 set local role authenticated;
-select public.programar_recojo(pg_temp.id(x), 30, null) from unnest(array['oc', 'oc0', 'ocr', 'occ']) x;
+select public.programar_recojo(pg_temp.id(x), 30, null) from unnest(array['oc', 'oc0', 'ocr', 'occ', 'occ2']) x;
 reset role;
 select pg_temp.como('conductor');
 set local role authenticated;
-select public.marcar_compra_en_recojo(pg_temp.id(x)) from unnest(array['oc', 'oc0', 'ocr', 'occ']) x;
-select public.marcar_compra_recogida(pg_temp.id(x)) from unnest(array['oc', 'oc0', 'ocr', 'occ']) x;
+select public.marcar_compra_en_recojo(pg_temp.id(x)) from unnest(array['oc', 'oc0', 'ocr', 'occ', 'occ2']) x;
+select public.marcar_compra_recogida(pg_temp.id(x)) from unnest(array['oc', 'oc0', 'ocr', 'occ', 'occ2']) x;
 select public.marcar_compra_dejada_almacen(pg_temp.id(x)) from unnest(array['oc', 'oc0', 'ocr']) x;
 reset role;
 
@@ -173,5 +175,46 @@ select public.recibir_reposicion(pg_temp.id('rep'), pg_temp.id('dev'), 3, 'T001-
 select test.afirmar(pg_temp.recibir('m7', 'ocr', 2) = pg_temp.id('m7') and pg_temp.control('ocr') = 'LLEGO',
   'con la reposición y lo que faltaba, la OC queda en «Llegó»');
 reset role;
+
+-- ============================================ 6. El requerimiento que la esperaba
+-- Dos RQ en compra, cada uno con su OC: se arman como dueño, sin su recorrido de antes.
+do $$
+declare v record;
+begin
+  set local session_replication_role = replica;
+  for v in select * from (values ('rq', 'occ', 'RQ-6501-2026', 4), ('rqc', 'occ2', 'RQ-6502-2026', 5)) x(rq, oc, numero, cantidad) loop
+    insert into public.requerimientos (id, numero, area_id, codigo_interno, justificacion, estado, creado_por)
+    select pg_temp.id(v.rq), v.numero, (select id from public.areas where codigo = 'LOG'), 'CHK-650', 'Tubos para la prueba 650', 'EN_ATENCION', pg_temp.id('comprador');
+    insert into public.requerimiento_lineas (requerimiento_id, item, descripcion, cantidad, unidad_medida_id, categoria_id, material_id,
+                                             cantidad_en_stock, stock_revisado_en, stock_revisado_por, orden_compra_id, orden_compra_detalle_id, atendida_en, atendida_por)
+    select pg_temp.id(v.rq), 1, m.descripcion, v.cantidad, m.unidad_medida_id, m.categoria_id, m.id, 0, now(), pg_temp.id('almacenero'),
+           pg_temp.id(v.oc), pg_temp.linea(v.oc), now(), pg_temp.id('comprador')
+      from public.materiales m where m.id = pg_temp.id('tub');
+  end loop;
+  set local session_replication_role = origin;
+end $$;
+create or replace function pg_temp.etapa(p_rq text) returns text language sql as $$
+  select etapa from public.avance_de_requerimientos(array[pg_temp.id(p_rq)]); $$;
+create or replace function pg_temp.le_toca(p_rq text) returns text language sql as $$
+  select puesto || '/' || coalesce(espera, '-') from public.recorrido_de_requerimientos(array[pg_temp.id(p_rq)]) where situacion = 'AHORA'; $$;
+select pg_temp.como('conductor');
+set local role authenticated;
+select public.marcar_compra_dejada_almacen(pg_temp.id(x)) from unnest(array['occ', 'occ2']) x;
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select pg_temp.validar('occ', 'm8', 3, 'Llegaron 3; falta 1 para mañana');
+select test.afirmar(pg_temp.etapa('rq') = 'OBSERVADO' and pg_temp.le_toca('rq') like '%/OBSERVADO',
+  'con una parte recibida, el requerimiento dice que Almacén la observó: falta traer el resto');
+select pg_temp.recibir('m9', 'occ', 1);
+select test.afirmar(pg_temp.etapa('rq') = 'EN_KARDEX' and pg_temp.le_toca('rq') not like '%/OBSERVADO',
+  'llega lo que faltaba y el requerimiento sigue: ya no le pide a Logística traer lo que ya está');
+select pg_temp.validar('occ2', 'm10', 5, 'Llegó completo, dos rayados en el borde');
+select test.afirmar(pg_temp.etapa('rqc') = 'EN_KARDEX' and pg_temp.ofrece('occ2') = 'nada',
+  'lo que llegó completo con una nota no detiene el requerimiento ni deja nada por recibir');
+reset role;
+select test.afirmar(
+  (select estado = 'OBSERVADO' and observacion like 'Llegaron 3%' from public.ingresos_pendientes_almacen where orden_compra_id = pg_temp.id('occ')),
+  'y lo que observó Almacén queda en el kardex, como se anotó');
 
 rollback;
