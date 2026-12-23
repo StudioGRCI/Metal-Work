@@ -17,7 +17,7 @@ grant select, insert, delete on storage.objects to authenticated;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['REQUERIMIENTOS:REQ', 'ADMINISTRACION:ADM', 'ALMACENERO:ALM', 'COMPRADOR:LOG', 'GERENTE:GGE', 'VENDEDOR:GCO'] loop
+  foreach v in array array['REQUERIMIENTOS:REQ', 'ADMINISTRACION:ADM', 'ALMACENERO:ALM', 'COMPRADOR:LOG', 'GERENTE:GGE', 'VENDEDOR:GCO', 'DISENO:DIS'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.383@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -32,7 +32,7 @@ begin
   perform set_config('prueba.und', (select id::text from public.unidades_medida where codigo = 'UND'), true);
   perform set_config('prueba.cat', (select id::text from public.categorias_material
                                      where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1), true);
-  foreach v in array array['rq1', 'rq2', 'rq3', 'rq4', 'rqa', 'oc1', 'oc2', 'oc3', 'oc4', 'c1'] loop
+  foreach v in array array['rq1', 'rq2', 'rq3', 'rq4', 'rq5', 'rq6', 'rqa', 'oc1', 'oc2', 'oc3', 'oc4', 'oc5', 'oc6', 'c1'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 
@@ -73,6 +73,12 @@ $$;
 
 create or replace function pg_temp.oc(p text) returns public.ordenes_compra_materiales language sql as $$
   select * from public.ordenes_compra_materiales where id = current_setting('prueba.' || p)::uuid;
+$$;
+
+-- Lo comprado de un material para un código, como lo ve quien consulta la comparación de Diseño.
+create or replace function pg_temp.comprado(p_codigo text, p_material text) returns numeric language sql as $$
+  select coalesce((select m.comprado from public.codigo_interno_materiales_comparados(p_codigo) m
+                    where m.material_id = current_setting('prueba.' || p_material)::uuid), 0);
 $$;
 
 -- Emite la orden `p_oc` con estas líneas (texto JSON con {m1}, {m2} y {rqN.i} por reemplazar).
@@ -219,6 +225,34 @@ select test.afirmar((select requerimientos = (pg_temp.rq('rq2')).numero
   'y en el código B, con el RQ del B');
 reset role;
 
+-- ============================================ 5b. La lista de Diseño contra lo comprado: la misma parte
+-- La OC no lleva código, y la comparación de Diseño miraba solo ese: «comprado 0»
+-- de algo ya comprado (migración 20270111100000).
+select pg_temp.como('diseno');
+set local role authenticated;
+select public.guardar_material_codigo(null, 'CHK383_A', current_setting('prueba.m1')::uuid, 4, null, null);
+select test.afirmar((select disenado = 4 and comprado = 4 and en_la_lista
+                       from public.codigo_interno_materiales_comparados('CHK383_A') where material_id = current_setting('prueba.m1')::uuid),
+  'Diseño ve en el código A las 4 planchas de su lista compradas, aunque la orden junte dos códigos');
+select test.afirmar(pg_temp.comprado('CHK383_B', 'm1') = 3 and pg_temp.comprado('CHK383_B', 'm2') = 2,
+  'y en el código B, sus 3 planchas y sus 2 discos');
+select test.afirmar(pg_temp.comprado('CHK383_A', 'm2') = 0,
+  'los discos del código A salieron del almacén: no figuran comprados');
+reset role;
+-- Las dos cuentas del reparto, la del costeo y la de Diseño, dicen lo mismo: si una cambia sin la otra, falla aquí.
+do $$
+declare v_codigo text; v_costeo numeric; v_diseno numeric;
+begin
+  perform pg_temp.como('diseno');
+  foreach v_codigo in array array['CHK383_A', 'CHK383_B'] loop
+    select sum(monto) into v_costeo from public.codigo_interno_lineas(v_codigo, false)
+     where fuente = 'COMPRAS' and referencia_id = current_setting('prueba.oc1')::uuid;
+    v_diseno := pg_temp.comprado(v_codigo, 'm1') * 10 + pg_temp.comprado(v_codigo, 'm2') * 6;
+    perform test.afirmar(v_costeo = v_diseno,
+      'lo comprado de ' || v_codigo || ', a su precio, es lo que el costeo le carga de esa orden');
+  end loop;
+end $$;
+
 -- ============================================ 6. Un solo RQ: la orden lleva su código, como antes
 select pg_temp.como('comprador');
 set local role authenticated;
@@ -232,6 +266,11 @@ select test.afirmar((pg_temp.oc('oc3')).codigo_interno = 'CHK383_B'
 select test.afirmar((select monto from public.codigo_interno_lineas('CHK383_B', false)
                       where fuente = 'COMPRAS' and referencia_id = current_setting('prueba.oc3')::uuid) = 50,
   'y entera en su código, aunque compre más de lo que faltaba');
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_B', 'm2') = 12 and pg_temp.comprado('CHK383_A', 'm2') = 0,
+  'Diseño suma los 10 discos de esta orden a los 2 de la otra, todos del código B');
+reset role;
 
 -- ============================================ 7. Quien no ve las compras no ve los insumos
 select pg_temp.como('vendedor');
@@ -273,6 +312,12 @@ select test.afirmar((pg_temp.linea('rq1', 1)).orden_compra_detalle_id is null
 select test.afirmar(not exists (select 1 from public.codigo_interno_lineas('CHK383_A', false)
                                  where referencia_id = current_setting('prueba.oc1')::uuid),
   'y la rechazada ya no suma al costeo');
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_A', 'm1') = 0 and pg_temp.comprado('CHK383_B', 'm1') = 0
+                    and pg_temp.comprado('CHK383_B', 'm2') = 10,
+  'ni a lo comprado que ve Diseño');
+reset role;
 select pg_temp.como('comprador');
 set local role authenticated;
 select public.emitir_compra_de_requerimientos(current_setting('prueba.oc2')::uuid,
@@ -304,5 +349,81 @@ reset role;
 select test.afirmar((pg_temp.oc('oc2')).lineas_anuladas->0->>'destino'
                       = 'CHK383_A · ' || (pg_temp.rq('rq1')).numero || '; CHK383_B · ' || (pg_temp.rq('rq2')).numero,
   'la OC anulada que juntaba dos RQ guarda el código y el RQ de su línea');
+
+-- ============================================ 12. Se compra más de lo que faltaba para dos códigos
+-- Faltaban 4 planchas del código A y 3 del B, y Logística compra 14: 8 y 6. Lo comprado
+-- es la cantidad de la orden repartida, no lo que pedía cada requerimiento.
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_A', 'm1') = 0 and pg_temp.comprado('CHK383_B', 'm1') = 0,
+  'la orden anulada no cuenta como comprada');
+reset role;
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.emitir_compra_de_requerimientos(current_setting('prueba.oc5')::uuid,
+  format('[{"material_id": "%s", "cantidad": 14, "precio": 9, "insumos": ["%s", "%s"]}]',
+         current_setting('prueba.m1'), pg_temp.insumo('rq1', 1), pg_temp.insumo('rq2', 1))::jsonb,
+  current_setting('prueba.prov')::uuid, null, null, 'CONTADO', 0, 'PEN', true);
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_A', 'm1') = 8 and pg_temp.comprado('CHK383_B', 'm1') = 6,
+  'de 14 planchas, 8 van al código A y 6 al B: entre los dos, la orden entera');
+reset role;
+
+-- ============================================ 13. Nada faltaba: a partes iguales
+-- Pasados sus dos días, Logística compra sin la revisión de stock (regla de áreas
+-- conectadas), y Almacén la hace después: lo tenía todo. Sin una parte igual para
+-- cada código, los dos recibirían la orden entera, contada dos veces.
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.emitir_requerimiento(current_setting('prueba.rq5')::uuid, 'OPERACION', current_setting('prueba.area_mtz')::uuid,
+  'CHK383_C', 'Tolva sin revisar de la prueba 383', null, format('[{"material_id": "%s", "cantidad": 2}]', current_setting('prueba.m1'))::jsonb);
+select public.emitir_requerimiento(current_setting('prueba.rq6')::uuid, 'OPERACION', current_setting('prueba.area_prd')::uuid,
+  'CHK383_D', 'Furgón sin revisar de la prueba 383', null, format('[{"material_id": "%s", "cantidad": 5}]', current_setting('prueba.m1'))::jsonb);
+reset role;
+-- La espera no se puede esperar: se lleva la fecha diez días atrás.
+set local session_replication_role = replica;
+update public.requerimientos set creado_en = now() - interval '10 days'
+ where id in (current_setting('prueba.rq5')::uuid, current_setting('prueba.rq6')::uuid);
+set local session_replication_role = origin;
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', current_setting('prueba.rq5')::uuid, 'El área para la tolva sin las planchas');
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', current_setting('prueba.rq6')::uuid, 'El área para el furgón sin las planchas');
+select public.emitir_compra_de_requerimientos(current_setting('prueba.oc6')::uuid,
+  format('[{"material_id": "%s", "cantidad": 7, "precio": 10, "insumos": ["%s", "%s"]}]',
+         current_setting('prueba.m1'), pg_temp.insumo('rq5', 1), pg_temp.insumo('rq6', 1))::jsonb,
+  current_setting('prueba.prov')::uuid, null, null, 'CONTADO', 0, 'PEN', true);
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_C', 'm1') = 2 and pg_temp.comprado('CHK383_D', 'm1') = 5,
+  'sin la revisión de stock, falta todo lo pedido: 2 y 5');
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.rq_revisar_stock(current_setting('prueba.rq5')::uuid, '[{"item": 1, "en_stock": 2}]', 'Había todo');
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_D', 'm1') = 7
+                    and not exists (select 1 from public.codigo_interno_materiales_comparados('CHK383_C')),
+  'si a un código no le faltaba nada, la orden va entera al otro y él no lleva una fila de «Comprado 0»');
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.rq_revisar_stock(current_setting('prueba.rq6')::uuid, '[{"item": 1, "en_stock": 5}]', 'Había todo');
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_C', 'm1') = 3.5 and pg_temp.comprado('CHK383_D', 'm1') = 3.5,
+  'si nada faltaba, las 7 planchas van mitad y mitad: la orden se cuenta una vez');
+reset role;
+select test.afirmar((select sum(monto) from public.codigo_interno_lineas('CHK383_C', false)
+                      where fuente = 'COMPRAS' and referencia_id = current_setting('prueba.oc6')::uuid) = 35
+                and (select sum(monto) from public.codigo_interno_lineas('CHK383_D', false)
+                      where fuente = 'COMPRAS' and referencia_id = current_setting('prueba.oc6')::uuid) = 35,
+  'y el costeo las reparte igual');
 
 rollback;
