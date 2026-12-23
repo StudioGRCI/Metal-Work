@@ -96,7 +96,8 @@ select pg_temp.como('admin');
 update public.areas set jefe_id = pg_temp.id('acb') where codigo = 'MTZ';
 update public.usuarios set activo = false where id = pg_temp.id('mtz');
 select pg_temp.anular_reporte('rrhh', 'r2');
-select pg_temp.le_llega('acb', 'Reporte diario anulado: Reporte dos 601', '/reportes-diarios/' || pg_temp.txt('r2'), '%');
+-- El reporte de otra persona no lo abre: le dice de quién era y le abre su lista.
+select pg_temp.le_llega('acb', 'Reporte diario anulado: Reporte dos 601', '/reportes-diarios', '%Motivo: El supervisor lo subió dos veces. Lo subió mtz Check 601, que ya no tiene cuenta.');
 select pg_temp.como('admin');
 update public.usuarios set activo = true where id = pg_temp.id('mtz');
 update public.areas set jefe_id = pg_temp.id('mtz') where codigo = 'MTZ';
@@ -120,6 +121,9 @@ select pg_temp.le_llega('acb', 'Subcontrato que pasó a otra área: ' || pg_temp
 select pg_temp.no_le_llega('mtz', 'Subcontrato que pasó a otra área%', 'es el área nueva, y ya le llega el suyo');
 select test.afirmar((select count(*) from public.notificaciones where usuario_id = pg_temp.id('mtz') and origen_id = pg_temp.id('sc2')) = 1,
   'a Maestranza le llega el subcontrato que ahora lleva');
+select test.afirmar(pg_temp.sin_leer('acb', 'Subcontrato para tu área: ' || pg_temp.txt('num_sc2')) = 0
+    and pg_temp.sin_leer('mtz', 'Subcontrato para tu área: ' || pg_temp.txt('num_sc2')) = 1,
+  'y el que le decía a Acabados «para tu área» se da por leído, no el de Maestranza');
 select pg_temp.como('ofi');
 set local role authenticated;
 select public.anular_subcontrato(pg_temp.id('sc'), 'Se registró dos veces por error');

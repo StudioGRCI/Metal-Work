@@ -108,6 +108,12 @@ begin
       v_vendedor := public.quien_registro_la_puede_cancelar(c.id);
     end if;
 
+    -- «Tu reclamo ya tiene su OT» dejó de ser cierto.
+    update public.notificaciones n set leida_en = now()
+     where n.origen_tabla = 'garantia_reclamos' and n.leida_en is null
+       and n.titulo like 'Tu reclamo % ya tiene su OT de garantía ' || new.numero
+       and n.origen_id in (select r.id from public.garantia_reclamos r where r.orden_id = new.id);
+
     insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
     select distinct on (x.usuario) x.usuario, x.titulo, x.cuerpo, x.ruta, x.tabla, x.id
       from (
@@ -635,14 +641,19 @@ declare
   v_yo constant uuid := public.usuario_actual();
 begin
   begin
-    -- Lo anuló otro: a quien lo subió o, si ya no tiene cuenta, a quien lleva su área.
+    -- Lo anuló otro: a quien lo subió o, si ya no tiene cuenta, a quien lleva su área y también
+    -- sube reportes. El de otra persona no lo abre: le dice de quién era y le abre su lista.
     insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
     select u.id, 'Reporte diario anulado: ' || new.asunto,
            'Del ' || to_char(new.fecha, 'DD/MM/YYYY') || coalesce(', código ' || nullif(btrim(new.codigo_interno), ''), '') || '. '
              || coalesce(public.puesto_de(v_yo), 'La oficina') || ' lo anuló: sus horas y su avance ya no cuentan. Motivo: '
-             || public.resumen_para_aviso(new.motivo_anulacion, 200),
-           '/reportes-diarios/' || new.id, 'reportes_diarios', new.id
+             || public.resumen_para_aviso(new.motivo_anulacion, 200)
+             || case when u.id = new.registrado_por then ''
+                     else ' Lo subió ' || coalesce((select btrim(r.nombres || ' ' || r.apellidos) from public.usuarios r where r.id = new.registrado_por),
+                                                   'alguien') || ', que ya no tiene cuenta.' end,
+           '/reportes-diarios' || case when u.id = new.registrado_por then '/' || new.id else '' end, 'reportes_diarios', new.id
       from public.usuarios u
+      join public.roles_permisos rp on rp.rol_id = u.rol_id and rp.permiso_codigo = 'reporte_diario.registrar'
      where u.activo and u.id is distinct from v_yo and new.registrado_por is distinct from v_yo
        and u.id = coalesce((select r.id from public.usuarios r where r.id = new.registrado_por and r.activo),
                            (select a.jefe_id from public.areas a where a.id = new.area_id));
@@ -691,7 +702,10 @@ begin
       end if;
     else
       -- Al área nueva la avisa `corregir_subcontrato`: aquí, a la que lo tenía. Quien ve todas
-      -- las áreas ya recibió el de la nueva.
+      -- las áreas recibe el de la nueva. El que decía «para tu área» ya no es cierto.
+      update public.notificaciones n set leida_en = now()
+       where n.origen_tabla = 'subcontratos' and n.origen_id = new.id and n.leida_en is null
+         and n.titulo like 'Subcontrato para tu área: %';
       insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
       select u.id, 'Subcontrato que pasó a otra área: ' || new.numero,
              v_quien || ' · ' || new.codigo_interno || '. Ahora lo lleva '
@@ -875,6 +889,7 @@ begin
 $v$,
     $n$      case when v_acta then 'Orden % entregada: falta el acta' end,
       case when v_acta then 'Orden % con la salida liberada: falta el acta' end,
+      case when t.estado = 'ANULADA' then 'OT % emitida en el sistema' end,
 $n$);
   perform pg_temp.corregir('cerrar_avisos_cumplidos',
     $v$then 'Una venta volvió a esperar su OT' end

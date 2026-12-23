@@ -328,6 +328,9 @@ select pg_temp.le_llega(q, 'Orden ' || pg_temp.txt('num_ot3') || ' anulada · ' 
   'Gerencia la anuló: ya no se trabaja. Motivo: El cliente cambió de unidad.') from unnest(array['mtz', 'dis', 'admin']) q;
 select pg_temp.le_llega('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3') || ': su vehículo ya puede salir', '/vehiculos/' || pg_temp.txt('v3'),
   'Ya no hay trabajo que esperar. Pídele a Tesorería la revisión de la salida del vehículo QA599C SR/3.');
+select test.afirmar(pg_temp.sin_leer('ger', 'OT ' || pg_temp.txt('num_ot3') || ' emitida en el sistema') = 0
+    and pg_temp.llegaron('ger', 'OT ' || pg_temp.txt('num_ot3') || ' emitida en el sistema') = 1,
+  'el que le contaba a Gerencia que la OT se emitió se da por leído al anularla');
 -- Revisada su salida, se da por leído; después sigue sin revisar, para lo que falta de la prueba.
 savepoint revisado;
 do $$ begin
@@ -416,6 +419,9 @@ select pg_temp.anula_gerencia('gar1', 'Se abrió con el número equivocado');
 select pg_temp.le_llega('ofi', 'Reclamo ' || pg_temp.txt('num_rg') || ': falta otra OT de garantía', '/garantias/' || pg_temp.txt('rg'),
   'Se anuló la OT 9591-2026, que lo atendía. Motivo: Se abrió con el número equivocado. Ábrele otra o di que no procede.');
 select pg_temp.le_llega('ven', 'Se anuló la OT de tu reclamo ' || pg_temp.txt('num_rg'), '/garantias/' || pg_temp.txt('rg'), '%Administración le abre otra.');
+select test.afirmar((select count(*) = 1 and bool_and(leida_en is not null) from public.notificaciones
+                       where usuario_id = pg_temp.id('ven') and origen_id = pg_temp.id('rg') and titulo like 'Tu reclamo % ya tiene su OT de garantía %'),
+  'y el que decía que su reclamo ya tenía OT se da por leído: dejó de ser cierto');
 select pg_temp.como('ofi');
 set local role authenticated;
 select numero_ot from public.garantias_enlazar_ot(pg_temp.id('rg'), pg_temp.id('gar2'));
