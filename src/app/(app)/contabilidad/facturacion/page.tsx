@@ -15,7 +15,7 @@ import { ventaSinEsperar } from '@/lib/datos/reglas-entre-areas'
 import { PERMISOS_BAJAR_COTIZACION, rutaParaBajarCotizacion } from '@/lib/descarga'
 import { nombreMoneda } from '@/lib/dominio/caja'
 import { comoVaLaUnidad, esperaFactura, rotuloDeCodigos, totalConIgv, type UnidadDeCotizacion } from '@/lib/dominio/finanzas'
-import { describirRecorridoDeLaCotizacion, haceDias } from '@/lib/dominio/recorrido'
+import { describirRecorridoDeLaCotizacion, haceDias, quienTieneLaCorreccion } from '@/lib/dominio/recorrido'
 import { REGLAS_DE_LA_VENTA } from '@/lib/dominio/seguir-sin-esperar'
 import { fecha, hoyLima, moneda, parteDe, porcentaje, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -161,6 +161,21 @@ function esperaDe(
   return ahora ? { dias: ahora.dias, desde: ahora.en, quien: ahora.puesto } : null
 }
 
+/**
+ * Cómo se llama la corrección que tiene abierta: Gerencia la rechazó y la tiene Ventas, o la
+ * está revisando. Las dos frenan la factura, pero se le reclama a otro. Sin el recorrido no se
+ * sabe cuál es, y no se adivina.
+ */
+function correccionDe(c: CotizacionParaFacturar, recorridos: Recorridos | null): { insignia: string; aviso: string } | null {
+  if (!c.en_correccion) return null
+  const pasos = (c.cotizacion_id && recorridos?.get(c.cotizacion_id)) || []
+  const laTiene = quienTieneLaCorreccion(pasos)
+  const total = 'El total de arriba es el último que aprobó Gerencia: se factura cuando apruebe la corrección, porque puede cambiar.'
+  if (laTiene === 'VENTAS') return { insignia: 'Corrección rechazada', aviso: `Gerencia rechazó la corrección de esta cotización y Ventas tiene que subir otra. ${total}` }
+  if (laTiene === 'GERENCIA') return { insignia: 'En corrección', aviso: `Ventas corrigió esta cotización y Gerencia todavía no aprueba la versión nueva. ${total}` }
+  return { insignia: 'En corrección', aviso: `Esta cotización tiene una corrección que Gerencia todavía no aprueba. ${total}` }
+}
+
 /** Cuánto le falta facturar a la unidad, en la moneda de la cotización; nulo si no tiene total. */
 const faltaDe = (u: UnidadDeCotizacion): number | null => (u.parte === null ? null : Math.max(0, u.parte - u.facturado))
 
@@ -278,6 +293,7 @@ export default async function PaginaFacturacion() {
             const falta =
               porFacturarEnTotal === null || enOtraMoneda(c) || c.paso_a_otro_comprador ? 0 : Math.max(0, porFacturarEnTotal - facturado)
             const aguarda = esperaDe(c, laQueMasEspera(c), recorridos)
+            const correccion = correccionDe(c, recorridos)
             const varias = c.unidades.length > 1
             const conOt = c.unidades.filter((u) => u.codigo)
             const quedan = c.unidades.length - pasaron.size
@@ -300,8 +316,8 @@ export default async function PaginaFacturacion() {
                             {c.paso_a_otro_comprador && conOt.length === 0 ? 'Venta cerrada' : rotuloDeCodigos(c.unidades)}
                           </span>
                           {/* La que está en corrección no espera a Contabilidad: no se la llama «Por facturar». */}
-                          {c.en_correccion && porFacturar(c) ? (
-                            <Insignia>En corrección</Insignia>
+                          {correccion && porFacturar(c) ? (
+                            <Insignia>{correccion.insignia}</Insignia>
                           ) : (
                             <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
                           )}
@@ -372,10 +388,10 @@ export default async function PaginaFacturacion() {
                       )}
                     </div>
 
-                    {c.en_correccion && (
-                      <p className="flex items-start gap-1.5 rounded-[var(--radius-base)] bg-aviso-suave px-2.5 py-1.5 text-xs text-aviso">
+                    {correccion && (
+                      <p data-correccion className="flex items-start gap-1.5 rounded-[var(--radius-base)] bg-aviso-suave px-2.5 py-1.5 text-xs text-aviso">
                         <Hourglass aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                        <span>Ventas está corrigiendo esta cotización y Gerencia todavía no aprueba la versión nueva: se factura cuando la apruebe, porque el total puede cambiar.</span>
+                        <span>{correccion.aviso}</span>
                       </p>
                     )}
 
@@ -682,6 +698,7 @@ function PorFacturar({ pendientes, recorridos, sinOt }: { pendientes: Pendiente[
               const falta = faltaDe(u)
               const enParte = u.facturas > 0
               const e = esperaDe(c, u, recorridos)
+              const correccion = correccionDe(c, recorridos)
               const faltaTexto = falta === null ? null : moneda(falta, m)
               const deVarias = c.unidades.length > 1 ? `Unidad ${u.numero} de ${c.unidades.length}` : null
               return (
@@ -694,10 +711,10 @@ function PorFacturar({ pendientes, recorridos, sinOt }: { pendientes: Pendiente[
                     >
                       <span className="tabular">{u.codigo}</span>
                     </Link>
-                    {(enParte || c.en_correccion) && (
+                    {(enParte || correccion) && (
                       <p className="mt-0.5 flex flex-wrap gap-1">
                         {enParte && <Insignia tono="aviso">En parte</Insignia>}
-                        {c.en_correccion && <Insignia>En corrección</Insignia>}
+                        {correccion && <Insignia>{correccion.insignia}</Insignia>}
                       </p>
                     )}
                     <DetalleEnTelefono>
