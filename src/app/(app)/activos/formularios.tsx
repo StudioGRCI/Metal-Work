@@ -595,7 +595,7 @@ export function RegistrarPago({ activoId, activo, destinos, cuentas, inicial, lu
             </Campo>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={monedaDeCuenta(moneda)} tipo={esCobro ? 'cobro' : 'pago'} dia={dia} monto={importe} prefijo={prefijo} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={monedaDeCuenta(moneda)} tipo={esCobro ? 'cobro' : 'pago'} dia={dia} monto={importe} prefijo={prefijo} costeo="aparte" />
           </div>
           <Campo etiqueta="Detalle" htmlFor={`${prefijo}-descripcion`} requerido={elegido?.pideDetalle}
             ayuda={elegido?.pideDetalle ? 'Qué se pagó: «Impuesto vehicular 2026», «Revisión técnica».' : undefined}>
@@ -641,13 +641,15 @@ const QUE_SE_ANULA = {
 } as const
 
 /** Anular, quitar o dar de baja con motivo: nada se borra, queda a la vista con quién y cuándo. */
-export function AnularConMotivo({ que, id, nombre, descripcion, impide }: {
+export function AnularConMotivo({ que, id, nombre, descripcion, impide, confirmar }: {
   que: keyof typeof QUE_SE_ANULA
   id: string
   nombre: string
   descripcion: string
   /** Por qué todavía no se puede y qué se hace antes: la ventana lo dice en vez de pedir el motivo. */
   impide?: string
+  /** Lo que dice el botón que confirma, si no es lo de siempre (un cobro no es un pago). */
+  confirmar?: string
 }) {
   const [abierta, setAbierta] = useState(false)
   // El botón del pago se va con la anulación: qué pasó en la caja lo dice la página, como en Tesorería.
@@ -656,7 +658,7 @@ export function AnularConMotivo({ que, id, nombre, descripcion, impide }: {
     if (que === 'pago') avisar(r.mensaje ?? null)
     setAbierta(false)
   }, { corrige: true })
-  const t = QUE_SE_ANULA[que]
+  const t = { ...QUE_SE_ANULA[que], ...(confirmar && { confirmar }) }
   return (
     <>
       <Boton tamano="sm" variante="fantasma" onClick={() => setAbierta(true)} aria-label={`${t.boton} ${nombre}`} data-anular-activo={que}>

@@ -799,7 +799,7 @@ function FormularioPago({
           <Campo etiqueta="N.º de operación" htmlFor={`${prefijo}-operacion`} requerido ayuda="El que sale en la constancia.">
             <Entrada id={`${prefijo}-operacion`} name="operacion" required maxLength={60} autoComplete="off" className="tabular" />
           </Campo>
-          <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} monto={monto} prefijo={prefijo} />
+          <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} monto={monto} prefijo={prefijo} costeo="aparte" />
         </div>
         <Campo etiqueta="Constancia del pago" htmlFor={`${prefijo}-archivo`} requerido>
           <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />

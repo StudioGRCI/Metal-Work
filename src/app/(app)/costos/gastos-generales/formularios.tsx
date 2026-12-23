@@ -163,7 +163,7 @@ export function NuevoGastoDelMes({ conceptos, cuentas, hoy, mes }: {
 
           {pideComprobante && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={monedaDeCuenta(moneda)} tipo="pago" dia={dia} monto={importe} prefijo="gasto-del-mes" />
+              <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={monedaDeCuenta(moneda)} tipo="pago" dia={dia} monto={importe} prefijo="gasto-del-mes" costeo="horas" />
             </div>
           )}
 

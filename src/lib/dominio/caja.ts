@@ -145,7 +145,7 @@ export const DIAS_DE_LO_ANOTADO = 90
  * `iguales`: los del mismo lado a los que les queda justo ese importe, en la
  * moneda de la cuenta; primero el del día más cercano al que se registra.
  * `parte`: los más grandes de ese mismo día, porque un solo depósito puede ser
- * de varios documentos. Los de otros días no: cualquier egreso grande serviría
+ * de varios documentos; primero el que menos lo pasa. Los de otros días no: cualquier egreso grande serviría
  * para cualquier pago chico y la lista no diría nada.
  *
  * La base vuelve a mirar todo lo que importa (`caja_tomar_lo_anotado`).
@@ -167,7 +167,7 @@ export function anotadosQuePuedenSer(
   const lejos = (m: AnotadoAMano) => (dia ? Math.abs(Date.parse(m.fecha) - Date.parse(dia)) : 0)
   return {
     iguales: delLado.filter((m) => centimos(m.queda) === importe).sort((a, b) => lejos(a) - lejos(b)),
-    parte: delLado.filter((m) => m.fecha === dia && centimos(m.queda) > importe),
+    parte: delLado.filter((m) => m.fecha === dia && centimos(m.queda) > importe).sort((a, b) => a.queda - b.queda),
   }
 }
 
@@ -187,11 +187,12 @@ export function laCajaAlAnular(mov: { cuenta: string; anotado: string | null } |
 
 /**
  * El rechazo de un pago que puede ser uno anotado a mano después de cargar la
- * pantalla: la ventana no lo preguntó (`loAnotadoEntretanto`).
+ * pantalla: la ventana no lo preguntó (`loAnotadoEntretanto`). No dice «no se
+ * registró»: si se perdió la respuesta de un envío anterior, ese pudo entrar.
  */
 export function avisoDeLoAnotadoEntretanto(m: AnotadoAMano, cuenta: Pick<CuentaParaPagar, 'moneda'>, tipo: TipoDeLaCaja, seRepinta: boolean) {
   const este = tipo === 'devolucion' ? 'esta devolución' : `este ${tipo}`
-  return `No se registró: en esa cuenta hay un ${tipo === 'pago' ? 'egreso' : 'ingreso'} igual anotado a mano que esta pantalla no mostraba (${detalleDeLoAnotado(m, cuenta)}). ${
+  return `Falta una respuesta: en esa cuenta hay un ${tipo === 'pago' ? 'egreso' : 'ingreso'} igual anotado a mano que esta pantalla no mostraba (${detalleDeLoAnotado(m, cuenta)}). ${
     seRepinta ? `Di debajo de la cuenta si es ${este} y vuelve a registrar.` : `El sistema se actualizó: vuelve a cargar la pantalla y di si es ${este}.`
   }`
 }

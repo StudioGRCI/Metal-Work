@@ -45,7 +45,7 @@ declare
     "fn_caja_sin_contar_dos_veces()": ["1a3518b33ff578cfc0ba8afe4a5ef2d4", "35be8e52ffbe8cbfc7208b344871b9e8"],
     "anular_movimiento_caja(uuid,text)": ["8a85f0f2963473f22bb87e9688cb6c2a", "3a825b936e9d3507e092998018b269de"],
     "codigo_interno_lineas_caja(text)": ["49c16fe1636344a29779b504eb9c38d8", "476757995f64d2ad2a01f077bc6056da"],
-    "tributos_pagar(uuid,uuid,date,text,text,uuid,numeric)": ["bf560ebbfd997b63340c8d6e0eb03f43", "89ca288601c1623b3fb0bd3c4ca2c783"],
+    "tributos_pagar(uuid,uuid,date,text,text,uuid,numeric)": ["bf560ebbfd997b63340c8d6e0eb03f43", "01faa1adb76d2f1c65e220d8a83f824f", "77597929c578a34fb30a664349fe7211"],
     "tesoreria_pagar_rxh_personal(uuid,uuid,date,text,text,uuid,numeric)": ["358003fc1aa96f36e88c3a6ad8cd2e38", "cd03c92008d5144fe560444ce08d9881"],
     "registrar_pago_parte_con_boleta(uuid,uuid,date,numeric,text,text,uuid,numeric)": ["8953373ea389b3141eb80e83059331e5", "1c2aed914127a081c8dbefb62ea5dd69"]
   }';
@@ -624,6 +624,9 @@ comment on function public.caja_es_la_misma(text, uuid, uuid, numeric, text, num
   'Si un pago ya registrado movió esa cuenta (o tomó ese movimiento anotado a mano) por ese importe; el que no movió la caja, por ser de antes de su inicio, da verdadero.';
 revoke all on function public.caja_es_la_misma(text, uuid, uuid, numeric, text, numeric) from public, anon, authenticated;
 
+-- Con el rechazo de la compensada, que le agrega la 20270116100000: a producción
+-- llegó antes que esta, y sin él aquí se perdería. En una base nueva, donde corre
+-- después, lo encuentra puesto y no la toca.
 CREATE OR REPLACE FUNCTION public.tributos_pagar(p_id uuid, p_orden_id uuid, p_fecha_pago date, p_operacion text, p_ruta text, p_caja uuid, p_monto_cuenta numeric)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -669,6 +672,9 @@ begin
   end if;
   if v_orden.estado = 'RECHAZADA' then
     raise exception 'Gerencia rechazó la orden %: no se paga.', v_orden.numero using errcode = 'check_violation';
+  end if;
+  if v_orden.estado = 'COMPENSADA' then
+    raise exception 'Contabilidad compensó la orden % con retenciones: no se paga.', v_orden.numero using errcode = 'check_violation';
   end if;
   if v_orden.estado <> 'APROBADA' then
     raise exception 'La orden % se paga cuando Gerencia la apruebe.', v_orden.numero using errcode = 'check_violation';

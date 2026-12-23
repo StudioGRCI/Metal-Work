@@ -29,8 +29,21 @@ const EL: Record<TipoDeLaCaja, string> = { pago: 'el pago', cobro: 'el cobro', d
 const OPCION =
   'flex min-h-11 cursor-pointer items-start gap-3 rounded-[var(--radius-base)] border border-borde bg-superficie px-3 py-2 text-sm text-texto has-[:checked]:border-acento has-[:checked]:bg-acento-suave'
 const RADIO = 'mt-0.5 size-4 shrink-0 accent-[var(--acento)]'
-/** Cuántos de los iguales se ven de entrada: el resto se pide, o una comisión que se repite llenaría la ventana. */
+/** Cuántos se ven de entrada, de los iguales y de los más grandes: el resto se pide, o una comisión que se repite llenaría la ventana. */
 const A_LA_VISTA = 3
+/**
+ * Qué pasa en el costeo con el código que Tesorería le puso al anotarlo a mano,
+ * según quién cuenta ese dinero desde ahora (`caja_su_documento_suma_al_costeo`):
+ * el código de su documento, el de la compra al salir su material, las horas de
+ * la gente, o nadie más, y entonces se queda donde estaba.
+ */
+const EN_EL_COSTEO = {
+  documento: (codigo: string) => `En el costeo no se cuenta dos veces: va al código de su documento; si no tiene, se queda en ${codigo}, el que anotaste.`,
+  compra: (codigo: string) =>
+    `En el costeo no se cuenta dos veces: va al código de su compra cuando el material sale del almacén; si no es de ningún código o no pasa por el almacén, se queda en ${codigo}, el que anotaste.`,
+  horas: (codigo: string) => `En el costeo deja de contar en ${codigo}, el que anotaste: se reparte entre las unidades por sus horas.`,
+  aparte: (codigo: string) => `En el costeo sigue contando en ${codigo}, el que anotaste.`,
+}
 
 /**
  * La cuenta de la caja de la que salió un pago o a la que entró un cobro o la
@@ -62,7 +75,7 @@ export function CuentaDeLaCaja({
   dia,
   monto,
   prefijo,
-  deCompra = false,
+  costeo = 'documento',
 }: {
   cuentas: CuentaParaPagar[]
   monedaDocumento: CodigoMoneda
@@ -73,8 +86,8 @@ export function CuentaDeLaCaja({
   monto: string | number
   /** Para los id de los campos: puede haber varios formularios en la misma pantalla. */
   prefijo: string
-  /** Paga una compra: su material entra al costeo de la unidad al salir del almacén, no al pagarse. */
-  deCompra?: boolean
+  /** Quién lleva al costeo lo que se paga aquí (`EN_EL_COSTEO`). Lo que entra a la cuenta no va al costeo. */
+  costeo?: keyof typeof EN_EL_COSTEO
 }) {
   const [elegida, setElegida] = useState(cuentas.length === 1 ? cuentas[0].id : '')
   const cuenta = cuentas.find((c) => c.id === elegida)
@@ -101,14 +114,18 @@ export function CuentaDeLaCaja({
   // `elegido` es el último que dijo que era: queda para decirlo si deja de calzar.
   const [respuesta, setRespuesta] = useState<{ id: string; sobre: string; elegido: AnotadoAMano | null; aLaVista: boolean } | null>(null)
   const [todos, setTodos] = useState(false)
+  const [todosLosGrandes, setTodosLosGrandes] = useState(false)
   const losIguales = useRef<HTMLFieldSetElement>(null)
+  const losGrandes = useRef<HTMLFieldSetElement>(null)
   const sobre = [elegida, ...iguales.map((m) => m.id).sort()].join(' ')
   const esEste = respuesta?.id ? ([...iguales, ...parte].find((m) => m.id === respuesta.id) ?? null) : null
   const esOtro = respuesta?.id === '' && respuesta.sobre === sobre
   const yaNoCalza =
     respuesta?.elegido && cuenta && !antesDelInicio && ![...iguales, ...parte].some((m) => m.id === respuesta.elegido!.id) ? respuesta.elegido : null
   // El elegido siempre está a la vista: es su casilla la que se envía.
-  const aLaVista = todos || (esEste && iguales.indexOf(esEste) >= A_LA_VISTA) ? iguales : iguales.slice(0, A_LA_VISTA)
+  const lasPrimeras = (lista: AnotadoAMano[], todas: boolean) => (todas || (esEste && lista.indexOf(esEste) >= A_LA_VISTA) ? lista : lista.slice(0, A_LA_VISTA))
+  const aLaVista = lasPrimeras(iguales, todos)
+  const grandesALaVista = lasPrimeras(parte, todosLosGrandes)
   // Hay que contestar: con uno igual, con el que eligió y ya no calza, o con el día cerrado y uno más grande, que es la única salida sin cambiar el día.
   const hayQueContestar = iguales.length > 0 || !!yaNoCalza || (diaCerrado && parte.length > 0)
   // Con la respuesta obligatoria no se pliega: escondida, traba el envío sin decir por qué.
@@ -116,10 +133,10 @@ export function CuentaDeLaCaja({
   // Lo que se contestó a la vista no se pliega al contestarlo: se llevaba la respuesta y el cursor.
   const contestar = (movimiento: AnotadoAMano | null) =>
     setRespuesta({ id: movimiento?.id ?? '', sobre, elegido: movimiento ?? yaNoCalza, aLaVista: parteALaVista })
-  const verLosOtros = () => {
+  const verLosOtros = (mostrar: (todos: boolean) => void, grupo: { current: HTMLFieldSetElement | null }) => {
     // El botón que se tocó se va: el cursor pasa al primero de los que aparecen.
-    flushSync(() => setTodos(true))
-    losIguales.current?.querySelectorAll<HTMLInputElement>('input[type="radio"]')[A_LA_VISTA]?.focus()
+    flushSync(() => mostrar(true))
+    grupo.current?.querySelectorAll<HTMLInputElement>('input[type="radio"]')[A_LA_VISTA]?.focus()
   }
   const masGrande = `un ${entra ? 'ingreso' : 'egreso'} más grande que ya anotaste ese día`
   const error =
@@ -175,11 +192,20 @@ export function CuentaDeLaCaja({
     `El de ${moneda(yaNoCalza.monto, cuenta!.moneda)} del ${fecha(yaNoCalza.fecha)} que elegiste ya no calza: cambió el día o el importe, o ya es de otro documento.`
 
   const deLosMasGrandes = (
-    <fieldset className="space-y-2">
+    <fieldset ref={losGrandes} className="space-y-2">
       <legend className="sr-only">
         Si {ESTE[tipo]} es parte de {masGrande}
       </legend>
-      {parte.map((m) => opcion(m, 'Es parte de este', hayQueContestar))}
+      {grandesALaVista.map((m) => opcion(m, 'Es parte de este', hayQueContestar))}
+      {grandesALaVista.length < parte.length && (
+        <button
+          type="button"
+          onClick={() => verLosOtros(setTodosLosGrandes, losGrandes)}
+          className="inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
+        >
+          {parte.length - A_LA_VISTA === 1 ? 'Ver el otro más grande' : `Ver los otros ${parte.length - A_LA_VISTA} más grandes`}
+        </button>
+      )}
       {iguales.length === 0 && queOtro}
     </fieldset>
   )
@@ -194,10 +220,9 @@ export function CuentaDeLaCaja({
         ayuda={
           esEste
             ? [
-                `La caja no suma otro ${entra ? 'ingreso' : 'egreso'}: ${EL[tipo]} es ${iguales.includes(esEste) ? 'el' : 'parte del'} que anotaste a mano el ${fecha(esEste.fecha)}.`,
+                `La caja no suma otro: ${EL[tipo]} es ${iguales.includes(esEste) ? 'el' : 'parte del'} ${entra ? 'ingreso' : 'egreso'} que anotaste a mano el ${fecha(esEste.fecha)}.`,
                 dia && dia !== esEste.fecha && `Aquí dice el ${fecha(dia)}: si fue ese mismo día, corrige la fecha.`,
-                esEste.codigo_interno &&
-                  `En el costeo del código ${esEste.codigo_interno} se cuenta una sola vez${deCompra ? ': lo comprado para almacén, cuando sale' : ''}.`,
+                esEste.codigo_interno && !entra && EN_EL_COSTEO[costeo](esEste.codigo_interno),
               ]
                 .filter(Boolean)
                 .join(' ')
@@ -289,7 +314,7 @@ export function CuentaDeLaCaja({
               {aLaVista.length < iguales.length && (
                 <button
                   type="button"
-                  onClick={verLosOtros}
+                  onClick={() => verLosOtros(setTodos, losIguales)}
                   className="inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
                 >
                   {iguales.length - A_LA_VISTA === 1 ? 'Ver el otro igual' : `Ver los otros ${iguales.length - A_LA_VISTA} iguales`}

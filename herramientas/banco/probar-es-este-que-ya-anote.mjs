@@ -82,14 +82,17 @@ const { id: caja } = await una(
    values ($1, 'BANCO', 'BANCO DE PRUEBA', 'PEN', 50000, $2::date - 60, $3) returning id`,
   [BANCO, hoy, de('tesoreria')],
 )
-const anotar = async (tipo, monto, dias, descripcion) =>
-  (await una(`insert into movimientos_caja (caja_id, fecha, tipo, monto, descripcion, registrado_por) values ($1, $2::date - $3::int, $4, $5, $6, $7) returning id`, [
-    caja, hoy, dias, tipo, monto, descripcion, de('tesoreria'),
+const anotar = async (tipo, monto, dias, descripcion, codigo = null) =>
+  (await una(`insert into movimientos_caja (caja_id, fecha, tipo, monto, descripcion, registrado_por, codigo_interno) values ($1, $2::date - $3::int, $4, $5, $6, $7, $8) returning id`, [
+    caja, hoy, dias, tipo, monto, descripcion, de('tesoreria'), codigo,
   ])).id
 const DEPOSITO = `Depósito del cliente ${SUFIJO}`
 const JUNTOS = `Transferencia por alquiler y luz ${SUFIJO}`
 const deposito = await anotar('INGRESO', 1000, 4, DEPOSITO)
-const juntos = await anotar('EGRESO', 500, 0, JUNTOS)
+const { codigo: CODIGO } = await una(`select codigo_interno as codigo from ordenes_trabajo where codigo_interno is not null and estado <> 'ANULADA' order by numero limit 1`)
+const juntos = await anotar('EGRESO', 500, 0, JUNTOS, CODIGO)
+/** Lo que ese egreso anotado a mano suma todavía al costeo de su código. */
+const enElCosteo = async (id) => (await una(`select coalesce(sum(monto), 0)::float as n from codigo_interno_lineas_caja($1) where referencia_id = $2`, [CODIGO, id])).n
 const agua = await anotar('EGRESO', 80, 0, `Recibo del agua ${SUFIJO}`)
 const delSoat = await anotar('EGRESO', 180, 1, `SOAT de la camioneta ${SUFIJO}`)
 const cotizacion = await una(`select id, numero, cliente_id from cotizaciones_pdf where estado = 'APROBADA' order by numero limit 1`)
@@ -202,7 +205,7 @@ try {
     comprobar((await v.isVisible()) && !(await una(`select 1 from cobros_factura_venta where factura_id = $1`, [factura])), 'sin contestar si es el que ya anotó, no se envía')
     await elegida(v, deposito).check()
     const t = limpio(await v.innerText())
-    comprobar(t.includes(`La caja no suma otro ingreso: el cobro es el que anotaste a mano el ${corta(menos(4))}.`) && !t.includes('La cuenta está cerrada hasta'), 'al elegirlo dice que la caja no suma otro, y el día cerrado deja de estorbar')
+    comprobar(t.includes(`La caja no suma otro: el cobro es el ingreso que anotaste a mano el ${corta(menos(4))}.`) && !t.includes('La cuenta está cerrada hasta'), 'al elegirlo dice que la caja no suma otro, y el día cerrado deja de estorbar')
     await v.locator('[data-ya-anotado]').scrollIntoViewIfNeeded()
     await retratar(pagina, 'es-este-cobro-1440')
     await tresToques(v.getByRole('button', { name: 'Registrar el cobro' }))
@@ -236,7 +239,8 @@ try {
     comprobar(limpio(await v.locator('[data-ya-anotado] [role="status"]').textContent()) === 'Hay un egreso más grande que ya anotaste ese día: debajo puedes decir si este pago es parte de él.', 'y al lector se lo dice')
     await pliegue.locator('summary').click()
     await elegida(v, juntos).check()
-    comprobar(limpio(await v.innerText()).includes(`La caja no suma otro egreso: el pago es parte del que anotaste a mano el ${corta(hoy)}.`), 'al elegirlo dice que es parte de él')
+    comprobar(limpio(await v.innerText()).includes(`La caja no suma otro: el pago es parte del egreso que anotaste a mano el ${corta(hoy)}.`), 'al elegirlo dice que es parte de él')
+    comprobar((await enElCosteo(juntos)) === 500 && limpio(await v.innerText()).includes(`En el costeo deja de contar en ${CODIGO}, el que anotaste: se reparte entre las unidades por sus horas.`), 'y que en el costeo deja de contar en el código que se le puso')
     await pliegue.scrollIntoViewIfNeeded()
     await retratar(pagina, 'es-parte-gasto-1440')
     await tresToques(v.getByRole('button', { name: 'Registrar gasto' }))
@@ -253,6 +257,7 @@ try {
     const ahora = await enLaCuenta()
     comprobar(suyos.map((x) => `${x.origen} ${x.monto}`).join(', ') === 'GASTO_DEL_MES 300, GASTO_DEL_MES 200', `el egreso de S/ 500 es de los dos gastos (${suyos.map((x) => x.monto).join(' + ')})`)
     comprobar(ahora.neto === antes.neto && ahora.cuantos === antes.cuantos, 'y la caja sigue igual')
+    comprobar((await enElCosteo(juntos)) === 0, 'y en el código anotado ya no cuenta, como decía')
     await pagina.reload({ waitUntil: 'networkidle' })
     const enLista = limpio(await pagina.locator('tr', { hasText: ALQUILER }).innerText())
     comprobar(enLista.includes(`ya estaba anotado a mano en ${BANCO}`), `la lista de gastos dice que ya estaba anotado: «${enLista}»`)
@@ -280,6 +285,7 @@ try {
     const despues = await tomados(juntos)
     comprobar((await gastoDe(ALQUILER)).estado === 'ANULADO' && despues[0].anulado && !despues[1].anulado, 'anulado el alquiler, se suelta su parte y la de la luz no')
     comprobar((await enLaCuenta()).neto === antes.neto, 'el egreso anotado a mano sigue en la caja')
+    comprobar((await enElCosteo(juntos)) === 300, 'y lo que quedó suelto vuelve a contar en su código')
     const aMedias = limpio(await filaDe(await verCaja(pagina, hoy), JUNTOS).innerText())
     comprobar(aMedias.includes('Quedan S/ 300.00 sin documento.'), `y su fila dice cuánto le falta: «${aMedias}»`)
     await contexto.close()
@@ -384,7 +390,7 @@ try {
     const aviso = v.locator('form [role="alert"]').filter({ hasText: /\S/ }).last()
     await aviso.waitFor()
     const motivo = limpio(await aviso.innerText())
-    comprobar(motivo.startsWith('No se registró: en esa cuenta hay un egreso igual anotado a mano que esta pantalla no mostraba') && motivo.includes(`Limpieza anotada entretanto ${SUFIJO}`) && !(await gastoDe(DETALLE)), `lo anotado con la ventana abierta se pregunta: «${motivo}»`)
+    comprobar(motivo.startsWith('Falta una respuesta: en esa cuenta hay un egreso igual anotado a mano que esta pantalla no mostraba') && motivo.includes(`Limpieza anotada entretanto ${SUFIJO}`) && !(await gastoDe(DETALLE)), `lo anotado con la ventana abierta se pregunta: «${motivo}»`)
     await elegida(v, entretanto).waitFor()
     comprobar((await v.locator('#gm-descripcion').inputValue()) === DETALLE && (await v.locator('#gm-monto').inputValue()) === '333.33', 'la ventana trae la pregunta sin perder lo escrito')
     await retratar(pagina, 'anotado-entretanto-1440')

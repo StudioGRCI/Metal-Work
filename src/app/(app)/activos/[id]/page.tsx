@@ -421,6 +421,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                           <AccionesDeFila>
                             <AnularConMotivo que="pago" id={g.id} nombre={`${g.concepto === 'COBRO_DE_VENTA' ? 'el cobro' : 'el pago'} del ${fecha(g.fecha)}`}
                               descripcion={`Deja de contar. ${g.concepto === 'COBRO_DE_VENTA' ? laCajaAlAnular(deCobros?.get(g.id), 'cobro') : laCajaAlAnular(dePagos?.get(g.id))} Queda a la vista con su motivo y su comprobante.`}
+                              confirmar={g.concepto === 'COBRO_DE_VENTA' ? 'Anular cobro' : undefined}
                               impide={porQueNoSeAnula(g, f.pagos)} />
                           </AccionesDeFila>
                         )}
