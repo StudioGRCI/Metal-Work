@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
@@ -15,19 +16,36 @@ import { cantidad, fecha, fechaHora } from '@/lib/format'
 
 import { validarIngresosCompra } from './acciones'
 
+/** Qué quedó de la compra que se validó: `faltaDe` es la OC a la que todavía le falta llegar algo. */
+type Aviso = { compraId: string; texto: string; faltaDe: string | null }
+
 /**
  * La bandeja: una compra por bloque. Al validar, el bloque desaparece con el
  * refresco, así que el aviso de que entró vive aquí y no en el bloque.
  */
 export function BandejaPorValidar({ entregas, puedeValidar, abreOt }: { entregas: EntregaPorValidar[]; puedeValidar: boolean; abreOt: boolean }) {
-  const [mensaje, setMensaje] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<Aviso | null>(null)
   return (
     <div className="space-y-3">
-      {mensaje && <p role="status" className="text-sm text-exito">{mensaje}</p>}
+      {aviso && (
+        // Con foco: el bloque que se tocó ya no está y, en el teléfono, el aviso quedaba arriba, fuera de la vista.
+        <AvisoEnfocado key={aviso.compraId}>
+          {aviso.texto}
+          {aviso.faltaDe && (
+            <>
+              {' '}Cuando llegue lo que falta, recíbelo en el{' '}
+              <Link href={`/almacen/compras?vista=pendientes&q=${encodeURIComponent(aviso.faltaDe)}`} className="font-medium text-acento underline">
+                Control de compras
+              </Link>
+              .
+            </>
+          )}
+        </AvisoEnfocado>
+      )}
       {entregas.length === 0 ? (
         <SinDatos compacto titulo="Nada por validar" descripcion="Cuando el conductor deje una compra en almacén, aparecerá aquí y te llegará un aviso." />
       ) : entregas.map((e) => (
-        <EntregaParaValidar key={e.compraId} entrega={e} puedeValidar={puedeValidar} abreOt={abreOt} alValidar={setMensaje} />
+        <EntregaParaValidar key={e.compraId} entrega={e} puedeValidar={puedeValidar} abreOt={abreOt} alValidar={setAviso} />
       ))}
     </div>
   )
@@ -44,10 +62,8 @@ function EntregaParaValidar({ entrega, puedeValidar, abreOt, alValidar }: {
   puedeValidar: boolean
   /** Almacén ya no abre la OT (2026-10-15): el número queda como referencia. */
   abreOt: boolean
-  alValidar: (mensaje: string) => void
+  alValidar: (aviso: Aviso) => void
 }) {
-  const { alEnviar, enviando, error } = useEnvio(validarIngresosCompra,
-    (r) => alValidar(`${entrega.referencia}: ${r.mensaje ?? 'ingreso validado.'}`))
   // Lo que se escribe en cada línea: la cantidad decide si pide observación.
   const [llego, setLlego] = useState<Record<string, string>>(() =>
     Object.fromEntries(entrega.lineas.map((l) => [l.id, String(l.cantidad)])))
@@ -55,6 +71,13 @@ function EntregaParaValidar({ entrega, puedeValidar, abreOt, alValidar }: {
   const prefijo = `pv-${entrega.compraId.slice(0, 8)}`
   // La base la da nombrada entera; el título lleva el número y la referencia va debajo.
   const oc = partesDeNombreDeOc(entrega.referencia)
+  const { alEnviar, enviando, error } = useEnvio(validarIngresosCompra,
+    (r) => alValidar({
+      compraId: entrega.compraId,
+      texto: `${entrega.referencia}: ${r.mensaje ?? 'ingreso validado.'}`,
+      // Una observación sobre algo que llegó completo no deja nada por recibir.
+      faltaDe: entrega.lineas.some((l) => Number(llego[l.id]) < l.cantidad) ? (oc.numero ?? oc.referencia ?? entrega.referencia) : null,
+    }))
 
   const faltaAlgo = entrega.lineas.some((l) => Number(llego[l.id]) < l.cantidad || observar[l.id])
 
