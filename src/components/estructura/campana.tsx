@@ -72,7 +72,7 @@ export function Campana({ avisos }: { avisos: Promise<AvisosDeLaCampana | null> 
             className="fixed inset-0 z-40 cursor-default"
           />
 
-          <section id="panel-avisos" aria-label="Notificaciones" aria-busy={marcando} className="fixed inset-x-3 z-50 mt-2 max-h-[70dvh] overflow-y-auto rounded-2xl border border-borde bg-superficie shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:w-96">
+          <section id="panel-avisos" aria-label="Notificaciones" aria-busy={marcando || primeraVez} className="fixed inset-x-3 z-50 mt-2 max-h-[70dvh] overflow-y-auto rounded-2xl border border-borde bg-superficie shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:w-96">
             <div className="flex items-center justify-between border-b border-borde px-3 py-2">
               <span className="text-sm font-semibold text-texto">Notificaciones</span>
               {sinLeerAhora > 0 && (
@@ -91,7 +91,8 @@ export function Campana({ avisos }: { avisos: Promise<AvisosDeLaCampana | null> 
             {error && <p role="alert" className="m-3 rounded-xl bg-peligro-suave p-3 text-sm text-peligro">{error}</p>}
 
             {lista.length === 0 ? (
-              <div className="px-3 py-6">
+              // Región de estado: con la lista abierta mientras se lee, el lector oye en qué quedó.
+              <div role="status" className="px-3 py-6">
                 {primeraVez ? (
                   <SinDatos compacto titulo="Leyendo tus avisos…" />
                 ) : fallo ? (

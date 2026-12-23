@@ -73,5 +73,5 @@ export function usePendientesDelMenu(items: readonly { ruta: string }[]) {
   /** Lo de varias entradas juntas: el grupo plegado, o lo que queda detrás de «Más». */
   const deVarias = (rutas: readonly string[]): CuentaDelGlobo =>
     rutas.map(de).reduce((suma, c) => ({ n: suma.n + c.n, falla: suma.falla || c.falla, contando: suma.contando || c.contando }), { n: 0 })
-  return { de, deVarias, primeraVez: pendientes.contando.length > 0, estado: pendientes.estado }
+  return { de, deVarias, primeraVez: pendientes.contando.length > 0, falla: deVarias(items.map((i) => i.ruta)).falla, estado: pendientes.estado }
 }

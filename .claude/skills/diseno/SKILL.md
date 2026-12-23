@@ -1209,6 +1209,10 @@ en un check con `set local role authenticated`.
   «contando lo pendiente»: vacío se leía «nada te espera». Guarda el ancho de
   una cifra también sin nada (`SitioDelGlobo`): sin él, un nombre largo iba en
   dos renglones mientras contaba y en uno después, y el menú de abajo saltaba.
+  Lo que no se pudo contar lleva «!», y qué es eso se dice una vez, en la
+  cabecera del menú: dicho en cada entrada, el menú bajaba 180 px con la
+  pantalla ya a la vista. Y si la señal se corta a media carga, React no avisa:
+  a los 30 s `useLoQueLlega` lo da por no leído, en vez de «contar» sin fin.
   No va en un `Suspense`: el menú se quitaría y se volvería a poner, con el
   cursor y lo bajado de la lista. Una lectura que piden a la vez el menú y la
   pantalla va con `unaVez` (`src/lib/datos/una-vez.ts`), que la hace una sola

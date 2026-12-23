@@ -127,7 +127,7 @@ function CabeceraTeToca({ descripcion, hizoSeguir }: { descripcion: string | nul
 /** El sitio de «Te toca» mientras se cuenta: dice que cuenta, para que no se lea como que no hay nada. */
 function ContandoTeToca({ hizoSeguir }: { hizoSeguir: boolean }) {
   return (
-    <Tarjeta data-te-toca-contando="">
+    <Tarjeta data-te-toca-contando="" role="status" aria-busy="true">
       <CabeceraTeToca descripcion="Contando lo que te espera…" hizoSeguir={hizoSeguir} />
       <TarjetaCuerpo className="p-2">
         <ul aria-hidden className="gap-x-4 lg:columns-2">

@@ -163,8 +163,13 @@ export function NavegacionLista({
             {grupo.pliegue === 'fijo' ? (
               <p className={cn('flex px-3 text-xs font-semibold tracking-wide text-texto-suave', compacto ? 'pb-1' : 'pb-2')}>
                 <span className="flex-1">{grupo.titulo}</span>
-                {/* Qué son los puntos de cada entrada, una vez y en un renglón que ya estaba: nada se corre al llegar. */}
-                {indice === 0 && espera.primeraVez && <span className="font-normal tracking-normal text-texto-tenue">Contando lo pendiente…</span>}
+                {/* Qué son los puntos o el «!» de cada entrada, una vez y en un renglón que ya estaba: nada se corre al
+                    llegar. Dicho en cada entrada, el menú bajaba hasta 180 px cuando la cuenta fallaba. */}
+                {indice === 0 && (espera.primeraVez || espera.falla) && (
+                  <span data-aviso-cuentas="" title={espera.falla ? 'Vuelve a cargar la pantalla para contarlo otra vez.' : undefined} className="font-normal tracking-normal text-texto-suave">
+                    {espera.falla ? '«!»: no se pudo contar' : 'Contando lo pendiente…'}
+                  </span>
+                )}
               </p>
             ) : (
               <button
@@ -222,13 +227,9 @@ export function NavegacionLista({
                       )}
                     >
                       <Icono aria-hidden className="size-4 shrink-0" />
-                      <span className="min-w-0 flex-1">
-                        {item.titulo}
-                        {/* El «!» solo no explica nada a quien mira: una línea dice qué pasó. */}
-                        {cuenta.falla && <span className="block text-xs font-normal text-texto-suave">No se pudo contar; vuelve a cargar</span>}
-                      </span>
-                      <SitioDelGlobo cuenta={cuenta} />
+                      <span className="min-w-0 flex-1">{item.titulo}</span>
                       {activo && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />}
+                      <SitioDelGlobo cuenta={cuenta} />
                       {/* Lo que le toca a este puesto en ese módulo, a la vista
                           sin entrar: el mismo globo de la campana. */}
                       <GloboAlLado cuenta={cuenta} className="ml-auto" />

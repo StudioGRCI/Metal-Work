@@ -13,11 +13,16 @@
  *      no vuelve a «contando» en cada envío.
  *   4. Si la lectura de los avisos falla, la pantalla abre igual y la campana lo
  *      dice; no parece que no haya avisos.
+ *   5. Si una cuenta falla, su entrada lleva «!», la cabecera del menú dice qué
+ *      es y nada cambia de sitio.
+ *   6. Si la conexión se corta a media carga, no se queda «contando»: a los 30 s
+ *      dice que no se pudo.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO, CAPTURAS,
  * BANCO_BASE, BANCO_CHROMIUM. `SOLO=1,3` corre esas partes.
  */
 import { existsSync, mkdirSync } from 'node:fs'
+import { createServer, request } from 'node:http'
 import { join } from 'node:path'
 
 import pg from 'pg'
@@ -58,14 +63,14 @@ const base = new pg.Client({
 })
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
-async function entrar(puesto, viewport) {
+async function entrar(puesto, viewport, app = BASE) {
   const movil = viewport.width < 500
   const contexto = await navegador.newContext({ viewport, deviceScaleFactor: 2, isMobile: movil, hasTouch: movil, timezoneId: 'America/Lima' })
   const pagina = await contexto.newPage()
   const errores = []
   pagina.on('console', (m) => m.type() === 'error' && errores.push(m.text().slice(0, 300)))
   pagina.on('pageerror', (e) => errores.push(`pageerror ${e.message.slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'load' })
+  await pagina.goto(`${app}/ingresar`, { waitUntil: 'load' })
   await pagina.fill('input[type="email"]', `${puesto}.local@metalwork.test`)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -86,8 +91,11 @@ const leer = (pagina, menu) =>
       cabe: nav.scrollHeight <= nav.clientHeight + 1,
       encabezado: document.querySelector('main h1')?.textContent ?? null,
       campana: document.querySelector('button[data-cuentas]')?.dataset.cuentas,
+      aviso: nav.querySelector('[data-aviso-cuentas]')?.textContent ?? null,
+      punto: Math.round(nav.querySelector('a[aria-current="page"] .bg-current')?.getBoundingClientRect().left ?? 0),
       teToca: document.querySelector('[data-te-toca-contando]') ? 'contando' : document.querySelector('[data-te-toca]') ? 'contado' : null,
       entradas: [...nav.querySelectorAll('a, button')].map((e) => ({
+        ruta: e.getAttribute('href'),
         nombre: e.getAttribute('aria-label') ?? e.innerText.trim(),
         arriba: Math.round(e.getBoundingClientRect().top + window.scrollY),
         globo: e.querySelector('[data-globo]')?.textContent ?? null,
@@ -96,9 +104,9 @@ const leer = (pagina, menu) =>
     }
   }, menu)
 
-/** Abre el Dashboard y lo mira dos veces: apenas sale el menú y cuando llegan las cuentas. */
-async function abrir(pagina, menu) {
-  await pagina.goto(`${BASE}/`, { waitUntil: 'commit' })
+/** Abre el Dashboard (o la pantalla que se pida) y lo mira dos veces: apenas sale el menú y cuando llegan las cuentas. */
+async function abrir(pagina, menu, ruta = '/') {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'commit' })
   await pagina.waitForSelector(`${menu} a`)
   await pagina.waitForSelector('main h1')
   const antes = await leer(pagina, menu)
@@ -129,6 +137,12 @@ const partes = {
         comprobar(corridas.length === 0 && despues.alto === antes.alto, `${puesto}: al llegar los números nada cambia de sitio${corridas.length ? ` (${corridas.map((e) => e.nombre).join(', ')})` : ''}`)
         comprobar(despues.cabe && !despues.entradas.some((e) => e.contando || dice(e)), `${puesto}: el menú entra sin deslizar y ningún globo se queda contando`)
         comprobar(antes.teToca === 'contando' && despues.campana === 'contado', `${puesto}: «Te toca» también dijo que contaba`)
+        // La pantalla abierta lleva un punto: si su cuenta queda en nada, tampoco se corre.
+        const sinNada = despues.entradas.find((e, i) => e.ruta && antes.entradas[i].contando && e.globo === null)
+        if (sinNada) {
+          const ella = await abrir(pagina, menu, sinNada.ruta)
+          comprobar(ella.antes.punto > 0 && ella.despues.punto === ella.antes.punto, `${puesto}: y en ${sinNada.nombre}, abierta y sin nada pendiente, su punto sigue en su sitio (${ella.antes.punto} y ${ella.despues.punto})`)
+        }
         comprobar(errores.length === 0, `${puesto}: sin errores en la consola${errores.length ? `: ${errores[0]}` : ''}`)
         await contexto.close()
       }
@@ -208,6 +222,66 @@ const partes = {
       await base.query('drop policy if exists prb_campana_falla on public.notificaciones')
     }
   },
+
+  async 5() {
+    console.log('5. Una cuenta que falla')
+    const menu = 'aside nav[aria-label="Menú principal"]'
+    const { rows: [u] } = await base.query(`select id from public.usuarios where correo = 'rrhh.local@metalwork.test'`)
+    await base.query(`create policy prb_menu_falla on public.reportes_diarios as restrictive for select to authenticated using (case when auth.uid() = '${u.id}' then 1 / 0 = 1 else true end)`)
+    try {
+      const { pagina, contexto } = await entrar('rrhh', { width: 1440, height: 760 })
+      const { antes, despues } = await abrir(pagina, menu)
+      const conFalla = despues.entradas.filter((e) => e.globo === '!')
+      comprobar(conFalla.length > 0 && conFalla.every((e) => e.nombre.includes('no se pudo comprobar')), `la entrada lleva «!» y el lector oye por qué (${conFalla.map((e) => e.nombre).join(' · ')})`)
+      comprobar(antes.aviso === 'Contando lo pendiente…' && despues.aviso === '«!»: no se pudo contar', `y la cabecera del menú dice qué es (${despues.aviso})`)
+      const corridas = despues.entradas.filter((e, i) => e.arriba !== antes.entradas[i].arriba)
+      comprobar(corridas.length === 0 && despues.alto === antes.alto, `sin que nada cambie de sitio${corridas.length ? ` (${corridas.map((e) => e.nombre).join(', ')})` : ''}`)
+      await pagina.screenshot({ path: join(CAPTURAS, 'menu-cuenta-aparte-falla-1440.png') })
+      await contexto.close()
+    } finally {
+      await base.query('drop policy if exists prb_menu_falla on public.reportes_diarios')
+    }
+  },
+
+  async 6() {
+    console.log('6. La señal se corta a media carga')
+    // Un paso intermedio que deja salir la pantalla y corta la conexión antes de que lleguen las cuentas.
+    const app = new URL(BASE)
+    let cortar = false
+    const paso = createServer((pedido, respuesta) => {
+      const cabeceras = { ...pedido.headers, host: app.host }
+      if (cabeceras.origin) cabeceras.origin = app.origin
+      const ida = request({ host: app.hostname, port: app.port, path: pedido.url, method: pedido.method, headers: cabeceras }, (vuelta) => {
+        respuesta.writeHead(vuelta.statusCode, vuelta.headers)
+        if (!cortar || pedido.url !== '/') return vuelta.pipe(respuesta)
+        cortar = false
+        vuelta.pipe(respuesta, { end: false })
+        // La primera entrega trae el menú y el encabezado; con la demora puesta, las cuentas todavía no están.
+        vuelta.once('data', () => setTimeout(() => respuesta.socket?.destroy(), 150))
+      })
+      ida.on('error', () => respuesta.destroy())
+      pedido.pipe(ida)
+    })
+    await new Promise((r) => paso.listen(0, r))
+    try {
+      const { pagina, contexto } = await entrar('tesoreria', { width: 390, height: 844 }, `http://localhost:${paso.address().port}`)
+      await pagina.waitForLoadState('networkidle')
+      cortar = true
+      await pagina.goto(`http://localhost:${paso.address().port}/`, { waitUntil: 'commit' }).catch(() => {})
+      const barra = 'nav[aria-label="Secciones"]'
+      await pagina.waitForSelector(`${barra} a`)
+      const antes = await leer(pagina, barra)
+      comprobar(antes.estado === 'contando' && antes.campana === 'contando', 'la pantalla salió y las cuentas quedaron en camino')
+      await pagina.waitForSelector(`${barra}[data-cuentas="contado"]`, { timeout: 45000 }).catch(() => {})
+      const despues = await leer(pagina, barra)
+      comprobar(despues.entradas.some((e) => e.globo === '!') && !despues.entradas.some((e) => e.contando), `no se queda contando: dice que no se pudo (${despues.entradas.filter((e) => e.globo).map((e) => e.nombre).join(' · ')})`)
+      comprobar((await pagina.locator('button[data-cuentas]').getAttribute('aria-label')) === 'Avisos, no se pudieron leer', 'y la campana también')
+      await contexto.close()
+    } finally {
+      paso.closeAllConnections()
+      paso.close()
+    }
+  },
 }
 
 try {
@@ -215,7 +289,7 @@ try {
   await demorar(DEMORA_MS)
   for (const [numero, parte] of Object.entries(partes)) {
     if (SOLO && !SOLO.includes(numero)) continue
-    if (numero === '4') await demorar(0)
+    await demorar(numero === '4' ? 0 : DEMORA_MS)
     await parte().catch((e) => comprobar(false, `parte ${numero}: ${String(e?.message ?? e).split('\n')[0]}`))
   }
 } finally {
