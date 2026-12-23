@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
-import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
+import { camposDeLaCuenta, leerCuenta, loAnotadoEntretanto, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -63,6 +63,9 @@ export async function registrarPagoRecibo(_previo: unknown, formulario: FormData
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el pago.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'pago')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('registrar_pago_recibo_honorarios', {
