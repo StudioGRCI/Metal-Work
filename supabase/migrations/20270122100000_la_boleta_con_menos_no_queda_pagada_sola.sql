@@ -43,10 +43,10 @@ do $$
 declare
   conocidas constant jsonb := '{
     "pago_que_cancela_la_compra(uuid,uuid)": ["44c83deed88e021ca30156ecde9e88cd", "1830a23c069f293b7b63f7829a991557"],
-    "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "5d952223f29d9b62f6d58154fc61c70a"],
-    "compras_con_boleta_por_pagar()": ["ee36f014d248d76e91fc06289abaf2cf", "97654bb60686485995f7cc5e69cb9841"],
-    "devolucion_reembolsada(uuid)": ["4e8d04d271d9912ee10af5059a2012e6", "7576c1ce4b42c74ceb994ca6cc3c1478"],
-    "oc_ya_esta_pagada(uuid)": ["595df5f859ece77a0faefc662ff1ebef", "b65d772dac997343af50bfc962220053"]
+    "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "c2782287fe93d419c1bd649a1c308bf0"],
+    "compras_con_boleta_por_pagar()": ["ee36f014d248d76e91fc06289abaf2cf", "e858a4b5a51d4cde1c71538ca11ffc8c"],
+    "devolucion_reembolsada(uuid)": ["4e8d04d271d9912ee10af5059a2012e6", "58764c23360627084b197a72bbc5834c"],
+    "oc_ya_esta_pagada(uuid)": ["595df5f859ece77a0faefc662ff1ebef", "9f1aa8e497a0fa23ec3232fad95bfa31"]
   }';
   firma text;
   huella text;
