@@ -831,6 +831,8 @@ export function PagarCompra({
           {paraPagar}
           <input type="hidden" name="id" value={pago.id ?? ''} />
           <input type="hidden" name="orden_compra_id" value={ordenCompraId} />
+          {/* Con «Sí, queda pagada», la acción mira que no falte más que esto: otra pestaña pudo anular un pago. */}
+          {!aCuenta && <input type="hidden" name="falta_al_abrir" value={saldo} />}
           {aCuenta && (
             <>
               <input type="hidden" name="con_factura" value="si" />
@@ -1022,9 +1024,19 @@ export function AnularPagoCompra({
           )}
           {quePaso === 'no_salio' && (
             <>
-              <p className="text-sm text-texto-suave">Queda en el historial con su motivo y su voucher, y la caja diaria anula su egreso. {queQueda}</p>
+              <p id={`anular-pago-compra-${pagoId}-queda`} className="text-sm text-texto-suave">
+                Queda en el historial con su motivo y su voucher, y la caja diaria anula su egreso. {queQueda}
+              </p>
               <Campo etiqueta="Motivo" htmlFor={`anular-pago-compra-${pagoId}`} requerido>
-                <AreaTexto id={`anular-pago-compra-${pagoId}`} name="motivo" required minLength={10} maxLength={500} />
+                {/* El foco cae aquí al elegir «No salió»: lo que va a pasar se oye con el campo. */}
+                <AreaTexto
+                  id={`anular-pago-compra-${pagoId}`}
+                  name="motivo"
+                  required
+                  minLength={10}
+                  maxLength={500}
+                  aria-describedby={`anular-pago-compra-${pagoId}-queda`}
+                />
               </Campo>
             </>
           )}

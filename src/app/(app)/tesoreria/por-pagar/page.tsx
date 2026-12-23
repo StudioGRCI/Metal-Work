@@ -1016,9 +1016,9 @@ function avisoDelPago(b: CompraConBoleta, vigentes: number, paga: boolean, m: Co
  * salió: lo que la base va a hacer. Si su factura había tomado los pagos por la
  * boleta, los vuelve a repartir sin este; lo que una factura tomaba a mano de
  * él (al cambio, o descontado) se deshace y esa factura vuelve a deberlo. Sin
- * factura, la OC sigue pagada si un pago anterior a este la dio por cancelada
- * o los otros llegan al total; si la dio por cancelada uno posterior, contaba
- * con este y deja de valer.
+ * factura, la OC sigue pagada si la base dice que otro pago la sigue dando por
+ * cancelada sin este, o si los otros llegan al total; si la dio por cancelada
+ * uno que contaba con este, eso deja de valer.
  */
 function queQuedaAlAnular(b: CompraConBoleta, pagoId: string, m: CodigoMoneda): string {
   const pago = b.pagos.find((p) => p.id === pagoId)
@@ -1045,28 +1045,19 @@ function queQuedaAlAnular(b: CompraConBoleta, pagoId: string, m: CodigoMoneda): 
   }
   const total = Number(b.total ?? 0)
   const neto = redondear(Number(b.pagado ?? 0) - este)
-  // El pago que la dio por pagada con menos (el que la base cuenta hoy). Si se registró después de
-  // este, contaba con él: anulado este, deja de valer (migración 20270116100000).
-  const marca = b.sin_completar ? b.pagos.find((p) => p.id === b.pago_que_cancela && p.id !== pagoId && p.cancela_sin_completar) : undefined
-  if (marca && pago) {
-    // Si la dio por pagada uno registrado antes que este, no contaba con este y sigue valiendo.
-    if (!registradoDespues(marca, pago)) return 'La OC sigue pagada: otro de sus pagos la dio por cancelada.'
-    return `La OC vuelve a deber ${moneda(Math.max(total - neto, 0), m)}: el pago del ${fecha(marca.fecha_pago)} la dio por pagada contando este, y eso deja de valer. Si el proveedor mantiene el descuento, vuelve a elegir «Sí, queda pagada» en el pago siguiente.`
+  // Dada por pagada con menos, la base dice si lo seguiría sin este pago (`sin_completar_al_anular`):
+  // el «Sí, queda pagada» que contaba con él deja de valer, o vale uno de antes (20270116100000).
+  if (sinCompletarAlAnular(b, pagoId)) return 'La OC sigue pagada: otro de sus pagos la dio por cancelada.'
+  const marca = b.sin_completar ? b.pagos.find((p) => p.id === b.pago_que_cancela && p.id !== pagoId) : undefined
+  if (marca && neto < total) {
+    return `La OC vuelve a deber ${importeJunto(total - neto, m)}: el «Sí, queda pagada» del pago de ${importeJunto(Number(marca.monto), m)} contaba con este de ${importeJunto(este, m)} y deja de valer. Al registrar el pago bien, di otra vez si queda pagada.`
   }
   if (otros.length > 0 && neto >= total) return 'La OC sigue pagada: sus otros pagos cubren el total.'
-  return `La OC vuelve a deber ${moneda(Math.max(total - neto, 0), m)}.`
+  return `La OC vuelve a deber ${importeJunto(total - neto, m)}.`
 }
 
-/** Si `x` se registró después de `y`, en el orden de la base: por la hora, a la misma hora el de más monto primero, y por id. */
-function registradoDespues(x: CompraConBoleta['pagos'][number], y: CompraConBoleta['pagos'][number]) {
-  // La hora llega con microsegundos: el milisegundo decide, y el texto entero si empatan.
-  const cx = Date.parse(x.creado_en)
-  const cy = Date.parse(y.creado_en)
-  if (cx !== cy) return cx > cy
-  if (x.creado_en !== y.creado_en) return x.creado_en > y.creado_en
-  if (Number(x.monto) !== Number(y.monto)) return Number(x.monto) < Number(y.monto)
-  return x.id > y.id
-}
+/** El importe sin partirse entre renglones: «S/» y la cifra juntos. */
+const importeJunto = (v: number, m: CodigoMoneda) => moneda(Math.max(redondear(v), 0), m).replace(' ', '\u00a0')
 
 const redondear = (n: number) => Math.round(n * 100) / 100
 
@@ -1093,13 +1084,14 @@ function anexoPorRevisar(b: CompraConBoleta) {
 }
 
 /**
- * Lo que la base diría de la OC sin factura si se anula esa devolución: si queda
- * cancelada sin llegar al total (`compras_con_boleta_por_pagar` lo trae para
- * cada devolución vigente). Con factura no cuenta: la factura dice cuánto se paga.
+ * Lo que la base diría de la OC sin factura si se anula esa devolución o ese
+ * pago: si queda cancelada sin llegar al total (`compras_con_boleta_por_pagar`
+ * lo trae para cada devolución vigente y, si está dada por pagada con menos,
+ * para cada pago vigente). Con factura no cuenta: la factura dice cuánto se paga.
  */
-function sinCompletarAlAnular(b: CompraConBoleta, devolucionId: string) {
+function sinCompletarAlAnular(b: CompraConBoleta, id: string) {
   const mapa = b.sin_completar_al_anular
-  return Boolean(mapa && typeof mapa === 'object' && !Array.isArray(mapa) && mapa[devolucionId] === true)
+  return Boolean(mapa && typeof mapa === 'object' && !Array.isArray(mapa) && mapa[id] === true)
 }
 
 /**

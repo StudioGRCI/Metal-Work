@@ -690,7 +690,7 @@ type CompraConBoletaFila = Funciones<'compras_con_boleta_por_pagar'>['Returns'][
 type PagoCompraFila = Pick<
   Tablas<'pagos_orden_compra'>,
   | 'id' | 'orden_compra_id' | 'fecha_pago' | 'moneda' | 'monto' | 'cancela' | 'cancela_sin_completar' | 'operacion'
-  | 'comprobante_proveedor' | 'archivo_ruta' | 'anulado_en' | 'motivo_anulacion' | 'pagado_fuera' | 'creado_en'
+  | 'comprobante_proveedor' | 'archivo_ruta' | 'anulado_en' | 'motivo_anulacion' | 'pagado_fuera'
 >
 /**
  * La boleta, nota de venta o recibo que Logística adjuntó a la OC, o el
@@ -754,7 +754,7 @@ export async function comprasConBoletaPorPagar(verCuentas: boolean): Promise<Com
     enTandas(ids, async (tanda) => {
       const r = await supabase
         .from('pagos_orden_compra')
-        .select('id, orden_compra_id, fecha_pago, moneda, monto, cancela, cancela_sin_completar, operacion, comprobante_proveedor, archivo_ruta, anulado_en, motivo_anulacion, pagado_fuera, creado_en')
+        .select('id, orden_compra_id, fecha_pago, moneda, monto, cancela, cancela_sin_completar, operacion, comprobante_proveedor, archivo_ruta, anulado_en, motivo_anulacion, pagado_fuera')
         .in('orden_compra_id', tanda)
         .order('fecha_pago')
         .order('creado_en')
@@ -896,7 +896,7 @@ export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Pro
     enTandas(ids, async (tanda) => {
       const r = await supabase
         .from('pagos_orden_compra')
-        .select('id, orden_compra_id, fecha_pago, moneda, monto, cancela, cancela_sin_completar, operacion, comprobante_proveedor, archivo_ruta, anulado_en, motivo_anulacion, pagado_fuera, creado_en')
+        .select('id, orden_compra_id, fecha_pago, moneda, monto, cancela, cancela_sin_completar, operacion, comprobante_proveedor, archivo_ruta, anulado_en, motivo_anulacion, pagado_fuera')
         .in('orden_compra_id', tanda)
         .order('fecha_pago')
         .order('creado_en')

@@ -383,6 +383,7 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
       operacion: z.string().max(60, 'El número de operación pasa de 60 caracteres.'),
       comprobante: z.string().max(30, 'El número de la boleta pasa de 30 caracteres.'),
       ruta: z.string().min(1, 'Adjunta el voucher del pago.').max(200),
+      falta_al_abrir: LO_QUE_FALTABA,
       ...camposDeLaCuenta('pago'),
     })
     .safeParse({
@@ -394,6 +395,7 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
       operacion: dato(formulario, 'operacion'),
       comprobante: dato(formulario, 'comprobante'),
       ruta: dato(formulario, 'ruta'),
+      falta_al_abrir: dato(formulario, 'falta_al_abrir'),
       ...leerCuenta(formulario),
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el pago.' }
@@ -405,6 +407,19 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
   // pago, que lo usa para abrir el pendiente de Contabilidad. Si falla, el voucher se quita.
   const sinSeguir = await seguirSinEsperar(supabase, formulario, REGLAS_DE_COMPRAS.pagarACuenta, 'ORDEN_COMPRA', d.orden_compra_id, 'Contabilidad')
   if (sinSeguir) return { ok: false, error: sinSeguir }
+  // «Sí, queda pagada» con lo que faltaba al abrir la ventana: si desde entonces se anuló un pago y falta
+  // más, la daría por pagada perdonando lo que nadie decidió perdonar (auditoría del 2026-12-23).
+  if (d.cancela === 'si') {
+    const s = await situacionDeLaCompra(supabase, d.orden_compra_id)
+    if (s && !s.cancelada && faltaMasQueAlAbrir(Number(s.saldo ?? 0), d.falta_al_abrir)) {
+      const alDia = seRepinta(formulario, true)
+      if (alDia) repintarPagosDeCompra()
+      return {
+        ok: false,
+        error: cambioLoQueFalta(`faltan ${moneda(Number(s.saldo), s.moneda === 'USD' ? 'USD' : 'PEN')} por pagar`, 'pagada', alDia ? undefined : VUELVE_A_CARGAR),
+      }
+    }
+  }
   const { data, error } = await supabase.rpc('registrar_pago_compra', {
     p_id: d.id,
     p_orden_compra: d.orden_compra_id,

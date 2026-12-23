@@ -12,31 +12,38 @@
 --
 -- Desde aquí, la marca vale mientras sigan vigentes los pagos con los que
 -- contó. Si se anula uno registrado antes que ella, deja de contar: la OC
--- vuelve a deber lo que falta, se le puede pagar, y si el descuento sigue en
--- pie Tesorería lo vuelve a decir con el pago siguiente. Se mira al leer, así
--- que vale por cualquier camino que deje la OC sin su factura (la corrección
--- que le quita la OC, el anexo anulado) y no traba ninguna anulación: la
--- primera versión, una traba al anular como en la orden de servicio
--- (20261022165000), mandaba anular pagos que sí salieron cuando la OC ya
--- tenía su factura (tres revisiones lo mostraron).
+-- vuelve a deber lo que falta, se le puede pagar, y si el proveedor mantiene
+-- la rebaja Tesorería lo vuelve a decir con el pago siguiente. Se mira al
+-- leer, así que vale por cualquier camino que deje la OC sin su factura (la
+-- corrección que le quita la OC, el anexo anulado) y no traba ninguna
+-- anulación: la primera versión, una traba al anular como en la
+-- orden de servicio (20261022165000), mandaba anular pagos que sí salieron
+-- cuando la OC ya tenía su factura (tres revisiones lo mostraron).
 --
--- Producción, el 2026-12-23: ninguna OC tiene hoy un pago con esa marca, así
--- que no cambia cómo se lee ninguna.
+-- Con la misma regla: la ventana «Anular el pago» lee de la base lo que
+-- quedaría (`compras_con_boleta_por_pagar.sin_completar_al_anular`), y la
+-- devolución de material cuenta lo que Tesorería dejó de pagar solo con la
+-- marca que vale (`devolucion_reembolsada`).
 --
 -- La anulación del pago guarda ahora la hora en que de verdad se anuló
 -- (`clock_timestamp()`), no la del comienzo de su transacción: si esperó a que
 -- entrara el pago que dio la OC por pagada, queda después de él.
 --
--- Idempotente. No borra datos. Sin `drop`: la función se reemplaza y
--- conserva sus permisos.
+-- Producción, el 2026-12-23: ninguna OC tiene hoy un pago con esa marca ni
+-- una devolución, así que no cambia cómo se lee ninguna.
+--
+-- Idempotente. No borra datos. Sin `drop`: las funciones se reemplazan y
+-- conservan sus permisos.
 -- =============================================================================
 
 -- 0. La guarda: la función que se redefine es la que el repositorio conoce -------------------------
 do $$
 declare
   conocidas constant jsonb := '{
-    "pago_que_cancela_la_compra(uuid,uuid)": ["44c83deed88e021ca30156ecde9e88cd", "a4d2dfecfe24ce26ef2a5f9773fe600b"],
-    "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "5d952223f29d9b62f6d58154fc61c70a"]
+    "pago_que_cancela_la_compra(uuid,uuid)": ["44c83deed88e021ca30156ecde9e88cd", "1830a23c069f293b7b63f7829a991557"],
+    "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "5d952223f29d9b62f6d58154fc61c70a"],
+    "compras_con_boleta_por_pagar()": ["ee36f014d248d76e91fc06289abaf2cf", "974c38f1fcfa6ca0842656b4cf273c80"],
+    "devolucion_reembolsada(uuid)": ["4e8d04d271d9912ee10af5059a2012e6", "2383c391dc8fe43906aa3b45b4a308eb"]
   }';
   firma text;
   huella text;
@@ -54,25 +61,36 @@ begin
 end $$;
 
 -- 1. La marca deja de contar si se anula un pago con el que contó ---------------------------------
+-- La devolución que dejó la OC pagada no la necesita: con una devolución vigente, la base no deja
+-- anular ningún pago de la OC (`anular_pago_compra`).
+-- `p_sin` deja fuera una devolución vigente, como antes, o ahora también un pago vigente: lo que
+-- diría la OC si se anulara (la ventana «Anular» lo lee de `compras_con_boleta_por_pagar`).
 CREATE OR REPLACE FUNCTION public.pago_que_cancela_la_compra(p_compra uuid, p_sin uuid)
  RETURNS TABLE(pago_id uuid, sin_completar boolean)
  LANGUAGE sql
- STABLE SECURITY DEFINER
+ STABLE SECURITY DEFINER ROWS 1
  SET search_path TO 'public'
 AS $function$
-  with ev as (
-    -- La marca vale mientras sigan vigentes los pagos con los que contó: si
-    -- después se anuló uno registrado antes que ella, deja de contar
-    -- (migración 20270116100000).
+  -- Los pagos anulados, con cuándo; el de `p_sin`, como si se anulara ahora.
+  with anulados as (
+    select x.id, x.creado_en, x.monto, x.anulado_en as cuando
+      from public.pagos_orden_compra x
+     where x.orden_compra_id = p_compra and x.anulado_en is not null
+    union all
+    select x.id, x.creado_en, x.monto, 'infinity'::timestamptz
+      from public.pagos_orden_compra x
+     where x.orden_compra_id = p_compra and x.anulado_en is null and x.id = p_sin
+  ),
+  -- Una marca vale mientras sigan vigentes los pagos con los que contó: ninguno registrado antes que
+  -- ella se anuló después (en el orden de abajo, a la misma hora, el de más monto primero).
+  ev as (
     select p.id, p.creado_en, p.monto as delta,
            p.cancela_sin_completar
-             and not exists (select 1 from public.pagos_orden_compra x
-                              where x.orden_compra_id = p.orden_compra_id and x.anulado_en is not null
-                                and (x.creado_en, -x.monto, x.id) < (p.creado_en, -p.monto, p.id)
-                                and x.anulado_en > p.creado_en) as marca,
+             and not exists (select 1 from anulados a
+                              where (a.creado_en, -a.monto, a.id) < (p.creado_en, -p.monto, p.id) and a.cuando > p.creado_en) as marca,
            false as devolucion
       from public.pagos_orden_compra p
-     where p.orden_compra_id = p_compra and p.anulado_en is null
+     where p.orden_compra_id = p_compra and p.anulado_en is null and p.id is distinct from p_sin
     union all
     select d.id, d.creado_en, -d.monto, d.deja_pagada, true
       from public.devoluciones_orden_compra d
@@ -159,5 +177,184 @@ begin
 end;
 $function$;
 
+-- 3. La ventana «Anular el pago» lee de la base lo que quedaría -----------------------------------
+-- Antes la pantalla lo adivinaba con los pagos que tenía a la vista. Ahora `sin_completar_al_anular`
+-- trae también, para cada pago vigente de la OC dada por pagada con menos, si seguiría así sin él.
+CREATE OR REPLACE FUNCTION public.compras_con_boleta_por_pagar()
+ RETURNS TABLE(id uuid, numero text, referencia text, proveedor_id uuid, proveedor text, proveedor_documento text, codigo_interno text, moneda text, total numeric, sin_precio boolean, condicion_pago text, dias_credito integer, creado_en timestamp with time zone, vence date, recojo text, pagado numeric, cancelada boolean, ultimo_pago date, comprobante_en_camino text, comprobante_en_camino_origen text, comprobante_en_camino_bucket text, comprobante_en_camino_ruta text, comprobante_en_camino_alcanza boolean, estuvo_en_factura text, factura text, factura_id uuid, factura_saldo numeric, aplicado numeric, de_mas numeric, otra_moneda boolean, devuelto numeric, sin_tomar numeric, otra_factura_id uuid, otra_factura text, otra_saldo numeric, a_mano numeric, a_otras numeric, a_otras_facturas text, entera boolean, pago_que_cancela uuid, sin_completar boolean, facturado numeric, sin_completar_al_anular jsonb)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+begin
+  if not (public.es_admin() or public.tiene_permiso('tesoreria.registrar_pagos') or public.tiene_permiso('tesoreria.ver_documentos')) then
+    raise exception 'No tienes permiso para ver las OC con boleta por pagar.' using errcode = 'insufficient_privilege';
+  end if;
+  return query
+  with filas as (
+    select c.id, c.numero, c.referencia, c.proveedor_id, c.proveedor, p.numero_documento as ruc, c.codigo_interno, c.moneda,
+           t.total,
+           exists (select 1 from public.orden_compra_material_detalles d where d.orden_compra_id = c.id and d.precio_unitario is null) as sin_precio,
+           c.condicion_pago, c.dias_credito, c.creado_en,
+           ((c.creado_en at time zone 'America/Lima')::date + coalesce(c.dias_credito, 0)) as vence,
+           c.recojo, coalesce(g.n, 0) as n, nt.neto::numeric(14, 2) as pagado,
+           case when pd.factura is null then nt.base
+                -- Con factura: ni ella ni las demás de la compra deben nada, en ninguna moneda (sección 6).
+                else coalesce(pd.factura_saldo, 0) + coalesce(pd.otra_saldo, 0) <= 0 and not coalesce(pd.otra_moneda, false)
+                     and (pd.entera or nt.base) end as cancelada,
+           greatest(g.ultimo, dv.ultimo) as ultimo,
+           e.numero as en_camino, e.origen as en_camino_origen, e.bucket as en_camino_bucket, e.ruta as en_camino_ruta,
+           e.alcanza as en_camino_alcanza,
+           -- Una factura ya pagada la cubría y una corrección se la quitó: que Tesorería lo vea antes de pagarla.
+           (select a.numero_documento from public.adquisiciones a
+              join public.adquisiciones_ordenes_compra l on l.adquisicion_id = a.id
+             where l.orden_compra_id = c.id and l.quitada_en is not null and a.estado = 'REGISTRADA'
+               and exists (select 1 from public.pagos_adquisicion x where x.adquisicion_id = a.id and x.anulado_en is null)
+               and not exists (select 1 from public.facturas_de_la_compra(c.id) y where y.adquisicion_id = a.id)
+             order by a.fecha_emision desc limit 1) as estuvo_en,
+           pd.factura, pd.factura_id, pd.factura_saldo, coalesce(pd.aplicado, 0)::numeric(14, 2) as aplicado,
+           coalesce(pd.de_mas, 0)::numeric(14, 2) as de_mas, coalesce(pd.otra_moneda, false) as otra_moneda,
+           coalesce(dv.devuelto, 0)::numeric(14, 2) as devuelto, coalesce(pd.sin_tomar, 0)::numeric(14, 2) as sin_tomar,
+           pd.otra_factura_id, pd.otra_factura, coalesce(pd.otra_saldo, 0)::numeric(14, 2) as otra_saldo,
+           coalesce(pd.a_mano, 0)::numeric(14, 2) as a_mano, coalesce(pd.a_otras, 0)::numeric(14, 2) as a_otras,
+           -- Las otras facturas del proveedor en las que se descontó lo pagado de más.
+           case when coalesce(pd.a_otras, 0) > 0 then
+             (select string_agg(distinct a.numero_documento, ', ')
+                from public.pagos_orden_compra y
+                join public.pagos_adquisicion x on x.pago_orden_compra_id = y.id and x.anulado_en is null
+                join public.adquisiciones a on a.id = x.adquisicion_id
+               where y.orden_compra_id = c.id
+                 and not exists (select 1 from public.facturas_de_la_compra(c.id) f where f.adquisicion_id = a.id))
+           end as a_otras_facturas,
+           -- Alguna factura la cubre entera: lo que sobra es de más, no espera otra factura.
+           coalesce(pd.entera, false) as entera,
+           -- El pago que la cancela (la etiqueta «cancela la OC») y si fue dándola por cancelada con menos.
+           pc.pago_id as pago_que_cancela, coalesce(pc.sin_completar, false) as sin_completar,
+           -- Con factura, lo que facturan sus facturas registradas (en la moneda de la OC): lo que falta facturar.
+           case when pd.factura is not null then
+             coalesce((select x.facturado from public.compras_facturadas(array[c.id], null) x), 0)::numeric(14, 2)
+           end as facturado,
+           -- Sin factura, lo que diría `sin_completar` si se anula cada devolución vigente: la ventana «Anular la devolución».
+           -- Y, si la OC está dada por pagada con menos, si se anula cada pago vigente: la ventana «Anular el pago»
+           -- (la marca que contaba con él deja de valer, o vuelve a valer una de antes; 20270116100000).
+           case when pd.factura is null and (coalesce(dv.devuelto, 0) > 0 or coalesce(pc.sin_completar, false)) then
+             (select jsonb_object_agg(z.id, z.sin_completar)
+                from (select d.id, x.sin_completar
+                        from public.devoluciones_orden_compra d
+                        cross join lateral public.pago_que_cancela_la_compra(c.id, d.id) x
+                       where d.orden_compra_id = c.id and d.anulado_en is null
+                      union all
+                      select p.id, x.sin_completar
+                        from public.pagos_orden_compra p
+                        cross join lateral public.pago_que_cancela_la_compra(c.id, p.id) x
+                       where p.orden_compra_id = c.id and p.anulado_en is null and coalesce(pc.sin_completar, false)) z)
+           end as sin_completar_al_anular
+      from public.ordenes_compra_materiales c
+      left join public.proveedores p on p.id = c.proveedor_id
+      cross join lateral (select public.total_orden_compra(c.id) as total) t
+      left join lateral (
+        select count(*) as n, sum(x.monto) as pagado, max(x.fecha_pago) as ultimo
+          from public.pagos_orden_compra x where x.orden_compra_id = c.id and x.anulado_en is null
+      ) g on true
+      cross join lateral public.pago_que_cancela_la_compra(c.id, null) pc
+      left join lateral (
+        select sum(x.monto) as devuelto, max(x.fecha) as ultimo
+          from public.devoluciones_orden_compra x where x.orden_compra_id = c.id and x.anulado_en is null
+      ) dv on true
+      -- Pagos netos que la cubren (sección 2): lo que suman, o lo último que dijo Tesorería la dio por cancelada.
+      cross join lateral (
+        select coalesce(g.pagado, 0) - coalesce(dv.devuelto, 0) as neto,
+               coalesce(g.pagado, 0) - coalesce(dv.devuelto, 0) > 0
+               and (coalesce(pc.sin_completar, false) or coalesce(g.pagado, 0) - coalesce(dv.devuelto, 0) >= t.total) as base
+      ) nt
+      left join lateral public.comprobante_en_camino(c.id) e on true
+      left join lateral public.pago_directo_de_la_compra(c.id) pd on true
+     where not c.con_factura and c.pago_en_tesoreria and c.aprobacion in ('APROBADA', 'NO_REQUERIDA')
+       -- La que llegó en partes paga cada boleta en «Boletas de una parte» (20261022200000).
+       and not exists (select 1 from public.documentos_compra_material x
+                        where x.orden_compra_id = c.id and x.monto_de_la_parte is not null and x.anulado_en is null)
+  ),
+  -- La que se paga por su factura registrada, sin pagos directos, está en las facturas.
+  visibles as (select * from filas f where f.n > 0 or f.factura is null),
+  -- Lo que pide algo o todavía debe; lo demás, las 60 últimas.
+  pendientes as (
+    select f.*, f.de_mas > 0 or f.otra_moneda or not f.cancelada or f.en_camino is not null as pide from visibles f
+  )
+  select * from (
+    select f.id, f.numero, f.referencia, f.proveedor_id, f.proveedor, f.ruc, f.codigo_interno, f.moneda, f.total, f.sin_precio,
+           f.condicion_pago, f.dias_credito, f.creado_en, f.vence, f.recojo, f.pagado, f.cancelada, f.ultimo,
+           f.en_camino, f.en_camino_origen, f.en_camino_bucket, f.en_camino_ruta, f.en_camino_alcanza, f.estuvo_en,
+           f.factura, f.factura_id, f.factura_saldo, f.aplicado, f.de_mas, f.otra_moneda,
+           f.devuelto, f.sin_tomar, f.otra_factura_id, f.otra_factura, f.otra_saldo, f.a_mano, f.a_otras, f.a_otras_facturas, f.entera,
+           f.pago_que_cancela, f.sin_completar, f.facturado, f.sin_completar_al_anular
+      from pendientes f where f.pide
+    union all
+    (select f.id, f.numero, f.referencia, f.proveedor_id, f.proveedor, f.ruc, f.codigo_interno, f.moneda, f.total, f.sin_precio,
+            f.condicion_pago, f.dias_credito, f.creado_en, f.vence, f.recojo, f.pagado, f.cancelada, f.ultimo,
+            f.en_camino, f.en_camino_origen, f.en_camino_bucket, f.en_camino_ruta, f.en_camino_alcanza, f.estuvo_en,
+            f.factura, f.factura_id, f.factura_saldo, f.aplicado, f.de_mas, f.otra_moneda,
+            f.devuelto, f.sin_tomar, f.otra_factura_id, f.otra_factura, f.otra_saldo, f.a_mano, f.a_otras, f.a_otras_facturas, f.entera,
+            f.pago_que_cancela, f.sin_completar, f.facturado, f.sin_completar_al_anular
+       from pendientes f where not f.pide order by f.ultimo desc nulls last, f.creado_en desc limit 60)
+  ) x
+  -- Primero lo que le pide algo a Tesorería: lo pagado de más y lo que espera la
+  -- factura en otra moneda. El anexo por revisar no le pide nada (lo revisa
+  -- Logística) y va con las demás.
+  order by (x.de_mas > 0 or x.otra_moneda) desc, x.cancelada, x.vence, x.creado_en;
+end;
+$function$;
+
+-- 4. La devolución de material cuenta lo que Tesorería dejó de pagar con la marca que vale ---------
+-- Leía la marca cruda: una que ya no vale contaba como dinero que el proveedor ya no cobró, y el
+-- aviso de la devolución por resolver se cerraba mientras la OC volvía a deber.
+CREATE OR REPLACE FUNCTION public.devolucion_reembolsada(p_devolucion uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  -- Lo que el proveedor ya devolvió en dinero de esa OC (las devoluciones vigentes, en la moneda de lo
+  -- devuelto) alcanza para cubrir esta devolución y las de antes que todavía esperaban su nota: cada una
+  -- a su precio en la OC, por lo que no se repuso. «Antes» es desde cuándo espera, como en «Lo que falta»:
+  -- la que se iba a reponer, desde que se dejó de esperar; si no, el dinero de otra la cubriría.
+  with esta as (
+    select m.id, coalesce(m.reposicion_cancelada_en, m.registrado_en) as desde, d.orden_compra_id as compra, coalesce(m.moneda, c.moneda)::text as moneda
+      from public.movimientos_materiales m
+      join public.orden_compra_material_detalles d on d.id = m.orden_compra_detalle_id
+      join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
+     where m.id = p_devolucion and m.tipo = 'DEVOLUCION_PROVEEDOR'),
+  hasta_esta as (
+    select coalesce(sum(round(greatest(m.cantidad::numeric
+                                       - coalesce((select sum(r.cantidad::numeric) from public.movimientos_materiales r
+                                                    where r.repone_devolucion = m.id), 0), 0) * m.precio_unitario, 2)), 0) as vale
+      from esta e
+      join public.orden_compra_material_detalles d on d.orden_compra_id = e.compra
+      join public.movimientos_materiales m on m.orden_compra_detalle_id = d.id
+      join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
+     where m.tipo = 'DEVOLUCION_PROVEEDOR' and coalesce(m.moneda, c.moneda)::text = e.moneda
+       and (m.id = e.id
+            or (not m.se_repone and (coalesce(m.reposicion_cancelada_en, m.registrado_en), m.id) < (e.desde, e.id)
+                and not exists (select 1 from public.notas_credito_compra n where n.devolucion_id = m.id and n.anulado_en is null))))
+  -- También cuenta lo que Tesorería dejó de pagarle: si dio la OC por pagada con menos que su total
+  -- («págala sin lo devuelto», DKS, 2026-11-26), esa diferencia es dinero que el proveedor ya no cobró.
+  select coalesce((select h.vale > 0
+                          and (select coalesce(sum(r.monto), 0) from public.devoluciones_orden_compra r
+                                where r.orden_compra_id = e.compra and r.anulado_en is null and r.moneda = e.moneda)
+                              -- La marca que vale, como la cuenta la base: la que contaba con un pago que se anuló ya no (20270116100000).
+                              + (select case when c.moneda::text = e.moneda
+                                              and exists (select 1 from public.pago_que_cancela_la_compra(c.id, null) x
+                                                           where x.pago_id is not null and x.sin_completar)
+                                             then greatest(public.total_orden_compra(c.id)
+                                                           - coalesce((select sum(x.monto) from public.pagos_orden_compra x
+                                                                        where x.orden_compra_id = c.id and x.anulado_en is null), 0), 0)
+                                             else 0 end
+                                   from public.ordenes_compra_materiales c where c.id = e.compra) >= h.vale - 0.005
+                     from esta e, hasta_esta h), false);
+$function$;
+
+comment on column public.pagos_orden_compra.cancela_sin_completar is
+  'Tesorería dio la OC por cancelada con este pago sin que sus pagos llegaran al total. Mientras siga vigente, sea lo último que dijo Tesorería (no hay una devolución posterior) y no se haya anulado después ninguno de los pagos con los que contó (20270116100000), la OC está pagada.';
+
 comment on function public.pago_que_cancela_la_compra(uuid, uuid) is
-  'Si una OC con boleta está cancelada sin llegar al total (lo último que dijo Tesorería: un pago que la dio por cancelada o una devolución que la dejó pagada) y el pago vigente que la cancela, o el que hizo llegar lo neto al total. El pago que la dio por cancelada deja de contar si después se anuló uno registrado antes que él (20270116100000). p_sin deja fuera una devolución. Interna: la llaman las funciones del pago de la OC.';
+  'Si una OC con boleta está cancelada sin llegar al total (lo último que dijo Tesorería: un pago que la dio por cancelada o una devolución que la dejó pagada) y el pago vigente que la cancela, o el que hizo llegar lo neto al total. El pago que la dio por cancelada deja de contar si después se anuló un pago registrado antes que él (20270116100000). p_sin deja fuera una devolución o un pago vigente: lo que diría si se anulara. Interna: la llaman las funciones del pago de la OC.';

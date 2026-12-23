@@ -7,6 +7,8 @@
  * S/ 100 dice que la OC vuelve a deber lo que falta, porque el «queda pagada»
  * contaba con él y deja de valer. Se anula: la OC vuelve a deberlo, la tarjeta
  * ofrece pagarla y el pago de lo que falta entra (antes, «ya está pagada»).
+ * Una ventana de pago abierta antes de que otra pestaña anule un pago no la da
+ * por pagada con «Sí, queda pagada»: dice que lo que falta cambió.
  *
  * Todo con la cuenta de Tesorería, en el monitor (1440) y lo que dice la fila
  * también en el teléfono (390). Siembra sus datos en la base del banco con un sufijo
@@ -145,12 +147,26 @@ await consulta(`select public.aprobar_compra($1)`, [oc])
 const [{ total }] = await consulta(`select public.total_orden_compra($1)::float as total`, [oc])
 const resto = Math.round((total - 100 - 12) * 100) / 100
 
+/** Con la sesión puesta y el rol de la gente, como la pantalla (sin él, la base no mira la política). */
+async function conElRol(sql, valores) {
+  await consulta('begin')
+  try {
+    await consulta('set local role authenticated')
+    const filas = await consulta(sql, valores)
+    await consulta('commit')
+    return filas
+  } catch (e) {
+    await consulta('rollback')
+    throw e
+  }
+}
+
 // Tesorería: S/ 100 a cuenta y el resto menos S/ 12 con «Sí, queda pagada».
 await como('tesoreria')
 async function pagar(monto, cancela) {
   const [{ id }] = await consulta(`select gen_random_uuid() as id`)
   const ruta = await subir('pagos-compras', `${oc}/${id}.pdf`, 'tesoreria')
-  await consulta(`select public.registrar_pago_compra($1, $2, $3::date, $4, $5, null, null, $6, $7, null)`, [id, oc, hoy, monto, cancela, ruta, caja])
+  await conElRol(`select public.registrar_pago_compra($1, $2, $3::date, $4, $5, null, null, $6, $7, null)`, [id, oc, hoy, monto, cancela, ruta, caja])
   return id
 }
 const aCuenta = await pagar(100, false)
@@ -212,7 +228,8 @@ const enSoles = debe.toFixed(2)
 /** Lo que la ventana del pago de S/ 100 dice que va a pasar. */
 async function loQueDice(v) {
   const texto = limpio(await v.innerText())
-  comprobar(texto.includes(`La OC vuelve a deber S/ ${enSoles}`) && texto.includes('deja de valer') && texto.includes('«Sí, queda pagada»'),
+  comprobar(texto.includes(`La OC vuelve a deber S/ ${enSoles}`) && texto.includes(`del pago de S/ ${resto.toFixed(2)} contaba con este de S/ 100.00`)
+            && texto.includes('deja de valer') && texto.includes('di otra vez si queda pagada'),
     `la ventana dice que la OC vuelve a deber S/ ${enSoles} y que la marca deja de valer: «${texto.slice(0, 400)}»`)
 }
 
@@ -247,10 +264,40 @@ async function loQueDice(v) {
   await contexto.close()
 }
 
-// 3. Y lo que falta se le paga: la base ya no dice «ya está pagada».
+// 3. La ventana de pago abierta antes de que otra pestaña anule un pago: con «Sí, queda pagada» propuesto,
+//    no da la OC por pagada perdonando lo anulado (auditoría del 2026-12-23).
+{
+  const { pagina, contexto } = await entrar({ width: 1440, height: 900 })
+  await pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
+  await pagina.locator(`article#compra-${oc} [data-pagar-compra]`).click()
+  const v = pagina.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
+  await v.waitFor()
+  comprobar(limpio(await v.innerText()).includes(`Falta pagar S/ ${enSoles}`), `la ventana de pago dice que faltan S/ ${enSoles}`)
+  // Otra pestaña anula el de S/ 80: ahora falta todo.
+  await conElRol(`select public.anular_pago_compra($1, 'El voucher era de otra compra')`, [conMenos])
+  const voucher = join(ARCHIVOS, `voucher-${SUFIJO}.pdf`)
+  writeFileSync(voucher, PDF)
+  await v.locator('input[name="operacion"]').fill(`OP-${SUFIJO}`)
+  const opcion = await v.locator('select[name="caja_id"] option', { hasText: CAJA }).first().getAttribute('value')
+  if (opcion) await v.locator('select[name="caja_id"]').selectOption(opcion)
+  await v.locator('input[type="file"][name="archivo"]').setInputFiles(voucher)
+  await v.locator('button[type="submit"]').last().click()
+  const aviso = limpio(await v.locator('[role="alert"]').first().textContent({ timeout: 20000 }).catch(() => ''))
+  const ahora = await situacion()
+  comprobar(aviso.includes('Lo que falta cambió mientras tenías esta ventana abierta') && aviso.includes(`S/ ${total.toFixed(2)}`)
+            && !ahora.cancelada && ahora.pagos_vigentes === 0,
+    `con lo que falta cambiado, el pago con «Sí» no entra y lo dice: «${aviso}» (pagos vigentes ${ahora.pagos_vigentes})`)
+  // La ventana se pone al día sin cerrarse: dice lo que falta ahora.
+  const alDia = await v.getByText(`Falta pagar S/ ${total.toFixed(2)}`).first().waitFor({ timeout: 20000 }).then(() => true).catch(() => false)
+  comprobar(alDia, `y la ventana se pone al día sin cerrarse: falta pagar S/ ${total.toFixed(2)}`)
+  await pagina.screenshot({ path: join(CAPTURAS, 'boleta-con-menos-1440-cambio.png'), fullPage: false })
+  await contexto.close()
+}
+
+// 4. Y lo que falta se le paga: la base ya no dice «ya está pagada».
 {
   let error = ''
-  await pagar(debe, false).catch((e) => { error = e.message })
+  await pagar(total, false).catch((e) => { error = e.message })
   const final = await situacion()
   comprobar(!error && final.cancelada && final.saldo <= 0, `se le paga lo que falta y queda pagada${error ? ` (dijo «${error}»)` : ''}`)
 }

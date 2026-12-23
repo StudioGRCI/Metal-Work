@@ -685,6 +685,25 @@ do $$ begin
     'dada por pagada con 6u menos, lo devuelto ya no espera nota (esperan: ' || pg_temp.esperan()::text || ')');
   reset role;
 end $$;
+-- La marca que contaba con un pago que después se anuló ya no vale (20270116100000): lo que dejó de
+-- pagarle ya no cuenta como cobrado de vuelta, y lo devuelto vuelve a esperar su nota.
+savepoint la_marca_ya_no_vale;
+set local session_replication_role = replica;
+insert into public.pagos_orden_compra (id, orden_compra_id, fecha_pago, moneda, monto, cancela, cancela_sin_completar, archivo_ruta,
+                                       archivo_mime, archivo_tamano, registrado_por, creado_en, anulado_en, anulado_por, motivo_anulacion)
+select gen_random_uuid(), pg_temp.id('ocb'), current_setting('prueba.hoy')::date, 'PEN', current_setting('prueba.u')::numeric, false, false,
+       'chk473/pagoa.pdf', 'application/pdf', 100, pg_temp.id('tesoreria'), p.creado_en - interval '1 hour', clock_timestamp(),
+       pg_temp.id('tesoreria'), 'Se registró en la OC que no era'
+  from public.pagos_orden_compra p where p.id = pg_temp.id('pagob');
+set local session_replication_role = origin;
+do $$ begin
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform test.afirmar(pg_temp.esperan() = array['devb3', 'devb4'],
+    'anulado después un pago con el que contó, la marca ya no cuenta: devb3 y devb4 vuelven a esperar su nota');
+  reset role;
+end $$;
+rollback to savepoint la_marca_ya_no_vale;
 set local session_replication_role = replica;
 update public.pagos_orden_compra set cancela_sin_completar = false where id = pg_temp.id('pagob');
 set local session_replication_role = origin;

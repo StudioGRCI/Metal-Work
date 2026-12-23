@@ -455,6 +455,12 @@ select test.debe_fallar($$ select pg_temp.pagar('p3', 'oc4', 1, false, pg_temp.s
 -- Si se anula ese anterior, la marca deja de valer: antes la OC seguía pagada
 -- debiéndolo y la base rechazaba pagar lo que faltaba (supervisión del
 -- 2026-12-23, informe 04; migración 20270116100000).
+-- La ventana «Anular el pago» lo lee de la base antes de anular: sin p4b, la marca deja de valer.
+select test.afirmar((select sin_completar_al_anular ? pg_temp.id('p4b')::text
+                            and not (sin_completar_al_anular ->> pg_temp.id('p4b')::text)::boolean
+                            and not (sin_completar_al_anular ->> pg_temp.id('p4c')::text)::boolean
+                       from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
+  'la ventana «Anular» sabe por la base que, sin el anterior, la OC deja de estar pagada con menos');
 select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo');
 select test.afirmar((select pagos_vigentes = 1 and not cancelada and saldo = current_setting('prueba.total1')::numeric - 50
                        from public.situacion_de_pago_de_compra(pg_temp.id('oc4')))
