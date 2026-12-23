@@ -129,8 +129,8 @@ export default async function PaginaHorasExtras() {
           <Tarjeta className="overflow-hidden" data-extras-con-recibo>
             <TarjetaCabecera
               titulo="De quien cobra con recibo por honorarios"
-              descripcion={`${horasCortas(conRecibo.reduce((n, e) => n + e.por_decidir, 0))} en ${conRecibo.length} ${conRecibo.length === 1 ? 'jornada' : 'jornadas'}. No se pagan en la planilla: si corresponden, van en el monto de su recibo.`}
-              ayuda="Cuando se carga el recibo que cubre esos días, dejan de salir aquí. También se pueden reservar para un permiso o un descanso."
+              descripcion={`${horasCortas(conRecibo.reduce((n, e) => n + e.por_decidir, 0))} en ${conRecibo.length} ${conRecibo.length === 1 ? 'jornada' : 'jornadas'}. No van en la planilla: esperan al recibo que las sume.`}
+              ayuda="Al cargar su recibo por honorarios se marca que el monto ya las suma, y dejan de esperar aquí. Si ese recibo no las lleva, siguen esperando al siguiente. También se pueden reservar para un permiso o un descanso."
             />
             <Tabla>
               <TablaCabecera>
@@ -195,7 +195,7 @@ export default async function PaginaHorasExtras() {
         </Tarjeta>
 
         <Tarjeta className="overflow-hidden">
-          <TarjetaCabecera titulo="Lo decidido" ayuda="Una decisión equivocada se anula y sus horas vuelven a esperar, mientras no estén en una planilla." />
+          <TarjetaCabecera titulo="Lo decidido" ayuda="Una decisión equivocada se anula y sus horas vuelven a esperar, mientras no estén en una planilla ni en un recibo por honorarios." />
           {decisiones.length === 0 ? (
             <TarjetaCuerpo>
               <SinDatos compacto titulo="Todavía no se decidió ninguna hora extra" />
@@ -204,6 +204,7 @@ export default async function PaginaHorasExtras() {
             <ul className="divide-y divide-borde">
               {decisiones.map((d) => {
                 const def = DECISION_EXTRAS[d.decision]
+                const enSuRecibo = d.recibo && !d.recibo.anulado ? d.recibo.numero : null
                 return (
                   <li key={d.id} className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${d.anulado_en ? 'opacity-60' : ''}`}>
                     <div className="min-w-0 text-sm">
@@ -222,8 +223,19 @@ export default async function PaginaHorasExtras() {
                                   {d.planilla.numero}
                                 </Link>
                               </>
-                            ) : conReciboDe.cubre(d.trabajador_id, d.fecha) ? (
-                              ' · cobra con recibo por honorarios: no entra a la planilla, va en el monto de su recibo'
+                            ) : enSuRecibo ? (
+                              <>
+                                {' · va en su recibo '}
+                                <Link href={`/rrhh/personal/${d.trabajador_id}#recibo-por-honorarios`} className="font-mono text-acento underline">
+                                  {enSuRecibo}
+                                </Link>
+                              </>
+                            ) : conReciboDe.personas.has(d.trabajador_id) ? (
+                              d.recibo ? (
+                                ` · el recibo ${d.recibo.numero} se anuló: espera al que la sume`
+                              ) : (
+                                ' · cobra con recibo por honorarios: espera al que la sume'
+                              )
                             ) : (
                               ' · espera la próxima planilla'
                             ))}
@@ -231,7 +243,7 @@ export default async function PaginaHorasExtras() {
                     </div>
                     <div className="flex items-center gap-2">
                       {d.anulado_en ? <Insignia tono="neutro">Anulada</Insignia> : <Insignia tono={def.tono}>{def.etiqueta}</Insignia>}
-                      {decide && !d.anulado_en && !d.planilla && (
+                      {decide && !d.anulado_en && !d.planilla && !enSuRecibo && (
                         <AnularExtras
                           tipo="decision"
                           id={d.id}

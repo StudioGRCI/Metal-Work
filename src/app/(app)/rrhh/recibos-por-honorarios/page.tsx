@@ -6,7 +6,7 @@ import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
-import { extrasSinSumar, personasConRxh, recibosRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
+import { personasConRxh, porSumarAlRecibo, recibosRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
 import {
   EN_QUE_VA_EL_RXH,
   FRECUENCIA_RXH,
@@ -17,6 +17,7 @@ import {
   nombreDeLaPersona,
   type VistaRxh,
 } from '@/lib/dominio/rxh-personal'
+import { horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
@@ -54,11 +55,11 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
   const pedida = typeof params.ver === 'string' && (VISTAS_RXH as readonly string[]).includes(params.ver) ? (params.ver as VistaRxh) : null
   const hoy = hoyLima()
 
-  const [recibos, personas, extras] = await Promise.all([
+  const [recibos, personas, porSumar] = await Promise.all([
     recibosRxh(),
     personasConRxh(),
-    // Las que se quedarían sin pagar si el recibo va por el monto fijo: se dicen al cargarlo.
-    carga ? extrasSinSumar() : Promise.resolve(null),
+    // Lo que hay por sumar a su recibo además del monto fijo: se dice al cargarlo.
+    carga ? porSumarAlRecibo() : Promise.resolve(null),
   ])
   const porVista = new Map<VistaRxh, ReciboRxh[]>(VISTAS_RXH.map((v) => [v, []]))
   for (const r of recibos) porVista.get(VISTA_DEL_ESTADO[enQueVaElRxh({ ...r, pagado: r.pago !== null })])?.push(r)
@@ -105,7 +106,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
                 frecuencia: p.frecuencia,
                 suspension_cuarta: p.suspension_cuarta,
                 ultimo_hasta: p.ultimo_hasta,
-                extras: extras?.get(p.trabajador_id) ?? [],
+                porSumar: porSumar?.get(p.trabajador_id) ?? [],
               }))}
             />
           ) : undefined
@@ -232,6 +233,11 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
   )
 }
 
+/** «3 h extras y S/ 90.00 que se le devuelven»: lo que quedó anotado que el monto suma además del fijo. */
+function loQueLleva({ suma }: ReciboRxh): string {
+  return [suma.horas > 0 && `${horasCortas(suma.horas)} extras`, suma.devuelto > 0 && `${moneda(suma.devuelto)} que se le devuelven`].filter(Boolean).join(' y ')
+}
+
 /** `lleva`: contesta y anula este recibo (RR. HH. todos; Contabilidad, los que cargó ella). */
 function FilaRxh({
   r,
@@ -278,6 +284,7 @@ function FilaRxh({
             Recibo <span className="tabular text-texto">{r.numero}</span> del {fecha(r.fecha_emision)} · periodo del {fecha(r.periodo_desde)} al{' '}
             {fecha(r.periodo_hasta)}
             {r.concepto && ` · ${r.concepto}`}
+            {!r.anulado_en && loQueLleva(r) && <span data-lleva-sumado> · suma {loQueLleva(r)}</span>}
             {r.cargado_por === 'Contabilidad' && <span data-cargado-por-contabilidad> · lo cargó Contabilidad</span>}
             {/* A Contabilidad, por qué este no lleva botones: contesta y anula solo los suyos. */}
             {soloLosSuyos && !lleva && r.cargado_por === 'RR. HH.' && (enQueVa === 'OBSERVADO' || enQueVa === 'POR_APROBAR') && (

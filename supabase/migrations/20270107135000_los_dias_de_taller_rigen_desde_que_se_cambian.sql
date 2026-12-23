@@ -82,3 +82,21 @@ AS $function$
     )
     and coalesce((select laborable from public.feriados where fecha = p_fecha), true);
 $function$;
+
+-- 4. Para decir en la planilla por qué un día no hubo taller ----------------------------------------------
+-- La planilla ya enviada no guarda si un día fue de taller: la pantalla lo pregunta aquí, con
+-- la misma regla, y no lo deduce del domingo y la lista de feriados.
+create or replace function public.dias_sin_taller(p_desde date, p_hasta date)
+returns table (fecha date, feriado boolean)
+language sql
+stable
+set search_path to 'public'
+as $$
+  select d.fecha, exists (select 1 from public.feriados f where f.fecha = d.fecha and not f.laborable)
+    from (select g::date as fecha from generate_series(p_desde, least(p_hasta, p_desde + 400), interval '1 day') g) d
+   where not public.es_laborable(d.fecha);
+$$;
+revoke all on function public.dias_sin_taller(date, date) from public, anon;
+grant execute on function public.dias_sin_taller(date, date) to authenticated;
+comment on function public.dias_sin_taller(date, date) is
+  'Los días sin taller entre dos fechas, y si fue por feriado. Hasta 400 días.';

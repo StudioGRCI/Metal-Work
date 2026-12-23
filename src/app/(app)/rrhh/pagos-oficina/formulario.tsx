@@ -1,13 +1,14 @@
 'use client'
 
 import { Ban, Wallet } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
-import { FRECUENCIAS, type Frecuencia, diasEntre, tramoSugerido } from '@/lib/dominio/pagos-oficina'
+import { FRECUENCIAS, type Frecuencia, type Tramo, diasEntre, hastaLoYaCubierto, tramoSugerido } from '@/lib/dominio/pagos-oficina'
 import { aplicarDescuentos } from '@/lib/dominio/planilla-diaria'
 import { useEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
@@ -18,16 +19,18 @@ import { anularPagoOficina, registrarPagoOficina } from './acciones'
  * `inicio`: su primer día sin pago en el mes, con el que se llena «Desde» al
  * elegirla. `descuentos`: lo que tiene por restar (o devolver, en negativo)
  * hasta hoy, en el orden en que la base lo aplica; `fecha` es el mes de las
- * tardanzas (su día 1) o el día del permiso. `planillaHasta`: el último día que le
- * paga la planilla diaria este mes, si antes era del taller. `conRecibo`: cobra con
- * recibo por honorarios, y aquí se registra solo para el costeo.
+ * tardanzas (su día 1) o el día del permiso. `deTaller`: los días de este mes que le
+ * paga la planilla diaria, de cuando era del taller. `cubiertos`: los que ya paga eso u
+ * otro pago, para que el tramo sugerido no los cruce. `conRecibo`: cobra con recibo por
+ * honorarios: aquí se registra solo para el costeo y no se le resta nada.
  */
 export type PersonaOficina = {
   id: string
   nombre: string
   cargo: string | null
   inicio: string
-  planillaHasta: string | null
+  deTaller: (Tramo & { por_enviar: boolean })[]
+  cubiertos: Tramo[]
   conRecibo: boolean
   descuentos: { fecha: string; monto: number; detalle: string }[]
 }
@@ -68,7 +71,7 @@ export function RegistrarPago({ personal, inicio }: { personal: PersonaOficina[]
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Pago a una persona de la oficina"
-        descripcion="Su sueldo de esos días, con sueldo, asignación y bonos, antes de descuentos: el sistema le resta solo lo que tiene por tardanzas y permisos descontados. Entra al costeo de cada mes por los días que caen en él."
+        descripcion="Su sueldo de esos días, con sueldo, asignación y bonos, antes de descuentos. Entra al costeo de cada mes por los días que caen en él."
         ancho="lg"
       >
         <FormularioPago
@@ -112,11 +115,11 @@ function FormularioPago({
   const sueldo = Number(monto.replace(/[\s,]/g, ''))
   const vista = descuentos.length > 0 && sueldo > 0 ? aplicarDescuentos(sueldo, descuentos) : null
 
-  function cambiarTramo(f: Frecuencia, d: string) {
+  function cambiarTramo(f: Frecuencia, d: string, persona = elegida) {
     setFrecuencia(f)
     setDesde(d)
     const sugerido = tramoSugerido(f, d)
-    if (sugerido) setHasta(sugerido)
+    if (sugerido) setHasta(hastaLoYaCubierto(d, sugerido, persona?.cubiertos ?? []))
   }
 
   return (
@@ -131,7 +134,7 @@ function FormularioPago({
           onChange={(e) => {
             const persona = personal.find((p) => p.id === e.target.value)
             setPersonaId(e.target.value)
-            if (persona) cambiarTramo(frecuencia, persona.inicio)
+            if (persona) cambiarTramo(frecuencia, persona.inicio, persona)
           }}
         >
           <option value="" disabled>
@@ -145,14 +148,28 @@ function FormularioPago({
           ))}
         </Seleccion>
       </Campo>
-      {(elegida?.conRecibo || elegida?.planillaHasta) && (
+      {elegida && (elegida.conRecibo || elegida.deTaller.length > 0) && (
         <div className="space-y-1 rounded-lg border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto" data-como-cobra>
           {elegida.conRecibo && (
-            <p>Cobra con recibo por honorarios: Tesorería le paga su recibo. Este registro es solo para el costeo de las unidades.</p>
-          )}
-          {elegida.planillaHasta && (
             <p>
-              Hasta el {fecha(elegida.planillaHasta)} le paga la planilla diaria, de cuando era del taller. El pago de la oficina empieza después.
+              Cobra con recibo por honorarios: Tesorería le paga su recibo. Este registro es solo para el costeo de las unidades: no se le resta ni se le
+              devuelve nada.
+            </p>
+          )}
+          {elegida.deTaller.length > 0 && (
+            <p>
+              Fue del taller {elegida.deTaller.map((x) => `del ${fecha(x.desde)} al ${fecha(x.hasta)}`).join(' y ')}: esos días se los paga la planilla
+              diaria, no este pago.
+              {elegida.deTaller.some((x) => x.por_enviar) && (
+                <>
+                  {' '}
+                  Algunos todavía esperan que los envíes en{' '}
+                  <Link href="/planilla-diaria" className="font-medium text-acento underline underline-offset-2">
+                    Planilla diaria
+                  </Link>
+                  .
+                </>
+              )}
             </p>
           )}
         </div>
@@ -201,7 +218,7 @@ function FormularioPago({
           etiqueta="Su sueldo de esos días, antes de descuentos (S/)"
           htmlFor={`pago-monto-${id}`}
           requerido
-          ayuda="Las tardanzas y los permisos se restan solos."
+          ayuda={elegida?.conRecibo ? 'Lo que cuesta su trabajo de esos días.' : 'Las tardanzas y los permisos se restan solos.'}
           ayudaEnIcono={false}
         >
           <Entrada

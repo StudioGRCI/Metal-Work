@@ -31,6 +31,19 @@ function mesSiguiente(mes: string): string {
   return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`
 }
 
+/** De qué día a qué día, los dos incluidos. */
+export type Tramo = { desde: string; hasta: string }
+
+/**
+ * El último día de un pago que empieza en `desde`, sin pasar la víspera del siguiente
+ * día que ya está cubierto (otro pago, o la planilla diaria de cuando era del taller):
+ * la base no deja que un pago los cruce.
+ */
+export function hastaLoYaCubierto(desde: string, hasta: string, cubiertos: Tramo[]): string {
+  const siguiente = cubiertos.map((c) => c.desde).filter((d) => d > desde && d <= hasta).sort()[0]
+  return siguiente ? sumarDias(siguiente, -1) : hasta
+}
+
 /** El último día del tramo que empieza en `desde`, según cada cuánto se paga. */
 export function tramoSugerido(frecuencia: Frecuencia, desde: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) return null
@@ -70,18 +83,18 @@ export function parteDelMes(pago: { desde: string; hasta: string; monto: number;
  * Los días del mes que la persona trabajó hasta `hoy` (en su periodo de ahora, entre
  * su ingreso y su baja, o en uno anterior si volvió a entrar) y que ningún pago
  * cubre, y el primero de ellos. Un día que todavía no llega no falta, y uno anterior
- * a `registro` (`inicio_registro_pagos_oficina` de esa persona) tampoco, ni los que
- * le paga la planilla diaria porque era del taller (`enPlanilla`): así lo cuenta
+ * a `registro` (`inicio_registro_pagos_oficina` de esa persona) tampoco, ni los días
+ * en que era del taller (`deTaller`), que le paga la planilla diaria: así lo cuenta
  * también `sueldos_oficina_del_mes`.
  */
 export function diasSinPago(
   persona: { fecha_ingreso: string | null; fecha_baja: string | null },
-  pagos: { desde: string; hasta: string }[],
+  pagos: Tramo[],
   mes: string,
   hoy: string,
   registro: string,
   periodos: { ingreso: string | null; baja: string }[] = [],
-  enPlanilla?: { desde: string; hasta: string },
+  deTaller: Tramo[] = [],
 ): { dias: number; desde: string | null } {
   const ultimo = [finDeMes(mes), hoy].sort()[0]
   const trabajo = (d: string) =>
@@ -90,8 +103,7 @@ export function diasSinPago(
   let dias = 0
   let desde: string | null = null
   for (let d = [`${mes}-01`, registro].sort()[1]; d <= ultimo; d = sumarDias(d, 1)) {
-    if (!trabajo(d) || pagos.some((p) => p.desde <= d && d <= p.hasta)) continue
-    if (enPlanilla && enPlanilla.desde <= d && d <= enPlanilla.hasta) continue
+    if (!trabajo(d) || [...pagos, ...deTaller].some((p) => p.desde <= d && d <= p.hasta)) continue
     dias += 1
     desde ??= d
   }

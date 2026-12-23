@@ -3597,6 +3597,7 @@ export type Database = {
           registrado_por: string
           creado_en: string
           actualizado_en: string
+          rxh_personal_id: string | null
         }
         Insert: {
           id?: string
@@ -3616,6 +3617,7 @@ export type Database = {
           registrado_por?: string
           creado_en?: string
           actualizado_en?: string
+          rxh_personal_id?: string | null
         }
         Update: {
           id?: string
@@ -3635,6 +3637,7 @@ export type Database = {
           registrado_por?: string
           creado_en?: string
           actualizado_en?: string
+          rxh_personal_id?: string | null
         }
         Relationships: [
           {
@@ -3656,6 +3659,13 @@ export type Database = {
             columns: ["registrado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "descuentos_del_pago_rxh_personal_id_fkey"
+            columns: ["rxh_personal_id"]
+            isOneToOne: false
+            referencedRelation: "rxh_personal"
             referencedColumns: ["id"]
           },
           {
@@ -5548,6 +5558,7 @@ export type Database = {
           motivo_anulacion: string | null
           creado_en: string
           actualizado_en: string
+          rxh_personal_id: string | null
         }
         Insert: {
           id?: string
@@ -5563,6 +5574,7 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          rxh_personal_id?: string | null
         }
         Update: {
           id?: string
@@ -5578,6 +5590,7 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          rxh_personal_id?: string | null
         }
         Relationships: [
           {
@@ -5592,6 +5605,13 @@ export type Database = {
             columns: ["registrado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "horas_extras_decisiones_rxh_personal_id_fkey"
+            columns: ["rxh_personal_id"]
+            isOneToOne: false
+            referencedRelation: "rxh_personal"
             referencedColumns: ["id"]
           },
           {
@@ -21560,7 +21580,9 @@ export type Database = {
         Returns: string
       }
       descansos_sin_pagar: {
-        Args: Record<PropertyKey, never>
+        Args: {
+          p_con_ficha?: boolean | null
+        }
         Returns: {
           trabajador_id: string | null
           fecha: string | null
@@ -21598,6 +21620,25 @@ export type Database = {
           detalle: string | null
           regla_cada: number | null
           regla_porcentaje: number | null
+        }[]
+      }
+      descuentos_sin_aplicar: {
+        Args: {
+          p_hasta: string | null
+        }
+        Returns: {
+          trabajador_id: string | null
+          concepto: string | null
+          fecha: string | null
+          horas: number | null
+          tardanzas: number | null
+          porcentaje: number | null
+          base: number | null
+          monto: number | null
+          detalle: string | null
+          regla_cada: number | null
+          regla_porcentaje: number | null
+          en_su_recibo: boolean | null
         }[]
       }
       descuentos_vigentes: {
@@ -21711,6 +21752,14 @@ export type Database = {
         }
         Returns: number
       }
+      dias_de_taller_de_la_oficina: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          desde: string | null
+          hasta: string | null
+        }[]
+      }
       dias_de_taller_de_los_tramos: {
         Args: {
           p_desde: string[] | null
@@ -21734,14 +21783,6 @@ export type Database = {
           posicion: number | null
           desde: string | null
           dias: number | null
-        }[]
-      }
-      dias_en_planilla_diaria: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          trabajador_id: string | null
-          desde: string | null
-          hasta: string | null
         }[]
       }
       dias_habiles_en_espera_de: {
@@ -21770,6 +21811,16 @@ export type Database = {
           trabajador_id: string | null
           desde: string | null
           hasta: string | null
+        }[]
+      }
+      dias_sin_taller: {
+        Args: {
+          p_desde: string | null
+          p_hasta: string | null
+        }
+        Returns: {
+          fecha: string | null
+          feriado: boolean | null
         }[]
       }
       documentacion_de_unidades: {
@@ -23659,6 +23710,23 @@ export type Database = {
           por_pagar: number | null
           otra_moneda: string | null
           comun: string | null
+        }[]
+      }
+      lo_que_suma_el_recibo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          concepto: string | null
+          fecha: string | null
+          horas: number | null
+          horas_tramo1: number | null
+          horas_tramo2: number | null
+          decision_id: string | null
+          monto: number | null
+          base: number | null
+          detalle: string | null
+          regla_cada: number | null
+          regla_porcentaje: number | null
         }[]
       }
       logistica_alta_material: {
@@ -26912,7 +26980,7 @@ export type Database = {
           detalle: string | null
         }[]
       }
-      rrhh_dias_en_planilla_diaria: {
+      rrhh_dias_de_taller_de_la_oficina: {
         Args: Record<PropertyKey, never>
         Returns: {
           trabajador_id: string | null
@@ -27193,6 +27261,7 @@ export type Database = {
           p_retencion: boolean | null
           p_concepto: string | null
           p_ruta: string | null
+          p_suma: string[] | null
         }
         Returns: string
       }
@@ -27308,13 +27377,16 @@ export type Database = {
           cci: string | null
         }[]
       }
-      rxh_personal_extras_sin_sumar: {
+      rxh_personal_por_sumar: {
         Args: Record<PropertyKey, never>
         Returns: {
           trabajador_id: string | null
+          concepto: string | null
           fecha: string | null
           horas: number | null
           monto: number | null
+          detalle: string | null
+          clave: string | null
         }[]
       }
       rxh_personal_puede_subir: {

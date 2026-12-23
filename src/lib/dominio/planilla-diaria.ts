@@ -15,9 +15,13 @@ export const JORNADA_HORAS = 8
 export const RECARGO_DEL_DESCANSO_PENDIENTE =
   'Esas horas van a la hora ordinaria, sin recargo: falta que el contador confirme cuánto se le suma.'
 
-/** «domingo» o «feriado»: por qué no hubo taller el día (`YYYY-MM-DD`) que la planilla paga como descanso. */
-export function claseDeDescanso(dia: string): 'domingo' | 'feriado' {
-  return new Date(`${dia}T00:00:00Z`).getUTCDay() === 0 ? 'domingo' : 'feriado'
+/** Por qué un día no hubo taller. «día sin taller»: la empresa no abre ese día de la semana, y no es domingo ni feriado. */
+export type SinTaller = 'domingo' | 'feriado' | 'día sin taller'
+
+/** El porqué de un día que la base dice que no fue de taller (`dias_sin_taller`). */
+export function porQueSinTaller(dia: string, feriado: boolean): SinTaller {
+  if (new Date(`${dia}T00:00:00Z`).getUTCDay() === 0) return 'domingo'
+  return feriado ? 'feriado' : 'día sin taller'
 }
 
 /** Las horas que le faltan a un febrero para los 30 días de 8 horas: van en su último día. Cualquier otro día, 0. */
@@ -32,12 +36,13 @@ function loQueCompletaFebrero(dia: string): number {
  * El último día de febrero lleva además lo que falta para los 30 días del mes,
  * aunque ese día haya taller: «16 h por feriado» a secas parecía un error.
  */
-export function porElDescanso(dia: string, horas: number): string {
-  const clase = claseDeDescanso(dia)
+export function porElDescanso(dia: string, horas: number, clase: SinTaller | null): string {
   const completa = loQueCompletaFebrero(dia)
-  // Quien no estuvo todo el mes cobra ese domingo con sus 8 horas, como cualquier otro.
-  if (completa === 0 || (horas === JORNADA_HORAS && (completa !== JORNADA_HORAS || clase === 'domingo'))) return `por ${clase}`
-  return horas > completa ? `por ${clase} y para completar los 30 días de febrero` : 'para completar los 30 días de febrero'
+  // Sin clase, el día se cambió a uno de taller después de pagarlo.
+  if (completa === 0) return `por ${clase ?? 'descanso'}`
+  // Quien no estuvo todo el mes cobra ese domingo o feriado con sus 8 horas, como cualquier otro.
+  if (clase !== null && horas === JORNADA_HORAS) return `por ${clase}`
+  return clase !== null && horas > completa ? `por ${clase} y para completar los 30 días de febrero` : 'para completar los 30 días de febrero'
 }
 
 /** El bucket privado de los comprobantes y las boletas: la ruta es `{planilla}/{archivo}`. */

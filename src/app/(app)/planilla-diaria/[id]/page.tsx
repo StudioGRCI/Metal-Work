@@ -12,7 +12,7 @@ import { TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { planillaDiaria, type PagoPlanilla, type PersonaPlanilla } from '@/lib/datos/planilla-diaria'
-import { ESTADO_PLANILLA, RECARGO_DEL_DESCANSO_PENDIENTE, claseDeDescanso, estadoDePlanilla, personasTexto, porElDescanso } from '@/lib/dominio/planilla-diaria'
+import { ESTADO_PLANILLA, RECARGO_DEL_DESCANSO_PENDIENTE, estadoDePlanilla, personasTexto, porElDescanso } from '@/lib/dominio/planilla-diaria'
 import { TIPO_CUENTA, cobraEnEfectivo, horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -191,7 +191,7 @@ function Persona({
   /** La base no dio las cuentas: se dice que no se pudo leer, no «sin cuenta». */
   cuentaSinLeer: boolean
 }) {
-  const trabajoEnDescanso = g.detalle.some((d) => d.en_descanso && d.concepto === 'ORDINARIAS')
+  const trabajoEnDescanso = g.detalle.some((d) => d.sin_taller && d.concepto === 'ORDINARIAS')
   return (
     <li className="space-y-3 px-4 py-3" data-persona={g.nombre}>
       <div className="flex items-start justify-between gap-3">
@@ -283,7 +283,7 @@ function Persona({
                   {d.concepto === 'ORDINARIAS' ? (
                     <>
                       <span className="tabular">{horasCortas(d.horas)}</span> ordinarias
-                      {d.en_descanso && `, trabajadas en ${claseDeDescanso(d.fecha)}`}
+                      {d.sin_taller && `, trabajadas en ${d.sin_taller}`}
                     </>
                   ) : d.concepto === 'PERMISO' ? (
                     <>
@@ -291,7 +291,7 @@ function Persona({
                     </>
                   ) : d.concepto === 'DESCANSO' ? (
                     <>
-                      <span className="tabular">{horasCortas(d.horas)}</span> {porElDescanso(d.fecha, d.horas)}
+                      <span className="tabular">{horasCortas(d.horas)}</span> {porElDescanso(d.fecha, d.horas, d.sin_taller)}
                     </>
                   ) : (
                     <>

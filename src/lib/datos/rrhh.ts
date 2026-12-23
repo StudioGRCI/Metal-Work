@@ -3,6 +3,8 @@ import 'server-only'
 import { cache } from 'react'
 
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
+import { porSumarAlRecibo } from '@/lib/datos/rxh-personal'
+import { DESCUENTOS_DESDE, descuentoSinElRecibo } from '@/lib/dominio/rrhh'
 import { createClient } from '@/lib/supabase/server'
 
 /** Una persona del personal, con su cuenta si quien mira es RR. HH. */
@@ -723,31 +725,24 @@ export type CobranConRecibo = {
 }
 
 /**
- * Quién cobra con recibo por honorarios, con la misma regla que
- * `dias_que_paga_un_recibo` (migración 20270107100000): esos días la planilla
- * diaria no los paga ni les resta nada. `soloTaller`: a la gente de la oficina
- * que emite recibo se le sigue restando en su pago. La lee quien lleva o
- * consulta los recibos (RR. HH., Gerencia, Administración).
+ * Quién cobra con recibo por honorarios, sea del taller o de la oficina, con la
+ * misma regla que `dias_que_paga_un_recibo` (migración 20270107100000): esos días
+ * no los paga la planilla diaria, y ningún pago les resta nada. La lee quien lleva
+ * o consulta los recibos (RR. HH., Gerencia, Administración).
  */
-export async function cobranConRecibo({ soloTaller = false }: { soloTaller?: boolean } = {}): Promise<CobranConRecibo> {
+export async function cobranConRecibo(): Promise<CobranConRecibo> {
   const supabase = await createClient()
   const [fichas, recibos] = await Promise.all([
-    supabase.from('trabajador_rxh').select('trabajador_id, trabajador:trabajadores(planilla)').eq('activo', true).limit(1000),
+    supabase.from('trabajador_rxh').select('trabajador_id').eq('activo', true).limit(1000),
     todasLasFilas(
-      () =>
-        supabase
-          .from('rxh_personal')
-          .select('id, trabajador_id, periodo_desde, periodo_hasta, trabajador:trabajadores!rxh_personal_trabajador_id_fkey(planilla)')
-          .is('anulado_en', null),
+      () => supabase.from('rxh_personal').select('id, trabajador_id, periodo_desde, periodo_hasta').is('anulado_en', null),
       ['id'],
     ),
   ])
   if (fichas.error) throw new Error(`No se pudo leer quién cobra con recibo por honorarios: ${fichas.error.message}`)
   if (recibos.error) throw new Error(`No se pudieron leer los recibos por honorarios: ${recibos.error.message}`)
-  type Con = { trabajador_id: string; trabajador: { planilla: string | null } | null }
-  const cuenta = (f: Con) => !soloTaller || f.trabajador?.planilla === 'TALLER'
-  const personas = new Set(((fichas.data ?? []) as unknown as Con[]).filter(cuenta).map((f) => f.trabajador_id))
-  const tramos = ((recibos.data ?? []) as unknown as (Con & { periodo_desde: string; periodo_hasta: string })[]).filter(cuenta)
+  const personas = new Set((fichas.data ?? []).map((f) => f.trabajador_id))
+  const tramos = recibos.data ?? []
   return {
     personas,
     cubre: (trabajadorId, dia) =>
@@ -774,6 +769,70 @@ export async function tardanzasRestadas(mes: string): Promise<Map<string, Tardan
         : [],
     ),
   )
+}
+
+/** Una persona en Tardanzas, con lo que sus tardanzas le restan de verdad. */
+export type TardanzaDelMes = ResumenTardanza & {
+  /** Cobra hoy con recibo por honorarios, que no resta tardanzas. */
+  cobra_con_recibo: boolean
+  /** Las que son de días que paga un recibo: cuentan como tardanzas, pero nadie las resta. */
+  del_recibo: number
+  /** `null` para quien no ve el sueldo, o antes de octubre de 2026. */
+  restada: TardanzasRestadas | null
+  /** Se le restó de más antes de cobrar con recibo: va en el próximo. Solo para quien carga recibos. */
+  por_devolver: number
+  /**
+   * Lo que el mes le resta en soles: su descuento o, si ahora cobra con recibo, lo que ya
+   * se le restó y no se le devuelve. `null` sin su remuneración o para quien no la ve.
+   */
+  le_resta: number | null
+}
+
+/**
+ * Las tardanzas de un mes (`YYYY-MM`) con quién cobra con recibo ya apartado, y cada
+ * llegada tarde. Lo leen la pantalla de Tardanzas y la cifra del Dashboard, para que
+ * digan lo mismo.
+ */
+export async function tardanzasDelMes(
+  mes: string,
+  ve: { sueldo: boolean; recibos: boolean },
+): Promise<{ personas: TardanzaDelMes[]; llegadas: LlegadaTarde[]; regla: Awaited<ReturnType<typeof reglaTardanza>> }> {
+  // Desde octubre de 2026 el descuento se resta solo del pago (migración 20261026200000).
+  const seResta = mes >= DESCUENTOS_DESDE
+  const [resumen, llegadas, conRecibo, regla, restadas, porSumar] = await Promise.all([
+    resumenTardanzas(mes),
+    llegadasTardeDelMes(mes),
+    cobranConRecibo(),
+    reglaTardanza(),
+    ve.sueldo && seResta ? tardanzasRestadas(mes) : Promise.resolve(null),
+    ve.recibos && seResta ? porSumarAlRecibo() : Promise.resolve(null),
+  ])
+  const delRecibo = new Map<string, number>()
+  for (const l of llegadas) {
+    if (!l.justificada && conRecibo.cubre(l.trabajador_id, l.fecha)) delRecibo.set(l.trabajador_id, (delRecibo.get(l.trabajador_id) ?? 0) + 1)
+  }
+  return {
+    llegadas,
+    regla,
+    personas: resumen.map((r) => {
+      const suyas = delRecibo.get(r.trabajador.id) ?? 0
+      const emite = conRecibo.personas.has(r.trabajador.id)
+      const suDescuento = descuentoSinElRecibo(r, suyas, regla)
+      const restada = restadas?.get(r.trabajador.id) ?? null
+      const porDevolver = (porSumar?.get(r.trabajador.id) ?? [])
+        .filter((x) => x.concepto === 'TARDANZAS' && x.fecha === `${mes}-01`)
+        .reduce((n, x) => n + (x.monto ?? 0), 0)
+      return {
+        ...r,
+        ...suDescuento,
+        cobra_con_recibo: emite,
+        del_recibo: suyas,
+        restada,
+        por_devolver: porDevolver,
+        le_resta: emite ? Math.max(0, Math.round(((restada?.descontado ?? 0) - porDevolver) * 100) / 100) : suDescuento.descuento,
+      }
+    }),
+  }
 }
 
 /**
@@ -846,19 +905,24 @@ export async function inicioDelRegistroDePagos(): Promise<Map<string, string>> {
   return new Map((data ?? []).flatMap((f) => (f.trabajador_id && f.desde ? [[f.trabajador_id, f.desde] as const] : [])))
 }
 
-/** De qué día a qué día le paga la planilla diaria a alguien de la oficina, que antes era del taller. */
-export type DiasEnPlanilla = { desde: string; hasta: string; por_enviar: boolean }
+/** De qué día a qué día fue del taller alguien de la oficina. `por_enviar`: algo de esos días espera en la planilla diaria. */
+export type TramoDeTaller = { desde: string; hasta: string; por_enviar: boolean }
 
-/** Los días que la planilla diaria le pagó, o tiene por pagarle, a cada persona de planilla administrativa. Exige `rrhh.personal`. */
-export async function diasEnPlanillaDiaria(): Promise<Map<string, DiasEnPlanilla>> {
+/**
+ * Los días en que fue del taller cada persona de planilla administrativa, que le paga
+ * la planilla diaria: varios tramos, si fue y volvió, del más viejo al más nuevo
+ * (migración 20270107125000). Exige `rrhh.personal`.
+ */
+export async function diasDeTallerDeLaOficina(): Promise<Map<string, TramoDeTaller[]>> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('rrhh_dias_en_planilla_diaria')
-  if (error) throw new Error(`No se pudo leer qué días paga la planilla diaria: ${error.message}`)
-  return new Map(
-    (data ?? []).flatMap((f) =>
-      f.trabajador_id && f.desde && f.hasta ? [[f.trabajador_id, { desde: f.desde, hasta: f.hasta, por_enviar: f.por_enviar === true }] as const] : [],
-    ),
-  )
+  const { data, error } = await supabase.rpc('rrhh_dias_de_taller_de_la_oficina')
+  if (error) throw new Error(`No se pudieron leer los días de taller de la gente de la oficina: ${error.message}`)
+  const porPersona = new Map<string, TramoDeTaller[]>()
+  for (const f of data ?? []) {
+    if (!f.trabajador_id || !f.desde || !f.hasta) continue
+    porPersona.set(f.trabajador_id, [...(porPersona.get(f.trabajador_id) ?? []), { desde: f.desde, hasta: f.hasta, por_enviar: f.por_enviar === true }])
+  }
+  return porPersona
 }
 
 /** Los periodos que cada persona ya trabajó antes de volver a entrar, por persona. Solo RR. HH. */

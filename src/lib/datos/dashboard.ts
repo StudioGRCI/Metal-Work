@@ -42,7 +42,7 @@ import { faltaDelServicio } from '@/lib/dominio/detraccion'
 import { estadoDeReporte } from '@/lib/dominio/reporte-diario'
 import { ESTADOS_RQ_ABIERTOS, type TipoRequerimiento } from '@/lib/dominio/requerimientos'
 import { esperaDeGerencia } from '@/lib/dominio/subcontratos'
-import { cobranConRecibo, reglaTardanza, resumenTardanzas } from '@/lib/datos/rrhh'
+import { tardanzasDelMes } from '@/lib/datos/rrhh'
 import { hoyLima, moneda, numero, parteDe, porcentaje, porcentajeCorto, sumarDias } from '@/lib/format'
 import { rutasDeTrabajo } from '@/lib/navegacion'
 import { puede, puedeHojaDeArea, type PerfilSesion } from '@/lib/sesion'
@@ -826,18 +826,15 @@ const CIFRAS = {
     calcular: async (c) => {
       // La misma cuenta que la pantalla de Tardanzas: cuántas personas ya llevan descuento y cuánto es.
       // Los soles solo para quien ve el sueldo (RR. HH.); Gerencia y Administración ven el porcentaje.
-      const [r, resumen, regla, conRecibo] = await Promise.all([
+      const veSueldo = puede(c.perfil, ['rrhh.personal', 'planilla_diaria.preparar'])
+      const [r, { personas, regla }] = await Promise.all([
         c.supabase.from('asistencias').select('id', { count: 'exact', head: true }).eq('es_tardanza', true).gte('fecha', c.mes).is('anulado_en', null),
         // `c.mes` es el día 1 (YYYY-MM-DD); el resumen pide el mes (YYYY-MM), como la pantalla de Tardanzas.
-        resumenTardanzas(c.mes.slice(0, 7)),
-        reglaTardanza(),
-        cobranConRecibo({ soloTaller: true }),
+        tardanzasDelMes(c.mes.slice(0, 7), { sueldo: veSueldo, recibos: puede(c.perfil, 'rrhh.personal') }),
       ])
       fallo(r)
-      // A la gente de taller que cobra con recibo no hay planilla que le reste nada.
-      const conDescuento = resumen.filter((t) => t.porcentaje > 0 && !conRecibo.personas.has(t.trabajador.id))
-      const porRestar = conDescuento.reduce((n, t) => n + (t.descuento ?? 0), 0)
-      const veSueldo = puede(c.perfil, ['rrhh.personal', 'planilla_diaria.preparar'])
+      const conDescuento = personas.filter((t) => t.porcentaje > 0 || (t.le_resta ?? 0) > 0)
+      const porRestar = conDescuento.reduce((n, t) => n + (t.le_resta ?? 0), 0)
       const cada = regla?.tardanzas_por_descuento ?? 3
       const pct = regla?.porcentaje_descuento ?? 5
       const pie =

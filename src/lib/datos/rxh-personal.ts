@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { BUCKET_RXH_PERSONAL } from '@/lib/dominio/rxh-personal'
+import { BUCKET_RXH_PERSONAL, type PorSumar } from '@/lib/dominio/rxh-personal'
 import { cobraEnEfectivo } from '@/lib/dominio/rrhh'
 import { createClient } from '@/lib/supabase/server'
 
@@ -72,27 +72,25 @@ export async function personasConRxh(): Promise<PersonaConRxh[]> {
 }
 
 /**
- * Las horas extras de un día que ningún recibo cubre y nadie reservó, de quien
- * cobra con recibo: al cargarlo dejan de esperar en «Horas extras».
+ * Lo que hay por sumar al recibo de cada persona que cobra así, del día más viejo al
+ * más nuevo. Solo para quien carga recibos (`rrhh.personal` o `contabilidad.cargar_rxh`).
  */
-export type ExtrasSinSumar = {
-  fecha: string
-  horas: number
-  /** Lo que valen con su recargo; `null` para quien no ve la remuneración (Contabilidad) o sin ella en la ficha. */
-  monto: number | null
-}
-
-/** Las horas extras sin sumar de cada persona. Solo para quien carga recibos (`rxh_personal_extras_sin_sumar`). */
-export async function extrasSinSumar(): Promise<Map<string, ExtrasSinSumar[]>> {
+export async function porSumarAlRecibo(): Promise<Map<string, PorSumar[]>> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('rxh_personal_extras_sin_sumar')
-  if (error) throw new Error(`No se pudieron leer las horas extras sin sumar a un recibo: ${error.message}`)
-  const porPersona = new Map<string, ExtrasSinSumar[]>()
+  const { data, error } = await supabase.rpc('rxh_personal_por_sumar')
+  if (error) throw new Error(`No se pudo leer lo que hay por sumar a los recibos por honorarios: ${error.message}`)
+  const porPersona = new Map<string, PorSumar[]>()
   for (const f of data ?? []) {
-    if (!f.trabajador_id || !f.fecha) continue
-    const suyas = porPersona.get(f.trabajador_id) ?? []
-    suyas.push({ fecha: f.fecha, horas: Number(f.horas), monto: f.monto === null ? null : Number(f.monto) })
-    porPersona.set(f.trabajador_id, suyas)
+    if (!f.trabajador_id || !f.fecha || !f.clave) continue
+    const suyo: PorSumar = {
+      concepto: f.concepto === 'TARDANZAS' || f.concepto === 'PERMISO' ? f.concepto : 'EXTRAS',
+      fecha: f.fecha,
+      horas: f.horas === null ? null : Number(f.horas),
+      monto: f.monto === null ? null : Number(f.monto),
+      detalle: f.detalle ?? '',
+      clave: f.clave,
+    }
+    porPersona.set(f.trabajador_id, [...(porPersona.get(f.trabajador_id) ?? []), suyo])
   }
   return porPersona
 }
@@ -145,6 +143,12 @@ export type ReciboRxh = {
   pagos: PagoRxh[]
   /** El pago vigente, si lo hay. */
   pago: PagoRxh | null
+  /**
+   * Lo que quedó anotado que su monto suma: horas extras y lo devuelto en soles. Cada
+   * cifra es cero para quien no la lee (las extras, solo RR. HH. y Gerencia; lo
+   * devuelto, solo RR. HH.).
+   */
+  suma: { horas: number; devuelto: number }
 }
 
 const COLUMNAS_RECIBO =
@@ -153,10 +157,14 @@ const COLUMNAS_RECIBO =
   ' registrado_por, anulado_en, motivo_anulacion, archivo_ruta,' +
   ' cargo:usuarios!rxh_personal_registrado_por_fkey(rol:roles(codigo)),' +
   ' persona:trabajadores!rxh_personal_trabajador_id_fkey(nombres, apellidos, cargo, planilla),' +
+  ' extras:horas_extras_decisiones!horas_extras_decisiones_rxh_personal_id_fkey(horas),' +
+  ' devuelto:descuentos_del_pago!descuentos_del_pago_rxh_personal_id_fkey(monto),' +
   ' pagos:rxh_personal_pagos!rxh_personal_pagos_rxh_id_fkey(id, fecha_pago, monto, operacion, anulado_en, motivo_anulacion, voucher_ruta)'
 
-type FilaRecibo = Omit<ReciboRxh, 'enlace' | 'pagos' | 'pago' | 'persona' | 'cargado_por'> & {
+type FilaRecibo = Omit<ReciboRxh, 'enlace' | 'pagos' | 'pago' | 'persona' | 'cargado_por' | 'suma'> & {
   archivo_ruta: string
+  extras: { horas: number | string }[] | null
+  devuelto: { monto: number | string }[] | null
   cargo: { rol: { codigo: string } | { codigo: string }[] | null } | { rol: { codigo: string } | { codigo: string }[] | null }[] | null
   persona: ReciboRxh['persona'] | ReciboRxh['persona'][] | null
   pagos: (Omit<PagoRxh, 'enlace'> & { voucher_ruta: string })[] | null
@@ -188,7 +196,7 @@ export async function recibosRxh(
   const rutas = filas.flatMap((f) => [f.archivo_ruta, ...(f.pagos ?? []).map((p) => p.voucher_ruta)])
   // El reporte no abre archivos: no se firman.
   const enlaces = filtro.sinEnlaces ? ({} as Record<string, string>) : await enlacesDeArchivos(rutas)
-  return filas.map(({ archivo_ruta, persona, pagos, cargo, ...r }) => {
+  return filas.map(({ archivo_ruta, persona, pagos, cargo, extras, devuelto, ...r }) => {
     const u = Array.isArray(cargo) ? cargo[0] : cargo
     const rol = Array.isArray(u?.rol) ? u.rol[0] : u?.rol
     const lista = (pagos ?? [])
@@ -212,6 +220,11 @@ export async function recibosRxh(
       enlace: enlaces[archivo_ruta] ?? null,
       pagos: lista,
       pago: lista.find((x) => !x.anulado_en) ?? null,
+      suma: {
+        horas: (extras ?? []).reduce((n, x) => n + Number(x.horas), 0),
+        // Guardado en negativo: es lo contrario de un descuento.
+        devuelto: Math.round((devuelto ?? []).reduce((n, x) => n - Number(x.monto), 0) * 100) / 100,
+      },
     }
   })
 }

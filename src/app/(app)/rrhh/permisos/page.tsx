@@ -5,10 +5,11 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
+import { porSumarAlRecibo } from '@/lib/datos/rxh-personal'
 import { cobranConRecibo, listarPermisos, listarTrabajadores, type Permiso } from '@/lib/datos/rrhh'
 import { DESCUENTOS_DESDE, horaCorta, horasCortas, mesDeLima, mesValido, mesVecino, minutosEntre, minutosLargos } from '@/lib/dominio/rrhh'
 import { fecha, hoyLima, mesLargo, moneda } from '@/lib/format'
-import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
+import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
 import { AnularPermiso, DescontarPermiso, JustificarPermiso, RegistrarPermiso, ReportarPermiso } from './controles'
 
@@ -22,30 +23,29 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
   const mesActual = mesDeLima(hoy)
   const mes = mesValido(params.mes) ? params.mes : mesActual
 
-  const [pendientes, delMes, personal, conRecibo] = await Promise.all([
+  const [pendientes, delMes, personal, conRecibo, porSumar] = await Promise.all([
     listarPermisos(),
     listarPermisos(mes),
     gestiona ? listarTrabajadores('activos') : Promise.resolve([]),
-    // A la gente de taller que cobra con recibo la planilla diaria no le resta nada (migración 20270107100000).
-    cobranConRecibo({ soloTaller: true }),
+    // A quien cobra con recibo, del taller o de la oficina, ningún pago le resta nada (migración 20270107100000).
+    cobranConRecibo(),
+    // Lo que se le restó de más antes de cobrar así: quien carga su recibo ve cuánto se le suma.
+    puede(perfil, 'rrhh.personal') ? porSumarAlRecibo() : Promise.resolve(null),
   ])
   const horasPendientes = pendientes.reduce((n, p) => n + p.por_justificar, 0)
   const vigentesDelMes = delMes.filter((p) => !p.anulado_en)
   const horasDelMes = vigentesDelMes.reduce((n, p) => n + p.horas, 0)
-  // Lo restado es del día, no del permiso: si otro permiso vigente de ese día lo descuenta, no hay nada que devolver.
+  // Lo restado es del día, no del permiso: se dice una vez, en el primero de ese día.
   const porDevolverEnSuRecibo = (p: Permiso) =>
-    p.anulado_en !== null &&
-    p.por_restar === 0 &&
-    conRecibo.cubre(p.trabajador_id, p.fecha) &&
-    !delMes.some((o) => o.trabajador_id === p.trabajador_id && o.fecha === p.fecha && (o.anulado_en === null ? o.descontadas > 0 : o.creado_en > p.creado_en))
-      ? Math.max(0, p.descontado ?? 0)
-      : 0
+    delMes.find((o) => o.trabajador_id === p.trabajador_id && o.fecha === p.fecha)?.id !== p.id
+      ? 0
+      : (porSumar?.get(p.trabajador_id) ?? []).filter((x) => x.concepto === 'PERMISO' && x.fecha === p.fecha).reduce((n, x) => n + (x.monto ?? 0), 0)
 
   return (
     <>
       <EncabezadoPagina
         titulo="Permisos"
-        ayuda="Las horas de permiso que pide cada persona y cómo las devuelve: se justifican con sus horas extras reservadas, de una vez o por partes, y entonces se pagan. Lo que no se justifica, desde el día del permiso, se descuenta (no se paga, o se resta de su próximo pago) o se reporta en sus observaciones. Al lado de cada permiso ves lo que marcó en portería ese día y las horas que le puso el supervisor."
+        ayuda="Las horas de permiso que pide cada persona y cómo las devuelve: se justifican con sus horas extras reservadas, de una vez o por partes, y entonces se pagan. Lo que no se justifica, desde el día del permiso, se descuenta (no se paga, o se resta de su próximo pago; a quien cobra con recibo por honorarios no se le resta) o se reporta en sus observaciones. Al lado de cada permiso ves lo que marcó en portería ese día y las horas que le puso el supervisor."
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Permisos' }]}
         acciones={
           gestiona && (
@@ -205,7 +205,7 @@ function Registro({
   gestiona: boolean
   hoy: string
   conRecibo: boolean
-  /** Lo que la planilla restó por un permiso anulado de quien ahora cobra con recibo: no se le devuelve solo. */
+  /** Se le restó de más por ese día antes de cobrar con recibo: se le suma al próximo. */
   porDevolver: number
 }) {
   const anulado = p.anulado_en !== null
@@ -231,14 +231,7 @@ function Registro({
         <p className={`text-sm font-semibold text-texto ${anulado ? 'line-through' : ''}`}>{p.nombre}</p>
         <p className={`text-sm text-texto ${anulado ? 'line-through' : ''}`}>{p.motivo}</p>
         {anulado ? (
-          <>
-            <p className="text-xs text-texto-suave">Anulado: {p.motivo_anulacion}</p>
-            {porDevolver > 0 && (
-              <p className="text-xs text-aviso" data-en-su-recibo>
-                Por devolver <span className="tabular whitespace-nowrap">{moneda(porDevolver)}</span>: súmalo a su recibo, la planilla ya no le paga.
-              </p>
-            )}
-          </>
+          <p className="text-xs text-texto-suave">Anulado: {p.motivo_anulacion}</p>
         ) : (
           <>
             {p.justificadas > 0 && (
@@ -254,6 +247,11 @@ function Registro({
               </p>
             )}
           </>
+        )}
+        {porDevolver > 0 && (
+          <p className="text-xs text-aviso" data-en-su-recibo>
+            Por devolver <span className="tabular whitespace-nowrap">{moneda(porDevolver)}</span>: va en su próximo recibo.
+          </p>
         )}
         <Porteria permiso={p} hoy={hoy} />
       </div>
@@ -287,7 +285,7 @@ function LoDescontado({ permiso: p, conRecibo }: { permiso: Permiso; conRecibo: 
     partes.push(
       <span key="nada">
         {conRecibo
-          ? 'cobra con recibo por honorarios: no hay planilla que se lo reste'
+          ? 'cobra con recibo por honorarios: ningún pago se lo resta'
           : p.planilla === 'TALLER'
             ? 'el reporte de ese día no se las contó como trabajadas: no se pagan y no hay nada que restar'
             : 'se resta cuando su ficha tenga la remuneración'}

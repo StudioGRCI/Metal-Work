@@ -8,8 +8,10 @@
  *      y la pantalla dice que va sin recargo. Carla cobra con recibo por
  *      honorarios: no entra y la pantalla la nombra con sus horas.
  *   2. Horas extras: las de Carla van aparte y solo se reservan. Al cargar su
- *      recibo, la ventana dice las que caen en su periodo y lo que valen; a
- *      Contabilidad, que carga el que falta, solo las horas. En Permisos, en
+ *      recibo, la ventana dice las que esperan y lo que valen, y una casilla las
+ *      suma al monto y las deja anotadas con él; a Contabilidad, que carga el que
+ *      falta, solo las horas. Gerencia lo ve al aprobar, y si el recibo se anula
+ *      las ofrece el siguiente. En Permisos, en
  *      Tardanzas y en su hoja no se le promete ningún descuento de la planilla.
  *   3. Tardanzas: Ana tenía permiso un día que llegó tarde. RR. HH. la justifica
  *      con su motivo: la marca queda con su hora, deja de contar, y su hoja y la
@@ -228,7 +230,12 @@ const rrhh = await entrar(CUENTAS.rrhh)
   const avisoDescanso = await texto(porEnviar.locator('[data-trabajo-en-descanso]'))
   comprobar(avisoDescanso.includes(ana.nombres) && /recargo/.test(avisoDescanso), `y la pantalla dice que trabajó un domingo, sin recargo todavía (${avisoDescanso})`)
   const fuera = await texto(porEnviar.locator('[data-fuera-por-recibo]'))
-  comprobar(fuera.includes(carla.nombres) && fuera.includes('40 h'), `Carla cobra con recibo: no entra y se dice con sus 40 h (${fuera.slice(0, 200)})`)
+  // Sus cinco días de 8 h y el domingo o feriado de esas semanas, que tampoco le paga la planilla.
+  const [{ horas: deCarla }] = await consulta(
+    `select 40 + 8 * count(*)::int horas from public.dias_sin_taller(date_trunc('week', $1::date)::date, date_trunc('week', $2::date)::date + 6)`,
+    [deTaller[0], deTaller[4]],
+  )
+  comprobar(fuera.includes(carla.nombres) && fuera.includes(`${deCarla} h`), `Carla cobra con recibo: no entra y se dice con sus ${deCarla} h (${fuera.slice(0, 200)})`)
   comprobar((await porEnviar.locator('table').filter({ hasText: carla.nombres }).count()) === 0, 'y no está en la lista de lo que se envía')
   await filaAna.locator('[data-dias-de] summary').click()
   await captura(pagina, 'planilla-diaria-1440')
@@ -251,15 +258,19 @@ const rrhh = await entrar(CUENTAS.rrhh)
   comprobar((await recibo.locator('input[name="desde"]').inputValue()) !== '', 'al elegir a la persona, el periodo se propone')
   await recibo.locator('input[name="desde"]').fill(desde)
   await recibo.locator('input[name="hasta"]').fill(hasta)
-  const extras = recibo.locator('[data-extras-sin-sumar]')
+  const extras = recibo.locator('[data-por-sumar]')
+  const casilla = extras.locator('input[type="checkbox"]')
+  const monto = recibo.locator('input[name="monto"]')
   const dicen = await texto(extras)
-  comprobar(/Tiene 2 h extras/.test(dicen) && /25[.,]00/.test(dicen), `la ventana dice sus 2 h extras de ese periodo y lo que valen (${dicen})`)
-  await captura(pagina, 'recibo-extras-1440', {})
-  await recibo.locator('input[name="monto"]').fill('1225')
-  comprobar((await texto(extras)) === '', 'sumadas al monto, deja de avisar')
-  await recibo.locator('input[name="monto"]').fill('1200')
+  comprobar(/Tiene S\/ 25[.,]00 por sumar/.test(dicen) && /2 h extras del/.test(dicen), `la ventana dice sus 2 h extras y lo que valen (${dicen})`)
+  comprobar((await monto.inputValue()) === '1200' && (await recibo.locator('input[name="suma"]').count()) === 0, 'sin marcar, propone el monto fijo y no anota nada')
+  await casilla.check()
+  comprobar((await monto.inputValue()) === '1225' && (await recibo.locator('input[name="suma"]').count()) === 1, `marcada, el monto las suma (${await monto.inputValue()})`)
+  await captura(pagina, 'recibo-por-sumar-1440', {})
+  await monto.fill('1200')
+  comprobar(/no llega a su fijo/.test(await texto(extras)), 'y si el monto escrito no llega, lo avisa')
   await recibo.locator('input[name="hasta"]').fill(desde)
-  comprobar(conExtras > desde && (await texto(extras)) === '', `y un periodo que no las toca tampoco avisa (son del ${conExtras})`)
+  comprobar(conExtras > desde && (await texto(extras)) === '' && (await casilla.count()) === 0, `un recibo que termina antes no las ofrece (son del ${conExtras})`)
   await recibo.getByRole('button', { name: 'Cancelar' }).click()
   await cerrada(pagina)
 
@@ -271,11 +282,11 @@ const rrhh = await entrar(CUENTAS.rrhh)
   await captura(pagina, 'permiso-con-recibo-1440', {})
   await ventana(pagina).getByRole('button', { name: 'Cancelar' }).click()
   await abrir(pagina, `/rrhh/tardanzas?mes=${mes}`)
-  const deCarla = await texto(pagina.locator(`tr[data-tardanzas="${carla.id}"]`))
-  comprobar(/Cobra con recibo: no se le resta/.test(deCarla), `Tardanzas lo dice en su fila (${deCarla})`)
+  const enTardanzas = await texto(pagina.locator(`tr[data-tardanzas="${carla.id}"]`))
+  comprobar(/Cobra con recibo: no se le resta/.test(enTardanzas), `Tardanzas lo dice en su fila (${enTardanzas})`)
   await abrir(pagina, `/rrhh/personal/${carla.id}?mes=${mes}`)
   const cifras = await texto(pagina.locator('[data-cifras-hoja]'))
-  comprobar(/cobra con recibo: no se le resta/.test(cifras) && !/se descuenta/.test(cifras), `y su hoja también (${cifras.slice(0, 160)})`)
+  comprobar(/en días que paga su recibo: no resta/.test(cifras) && !/se descuenta/.test(cifras), `y su hoja también (${cifras.slice(0, 160)})`)
   await captura(pagina, 'hoja-con-recibo-1440')
 }
 {
@@ -286,10 +297,55 @@ const rrhh = await entrar(CUENTAS.rrhh)
   await recibo.locator('select[name="trabajador_id"]').selectOption(carla.id)
   await recibo.locator('input[name="desde"]').fill(desde)
   await recibo.locator('input[name="hasta"]').fill(hasta)
-  const dicen = await texto(recibo.locator('[data-extras-sin-sumar]'))
-  comprobar(/2 h extras/.test(dicen) && !/S\//.test(dicen), `Contabilidad ve las horas, no lo que valen (${dicen})`)
+  const dicen = await texto(recibo.locator('[data-por-sumar]'))
+  comprobar(/2 h extras/.test(dicen) && !/S\//.test(dicen) && /Pregunta a Recursos Humanos/.test(dicen), `Contabilidad ve las horas, no lo que valen (${dicen})`)
   comprobar(errores.length === 0, `Contabilidad sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
   await contexto.close()
+}
+
+{
+  // ------------------------------------------------ 2d. El recibo que las suma las deja anotadas; el que no, no
+  const { pagina } = rrhh
+  const numero = `E001-${sello}`
+  await abrir(pagina, '/rrhh/recibos-por-honorarios')
+  await pagina.locator('[data-cargar-rxh]').click()
+  const recibo = ventana(pagina)
+  await recibo.locator('select[name="trabajador_id"]').selectOption(carla.id)
+  await recibo.locator('input[name="numero"]').fill(numero)
+  await recibo.locator('input[name="desde"]').fill(desde)
+  await recibo.locator('input[name="hasta"]').fill(hasta)
+  await recibo.locator('[data-por-sumar] input[type="checkbox"]').check()
+  await recibo.locator('input[type="file"]').setInputFiles({ name: 'recibo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n') })
+  await recibo.locator('button[type="submit"]').click()
+  await cerrada(pagina)
+  const [cargado] = await consulta(
+    `select x.id, x.monto_bruto::float8 monto, (select sum(d.horas)::float8 from public.horas_extras_decisiones d where d.rxh_personal_id = x.id and d.anulado_en is null) horas
+       from public.rxh_personal x where x.trabajador_id = $1 and x.anulado_en is null`,
+    [carla.id],
+  )
+  comprobar(cargado?.monto === 1225 && cargado.horas === 2, `en la base, el recibo va por 1225 y lleva sus 2 h extras (${JSON.stringify(cargado)})`)
+  await abrir(pagina, '/rrhh/horas-extras')
+  comprobar((await pagina.locator('[data-extras-con-recibo]').getByText(carla.nombres).count()) === 0, 'sus extras ya no esperan')
+  const decidida = pagina.locator('li').filter({ hasText: carla.nombres })
+  comprobar((await texto(decidida)).includes(`va en su recibo ${numero}`) && (await decidida.getByRole('button', { name: /Anular/ }).count()) === 0, `«Lo decidido» nombra el recibo y no ofrece anularla suelta (${await texto(decidida)})`)
+  await captura(pagina, 'extras-en-su-recibo-1440')
+  const g = await entrar(CUENTAS.gerencia)
+  await abrir(g.pagina, '/rrhh/recibos-por-honorarios')
+  const paraGerencia = await texto(g.pagina.locator('li, tr').filter({ hasText: numero }).locator('[data-lleva-sumado]'))
+  comprobar(/suma 2 h extras/.test(paraGerencia), `Gerencia ve que el recibo suma 2 h extras (${paraGerencia})`)
+  await g.contexto.close()
+  // Anulado el recibo, siguen decididas como pagadas y esperan al que las sume; ahora sí se puede anular la decisión.
+  await como(rrhhId, () => base.query('select public.rrhh_anular_rxh_personal($1, $2)', [cargado.id, 'Prueba del banco: el recibo se cargó mal.']))
+  await abrir(pagina, '/rrhh/horas-extras')
+  const otraVez = await texto(decidida)
+  comprobar(otraVez.includes(`el recibo ${numero} se anuló: espera al que la sume`) && (await decidida.getByRole('button', { name: /Anular/ }).count()) === 1, `anulado el recibo, esperan al siguiente (${otraVez})`)
+  await abrir(pagina, '/rrhh/recibos-por-honorarios')
+  await pagina.locator('[data-cargar-rxh]').click()
+  await recibo.locator('select[name="trabajador_id"]').selectOption(carla.id)
+  await recibo.locator('input[name="hasta"]').fill(hasta)
+  comprobar(/2 h extras del/.test(await texto(recibo.locator('[data-por-sumar]'))), 'y el recibo siguiente las vuelve a ofrecer')
+  await recibo.getByRole('button', { name: 'Cancelar' }).click()
+  await cerrada(pagina)
 }
 
 {

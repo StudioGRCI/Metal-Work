@@ -74,6 +74,11 @@ begin
   set local role authenticated;
   perform test.afirmar(pg_temp.horas('2026-02-01') = 240 and pg_temp.horas('2026-10-01') = 240,
     format('lo que está por enviar no cambia (da %s y %s)', pg_temp.horas('2026-02-01'), pg_temp.horas('2026-10-01')));
+  perform test.afirmar(
+    (select array_agg(x.fecha || case when x.feriado then ' feriado' else '' end order by x.fecha) from public.dias_sin_taller(date '2026-12-05', date '2026-12-08') x)
+      = array['2026-12-06', '2026-12-08 feriado']
+    and exists (select 1 from public.dias_sin_taller(v_sabado, v_sabado) x where not x.feriado),
+    'RR. HH. lee por qué cada día no tuvo taller: el sábado que viene no es feriado, y el de antes sí era de taller');
   perform public.enviar_planilla_diaria(pg_temp.id('pd1'));
   perform test.afirmar(pg_temp.horas('2026-02-01') = 0 and pg_temp.horas('2026-10-01') = 0, 'y lo pagado no vuelve a salir');
   reset role;

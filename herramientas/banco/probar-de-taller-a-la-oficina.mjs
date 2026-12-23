@@ -1,6 +1,6 @@
 /**
  * Clic real sobre lo que pasa cuando alguien cambia de cómo cobra (punto 07 de
- * la supervisión del 23/12/2026, migraciones 20270107120000 y 20270107140000),
+ * la supervisión del 23/12/2026, migraciones 20270107100000, 20270107125000 y 20270107140000),
  * con la cuenta de cada puesto (nunca ADMIN):
  *
  *   1. Julia era del taller y pasó a la oficina a mitad del mes pasado. Pagos de
@@ -14,8 +14,9 @@
  *      aquí se registra solo para el costeo.
  *   4. A Dora la planilla le restó un permiso y las tardanzas del mes, y después
  *      pasó a cobrar con recibo. Al anular el permiso y justificar una tardanza,
- *      la pantalla dice cuánto hay que sumarle a su recibo: la planilla ya no le
- *      paga.
+ *      la pantalla dice cuánto va en su próximo recibo.
+ *   5. Al cargar ese recibo, la casilla lo suma al monto y queda anotado: Tardanzas
+ *      deja de darlo por devolver.
  *
  * Necesita la cuenta `rrhh.local@metalwork.test`. Las personas las crea el script, inventadas y distintas en cada
  * corrida; al terminar deja sus pagos, su planilla y sus reportes anulados.
@@ -63,8 +64,8 @@ const julia = persona('Julia', 1)
 const rita = persona('Rita', 2)
 const dora = persona('Dora', 3)
 const [{ id: rrhhId }] = await consulta('select id from public.usuarios where correo = $1', [RRHH])
-const [{ mes, desde, hasta }] = await consulta(`
-  select to_char(m - interval '1 month', 'YYYY-MM') mes, to_char(m - interval '1 month', 'YYYY-MM-DD') desde, to_char(m - interval '1 day', 'YYYY-MM-DD') hasta
+const [{ mes, desde, hasta, hoy }] = await consulta(`
+  select to_char((now() at time zone 'America/Lima')::date, 'YYYY-MM-DD') hoy, to_char(m - interval '1 month', 'YYYY-MM') mes, to_char(m - interval '1 month', 'YYYY-MM-DD') desde, to_char(m - interval '1 day', 'YYYY-MM-DD') hasta
     from (select date_trunc('month', (now() at time zone 'America/Lima')::date) m) b`)
 const ruc = async (dni) => (await consulta(`select '10${dni}' || d ruc from generate_series(0, 9) d where public.ruc_es_valido('10${dni}' || d) limit 1`))[0].ruc
 // El último día de taller de Julia: uno con otro día de taller detrás, para que la planilla termine ahí.
@@ -202,7 +203,8 @@ try {
   comprobar(/Tesorería le paga su recibo/.test(await texto(v.locator('[data-como-cobra]'))), `y la ventana también (${await texto(v.locator('[data-como-cobra]'))})`)
   await elegir(julia)
   const nota = await texto(v.locator('[data-como-cobra]'))
-  comprobar(nota.includes(`Hasta el ${ddmm(corte)} le paga la planilla diaria`) && !/recibo/.test(nota), `la de Julia dice hasta qué día le paga la planilla (${nota})`)
+  comprobar(nota.includes(`al ${ddmm(corte)}: esos días se los paga la planilla diaria`) && !/recibo/.test(nota), `la de Julia dice qué días le paga la planilla (${nota})`)
+  comprobar(/esperan que los envíes/.test(nota), 'y que todavía esperan que se envíen')
   comprobar((await v.locator('input[name="desde"]').inputValue()) === sumar(corte, 1), `y «Desde» empieza el día siguiente (${await v.locator('input[name="desde"]').inputValue()})`)
   await captura(pagina, 'pago-oficina-1440', {})
 
@@ -255,7 +257,7 @@ try {
   await v.locator('button[type="submit"]').click()
   await delPermiso.locator('[data-en-su-recibo]').waitFor({ timeout: 20000 }).catch(() => {})
   const porDevolver = await texto(delPermiso.locator('[data-en-su-recibo]'))
-  comprobar(/Por devolver S\/ 20[.,]00: súmalo a su recibo/.test(porDevolver), `anulado, dice cuánto sumarle a su recibo (${porDevolver}; restado ${descontado ?? '—'})`)
+  comprobar(/Por devolver S\/ 20[.,]00: va en su próximo recibo/.test(porDevolver), `anulado, dice cuánto va en su próximo recibo (${porDevolver}; restado ${descontado ?? '—'})`)
   await captura(pagina, 'permiso-por-devolver-1440')
 
   await abrir(pagina, `/rrhh/tardanzas?mes=${mes}`)
@@ -266,8 +268,36 @@ try {
   const suFila = pagina.locator('tr, li').filter({ hasText: dora.nombres }).filter({ has: pagina.locator('[data-en-su-recibo]') })
   await suFila.first().waitFor({ timeout: 15000 }).catch(() => {})
   const devolver = await texto(suFila.locator('[data-en-su-recibo]'))
-  comprobar(/Por devolver S\/ 120[.,]00: súmalo a su recibo/.test(devolver), `justificada una tardanza, lo restado por el mes va a su recibo (${devolver})`)
+  comprobar(/Por devolver S\/ 120[.,]00: va en su próximo recibo/.test(devolver), `justificada una tardanza, lo restado por el mes va en su próximo recibo (${devolver})`)
   await captura(pagina, 'tardanza-por-devolver-1440')
+
+  // ------------------------------------------------ 5. Al cargar su recibo se marca que ya lo suma, y queda anotado
+  await abrir(pagina, '/rrhh/recibos-por-honorarios')
+  await pagina.locator('[data-cargar-rxh]').click()
+  await v.locator('select[name="trabajador_id"]').selectOption(dora.id)
+  await v.locator('input[name="numero"]').fill(`E001-${sello}`)
+  await v.locator('input[name="desde"]').fill(sumar(hasta, 1))
+  await v.locator('input[name="hasta"]').fill(hoy)
+  const porSumar = v.locator('[data-por-sumar]')
+  comprobar(/Tiene S\/ 140[.,]00 por sumar/.test(await texto(porSumar)), `la ventana dice los S/ 140.00 del permiso y las tardanzas (${await texto(porSumar)})`)
+  await porSumar.locator('input[type="checkbox"]').check()
+  comprobar((await v.locator('input[name="monto"]').inputValue()) === '1340', `marcada la casilla, el monto los suma (${await v.locator('input[name="monto"]').inputValue()})`)
+  await v.locator('input[type="file"]').setInputFiles({ name: 'recibo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n') })
+  await captura(pagina, 'recibo-suma-lo-devuelto-1440', {})
+  await v.locator('button[type="submit"]').click()
+  await v.waitFor({ state: 'detached', timeout: 25000 }).catch(() => {})
+  const [recibo] = await consulta(
+    `select x.id, x.monto_bruto::float8 monto, coalesce((select sum(d.monto) from public.descuentos_del_pago d where d.rxh_personal_id = x.id), 0)::float8 anotado
+       from public.rxh_personal x where x.trabajador_id = $1 and x.anulado_en is null`,
+    [dora.id],
+  )
+  comprobar(recibo?.monto === 1340 && recibo.anotado === -140, `en la base, el recibo va por 1340 con 140 devueltos anotados (${JSON.stringify(recibo)})`)
+  const fila = pagina.locator('li, tr').filter({ hasText: `E001-${sello}` })
+  await fila.first().waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar(/suma S\/ 140[.,]00 que se le devuelven/.test(await texto(fila.locator('[data-lleva-sumado]'))), `y su fila lo dice (${await texto(fila.locator('[data-lleva-sumado]'))})`)
+  await abrir(pagina, `/rrhh/tardanzas?mes=${mes}`)
+  const deDora = await texto(pagina.locator(`tr[data-tardanzas="${dora.id}"]`))
+  comprobar(!/Por devolver/.test(deDora), `Tardanzas ya no lo da por devolver (${deDora})`)
 
   comprobar(errores.length === 0, `RR. HH. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
 
@@ -300,6 +330,8 @@ try {
   for (const { id } of await consulta(`select id from public.oficina_pagos where trabajador_id = any($1::uuid[]) and anulado_en is null`, [[julia.id, rita.id]]))
     await deshacer('select public.rrhh_anular_pago_oficina($1, $2)', [id, motivo], 'el pago no se anuló')
   if ((await consulta('select 1 from public.planillas_diarias where id = $1 and anulado_en is null', [planilla]).catch(() => [])).length) await deshacer('select public.anular_planilla_diaria($1, $2)', [planilla, motivo], 'la planilla no se anuló')
+  for (const { id } of await consulta(`select id from public.rxh_personal where trabajador_id = $1 and anulado_en is null`, [dora.id]))
+    await deshacer('select public.rrhh_anular_rxh_personal($1, $2)', [id, motivo], 'el recibo no se anuló')
   for (const m of marcas) await deshacer('select public.anular_asistencia($1, $2)', [m.id, motivo], 'la marca no se anuló')
   await base.query('begin')
   await base.query('set local session_replication_role = replica')

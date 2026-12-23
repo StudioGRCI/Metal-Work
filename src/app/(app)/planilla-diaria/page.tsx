@@ -21,7 +21,6 @@ import {
   ESTADO_PLANILLA,
   RECARGO_DEL_DESCANSO_PENDIENTE,
   aplicarDescuentos,
-  claseDeDescanso,
   estadoDePlanilla,
   montoExtras,
   montoOrdinarias,
@@ -75,7 +74,7 @@ function DiasPorEnviar({ dias, regla }: { dias: DiaPorEnviar[]; regla: ReglaHora
       {d.concepto === 'ORDINARIAS' ? (
         <>
           <span className="tabular">{horasCortas(d.horas)}</span> ordinarias
-          {d.en_descanso && `, trabajadas en ${claseDeDescanso(d.fecha)}`}
+          {d.sin_taller && `, trabajadas en ${d.sin_taller}`}
         </>
       ) : d.concepto === 'PERMISO' ? (
         <>
@@ -83,7 +82,7 @@ function DiasPorEnviar({ dias, regla }: { dias: DiaPorEnviar[]; regla: ReglaHora
         </>
       ) : d.concepto === 'DESCANSO' ? (
         <>
-          <span className="tabular">{horasCortas(d.horas)}</span> {porElDescanso(d.fecha, d.horas)}
+          <span className="tabular">{horasCortas(d.horas)}</span> {porElDescanso(d.fecha, d.horas, d.sin_taller)}
         </>
       ) : (
         <span className="font-medium text-acento">
@@ -129,7 +128,7 @@ export default async function PaginaPlanillaDiaria() {
     ).values(),
   ]
   // Quien trabajó un domingo o un feriado: sus horas van sin recargo hasta que lo confirme el contador.
-  const enDescanso = porEnviar.filter((p) => p.dias.some((d) => d.en_descanso && d.concepto === 'ORDINARIAS'))
+  const enDescanso = porEnviar.filter((p) => p.dias.some((d) => d.sin_taller && d.concepto === 'ORDINARIAS'))
   const porPagar = planillas.filter((p) => ['POR_PAGAR', 'PAGO_PARCIAL'].includes(estadoDePlanilla(p.anulado_en, p.gente)))
 
   return (
@@ -152,7 +151,7 @@ export default async function PaginaPlanillaDiaria() {
             <TarjetaCabecera
               titulo="Por enviar a Tesorería"
               descripcion={conRemuneracion.length > 0 ? `${personasTexto(conRemuneracion.length)} · ${moneda(total)}` : undefined}
-              ayuda="Sale de los reportes con los dos vistos buenos de Gerencia y Recursos Humanos que todavía no están en una planilla, y de los permisos justificados con horas extras reservadas, que se pagan a la hora ordinaria. A quien fue al menos un día de la semana se le suman sus domingos y feriados, 8 horas cada uno. A quien estuvo todo el mes se le cuentan 30 días de 8 horas: en un mes de 31, el último domingo o feriado no suma; en febrero, el último día lleva lo que falta. Así, quien no falta cobra su remuneración entera y una falta resta su día. Quien entra o se va a mitad de mes cobra los días que estuvo, y quien pasa a la oficina, hasta su última semana de taller. A cada persona se le resta lo que tiene por tardanzas (cada tres en el mes, el porcentaje de la regla de su remuneración) y por los permisos que decidiste descontar; lo que no alcanza queda para la siguiente planilla."
+              ayuda="Suma las horas de los reportes con los dos vistos buenos, los permisos justificados con horas reservadas y, a quien fue al menos un día de la semana, sus domingos y feriados de 8 horas. Quien estuvo todo el mes cuenta 30 días: sin faltas cobra su remuneración entera, y una falta resta su día. Se restan solas las tardanzas y los permisos que decidiste descontar; lo que no alcanza queda para la siguiente planilla."
               acciones={
                 envia &&
                 conRemuneracion.length > 0 && (
@@ -202,7 +201,7 @@ export default async function PaginaPlanillaDiaria() {
                     {p.desde === p.hasta ? `del ${fecha(p.desde)}` : `del ${fecha(p.desde)} al ${fecha(p.hasta)}`})
                   </Fragment>
                 ))}
-                . Esas horas las paga su recibo. Si no van en ningún recibo, toca el nombre y marca «Ya no emite»: entran a la próxima planilla.
+                . Esos días los paga su recibo. Si no van en ningún recibo, toca el nombre y marca «Ya no emite»: entran a la próxima planilla.
               </p>
             )}
             {enEspera.length > 0 && (
