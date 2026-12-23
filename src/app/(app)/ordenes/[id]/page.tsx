@@ -69,7 +69,7 @@ import { PonerCliente } from './poner-cliente'
 import { CambiarCliente } from './cambiar-cliente'
 import { EditarOrden } from './editar-orden'
 import { EditarResumenAdministracion } from './editar-resumen-administracion'
-import { cotizacionesParaCambio, otsParaIntercambio, trabaDelCambioDeCliente } from '@/lib/datos/edicion-ot'
+import { cotizacionesParaCambio, otsParaIntercambio, trabaDelCambioDeCliente, trabaDelCambioDeCodigo } from '@/lib/datos/edicion-ot'
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { AvanceDeOrden } from '@/components/avance/avance-de-orden'
 
@@ -259,6 +259,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
 
   const puedeEditarDatos = vista === 'resumen' && puede(perfil, 'ordenes.editar')
     && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
+  // El código interno que ya lleva trabajo no se corrige: «Editar OT» lo dice al
+  // abrirse. Se pide aquí y se espera abajo, junto con lo de «Cambiar de cliente».
+  const pideTrabaDelCodigo = puedeEditarDatos && orden.unidad?.codigo_interno ? trabaDelCambioDeCodigo(orden.id) : Promise.resolve(null)
   // «Cambiar de cliente»: Administración, con los dos permisos que exige la base.
   // Solo la OT de una carrocería: la de reparación no tiene unidad que pasar a otra venta.
   const carroceriaDeLaOt = orden.tipo_carroceria?.id ?? null
@@ -283,6 +286,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
           : Promise.resolve(null),
       ])
     : [[], null, [], null]
+  const trabaDelCodigo = await pideTrabaDelCodigo
   const responsablesDisponibles = vista === 'resumen' && perfil.rol.codigo === 'ADMINISTRACION'
     && puedeEditarDatos ? await responsablesDeOrden() : []
 
@@ -701,7 +705,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                       conVenta={Boolean(orden.cotizacion_pdf_id)}
                     />
                   )}
-                  <EditarOrden orden={orden} />
+                  <EditarOrden orden={orden} trabaDelCodigo={trabaDelCodigo} />
                 </div>
               )}
               <div>

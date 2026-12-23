@@ -620,15 +620,20 @@ const delaSalida = (pagina, que) => pagina.locator('li, article').filter({ hasTe
 }
 
 // ------------- 8. La OT que se quedó sin código no es «Falta su OT» (entrega 3)
-// Administración le quita el código a la unidad 1 (la 3 sigue sin OT): Facturación
-// dice que esa OT existe y le falta el código, y que la otra unidad no tiene OT.
+// La unidad 1 se quedó sin código (la 3 sigue sin OT): Facturación dice que esa OT
+// existe y le falta el código, y que la otra unidad no tiene OT. Desde la migración
+// 20270103100000 nadie le quita el código a una unidad facturada: se siembra sin
+// disparadores, como quedaron las de antes.
 {
   const ot1 = await uno(
     `select o.numero, o.unidad_id from public.ordenes_trabajo o
       where o.cotizacion_pdf_id = $1 and o.estado <> 'ANULADA' and coalesce(o.numero_de_unidad, 1) = 1`,
     [tres.id],
   )
+  await consulta('begin')
+  await consulta('set local session_replication_role = replica')
   await consulta(`update public.unidades set codigo_interno = null where id = $1`, [ot1.unidad_id])
+  await consulta('commit')
   try {
     for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
       const { pagina, contexto } = await entrar(CUENTAS.contabilidad, { width: ancho, height: alto })

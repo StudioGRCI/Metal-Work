@@ -66,6 +66,23 @@ export async function trabaDelCambioDeCliente(ordenId: string): Promise<string |
   return data ?? null
 }
 
+/**
+ * Por qué ya no se corrige el código interno de la unidad de esta OT (lleva
+ * requerimientos, compras, horas, etapas…: se quedarían en el código de antes),
+ * con las palabras del rechazo de la base, o null si se puede (migración
+ * 20270103100000). «Editar OT» lo dice al abrirse y deja el código para leer.
+ */
+export async function trabaDelCambioDeCodigo(ordenId: string): Promise<string | typeof TRABA_SIN_LEER | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('traba_del_cambio_de_codigo', { p_orden: ordenId })
+  // Si no se pudo preguntar, la ventana lo dice y no deja tocar el código.
+  if (error) {
+    console.error('No se pudo preguntar si el código interno se puede corregir:', error.message)
+    return TRABA_SIN_LEER
+  }
+  return data ?? null
+}
+
 export type OtParaIntercambio = {
   id: string; numero: string; cliente: string; cotizacion: string; codigo: string | null
   fechaEntrega: string | null; version: string; avance: number | null; traba: string | null

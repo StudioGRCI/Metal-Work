@@ -23573,6 +23573,12 @@ export type Database = {
           comun: string | null
         }[]
       }
+      lo_que_lleva_el_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: string
+      }
       logistica_alta_material: {
         Args: {
           p_id: string | null
@@ -28740,6 +28746,18 @@ export type Database = {
       traba_del_cambio_de_cliente: {
         Args: {
           p_orden: string | null
+        }
+        Returns: string
+      }
+      traba_del_cambio_de_codigo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
+      }
+      traba_del_codigo: {
+        Args: {
+          p_codigo: string | null
         }
         Returns: string
       }

@@ -1485,6 +1485,24 @@ Con la regla en FRENA, vuelve lo de antes: la factura pide la OT con su
 código. Lo comprueban el check 587 y
 `herramientas/banco/probar-factura-antes-de-la-ot.mjs`.
 
+## El código interno con trabajo no se cambia
+
+Desde la `20270103100000` nadie cambia ni quita el código interno de una unidad
+si ese código ya lleva algo vigente (requerimientos, compras, servicios, horas,
+etapas, planos, reportes, facturas, caja…), ni Administración ni el
+administrador: todo eso lo guarda escrito y se quedaba en el código de antes, con
+la unidad partida en dos. Va en un disparador de `unidades`, no en un permiso:
+
+| Quién | Qué puede |
+| --- | --- |
+| Administración y jefe de taller (`ordenes.editar`, «Editar OT») | Dar el código a la unidad que no lo tiene y corregir el que nadie usó. El que ya lleva trabajo lo leen con lo que tiene (`traba_del_cambio_de_codigo`, con el mismo permiso) y no lo escriben. |
+| Diseño (`diseno.unidades`) y Ventas (`clientes.editar`), por la API | Lo mismo: su política deja escribir la unidad y el disparador rechaza el cambio del código. |
+
+Lo anulado, lo quitado, lo rechazado y la salida que volvió entera no cuentan. La
+cuenta (`lo_que_lleva_el_codigo`) lee por encima del RLS y no la llama nadie desde
+la API. Comprobado con el check `630` y con clic por puesto en el banco
+(`probar-codigo-con-trabajo.mjs`).
+
 ## La garantía sin esperar
 
 Desde la migración `20261229700000` (plan «áreas conectadas pero
