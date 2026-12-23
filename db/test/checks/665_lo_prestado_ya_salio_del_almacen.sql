@@ -1,5 +1,5 @@
 -- Lo que Almacén le presta a otro código ya salió del almacén: lo que después vuelve al proveedor sale
--- de lo que queda, que es de los demás (migración 20270126100000, supervisión del 23/12/2026). Antes
+-- de lo que queda, que es de los demás (migración 20270126103000, supervisión del 23/12/2026). Antes
 -- se separaba más de lo que había, y a quien le faltaba le decía que ya le había llegado todo.
 --   1. Se presta lo de B y vuelve parte: se le dice a A, que deja de estar listo. Con reposición del
 --      proveedor, del préstamo, y sin ninguna.
@@ -350,6 +350,19 @@ select public.registrar_ingreso_almacen(pg_temp.id('regresa C'), pg_temp.id('m1'
 select pg_temp.igual((select trim_scale(i.se_puede)::text from public.ingresos_para_devolver() i where i.ingreso_id = pg_temp.id('llegada oc1')), '8',
   'Si C regresó 3 de los 5 que tomó de dos códigos, se pueden devolver los 8 que hay');
 reset role;
+
+-- Salen 4 libres y 5 de B, y C regresa 4: lo que regresó puede ser lo prestado, y se devuelve.
+rollback to llegaron;
+select pg_temp.entra('almacenero');
+select public.registrar_ingreso_almacen(pg_temp.id('otros 4'), pg_temp.id('m1'), 4, 'SALDO_INICIAL', 'Saldo 665', null, 'PEN', null);
+reset role;
+select pg_temp.recoge('a', 5);
+select pg_temp.presta('b', 9, p_de => 'b:5');
+select pg_temp.entra('almacenero');
+select public.registrar_ingreso_almacen(pg_temp.id('regresa C'), pg_temp.id('m1'), 4, 'DEVOLUCION', 'Vale 665', null, 'PEN', pg_temp.id('préstamo b'));
+reset role;
+select pg_temp.vuelven(4, true);
+select pg_temp.igual(pg_temp.almacen(), 'hay 0, separado 0', 'Si con lo prestado salió algo libre, lo que C regresa se puede devolver al proveedor');
 
 -- ================================ 7. Una salida con otro requerimiento de la misma compra
 -- C pidió en la misma compra, que llega incompleta, y se lleva con su requerimiento lo separado de A.
