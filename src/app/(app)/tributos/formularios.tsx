@@ -19,10 +19,12 @@ import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import { MAXIMO_MB_SUBCONTRATOS } from '@/lib/dominio/subcontratos'
 import {
   BUCKET_TRIBUTOS,
+  compensableDesde,
   laDelMismoMes,
   mesAnterior,
   mesSiguiente,
   rutaDeLaOrden,
+  seCompensaConRetenciones,
   sinDeclaracion,
   textosDeLaOrden,
   TRIBUTOS,
@@ -35,11 +37,14 @@ import { fecha, moneda, sumarDias } from '@/lib/format'
 import { anularOrden, anularPagoDeOrden, decidirOrden, emitirOrden, pagarOrden } from './acciones'
 
 const ACEPTA = 'application/pdf,image/jpeg,image/png,image/webp'
+const OPCION =
+  'flex min-h-11 cursor-pointer items-start gap-3 rounded-[var(--radius-base)] border border-borde px-3 py-2 text-sm text-texto has-[:checked]:border-acento has-[:checked]:bg-acento-suave'
+const RADIO = 'mt-0.5 size-4 shrink-0 accent-[var(--acento)]'
 
 /** El archivo del campo, o `null` si no eligieron ninguno. Se saca del FormData: a la acción viaja solo su ruta. */
-function sacarArchivo(datos: FormData): File | null {
-  const archivo = datos.get('archivo')
-  datos.delete('archivo')
+function sacarArchivo(datos: FormData, campo: 'archivo' | 'comprobante' = 'archivo'): File | null {
+  const archivo = datos.get(campo)
+  datos.delete(campo)
   return archivo instanceof File && archivo.name !== '' ? archivo : null
 }
 
@@ -109,7 +114,8 @@ export type OrdenRechazada = {
 
 /**
  * Contabilidad emite la orden de pago de un tributo: cuál es, el mes, el monto,
- * cuándo vence y la declaración. Con `corrige`, es la que reemplaza a una que
+ * cuándo vence y la declaración. La que se compensó con retenciones lleva además
+ * su comprobante y queda cerrada. Con `corrige`, es la que reemplaza a una que
  * Gerencia rechazó. El envío y su id viven aquí y no en la ventana: tras «No
  * llegó la respuesta», volver a abrirla pregunta si aquella entró; y cerrada en
  * vuelo, junto al botón se dice cómo terminó (`useFotosDelEnvio`, sin fotos).
@@ -136,10 +142,19 @@ export function EmitirOrden({
     envio.conFotos(async (_previo: unknown, datos: FormData): Promise<ResultadoAccion> => {
       const archivo = sacarArchivo(datos)
       if (!archivo) return { ok: false, error: 'Adjunta el documento que dice el monto.' }
+      const compensada = datos.get('forma') === 'retenciones'
+      const comprobante = sacarArchivo(datos, 'comprobante')
+      if (compensada && !comprobante) return { ok: false, error: 'Adjunta el comprobante de la compensación.' }
       id.salio()
-      return subirArchivoTributo(String(datos.get('id')), archivo, (ruta) => {
+      const carpeta = String(datos.get('id'))
+      return subirArchivoTributo(carpeta, archivo, (ruta) => {
         datos.set('ruta', ruta)
-        return emitirOrden(null, datos)
+        if (!compensada || !comprobante) return emitirOrden(null, datos)
+        // Si la orden no entra, cada subida retira su archivo: primero este, después la declaración.
+        return subirArchivoTributo(carpeta, comprobante, (rutaDelComprobante) => {
+          datos.set('compensacion_ruta', rutaDelComprobante)
+          return emitirOrden(null, datos)
+        })
       })
     }),
     (r) => {
@@ -194,7 +209,7 @@ export function EmitirOrden({
         descripcion={
           corrige
             ? `Gerencia la rechazó: «${corrige.motivo ?? ''}». La nueva toma otro número y la reemplaza.`
-            : 'Copia los datos de la declaración, la cuota o el recibo, y adjunta el documento. Gerencia recibe el aviso para aprobarla; después la paga Tesorería.'
+            : 'Copia los datos de la declaración, la cuota o el recibo, y adjunta el documento. Gerencia la aprueba y Tesorería la paga; la que compensaste con retenciones la cierras tú.'
         }
         ancho="md"
       >
@@ -258,7 +273,13 @@ function FormularioOrden({
   const [marca, setMarca] = useState<{ de: string; reemplaza: boolean } | null>(null)
   const reemplaza = rechazada !== null && (marca?.de === rechazada.id ? marca.reemplaza : !choca)
   const porOtraParte = Boolean(choca) || (rechazada !== null && !reemplaza)
-  const vencida = vence !== '' && vence < hoy
+  // La que se compensó con retenciones no espera pago: la cierra quien la emite.
+  const seCompensa = seCompensaConRetenciones(tributo)
+  const [forma, setForma] = useState<'tesoreria' | 'retenciones'>('tesoreria')
+  const compensada = seCompensa && forma === 'retenciones'
+  const periodo = anual ? `${anio}-12-01` : /^\d{4}-\d{2}$/.test(mes) ? `${mes}-01` : null
+  const desde = periodo ? compensableDesde(tributo, periodo) : undefined
+  const vencida = vence !== '' && vence < hoy && !compensada
   const prefijo = `orden-${id.slice(0, 8)}`
   const esteAnio = Number(hoy.slice(0, 4))
 
@@ -326,7 +347,7 @@ function FormularioOrden({
               />
             </Campo>
           )}
-          <Campo etiqueta="Monto a pagar" htmlFor={`${prefijo}-monto`} requerido ayuda={textos.monto}>
+          <Campo etiqueta="Monto a pagar" htmlFor={`${prefijo}-monto`} requerido ayuda={compensada ? 'En soles, lo que cubrieron las retenciones. Si queda un saldo, va en otra orden.' : textos.monto}>
             <Entrada
               id={`${prefijo}-monto`}
               name="monto"
@@ -355,9 +376,55 @@ function FormularioOrden({
         <p role="status" className={vencida ? 'text-xs text-aviso' : 'sr-only'} data-ya-vencio>
           {vencida && 'Ese día ya pasó: la orden sale vencida.'}
         </p>
+        {seCompensa && (
+          <fieldset data-como-se-paga>
+            <legend className="mb-2 text-sm font-medium text-texto">Cómo se paga</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className={OPCION}>
+                <input type="radio" name="forma" value="tesoreria" checked={!compensada} onChange={() => setForma('tesoreria')} className={RADIO} />
+                <span>
+                  <span className="font-medium">Lo paga Tesorería</span>
+                  <span className="block text-xs text-texto-suave">Gerencia aprueba la orden y Tesorería la paga desde una cuenta.</span>
+                </span>
+              </label>
+              <label className={OPCION}>
+                <input type="radio" name="forma" value="retenciones" checked={compensada} onChange={() => setForma('retenciones')} className={RADIO} />
+                <span>
+                  <span className="font-medium">Ya lo compensé con retenciones</span>
+                  <span className="block text-xs text-texto-suave">No sale dinero: la cierras tú con su comprobante. Gerencia recibe el aviso.</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        )}
         <Campo etiqueta={textos.documento} htmlFor={`${prefijo}-archivo`} requerido>
           <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
         </Campo>
+        {compensada && (
+          <div className="space-y-4" data-compensacion>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo
+                etiqueta="Día en que se compensó"
+                htmlFor={`${prefijo}-compensada`}
+                requerido
+                ayuda={desde && desde > hoy ? `Ese mes todavía no termina: se compensa desde el ${fecha(desde)}.` : 'El que dice el comprobante.'}
+              >
+                <Entrada id={`${prefijo}-compensada`} name="compensada_el" type="date" required min={desde} max={hoy} />
+              </Campo>
+              <Campo etiqueta="N.º del comprobante" htmlFor={`${prefijo}-numero`} requerido ayuda="El número de orden de SUNAT o el de la resolución.">
+                <Entrada id={`${prefijo}-numero`} name="compensacion_numero" required maxLength={60} autoComplete="off" className="tabular uppercase" />
+              </Campo>
+            </div>
+            <Campo
+              etiqueta="Comprobante de la compensación"
+              htmlFor={`${prefijo}-comprobante`}
+              requerido
+              ayuda="Si la compensación sale en la misma declaración, adjúntala también aquí."
+            >
+              <ElegirArchivo id={`${prefijo}-comprobante`} name="comprobante" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
+            </Campo>
+          </div>
+        )}
         <div className="space-y-2">
           <p role="status" className={choca || rechazada ? 'text-xs text-aviso' : 'sr-only'} data-ya-hay-orden>
             {choca && (
@@ -387,7 +454,7 @@ function FormularioOrden({
               </span>
             </label>
           )}
-          <Campo etiqueta="Nota" htmlFor={`${prefijo}-nota`} requerido={porOtraParte} ayuda={porOtraParte ? undefined : 'Solo si Gerencia tiene que saber algo más.'}>
+          <Campo etiqueta="Nota" htmlFor={`${prefijo}-nota`} requerido={porOtraParte} ayuda={porOtraParte ? undefined : compensada ? 'Solo si Gerencia tiene que saber algo más.' : 'Solo si hay algo más que saber: por ejemplo, que se paga con la cuenta de detracciones.'}>
             <Entrada
               id={`${prefijo}-nota`}
               name="nota"
@@ -400,7 +467,7 @@ function FormularioOrden({
           </Campo>
         </div>
       </fieldset>
-      <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de pago" />
+      <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto={compensada ? 'Emitir y cerrar la orden' : 'Emitir orden de pago'} />
     </form>
   )
 }
@@ -472,8 +539,8 @@ export function DecidirOrden({ orden, vence, vencida, nota }: { orden: DatosDeLa
   )
 }
 
-/** Contabilidad anula, con su motivo, una orden que todavía no se paga. */
-export function AnularOrden({ orden }: { orden: DatosDeLaOrden }) {
+/** Contabilidad anula, con su motivo, una orden que todavía no se paga o la que compensó con retenciones. */
+export function AnularOrden({ orden, compensada = false }: { orden: DatosDeLaOrden; compensada?: boolean }) {
   const [abierta, setAbierta] = useState(false)
   const [, setAviso] = useEstadoCompartido<Aviso | null>(AVISO, null)
   const { alEnviar, enviando, error } = useEnvio(
@@ -503,7 +570,9 @@ export function AnularOrden({ orden }: { orden: DatosDeLaOrden }) {
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Anular la orden ${orden.numero}`}
-        descripcion={`${orden.texto}: ${moneda(orden.monto)}. No se borra: queda con su número y su motivo, y ya no se paga.`}
+        descripcion={`${orden.texto}: ${moneda(orden.monto)}. No se borra: queda con su número y su motivo, ${
+          compensada ? 'y deja de contar como compensada. Gerencia recibe el aviso.' : 'y ya no se paga.'
+        }`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

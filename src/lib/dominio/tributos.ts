@@ -2,8 +2,9 @@ import type { Tono } from '@/components/ui/etiqueta-estado'
 
 /**
  * Las órdenes de pago de tributos (migración 20261230601000): Contabilidad
- * emite, Gerencia aprueba y Tesorería paga. Puro, sin consultas: lo usan el
- * servidor y el navegador. Las reglas las exige la base.
+ * emite, Gerencia aprueba y Tesorería paga. La que se compensó con retenciones
+ * la cierra Contabilidad al emitirla (20270116100000). Puro, sin consultas: lo
+ * usan el servidor y el navegador. Las reglas las exige la base.
  */
 
 /** El bucket privado de la declaración y de la constancia: la ruta es `{orden}/{archivo}`. */
@@ -79,14 +80,27 @@ export function textosDeLaOrden(tributo: string) {
   }
 }
 
-/** Dónde está cada orden, de Contabilidad a Tesorería. */
-export type EnQueVaLaOrden = 'POR_APROBAR' | 'RECHAZADA' | 'POR_PAGAR' | 'PAGADA' | 'ANULADA'
+/**
+ * Lo que se puede compensar con retenciones. EsSalud y la ONP no: SUNAT los
+ * cobra, pero van a otra entidad, y solo compensa lo que va a la misma. «Otro
+ * tributo» sí, porque ahí van las multas. La misma lista que `tributos_emitir`.
+ */
+export const seCompensaConRetenciones = (tributo: string) => tributo in TRIBUTOS && tributo !== 'ESSALUD' && tributo !== 'ONP'
+
+/** El primer día en que se puede compensar: el siguiente a que termina lo que se declara; en una cuota, desde su mes. `periodo` es `2026-12-01`. */
+export function compensableDesde(tributo: string, periodo: string): string {
+  return sinDeclaracion(tributo) ? periodo : `${mesSiguiente(periodo)}-01`
+}
+
+/** Dónde está cada orden, de Contabilidad a Tesorería. La compensada no sale de Contabilidad. */
+export type EnQueVaLaOrden = 'POR_APROBAR' | 'RECHAZADA' | 'POR_PAGAR' | 'PAGADA' | 'COMPENSADA' | 'ANULADA'
 
 export const EN_QUE_VA_LA_ORDEN: Record<EnQueVaLaOrden, { etiqueta: string; tono: Tono }> = {
   POR_APROBAR: { etiqueta: 'Espera a Gerencia', tono: 'aviso' },
   RECHAZADA: { etiqueta: 'Gerencia la rechazó', tono: 'peligro' },
   POR_PAGAR: { etiqueta: 'En Tesorería', tono: 'info' },
   PAGADA: { etiqueta: 'Pagada', tono: 'exito' },
+  COMPENSADA: { etiqueta: 'Compensada con retenciones', tono: 'exito' },
   ANULADA: { etiqueta: 'Anulada', tono: 'neutro' },
 }
 
@@ -94,11 +108,12 @@ export function enQueVaLaOrden(o: { estado: string; anulada_en: string | null; p
   if (o.anulada_en) return 'ANULADA'
   if (o.estado === 'RECHAZADA') return 'RECHAZADA'
   if (o.estado === 'POR_APROBAR') return 'POR_APROBAR'
+  if (o.estado === 'COMPENSADA') return 'COMPENSADA'
   return o.pagada ? 'PAGADA' : 'POR_PAGAR'
 }
 
 /** Las pestañas de la lista, con su `?ver=`. */
-export const VISTAS_TRIBUTOS = ['por-aprobar', 'por-pagar', 'rechazadas', 'pagadas', 'anuladas', 'todas'] as const
+export const VISTAS_TRIBUTOS = ['por-aprobar', 'por-pagar', 'rechazadas', 'pagadas', 'compensadas', 'anuladas', 'todas'] as const
 export type VistaTributos = (typeof VISTAS_TRIBUTOS)[number]
 
 export const VISTA_DE_LA_ORDEN: Record<EnQueVaLaOrden, Exclude<VistaTributos, 'todas'>> = {
@@ -106,6 +121,7 @@ export const VISTA_DE_LA_ORDEN: Record<EnQueVaLaOrden, Exclude<VistaTributos, 't
   RECHAZADA: 'rechazadas',
   POR_PAGAR: 'por-pagar',
   PAGADA: 'pagadas',
+  COMPENSADA: 'compensadas',
   ANULADA: 'anuladas',
 }
 

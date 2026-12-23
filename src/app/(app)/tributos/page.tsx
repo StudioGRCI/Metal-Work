@@ -38,6 +38,7 @@ const ETIQUETA: Record<VistaTributos, string> = {
   'por-pagar': 'En Tesorería',
   rechazadas: 'Rechazadas',
   pagadas: 'Pagadas',
+  compensadas: 'Compensadas',
   anuladas: 'Anuladas',
   todas: 'Todas',
 }
@@ -47,6 +48,7 @@ const VACIO: Record<VistaTributos, { titulo: string; descripcion: string }> = {
   'por-pagar': { titulo: 'No hay tributos por pagar', descripcion: 'Cuando Gerencia aprueba una orden, llega el aviso y aparece aquí.' },
   rechazadas: { titulo: 'No hay órdenes rechazadas', descripcion: 'Aquí queda la que Gerencia rechaza, con su motivo.' },
   pagadas: { titulo: 'Todavía no hay tributos pagados', descripcion: 'Cuando Tesorería registra un pago con su constancia, aparece aquí.' },
+  compensadas: { titulo: 'Todavía no hay tributos compensados', descripcion: 'La orden que Contabilidad compensa con retenciones queda aquí, con su comprobante.' },
   anuladas: { titulo: 'No hay órdenes anuladas', descripcion: 'La orden que se anula queda aquí, con su número y su motivo.' },
   todas: { titulo: 'Todavía no hay órdenes de pago de tributos', descripcion: 'La primera la emite Contabilidad, con su declaración.' },
 }
@@ -54,7 +56,8 @@ const VACIO: Record<VistaTributos, { titulo: string; descripcion: string }> = {
 /**
  * Las órdenes de pago de tributos (migración 20261230601000): Contabilidad las
  * emite con su declaración, Gerencia las aprueba y Tesorería las paga con su
- * constancia. Los tres ven la misma lista; los botones son de quien da el paso,
+ * constancia; la que se compensó con retenciones la cierra Contabilidad al
+ * emitirla (20270116100000). Los tres ven la misma lista; los botones son de quien da el paso,
  * con el mismo permiso que pide la base y sin el atajo del administrador.
  */
 export default async function PaginaTributos({ searchParams }: { searchParams: Promise<{ ver?: string; orden?: string }> }) {
@@ -107,10 +110,10 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
         descripcion={<span data-resumen-tributos>{resumen.length > 0 ? resumen.join(' ') : 'Nada pendiente de aprobar ni de pagar.'}</span>}
         ayuda={
           aprueba
-            ? 'Contabilidad emite una orden por cada tributo, con su declaración. La apruebas o la rechazas con tu motivo; con tu aprobación, Tesorería la paga y adjunta la constancia. Lo que se paga es exactamente lo que apruebas. Te avisa antes del vencimiento.'
+            ? 'Contabilidad emite una orden por cada tributo, con su declaración. La apruebas o la rechazas con tu motivo; con tu aprobación, Tesorería la paga y adjunta la constancia. Lo que se paga es exactamente lo que apruebas. Te avisa antes del vencimiento. La que Contabilidad compensa con retenciones no espera tu decisión, porque no sale dinero: te llega el aviso y queda en «Compensadas».'
             : paga
-              ? 'Contabilidad emite una orden por cada tributo y Gerencia la aprueba. Págala entera, desde la cuenta de la caja de la que salió, con el número de operación y la constancia: el egreso sale solo en la caja diaria. Te avisa antes del vencimiento.'
-              : 'Una orden por cada tributo que se declara, con su monto, su vencimiento y su declaración. Gerencia la aprueba y Tesorería la paga con su constancia. Una orden emitida no se corrige: si quedó mal, se anula con su motivo y se emite otra. Los tributos no suben el costo de ninguna unidad.'
+              ? 'Contabilidad emite una orden por cada tributo y Gerencia la aprueba. Págala entera, desde la cuenta de la caja de la que salió, con el número de operación y la constancia: el egreso sale solo en la caja diaria. Te avisa antes del vencimiento. La que Contabilidad compensa con retenciones no se paga.'
+              : 'Una orden por cada tributo que se declara, con su monto, su vencimiento y su declaración. Gerencia la aprueba y Tesorería la paga con su constancia; si es con el saldo de la cuenta de detracciones, dilo en la nota. La que compensaste con retenciones la cierras tú al emitirla, con su comprobante. Una orden emitida no se corrige: si quedó mal, se anula con su motivo y se emite otra. Los tributos no suben el costo de ninguna unidad.'
         }
         migas={[{ titulo: 'Contabilidad' }, { titulo: 'Pago de tributos' }]}
         acciones={emite && <EmitirOrden hoy={hoy} vigentes={vigentes} rechazadas={rechazadas} />}
@@ -195,7 +198,8 @@ function Fila({
   const laPaga = paga && o.enQueVa === 'POR_PAGAR'
   const anulaPago = paga && o.pago !== null && o.enQueVa === 'PAGADA'
   const emiteDeNuevo = emite && o.enQueVa === 'RECHAZADA' && !o.reemplazadaPor
-  const anula = emite && espera
+  const compensada = o.enQueVa === 'COMPENSADA'
+  const anula = emite && (espera || compensada)
   return (
     <li id={`opt-${o.id}`} data-fila-de={o.id} className="scroll-mt-20 space-y-2 px-4 py-3 target:bg-acento-suave" data-orden-tributo={o.numero} data-en-que-va={o.enQueVa}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -240,6 +244,15 @@ function Fila({
             </span>
           )}
           <EnlaceArchivo enlace={enlaces[o.declaracion_ruta] ?? null} texto={sinDeclaracion(o.tributo) ? 'Documento' : 'Declaración'} className={PARA_EL_DEDO} />
+          {/* También en la anulada: es lo que se había dado por compensado. */}
+          {o.compensacion_ruta && (
+            <>
+              <EnlaceArchivo enlace={enlaces[o.compensacion_ruta] ?? null} texto="Comprobante" className={PARA_EL_DEDO} />
+              <span data-compensada>
+                El {fecha(o.compensada_el)} · N.º <span className="tabular">{o.compensacion_numero}</span>
+              </span>
+            </>
+          )}
           {o.pago && (
             <>
               <EnlaceArchivo enlace={enlaces[o.pago.constancia_ruta] ?? null} texto="Constancia" className={PARA_EL_DEDO} />
@@ -272,7 +285,7 @@ function Fila({
                 }}
               />
             )}
-            {anula && <AnularOrden orden={datos} />}
+            {anula && <AnularOrden orden={datos} compensada={compensada} />}
           </AccionesDeFila>
         )}
       </div>
