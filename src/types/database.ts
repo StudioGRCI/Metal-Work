@@ -24493,6 +24493,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      pago_a_cuenta_reabre_el_pendiente: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: null
+      }
       pago_directo_de_la_compra: {
         Args: {
           p_compra: string | null
