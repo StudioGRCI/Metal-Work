@@ -135,6 +135,43 @@ export function quienTieneLaCorreccion(pasos: readonly Pick<PasoDelRecorrido, 'p
   return espera('CORRECCION') ? 'VENTAS' : espera('REVISION') ? 'GERENCIA' : null
 }
 
+/**
+ * Cuándo registra Contabilidad la factura de una cotización que ahora no está aprobada: la base la rechaza
+ * mientras Gerencia no apruebe lo que Ventas subió (`fn_factura_venta_cotizacion_al_dia`). `null` con la
+ * cotización aprobada: se factura ya. `fueAprobada`: Gerencia la aprobó antes, así que lo de ahora es una corrección.
+ */
+export function cuandoSeFactura(estado: string | null | undefined, fueAprobada: boolean): string | null {
+  if (estado === 'POR_REVISAR') return `cuando Gerencia apruebe ${fueAprobada ? 'la corrección' : 'la cotización'}`
+  if (estado === 'RECHAZADA') return 'cuando Ventas suba otra versión y Gerencia la apruebe'
+  return null
+}
+
+/** Una cotización que la base todavía no deja facturar, por su estado. */
+export type CotizacionQueEspera = { numero: string; estado: string; fueAprobada: boolean }
+
+/**
+ * Quién registra la factura que falta de un código, cotización por cotización: un código puede llevar varias,
+ * y cualquiera de ellas estar en corrección. `listas`: cuántas de las que faltan ya se pueden facturar.
+ * `sola`: el código lleva una sola cotización y no hace falta decir cuál es. `null`: no hay nada que decir.
+ */
+export function quienRegistraLaFactura({ esperan, listas, sola }: { esperan: readonly CotizacionQueEspera[]; listas: number; sola: boolean }): string | null {
+  // Las que esperan lo mismo van juntas.
+  const porMotivo = new Map<string, string[]>()
+  for (const c of esperan) {
+    const cuando = cuandoSeFactura(c.estado, c.fueAprobada)
+    if (cuando) porMotivo.set(cuando, [...(porMotivo.get(cuando) ?? []), c.numero])
+  }
+  if (porMotivo.size === 0) return listas > 0 ? 'la registra Contabilidad' : null
+  const grupos = [...porMotivo].map(([cuando, numeros]) => ({
+    cuando: numeros.length > 1 ? cuando.replace('la corrección', 'la corrección de cada una').replace('otra versión', 'otra versión de cada una') : cuando,
+    cuales: enumerar(numeros.map((n) => `la ${n}`)),
+    varias: numeros.length > 1,
+  }))
+  if (listas > 0) return ['la registra Contabilidad', ...grupos.map((g) => `${g.cuales}, ${g.cuando}`)].join('; ')
+  if (sola && esperan.length === 1) return `Contabilidad la registra ${grupos[0].cuando}`
+  return grupos.map((g) => `${g.cuales} se ${g.varias ? 'facturan' : 'factura'} ${g.cuando}`).join(' · ')
+}
+
 /** Los pasos de una unidad de la cotización, en el orden en que pasan de un puesto a otro. */
 const CIRCUITO_DE_LA_UNIDAD = ['CODIGO_Y_OT', 'FACTURA', 'FACTURA_RESTO', 'COBRO']
 
