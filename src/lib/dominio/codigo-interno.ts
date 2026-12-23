@@ -94,3 +94,84 @@ export const codigoPorConfirmar = (rechazo: string | null) =>
  */
 export const esDelCodigoInterno = (rechazo: string | null) =>
   Boolean(rechazo && /código|parece el número de una OT|^La unidad tiene otras OT/.test(rechazo))
+
+/**
+ * Lo que la base dice antes de darle el código a la unidad al cargar su OT
+ * (`antes_de_dar_el_codigo`, migración 20270103110000):
+ * - ANULADA: la OT que se anuló en esa unidad de la cotización llevaba otro
+ *   código, y ese ya tiene algo registrado.
+ * - SIN_UNIDAD: el código todavía no es de ninguna unidad y ya tiene algo.
+ * - DE_OTRA_OT: el código ya es de otra unidad (de ese cliente, o todavía sin
+ *   cliente), y la OT se le suma.
+ */
+export type AntesDeDarElCodigo = { que: string | null; codigo: string | null; ot: string | null; lleva: string | null }
+
+/** El nombre de las casillas que lo confirman: el formulario manda una por pregunta, con su clave. */
+export const CASILLA_DEL_CODIGO = 'codigo_confirmado'
+
+/** Una pregunta que se contesta con su casilla antes de cargar la OT. */
+export type PorConfirmarDelCodigo = {
+  /** Qué se confirmó: la casilla la manda y la acción no vuelve a preguntar lo mismo. */
+  clave: string
+  /** El código del que habla: el escrito, o el de la OT anulada. */
+  codigo: string
+  dice: string
+  casilla: string
+  /** El código de la OT anulada, para ponerlo con un toque; null en las demás. */
+  usar: string | null
+}
+
+/** Las filas de la base, con las palabras de la pantalla. Lo que no conoce no lo pregunta. */
+export function preguntasDelCodigo(filas: AntesDeDarElCodigo[]): PorConfirmarDelCodigo[] {
+  return filas.flatMap(({ que, codigo, ot, lleva }): PorConfirmarDelCodigo[] => {
+    if (!codigo) return []
+    const clave = [que, codigo, ot ?? ''].join('|')
+    if (que === 'ANULADA') {
+      return [{
+        clave,
+        codigo,
+        dice: `La OT ${ot}, que se anuló, dejó registrado en ${codigo}: ${lleva}. Si es el mismo vehículo, usa ese código: con otro, todo eso se queda ahí.`,
+        casilla: 'Es otro vehículo: eso no es de esta OT.',
+        usar: codigo,
+      }]
+    }
+    if (que === 'SIN_UNIDAD' && lleva) {
+      return [{
+        clave,
+        codigo,
+        dice: `${codigoConRegistros(codigo, lleva)} Si no es de esta unidad, cambia el código.`,
+        casilla: `Sí, lo registrado en ${codigo} es de esta unidad.`,
+        usar: null,
+      }]
+    }
+    if (que === 'DE_OTRA_OT') {
+      const numero = ot?.replace(/ \(anulada\)$/, '') ?? null
+      const deQuien = !numero ? 'de una unidad que no tiene OT' : `de la unidad de la OT ${numero}${ot === numero ? '' : ', que se anuló'}`
+      return [{
+        clave,
+        codigo,
+        dice: `El código ${codigo} ya es ${deQuien}${lleva ? `, y tiene registrado: ${lleva}` : ''}. Esta OT se suma a esa unidad: si es otro vehículo, cambia el código.`,
+        casilla: numero ? `Sí, es el mismo vehículo de la OT ${numero}.` : 'Sí, es ese mismo vehículo.',
+        usar: null,
+      }]
+    }
+    return []
+  })
+}
+
+/** El código solo por sus letras y números, como lo compara la carga de la OT. */
+const soloLetrasYNumeros = (codigo: string) => codigo.toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+/**
+ * Las preguntas que siguen en pie con lo que hay escrito en el campo: la del
+ * código escrito, mientras sea ese; la de la OT anulada, mientras no se ponga el suyo.
+ */
+export const preguntasEnPie = (preguntas: PorConfirmarDelCodigo[], escrito: string) =>
+  preguntas.filter((p) => (soloLetrasYNumeros(p.codigo) === soloLetrasYNumeros(escrito)) === (p.usar === null))
+
+/**
+ * El rechazo de la acción, para la persona que ya no está en el formulario o
+ * que cerró la ventana: ahí no hay casilla, así que dice qué falta.
+ */
+export const faltaConfirmarElCodigo = (preguntas: PorConfirmarDelCodigo[]) =>
+  `Falta confirmar el código interno. ${preguntas.map((p) => p.dice).join(' ')}`
