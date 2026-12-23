@@ -208,9 +208,14 @@ begin
   -- La cuota se paga en su mes: el día de la compensación también puede ser de ese mes.
   perform test.debe_fallar(format('select public.tributos_emitir(%L, ''FRACCIONAMIENTO'', null, %L, 50, %L, null, %L, null, true, %L, ''1'', %L)', pg_temp.id('cuota'), v_este,
       pg_temp.dia('vence'), pg_temp.subir(pg_temp.id('cuota')), v_este - 1, pg_temp.subir(pg_temp.id('cuota'))), 'la cuota no se compensa antes de su mes', 'anterior a lo que se paga');
-  perform pg_temp.compensar(pg_temp.id('cuota'), 'FRACCIONAMIENTO', v_este, 50, null, pg_temp.subir(pg_temp.id('cuota')), null, v_hoy, '730-D', pg_temp.subir(pg_temp.id('cuota')));
-  perform test.afirmar((pg_temp.opt('cuota')).estado = 'COMPENSADA', 'y dentro de su mes, sí');
+  perform pg_temp.compensar(pg_temp.id('cuota'), 'FRACCIONAMIENTO', v_este, 50, null, pg_temp.subir(pg_temp.id('cuota')), null, v_hoy, ' 730-c', pg_temp.subir(pg_temp.id('cuota')));
+  perform test.afirmar((pg_temp.opt('cuota')).estado = 'COMPENSADA', 'y dentro de su mes, sí; un comprobante puede cubrir dos tributos');
   reset role;
+  perform test.afirmar((select n.cuerpo like '%El mismo número de comprobante ya está en la ' || (pg_temp.opt('renta2')).numero || '%' from public.notificaciones n
+                         where n.usuario_id = pg_temp.id('gerente') and n.origen_id = pg_temp.id('cuota')),
+    'pero a Gerencia se le dice que ese número ya estaba en otra');
+  perform test.afirmar((select n.cuerpo not like '%mismo número de comprobante%' from public.notificaciones n
+                         where n.usuario_id = pg_temp.id('gerente') and n.origen_id = pg_temp.id('renta2')), 'y de la primera, nada de eso');
   perform test.afirmar((select n.cuerpo like '%Reemplaza a la ' || (pg_temp.opt('renta')).numero || '%' from public.notificaciones n
                          where n.usuario_id = pg_temp.id('gerente') and n.origen_id = pg_temp.id('renta2')), 'y a Gerencia se le dice a cuál reemplaza');
 end $$;

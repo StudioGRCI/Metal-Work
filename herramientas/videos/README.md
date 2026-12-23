@@ -558,6 +558,10 @@ orden sobre un banco recién preparado:
   como una OC del área, con proveedor y material).
 - El aviso del vencimiento va a quien le toca el paso, no siempre a Contabilidad: el guion lo dice así.
 
+El tributo que se compensa con retenciones (migración `20270116100000`) lo cierra Contabilidad sola y tiene
+su video aparte, `como-cerrar-un-tributo-compensado-con-retenciones`: va sobre un banco recién preparado y se
+detiene si ya hay órdenes. Al final nombra la cuenta de detracciones, que sí la paga Tesorería.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la

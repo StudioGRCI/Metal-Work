@@ -132,6 +132,7 @@ declare
   v_obj2    storage.objects%rowtype;
   v_numero  text;
   v_texto   text;
+  v_repite  text;
   -- Una cuota, el ITAN o un arbitrio se paga en su mes; lo que se declara, desde el siguiente.
   v_cuota   constant boolean := p_tributo in ('ITAN', 'FRACCIONAMIENTO', 'OTRO');
 begin
@@ -283,9 +284,15 @@ begin
   -- La compensada ya está pagada con las retenciones: a Gerencia se le cuenta, no
   -- se le pide nada, y Tesorería no la espera.
   if v_comp then
+    -- El mismo comprobante puede cubrir varios tributos, así que entra; pero nadie
+    -- la revisa después, y el del mes pasado adjuntado otra vez se dice aquí.
+    select o.numero into v_repite from public.ordenes_tributo o
+     where o.compensacion_numero = v_num and o.anulada_en is null and o.id <> p_id
+     order by o.creado_en desc limit 1;
     perform public.notificar_a_permiso('tributos.aprobar', 'Tributo compensado: ' || v_numero,
       v_texto || ' por ' || public.tributo_soles(p_monto) || ' · Contabilidad lo compensó con retenciones el ' || to_char(v_el, 'DD/MM/YYYY')
         || case when p_corrige is not null then '. Reemplaza a la ' || v_vieja.numero || ', que rechazaste' else '' end
+        || coalesce('. El mismo número de comprobante ya está en la ' || v_repite, '')
         || case when v_nota is not null then '. Nota: ' || v_nota else '' end
         || '. No sale dinero de la caja ni espera tu aprobación.',
       public.tributo_ruta(p_id), 'ordenes_tributo', p_id, v_yo);

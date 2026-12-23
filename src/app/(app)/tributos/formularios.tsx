@@ -20,6 +20,7 @@ import { MAXIMO_MB_SUBCONTRATOS } from '@/lib/dominio/subcontratos'
 import {
   BUCKET_TRIBUTOS,
   compensableDesde,
+  laDelMismoComprobante,
   laDelMismoMes,
   mesAnterior,
   mesSiguiente,
@@ -27,6 +28,7 @@ import {
   seCompensaConRetenciones,
   sinDeclaracion,
   textosDeLaOrden,
+  tributoEnTexto,
   TRIBUTOS,
   type OtraOrden,
 } from '@/lib/dominio/tributos'
@@ -277,8 +279,11 @@ function FormularioOrden({
   const seCompensa = seCompensaConRetenciones(tributo)
   const [forma, setForma] = useState<'tesoreria' | 'retenciones'>('tesoreria')
   const compensada = seCompensa && forma === 'retenciones'
+  const [comprobante, setComprobante] = useState('')
+  const repetido = compensada ? laDelMismoComprobante(comprobante, vigentes) : null
   const periodo = anual ? `${anio}-12-01` : /^\d{4}-\d{2}$/.test(mes) ? `${mes}-01` : null
   const desde = periodo ? compensableDesde(tributo, periodo) : undefined
+  const faltaParaCompensar = desde !== undefined && desde > hoy
   const vencida = vence !== '' && vence < hoy && !compensada
   const prefijo = `orden-${id.slice(0, 8)}`
   const esteAnio = Number(hoy.slice(0, 4))
@@ -289,7 +294,12 @@ function FormularioOrden({
       {(corrige || reemplaza) && <input type="hidden" name="corrige" value={corrige?.id ?? rechazada?.id} />}
       <fieldset disabled={enviando} className="min-w-0 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Campo etiqueta="Tributo" htmlFor={`${prefijo}-tributo`} requerido>
+          <Campo
+            etiqueta="Tributo"
+            htmlFor={`${prefijo}-tributo`}
+            requerido
+            ayuda={tributo && !seCompensa ? 'No se compensa con retenciones: lo paga Tesorería.' : undefined}
+          >
             <Seleccion id={`${prefijo}-tributo`} name="tributo" required value={tributo} onChange={(e) => setTributo(e.target.value)}>
               <option value="">Elige el tributo</option>
               {Object.entries(TRIBUTOS).map(([valor, etiqueta]) => (
@@ -347,7 +357,38 @@ function FormularioOrden({
               />
             </Campo>
           )}
-          <Campo etiqueta="Monto a pagar" htmlFor={`${prefijo}-monto`} requerido ayuda={compensada ? 'En soles, lo que cubrieron las retenciones. Si queda un saldo, va en otra orden.' : textos.monto}>
+        </div>
+        {seCompensa && (
+          <fieldset data-como-se-paga>
+            <legend className="mb-2 text-sm font-medium text-texto">Cómo se paga</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className={OPCION}>
+                <input type="radio" name="forma" value="tesoreria" checked={!compensada} onChange={() => setForma('tesoreria')} className={RADIO} />
+                <span>
+                  <span className="font-medium">Lo paga Tesorería</span>
+                  <span className="block text-xs text-texto-suave">Gerencia aprueba la orden y Tesorería la paga desde una cuenta, también la de detracciones.</span>
+                </span>
+              </label>
+              <label className={OPCION}>
+                <input type="radio" name="forma" value="retenciones" checked={compensada} onChange={() => setForma('retenciones')} className={RADIO} />
+                <span>
+                  <span className="font-medium">Ya lo compensé con retenciones</span>
+                  <span className="block text-xs text-texto-suave">
+                    {tributo === 'OTRO' && 'Solo si lo cobra SUNAT, como una multa. '}No sale dinero: la cierras tú con su comprobante. Gerencia recibe el aviso.
+                  </span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo
+            etiqueta={compensada ? 'Monto compensado' : 'Monto a pagar'}
+            htmlFor={`${prefijo}-monto`}
+            requerido
+            ayuda={compensada ? 'En soles, lo que cubrieron las retenciones. Si queda un saldo, va en otra orden.' : textos.monto}
+            ayudaEnIcono={compensada ? false : undefined}
+          >
             <Entrada
               id={`${prefijo}-monto`}
               name="monto"
@@ -376,55 +417,51 @@ function FormularioOrden({
         <p role="status" className={vencida ? 'text-xs text-aviso' : 'sr-only'} data-ya-vencio>
           {vencida && 'Ese día ya pasó: la orden sale vencida.'}
         </p>
-        {seCompensa && (
-          <fieldset data-como-se-paga>
-            <legend className="mb-2 text-sm font-medium text-texto">Cómo se paga</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <label className={OPCION}>
-                <input type="radio" name="forma" value="tesoreria" checked={!compensada} onChange={() => setForma('tesoreria')} className={RADIO} />
-                <span>
-                  <span className="font-medium">Lo paga Tesorería</span>
-                  <span className="block text-xs text-texto-suave">Gerencia aprueba la orden y Tesorería la paga desde una cuenta.</span>
-                </span>
-              </label>
-              <label className={OPCION}>
-                <input type="radio" name="forma" value="retenciones" checked={compensada} onChange={() => setForma('retenciones')} className={RADIO} />
-                <span>
-                  <span className="font-medium">Ya lo compensé con retenciones</span>
-                  <span className="block text-xs text-texto-suave">No sale dinero: la cierras tú con su comprobante. Gerencia recibe el aviso.</span>
-                </span>
-              </label>
-            </div>
-          </fieldset>
-        )}
         <Campo etiqueta={textos.documento} htmlFor={`${prefijo}-archivo`} requerido>
           <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
         </Campo>
-        {compensada && (
-          <div className="space-y-4" data-compensacion>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Campo
-                etiqueta="Día en que se compensó"
-                htmlFor={`${prefijo}-compensada`}
-                requerido
-                ayuda={desde && desde > hoy ? `Ese mes todavía no termina: se compensa desde el ${fecha(desde)}.` : 'El que dice el comprobante.'}
-              >
-                <Entrada id={`${prefijo}-compensada`} name="compensada_el" type="date" required min={desde} max={hoy} />
-              </Campo>
-              <Campo etiqueta="N.º del comprobante" htmlFor={`${prefijo}-numero`} requerido ayuda="El número de orden de SUNAT o el de la resolución.">
-                <Entrada id={`${prefijo}-numero`} name="compensacion_numero" required maxLength={60} autoComplete="off" className="tabular uppercase" />
-              </Campo>
-            </div>
+        {/* Escondido y apagado sin quitarlo: cambiar de opción no borra lo escrito, y lo apagado no viaja ni se exige. */}
+        <fieldset hidden={!compensada} disabled={!compensada} className="min-w-0 space-y-4" data-compensacion>
+          <div className="grid gap-4 sm:grid-cols-2">
             <Campo
-              etiqueta="Comprobante de la compensación"
-              htmlFor={`${prefijo}-comprobante`}
+              etiqueta="Día en que se compensó"
+              htmlFor={`${prefijo}-compensada`}
               requerido
-              ayuda="Si la compensación sale en la misma declaración, adjúntala también aquí."
+              error={compensada && faltaParaCompensar ? `Se compensa desde el ${fecha(desde)}.` : undefined}
+              ayuda="El que dice el comprobante."
             >
-              <ElegirArchivo id={`${prefijo}-comprobante`} name="comprobante" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
+              <Entrada id={`${prefijo}-compensada`} name="compensada_el" type="date" required min={faltaParaCompensar ? undefined : desde} max={hoy} />
+            </Campo>
+            <Campo etiqueta="N.º del comprobante" htmlFor={`${prefijo}-numero`} requerido ayuda="El número de orden de SUNAT o el de la resolución.">
+              <Entrada
+                id={`${prefijo}-numero`}
+                name="compensacion_numero"
+                required
+                maxLength={60}
+                value={comprobante}
+                onChange={(e) => setComprobante(e.target.value)}
+                autoComplete="off"
+                className="tabular uppercase"
+              />
             </Campo>
           </div>
-        )}
+          <p role="status" className={repetido ? 'text-xs text-aviso' : 'sr-only'} data-comprobante-repetido>
+            {repetido && (
+              <>
+                Ese número ya está en la orden <span className="tabular">{repetido.numero}</span>, {tributoEnTexto(repetido)}. Sigue solo si el mismo comprobante
+                cubre las dos.
+              </>
+            )}
+          </p>
+          <Campo
+            etiqueta="Comprobante de la compensación"
+            htmlFor={`${prefijo}-comprobante`}
+            requerido
+            ayuda="Si la compensación sale en la misma declaración, adjúntala también aquí."
+          >
+            <ElegirArchivo id={`${prefijo}-comprobante`} name="comprobante" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
+          </Campo>
+        </fieldset>
         <div className="space-y-2">
           <p role="status" className={choca || rechazada ? 'text-xs text-aviso' : 'sr-only'} data-ya-hay-orden>
             {choca && (
@@ -454,7 +491,7 @@ function FormularioOrden({
               </span>
             </label>
           )}
-          <Campo etiqueta="Nota" htmlFor={`${prefijo}-nota`} requerido={porOtraParte} ayuda={porOtraParte ? undefined : compensada ? 'Solo si Gerencia tiene que saber algo más.' : 'Solo si hay algo más que saber: por ejemplo, que se paga con la cuenta de detracciones.'}>
+          <Campo etiqueta="Nota" htmlFor={`${prefijo}-nota`} requerido={porOtraParte} ayuda={porOtraParte ? undefined : compensada ? 'Solo si Gerencia tiene que saber algo más.' : 'Si se paga con la cuenta de detracciones, dilo aquí.'}>
             <Entrada
               id={`${prefijo}-nota`}
               name="nota"
@@ -595,12 +632,15 @@ export function AnularOrden({ orden, compensada = false }: { orden: DatosDeLaOrd
  */
 export function PagarOrden({
   orden,
+  nota,
   emitida,
   aSunat,
   hoy,
   cuentas,
 }: {
   orden: DatosDeLaOrden
+  /** Lo que escribió Contabilidad: ahí dice, por ejemplo, que va con la cuenta de detracciones. */
+  nota: string | null
   /** El día en que se emitió: el pago no puede ser de antes. */
   emitida: string
   aSunat: boolean
@@ -669,6 +709,11 @@ export function PagarOrden({
         ancho="sm"
       >
         <EnvioAnterior texto={pago.anterior} />
+        {nota && (
+          <p className="mb-4 text-sm text-texto" data-nota-de-la-orden>
+            Nota de Contabilidad: {nota}
+          </p>
+        )}
         {pago.id && (
           <FormularioPago
             key={`${vez}:${pago.id}`}

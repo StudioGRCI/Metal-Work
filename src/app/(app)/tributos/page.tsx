@@ -95,7 +95,15 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
     porReemitir.length > 0 && (porReemitir.length === 1 ? 'Una rechazada por volver a emitir.' : `${porReemitir.length} rechazadas por volver a emitir.`),
   ].filter(Boolean)
   const hoy = hoyLima()
-  const resumida = ({ id, tributo, detalle, periodo, numero, monto }: OrdenDeTributo): OtraOrden => ({ id, tributo, detalle, periodo, numero, monto })
+  const resumida = ({ id, tributo, detalle, periodo, numero, monto, compensacion_numero }: OrdenDeTributo): OtraOrden => ({
+    id,
+    tributo,
+    detalle,
+    periodo,
+    numero,
+    monto,
+    compensacion_numero,
+  })
   // De varias del mismo mes, la ventana nombra la primera, como la base; de las rechazadas, la última.
   const vigentes = ordenes
     .filter((o) => o.enQueVa !== 'ANULADA' && o.enQueVa !== 'RECHAZADA')
@@ -249,7 +257,7 @@ function Fila({
             <>
               <EnlaceArchivo enlace={enlaces[o.compensacion_ruta] ?? null} texto="Comprobante" className={PARA_EL_DEDO} />
               <span data-compensada>
-                El {fecha(o.compensada_el)} · N.º <span className="tabular">{o.compensacion_numero}</span>
+                Se compensó el {fecha(o.compensada_el)} · N.º <span className="tabular">{o.compensacion_numero}</span>
               </span>
             </>
           )}
@@ -266,7 +274,7 @@ function Fila({
         {(decide || laPaga || anulaPago || emiteDeNuevo || anula) && (
           <AccionesDeFila className="ml-auto">
             {decide && <DecidirOrden orden={datos} vence={o.vence} vencida={o.vence < hoy} nota={o.nota} />}
-            {laPaga && <PagarOrden orden={datos} emitida={diaLima(o.creado_en)} aSunat={aSunat} hoy={hoy} cuentas={cuentas} />}
+            {laPaga && <PagarOrden orden={datos} nota={o.nota} emitida={diaLima(o.creado_en)} aSunat={aSunat} hoy={hoy} cuentas={cuentas} />}
             {anulaPago && o.pago && <AnularPagoDeOrden ordenId={o.id} pagoId={o.pago.id} numero={o.numero} />}
             {emiteDeNuevo && (
               <EmitirOrden

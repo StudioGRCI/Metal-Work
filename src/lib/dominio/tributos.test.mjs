@@ -6,6 +6,7 @@ import {
   compensableDesde,
   EN_QUE_VA_LA_ORDEN,
   enQueVaLaOrden,
+  laDelMismoComprobante,
   laDelMismoMes,
   mesAnterior,
   mesSiguiente,
@@ -63,6 +64,14 @@ test('la segunda del mismo tributo y mes se reconoce; la de otro mes o tributo, 
   assert.equal(laDelMismoMes({ tributo: '', detalle: '', mes: '2026-12' }, VIGENTES), null)
   // Un mes a medio escribir (el navegador sin calendario de meses) no avisa de nada.
   assert.equal(laDelMismoMes({ tributo: 'IGV', detalle: '', mes: '2026-' }, VIGENTES), null)
+})
+
+test('el número de comprobante que ya está en otra orden se reconoce, escrito como sea; vacío, no', () => {
+  const lista = [...VIGENTES, { id: '4', tributo: 'IGV', detalle: null, periodo: '2026-11-01', numero: 'OPT-0004-2026', monto: 50, compensacion_numero: 'COMP-1' }]
+  assert.equal(laDelMismoComprobante(' comp-1 ', lista)?.numero, 'OPT-0004-2026')
+  assert.equal(laDelMismoComprobante('COMP-2', lista), null)
+  // Las que paga Tesorería no llevan número: el campo vacío no se parece a ellas.
+  assert.equal(laDelMismoComprobante('  ', lista), null)
 })
 
 test('la renta anual se mira por su año y el otro tributo, por lo que dice', () => {

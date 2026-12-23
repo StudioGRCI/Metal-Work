@@ -6,7 +6,8 @@
  *      comprobante: tres toques emiten una, queda cerrada y sin pago ni egreso.
  *      Con EsSalud no se ofrece.
  *   2. Si la base la rechaza (otra pestaña emitió la del mismo mes), se dice y no
- *      queda ninguno de los dos archivos suelto.
+ *      queda ninguno de los dos archivos suelto. El número de comprobante que ya
+ *      está en otra orden se avisa sin impedirlo.
  *   3. Gerencia recibe el aviso, que abre la orden en «Compensadas», sin botones;
  *      no sale en «Por decidir». Tesorería la ve y no la puede pagar.
  *   4. La que Gerencia rechaza vuelve ya compensada con «Volver a emitir».
@@ -158,11 +159,21 @@ let igv
   comprobar(limpio(await boton.innerText()) === 'Emitir y cerrar la orden', 'con las retenciones, el botón dice que la cierra')
   await boton.click()
   comprobar((await v.count()) === 1 && (await nuevas()).length === 0, 'sin el día, el número ni el comprobante no sale')
-  // Elegido y vuelto atrás a EsSalud, no viaja como compensada.
-  await v.locator('select[name="tributo"]').selectOption('ESSALUD')
-  comprobar((await v.locator('[data-compensacion]').count()) === 0 && limpio(await boton.innerText()) === 'Emitir orden de pago', 'cambiada a EsSalud deja de pedirlo')
-  await v.locator('select[name="tributo"]').selectOption('IGV')
+  comprobar(limpio(await v.locator('label[for$="-monto"]').innerText()).startsWith('Monto compensado') && (await v.getByText('lo que cubrieron las retenciones').isVisible()), 'el monto pasa a ser lo compensado, y lo dice a la vista')
   await compensar(v, '750123456')
+  // Elegido y vuelto atrás, no viaja como compensada ni pierde lo escrito.
+  const pide = v.locator('[data-compensacion]')
+  await v.locator('select[name="tributo"]').selectOption('ESSALUD')
+  comprobar(!(await pide.isVisible()) && (await pide.isDisabled()) && limpio(await boton.innerText()) === 'Emitir orden de pago', 'cambiada a EsSalud deja de pedirlo')
+  await v.locator('select[name="tributo"]').selectOption('IGV')
+  await v.locator('input[name="forma"][value="tesoreria"]').check()
+  comprobar(!(await pide.isVisible()), 'con «Lo paga Tesorería» tampoco')
+  await v.locator('input[name="forma"][value="retenciones"]').check()
+  comprobar((await v.locator('input[name="compensacion_numero"]').inputValue()) === '750123456' && (await pide.innerText()).includes('comprobante-de-compensacion-de-prueba.pdf'), 'de vuelta, lo escrito y el archivo siguen')
+  // El mes que todavía no termina no se puede compensar, y se dice en el campo.
+  await v.locator('input[name="mes"]').fill(hoy.slice(0, 7))
+  comprobar((await pide.getByText(/^Se compensa desde el 01/).count()) === 1, 'con el mes que no termina, el día dice desde cuándo')
+  await v.locator('input[name="mes"]').fill(MES)
   await captura(pagina, 'contabilidad-compensar-1440', false)
   await v.locator('[data-compensacion]').scrollIntoViewIfNeeded()
   await captura(pagina, 'contabilidad-compensar-abajo-1440', false)
@@ -197,7 +208,11 @@ let igv
   await pagina.locator('[data-emitir-orden=""]').click()
   await v.waitFor()
   await llenar(v, { tributo: 'RENTA_CUARTA', monto: '410' })
-  await compensar(v, '750123457')
+  await compensar(v, '750123456')
+  const repetido = v.locator('[data-comprobante-repetido]')
+  comprobar(limpio(await repetido.innerText()).includes(`Ese número ya está en la orden ${igv.numero}, IGV de`), 'el número que ya está en otra orden lo dice, sin impedirlo')
+  await v.locator('input[name="compensacion_numero"]').fill('750123457')
+  comprobar(limpio(await repetido.innerText()) === '', 'y se calla con otro')
   const suId = await v.locator('input[name="id"]').inputValue()
   const otra = await contexto.newPage()
   await otra.goto(`${BASE}/tributos`, { waitUntil: 'networkidle' })
@@ -223,9 +238,13 @@ let igv
   await pagina.locator('[data-emitir-orden=""]').click()
   await v.waitFor()
   await llenar(v, { tributo: 'RENTA_MENSUAL', monto: '2150' })
+  // Con lo de la compensación ya lleno, volver a «Lo paga Tesorería» la manda a Gerencia y no lleva nada de eso.
+  await compensar(v, '750123459')
+  await v.locator('input[name="forma"][value="tesoreria"]').check()
   await boton.click()
   await cerrada(v)
-  await hasta(nuevas, (f) => f.length >= 3)
+  const vuelta = (await hasta(nuevas, (f) => f.length >= 3)).find((o) => o.tributo === 'RENTA_MENSUAL')
+  comprobar(vuelta?.estado === 'POR_APROBAR' && vuelta?.compensacion_numero === null && vuelta?.compensacion_ruta === null && (await archivosDe(vuelta.id)) === 1, 'de vuelta a «Lo paga Tesorería», sale por aprobar y sin comprobante')
   comprobar(errores.length === 0, `sin errores de consola en Contabilidad (${errores.join(' | ')})`)
   await contexto.close()
 }

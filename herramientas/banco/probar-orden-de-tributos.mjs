@@ -441,6 +441,7 @@ let nueva
   // Sin conexión, cerrando la ventana y pasando a otra pestaña: al volver, la fila dice cómo terminó.
   const sinRed = (ruta) => (ruta.request().headers()['next-action'] ? ruta.abort() : ruta.continue())
   await llenarElPago()
+  comprobar(limpio(await v.locator('[data-nota-de-la-orden]').innerText()) === 'Nota de Contabilidad: INTERESES', 'la ventana del pago dice la nota de Contabilidad')
   await pagina.route('**/tributos**', sinRed)
   await v.locator('button[type="submit"]').click()
   await v.getByRole('button', { name: 'Cancelar' }).click()

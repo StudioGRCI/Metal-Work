@@ -139,7 +139,7 @@ export function primeroLoQueEspera<T extends { enQueVa: EnQueVaLaOrden; vence: s
 }
 
 /** Otra orden del mismo tributo y mes: la vigente pide una nota; la rechazada, decir si se reemplaza. */
-export type OtraOrden = LoQueSePaga & { id: string; numero: string; monto: number }
+export type OtraOrden = LoQueSePaga & { id: string; numero: string; monto: number; compensacion_numero?: string | null }
 
 const igual = (texto: string | null) => (texto ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
 
@@ -161,6 +161,15 @@ export function laDelMismoMes(escrita: { tributo: string; detalle: string; mes: 
         (escrita.tributo !== 'OTRO' || igual(v.detalle) === igual(escrita.detalle)),
     ) ?? null
   )
+}
+
+/**
+ * La orden vigente que ya lleva ese número de comprobante, o `null`. No impide
+ * emitir —una resolución puede cubrir varios tributos—, pero lo más común es que
+ * se haya adjuntado la del mes pasado, y ya no hay quien lo revise después.
+ */
+export function laDelMismoComprobante(numero: string, ordenes: readonly OtraOrden[]): OtraOrden | null {
+  return igual(numero) === '' ? null : (ordenes.find((v) => igual(v.compensacion_numero ?? null) === igual(numero)) ?? null)
 }
 
 /** El que sigue a un mes o a un día: `2027-01`. */
