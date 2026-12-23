@@ -43,7 +43,7 @@ begin
     select * from (values
       -- La de producción (20260929228000) y la de la 20261001220000, que es la de aquí.
       ('guardar_etapas_libres', 'c4d76f35112f79fa59ccd4fb7a3e89e2', 'fa1a540aac10f2138f6d2c964c25ded4'),
-      ('codigo_interno_materiales_comparados', '8e8fc2bb0052ac18d114da46bb21900c', 'd9aa109069a2fdef0f496f2fc5372ccf'),
+      ('codigo_interno_materiales_comparados', '8e8fc2bb0052ac18d114da46bb21900c', 'dc302130ccf126b19ef5c2369ffd3a2c'),
       ('codigos_internos_de_diseno', 'fd80b28afec327cb49a5635f5839a2a6', '91bbd5b2349d898a807a212826ec5a5c')
     ) as t(nombre, antes, despues)
   loop
@@ -235,6 +235,8 @@ begin
       join public.orden_compra_material_detalles d on d.orden_compra_id = c.id
       left join reparto r on r.detalle_id = d.id
      where coalesce(r.codigo, public.normalizar_codigo_interno(c.codigo_interno)) = v_codigo
+       -- Al código que no le faltaba nada no le toca parte: no sale con «Comprado 0».
+       and coalesce(r.parte, 1) > 0
        and c.aprobacion not in ('RECHAZADA', 'ANULADA')
        and d.material_id is not null
      group by d.material_id

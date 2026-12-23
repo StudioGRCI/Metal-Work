@@ -47,7 +47,7 @@ export async function VistaEtapas({ codigo }: { codigo: string }) {
       <TarjetaCabecera
         titulo="Etapas de la unidad"
         descripcion={etapas.length > 0 ? `${resumenEtapas(etapas, hoy)}.` : undefined}
-        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida; el supervisor de cada área arma dentro su cronograma de actividades, conectado o no a los planos de Diseño, y marca cuándo empezó y terminó cada una. El avance sale de su reporte diario."
+        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida; el supervisor de cada área arma dentro su cronograma de actividades, conectado o no a los planos de Diseño, y marca cuándo empezó y terminó cada una. El avance sale de su reporte diario. Una etapa cuenta como vencida, una sola vez, si ella o una de sus actividades pasó su fecha."
       />
       <TarjetaCuerpo>
         {etapas.length === 0 ? (
@@ -100,7 +100,7 @@ export async function VistaMateriales({ codigo }: { codigo: string }) {
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="Lo que lleva la unidad contra lo comprado y lo salido"
-          ayuda="La lista de Diseño, material por material, frente a las OC para este código (menos las rechazadas y las anuladas; de una OC que junta varios códigos va solo la parte de este) y a lo que salió del almacén para él (menos lo devuelto)."
+          ayuda="La lista de Diseño, material por material, frente a las OC para este código (también las que esperan a Gerencia, menos las rechazadas y las anuladas) y a lo que salió del almacén para él (menos lo devuelto). De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales."
         />
         <TablaComparada materiales={comparados} />
       </Tarjeta>

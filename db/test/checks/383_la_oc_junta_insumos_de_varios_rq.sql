@@ -32,7 +32,7 @@ begin
   perform set_config('prueba.und', (select id::text from public.unidades_medida where codigo = 'UND'), true);
   perform set_config('prueba.cat', (select id::text from public.categorias_material
                                      where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1), true);
-  foreach v in array array['rq1', 'rq2', 'rq3', 'rq4', 'rqa', 'oc1', 'oc2', 'oc3', 'oc4', 'oc5', 'c1'] loop
+  foreach v in array array['rq1', 'rq2', 'rq3', 'rq4', 'rq5', 'rq6', 'rqa', 'oc1', 'oc2', 'oc3', 'oc4', 'oc5', 'oc6', 'c1'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 
@@ -370,5 +370,60 @@ set local role authenticated;
 select test.afirmar(pg_temp.comprado('CHK383_A', 'm1') = 8 and pg_temp.comprado('CHK383_B', 'm1') = 6,
   'de 14 planchas, 8 van al código A y 6 al B: entre los dos, la orden entera');
 reset role;
+
+-- ============================================ 13. Nada faltaba: a partes iguales
+-- Pasados sus dos días, Logística compra sin la revisión de stock (regla de áreas
+-- conectadas), y Almacén la hace después: lo tenía todo. Sin una parte igual para
+-- cada código, los dos recibirían la orden entera, contada dos veces.
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.emitir_requerimiento(current_setting('prueba.rq5')::uuid, 'OPERACION', current_setting('prueba.area_mtz')::uuid,
+  'CHK383_C', 'Tolva sin revisar de la prueba 383', null, format('[{"material_id": "%s", "cantidad": 2}]', current_setting('prueba.m1'))::jsonb);
+select public.emitir_requerimiento(current_setting('prueba.rq6')::uuid, 'OPERACION', current_setting('prueba.area_prd')::uuid,
+  'CHK383_D', 'Furgón sin revisar de la prueba 383', null, format('[{"material_id": "%s", "cantidad": 5}]', current_setting('prueba.m1'))::jsonb);
+reset role;
+-- La espera no se puede esperar: se lleva la fecha diez días atrás.
+set local session_replication_role = replica;
+update public.requerimientos set creado_en = now() - interval '10 days'
+ where id in (current_setting('prueba.rq5')::uuid, current_setting('prueba.rq6')::uuid);
+set local session_replication_role = origin;
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', current_setting('prueba.rq5')::uuid, 'El área para la tolva sin las planchas');
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', current_setting('prueba.rq6')::uuid, 'El área para el furgón sin las planchas');
+select public.emitir_compra_de_requerimientos(current_setting('prueba.oc6')::uuid,
+  format('[{"material_id": "%s", "cantidad": 7, "precio": 10, "insumos": ["%s", "%s"]}]',
+         current_setting('prueba.m1'), pg_temp.insumo('rq5', 1), pg_temp.insumo('rq6', 1))::jsonb,
+  current_setting('prueba.prov')::uuid, null, null, 'CONTADO', 0, 'PEN', true);
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_C', 'm1') = 2 and pg_temp.comprado('CHK383_D', 'm1') = 5,
+  'sin la revisión de stock, falta todo lo pedido: 2 y 5');
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.rq_revisar_stock(current_setting('prueba.rq5')::uuid, '[{"item": 1, "en_stock": 2}]', 'Había todo');
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_D', 'm1') = 7
+                    and not exists (select 1 from public.codigo_interno_materiales_comparados('CHK383_C')),
+  'si a un código no le faltaba nada, la orden va entera al otro y él no lleva una fila de «Comprado 0»');
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.rq_revisar_stock(current_setting('prueba.rq6')::uuid, '[{"item": 1, "en_stock": 5}]', 'Había todo');
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK383_C', 'm1') = 3.5 and pg_temp.comprado('CHK383_D', 'm1') = 3.5,
+  'si nada faltaba, las 7 planchas van mitad y mitad: la orden se cuenta una vez');
+reset role;
+select test.afirmar((select sum(monto) from public.codigo_interno_lineas('CHK383_C', false)
+                      where fuente = 'COMPRAS' and referencia_id = current_setting('prueba.oc6')::uuid) = 35
+                and (select sum(monto) from public.codigo_interno_lineas('CHK383_D', false)
+                      where fuente = 'COMPRAS' and referencia_id = current_setting('prueba.oc6')::uuid) = 35,
+  'y el costeo las reparte igual');
 
 rollback;

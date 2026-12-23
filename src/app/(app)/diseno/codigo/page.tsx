@@ -453,7 +453,7 @@ async function VistaMateriales({ codigo, completo }: { codigo: string; completo:
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="La lista contra lo comprado y lo salido"
-          ayuda="Lo comprado son las OC para este código, menos las rechazadas y las anuladas; de una OC que junta varios códigos va solo la parte de este. Lo salido, las salidas del almacén para el código menos lo devuelto."
+          ayuda="Lo comprado son las OC para este código, también las que esperan a Gerencia, menos las rechazadas y las anuladas. De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales. Lo salido, las salidas del almacén para el código menos lo devuelto."
         />
         <TablaComparada materiales={comparados} />
       </Tarjeta>
@@ -492,7 +492,7 @@ async function VistaEtapas({ codigo }: { codigo: string }) {
       <TarjetaCabecera
         titulo="Etapas de la unidad"
         descripcion={etapas.length > 0 ? `${resumenEtapas(etapas, hoy)}.` : undefined}
-        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida, y las puede mover. Debajo de cada etapa va el cronograma de actividades que armó su área, con los planos de Diseño que toca cada una; su supervisor marca cuándo empezó y terminó, y el avance sale de su reporte diario. Diseño las consulta."
+        ayuda="Las reparte Recursos Humanos, una por área, con su fecha comprometida, y las puede mover. Debajo de cada etapa va el cronograma de actividades que armó su área, con los planos de Diseño que toca cada una; su supervisor marca cuándo empezó y terminó, y el avance sale de su reporte diario. Una etapa cuenta como vencida, una sola vez, si ella o una de sus actividades pasó su fecha. Diseño las consulta."
       />
       <TarjetaCuerpo>
         {etapas.length === 0 ? (

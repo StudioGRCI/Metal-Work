@@ -79,7 +79,7 @@ const [dis, mtz, prd] = [await area('DIS'), await area('MTZ'), await area('PRD')
 const cliente = (
   await uno(
     `insert into public.clientes (tipo_documento, numero_documento, razon_social)
-     select 'RUC', n::text, 'CLIENTE DE PRUEBA QA ETAPAS S.A.C.' from generate_series(20100071000::bigint, 20100071099::bigint) n where public.ruc_es_valido(n::text) limit 1
+     select 'RUC', n::text, 'CLIENTE DE PRUEBA QA ETAPAS S.A.C.' from generate_series(20999711000::bigint, 20999711099::bigint) n where public.ruc_es_valido(n::text) limit 1
      on conflict (tipo_documento, numero_documento) do update set razon_social = excluded.razon_social returning id`,
   )
 ).id
@@ -124,7 +124,7 @@ const proveedor = (
   await uno(
     `insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
      select n::text, 'PROVEEDOR DE PRUEBA QA ETAPAS', 'Av. Argentina 457, Lima', '999 333 447'
-       from generate_series(20100072000::bigint, 20100072099::bigint) n where public.ruc_es_valido(n::text) limit 1
+       from generate_series(20999712000::bigint, 20999712099::bigint) n where public.ruc_es_valido(n::text) limit 1
      on conflict (tipo_documento, numero_documento) do update set activo = true returning id`,
   )
 ).id
@@ -289,7 +289,7 @@ await Promise.all([
   const tarjeta = pagina.locator('div').filter({ has: pagina.locator('table') }).filter({ hasText: 'contra lo comprado y lo salido' }).last()
   await tarjeta.locator('button[aria-expanded]').first().click()
   await pagina.getByText('de una OC que junta varios códigos va solo la parte de este').waitFor({ timeout: 5000 }).catch(() => {})
-  comprobar(limpio(await tarjeta.innerText()).includes('va solo la parte de este'), `${quien} a ${ancho}: la «i» dice que va solo la parte de este código`)
+  comprobar(limpio(await tarjeta.innerText()).includes('va solo la parte de este, en proporción a lo que le faltaba'), `${quien} a ${ancho}: la «i» dice que va solo la parte de este código`)
   comprobar((await desborda(pagina)) <= 0, `${quien} a ${ancho}: con la «i» abierta tampoco se desliza de costado`)
   await capturar(pagina, `2-comprado-${quien}-${ancho}`)
   await tarjeta.screenshot({ path: `${CAPTURAS}/2-comprado-${quien}-${ancho}-tarjeta.png` })
