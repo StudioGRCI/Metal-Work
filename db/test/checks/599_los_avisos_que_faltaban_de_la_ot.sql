@@ -599,6 +599,12 @@ values ('9594-2026', pg_temp.id('cliente'), pg_temp.id('uni5'), (select id from 
 select test.afirmar(pg_temp.sin_leer('req', 'Se anuló la OT 9592-2026: pide la revisión de la salida del vehículo') = 0,
   'con otra OT de garantía, el vehículo la espera y su aviso se da por leído');
 select set_config('prueba.gar3', (select id::text from public.ordenes_trabajo where numero = '9594-2026'), true);
+-- Sin reclamo que la espere, la anulada no habla de otra OT.
+savepoint sin_reclamo;
+select pg_temp.anula_gerencia('gar3', 'Se registró dos veces');
+select pg_temp.le_llega('req', 'Se anuló la OT 9594-2026: pide la revisión de la salida del vehículo', '/vehiculos/' || pg_temp.txt('vg'),
+  'Ya no hay trabajo que esperar. Cierra la ficha de salida del vehículo %');
+rollback to savepoint sin_reclamo;
 -- Con el estado de la OT a mano («Entre áreas»), la garantía termina igual y el aviso sale.
 savepoint a_mano;
 select pg_temp.como('admin');

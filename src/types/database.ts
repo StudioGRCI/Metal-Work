@@ -29745,7 +29745,7 @@ export type Database = {
         }
         Returns: string
       }
-      vehiculo_espera_otra_garantia: {
+      vehiculo_espera_otra_ot: {
         Args: {
           p_registro: string | null
         }
