@@ -1211,6 +1211,16 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       return (data ?? []).filter((r) => !pagosDe(r).some((p) => !p.anulado_en)).length
     },
   })
+  // Los sueldos de la oficina que registró RR. HH. y Tesorería deposita (migración 20270124100000).
+  if (perfil.permisos.includes('tesoreria.registrar_pagos')) tareas.push({
+    clave: 'sueldos_oficina_por_pagar', ruta: '/tesoreria/sueldos-oficina', tono: 'aviso',
+    texto: n => plural(n, 'sueldo de la oficina por pagar', 'sueldos de la oficina por pagar'),
+    contar: async () => {
+      const { data, error } = await supabase.rpc('tesoreria_sueldos_por_pagar')
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return data ?? 0
+    },
+  })
   if (perfil.rol.codigo !== 'ADMIN' && puede(perfil, 'rrhh.aprobar_rxh')) tareas.push({
     clave: 'rxh_personal_por_aprobar', ruta: '/rrhh/recibos-por-honorarios?ver=por-aprobar', tono: 'aviso',
     texto: n => plural(n, 'recibo por honorarios del personal por aprobar', 'recibos por honorarios del personal por aprobar'),

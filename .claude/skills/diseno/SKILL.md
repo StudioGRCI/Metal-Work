@@ -259,7 +259,11 @@ gente sepa dónde mirar sin aprender cada pantalla:
 1. **La cabecera de la OT, idéntica en todas**: `CabeceraDeOrden`
    (`ordenes/[id]/cabecera-orden.tsx`) con número, estado, cliente, acciones,
    avisos y franja de avance. Una ruta aparte (como `/planos`) la usa igual; no
-   se arma otra.
+   se arma otra. En el teléfono, fuera del Resumen, va corta: el avance y la
+   entrega en un renglón, y la OC, la cotización y qué la mueve después se leen en
+   el Resumen (qué la entrega, también en Entrega). Con todo en cada pestaña, la
+   sección empezaba casi al final de la pantalla y cambiar de pestaña parecía no
+   hacer nada (2026-12-23). Lo que está vencido o pasa la entrega se queda.
 2. **Dónde está y qué falta**: el siguiente paso, lo observado que le toca a
    quien mira y las cifras de la pestaña.
 3. **El trabajo de la pestaña**: la acción principal y la lista con la que se
@@ -267,6 +271,13 @@ gente sepa dónde mirar sin aprender cada pantalla:
 4. **Para consultar**: datos de referencia, configuración que se toca poco
    («Personas que elaboran los planos», la merma), historial
    y notas. Siempre al final.
+
+Lo que la OT ya no guarda porque se lleva por el código interno (materiales,
+planos, taller) no sale en ceros ni con «todavía no hay»: va `EnSuCodigo`, que
+dice dónde está y quién lo carga, con el enlace a la pantalla del código que ese
+puesto sí abre (`enlaceDelCodigoPara`: Diseño, Códigos internos o Seguimiento;
+sin ninguna, el texto solo). Lo que la OT trae de antes sigue debajo, cerrado y
+sin «Vencida» ni «Toca ahora», que nadie va a atender ahí (2026-12-23).
 
 Una sola columna de lectura. Dos columnas solo para bloques del mismo nivel
 (Cliente | Datos del trabajo), nunca para mezclar niveles: la rejilla de dos
@@ -1276,6 +1287,13 @@ en un check con `set local role authenticated`.
   `flex`, un `absolute` o una celda necesita su ancho o su `grid-cols-*`: ya no
   toma el de su contenido. Un `whitespace-nowrap` largo dentro de una rejilla
   ahora se sale de su columna en vez de ensanchar la página: va con `truncate`.
+
+- **Una vista de tablero no sirve para la ficha de un documento cerrado.** Las
+  etapas de la OT salían de `ot_tablero_etapas`, que esconde las órdenes
+  entregadas, facturadas y anuladas: la OT cerrada decía «Diseño aún no definió
+  las etapas» con todas hechas, y sus tareas, «Etapa: Sin nombre». La ficha lee
+  la tabla (`listarEtapas`, de `ot_etapas`); la vista queda para el tablero
+  (2026-12-23).
 
 - **Una columna nueva no aparece sola.** Aunque esté en la base y en los tipos,
   la pantalla la ignora hasta que se agrega al `select` explícito de

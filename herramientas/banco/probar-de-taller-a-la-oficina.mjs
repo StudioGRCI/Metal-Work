@@ -210,7 +210,7 @@ try {
   const libres = Number(hasta.slice(8)) - Number(corte.slice(8))
   comprobar((await texto(deJulia)).includes(`${libres} días sin pago, desde el ${ddmm(sumar(corte, 1))}`), `a Julia le faltan solo los días de la oficina, desde el siguiente al ${ddmm(corte)} (${await texto(deJulia)})`)
   const deRita = await texto(faltan.filter({ hasText: rita.nombres }))
-  comprobar(/cobra con recibo/.test(deRita) && /solo para el costeo/.test(deRita), `la fila de Rita dice que se registra solo para el costeo (${deRita})`)
+  comprobar(/cobra con recibo por honorarios/.test(deRita), `la fila de Rita dice que cobra con recibo (${deRita})`)
 
   await pagina.getByRole('button', { name: 'Registrar pago' }).click()
   const v = ventana(pagina)
@@ -245,6 +245,8 @@ try {
   const porPagarle = async () => (await consulta(`select coalesce(sum(horas), 0)::float8 h from public.planilla_diaria_pendiente() where trabajador_id = $1`, [julia.id]))[0].h
   const antes = await porPagarle()
   await v.locator('input[name="monto"]').fill('80')
+  // Son días de un mes que ya pasó: la ventana pide decir si ya se depositó.
+  await v.locator('select[name="deposito"]').selectOption('falta')
   await v.getByRole('button', { name: 'Registrar', exact: true }).click()
   await v.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
   comprobar(antes > 0 && (await porPagarle()) === antes, `registrado ese día, la planilla le sigue pagando los demás (${antes} h antes, ${await porPagarle()} h después)`)
@@ -276,6 +278,7 @@ try {
   await v.locator('input[name="desde"]').fill(sumar(suelto, 1))
   await v.locator('input[name="hasta"]').fill(hasta)
   await v.locator('input[name="monto"]').fill('2400')
+  await v.locator('select[name="deposito"]').selectOption('falta')
   await v.getByRole('button', { name: 'Registrar', exact: true }).click()
   const rechazo = await texto(v.getByRole('alert'))
   comprobar(/ya cobra días del .* en la planilla diaria/.test(rechazo), `el pago que cruza la planilla no entra (${rechazo})`)
@@ -285,6 +288,8 @@ try {
   await v.locator('input[name="desde"]').fill(sumar(corte, 1))
   await v.locator('input[name="hasta"]').fill(hasta)
   await v.locator('input[name="monto"]').fill('1200')
+  // Con otros días, la ventana pregunta otra vez si ya se depositó.
+  await v.locator('select[name="deposito"]').selectOption('falta')
   await v.locator('[name="nota"]').fill(NOTA)
   cortando = true
   await cortarRespuesta(pagina, NOTA)

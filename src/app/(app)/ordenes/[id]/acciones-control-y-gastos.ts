@@ -196,7 +196,7 @@ export async function guardarControlVehicular(_previo: unknown, datos: FormData)
   if (resultado.error) return { ok: false, error: mensajeDeError(resultado.error) }
   if (!resultado.data) return { ok: false, error: NO_TOCO_NADA }
   revalidatePath(`/ordenes/${v.orden_id}`)
-  return { ok: true, mensaje: `Ficha ${resultado.data.id} ${v.accion === 'GUARDAR' ? 'guardada' : v.accion === 'CERRAR_INGRESO' ? 'con ingreso cerrado' : 'con salida cerrada'}.` }
+  return { ok: true, mensaje: `Ficha ${v.accion === 'GUARDAR' ? 'guardada' : v.accion === 'CERRAR_INGRESO' ? 'con ingreso cerrado' : 'con salida cerrada'}.` }
 }
 
 export async function adjuntarControlFirmado(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {

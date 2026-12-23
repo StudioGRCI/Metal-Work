@@ -7,7 +7,12 @@ import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { puede, type PerfilSesion } from '@/lib/sesion'
 
-export async function AtencionMaterialesDeOrden({ ordenId, perfil }: { ordenId: string; perfil: PerfilSesion }) {
+export async function AtencionMaterialesDeOrden({ ordenId, perfil, porCodigo = false }: {
+  ordenId: string
+  perfil: PerfilSesion
+  /** Los materiales de la unidad van por su código: sin solicitudes propias, la OT no ofrece pedirlos aquí. */
+  porCodigo?: boolean
+}) {
   const permisos = {
     verRequerimientos: puede(perfil, ['requerimientos.ver', 'diseno.planos', 'compras.ver', 'almacen.ver']),
     aprobarDiseno: puede(perfil, 'diseno.planos'),
@@ -26,6 +31,7 @@ export async function AtencionMaterialesDeOrden({ ordenId, perfil }: { ordenId: 
     permisos.crearCompra ? codigosParaElegir() : Promise.resolve(null),
     permisos.recibir ? reglasDeCompras() : Promise.resolve(null),
   ])
+  if (porCodigo && datos.lineas.length === 0) return null
   const clavesCompra = Object.fromEntries(
     [...new Set(datos.lineas.map((linea) => linea.requerimiento_id).filter((id): id is string => Boolean(id)))]
       .map((id) => [id, crypto.randomUUID()]),
