@@ -238,7 +238,7 @@ export function ArchivosDeOrden({
               Todavía no se subió el PDF de la orden.{!sube && ' Lo sube la oficina o el supervisor.'}
             </p>
           ) : (
-            <ul className="divide-y divide-borde">
+            <ul className="divide-y divide-borde" data-visor-grupo="Orden de trabajo">
               {lista.map((a) => (
                 <FilaAdjunto
                   key={a.id}

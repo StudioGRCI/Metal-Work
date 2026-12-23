@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers'
 
+import { VisorDeArchivos } from '@/components/archivos/visor-de-archivos'
 import { BarraInferior } from '@/components/estructura/barra-inferior'
 import { ContextoMenu } from '@/components/estructura/contexto-menu'
 import { BarraLateral } from '@/components/estructura/barra-lateral'
@@ -37,6 +38,7 @@ export default async function LayoutAplicacion({ children }: LayoutProps<'/'>) {
       <AbrirAvisoDelCelular usuario={perfil.id} />
       <RefrescoAlVolver sinLeer={sinLeer} compilacion={compilacionDelServidor()} contar={contarAvisosYDespliegue} />
       <IdaQueNoSalio />
+      <VisorDeArchivos />
       <div className="flex flex-1">
         <BarraLateral plegado={plegado} permisos={perfil.permisos} esAdmin={esAdmin} rolCodigo={perfil.rol.codigo} pendientes={pendientes.porRuta} sinComprobar={pendientes.sinComprobar}>
           <PerfilMenu puesto={perfil.puesto} rol={perfil.rol.nombre} />

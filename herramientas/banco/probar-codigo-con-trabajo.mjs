@@ -125,12 +125,15 @@ const sinCodigo = await sembrar(null, 'sin código')
 const adelantada = await sembrar(null, 'su código ya tiene un registro')
 const compartida = await sembrar(`PRB_COD${sello}_DOS`, 'la unidad tiene otra OT')
 // Lo que ya estaba con ese código antes de su OT, y la OT anulada de la misma unidad: a mano, sin sus disparadores.
+// Un número libre de cuatro cifras: uno más largo adelantaría la serie, y «Crear la OT» ya no emitiría en este banco.
+const { numero: numeroAnulada } = await uno(`select n || '-2026' as numero from generate_series(9100, 9999) n
+  where not exists (select 1 from public.ordenes_trabajo o where o.numero = n || '-2026') order by random() limit 1`)
 await base.query('begin')
 await base.query('set local session_replication_role = replica')
 await base.query(`insert into public.codigo_etapas (codigo_interno, orden, nombre, creado_por)
                   select $1, 1, 'Habilitado', id from public.usuarios where correo = 'rrhh.local@metalwork.test'`, [`PRB_COD${sello}_ANTES`])
 await base.query(`insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, descripcion, estado, motivo_anulacion)
-                  values ($1, $2, $3, $4, $5, 'ANULADA', 'Prueba: se anuló')`, [`9${sello}-2026`, cliente, compartida.unidad, sede, `Prueba ${sello} · la anulada`])
+                  values ($1, $2, $3, $4, $5, 'ANULADA', 'Prueba: se anuló')`, [numeroAnulada, cliente, compartida.unidad, sede, `Prueba ${sello} · la anulada`])
 await base.query('commit')
 // Diseño ya leyó el aviso de la OT con el código mal escrito; Ventas todavía no. A
 // Diseño le queda otro sin leer: el de su lista ya pintada y el que salió al celular.
@@ -363,7 +366,7 @@ try {
     const { pagina, contexto } = await entrar('administracion.local@metalwork.test', TELEFONO)
     const { v, campo } = await editar(pagina, compartida.orden)
     comprobar(!(await campo.isEditable()) && (await loQueDice(campo))
-        === `Esta unidad también tiene la OT 9${sello}-2026 (anulada). El código es de la unidad: no se pone ni se cambia desde una sola OT.`,
+        === `Esta unidad también tiene la OT ${numeroAnulada} (anulada). El código es de la unidad: no se pone ni se cambia desde una sola OT.`,
       `[Otra OT] lo dice al abrirse y el código queda para leer («${await loQueDice(campo)}»)`)
     await v.locator('[data-traba-del-codigo]').scrollIntoViewIfNeeded()
     await captura(pagina, 'unidad-con-otra-ot-390')

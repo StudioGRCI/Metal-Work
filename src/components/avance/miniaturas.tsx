@@ -5,7 +5,8 @@ type Foto = { id: string; ruta_storage: string; pie?: string | null }
 /**
  * Las fotos de un reporte, en una fila que se desliza de costado si no caben.
  *
- * Cada una abre la foto entera en otra pestaña. Los enlaces son firmados y
+ * Cada una abre la foto entera en el visor, y ahí se pasa a la siguiente. Los
+ * enlaces son firmados y
  * vencen a los diez minutos: una foto cuyo enlace no llegó simplemente no se
  * pinta, y el texto del reporte se lee igual.
  */
@@ -25,7 +26,7 @@ export function Miniaturas({
   if (visibles.length === 0) return null
 
   return (
-    <div className={cn('-mx-1 flex gap-2 overflow-x-auto px-1 pb-1', className)}>
+    <div className={cn('-mx-1 flex gap-2 overflow-x-auto px-1 pb-1', className)} data-visor-grupo={alt}>
       {visibles.map((f) => {
         const url = enlaces[f.ruta_storage]
         return (

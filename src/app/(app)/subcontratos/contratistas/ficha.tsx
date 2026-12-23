@@ -264,8 +264,8 @@ function Recibo({ r, tipo, llevaManoObra }: { r: ReciboDelContratista; tipo: Tip
           ) : (
             <Insignia tono={ESTADO_RECIBO[estado].tono}>{pago ? `Pagado el ${fecha(pago.fecha_pago)}` : ESTADO_RECIBO[estado].etiqueta}</Insignia>
           )}
-          <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
-          {pago && <EnlaceArchivo enlace={pago.enlace} texto="Voucher" />}
+          <EnlaceArchivo enlace={r.enlace} texto="Recibo" de={`Recibo ${r.numero}`} />
+          {pago && <EnlaceArchivo enlace={pago.enlace} texto="Voucher" de={`Recibo ${r.numero}`} />}
         </div>
         {r.anulado_en && <p className="text-xs text-peligro">Anulado: {r.motivo_anulacion}</p>}
       </div>

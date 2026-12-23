@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { enlacesDeFotos } from '@/lib/datos/avances'
-import { salidaDelVehiculoDeLaOt } from '@/lib/datos/ordenes'
+import { actasAnuladasDeLaOt, salidaDelVehiculoDeLaOt } from '@/lib/datos/ordenes'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -136,7 +136,7 @@ export async function expedienteDeOrden(ordenId: string, opciones: { verCosteo: 
   const supabase = await createClient()
   const verMargen = opciones.verCosteo && Boolean(opciones.verMargen)
 
-  const [etapas, areas, diario, evidencias, acta, liberacion, salida, planos, materiales, resumen, detalle, enSoles, cierre, margen, venta, presupuesto, salidaDelVehiculo] =
+  const [etapas, areas, diario, evidencias, acta, liberacion, salida, planos, materiales, resumen, detalle, enSoles, cierre, margen, venta, presupuesto, salidaDelVehiculo, actasAnuladas] =
     await Promise.all([
       supabase
         .from('ot_etapas')
@@ -169,12 +169,15 @@ export async function expedienteDeOrden(ordenId: string, opciones: { verCosteo: 
         .from('ot_entregas')
         .select('numero, fecha_entrega, recibe_nombre, recibe_cargo, conforme, garantia_meses, garantia_vence, salida_confirmada_en')
         .eq('orden_id', ordenId)
+        // La vigente: las anuladas van en `actasAnuladas`.
+        .is('anulada_en', null)
         .maybeSingle(),
       supabase.from('liberaciones_tesoreria').select('liberado_en, observacion').eq('orden_id', ordenId).maybeSingle(),
       supabase
         .from('ot_salidas')
         .select('creado_en, constancia, entrega:ot_entregas!inner(orden_id)')
         .eq('entrega.orden_id', ordenId)
+        .is('entrega.anulada_en', null)
         .maybeSingle(),
       supabase
         .from('ot_planos')
@@ -212,6 +215,7 @@ export async function expedienteDeOrden(ordenId: string, opciones: { verCosteo: 
       // La salida que consta en el registro del vehículo, la misma de la pestaña
       // «Entrega»: la lee todo el que ve la OT.
       salidaDelVehiculoDeLaOt(ordenId),
+      actasAnuladasDeLaOt(ordenId),
     ])
 
   if (etapas.error) throw new Error(`No se pudieron leer las etapas: ${etapas.error.message}`)
@@ -263,6 +267,8 @@ export async function expedienteDeOrden(ordenId: string, opciones: { verCosteo: 
     })) satisfies ReporteExpediente[],
     reportesAlTope: (diario.data ?? []).length >= TOPE_REPORTES,
     acta: (acta.data ?? null) as ActaExpediente | null,
+    /** Las actas que se anularon: conservan su número y su motivo. `null` si no se pudieron leer. */
+    actasAnuladas,
     liberacion: liberacion.data ?? null,
     salida: salida.data ? { creado_en: salida.data.creado_en, constancia: salida.data.constancia } : null,
     /** Cuándo salió el vehículo de la planta según su registro; `null` si no salió o salió al arenado. */

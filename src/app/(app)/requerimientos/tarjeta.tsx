@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ChevronDown, ClipboardList, ExternalLink, FileCheck2, PackageCheck, Truck, Workflow } from 'lucide-react'
+import { ChevronDown, ClipboardList, FileCheck2, Image as ImageIcon, PackageCheck, Truck, Workflow } from 'lucide-react'
 
 import { HistorialDeCorrecciones } from '@/components/correcciones/historial'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
@@ -858,11 +858,11 @@ function SalidasDelInsumo({
                     target="_blank"
                     rel="noopener"
                     className="inline-flex min-h-11 items-center gap-1 px-1 font-medium text-acento hover:underline pointer-fine:min-h-0"
+                    data-visor-nombre={`Foto de la entrega${s.numero ? ` ${s.numero}` : ''}`}
                     data-ver-foto={s.numero ?? s.id}
                   >
+                    <ImageIcon aria-hidden className="size-3.5" />
                     Ver foto
-                    <ExternalLink aria-hidden className="size-3.5" />
-                    <span className="sr-only"> (se abre en otra pestaña)</span>
                   </a>
                 )}
                 {/* Montado también con la nota abierta: sin botón, guarda el aviso de lo que se anotó. */}

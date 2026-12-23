@@ -167,7 +167,6 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
                     data-ver-documento-final
                   >
                     Ver el documento final
-                    <span className="sr-only"> (se abre en otra pestaña)</span>
                   </Link>
                 )}
               </div>
@@ -515,7 +514,7 @@ function FilaDeArchivo({ archivo: a, cierraElTramite }: { archivo: ArchivoDelTra
         )}
       </div>
       <AccionesDeFila>
-        <EnlaceBoton href={`/tramites/archivo/${a.id}`} target="_blank" prefetch={false} variante="contorno" tamano="sm" aria-label={`Ver ${nombre} (se abre en otra pestaña)`} data-ver-archivo>
+        <EnlaceBoton href={`/tramites/archivo/${a.id}`} target="_blank" prefetch={false} variante="contorno" tamano="sm" aria-label={`Ver ${nombre}`} data-ver-archivo>
           Ver
         </EnlaceBoton>
         {a.puede_retirar && <RetirarArchivo id={a.id} nombre={nombre} esElFinal={cierraElTramite} />}

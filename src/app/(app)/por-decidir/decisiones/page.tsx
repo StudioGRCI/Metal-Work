@@ -13,6 +13,7 @@ import {
   NOMBRE_DEL_TIPO,
   TIPOS_DE_DECISION,
   decisionesDelMes,
+  etiquetaDeLaDecision,
   type Decision,
   type TipoDecision,
 } from '@/lib/datos/decisiones'
@@ -190,6 +191,7 @@ export default async function PaginaDecisionesTomadas({ searchParams }: PageProp
               <tbody>
                 {filas.map((f) => {
                   const d = DECISION[f.decision]
+                  const etiqueta = etiquetaDeLaDecision(f.tipo, f.decision)
                   const deQue = [f.codigo && f.codigo !== f.nombre ? f.codigo : null, f.detalle].filter(Boolean).join(' · ')
                   return (
                     <TR key={f.clave} data-decision={f.decision} data-tipo={f.tipo}>
@@ -200,12 +202,12 @@ export default async function PaginaDecisionesTomadas({ searchParams }: PageProp
                         {deQue && <p className="text-xs text-texto-suave">{deQue}</p>}
                         {/* En el teléfono, la decisión y la fecha en un renglón, bajo el documento. */}
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 md:hidden">
-                          <Insignia tono={d.tono}>{d.etiqueta}</Insignia>
+                          <Insignia tono={d.tono}>{etiqueta}</Insignia>
                           <span className="tabular text-xs text-texto-suave">{fechaHora(f.en)}</span>
                         </div>
                       </TD>
                       <TD className="hidden md:table-cell">
-                        <Insignia tono={d.tono}>{d.etiqueta}</Insignia>
+                        <Insignia tono={d.tono}>{etiqueta}</Insignia>
                       </TD>
                       <TD data-rotulo="Motivo" className={f.motivo ? 'text-sm text-texto' : 'hidden text-xs text-texto-suave md:table-cell'}>
                         {f.motivo ?? '—'}

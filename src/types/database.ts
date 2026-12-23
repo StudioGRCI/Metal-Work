@@ -9031,6 +9031,13 @@ export type Database = {
           actualizado_en: string
           salida_confirmada_por: string | null
           salida_confirmada_en: string | null
+          anulada_en: string | null
+          anulada_por: string | null
+          motivo_anulacion: string | null
+          unidad_ya_entregada: boolean | null
+          lo_dijo_su_vehiculo: boolean | null
+          constancia_tambien_mal: boolean | null
+          ot_venia_de: string | null
         }
         Insert: {
           id?: string
@@ -9049,6 +9056,13 @@ export type Database = {
           actualizado_en?: string
           salida_confirmada_por?: string | null
           salida_confirmada_en?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
+          unidad_ya_entregada?: boolean | null
+          lo_dijo_su_vehiculo?: boolean | null
+          constancia_tambien_mal?: boolean | null
+          ot_venia_de?: string | null
         }
         Update: {
           id?: string
@@ -9067,8 +9081,22 @@ export type Database = {
           actualizado_en?: string
           salida_confirmada_por?: string | null
           salida_confirmada_en?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
+          unidad_ya_entregada?: boolean | null
+          lo_dijo_su_vehiculo?: boolean | null
+          constancia_tambien_mal?: boolean | null
+          ot_venia_de?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "ot_entregas_anulada_por_fkey"
+            columns: ["anulada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "ot_entregas_creado_por_fkey"
             columns: ["creado_por"]
@@ -18502,6 +18530,20 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      antes_de_dar_el_codigo: {
+        Args: {
+          p_cotizacion: string | null
+          p_unidad: number | null
+          p_codigo: string | null
+          p_orden: string | null
+        }
+        Returns: {
+          que: string | null
+          codigo: string | null
+          ot: string | null
+          lleva: string | null
+        }[]
+      }
       anticipo_sin_descontar_del_ruc: {
         Args: {
           p_ruc: string | null
@@ -18511,6 +18553,15 @@ export type Database = {
           monto: number | null
           compras: string | null
         }[]
+      }
+      anular_acta_de_conformidad: {
+        Args: {
+          p_entrega: string | null
+          p_motivo: string | null
+          p_ya_se_entrego: boolean | null
+          p_constancia_tambien_mal?: boolean | null
+        }
+        Returns: Json
       }
       anular_asistencia: {
         Args: {
@@ -20931,6 +20982,13 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      como_se_escribe_el_codigo: {
+        Args: {
+          p_codigo: string | null
+          p_orden?: string | null
+        }
+        Returns: string
+      }
       completar_cuenta_acceso: {
         Args: {
           p_cuenta: string | null
@@ -21874,6 +21932,37 @@ export type Database = {
           codigo_interno: string | null
         }[]
       }
+      de_quien_es_el_codigo: {
+        Args: {
+          p_codigo: string | null
+          p_menos: string | null
+        }
+        Returns: string
+      }
+      decidir_compra_segun_lo_visto: {
+        Args: {
+          p_compra: string | null
+          p_aprueba: boolean | null
+          p_motivo: string | null
+          p_visto: Json | null
+        }
+        Returns: string
+      }
+      decidir_servicio_segun_lo_visto: {
+        Args: {
+          p_id: string | null
+          p_aprueba: boolean | null
+          p_motivo: string | null
+          p_visto: Json | null
+        }
+        Returns: string
+      }
+      decir_lo_del_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: string
+      }
       decir_lo_registrado: {
         Args: {
           p_lleva: string[] | null
@@ -22736,6 +22825,14 @@ export type Database = {
           p_ruta: string | null
         }
         Returns: boolean
+      }
+      escrituras_con_trabajo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          codigo: string | null
+        }[]
       }
       estado_de_cuenta_contratistas: {
         Args: {
@@ -24802,6 +24899,12 @@ export type Database = {
         }
         Returns: number
       }
+      ot_acta_anterior_a_su_vehiculo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: boolean
+      }
       ot_anotar_para_poner_al_dia: {
         Args: {
           p_clave: string | null
@@ -24865,6 +24968,12 @@ export type Database = {
         Returns: boolean
       }
       ot_cuando_salio_su_vehiculo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
+      }
+      ot_donde_esta_su_unidad: {
         Args: {
           p_orden: string | null
         }
@@ -25881,6 +25990,20 @@ export type Database = {
       puesto_de: {
         Args: {
           p_usuario: string | null
+        }
+        Returns: string
+      }
+      que_cambio_en_el_servicio: {
+        Args: {
+          p_id: string | null
+          p_visto: Json | null
+        }
+        Returns: string
+      }
+      que_cambio_en_la_compra: {
+        Args: {
+          p_compra: string | null
+          p_visto: Json | null
         }
         Returns: string
       }
@@ -29955,6 +30078,15 @@ export type Database = {
           p_n: number | null
         }
         Returns: string
+      }
+      unidades_libres_con_factura_de_todas: {
+        Args: {
+          p_ids: string[] | null
+        }
+        Returns: {
+          cotizacion: string | null
+          numero_de_unidad: number | null
+        }[]
       }
       unidades_libres_ya_facturadas: {
         Args: {
