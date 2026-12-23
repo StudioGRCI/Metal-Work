@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
-import { fecha } from '@/lib/format'
+import { fecha, hoyLima } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -28,6 +28,7 @@ export async function registrarTipoDeCambio(_previo: unknown, datos: FormData): 
   const compra = Number(v.compra)
   const venta = Number(v.venta)
   if (compra <= 0 || venta <= 0) return { ok: false, error: 'El cambio debe ser mayor que cero.' }
+  if (v.fecha > hoyLima()) return { ok: false, error: 'La fecha no puede ser posterior a hoy.' }
   if (venta < compra) return { ok: false, error: 'El cambio de venta no puede ser menor que el de compra.' }
 
   const db = await createClient()

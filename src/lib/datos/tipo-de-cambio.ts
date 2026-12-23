@@ -22,15 +22,20 @@ export async function faltaElCambioDe(hoy: string): Promise<boolean> {
 /**
  * Los días pasados con documentos en dólares y sin cambio, del más antiguo al
  * más reciente (migración 20270109100000). La función pide
- * `tesoreria.tipo_cambio`: quien solo lo consulta no la llama.
+ * `tesoreria.tipo_cambio`: quien solo lo consulta no la llama. Mientras la base
+ * no la tiene (el despliegue llega antes que la migración) va sin días: si no,
+ * se caía también el formulario con que se registra el cambio.
  */
 export async function diasSinCambio(): Promise<DiaSinCambio[]> {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(() => supabase.rpc('dias_sin_cambio'), ['fecha'])
-  if (error) throw new Error(`No se pudo leer qué días esperan su cambio: ${error.message}`)
+  if (error) {
+    if (error.code === 'PGRST202') return []
+    throw new Error(`No se pudo leer qué días esperan su cambio: ${error.message}`)
+  }
   return data.flatMap((d) =>
     d.fecha
-      ? [{ fecha: d.fecha, facturas: d.facturas ?? 0, cotizaciones: d.cotizaciones ?? 0, ordenes: d.ordenes ?? 0, compras: d.compras ?? 0 }]
+      ? [{ fecha: d.fecha, facturas: d.facturas ?? 0, cotizaciones: d.cotizaciones ?? 0, ordenes: d.ordenes ?? 0, compras: d.compras ?? 0, gastos: d.gastos ?? 0 }]
       : [],
   )
 }

@@ -19,9 +19,11 @@ test('el día de la dirección vale si existe y no es futuro', () => {
 })
 
 test('dice qué documentos esperan, sin nombrar lo que no hay', () => {
-  const nada = { fecha: '2026-10-29', facturas: 0, cotizaciones: 0, ordenes: 0, compras: 0 }
+  const nada = { fecha: '2026-10-29', facturas: 0, cotizaciones: 0, ordenes: 0, compras: 0, gastos: 0 }
   assert.equal(loQueLoEspera({ ...nada, facturas: 1 }), '1 factura de venta')
   assert.equal(loQueLoEspera({ ...nada, facturas: 2, cotizaciones: 1 }), '2 facturas de venta y 1 cotización aprobada')
   assert.equal(loQueLoEspera({ ...nada, facturas: 2, cotizaciones: 3, ordenes: 2, compras: 1 }), '2 facturas de venta, 3 cotizaciones aprobadas, 2 OT y 1 compra o servicio')
+  assert.equal(loQueLoEspera({ ...nada, gastos: 1 }), '1 gasto o salida del almacén')
+  assert.equal(loQueLoEspera({ ...nada, facturas: 1, gastos: 3 }), '1 factura de venta y 3 gastos o salidas del almacén')
   assert.equal(loQueLoEspera(nada), '')
 })

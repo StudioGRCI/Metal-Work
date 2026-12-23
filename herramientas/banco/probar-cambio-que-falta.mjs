@@ -7,9 +7,13 @@
  *      cambio de hoy y cuántos días pasados tienen documentos en dólares sin el
  *      suyo.
  *   2. En «Tipo de cambio» están esos días con lo que los espera, los mismos que
- *      da la base. «Registrar» deja la fecha puesta y el cursor en la compra.
+ *      da la base, también los de un gasto en dólares que no es factura ni OC.
+ *      «Registrar» deja la fecha fija y el cursor en la compra; la venta menor
+ *      que la compra se rechaza con el cursor en la venta.
  *   3. Al guardar uno salen de la lista ese y los nueve siguientes, y el globo
- *      baja solo, sin recargar. Con el de hoy, el recordatorio se va.
+ *      baja solo, sin recargar; «Registrar el siguiente» queda con el cursor y
+ *      lleva al que sigue. Con el de hoy, el recordatorio se va. Una fecha
+ *      posterior a hoy no entra.
  *   4. En un feriado el de hoy no se pide.
  *   5. Administración ve los mismos días y los puede registrar, sin
  *      recordatorio. Gerencia consulta el cambio sin la lista ni el formulario,
@@ -18,7 +22,8 @@
  *      que falta cobrar es el saldo: la factura cancelada con un cobro menor no
  *      debe nada. Sin facturas en soles, no dice «nada facturado todavía».
  *
- * Siembra por SQL una cotización y sus facturas de hace dos meses, quita el
+ * Siembra por SQL una cotización, sus facturas y un egreso de caja en dólares de
+ * hace dos meses, quita el
  * cambio de hoy si está, y al terminar deja la base como estaba. Solo en el banco.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo),
  * BANCO_CHROMIUM, CAPTURAS.
@@ -100,6 +105,7 @@ const feriadoDeHoy = await uno('select 1 as si from public.feriados where fecha 
 const { id: cotizacion } = await uno('select gen_random_uuid() as id')
 const { id: clienteId, razon_social: cliente } = await uno('select id, razon_social from public.clientes order by creado_en limit 1')
 const facturas = []
+const { id: caja } = await uno('select gen_random_uuid() as id')
 
 async function sembrar() {
   await enReplica(async () => {
@@ -121,6 +127,9 @@ async function sembrar() {
       facturas.push(id)
       await q(`insert into public.facturas_venta_unidades (factura_id, numero_de_unidad, de_unidades, codigo_interno, monto) values ($1, 1, 1, $2, $3)`, [id, `QA-CAMBIO ${sello}`, total])
     }
+    // El tercer día lo espera también un egreso de caja: el Costeo lo suma a su código.
+    await q(`insert into public.cajas (id, nombre, tipo, moneda, saldo_inicial, fecha_inicio, activa, creado_por) values ($1, $2, 'EFECTIVO', 'USD', 0, $3, false, $4)`, [caja, `CAJA DEL BANCO ${sello}`, D1, tesoreria])
+    await q(`insert into public.movimientos_caja (caja_id, fecha, tipo, monto, descripcion, codigo_interno, registrado_por) values ($1, $2, 'EGRESO', 25, 'Egreso de la prueba del cambio', $3, $4)`, [caja, D3, `QA-CAMBIO ${sello}`, tesoreria])
     // La primera, a cuenta; la segunda, cancelada con US$ 200 menos (la comisión del banco): ya no debe nada.
     for (const [factura, monto, cancela] of [[facturas[0], 10000, false], [facturas[1], 17500, true]]) {
       await q(
@@ -134,6 +143,8 @@ async function sembrar() {
 
 async function dejarComoEstaba() {
   await enReplica(async () => {
+    await q('delete from public.movimientos_caja where caja_id = $1', [caja])
+    await q('delete from public.cajas where id = $1', [caja])
     await q('delete from public.cobros_factura_venta where factura_id = any($1::uuid[])', [facturas])
     await q('delete from public.facturas_venta_unidades where factura_id = any($1::uuid[])', [facturas])
     await q('delete from public.facturas_venta where id = any($1::uuid[])', [facturas])
@@ -194,6 +205,14 @@ const facturado = async (pagina) => {
   await tarjeta.waitFor({ state: 'visible', timeout: 15000 })
   return limpio(await tarjeta.innerText())
 }
+/** El día puesto en el formulario, como lo manda. */
+const diaPuesto = (pagina) => pagina.locator('#registrar-cambio input[name="fecha"]').inputValue()
+const esperarElDia = async (pagina, dia) => {
+  await pagina.waitForFunction((d) => document.querySelector('#registrar-cambio input[name="fecha"]')?.value === d, dia, { timeout: 15000 }).catch(() => {})
+}
+/** Dónde está el cursor: el id, o el texto del botón o enlace. */
+const cursor = (pagina) => pagina.evaluate(() => document.activeElement?.id || document.activeElement?.textContent?.trim() || document.activeElement?.tagName)
+const esperarElCursor = (pagina, sel) => pagina.waitForFunction((s) => document.activeElement?.matches(s), sel, { timeout: 5000 }).catch(() => {})
 async function registrar(pagina, compra, venta) {
   await pagina.fill('#tc-compra', compra)
   await pagina.fill('#tc-venta', venta)
@@ -284,14 +303,18 @@ try {
   comprobar(lista.arriba >= 0 && lista.arriba < lista.alto - 200, `Contabilidad: el enlace de «Te toca» lleva a la lista (a ${lista.arriba} de ${lista.alto} px)`)
   const fila = limpio(await pagina.locator(`[data-dia="${D1}"]`).innerText())
   comprobar(fila.includes(dma(D1)) && fila.includes('1 factura de venta y 1 cotización aprobada'), `Contabilidad: la fila dice qué lo espera («${fila}»)`)
+  const filaDelGasto = limpio(await pagina.locator(`[data-dia="${D3}"]`).innerText())
+  comprobar(filaDelGasto.includes('1 factura de venta y 1 gasto o salida del almacén'), `Contabilidad: y el egreso de caja en dólares («${filaDelGasto}»)`)
   await pagina.evaluate(() => window.scrollTo(0, 0))
   await pagina.screenshot({ path: join(CAPTURAS, 'tipo-de-cambio-1440.png') })
 
   await pagina.locator(`[data-dia="${D1}"] a`).click()
-  await pagina.waitForFunction((d) => document.querySelector('#tc-fecha')?.value === d, D1, { timeout: 15000 }).catch(() => {})
+  await esperarElDia(pagina, D1)
   await conReact(pagina)
-  comprobar((await pagina.inputValue('#tc-fecha')) === D1, `«Registrar» deja puesto el ${dma(D1)} (${await pagina.inputValue('#tc-fecha')})`)
-  comprobar((await pagina.evaluate(() => document.activeElement?.id)) === 'tc-compra', `y el cursor en la compra (${await pagina.evaluate(() => document.activeElement?.id || document.activeElement?.tagName)})`)
+  comprobar((await diaPuesto(pagina)) === D1, `«Registrar» deja puesto el ${dma(D1)} (${await diaPuesto(pagina)})`)
+  comprobar((await pagina.inputValue('#tc-fecha')) === dma(D1) && (await pagina.locator('#tc-fecha').getAttribute('readonly')) !== null, `la fecha se lee y no se cambia (${await pagina.inputValue('#tc-fecha')})`)
+  comprobar((await cursor(pagina)) === 'tc-compra', `y el cursor en la compra (${await cursor(pagina)})`)
+  comprobar((await pagina.locator(`[data-dia="${D1}"]`).getAttribute('aria-current')) === 'true', 'la fila elegida va marcada en la lista')
   comprobar(limpio(await pagina.locator('#registrar-cambio').innerText()).includes(`Registrar el cambio del ${dma(D1)}`), 'la tarjeta dice de qué día es')
   const { arriba } = await aLaVista('#registrar-cambio')
   comprobar(arriba >= 0 && arriba < 500, `y queda a la vista (a ${arriba} px)`)
@@ -300,7 +323,9 @@ try {
   // Un rechazo no se lleva lo escrito: la venta menor que la compra.
   await registrar(pagina, '3.70', '3.60')
   await pagina.locator('#registrar-cambio [role="alert"]').waitFor({ timeout: 15000 })
-  comprobar((await pagina.inputValue('#tc-compra')) === '3.70' && (await pagina.inputValue('#tc-fecha')) === D1, 'la venta menor que la compra se rechaza y lo escrito sigue')
+  comprobar((await pagina.inputValue('#tc-compra')) === '3.70' && (await diaPuesto(pagina)) === D1, 'la venta menor que la compra se rechaza y lo escrito sigue')
+  await esperarElCursor(pagina, '#tc-venta')
+  comprobar((await cursor(pagina)) === 'tc-venta' && (await pagina.locator('#tc-venta').getAttribute('aria-invalid')) === 'true', `y el cursor vuelve a la venta, marcada (${await cursor(pagina)})`)
 
   await registrar(pagina, '3.70', '3.71')
   await pagina.locator(`[data-dia="${D1}"]`).waitFor({ state: 'detached', timeout: 15000 })
@@ -314,12 +339,19 @@ try {
   comprobar(guardado?.compra === 3.7 && guardado?.venta === 3.71 && guardado?.registrado_por === contabilidad, `en la base quedó el del ${dma(D1)}, de Contabilidad`)
   const dice = limpio(await pagina.locator('#registrar-cambio').innerText())
   comprobar(dice.includes(`Cambio del ${dma(D1)} registrado`), `lo dice con su fecha («${dice.slice(0, 160)}»)`)
+  // El que sigue, a un toque: el cursor ya está en él.
+  const sigue = quedan.find((d) => d > D1) ?? quedan[0]
+  await esperarElCursor(pagina, '[data-registrar-siguiente]')
+  comprobar((await cursor(pagina)) === `Registrar el siguiente: ${dma(sigue)}`, `el cursor queda en el que sigue («${await cursor(pagina)}»)`)
   await pagina.screenshot({ path: join(CAPTURAS, 'dia-registrado-1440.png') })
+  await pagina.keyboard.press('Enter')
+  await esperarElDia(pagina, sigue)
+  comprobar((await diaPuesto(pagina)) === sigue && (await pagina.inputValue('#tc-compra')) === '', `«Registrar el siguiente» lleva al ${dma(sigue)}, vacío (${await diaPuesto(pagina)}, «${await pagina.inputValue('#tc-compra')}»)`)
 
-  // El siguiente de la lista: el formulario se vacía y toma su fecha.
+  // El tercero, desde la lista: el formulario se vacía y toma su fecha.
   await pagina.locator(`[data-dia="${D3}"] a`).click()
-  await pagina.waitForFunction((d) => document.querySelector('#tc-fecha')?.value === d, D3, { timeout: 15000 }).catch(() => {})
-  comprobar((await pagina.inputValue('#tc-fecha')) === D3 && (await pagina.inputValue('#tc-compra')) === '', `el siguiente día sale vacío y con su fecha (${await pagina.inputValue('#tc-fecha')}, «${await pagina.inputValue('#tc-compra')}»)`)
+  await esperarElDia(pagina, D3)
+  comprobar((await diaPuesto(pagina)) === D3 && (await pagina.inputValue('#tc-compra')) === '', `el siguiente día sale vacío y con su fecha (${await diaPuesto(pagina)}, «${await pagina.inputValue('#tc-compra')}»)`)
   await registrar(pagina, '3.72', '3.73')
   await pagina.locator(`[data-dia="${D3}"]`).waitFor({ state: 'detached', timeout: 15000 })
   const resto = quedan.filter((d) => !loToma(d, D3))
@@ -328,8 +360,16 @@ try {
 
   // El de hoy.
   await pagina.getByRole('link', { name: 'Ir al de hoy' }).click()
-  await pagina.waitForFunction((d) => document.querySelector('#tc-fecha')?.value === d, HOY, { timeout: 15000 }).catch(() => {})
+  await esperarElDia(pagina, HOY)
   comprobar((await pagina.inputValue('#tc-fecha')) === HOY && (await pagina.inputValue('#tc-compra')) === '', '«Ir al de hoy» deja el formulario en hoy, vacío')
+  // Una fecha que todavía no llega: el navegador la frena, y sin él la rechaza el servidor.
+  const manana = await hace(-1)
+  await pagina.evaluate(() => document.querySelector('#tc-fecha').removeAttribute('max'))
+  await pagina.fill('#tc-fecha', manana)
+  await registrar(pagina, '3.745', '3.752')
+  await pagina.locator('#registrar-cambio [role="alert"]').waitFor({ timeout: 15000 })
+  comprobar(limpio(await pagina.locator('#tc-error').innerText()) === 'La fecha no puede ser posterior a hoy.' && !(await uno('select 1 as si from public.tipos_de_cambio where fecha = $1', [manana])), 'el cambio de mañana no entra')
+  await pagina.fill('#tc-fecha', HOY)
   await registrar(pagina, '3.745', '3.752')
   await pagina.locator('#registrar-cambio').getByText('Cambio de hoy registrado').waitFor({ timeout: 15000 })
   comprobar((await globo(pagina)) === resto.length, `con el de hoy, el globo queda en ${resto.length} (dice ${await globo(pagina)})`)

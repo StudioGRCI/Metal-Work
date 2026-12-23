@@ -6,7 +6,7 @@ import { SinDatos, Tabla, TablaCabecera, TD, TH, TR } from '@/components/ui/tabl
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cambiosRegistrados, diasSinCambio } from '@/lib/datos/tipo-de-cambio'
 import { diaElegido, loQueLoEspera, type DiaSinCambio } from '@/lib/dominio/tipo-de-cambio'
-import { fecha, hoyLima, numero, sumarDias } from '@/lib/format'
+import { cambioDelDolar, fecha, hoyLima, sumarDias } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { FormularioTipoDeCambio } from './formulario'
@@ -27,7 +27,8 @@ export default async function PaginaTipoDeCambio({ searchParams }: PageProps<'/t
   const perfil = await exigirPermiso(['tesoreria.tipo_cambio', 'tesoreria.ver_tipo_cambio'])
   const registra = puede(perfil, 'tesoreria.tipo_cambio')
   const hoy = hoyLima()
-  const elegido = registra ? diaElegido((await searchParams).fecha, hoy) : null
+  const pedido = registra ? diaElegido((await searchParams).fecha, hoy) : null
+  const elegido = pedido === hoy ? null : pedido
   const dia = elegido ?? hoy
   const [cambios, faltan] = await Promise.all([cambiosRegistrados(), registra ? diasSinCambio() : Promise.resolve([])])
   const delDia = cambios.find((c) => c.fecha === dia)
@@ -35,6 +36,8 @@ export default async function PaginaTipoDeCambio({ searchParams }: PageProps<'/t
   const ultimos = cambios.filter((c) => c.fecha >= desde)
   const anteriores = cambios.filter((c) => c.fecha < desde)
   const loEspera = faltan.find((f) => f.fecha === dia)
+  // Ya guardado el que se eligió, el que sigue en la lista; si era el último, el primero que quede.
+  const siguiente = elegido && delDia ? (faltan.find((f) => f.fecha > elegido) ?? faltan[0]) : undefined
 
   return (
     <>
@@ -45,7 +48,7 @@ export default async function PaginaTipoDeCambio({ searchParams }: PageProps<'/t
           registra
             ? undefined
             : delDia
-              ? `Hoy: compra ${numero(delDia.compra, 3)} · venta ${numero(delDia.venta, 3)}.`
+              ? `Hoy: compra ${cambioDelDolar(delDia.compra)} · venta ${cambioDelDolar(delDia.venta)}.`
               : 'Falta el cambio de hoy: lo registran Contabilidad o Administración.'
         }
         ayuda="El cambio del dólar de cada día, que registran Contabilidad o Administración. El costo de cada OT pasa a soles lo comprado en dólares con el cambio de su fecha, y la caja diaria de Tesorería suma con él sus cuentas en dólares."
@@ -58,7 +61,7 @@ export default async function PaginaTipoDeCambio({ searchParams }: PageProps<'/t
               titulo={dia === hoy ? (delDia ? 'Cambio de hoy registrado' : 'Registrar el cambio de hoy') : delDia ? `Cambio del ${fecha(dia)} registrado` : `Registrar el cambio del ${fecha(dia)}`}
               descripcion={
                 delDia
-                  ? `Compra ${numero(delDia.compra, 3)} · venta ${numero(delDia.venta, 3)}`
+                  ? `Compra ${cambioDelDolar(delDia.compra)} · venta ${cambioDelDolar(delDia.venta)}`
                   : loEspera
                     ? `Lo espera: ${loQueLoEspera(loEspera)}`
                     : undefined
@@ -68,19 +71,26 @@ export default async function PaginaTipoDeCambio({ searchParams }: PageProps<'/t
                   ? 'Si estaba mal, vuelve a guardarlo con la misma fecha y se corrige.'
                   : dia === hoy
                     ? 'Copia el cambio que publica la SUNAT. Si un día no lo tiene (fin de semana, feriado), vale el último de los nueve días anteriores.'
-                    : 'Copia el cambio que la SUNAT publicó para ese día.'
+                    : 'Copia el cambio que la SUNAT publicó para ese día. Si no publicó (fin de semana, feriado), copia el último anterior.'
               }
               acciones={
-                dia === hoy ? undefined : (
-                  <EnlaceBoton href="/tesoreria/tipo-de-cambio" variante="fantasma" tamano="sm">
-                    Ir al de hoy
-                  </EnlaceBoton>
+                elegido && (
+                  <>
+                    {siguiente && (
+                      <EnlaceBoton href={hrefDelDia(siguiente.fecha)} variante="contorno" tamano="sm" data-registrar-siguiente="">
+                        Registrar el siguiente: {fecha(siguiente.fecha)}
+                      </EnlaceBoton>
+                    )}
+                    <EnlaceBoton href="/tesoreria/tipo-de-cambio" variante="fantasma" tamano="sm">
+                      Ir al de hoy
+                    </EnlaceBoton>
+                  </>
                 )
               }
             />
             <TarjetaCuerpo>
               <DelDocumento documento={elegido ?? 'hoy'}>
-                <FormularioTipoDeCambio hoy={hoy} dia={dia} desdeLaLista={elegido !== null} />
+                <FormularioTipoDeCambio hoy={hoy} elegido={elegido} />
               </DelDocumento>
             </TarjetaCuerpo>
           </Tarjeta>
@@ -114,14 +124,21 @@ export default async function PaginaTipoDeCambio({ searchParams }: PageProps<'/t
   )
 }
 
+/** La pantalla con ese día puesto en el formulario, y la vista en él. */
+const hrefDelDia = (dia: string) => `/tesoreria/tipo-de-cambio?fecha=${dia}#registrar-cambio`
+
 /** Los días pasados que esperan su cambio, del más antiguo al más reciente: cada uno que se registra puede quitar varios. */
 function DiasSinCambio({ dias, elegido }: { dias: DiaSinCambio[]; elegido: string | null }) {
   return (
     <Tarjeta id="dias-sin-cambio" className="scroll-mt-20" data-dias-sin-cambio={dias.length}>
       <TarjetaCabecera
         titulo="Días que esperan su cambio"
-        descripcion={dias.length === 1 ? '1 día con documentos en dólares' : `${dias.length} días con documentos en dólares`}
-        ayuda="Sin el cambio de su día, la factura en dólares no entra a Resultados y la unidad no muestra su margen ni cierra su costeo. El cambio de un día vale también para los nueve siguientes que no tengan el suyo: al guardar uno pueden salir varios de la lista."
+        descripcion={
+          dias.length === 1
+            ? '1 día con documentos en dólares.'
+            : `${dias.length} días con documentos en dólares. Empieza por el primero: cada cambio vale también para los nueve días siguientes.`
+        }
+        ayuda="Sin el cambio de su día, la factura en dólares no entra a Resultados y la unidad no muestra su margen ni cierra su costeo. En los gastos van también los recibos por honorarios y los egresos de caja. Al guardar un día salen de la lista ese día y los que caigan en los nueve siguientes."
       />
       <Tabla>
         <TablaCabecera>
@@ -135,12 +152,12 @@ function DiasSinCambio({ dias, elegido }: { dias: DiaSinCambio[]; elegido: strin
         </TablaCabecera>
         <tbody>
           {dias.map((d) => (
-            <TR key={d.fecha} data-dia={d.fecha} className={d.fecha === elegido ? 'bg-superficie-2' : undefined}>
+            <TR key={d.fecha} data-dia={d.fecha} aria-current={d.fecha === elegido || undefined} className={d.fecha === elegido ? 'bg-acento-suave' : undefined}>
               <TD className="tabular whitespace-nowrap">{fecha(d.fecha)}</TD>
               <TD className="text-texto-suave">{loQueLoEspera(d)}</TD>
               <TD className="text-right">
                 <EnlaceBoton
-                  href={`/tesoreria/tipo-de-cambio?fecha=${d.fecha}#registrar-cambio`}
+                  href={hrefDelDia(d.fecha)}
                   variante="contorno"
                   tamano="sm"
                   aria-label={`Registrar el cambio del ${fecha(d.fecha)}`}
@@ -171,8 +188,8 @@ function TablaDeCambios({ cambios }: { cambios: Awaited<ReturnType<typeof cambio
         {cambios.map((c) => (
           <TR key={c.id}>
             <TD className="tabular">{fecha(c.fecha)}</TD>
-            <TD className="tabular text-right">{numero(c.compra, 3)}</TD>
-            <TD className="tabular text-right">{numero(c.venta, 3)}</TD>
+            <TD className="tabular text-right">{cambioDelDolar(c.compra)}</TD>
+            <TD className="tabular text-right">{cambioDelDolar(c.venta)}</TD>
             <TD className="text-texto-suave">{FUENTE[c.fuente] ?? c.fuente}</TD>
           </TR>
         ))}

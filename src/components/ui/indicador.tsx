@@ -79,6 +79,7 @@ export function Indicador({
   className,
 }: IndicadorProps) {
   const color = TONOS[tono]
+  const noCabeEnMediaColumna = typeof valor === 'string' && valor.length > 12
 
   const cuerpo = (
     <TarjetaCuerpo>
@@ -99,8 +100,12 @@ export function Indicador({
       {/* La cifra es lo que se viene a mirar: en el monitor salía apenas más
           grande que su rótulo. `text-xl` y no más, para que un monto de siete
           cifras entre en la quinta parte de la fila. */}
-      <div className={cn('tabular mt-1.5 text-2xl leading-tight font-semibold sm:text-xl', color.valor)}>
-        {valor}
+      {/* En la media columna del teléfono un monto de seis cifras no cabía a
+          24 px y dejaba «S/» en su propio renglón: ahí baja a los 20 del monitor. */}
+      <div className={noCabeEnMediaColumna ? 'max-sm:@container' : undefined}>
+        <div className={cn('tabular mt-1.5 text-2xl leading-tight font-semibold sm:text-xl', noCabeEnMediaColumna && 'max-sm:@max-[13rem]:text-xl', color.valor)}>
+          {valor}
+        </div>
       </div>
       {pie && <p className="mt-0.5 text-xs text-texto-tenue">{typeof pie === 'string' ? tramos(pie) : pie}</p>}
     </TarjetaCuerpo>

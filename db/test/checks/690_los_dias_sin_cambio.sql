@@ -5,11 +5,17 @@
 --   d40  una factura en dólares y la cotización en dólares aprobada ese día;
 --   d38  otra factura en dólares y la OT de esa cotización;
 --   d25  una factura en soles de una cotización en dólares, y una OC en dólares;
+--   d22  un recibo por honorarios y un egreso de caja en dólares;
+--   d20  un gasto del mes en dólares que ningún código lleva todavía;
+--   d18  tres salidas del almacén en dólares, una cargada a TODOS LOS ACTIVOS,
+--        que el Costeo parte en dos líneas y aquí cuenta una vez;
 --   d15  una OS en dólares sin su monto en soles;
 --   hoy  una factura en dólares: no es de los días pasados.
 -- Y lo que no cuenta: la factura anulada, la de soles con cotización en soles,
 -- la cotización sin aprobar, la archivada, la OC rechazada, la OS que ya tiene
--- su monto en soles y la OS anulada (d5 a d8).
+-- su monto en soles y la OS anulada (d5 a d8); el egreso en dólares con su
+-- propio cambio, el que no es de ningún código, el recibo anulado y el gasto del
+-- mes anulado (d6 y d7).
 --
 -- 1. Contabilidad y Administración reciben la misma lista, aunque Administración
 --    no lea alguna de esas tablas; en orden y con sus cuentas.
@@ -60,12 +66,16 @@ declare
   v_pen uuid := gen_random_uuid();
   v_sin uuid := gen_random_uuid();
   v_arc uuid := gen_random_uuid();
+  v_persona uuid := gen_random_uuid();
+  v_subcontrato uuid := gen_random_uuid();
+  v_caja uuid := gen_random_uuid();
+  v_material uuid := gen_random_uuid();
 begin
   delete from public.tipos_de_cambio;
   insert into public.clientes (tipo_documento, numero_documento, razon_social)
   values ('RUC', '20990000690', 'QA CLIENTE DE LOS DÍAS SIN CAMBIO S.A.C.') returning id into v_cliente;
 
-  insert into public.proveedores (id, numero_documento, razon_social) values (v_proveedor, '20100006902', 'PROVEEDOR 690 S.A.C.');
+  insert into public.proveedores (id, numero_documento, razon_social) values (v_proveedor, '20990000698', 'PROVEEDOR 690 S.A.C.');
 
   insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, estado, moneda, monto_venta, nombre_archivo, ruta_storage, creado_en, revisado_en)
   values (v_usd, 'QA-690-USD', v_cliente, v_carroceria, 'APROBADA', 'USD', 1180, 'a.pdf', 'cot/' || v_usd || '/a.pdf', pg_temp.mediodia(44), pg_temp.mediodia(40)),
@@ -99,12 +109,38 @@ begin
   values ('OS-CHK690-1', v_proveedor, 'PROVEEDOR 690 S.A.C.', 'Servicio en dólares sin cambio', 'USD', 100, null, 'EMITIDA', v_autor, pg_temp.mediodia(15), null, null, null),
          ('OS-CHK690-2', v_proveedor, 'PROVEEDOR 690 S.A.C.', 'Servicio en dólares ya en soles', 'USD', 100, 375, 'EMITIDA', v_autor, pg_temp.mediodia(7), null, null, null),
          ('OS-CHK690-3', v_proveedor, 'PROVEEDOR 690 S.A.C.', 'Servicio en dólares anulado', 'USD', 100, null, 'ANULADA', v_autor, pg_temp.mediodia(6), v_autor, now(), 'Anulado en el check 690');
+
+  -- Los demás gastos en dólares: los lee el Costeo, no una factura ni una OC.
+  insert into public.subcontratistas (id, ruc, nombre, creado_por) values (v_persona, '10990006909', 'SUBCONTRATISTA DEL CHECK 690', v_autor);
+  insert into public.subcontratos (id, numero, subcontratista_id, codigo_interno, descripcion, moneda, monto, creado_por, creado_en)
+  values (v_subcontrato, 'SC-CHK690-1', v_persona, 'QA-690-A', 'Trabajo en dólares del check 690', 'USD', 500, v_autor, pg_temp.mediodia(22));
+  insert into public.recibos_honorarios (subcontrato_id, subcontratista_id, numero, fecha_emision, moneda, monto_bruto, archivo_ruta, archivo_mime, archivo_tamano,
+                                         registrado_por, anulado_en, anulado_por, motivo_anulacion)
+  values (v_subcontrato, v_persona, 'E001-690', pg_temp.hace(22), 'USD', 100, 'qa690/r1.pdf', 'application/pdf', 1024, v_autor, null, null, null),
+         (v_subcontrato, v_persona, 'E001-691', pg_temp.hace(7), 'USD', 100, 'qa690/r2.pdf', 'application/pdf', 1024, v_autor, now(), v_autor, 'Anulado en el check 690');
+
+  insert into public.cajas (id, nombre, tipo, moneda, saldo_inicial, fecha_inicio, creado_por) values (v_caja, 'CAJA EN DÓLARES 690', 'EFECTIVO', 'USD', 0, pg_temp.hace(60), v_autor);
+  insert into public.movimientos_caja (caja_id, fecha, tipo, monto, descripcion, codigo_interno, tipo_cambio, registrado_por)
+  values (v_caja, pg_temp.hace(22), 'EGRESO', 10, 'Egreso de un código sin su cambio', 'QA-690-A', null, v_autor),
+         (v_caja, pg_temp.hace(7), 'EGRESO', 10, 'Egreso de un código con su propio cambio', 'QA-690-A', 3.70, v_autor),
+         (v_caja, pg_temp.hace(7), 'EGRESO', 10, 'Egreso que no es de ningún código', null, null, v_autor);
+
+  insert into public.gastos_generales_mes (id, periodo, concepto, descripcion, monto, moneda, reparto, estado, registrado_por, creado_en, motivo_anulacion, anulado_por, anulado_en)
+  values (gen_random_uuid(), date_trunc('month', pg_temp.hace(20))::date, 'INTERNET', 'Gasto en dólares del check 690', 50, 'USD', 'HORAS', 'ACTIVO', v_autor, pg_temp.mediodia(20), null, null, null),
+         (gen_random_uuid(), date_trunc('month', pg_temp.hace(6))::date, 'INTERNET', 'Gasto anulado del check 690', 50, 'USD', 'HORAS', 'ANULADO', v_autor, pg_temp.mediodia(6), 'Anulado en el check 690', v_autor, now());
+
+  insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id)
+  values (v_material, 'QA-690-MAT', 'MATERIAL DEL CHECK 690', (select id from public.categorias_material limit 1), (select id from public.unidades_medida limit 1));
+  insert into public.movimientos_materiales (id, tipo, origen, material_id, cantidad, documento_referencia, recibido_por_nombre, codigo_unidad, codigo_interno,
+                                             precio_unitario, moneda, registrado_por, registrado_en)
+  select gen_random_uuid(), 'SALIDA', 'SALIDA_GENERAL', v_material, 1, 'Salida del check 690', 'Quien recibe 690', s.codigo, s.codigo, 10, 'USD', v_autor, pg_temp.mediodia(18)
+    from (values ('QA-690-A'), ('QA-690-B'), ('TODOS LOS ACTIVOS')) as s(codigo);
 end $$;
 set local session_replication_role = origin;
 
-/** La lista entera en una línea: «d40 1f 1c 0o 0k». */
+/** La lista entera en una línea: «d40 1f 1c 0o 0k 0g». */
 create or replace function pg_temp.lista() returns text language sql as $$
-  select coalesce(string_agg(format('d%s %sf %sc %so %sk', pg_temp.hace(0) - x.fecha, x.facturas, x.cotizaciones, x.ordenes, x.compras), ' | ' order by x.n), '')
+  select coalesce(string_agg(format('d%s %sf %sc %so %sk %sg', pg_temp.hace(0) - x.fecha, x.facturas, x.cotizaciones, x.ordenes, x.compras, x.gastos), ' | ' order by x.n), '')
     from (select s.*, row_number() over () as n from public.dias_sin_cambio() s) x;
 $$;
 
@@ -112,10 +148,10 @@ set local role authenticated;
 
 -- 1. La misma lista para los dos que lo registran -------------------------------------
 select pg_temp.como('contabilidad');
-select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0k | d38 1f 0c 1o 0k | d25 1f 0c 0o 1k | d15 0f 0c 0o 1k',
-  'Contabilidad recibe los cuatro días que esperan, del más antiguo al más reciente, y nada más («' || pg_temp.lista() || '»)');
+select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0k 0g | d38 1f 0c 1o 0k 0g | d25 1f 0c 0o 1k 0g | d22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g',
+  'Contabilidad recibe los siete días que esperan, del más antiguo al más reciente, y nada más («' || pg_temp.lista() || '»)');
 select pg_temp.como('administracion');
-select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0k | d38 1f 0c 1o 0k | d25 1f 0c 0o 1k | d15 0f 0c 0o 1k',
+select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0k 0g | d38 1f 0c 1o 0k 0g | d25 1f 0c 0o 1k 0g | d22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g',
   'Administración recibe la misma lista («' || pg_temp.lista() || '»)');
 
 -- 2. Quien no lo registra, no ----------------------------------------------------------
@@ -130,20 +166,20 @@ select test.debe_fallar('select * from public.dias_sin_cambio()', 'Almacén no r
 select pg_temp.como('contabilidad');
 insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
 values (pg_temp.hace(40), 3.70, 3.71, 'SUNAT', public.usuario_actual());
-select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 1k | d15 0f 0c 0o 1k',
+select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 1k 0g | d22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g',
   'con el cambio del primer día salen ese y el de dos días después («' || pg_temp.lista() || '»)');
 
 -- 4. El límite de los nueve días ---------------------------------------------------------
 insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
 values (pg_temp.hace(35), 3.70, 3.71, 'SUNAT', public.usuario_actual());
-select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 1k | d15 0f 0c 0o 1k', 'el cambio de diez días antes no alcanza («' || pg_temp.lista() || '»)');
+select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 1k 0g | d22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g', 'el cambio de diez días antes no alcanza («' || pg_temp.lista() || '»)');
 insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
 values (pg_temp.hace(34), 3.70, 3.71, 'SUNAT', public.usuario_actual());
-select test.afirmar(pg_temp.lista() = 'd15 0f 0c 0o 1k', 'el de nueve días antes sí («' || pg_temp.lista() || '»)');
+select test.afirmar(pg_temp.lista() = 'd22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g', 'el de nueve días antes sí («' || pg_temp.lista() || '»)');
 
 -- 5. Con todos registrados, ninguno -------------------------------------------------------
 insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
-values (pg_temp.hace(15), 3.70, 3.71, 'SUNAT', public.usuario_actual());
+values (pg_temp.hace(22), 3.70, 3.71, 'SUNAT', public.usuario_actual());
 select test.afirmar(pg_temp.lista() = '', 'con todos los días registrados no espera ninguno («' || pg_temp.lista() || '»)');
 
 reset role;

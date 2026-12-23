@@ -196,6 +196,8 @@ try {
     const delMes = await cifra(pagina, 'Reportes diarios del mes')
     comprobar(delMes.includes(` ${real.reportes} `), `Recursos Humanos: el Dashboard cuenta los ${real.reportes} del mes («${delMes}»)`)
     await ir(pagina, '/reportes-diarios')
+    // Las tarjetas llegan después de la página: sin esperarlas contaba cero a ratos.
+    await pagina.locator('main [data-reporte]').first().waitFor({ state: 'visible', timeout: 30000 })
     const cuantos = await pagina.locator('main [data-reporte]').count()
     comprobar(cuantos >= real.reportes, `Recursos Humanos: la lista trae los ${real.reportes} reportes del mes (${cuantos} tarjetas)`)
   })

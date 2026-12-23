@@ -21693,6 +21693,7 @@ export type Database = {
           cotizaciones: number | null
           ordenes: number | null
           compras: number | null
+          gastos: number | null
         }[]
       }
       documentacion_de_unidades: {

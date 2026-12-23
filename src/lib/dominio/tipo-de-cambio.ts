@@ -6,6 +6,8 @@ export type DiaSinCambio = {
   cotizaciones: number
   ordenes: number
   compras: number
+  /** Lo demás en dólares que suma al costo: salidas del almacén, recibos por honorarios, egresos de caja, gastos de la OT y del mes. */
+  gastos: number
 }
 
 /**
@@ -34,6 +36,7 @@ export function loQueLoEspera(dia: DiaSinCambio): string {
       [dia.cotizaciones, 'cotización aprobada', 'cotizaciones aprobadas'],
       [dia.ordenes, 'OT', 'OT'],
       [dia.compras, 'compra o servicio', 'compras o servicios'],
+      [dia.gastos, 'gasto o salida del almacén', 'gastos o salidas del almacén'],
     ] as const
   ).flatMap(([n, uno, varios]) => (n > 0 ? [`${n} ${n === 1 ? uno : varios}`] : []))
   return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : (partes[0] ?? '')
