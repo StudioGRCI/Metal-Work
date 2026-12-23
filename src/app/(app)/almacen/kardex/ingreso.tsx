@@ -83,7 +83,7 @@ export function NuevoIngreso({materiales,unidades}:{materiales:(MaterialParaCont
  </>}
  </div>
  {/* Lo que entra por fuera de una compra y ya tiene una OC o un RQ abiertos: lo dice, para unirlo (entrega 4). */}
- {!devuelve&&origen!=='SALDO_INICIAL'&&<AbiertosDelMaterial para="ingreso" materiales={elegido?[elegido.id]:[]} unidades={elegido?{[elegido.id]:elegido.unidad}:undefined}/>}
+ {!devuelve&&origen!=='SALDO_INICIAL'&&<AbiertosDelMaterial para="ingreso" materiales={elegido?[elegido.id]:[]}/>}
  {devuelve&&(elegido?<EntregaDeLaDevolucion key={elegido.id} material={elegido} alLeer={setEntregas}/>:<p className="text-sm text-texto-suave">Elige arriba el material que vuelve para ver de qué entrega es.</p>)}
  {envio.error&&<p role="alert" className="text-sm text-peligro">{envio.error}</p>}
  <Boton type="submit" cargando={envio.enviando} disabled={ambiguo||(devuelve?!hayEntregas:problemaDelPrecio(precio)!==null)}>Confirmar ingreso</Boton>

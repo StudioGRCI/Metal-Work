@@ -21,6 +21,13 @@
  *      lo avisa para unirse; el RQ que espera la revisión no ofrece comprarlo, y
  *      los enlaces abren otra pestaña.
  *   7. Almacén: «Llegó material» y el ingreso general avisan del RQ abierto.
+ *   8. El RQ que pide 110 KG de un material que figura en UND por confirmar
+ *      (migración 20270117100000): la orden dice y guarda KG, y recibida, el
+ *      kardex suma 110 KG. El insumo en KG que se compra con un material que se
+ *      cuenta en UND dice que la cantidad va en UND, y la deja por escribir.
+ *   9. Almacén confirma UND con la orden de 110 KG ya abierta: no sale, la línea
+ *      pasa a UND con la cantidad y el precio por escribir, y lo demás sigue puesto.
+ *      Con dos materiales de una OC directa que cambian a la vez, los dos.
  *
  * Pide discos de corte para la planta (PLANTA), que no se miden contra el
  * metrado de Diseño: la regla 16 (lo que se pasa del metrado) no frena al repetir.
@@ -563,6 +570,251 @@ async function compraDirecta(ancho, numeros) {
   await v.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
 }
 
+// ------------------------------------------------------------ 8. Lo pedido en KG se compra y entra en KG
+async function comprarEnLoPedido(ancho) {
+  const clave = `${ancho}-${Date.now().toString(36).slice(-5).toUpperCase()}`
+  const [kilos] = await consulta(
+    `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente)
+     select $1, $2, m.categoria_id, m.unidad_medida_id, true from public.materiales m where m.id = $3
+     returning id::text, codigo, descripcion, categoria_id::text`,
+    [`PRB-KG-${clave}`, `Plancha pedida en kilos ${clave}`, material.id],
+  )
+  const [{ id: kg }] = await consulta(`select id::text from public.unidades_medida where codigo = 'KG'`)
+  const unidad = async () =>
+    (await consulta(
+      `select u.codigo || case when m.unidad_pendiente then ' por confirmar' else '' end as u
+         from public.materiales m join public.unidades_medida u on u.id = m.unidad_medida_id where m.id = $1`,
+      [kilos.id],
+    ))[0].u
+  const rq = await pedido(`Plancha en kilos que Almacén no revisa (banco ${clave})`, [
+    { material_id: kilos.id, cantidad: 110, unidad_medida_id: kg },
+    { descripcion: `Discos por kilo ${clave}`, cantidad: 3, unidad_medida_id: kg, categoria_id: kilos.categoria_id },
+  ])
+  await comoPuesto('requerimientos', `select public.validar_requerimiento($1::uuid, null)`, [rq.id])
+  await haceDiezDias(rq.id)
+  console.log(`\n— ${ancho} px · Logística compra el ${rq.numero}: 110 KG de lo que figura en ${await unidad()}`)
+
+  const log = await sesion('logistica', ancho)
+  await ir(log, '/requerimientos/atencion')
+  await filaDe(log, rq.numero).getByRole('link', { name: 'Generar OC' }).click()
+  await log.waitForURL(/vista=comprar/, { timeout: 20000 })
+  await conReact(log)
+  await log.getByRole('button', { name: /Generar OC · 2 insumos/ }).click()
+  const v = ventanaDe(log)
+  await v.waitFor({ timeout: 10000 })
+  const deKilos = v.locator('fieldset > div', { hasText: kilos.descripcion }).first()
+  const deDiscos = v.locator('fieldset > div', { hasText: `Discos por kilo ${clave}` }).first()
+  const dice = limpio(await deKilos.innerText())
+  comprobar(/Cantidad \(KG\)/.test(dice) && /se compra en KG, como se pidió, y Almacén la confirma al recibirlo/.test(dice), `la línea va en KG y lo dice: «${dice.slice(0, 260)}»`)
+  comprobar((await deKilos.locator('[id^="ocd-cant-"]').inputValue()) === '110', 'con los 110 que se pidieron')
+  await deDiscos.locator('[id^="ocd-mat-"]').click()
+  await log.locator('input[type="search"]').last().fill(material.codigo)
+  await log.locator('[role="option"]', { hasText: material.codigo }).first().click()
+  const enUnidades = limpio(await deDiscos.locator('[data-unidad-por-confirmar]').innerText().catch(() => ''))
+  comprobar(
+    enUnidades === 'Se pidió en KG y este material se cuenta en UND: escribe la cantidad en UND.' && /Cantidad \(UND\)/.test(limpio(await deDiscos.innerText())),
+    `el disco, que se cuenta en UND, dice que la cantidad va en UND: «${enUnidades}»`,
+  )
+  const cuantosDiscos = deDiscos.locator('[id^="ocd-cant-"]')
+  comprobar((await cuantosDiscos.inputValue()) === '', 'y no trae puestos los 3 KG: quedan por escribir en UND')
+  const [campo, nota] = [await cuantosDiscos.boundingBox(), await deDiscos.locator('[data-unidad-por-confirmar]').boundingBox()]
+  comprobar(ancho >= 640 || (nota.y - (campo.y + campo.height) >= 0 && nota.y - (campo.y + campo.height) < 24), 'en el teléfono lo dice justo debajo de la cantidad')
+  comprobar(
+    (await cuantosDiscos.getAttribute('aria-describedby')) === (await deDiscos.locator('[data-unidad-por-confirmar]').getAttribute('id')),
+    'y el lector de pantalla lo lee con el campo',
+  )
+  await cuantosDiscos.fill('40')
+  await capturar(log, `materiales-sin-esperar-${ancho}-15-en-kilos.png`, deKilos)
+  await sinDesborde(log, 'la orden con la unidad que se pidió')
+  await v.locator('#ocd-proveedor').click()
+  await log.locator('[role="option"]').first().click()
+  await deKilos.locator('[id^="ocd-precio-"]').first().fill('6')
+  await deDiscos.locator('[id^="ocd-precio-"]').first().fill('15')
+  await v.locator('input[name="motivo_para_seguir"]').fill('El proveedor cierra hoy y el área la necesita')
+  await v.getByRole('button', { name: 'Emitir orden de compra' }).click()
+  await v.waitFor({ state: 'detached', timeout: 60000 }).catch(() => {})
+  const [oc] = await hasta(
+    () => consulta(
+      `select o.id::text, o.numero, o.aprobacion, d.cantidad::float8 as cantidad from public.ordenes_compra_materiales o
+         join public.orden_compra_material_detalles d on d.orden_compra_id = o.id where d.material_id = $1`, [kilos.id]),
+    (f) => f.length > 0,
+  )
+  comprobar(oc?.cantidad === 110 && (await unidad()) === 'KG por confirmar', `la ${oc?.numero} compra ${oc?.cantidad} y el material quedó en ${await unidad()}`)
+  if (!oc) return
+
+  if (oc.aprobacion === 'POR_APROBAR') await comoPuesto('gerencia', 'select public.aprobar_compra($1)', [oc.id])
+  await comoPuesto('logistica', 'select public.programar_recojo($1, 10)', [oc.id])
+  for (const f of ['marcar_compra_en_recojo', 'marcar_compra_recogida', 'marcar_compra_dejada_almacen']) await comoPuesto('conductor', `select public.${f}($1)`, [oc.id])
+  const alm = await sesion('almacen', ancho)
+  await ir(alm, '/almacen/kardex')
+  const bloque = alm.locator('#por-validar form', { hasText: oc.numero })
+  comprobar(/110 KG/.test(limpio(await bloque.innerText())), `Almacén lee 110 KG: «${limpio(await bloque.innerText()).slice(0, 220)}»`)
+  await capturar(alm, `materiales-sin-esperar-${ancho}-16-llega-en-kilos.png`, bloque)
+  await sinDesborde(alm, 'el kardex con la compra por validar')
+  await bloque.getByRole('button', { name: /Validar/ }).click()
+  await bloque.waitFor({ state: 'detached', timeout: 30000 }).catch(() => {})
+  const [k] = await hasta(
+    () => consulta(`select unidad_medida, saldo::float8 as saldo from public.v_kardex_almacen where material_id = $1`, [kilos.id]),
+    (f) => f.length > 0,
+  )
+  comprobar(k?.unidad_medida === 'KG' && k.saldo === 110 && (await unidad()) === 'KG', `recibida, el kardex tiene ${k?.saldo} ${k?.unidad_medida} y la unidad queda en ${await unidad()}`)
+}
+
+// ------------------------------------------------------------ 9. La unidad cambió con la ventana abierta
+async function cambioLaUnidad(ancho) {
+  const clave = `${ancho}-${Date.now().toString(36).slice(-5).toUpperCase()}`
+  const [m] = await consulta(
+    `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente)
+     select $1, $2, m.categoria_id, m.unidad_medida_id, true from public.materiales m where m.id = $3
+     returning id::text, codigo, descripcion, unidad_medida_id::text as und`,
+    [`PRB-CAMBIA-${clave}`, `Perfil que cambia de unidad ${clave}`, material.id],
+  )
+  const [{ id: kg }] = await consulta(`select id::text from public.unidades_medida where codigo = 'KG'`)
+  const rq = await pedido(`Perfil en kilos que Almacén cuenta a media orden (banco ${clave})`, [{ material_id: m.id, cantidad: 110, unidad_medida_id: kg }])
+  await comoPuesto('requerimientos', `select public.validar_requerimiento($1::uuid, null)`, [rq.id])
+  await haceDiezDias(rq.id)
+  console.log(`\n— ${ancho} px · Almacén confirma UND con la orden del ${rq.numero} abierta en KG`)
+
+  const log = await sesion('logistica', ancho)
+  await ir(log, '/requerimientos/atencion')
+  await filaDe(log, rq.numero).getByRole('link', { name: 'Generar OC' }).click()
+  await log.waitForURL(/vista=comprar/, { timeout: 20000 })
+  await conReact(log)
+  await log.getByRole('button', { name: /Generar OC · 1 insumo/ }).click()
+  const v = ventanaDe(log)
+  await v.waitFor({ timeout: 10000 })
+  const linea = v.locator('fieldset > div', { hasText: m.descripcion }).first()
+  const cuantos = linea.locator('[id^="ocd-cant-"]')
+  const emitir = v.getByRole('button', { name: 'Emitir orden de compra' })
+  comprobar(/Cantidad \(KG\)/.test(limpio(await linea.innerText())) && (await cuantos.inputValue()) === '110', 'la ventana se abre con 110 KG')
+  await v.locator('#ocd-proveedor').click()
+  await log.locator('[role="option"]').first().click()
+  await linea.locator('[id^="ocd-precio-"]').first().fill('6')
+  await v.locator('input[name="motivo_para_seguir"]').fill('El proveedor cierra hoy y el área lo necesita')
+  await comoPuesto('almacen', `select public.registrar_ingreso_con_unidad(gen_random_uuid(), $1::uuid, $2::uuid, 5, 'SALDO_INICIAL', 'Inventario del banco', null, 'PEN')`, [m.id, m.und])
+  await emitir.click()
+  const rechazo = v.locator('p:not([data-cambio-la-unidad])', { hasText: /la orden no salió/i })
+  await rechazo.first().waitFor({ timeout: 30000 }).catch(() => {})
+  await hasta(async () => ((await cuantos.inputValue()) === '' ? [1] : []), (f) => f.length > 0)
+  comprobar(
+    (await rechazo.count()) === 1 &&
+      limpio(await linea.locator('[data-unidad-por-confirmar]').innerText().catch(() => '')) ===
+        'La orden no salió. Se pidió en KG y este material se cuenta en UND: escribe la cantidad y el precio en UND.',
+    `no sale y dice por qué, una vez y junto a la cantidad: «${limpio(await rechazo.first().innerText().catch(() => ''))}»`,
+  )
+  comprobar(
+    limpio(await v.locator('[role="alert"][data-cambio-la-unidad]').textContent()) === 'La orden no salió: un material cambió de unidad.' && (await v.locator('[role="alert"]', { hasText: /\S/ }).count()) === 1,
+    'al lector de pantalla se lo anuncia una sola vez',
+  )
+  const ordenes = () => consulta(`select o.numero, d.cantidad::float8 as cantidad from public.ordenes_compra_materiales o join public.orden_compra_material_detalles d on d.orden_compra_id = o.id where d.material_id = $1`, [m.id])
+  comprobar((await ordenes()).length === 0, 'en la base no quedó ninguna orden de 110')
+  const ahora = limpio(await linea.innerText())
+  comprobar(/Cantidad \(UND\)/.test(ahora) && (await cuantos.inputValue()) === '', `la línea pasó a UND con la cantidad por escribir: «${ahora.slice(0, 200)}»`)
+  comprobar(await emitir.isDisabled(), 'y sin escribirla no se puede volver a emitir')
+  comprobar(await cuantos.evaluate((e) => e === document.activeElement), 'el cursor queda en la cantidad')
+  const precio = linea.locator('[id^="ocd-precio-"]').first()
+  const nota = await linea.locator('[data-unidad-por-confirmar]').getAttribute('id')
+  comprobar((await precio.inputValue()) === '' && /Precio unitario por UND/.test(ahora), 'el precio por kilo tampoco vale por unidad: queda por escribir, y su etiqueta dice UND')
+  comprobar((await precio.getAttribute('aria-describedby')) === nota && (await precio.getAttribute('aria-invalid')) === 'true', 'y el campo del precio lo dice también al lector de pantalla')
+  comprobar(/El proveedor cierra hoy/.test(await v.locator('input[name="motivo_para_seguir"]').inputValue()) && !/Elige/.test(await v.locator('#ocd-proveedor').innerText()), 'el proveedor y el motivo siguen puestos')
+  await capturar(log, `materiales-sin-esperar-${ancho}-17-cambio-la-unidad.png`, linea)
+  await sinDesborde(log, 'la orden que pasó a otra unidad')
+  await cuantos.fill('12')
+  comprobar(
+    (await rechazo.count()) === 0 && /Se pidió en KG y este material se cuenta en UND: escribe el precio en UND\./.test(limpio(await linea.innerText())),
+    'al escribirla se va el rechazo y queda dicho que falta el precio',
+  )
+  comprobar((await precio.getAttribute('aria-describedby')) === nota && !(await precio.getAttribute('aria-invalid')), 'también en el campo del precio')
+  await precio.fill('55')
+  comprobar(/Se pidió en KG y este material se cuenta en UND: se compra en UND\./.test(limpio(await linea.innerText())), 'con los dos, dice en qué se compra')
+  await emitir.click()
+  await v.waitFor({ state: 'detached', timeout: 60000 }).catch(() => {})
+  const [oc] = await hasta(ordenes, (f) => f.length > 0)
+  comprobar(oc?.cantidad === 12, `escrita en UND, sale: la ${oc?.numero} compra ${oc?.cantidad} UND`)
+}
+
+// ------------------------------------------------------------ 9b. Y con dos materiales de una directa
+async function cambianDosEnLaDirecta(ancho) {
+  const clave = `${ancho}-${Date.now().toString(36).slice(-5).toUpperCase()}`
+  const dos = await consulta(
+    `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente)
+     select x.c, x.d, m.categoria_id, m.unidad_medida_id, true
+       from public.materiales m, (values ($1, $2), ($3, $4)) x(c, d) where m.id = $5
+     returning id::text, codigo, descripcion`,
+    [`PRB-DOS-A-${clave}`, `Ángulo de la directa ${clave}`, `PRB-DOS-B-${clave}`, `Barra de la directa ${clave}`, material.id],
+  )
+  const [{ id: kg }] = await consulta(`select id::text from public.unidades_medida where codigo = 'KG'`)
+  const rq = await pedido(`Ángulo en kilos (banco ${clave})`, [{ material_id: dos[0].id, cantidad: 110, unidad_medida_id: kg }])
+  await comoPuesto('requerimientos', `select public.validar_requerimiento($1::uuid, null)`, [rq.id])
+  console.log(`\n— ${ancho} px · Almacén pasa a KG los dos materiales de una OC directa abierta en UND`)
+  const log = await sesion('logistica', ancho)
+  await ir(log, '/compras/ordenes')
+  await log.getByRole('button', { name: /Nueva OC directa/ }).first().click()
+  const v = ventanaDe(log)
+  await v.waitFor({ timeout: 20000 })
+  await v.locator('#ocd-motivo').fill('Reposición que cambia de unidad (banco)')
+  await v.locator('#ocd-proveedor').click()
+  await log.locator('[role="option"]').first().click()
+  await v.getByRole('button', { name: 'Agregar material' }).click()
+  const linea = (i) => v.locator('fieldset > div', { has: log.locator('[id^="ocd-mat-"]') }).nth(i)
+  const campo = (i, cual) => linea(i).locator(`[id^="ocd-${cual}-"]`).first()
+  for (const i of [0, 1]) {
+    await campo(i, 'cant').fill(String(10 + i * 15)) // antes de elegir el material: vale en la unidad del que se elige
+    await linea(i).locator('[id^="ocd-mat-"]').first().click()
+    await log.locator('input[type="search"]').last().fill(dos[i].codigo)
+    await log.locator('[role="option"]', { hasText: dos[i].codigo }).first().click()
+    await campo(i, 'precio').fill('6')
+  }
+  comprobar((await campo(0, 'cant').inputValue()) === '10' && (await campo(1, 'cant').inputValue()) === '25', 'lo escrito antes de elegir el material sigue puesto')
+  const caja = v.locator('[data-abiertos-del-material]')
+  await caja.waitFor({ timeout: 15000 }).catch(() => {})
+  const dice = limpio(await caja.innerText().catch(() => ''))
+  comprobar(dice.includes(rq.numero) && /lo pide \(110 KG\)/.test(dice), `lo ya pedido va en la unidad del RQ y no en la del catálogo: «${dice.slice(0, 190)}»`)
+  for (const m of dos) await comoPuesto('almacen', `select public.registrar_ingreso_con_unidad(gen_random_uuid(), $1::uuid, $2::uuid, 5, 'SALDO_INICIAL', 'Inventario del banco', null, 'PEN')`, [m.id, kg])
+  const emitir = v.getByRole('button', { name: 'Emitir orden de compra' })
+  await emitir.click()
+  const rechazos = v.locator('[data-unidad-por-confirmar]', { hasText: 'La orden no salió' })
+  await rechazos.first().waitFor({ timeout: 30000 }).catch(() => {})
+  const avisos = (await rechazos.allInnerTexts()).map(limpio)
+  comprobar(
+    avisos.length === 2 && avisos.every((a) => a === 'La orden no salió. Este material se cuenta en KG y estaba escrito en UND: escribe la cantidad y el precio en KG.'),
+    `los dos lo dicen junto a su cantidad: «${avisos.join(' | ')}»`,
+  )
+  comprobar(
+    limpio(await v.locator('[role="alert"][data-cambio-la-unidad]').textContent()) === 'La orden no salió: 2 materiales cambiaron de unidad.' && (await v.locator('[role="alert"]', { hasText: /\S/ }).count()) === 1,
+    'y al lector de pantalla se lo anuncia una sola vez, con cuántos son',
+  )
+  const vacios = await Promise.all([campo(0, 'cant'), campo(1, 'cant'), campo(0, 'precio'), campo(1, 'precio')].map((c) => c.inputValue()))
+  comprobar(vacios.every((x) => x === ''), 'con sus cantidades y precios por escribir')
+  comprobar(await campo(0, 'cant').evaluate((e) => e === document.activeElement), 'el cursor queda en la primera')
+  await capturar(log, `materiales-sin-esperar-${ancho}-18-cambian-dos.png`, linea(0))
+  await sinDesborde(log, 'la directa con dos materiales que cambiaron')
+  await campo(0, 'cant').fill('80')
+  const quedan = limpio(await linea(1).innerText())
+  comprobar(/Este material se cuenta en KG y estaba escrito en UND: escribe la cantidad y el precio en KG\./.test(quedan) && !/no salió/.test(quedan), 'al escribir una, la otra sigue diciendo qué le falta')
+  await campo(0, 'precio').fill('7')
+  // La X del material no borra lo escrito: vuelve a valer si se elige otro que va en KG.
+  await linea(0).getByRole('button', { name: 'Quitar la selección' }).click()
+  const puestos = async () => `${await campo(0, 'cant').inputValue()} · ${await campo(0, 'precio').inputValue()}`
+  const sinMaterial = await puestos()
+  await linea(0).locator('[id^="ocd-mat-"]').first().click()
+  await log.locator('input[type="search"]').last().fill(dos[0].codigo)
+  const opcion = log.locator('[role="option"]', { hasText: dos[0].codigo }).first()
+  const detalle = limpio(await opcion.innerText())
+  await opcion.click()
+  comprobar(sinMaterial === '80 · 7' && (await puestos()) === '80 · 7', `quitar el material y volver a elegirlo no borra lo escrito (${sinMaterial}; ${await puestos()})`)
+  comprobar(/ · KG/.test(detalle) && !/UND/.test(detalle), `y la lista ya lo dice en KG: «${detalle}»`)
+  await campo(1, 'cant').fill('90')
+  await campo(1, 'precio').fill('8')
+  await emitir.click()
+  await v.waitFor({ state: 'detached', timeout: 60000 }).catch(() => {})
+  const lineas = await hasta(
+    () => consulta(`select d.cantidad::float8 as c, d.precio_unitario::float8 as p from public.orden_compra_material_detalles d where d.material_id = any($1::uuid[]) order by d.cantidad`, [dos.map((m) => m.id)]),
+    (f) => f.length > 0,
+  )
+  comprobar(JSON.stringify(lineas) === JSON.stringify([{ c: 80, p: 7 }, { c: 90, p: 8 }]), `sale una sola orden con lo escrito en KG: ${JSON.stringify(lineas)}`)
+}
+
 // ------------------------------------------------------------ 7. «Llegó material» y el ingreso general
 async function llegoMaterial(ancho, numeros) {
   console.log(`— ${ancho} px · Almacén: «Llegó material» y el ingreso general`)
@@ -621,6 +873,9 @@ try {
     const abiertos = [deHoy.numero, ...[...porAncho.values()].flatMap((x) => [x.tarde.numero, x.atender.numero])]
     await compraDirecta(ancho, abiertos)
     await llegoMaterial(ancho, abiertos)
+    await comprarEnLoPedido(ancho)
+    await cambioLaUnidad(ancho)
+    await cambianDosEnLaDirecta(ancho)
   }
 } finally {
   for (const { contexto } of abiertas.values()) await contexto.close()

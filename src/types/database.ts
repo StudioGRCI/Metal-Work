@@ -18195,6 +18195,7 @@ export type Database = {
           codigo_interno: string | null
           cantidad: number | null
           estado: string | null
+          unidad: string | null
         }[]
       }
       abrir_informes_mensuales: {
@@ -19350,6 +19351,14 @@ export type Database = {
           p_ruta: string | null
           p_tabla: string | null
           p_id: string | null
+        }
+        Returns: null
+      }
+      avisar_a_diseno_de_la_unidad: {
+        Args: {
+          p_material: string | null
+          p_antes: string | null
+          p_quien: string | null
         }
         Returns: null
       }
@@ -23076,6 +23085,12 @@ export type Database = {
       exigir_gestion_del_subcontrato: {
         Args: {
           p_subcontrato: string | null
+        }
+        Returns: null
+      }
+      exigir_la_unidad_de_la_pantalla: {
+        Args: {
+          p_lineas: Json | null
         }
         Returns: null
       }

@@ -25,7 +25,6 @@ export function AbiertosDelMaterial({
   materiales,
   para,
   nombres,
-  unidades,
   sinCompras = false,
 }: {
   /** Los materiales del catálogo que se están registrando. */
@@ -34,8 +33,6 @@ export function AbiertosDelMaterial({
   para: 'compra' | 'ingreso'
   /** El nombre de cada material, para decir de cuál es con más de uno. */
   nombres?: Record<string, string>
-  /** La unidad de cada material, para las cantidades. */
-  unidades?: Record<string, string | null>
   /** Sin las OC: donde la pantalla ya dice lo que está por llegar (el inventario). */
   sinCompras?: boolean
 }) {
@@ -98,7 +95,6 @@ export function AbiertosDelMaterial({
                 fila={f}
                 para={para}
                 material={varios ? nombres?.[f.material] : undefined}
-                unidad={unidades?.[f.material] ?? null}
               />
             ))}
           </ul>
@@ -112,11 +108,11 @@ export function AbiertosDelMaterial({
   )
 }
 
-function Abierto({ fila: f, para, material, unidad }: { fila: AbiertoDelMaterial; para: 'compra' | 'ingreso'; material?: string; unidad: string | null }) {
+function Abierto({ fila: f, para, material }: { fila: AbiertoDelMaterial; para: 'compra' | 'ingreso'; material?: string }) {
   const cuanto = (
     <span className="tabular whitespace-nowrap">
       {cantidad(f.cantidad)}
-      {unidad ? ` ${unidad}` : ''}
+      {f.unidad ? ` ${f.unidad}` : ''}
     </span>
   )
   const documento = (
