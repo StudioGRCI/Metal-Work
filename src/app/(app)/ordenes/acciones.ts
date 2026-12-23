@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { mensajeDeError, type ResultadoAccion, NO_TOCO_NADA } from '@/lib/acciones'
+import { esDeOtroDespliegue } from '@/lib/compilacion'
 import { pdfDeOtEmitida } from '@/lib/documentos/generar-ot-emitida'
 import { TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
@@ -777,6 +778,57 @@ export async function registrarEntrega(_previo: unknown, datos: FormData): Promi
   revalidatePath(`/ordenes/${v.orden_id}`)
   revalidatePath('/ordenes')
   return { ok: true, mensaje: `Acta ${acta.numero} registrada. La orden quedó entregada.` }
+}
+
+const esquemaAnularActa = z.object({
+  orden_id: z.guid(),
+  entrega_id: z.guid(),
+  motivo: z.string().trim().min(10, 'Escribe por qué se anula el acta, de 10 a 500 caracteres.').max(500, 'El motivo va en 500 caracteres como máximo.'),
+  /** Solo si ningún vehículo entró a la planta por esa OT: si no, lo dice su registro. */
+  ya_se_entrego: z.enum(['SI', 'NO']).optional(),
+  /** La constancia de salida también estaba mal: no pasa al acta correcta. */
+  constancia_tambien_mal: z.literal('SI').optional(),
+})
+
+/**
+ * Administración anula un acta mal registrada, con su motivo, mientras la OT no
+ * esté facturada (decisión de DKS del 2026-12-23, migración 20270120100000). La
+ * base exige el mismo permiso, `ordenes.entregar`, deja el acta con su número
+ * como evidencia, avisa a Gerencia y contesta en qué estado quedó la OT.
+ */
+export async function anularActa(_previo: unknown, datos: FormData): Promise<ResultadoAccion<EstadoQueQuedo>> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'ordenes.entregar')) return { ok: false, error: 'El acta de conformidad la anula Administración.' }
+
+  const analisis = esquemaAnularActa.safeParse(Object.fromEntries(datos))
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Datos incompletos.' }
+  const { orden_id, entrega_id, motivo, ya_se_entrego, constancia_tambien_mal } = analisis.data
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('anular_acta_de_conformidad', {
+    p_entrega: entrega_id,
+    p_motivo: motivo,
+    p_ya_se_entrego: ya_se_entrego ? ya_se_entrego === 'SI' : null,
+    p_constancia_tambien_mal: constancia_tambien_mal === 'SI',
+  })
+  // Lo que rechaza la base es que el acta, la OT o su vehículo ya no están como
+  // los muestra la pantalla: vuelta a abrir, la ventana repetía el dato viejo.
+  if (error) return { ok: false, error: mensajeDeError(error), alCerrarSePoneAlDia: !esDeOtroDespliegue(datos.get('compilacion')) }
+  // `pide_acta`: la garantía y el mantenimiento, que solo cambian de estado, no esperan otra.
+  const { estado, pide_acta: pideActa } = (data ?? {}) as { estado?: string; pide_acta?: boolean }
+  if (!estado) return { ok: false, error: NO_TOCO_NADA }
+
+  ponerAlDiaElTermino(orden_id)
+  return {
+    ok: true,
+    datos: { estado },
+    mensaje:
+      estado === 'ENTREGADA'
+        ? `Acta anulada. La OT sigue «Entregada» y ${pideActa ? 'espera el acta correcta' : 'no necesita otra acta'}. Gerencia recibió el aviso.`
+        : estado === 'TERMINADA'
+          ? 'Acta anulada. La OT volvió a «Terminada». Gerencia recibió el aviso.'
+          : 'Acta anulada. La OT quedó en el taller, porque su avance ya no está completo. Gerencia recibió el aviso.',
+  }
 }
 
 const esquemaComentario = z.object({
