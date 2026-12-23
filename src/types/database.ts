@@ -21071,6 +21071,14 @@ export type Database = {
         }
         Returns: string[]
       }
+      compras_devueltas_sin_reponer: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          detalle_id: string | null
+          cantidad: number | null
+          hasta: string | null
+        }[]
+      }
       compras_en_gestion: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -21527,6 +21535,19 @@ export type Database = {
           p_cotizacion: string | null
         }
         Returns: boolean
+      }
+      cotizacion_lo_aprobado: {
+        Args: {
+          p_cotizacion: string | null
+        }
+        Returns: {
+          monto: number | null
+          moneda: string | null
+          incluye_igv: boolean | null
+          unidades: number | null
+          aprobada_en: string | null
+          ultimo_igv: boolean | null
+        }[]
       }
       cotizaciones_con_factura: {
         Args: {
@@ -23782,6 +23803,13 @@ export type Database = {
           p_requerimiento: string | null
         }
         Returns: string
+      }
+      insumos_que_quedan_tras_devolver: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          linea_id: string | null
+          quedo: number | null
+        }[]
       }
       intercambiar_unidades_de_dos_ot: {
         Args: {
