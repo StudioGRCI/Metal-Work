@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
@@ -13,9 +14,10 @@ import {
   listarTrabajadores,
   pagosOficinaDelMes,
   periodosAnteriores,
+  sueldosQuePagaUnRecibo,
   type TramoDeTaller,
 } from '@/lib/datos/rrhh'
-import { diasDe, diasEntre, diasSinPago, enTramos, finDeMes, parteDelMes, tramosSin } from '@/lib/dominio/pagos-oficina'
+import { cubreTodo, diasDe, diasEntre, diasSinPago, enTramos, finDeMes, loQueCruza, parteDelMes, tramosEnTexto, tramosSin } from '@/lib/dominio/pagos-oficina'
 import { mesDeLima, mesValido, mesVecino } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, mesLargo, moneda, sumarDias } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
@@ -42,7 +44,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
   const inicio = `${mes}-01`
   const fin = finDeMes(mes)
 
-  const [pagos, personal, registro, periodos, deTaller, conRecibo, descuentos] = await Promise.all([
+  const [pagos, personal, registro, periodos, deTaller, conRecibo, deSusRecibos, descuentos] = await Promise.all([
     pagosOficinaDelMes(mes, fin),
     listarTrabajadores('todos'),
     inicioDelRegistroDePagos(),
@@ -51,6 +53,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
     diasDeTallerDeLaOficina(),
     // A quien cobra con recibo se le paga por su recibo: aquí se registra solo para el costeo, y nada se le resta (migración 20270107100000).
     cobranConRecibo(),
+    sueldosQuePagaUnRecibo(),
     // Lo que el próximo pago de cada uno le va a restar o devolver (migración 20261026200000).
     edita ? descuentosPorAplicar() : Promise.resolve([]),
   ])
@@ -87,6 +90,10 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
     const ultimo = [...pagosDe(id), ...tallerDelMes(id)].map((x) => x.hasta).sort().at(-1)
     return ultimo ? sumarDias(ultimo, 1) : inicio
   }
+  // Quien dejó de emitir, o a quien se le anuló el recibo, puede quedarse con un sueldo de otro mes sin quien lo
+  // deposite: la pantalla abre en el mes de ahora, y sin decirlo nadie se entera.
+  const nadieLoDeposita = (p: { trabajador_id: string; desde: string; hasta: string }) => !diasDe([p]).every((d) => conRecibo.cubre(p.trabajador_id, d))
+  const deOtrosMeses = deSusRecibos.filter((p) => (p.hasta < inicio || p.desde > fin) && nadieLoDeposita(p))
   // Los vigentes primero; los anulados quedan al final, como evidencia.
   const ordenados = [...vigentes, ...pagos.filter((p) => p.anulado_en)]
 
@@ -94,7 +101,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
     <>
       <EncabezadoPagina
         titulo="Pagos de la oficina"
-        ayuda="Lo que se le paga a cada persona de planilla administrativa (la planilla se elige en su ficha de Personal, no depende del área), como se le paga: por semana, por quincena o por mes. Se escribe su sueldo de esos días, antes de descuentos, y el sistema le resta solo lo que tiene por tardanzas y por permisos descontados; queda lo que se le pagó. A quien pasó del taller a la oficina, sus días de taller se los paga la planilla diaria. Cada pago entra al sueldo de la oficina de cada mes por los días que caen en él, con sus aportes, y ese sueldo se reparte por horas entre las unidades que trabajaron el mes. A quien cobra con recibo por honorarios se le paga por su recibo: aquí se registra igual, solo para el costeo, y no se le resta nada. Lo que esa persona cargó en horas a cualquier código (una unidad, PLANTA u OFICINA) ya va en la mano de obra de ese código y se descuenta. Solo lo ve Recursos Humanos; Administración y Gerencia ven el total que se reparte, ya sin esas horas."
+        ayuda="Lo que se le paga a cada persona de planilla administrativa (la planilla se elige en su ficha de Personal, no depende del área), como se le paga: por semana, por quincena o por mes. Se escribe su sueldo de esos días, antes de descuentos, y el sistema le resta solo lo que tiene por tardanzas y por permisos descontados; queda lo que se le paga. Tesorería recibe el aviso, deposita y registra de qué cuenta salió; aquí ves si ya lo pagó. Si los días ya pasaron, el formulario pregunta si ese sueldo ya se depositó: el que ya se depositó no le llega. A quien cobra con recibo por honorarios se le paga por su recibo: aquí se registra igual, solo para el costeo, no se le resta nada y tampoco le llega a Tesorería; si unos días de antes de sus recibos ya se le depositaron como sueldo, dilo al registrarlos y ningún recibo los paga otra vez. A quien pasó del taller a la oficina, sus días de taller se los paga la planilla diaria. Cada pago entra al sueldo de la oficina de cada mes por los días que caen en él, con sus aportes, y ese sueldo se reparte por horas entre las unidades que trabajaron el mes. Lo que esa persona cargó en horas a cualquier código (una unidad, PLANTA u OFICINA) ya va en la mano de obra de ese código y se descuenta. Lo ven Recursos Humanos y Tesorería, que lo deposita; Administración y Gerencia ven el total que se reparte, ya sin esas horas."
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Pagos de la oficina' }]}
         acciones={
           edita && (
@@ -104,6 +111,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
           <RegistrarPago
             key={inicio}
             inicio={inicio}
+            hoy={hoy}
             personal={deOficina
               .filter((t) => t.activo || (t.fecha_baja !== null && t.fecha_baja >= inicio))
               .map((t) => ({
@@ -116,6 +124,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                 enElTaller: enElTaller(t.id),
                 pagados: pagosDe(t.id).map(({ desde, hasta }) => ({ desde, hasta })),
                 conRecibo: conRecibo.personas.has(t.id),
+                recibos: conRecibo.recibos(t.id),
                 descuentos: descuentos
                   .filter((d) => d.trabajador_id === t.id)
                   .map((d) => ({ fecha: d.fecha, monto: d.monto, detalle: d.detalle })),
@@ -124,6 +133,8 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
           )
         }
       />
+
+      <IrALaTarjetaDelAviso siNoEsta="El sueldo del aviso no está en este mes. Búscalo con las flechas del mes." />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
@@ -153,6 +164,25 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
       </div>
 
       <div className="space-y-5">
+        {deOtrosMeses.length > 0 && (
+          <Tarjeta className="border-aviso" data-sin-quien-lo-deposite>
+            <TarjetaCabecera
+              titulo="Sin quien lo deposite, en otros meses"
+              descripcion="Se registraron solo para el costeo, porque cobraban con recibo por honorarios, y hoy ningún recibo paga todos esos días."
+            />
+            <TarjetaCuerpo>
+              <ul className="space-y-2 text-sm">
+                {deOtrosMeses.map((p) => (
+                  <li key={p.id}>
+                    <Link href={`/rrhh/pagos-oficina?mes=${p.hasta.slice(0, 7)}#${p.id}`} className="inline-flex min-h-11 items-center text-acento underline-offset-2 hover:underline sm:min-h-0">
+                      {p.quien}, {tramosEnTexto([p])}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </TarjetaCuerpo>
+          </Tarjeta>
+        )}
         {faltan.length > 0 && (
           <Tarjeta className="border-aviso" data-faltan-pagos>
             <TarjetaCabecera
@@ -167,7 +197,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                     <span className="text-texto">{nombre(f.t)}</span>
                     <span className="text-xs text-texto-suave">
                       <span className="tabular">{f.dias}</span> {f.dias === 1 ? 'día' : 'días'} sin pago, desde el {fecha(f.desde)}
-                      {conRecibo.personas.has(f.t.id) && ' · cobra con recibo: se registra solo para el costeo'}
+                      {conRecibo.personas.has(f.t.id) && ' · cobra con recibo por honorarios'}
                       {f.t.fecha_ingreso === null && (
                         <>
                           {' · '}
@@ -187,14 +217,14 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
         <Tarjeta className="overflow-hidden">
           <TarjetaCabecera
             titulo="Pagos que tocan este mes"
-            ayuda="Un pago que cruza de un mes a otro se parte por días: una semana del 28 al 3 deja 4 de 7 partes en un mes y 3 en el otro. Uno mal registrado se anula con su motivo: queda tachado y deja de sumar."
+            ayuda="Un pago que cruza de un mes a otro se parte por días: una semana del 28 al 3 deja 4 de 7 partes en un mes y 3 en el otro. Uno mal registrado se anula con su motivo: queda tachado y deja de sumar. El que Tesorería ya pagó se anula después de que ella anule su pago."
           />
-          <Tabla>
+          <Tabla apilada>
             <TablaCabecera>
               <tr>
                 <TH>Persona</TH>
                 <TH>Días que paga</TH>
-                <TH className="hidden text-right sm:table-cell">Pagado</TH>
+                <TH className="text-right">Sueldo y aportes</TH>
                 <TH className="text-right">En este mes</TH>
                 <TH className="text-right">
                   <span className="sr-only">Acciones</span>
@@ -209,8 +239,9 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                   const quien = p.trabajador ? nombre(p.trabajador) : 'Persona sin ficha'
                   const anulado = p.anulado_en !== null
                   const dias = diasEntre(p.desde, p.hasta)
+                  const deSuRecibo = p.como_se_paga === 'RECIBO' ? loQueCruza(p.desde, p.hasta, conRecibo.recibos(p.trabajador_id)) : []
                   return (
-                    <TR key={p.id}>
+                    <TR key={p.id} data-fila-de={p.id}>
                       <TD className="align-top">
                         <p className={`font-medium text-texto ${anulado ? 'line-through' : ''}`}>{quien}</p>
                         {p.nota && <p className="text-xs text-texto-suave">{p.nota}</p>}
@@ -227,6 +258,41 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                             ))}
                           </ul>
                         )}
+                        {p.deposito && (
+                          <p className="mt-1" data-deposito={p.deposito.pagado_el ? 'pagado' : 'por-pagar'}>
+                            {p.deposito.pagado_el ? (
+                              <Insignia tono="exito">Pagado el {fecha(p.deposito.pagado_el)}</Insignia>
+                            ) : (
+                              <Insignia tono="neutro">Por pagar en Tesorería</Insignia>
+                            )}
+                            {p.deposito.monto !== null && p.deposito.monto < p.monto && (
+                              <span className="text-xs text-texto-suave">
+                                {' '}
+                                se depositó <span className="tabular whitespace-nowrap">{moneda(p.deposito.monto)}</span>
+                              </span>
+                            )}
+                          </p>
+                        )}
+                        {!anulado && p.monto > 0 && p.como_se_paga === 'YA_DEPOSITADO' && (
+                          <p className="mt-1 text-xs text-texto-suave" data-deposito="ya-depositado">
+                            Ya estaba depositado al registrarlo
+                          </p>
+                        )}
+                        {!anulado && p.monto > 0 && p.como_se_paga === 'RECIBO' &&
+                          (!nadieLoDeposita(p) ? (
+                            <p className="mt-1 text-xs text-texto-suave" data-deposito="recibo">
+                              Solo para el costeo: lo paga su recibo por honorarios
+                              {!cubreTodo(p.desde, p.hasta, deSuRecibo) && `, que todavía no está cargado${deSuRecibo.length > 0 ? ' por todos esos días' : ''}`}
+                            </p>
+                          ) : (
+                            // Se registró cuando emitía recibos y dejó de hacerlo: esos días no los paga nadie.
+                            <p className="mt-1 max-w-md text-xs text-aviso" data-deposito="sin-quien-lo-pague">
+                              Se registró solo para el costeo, porque cobraba con recibo por honorarios, y{' '}
+                              {deSuRecibo.length > 0
+                                ? `hoy su recibo paga solo ${tramosEnTexto(deSuRecibo)}. Si le tocan los demás días, anúlalo y regístralo por partes: los de su recibo, para el costeo, y los demás, que le llegan a Tesorería.`
+                                : 'hoy ningún recibo paga esos días. Si le toca este sueldo, anúlalo y regístralo de nuevo: así le llega a Tesorería.'}
+                            </p>
+                          ))}
                         {anulado && (
                           <>
                             <Insignia tono="peligro" className="mt-1">
@@ -239,7 +305,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                           </>
                         )}
                       </TD>
-                      <TD className="align-top">
+                      <TD className="align-top" data-rotulo="Días que paga">
                         <p className="tabular text-sm text-texto">
                           {fecha(p.desde)} al {fecha(p.hasta)}
                         </p>
@@ -247,20 +313,25 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                           {dias} {dias === 1 ? 'día' : 'días'}
                         </p>
                       </TD>
-                      <TD className={`tabular hidden text-right align-top whitespace-nowrap sm:table-cell ${anulado ? 'line-through' : ''}`}>
-                        {moneda(p.monto + p.aportes)}
-                        {p.aportes > 0 && <p className="text-xs text-texto-suave">con {moneda(p.aportes)} de aportes</p>}
-                        {p.descuentos.length > 0 && (
-                          <p className="text-xs text-texto-suave">
-                            de {moneda(p.monto + p.descuentos.reduce((n, d) => n + d.monto, 0))} de sueldo
-                          </p>
+                      {/* Lo tachado va dentro: en la celda, en el teléfono, tachaba también su rótulo. */}
+                      <TD data-rotulo="Sueldo y aportes" className="tabular align-top md:text-right md:whitespace-nowrap">
+                        <div className={anulado ? 'line-through' : undefined}>
+                          {moneda(p.monto + p.aportes)}
+                          {p.aportes > 0 && <p className="text-xs text-texto-suave">con {moneda(p.aportes)} de aportes</p>}
+                          {p.descuentos.length > 0 && (
+                            <p className="text-xs text-texto-suave">
+                              de {moneda(p.monto + p.descuentos.reduce((n, d) => n + d.monto, 0))} de sueldo
+                            </p>
+                          )}
+                        </div>
+                      </TD>
+                      <TD data-rotulo="En este mes" className="tabular align-top font-semibold whitespace-nowrap md:text-right">
+                        <span className={anulado ? 'line-through' : undefined}>{moneda(parteDelMes(p, mes))}</span>
+                      </TD>
+                      <TD className="align-top md:text-right">
+                        {edita && !anulado && !p.deposito?.pagado_el && (
+                          <AnularPago id={p.id} descripcion={`El pago de ${quien} del ${fecha(p.desde)} al ${fecha(p.hasta)}`} porPagar={p.deposito !== null} />
                         )}
-                      </TD>
-                      <TD className={`tabular text-right align-top font-semibold whitespace-nowrap ${anulado ? 'line-through' : ''}`}>
-                        {moneda(parteDelMes(p, mes))}
-                      </TD>
-                      <TD className="text-right align-top">
-                        {edita && !anulado && <AnularPago id={p.id} descripcion={`El pago de ${quien} del ${fecha(p.desde)} al ${fecha(p.hasta)}`} />}
                       </TD>
                     </TR>
                   )

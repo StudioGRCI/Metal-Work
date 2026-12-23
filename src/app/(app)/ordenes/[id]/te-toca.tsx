@@ -22,7 +22,7 @@ function plural(n: number, uno: string, varios: string) {
 export function queMeToca(
   perfil: PerfilSesion,
   p: PendientesOrden,
-  orden: { estado: string; abierta_en_taller: boolean | null; cliente_id: string | null; plan_etapas_manual: boolean },
+  orden: { estado: string; abierta_en_taller: boolean | null; cliente_id: string | null; plan_etapas_manual: boolean; avance_del_codigo: string | null },
   etapasDefinidas: number,
 ): { items: Pendiente[]; contadores: Record<string, number> } {
   const items: Pendiente[] = []
@@ -68,7 +68,8 @@ export function queMeToca(
       planos = p.planos - p.planosEntregados
       items.push({ texto: plural(planos, 'plano sin entregar', 'planos sin entregar'), vista: 'planos', tono: 'aviso' })
     }
-    if (p.planos > 0 && p.materiales === 0) {
+    // La unidad con código lleva su lista por él: vacía en la OT, no falta nada.
+    if (p.planos > 0 && p.materiales === 0 && !orden.avance_del_codigo) {
       materiales = 1
       items.push({ texto: 'La lista de materiales está vacía', vista: 'materiales', tono: 'aviso' })
     }

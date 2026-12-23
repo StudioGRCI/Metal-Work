@@ -2687,7 +2687,8 @@ begin
   perform public.rrhh_registrar_observacion(gen_random_uuid(), (select id from public.trabajadores where apellidos = 'PARI CONDORI'),
     v_dias[3], 'OBSERVACION', 'EPP', 'Trabajaba en la tolva sin sus lentes de seguridad; se le dieron unos de la caseta.', v_cod1, null);
 
-  -- El sueldo del mes pasado de las dos personas de la oficina.
+  -- El sueldo del mes pasado de las dos personas de la oficina: Tesorería deposita uno, más abajo, y el otro
+  -- la espera en «Sueldos de la oficina».
   perform public.rrhh_registrar_pago_oficina(gen_random_uuid(), v_ofi1, (date_trunc('month', v_hoy) - interval '1 month')::date,
     (date_trunc('month', v_hoy) - interval '1 day')::date, 2300, 207, null);
   perform public.rrhh_registrar_pago_oficina(gen_random_uuid(), v_ofi2, (date_trunc('month', v_hoy) - interval '1 month')::date,
@@ -2780,6 +2781,10 @@ begin
   select id into v_rec from public.recibos_honorarios where subcontrato_id = v_sc1 and anulado_en is null;
   v_ruta := pg_temp.demo_subir('subcontratos', v_sc1::text, v_tes);
   perform public.registrar_pago_recibo_honorarios(gen_random_uuid(), v_rec, pg_temp.demo_habil(2), '004133902', v_ruta, v_bcp, null);
+  -- El sueldo de una de las dos personas de la oficina, menos el 13 % de ONP que se le retuvo.
+  perform public.tesoreria_pagar_sueldo_oficina(gen_random_uuid(), p.id, pg_temp.demo_habil(2), round(p.monto * 0.87, 2), '004133911', v_bcp, null)
+     from public.oficina_pagos p where p.trabajador_id = v_ofi1 and p.anulado_en is null;
+  if not found then raise exception 'Plata y personal: falta el sueldo de la oficina que Tesorería deposita.'; end if;
   -- Ayer: el saldo del corte de cartelas, la detracción de las bocinas, la
   -- devolución de la ferretería y parte del adelanto del furgón; y Pinturas
   -- descuenta el galón abollado.
@@ -2897,8 +2902,11 @@ begin
   update public.trabajadores set creado_en = (fecha_ingreso + time '09:00') at time zone 'America/Lima'
    where id in (v_ofi1, v_ofi2) and creado_en = now();
   update public.trabajador_remuneraciones set creado_en = (v_hoy - 29 + time '10:00') at time zone 'America/Lima' where creado_en = now();
-  update public.oficina_pagos set creado_en = (hasta + 3 + time '11:00') at time zone 'America/Lima'
+  update public.oficina_pagos_tesoreria set creado_en = (fecha_pago + time '16:20') at time zone 'America/Lima'
    where creado_en = now();
+  update public.oficina_pagos o set creado_en = least((o.hasta + 3 + time '11:00') at time zone 'America/Lima',
+     coalesce((select min(p.creado_en) from public.oficina_pagos_tesoreria p where p.pago_id = o.id), now()) - interval '4 hours')
+   where o.creado_en = now();
   update public.planillas
      set creado_en = case when periodo < date_trunc('month', v_hoy) then ((periodo + interval '1 month')::date + 1 + time '10:00') at time zone 'America/Lima'
                           else now() - interval '7 hours' end,
@@ -2978,8 +2986,13 @@ begin
           union all select 'facturas_venta', id, creado_en from public.facturas_venta
           union all select 'reportes_diarios', id, creado_en from public.reportes_diarios
           union all select 'planillas_diarias', id, creado_en from public.planillas_diarias
-          union all select 'guias_remision_compra', id, creado_en from public.guias_remision_compra) x
+          union all select 'guias_remision_compra', id, creado_en from public.guias_remision_compra
+          union all select 'oficina_pagos', id, creado_en from public.oficina_pagos) x
    where n.id = any (v_avisos) and n.origen_tabla = x.t and n.origen_id = x.id;
+  update public.notificaciones n set creado_en = p.creado_en
+    from public.oficina_pagos_tesoreria p
+   where n.id = any (v_avisos) and n.origen_tabla = 'oficina_pagos' and n.origen_id = p.pago_id
+     and n.titulo like 'Sueldo de la oficina pagado: %';
   -- Lo que se anuló, a la hora en que se anuló: el cobro, y la factura cuyo código espera otra.
   update public.notificaciones n set creado_en = c.anulado_en
     from public.cobros_factura_venta c
@@ -3016,6 +3029,9 @@ begin
                                          and exists (select 1 from public.usuarios u join public.roles_permisos rp on rp.rol_id = u.rol_id
                                                       where u.id = n.usuario_id and rp.permiso_codigo = 'reporte_diario.validar_rrhh')))))
            and n.titulo not like 'Por facturar: %'
+           and not (n.titulo like 'Sueldo de la oficina por pagar: %'
+                    and not exists (select 1 from public.oficina_pagos_tesoreria p
+                                     where p.pago_id = n.origen_id and p.anulado_en is null))
            and not (n.titulo like 'Factura por cobrar%'
                     and not exists (select 1 from public.cobros_factura_venta c
                                      where c.factura_id = n.origen_id and c.cancela and c.anulado_en is null))
@@ -3032,6 +3048,9 @@ begin
           or (n.titulo like 'Recibo por honorarios por pagar%'
               and exists (select 1 from public.pagos_recibo_honorarios p
                            where p.recibo_id = n.origen_id and p.anulado_en is null))
+          or (n.titulo like 'Sueldo de la oficina por pagar: %'
+              and exists (select 1 from public.oficina_pagos_tesoreria p
+                           where p.pago_id = n.origen_id and p.anulado_en is null))
           or (n.titulo like 'Comprobante de servicio por pagar%'
               and exists (select 1 from public.documentos_orden_servicio d
                             join public.pagos_orden_servicio p on p.orden_servicio_id = d.orden_servicio_id
