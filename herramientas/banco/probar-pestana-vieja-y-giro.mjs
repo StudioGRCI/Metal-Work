@@ -509,7 +509,8 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }, { compila
   // compilación nueva (`x-compilacion`), como la diría el servidor nuevo.
   //
   // `romperAntes`: como `romper`, pero el 502 vuelve sin que la acción llegue
-  // al servidor (no entra). `romperRsc`: el próximo repintado (RSC) cuya
+  // al servidor (no entra); `alRomper` corre justo antes de ese 502 (la sesión
+  // que se cierra con el envío en camino). `romperRsc`: el próximo repintado (RSC) cuya
   // dirección calza vuelve 502, como la función que acaba de caer (`rscRotos`).
   //
   // `contar`: cuántas acciones salen con eso en el cuerpo (`contadas`); las de
@@ -523,7 +524,7 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }, { compila
   const patrones = [{ urlPattern: '*', requestStage: 'Request' }]
   if (compilacion) patrones.push({ urlPattern: '*', requestStage: 'Response' })
   await cdp.send('Fetch.enable', { patterns: patrones })
-  const corte = { despliegue: false, conservaIds: false, marca: null, retenidas: 0, esperan: [], acciones: 0, documentos: 0, rsc: 0, storage: [], reescritas: 0, perder: null, perdidas: 0, romper: null, rotas: 0, romperAntes: null, romperRsc: null, rscRotos: 0, lento: null, demorados: 0, lentaRespuesta: null, cuerpoDemorado: null, soltadaEn: 0, cortarLectura: null, lecturasCortadas: 0, sesion: 0, sinSesion: false, preguntasCortadas: 0, cortarSubida: null, saltarSubidas: 0, contar: null, contadas: 0 }
+  const corte = { despliegue: false, conservaIds: false, marca: null, retenidas: 0, esperan: [], acciones: 0, documentos: 0, rsc: 0, storage: [], reescritas: 0, perder: null, perdidas: 0, romper: null, rotas: 0, romperAntes: null, alRomper: null, romperRsc: null, rscRotos: 0, lento: null, demorados: 0, lentaRespuesta: null, cuerpoDemorado: null, soltadaEn: 0, cortarLectura: null, lecturasCortadas: 0, sesion: 0, sinSesion: false, preguntasCortadas: 0, cortarSubida: null, saltarSubidas: 0, contar: null, contadas: 0 }
   corte.compilacion = (await pagina.content()).match(/\\"compilacion\\":\\"([^\\"]+)\\"/)?.[1] ?? null
   corte.soltar = () => {
     for (const listo of corte.esperan.splice(0)) listo()
@@ -632,6 +633,7 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }, { compila
     if (corte.romperAntes && h['next-action'] && e.request.method === 'POST' && cuerpo(e.request).includes(corte.romperAntes)) {
       corte.romperAntes = null
       corte.rotas++
+      await corte.alRomper?.()
       return bad()
     }
     const objeto = e.request.url.match(/\/storage\/v1\/object\/([^?]+)/)?.[1]
@@ -7566,19 +7568,24 @@ if (corre('1zd-cliente-carroceria-en-duda')) {
   }
 }
 
-// Con la sesión muerta, las altas de la orden nueva no entran (la acción vuelve
-// como «El servidor no pudo…») y quedaban en duda: el refresco iba a /ingresar
-// y se llevaba la orden escrita, y la relectura vaciaba «Unidad» y soltaba la
-// unidad elegida, con un aviso que culpaba a la respuesta (N2 y N3 de la
-// crítica, quincuagésima sexta pasada). Ahora la orden se queda, la lista
-// también, y junto al campo se dice que la sesión terminó. Administración.
+// La sesión que se cierra con la orden nueva a medio escribir. Si ya estaba
+// cerrada al enviar un alta, no sale: la ventana lo dice, con lo escrito, y no
+// hay ninguna duda (#438). Si se cierra con el alta en camino y su respuesta no
+// llega, sí la hay: el refresco iba a /ingresar y se llevaba la orden escrita, y
+// la relectura vaciaba «Unidad» y soltaba la unidad elegida, con un aviso que
+// culpaba a la respuesta (N2 y N3 de la crítica, quincuagésima sexta pasada).
+// Ahora la orden se queda, la lista también, y junto al campo se dice que la
+// sesión terminó. Administración.
 if (corre('1zd-orden-nueva-sin-sesion')) {
   const [A] = await consulta(`select c.id, c.razon_social, min(u.placa) placa from clientes c
                                 join unidades u on u.cliente_id = c.id and u.activo and nullif(btrim(u.placa), '') is not null
                                where c.activo group by c.id, c.razon_social order by c.razon_social limit 1`)
   const [{ n: ruc } = {}] = await consulta(`select n from (select '205' || lpad($1::text, 7, '0') || d as n from generate_series(0, 9) d) x
                                              where public.ruc_es_valido(n) and not exists (select 1 from clientes c where c.numero_documento = x.n) limit 1`, [sello])
-  const { pagina, contexto, errores } = await entrar(CUENTAS.administracion, { width: 1280, height: 900 })
+  const { pagina, contexto, errores, corte } = await entrar(CUENTAS.administracion, { width: 1280, height: 900 })
+  // El 400 que se espera es solo el del refresco que ya no vale; otro cuenta como error.
+  const malos = []
+  pagina.on('response', (r) => { if (r.status() === 400 && !r.url().includes('/auth/v1/token')) malos.push(r.url()) })
   const elegirEn = async (campo, texto) => {
     await pagina.locator(`#${campo}`).click()
     await pagina.locator('input[type="search"]:focus').waitFor({ timeout: 10000 })
@@ -7600,6 +7607,12 @@ if (corre('1zd-orden-nueva-sin-sesion')) {
     escrito: (await pagina.locator('textarea[name="descripcion"]').inputValue({ timeout: 2000 }).catch(() => null)) === escrito,
   })
   const VOLVER = 'Entra de nuevo en otra pestaña y vuelve a esta'
+  /** Manda el alta: con ella en camino se cierra la sesión, y su respuesta no llega (no entra). */
+  const enviarYCerrarLaSesion = async (boton, marca) => {
+    corte.romperAntes = marca
+    corte.alRomper = () => matarLaSesion(contexto)
+    await boton.click()
+  }
   try {
     if (!A || !ruc) throw new Error('Falta un cliente con unidad o un RUC libre')
     await ir(pagina, `${BASE}/ordenes/nueva`)
@@ -7610,17 +7623,40 @@ if (corre('1zd-orden-nueva-sin-sesion')) {
     const unidadElegida = await valor('unidad_id')
     await marcarDocumento(pagina)
     const sesionBuena = (await contexto.cookies()).filter((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name))
+    const volverAEntrar = async () => {
+      await contexto.clearCookies({ name: /^sb-.+-auth-token(\.\d+)?$/ })
+      await contexto.addCookies(sesionBuena)
+      await pagina.evaluate(() => window.dispatchEvent(new Event('focus')))
+    }
+    const razon = `QA-ZDX CLIENTE ${sello} S.A.C.`
+
+    // 0. La sesión ya estaba cerrada al enviar: no sale, y no hay duda que decir.
     await matarLaSesion(contexto)
+    await pagina.getByRole('button', { name: 'Nuevo cliente', exact: true }).click()
+    const v0 = laVentana(pagina)
+    await v0.waitFor({ timeout: 10000 })
+    await v0.locator('#nc-tipo').selectOption('RUC')
+    await v0.locator('#nc-numero').fill(ruc)
+    await v0.locator('#nc-razon').fill(razon)
+    await v0.getByRole('button', { name: 'Registrar cliente', exact: true }).click()
+    const aviso0 = await hasta(() => alerta(v0), (t) => t.length > 0, 15000)
+    await new Promise((r) => setTimeout(r, 1500))
+    const [{ n: enBase0 }] = await consulta(`select count(*)::int n from clientes where numero_documento = $1`, [ruc])
+    const tras0 = { ...(await sigue()), enBase: enBase0, aviso: aviso0, razon: (await v0.locator('#nc-razon').inputValue({ timeout: 2000 }).catch(() => null)) === razon, unidad: (await valor('unidad_id')) === unidadElegida, dice: await aparte() }
+    comprobar(tras0.direccion === '/ordenes/nueva' && tras0.mismo && tras0.escrito && enBase0 === 0 && tras0.razon && tras0.unidad && Boolean(unidadElegida) && tras0.dice === ''
+      && aviso0 === 'No se envió: tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo desde aquí, sin recargar.',
+      `[Administración 1280] 1zd-orden-nueva-sin-sesion. con la sesión ya cerrada, el alta no sale: la ventana lo dice y conserva lo escrito, y la orden sigue (${JSON.stringify(tras0)})`)
+    await cerrarVentana(v0)
+    await volverAEntrar()
 
     // 1. El cliente.
-    const razon = `QA-ZDX CLIENTE ${sello} S.A.C.`
     await pagina.getByRole('button', { name: 'Nuevo cliente', exact: true }).click()
     const v1 = laVentana(pagina)
     await v1.waitFor({ timeout: 10000 })
     await v1.locator('#nc-tipo').selectOption('RUC')
     await v1.locator('#nc-numero').fill(ruc)
     await v1.locator('#nc-razon').fill(razon)
-    await v1.getByRole('button', { name: 'Registrar cliente', exact: true }).click()
+    await enviarYCerrarLaSesion(v1.getByRole('button', { name: 'Registrar cliente', exact: true }), ruc)
     const aviso1 = await hasta(() => alerta(v1), (t) => t.length > 0, 15000)
     const dice1 = await hasta(aparte, (t) => t.includes('la sesión terminó'), 10000)
     await cerrarVentana(v1)
@@ -7628,8 +7664,9 @@ if (corre('1zd-orden-nueva-sin-sesion')) {
     const tras1 = { ...(await sigue()), enBase: enBase1, aviso: aviso1.slice(0, 50), dice: dice1 }
     comprobar(tras1.direccion === '/ordenes/nueva' && tras1.mismo && tras1.escrito && enBase1 === 0
       && dice1 === `No se sabe si quedó el cliente ${razon}: la sesión terminó. ${VOLVER}, y regístralo otra vez aquí con el mismo documento: si ya estaba, no se repite y queda elegido.`,
-      `[Administración 1280] 1zd-orden-nueva-sin-sesion. el cliente no se lleva la orden a /ingresar, y junto al campo se dice que la sesión terminó (${JSON.stringify(tras1)})`)
+      `[Administración 1280] 1zd-orden-nueva-sin-sesion. el cliente no se lleva la orden a /ingresar, y si la sesión se cierra con el alta en camino, junto al campo se dice que la sesión terminó (${JSON.stringify(tras1)})`)
     await quitarAparte()
+    await volverAEntrar()
 
     // 2. La carrocería.
     const nombre = `QA-ZDX carroceria ${sello}`
@@ -7637,7 +7674,7 @@ if (corre('1zd-orden-nueva-sin-sesion')) {
     const v2 = laVentana(pagina)
     await v2.waitFor({ timeout: 10000 })
     await v2.locator('#ncar-nombre').fill(nombre)
-    await v2.getByRole('button', { name: 'Agregar al catálogo', exact: true }).click()
+    await enviarYCerrarLaSesion(v2.getByRole('button', { name: 'Agregar al catálogo', exact: true }), nombre)
     await hasta(() => alerta(v2), (t) => t.length > 0, 15000)
     const dice2 = await hasta(aparte, (t) => t.includes('la sesión terminó'), 10000)
     await cerrarVentana(v2)
@@ -7647,6 +7684,7 @@ if (corre('1zd-orden-nueva-sin-sesion')) {
       && dice2 === `No se sabe si quedó la carrocería ${nombre}: la sesión terminó. ${VOLVER}, y regístrala otra vez aquí con el mismo nombre: si ya estaba, no se repite y queda elegida.`,
       `[Administración 1280] 1zd-orden-nueva-sin-sesion. la carrocería tampoco, y dice lo mismo (${JSON.stringify(tras2)})`)
     await quitarAparte()
+    await volverAEntrar()
 
     // 3. La unidad: la relectura no vacía «Unidad» ni suelta la elegida.
     const placa = `ZX${sello.slice(-4)}`
@@ -7657,7 +7695,7 @@ if (corre('1zd-orden-nueva-sin-sesion')) {
     await v3.locator('#nu-modelo').fill(`ZDX ${sello}`)
     await v3.locator('#nu-anio').fill('2020')
     await v3.locator('#nu-placa').fill(placa)
-    await v3.getByRole('button', { name: 'Registrar unidad', exact: true }).click()
+    await enviarYCerrarLaSesion(v3.getByRole('button', { name: 'Registrar unidad', exact: true }), placa)
     await hasta(() => alerta(v3), (t) => t.length > 0, 15000)
     const dice3 = await hasta(aparte, (t) => t.includes('la sesión terminó'), 10000)
     await cerrarVentana(v3)
@@ -7676,9 +7714,7 @@ if (corre('1zd-orden-nueva-sin-sesion')) {
 
     // 4. Se entra de nuevo y se vuelve a la pestaña: la lista se pone al día y
     // junto al campo ya no dice que la sesión terminó; la duda sigue.
-    await contexto.clearCookies({ name: /^sb-.+-auth-token(\.\d+)?$/ })
-    await contexto.addCookies(sesionBuena)
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await volverAEntrar()
     const dice4 = await hasta(aparte, (t) => !t.includes('la sesión terminó'), 15000)
     // El pie de «Unidad»: el <p> sin rol hijo de la raíz del Campo (la etiqueta va en su primer hijo).
     const ayuda4 = await pagina.evaluate(() => {
@@ -7692,7 +7728,8 @@ if (corre('1zd-orden-nueva-sin-sesion')) {
       `[Administración 1280] 1zd-orden-nueva-sin-sesion. de vuelta con la sesión, la lista se pone al día y junto al campo queda la duda, sin la sesión (${JSON.stringify(tras4)})`)
     // Lo que se ve es del navegador: la sesión que el banco dejó sin valer, y la
     // redirección a /ingresar que le llega a Next como «An unexpected response…».
-    const propios = errores.filter((e) => !/refresco-que-no-vale|Invalid Refresh Token|AuthApiError|JWT|401|403|An unexpected response was received from the server/i.test(e))
+    const propios = errores.filter((e) => !/refresco-que-no-vale|Invalid Refresh Token|AuthApiError|JWT|400|401|403|502|An unexpected response was received from the server/i.test(e))
+    propios.push(...malos)
     comprobar(propios.length === 0, `[Administración 1280] 1zd-orden-nueva-sin-sesion. sin otros errores de consola${propios.length ? `: ${propios[0]}` : ''}`)
   } catch (e) {
     comprobar(false, `[Administración 1280] 1zd-orden-nueva-sin-sesion. ${String(e?.message ?? e).slice(0, 300)}`)
