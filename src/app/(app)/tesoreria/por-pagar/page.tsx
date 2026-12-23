@@ -108,7 +108,7 @@ export default async function PaginaPorPagar() {
   // Las correcciones de cada factura, con su justificante: Tesorería paga lo que quedó.
   // Y, para quien lleva la caja, de qué cuenta salió cada pago.
   const verCaja = puede(perfil, 'tesoreria.caja')
-  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta] = await Promise.all([
+  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta, cajasNota] = await Promise.all([
     correccionesDe('FACTURA_COMPRA', cuentas.flatMap((c) => (c.id ? [c.id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ADQUISICION', cuentas.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
     verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', boletas.flatMap((b) => b.pagos.map((p) => p.id))) : undefined,
@@ -118,6 +118,7 @@ export default async function PaginaPorPagar() {
     // El código interno de cada compra a crédito sin comprobante, como en Adquisiciones.
     codigosDeOcs((pendientes.data ?? []).flatMap((c) => (c.orden_compra_id ? [c.orden_compra_id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', aCuenta.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
+    verCaja ? cajaDeLosPagos('REEMBOLSO_NOTA_CREDITO', notas.flatMap((n) => n.usado.flatMap((u) => (u.que === 'DESCUENTO' ? [] : [u.id])))) : undefined,
   ])
   // La factura en otra moneda que espera lo pagado por la boleta no se paga encima: primero se le pasa al cambio.
   // Lo que espera a Gerencia, con los días desde que se pidió su aprobación (plan 11.2), y la regla que la pide.
@@ -359,7 +360,7 @@ export default async function PaginaPorPagar() {
         </TarjetaCuerpo>
       </Tarjeta>
 
-      {notas.length > 0 && <NotasAFavor notas={notas} pasa={pasa} paga={paga} hoy={hoy} cuentas={cuentasCaja} />}
+      {notas.length > 0 && <NotasAFavor notas={notas} pasa={pasa} paga={paga} hoy={hoy} cuentas={cuentasCaja} cajas={cajasNota} />}
 
       {/* El id es el ancla con que Adquisiciones salta a las OC con boleta. */}
       <Tarjeta id="compras-con-boleta" className="mt-5 scroll-mt-20">
@@ -1912,12 +1913,14 @@ function NotasAFavor({
   paga,
   hoy,
   cuentas,
+  cajas,
 }: {
   notas: NotaAFavor[]
   pasa: boolean
   paga: boolean
   hoy: string
   cuentas: CuentaParaPagar[]
+  cajas: Map<string, CajaDelPago> | undefined
 }) {
   return (
     <Tarjeta id="notas-credito" className="mt-5 scroll-mt-20">
@@ -1975,6 +1978,7 @@ function NotasAFavor({
                       <li key={u.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                         <span className="text-texto-suave">
                           {fecha(u.fecha)} · <span className="tabular text-texto">{moneda(u.monto, m)}</span> · {que}
+                          {u.que !== 'DESCUENTO' && <CajaDeLaLinea cajas={cajas} id={u.id} tipo="devolucion" monedaDocumento={m} />}
                         </span>
                         {pasa && (u.que === 'DESCUENTO' || paga) && <DeshacerUsoDeLaNota uso={u} etiqueta={conArticulo} />}
                       </li>

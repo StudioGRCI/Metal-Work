@@ -15,7 +15,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoTributo } from '@/lib/archivos-tributos'
-import type { CuentaParaPagar } from '@/lib/dominio/caja'
+import { SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MAXIMO_MB_SUBCONTRATOS } from '@/lib/dominio/subcontratos'
 import {
   BUCKET_TRIBUTOS,
@@ -799,7 +799,7 @@ function FormularioPago({
           <Campo etiqueta="N.º de operación" htmlFor={`${prefijo}-operacion`} requerido ayuda="El que sale en la constancia.">
             <Entrada id={`${prefijo}-operacion`} name="operacion" required maxLength={60} autoComplete="off" className="tabular" />
           </Campo>
-          <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} monto={monto} prefijo={prefijo} />
+          <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} monto={monto} prefijo={prefijo} costeo="aparte" />
         </div>
         <Campo etiqueta="Constancia del pago" htmlFor={`${prefijo}-archivo`} requerido>
           <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
@@ -831,7 +831,7 @@ export function AnularPagoDeOrden({ ordenId, pagoId, numero }: { ordenId: string
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Anular el pago de la orden ${numero}`}
-        descripcion="No se borra: queda con su motivo y su constancia, y la orden vuelve a quedar por pagar. La caja diaria anula su egreso y Contabilidad recibe el aviso."
+        descripcion={`No se borra: queda con su motivo y su constancia, y la orden vuelve a quedar por pagar. Contabilidad recibe el aviso. La caja diaria anula su egreso, ${SALVO_LO_ANOTADO}.`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

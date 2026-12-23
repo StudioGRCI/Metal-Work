@@ -34,9 +34,20 @@ const porRedondeo = (m: Pick<ConReemplazos, 'en_lugar_de'>) => aTresDecimales(0.
 
 type ConCantidades = { disenado: number | null; comprado: number; salido: number } & ConReemplazos
 
-/** Lo comprado o lo salido pasa de lo que puso Diseño, sin contar lo que va en lugar de otro ni su redondeo. */
-export const pasaLoDisenado = (m: ConCantidades): boolean =>
-  m.disenado !== null && aTresDecimales(Math.max(m.comprado, m.salido) - m.cantidad_en_lugar_de - porRedondeo(m)) > m.disenado
+/**
+ * Lo comprado o lo salido, más lo que sigue en requerimiento, pasa de lo que puso
+ * Diseño: pedido dos veces es más de lo que lleva la unidad, aunque nadie lo haya
+ * comprado. No cuenta lo que va en lugar de otro ni su redondeo. Si algo sigue en
+ * requerimiento, sí suma lo que se compró en su lugar: pedir lo que ya cubre la
+ * otra marca también es pedirlo dos veces. Solo en su misma unidad.
+ */
+export const pasaLoDisenado = (m: ConCantidades & { pedido: number; unidad: string | null }): boolean => {
+  if (m.disenado === null) return false
+  const pedido = pedidoSinComprar(m)
+  const suyo = Math.max(m.comprado, m.salido) - m.cantidad_en_lugar_de - porRedondeo(m)
+  const enSuLugar = m.reemplazado_por.filter((r) => pedido > 0 && r.unidad === m.unidad).reduce((suma, r) => suma + r.cantidad - 0.001, 0)
+  return aTresDecimales(suyo + enSuLugar + pedido) > m.disenado
+}
 
 /** Nada se compró para el material mismo ni salió del almacén. Si algo salió, no se sabe si fue por él o por el que reemplaza. */
 export const nadaParaSi = (m: ConCantidades): boolean => compradoParaSi(m) === 0 && m.salido <= 0
@@ -47,6 +58,14 @@ export const nadaParaSi = (m: ConCantidades): boolean => compradoParaSi(m) === 0
  */
 export const soloVaPorOtro = (m: ConCantidades): boolean =>
   m.disenado !== null && m.en_lugar_de.length > 0 && m.reemplazado_por.length === 0 && nadaParaSi(m)
+
+/**
+ * Cuánto va en requerimientos del material de la lista que todavía no se compra ni
+ * sale del almacén; 0 si nadie lo pidió. Sin esto decía «Sin pedir» y alguien podía
+ * pedirlo otra vez (migración 20270111300000). También con una parte ya comprada o
+ * salida: lo que falta no se ve en sus columnas.
+ */
+export const pedidoSinComprar = (m: { disenado: number | null; pedido: number }): number => (m.disenado === null ? 0 : Math.max(m.pedido, 0))
 
 type Comparado = { material_id: string; material: string; unidad: string | null; disenado: number | null }
 
