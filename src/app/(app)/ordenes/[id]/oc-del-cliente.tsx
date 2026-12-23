@@ -13,6 +13,7 @@ import {
   type DeFormulario,
   laPestanaEsDeOtraCuenta,
   mientrasSeEnvia,
+  motivoDelFallo,
   OtraCuentaEnLaPestana,
   partida,
   refrescarSiEsDeLaPestana,
@@ -114,7 +115,7 @@ export function OcDelCliente({ ordenId, ocs, puedeSubir, anulada = false }: { or
         setAviso(r.mensaje ?? 'OC del cliente guardada en la orden.')
         iniciar(() => refrescarSiEsDeLaPestana(router))
       } catch (e) {
-        const motivo = e instanceof OtraCuentaEnLaPestana ? NO_SUBIO_OTRA_CUENTA : 'No se pudo guardar. Revisa la señal y vuelve a elegirla.'
+        const motivo = e instanceof OtraCuentaEnLaPestana ? NO_SUBIO_OTRA_CUENTA : motivoDelFallo(e, 'No se pudo guardar. Revisa la señal y vuelve a elegirla.')
         setAvisoSubida(motivo)
         decirElRechazoSiSeFue(desde, motivo, SI_SE_VA, { de, documento: `oc-cliente:${ordenId}` })
       } finally {

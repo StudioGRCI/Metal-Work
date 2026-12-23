@@ -126,6 +126,15 @@ export function enumerar(nombres: readonly string[]): string {
   return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
 }
 
+/**
+ * Quién tiene la corrección abierta de una cotización aprobada: Ventas, si Gerencia la rechazó y tiene
+ * que subir otra; Gerencia, si la está revisando. `null` si el recorrido no lo dice: no se adivina.
+ */
+export function quienTieneLaCorreccion(pasos: readonly Pick<PasoDelRecorrido, 'paso' | 'situacion'>[]): 'VENTAS' | 'GERENCIA' | null {
+  const espera = (paso: string) => pasos.some((p) => p.situacion === 'AHORA' && p.paso === paso)
+  return espera('CORRECCION') ? 'VENTAS' : espera('REVISION') ? 'GERENCIA' : null
+}
+
 /** Los pasos de una unidad de la cotización, en el orden en que pasan de un puesto a otro. */
 const CIRCUITO_DE_LA_UNIDAD = ['CODIGO_Y_OT', 'FACTURA', 'FACTURA_RESTO', 'COBRO']
 

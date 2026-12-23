@@ -3,12 +3,17 @@ import { test } from 'node:test'
 
 import {
   CODIGOS_DE_TRIBUTO,
+  compensableDesde,
   EN_QUE_VA_LA_ORDEN,
   enQueVaLaOrden,
+  laDelMismoComprobante,
   laDelMismoMes,
   mesAnterior,
   mesSiguiente,
+  porQueNoSeCompensaAun,
   primeroLoQueEspera,
+  seCompensaConRetenciones,
+  sigueSinPagarse,
   sinDeclaracion,
   textosDeLaOrden,
   tributoEnTexto,
@@ -36,6 +41,9 @@ test('dónde va la orden: la anulada manda, y la aprobada depende de su pago', (
   assert.equal(va('APROBADA', true), 'PAGADA')
   assert.equal(va('APROBADA', false, '2026-12-22T10:00:00Z'), 'ANULADA')
   assert.equal(va('RECHAZADA', false, '2026-12-22T10:00:00Z'), 'ANULADA')
+  // La compensada con retenciones no espera pago: nace cerrada (20270116100000).
+  assert.equal(va('COMPENSADA'), 'COMPENSADA')
+  assert.equal(va('COMPENSADA', false, '2026-12-22T10:00:00Z'), 'ANULADA')
 })
 
 test('cada estado tiene su pestaña y ninguna se repite', () => {
@@ -58,6 +66,16 @@ test('la segunda del mismo tributo y mes se reconoce; la de otro mes o tributo, 
   assert.equal(laDelMismoMes({ tributo: '', detalle: '', mes: '2026-12' }, VIGENTES), null)
   // Un mes a medio escribir (el navegador sin calendario de meses) no avisa de nada.
   assert.equal(laDelMismoMes({ tributo: 'IGV', detalle: '', mes: '2026-' }, VIGENTES), null)
+})
+
+test('el número de comprobante que ya está en otra orden se reconoce, escrito como sea; vacío, no', () => {
+  const lista = [...VIGENTES, { id: '4', tributo: 'IGV', detalle: null, periodo: '2026-11-01', numero: 'OPT-0004-2026', monto: 50, compensacion_numero: 'COMP-1' }]
+  assert.equal(laDelMismoComprobante(' comp-1 ', lista)?.numero, 'OPT-0004-2026')
+  // Si está en varias, la última, como el aviso a Gerencia.
+  assert.equal(laDelMismoComprobante('COMP-1', [...lista, { ...lista[3], numero: 'OPT-0005-2026' }])?.numero, 'OPT-0005-2026')
+  assert.equal(laDelMismoComprobante('COMP-2', lista), null)
+  // Las que paga Tesorería no llevan número: el campo vacío no se parece a ellas.
+  assert.equal(laDelMismoComprobante('  ', lista), null)
 })
 
 test('la renta anual se mira por su año y el otro tributo, por lo que dice', () => {
@@ -85,11 +103,39 @@ test('primero lo que espera un paso, por su vencimiento; la rechazada ya emitida
     o('4', 'RECHAZADA', '2026-12-20', { id: 'x' }),
     o('3', 'RECHAZADA', '2027-01-10'),
     o('2', 'ANULADA', '2026-12-01'),
+    o('0', 'COMPENSADA', '2026-11-20'),
     o('1', 'POR_PAGAR', '2026-12-30'),
   ]
-  assert.deepEqual(primeroLoQueEspera(lista).map((x) => x.numero), ['1', '3', '5', '6', '4', '2'])
+  assert.deepEqual(primeroLoQueEspera(lista).map((x) => x.numero), ['1', '3', '5', '6', '4', '2', '0'])
 })
 
 test('lo que no se declara no habla de declaración ni de SUNAT', () => {
   for (const t of CODIGOS_DE_TRIBUTO) assert.equal(/declara|SUNAT/i.test(Object.values(textosDeLaOrden(t)).join(' ')), !sinDeclaracion(t), t)
+})
+
+test('EsSalud y la ONP no se compensan con retenciones: van a otra entidad', () => {
+  assert.deepEqual(CODIGOS_DE_TRIBUTO.filter((t) => !seCompensaConRetenciones(t)), ['ESSALUD', 'ONP'])
+  // Sin tributo elegido no se ofrece.
+  assert.equal(seCompensaConRetenciones(''), false)
+})
+
+test('lo que todavía no se pudo compensar dice qué mes revisar', () => {
+  assert.equal(porQueNoSeCompensaAun('IGV', '2026-11-01', '2026-12-23'), null)
+  assert.equal(
+    porQueNoSeCompensaAun('IGV', '2026-12-01', '2026-12-23'),
+    'Diciembre 2026 todavía no termina: se compensa desde el 01/01/2027. Revisa el mes que se declara.',
+  )
+  assert.equal(porQueNoSeCompensaAun('ITAN', '2027-01-01', '2026-12-23'), 'Enero 2027 todavía no empieza: se compensa desde el 01/01/2027. Revisa el mes de la cuota.')
+  assert.equal(porQueNoSeCompensaAun('ITAN', '2026-12-01', '2026-12-23'), null)
+  assert.equal(porQueNoSeCompensaAun('RENTA_ANUAL', '2026-12-01', '2026-12-23'), 'El año 2026 todavía no termina: se compensa desde el 01/01/2027. Revisa el año que se declara.')
+})
+
+test('sigue sin pagarse la que espera a Gerencia o a Tesorería', () => {
+  assert.deepEqual(Object.keys(EN_QUE_VA_LA_ORDEN).filter((enQueVa) => sigueSinPagarse({ enQueVa })), ['POR_APROBAR', 'POR_PAGAR'])
+})
+
+test('se compensa después de que termina el mes que se declara; la cuota, desde su mes', () => {
+  assert.equal(compensableDesde('IGV', '2026-11-01'), '2026-12-01')
+  assert.equal(compensableDesde('RENTA_ANUAL', '2026-12-01'), '2027-01-01')
+  assert.equal(compensableDesde('FRACCIONAMIENTO', '2026-12-01'), '2026-12-01')
 })
