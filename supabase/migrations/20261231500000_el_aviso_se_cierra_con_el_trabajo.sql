@@ -30,7 +30,7 @@
 -- Diseño quién leyó el plano, así que ahí solo se cierra el de quien lo recibió
 -- con su firma en la pantalla de Planos, a él y no a los demás.
 --
--- Idempotente. Check 594.
+-- Idempotente. Check 596.
 -- =============================================================================
 
 -- 1. Qué avisos dicen lo mismo, y el último vale por todos ------------------------------------

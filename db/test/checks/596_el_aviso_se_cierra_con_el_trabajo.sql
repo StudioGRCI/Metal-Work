@@ -1,4 +1,4 @@
--- El aviso se cierra con el trabajo (migración 20261231100000; StudioGRCI,
+-- El aviso se cierra con el trabajo (migración 20261231500000; StudioGRCI,
 -- 2026-12-23: «valida en otro hilo las notificaciones»). Cada paso con la
 -- cuenta que lo da —Requerimientos, Almacén, Logística, Gerencia, el Tramitador,
 -- Mantenimiento y quien reporta— y `set local role authenticated`:
@@ -19,19 +19,19 @@ set constraints all immediate;
 alter table storage.objects enable row level security;
 grant select, insert, delete on storage.objects to authenticated;
 
-insert into public.sedes (codigo, nombre) values ('QA594', 'Taller prueba 594') on conflict (codigo) do nothing;
+insert into public.sedes (codigo, nombre) values ('QA596', 'Taller prueba 596') on conflict (codigo) do nothing;
 do $$
-declare v text; v_id uuid; v_sede uuid := (select id from public.sedes where codigo = 'QA594');
+declare v text; v_id uuid; v_sede uuid := (select id from public.sedes where codigo = 'QA596');
 begin
   foreach v in array array['admin:ADMIN:GER', 'req:REQUERIMIENTOS:REQ', 'log:COMPRADOR:LOG', 'alm:ALMACENERO:ALM', 'ger:GERENTE:GER',
                            'ger2:GERENTE:GER', 'tra:TRAMITADOR:ADM', 'mnt:MANTENIMIENTO:MNT', 'jefe:SUPERVISOR:MTZ', 'sup2:SUPERVISOR_GENERAL:GOP',
                            'dis:DISENO:DIS', 'ven:VENDEDOR:GCO'] loop
-    v_id := test.crear_usuario(split_part(v, ':', 1), 'Check 594', split_part(v, ':', 1) || '594@demo.pe', split_part(v, ':', 2), v_sede);
+    v_id := test.crear_usuario(split_part(v, ':', 1), 'Check 596', split_part(v, ':', 1) || '596@demo.pe', split_part(v, ':', 2), v_sede);
     perform set_config('prueba.' || split_part(v, ':', 1), v_id::text, true);
   end loop;
   perform test.como_usuario(current_setting('prueba.admin')::uuid);
   -- Las cuentas que traen las migraciones se apagan: los avisos les llegarían a esas.
-  update public.usuarios set activo = false where activo and correo not like '%594@demo.pe';
+  update public.usuarios set activo = false where activo and correo not like '%596@demo.pe';
   foreach v in array array['req:REQ', 'log:LOG', 'alm:ALM', 'ger:GER', 'ger2:GER', 'tra:ADM', 'mnt:MNT', 'jefe:MTZ', 'sup2:GOP', 'dis:DIS', 'ven:GCO'] loop
     update public.usuarios set area_id = (select id from public.areas where codigo = split_part(v, ':', 2))
      where id = current_setting('prueba.' || split_part(v, ':', 1))::uuid;
@@ -42,16 +42,16 @@ begin
   perform set_config('prueba.cat', (select id::text from public.categorias_material
                                      where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1), true);
   insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
-  values ('CHK594-PLA', 'Plancha de prueba (594)', current_setting('prueba.cat')::uuid, current_setting('prueba.und')::uuid)
+  values ('CHK596-PLA', 'Plancha de prueba (596)', current_setting('prueba.cat')::uuid, current_setting('prueba.und')::uuid)
   returning id::text into v;
   perform set_config('prueba.mat', v, true);
   insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
-  select '2060000594' || d, 'PROVEEDOR DE PRUEBA 594', 'Av. Argentina 594, Lima', '999 594 594' from generate_series(0, 9) d
-   where public.ruc_es_valido('2060000594' || d) limit 1
+  select '2060000596' || d, 'PROVEEDOR DE PRUEBA 596', 'Av. Argentina 596, Lima', '999 596 596' from generate_series(0, 9) d
+   where public.ruc_es_valido('2060000596' || d) limit 1
   returning id::text into v;
   perform set_config('prueba.proveedor', v, true);
   insert into public.equipos (codigo, descripcion, categoria_id, area_id, ubicacion, estado)
-  select 'AM-04-94', 'Amoladora de prueba 594', c.id, (select id from public.areas where codigo = 'MTZ'), 'Nave 2', 'OPERATIVO'
+  select 'AM-04-96', 'Amoladora de prueba 596', c.id, (select id from public.areas where codigo = 'MTZ'), 'Nave 2', 'OPERATIVO'
     from public.equipo_categorias c where c.prefijo = 'AM-04'
   returning id::text into v;
   perform set_config('prueba.equipo', v, true);
@@ -88,7 +88,7 @@ select test.afirmar(
 select test.como_usuario(pg_temp.id('req'));
 set local role authenticated;
 select public.emitir_requerimiento(pg_temp.id('rq'), (select id from public.areas where codigo = 'MTZ'),
-  'CHK594-UNO', 'Armado del chasis de la prueba 594', null,
+  'CHK596-UNO', 'Armado del chasis de la prueba 596', null,
   (select jsonb_agg(jsonb_build_object('descripcion', 'Insumo ' || n, 'cantidad', 3,
           'unidad_medida_id', current_setting('prueba.und'), 'categoria_id', current_setting('prueba.cat')))
      from generate_series(1, 2) n));
@@ -211,7 +211,7 @@ declare v_ruta text := pg_temp.id('plano') || '/' || pg_temp.id('rev') || '.pdf'
 begin
   insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
   values ('planos-codigo', v_ruta, pg_temp.id('dis'), pg_temp.id('dis')::text, '{"mimetype": "application/pdf", "size": 81234}');
-  perform public.registrar_plano_codigo(pg_temp.id('plano'), pg_temp.id('rev'), 'CHK594 PLANO', '001', 'Estructura de prueba',
+  perform public.registrar_plano_codigo(pg_temp.id('plano'), pg_temp.id('rev'), 'CHK596 PLANO', '001', 'Estructura de prueba',
     (select id from public.areas where codigo = 'MTZ'), null, 'estructura.pdf', 40);
 end $$;
 reset role;

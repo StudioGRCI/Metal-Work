@@ -33,7 +33,7 @@
 -- Cada función se corrige sobre la que hay en la base, por el trozo exacto que
 -- cambia: si alguien la corrigió a mano y el trozo ya no está, se detiene con el
 -- nombre de la función en vez de pisarla.
--- Idempotente. Va después de 20261231100000. Check 595.
+-- Idempotente. Va después de 20261231500000. Check 597.
 -- =============================================================================
 
 -- 1. El texto de un aviso, bien puntuado ------------------------------------------------------
@@ -400,7 +400,7 @@ $n$);
   end loop;
 $v$,
     $n$      -- Basta con que a una le toque: el recordatorio las dice todas, y el último
-      -- vale por los anteriores (20261231110000).
+      -- vale por los anteriores (20261231510000).
       v_toca_recordar := v_toca_recordar or public.sumar_dias_habiles(v_ultimo, 2) <= v_hoy;
       v_recordar := v_recordar || e.id;
       v_recordar_cubre := v_recordar_cubre || e.cubre;

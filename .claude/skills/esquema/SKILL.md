@@ -192,14 +192,14 @@ decididas. Una función que manda un aviso dice cinco cosas, no una:
    `<IrALaTarjetaDelAviso siNoEsta="…"/>` y su fila `data-fila-de`; el prefijo
    de la fila, en `destino-aviso.ts`.
 3. **Cuándo se cierra:** si pide algo, su clase va en `cerrar_avisos_cumplidos`
-   y su tabla lleva `trg_avisos_cumplidos` (migración `20261231100000`). Si solo
+   y su tabla lleva `trg_avisos_cumplidos` (migración `20261231500000`). Si solo
    cuenta algo, no se cierra solo.
 4. **A cuál reemplaza:** si se repite con otra fecha, su `familia_del_aviso`.
 5. **Qué dice:** el motivo que escribió la persona va con `resumen_para_aviso`,
    nunca con `left(…, n)`, que cortaba palabras a la mitad.
 
 Los títulos son la llave de 3 y 4: cambiar el texto de uno obliga a cambiarlo
-también ahí. Los checks 594 y 595 lo prueban.
+también ahí. Los checks 596 y 597 lo prueban.
 
 ## Trampas
 

@@ -1,4 +1,4 @@
--- Los avisos dicen lo que es y llevan a donde es (migración 20261231110000;
+-- Los avisos dicen lo que es y llevan a donde es (migración 20261231510000;
 -- StudioGRCI, 2026-12-23: «valida en otro hilo las notificaciones»). Cada paso
 -- con la cuenta que lo da y `set local role authenticated`:
 --   * ningún aviso nace con dos puntos seguidos, y la descripción larga se corta
@@ -19,20 +19,20 @@ alter table storage.objects enable row level security;
 grant select, insert, delete on storage.objects to authenticated;
 
 insert into public.empresa (ruc, razon_social)
-select '20100000595', 'PRUEBAS 595 S.A.C.' where not exists (select 1 from public.empresa);
-insert into public.sedes (codigo, nombre) values ('QA595', 'Taller prueba 595') on conflict (codigo) do nothing;
-insert into public.clientes (tipo_documento, numero_documento, razon_social) values ('RUC', '20990000595', 'QA CLIENTE 595 S.A.C.');
+select '20100000597', 'PRUEBAS 597 S.A.C.' where not exists (select 1 from public.empresa);
+insert into public.sedes (codigo, nombre) values ('QA597', 'Taller prueba 597') on conflict (codigo) do nothing;
+insert into public.clientes (tipo_documento, numero_documento, razon_social) values ('RUC', '20990000597', 'QA CLIENTE 597 S.A.C.');
 do $$
-declare v text; v_id uuid; v_sede uuid := (select id from public.sedes where codigo = 'QA595');
+declare v text; v_id uuid; v_sede uuid := (select id from public.sedes where codigo = 'QA597');
 begin
   foreach v in array array['admin:ADMIN', 'req:REQUERIMIENTOS', 'log:COMPRADOR', 'alm:ALMACENERO', 'ger:GERENTE', 'tra:TRAMITADOR',
                            'trb:TRAMITADOR', 'jefe:SUPERVISOR', 'dis:DISENO', 'ven:VENDEDOR', 'ofi:ADMINISTRACION', 'tes:TESORERIA',
                            'rrhh:RECURSOS_HUMANOS'] loop
-    v_id := test.crear_usuario(split_part(v, ':', 1), 'Check 595', split_part(v, ':', 1) || '595@demo.pe', split_part(v, ':', 2), v_sede);
+    v_id := test.crear_usuario(split_part(v, ':', 1), 'Check 597', split_part(v, ':', 1) || '597@demo.pe', split_part(v, ':', 2), v_sede);
     perform set_config('prueba.' || split_part(v, ':', 1), v_id::text, true);
   end loop;
   perform test.como_usuario(current_setting('prueba.admin')::uuid);
-  update public.usuarios set activo = false where activo and correo not like '%595@demo.pe';
+  update public.usuarios set activo = false where activo and correo not like '%597@demo.pe';
   foreach v in array array['req:REQ', 'log:LOG', 'alm:ALM', 'ger:GER', 'tra:ADM', 'trb:ADM', 'jefe:MTZ', 'dis:DIS', 'ven:GCO', 'ofi:ADM',
                            'tes:TES', 'rrhh:RRH'] loop
     update public.usuarios set area_id = (select id from public.areas where codigo = split_part(v, ':', 2))
@@ -43,12 +43,12 @@ begin
   perform set_config('prueba.cat', (select id::text from public.categorias_material
                                      where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1), true);
   insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
-  values ('CHK595-PLA', 'Plancha de prueba (595)', current_setting('prueba.cat')::uuid, current_setting('prueba.und')::uuid)
+  values ('CHK597-PLA', 'Plancha de prueba (597)', current_setting('prueba.cat')::uuid, current_setting('prueba.und')::uuid)
   returning id::text into v;
   perform set_config('prueba.mat', v, true);
   insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
-  select '2060000595' || d, 'PROVEEDOR DE PRUEBA 595 S.A.C.', 'Av. Argentina 595, Lima', '999 595 595' from generate_series(0, 9) d
-   where public.ruc_es_valido('2060000595' || d) limit 1
+  select '2060000597' || d, 'PROVEEDOR DE PRUEBA 597 S.A.C.', 'Av. Argentina 597, Lima', '999 597 597' from generate_series(0, 9) d
+   where public.ruc_es_valido('2060000597' || d) limit 1
   returning id::text into v;
   perform set_config('prueba.proveedor', v, true);
   foreach v in array array['rq', 'rq2', 'oc1', 'tr1', 'plano', 'rev', 'cot', 'ot'] loop
@@ -90,8 +90,8 @@ begin
       ('¿Llegó completo?. Revísalo.', '¿Llegó completo? Revísalo.'),
       ('Falta el resto... Avisa.', 'Falta el resto... Avisa.'),
       ('Lo recogió: Juan…. No salió: 1 UND.', 'Lo recogió: Juan…. No salió: 1 UND.')) x(antes, despues) loop
-    insert into public.notificaciones (usuario_id, titulo, cuerpo) values (pg_temp.id('ven'), 'Puntuación 595', v.antes);
-    perform test.afirmar(exists (select 1 from public.notificaciones where titulo = 'Puntuación 595' and cuerpo = v.despues),
+    insert into public.notificaciones (usuario_id, titulo, cuerpo) values (pg_temp.id('ven'), 'Puntuación 597', v.antes);
+    perform test.afirmar(exists (select 1 from public.notificaciones where titulo = 'Puntuación 597' and cuerpo = v.despues),
       format('«%s» se guarda como «%s»', v.antes, v.despues));
   end loop;
 end $$;
@@ -104,7 +104,7 @@ begin
   set local role authenticated;
   insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, nombre_archivo, ruta_storage,
                                        mime_type, tamano_bytes, registrado_por, monto_venta, moneda, cantidad_unidades, forma_pago)
-  values (pg_temp.id('cot'), 'QA-595', (select id from public.clientes where numero_documento = '20990000595'),
+  values (pg_temp.id('cot'), 'QA-597', (select id from public.clientes where numero_documento = '20990000597'),
           (select id from public.tipos_carroceria where activo order by orden_secuencia, id limit 1),
           'cot.pdf', 'cot/' || pg_temp.id('cot') || '/cot.pdf', 'application/pdf', 120, pg_temp.id('ven'), 50000, 'USD', 1, 'Contado');
   reset role;
@@ -118,7 +118,7 @@ begin
   v_ruta := 'ot/' || pg_temp.id('ot') || '/' || gen_random_uuid()::text || '.pdf';
   insert into storage.objects (bucket_id, name, owner_id, metadata)
   values ('adjuntos-ot', v_ruta, pg_temp.id('ofi')::text, '{"mimetype": "application/pdf", "size": 2048}');
-  perform public.crear_ot_de_cotizacion_en_el_sistema(pg_temp.id('cot'), pg_temp.id('ot'), v_num, 'QA595 SR/1', 'SEMIRREMOLQUE',
+  perform public.crear_ot_de_cotizacion_en_el_sistema(pg_temp.id('cot'), pg_temp.id('ot'), v_num, 'QA597 SR/1', 'SEMIRREMOLQUE',
     (now() at time zone 'America/Lima')::date + 30, v_ruta, 'MW-OT-' || v_num || '.pdf', 2048, 'Volvo', 'FMX', null, null,
     '[{"seccion":"CHASIS","detalle":"Tolva de 3 mm"}]'::jsonb, '[]'::jsonb);
   reset role;
@@ -136,12 +136,12 @@ do $$ begin
   insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
   values ('planos-codigo', pg_temp.id('plano') || '/' || pg_temp.id('rev') || '.pdf', pg_temp.id('dis'), pg_temp.id('dis')::text,
           '{"mimetype": "application/pdf", "size": 81234}');
-  perform public.registrar_plano_codigo(pg_temp.id('plano'), pg_temp.id('rev'), 'QA595 SR/1', '001', 'Estructura de prueba',
+  perform public.registrar_plano_codigo(pg_temp.id('plano'), pg_temp.id('rev'), 'QA597 SR/1', '001', 'Estructura de prueba',
     pg_temp.id('mtz'), null, 'estructura.pdf', 40);
 end $$;
 reset role;
 select pg_temp.igual((select ruta from public.notificaciones where usuario_id = pg_temp.id('jefe') and origen_id = pg_temp.id('plano')),
-  '/planos?q=QA595+SR%2F1', 'el aviso del plano abre los de su código');
+  '/planos?q=QA597+SR%2F1', 'el aviso del plano abre los de su código');
 
 -- 4. A Almacén no se le anota lo que no puede abrir --------------------------------------------
 select test.como_usuario(pg_temp.id('ger'));
@@ -194,7 +194,7 @@ end $$;
 -- 6. El requerimiento, la compra y el material corregido ----------------------------------------
 select test.como_usuario(pg_temp.id('req'));
 set local role authenticated;
-select public.emitir_requerimiento(pg_temp.id(c), pg_temp.id('mtz'), 'CHK595-UNO', 'Armado de la prueba 595', null,
+select public.emitir_requerimiento(pg_temp.id(c), pg_temp.id('mtz'), 'CHK597-UNO', 'Armado de la prueba 597', null,
   jsonb_build_array(jsonb_build_object('descripcion', 'Insumo de prueba', 'cantidad', 3,
           'unidad_medida_id', current_setting('prueba.und'), 'categoria_id', current_setting('prueba.cat'))))
   from unnest(array['rq', 'rq2']) c;
@@ -265,16 +265,16 @@ begin
   perform set_config('session_replication_role', 'origin', true);
   -- El color de la etapa sale del día de hoy; la fecha de la revisión solo dice cuándo toca recordar.
   insert into public.codigo_etapas (id, codigo_interno, orden, nombre, area_id, fin_plan, creado_por)
-  values (v_a, 'CHK595_V', 1, 'Primera', pg_temp.id('mtz'), current_date - 2, pg_temp.id('dis'));
+  values (v_a, 'CHK597_V', 1, 'Primera', pg_temp.id('mtz'), current_date - 2, pg_temp.id('dis'));
   perform * from public.revisar_tiempos_de_entrega(v_d0);
   -- La segunda recién se avisa al día siguiente: a los dos días de la primera, a ella todavía no le toca.
   insert into public.codigo_etapas (id, codigo_interno, orden, nombre, area_id, fin_plan, creado_por)
-  values (v_b, 'CHK595_V', 2, 'Segunda', pg_temp.id('mtz'), current_date - 1, pg_temp.id('dis'));
+  values (v_b, 'CHK597_V', 2, 'Segunda', pg_temp.id('mtz'), current_date - 1, pg_temp.id('dis'));
   perform * from public.revisar_tiempos_de_entrega(v_d0 + 1);
   perform test.afirmar(not exists (select 1 from public.notificaciones where titulo like 'Sigue%'), 'todavía no toca recordar ninguna');
   perform * from public.revisar_tiempos_de_entrega(v_d0 + 2);
-  perform test.afirmar(pg_temp.cuerpo('jefe', 'Siguen vencidas: 2 etapas') like '%CHK595_V%'
-                       and pg_temp.ruta('jefe', 'Siguen vencidas: 2 etapas') = '/planos?q=CHK595_V',
+  perform test.afirmar(pg_temp.cuerpo('jefe', 'Siguen vencidas: 2 etapas') like '%CHK597_V%'
+                       and pg_temp.ruta('jefe', 'Siguen vencidas: 2 etapas') = '/planos?q=CHK597_V',
     'el recordatorio dice las dos que siguen vencidas, no solo la que cumplió dos días, y abre su código');
   perform test.afirmar(pg_temp.cuerpo('jefe', 'Siguen vencidas') like '%Recursos Humanos cambie la fecha%', 'y quién puede cambiar la fecha');
   select coalesce(sum(avisos), 0) as n into r from public.revisar_tiempos_de_entrega(v_d0 + 2);
