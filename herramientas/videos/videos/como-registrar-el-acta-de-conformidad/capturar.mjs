@@ -6,7 +6,7 @@
  *
  * Desde la entrega 2 del plan de áreas conectadas (regla 33), el acta la registra Administración:
  * antes era de un puesto sin cuenta activa. Y el estado de la OT sale de lo registrado: la OT
- * terminó sola cuando el avance de su código llegó al 100 %, y queda «Entregada» al guardar el acta.
+ * terminó sola cuando sus áreas cerraron sus etapas, y queda «Entregada» al guardar el acta.
  *
  * Sobre un banco recién preparado y con `herramientas/videos/preparar/salida-de-la-unidad.sql`
  * corrido encima: la OT 0004-2026 de la demostración (código PLA_CM_N3_10_26/44) queda terminada y

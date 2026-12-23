@@ -29,6 +29,7 @@ import { diasEntre, textoEnPlanta, textoEstuvo } from '@/lib/dominio/dias-en-pla
 import { SALIDAS_VEHICULO, clienteDelIngreso, filtrosDeVehiculos, ingresoEnFiltros } from '@/lib/dominio/filtro-vehiculos'
 import { periodoDeLaUrl } from '@/lib/dominio/periodo'
 import { conQueVuelveDelArenado, MOTIVO_VEHICULO } from '@/lib/dominio/requerimientos'
+import { comoVaLaOtDelVehiculo, loQueSigueAlAvance } from '@/lib/dominio/salida-del-vehiculo'
 import { REGLAS_DEL_VEHICULO_Y_LA_AVERIA } from '@/lib/dominio/seguir-sin-esperar'
 import { tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { diaLima, fechaHora, hoyLima } from '@/lib/format'
@@ -470,20 +471,18 @@ function Situacion({ registro: r, estado, dias }: { registro: RegistroVehiculo; 
           </Insignia>
         )
       )}
-      {/* Garantía y mantenimiento esperan que Administración dé por terminado el trabajo de su OT. */}
+      {/* La salida que da su OT y no el avance: la garantía y el mantenimiento, la OT anulada
+          y la de un código sin etapas que Administración dio por terminada. */}
       {estado?.exige && estado.garantia_ot && (
         <span className="tabular text-xs text-texto-suave" data-garantia-salida={estado.garantia_estado ?? ''}>
-          {r.motivo === 'MANTENIMIENTO' ? 'Mantenimiento' : 'Garantía'} OT {estado.garantia_ot} ·{' '}
-          {estado.garantia_estado === 'TERMINADA'
-            ? `${r.motivo === 'MANTENIMIENTO' ? 'terminado' : 'terminada'}${estado.falta_para_salir ? ', falta Tesorería' : ''}`
-            : estado.garantia_estado === 'ANULADA'
-              ? 'OT anulada'
-              : 'por terminar'}
+          {comoVaLaOtDelVehiculo(r.motivo, estado.garantia_estado).corto} {estado.garantia_ot} ·{' '}
+          {comoVaLaOtDelVehiculo(r.motivo, estado.garantia_estado).situacion}
+          {estado.falta_para_salir && !estado.falta_para_pedir ? ', falta Tesorería' : ''}
         </span>
       )}
       {estado?.exige && !estado.garantia_ot && !r.ot_por_enlazar && (
         <span className="tabular text-xs text-texto-suave" data-avance-salida={estado.avance ?? 0}>
-          Avance {estado.avance ?? 0} %{estado.avance === 100 && estado.falta_para_salir ? ' · falta Tesorería' : ''}
+          Avance {estado.avance ?? 0} %{loQueSigueAlAvance(estado) && ` · ${loQueSigueAlAvance(estado)}`}
         </span>
       )}
     </div>

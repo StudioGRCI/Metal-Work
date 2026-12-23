@@ -28,8 +28,8 @@ type Paso = 'SALIDA' | 'ARENADO' | 'ANULAR'
  * la ventana de la salida que se hubiera abierto entretanto, con sus fotos
  * sueltas (vigesimoctava pasada).
  *
- * `bloqueoSalida` es lo que la base dice que le falta para salir (el 100 % del
- * avance de su código y la revisión de Tesorería): mientras haya algo, el botón
+ * `bloqueoSalida` es lo que la base dice que le falta para salir (su código
+ * terminado y la revisión de Tesorería): mientras haya algo, el botón
  * queda apagado. El porqué lo pinta la pantalla junto al avance, con el id
  * `veh-bloqueo-{id}`, y el botón lo nombra. La base lo vuelve a exigir al registrar.
  *

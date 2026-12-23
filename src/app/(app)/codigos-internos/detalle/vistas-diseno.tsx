@@ -14,7 +14,8 @@ import {
   planosDeCodigo,
 } from '@/lib/datos/diseno-codigos'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
-import { etapasEntreAreas, responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
+import { etapasEntreAreas, otTerminadasSinEtapas, responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
+import { enumerar } from '@/lib/dominio/entre-areas'
 import { hoyLima } from '@/lib/format'
 
 /**
@@ -42,6 +43,16 @@ export async function VistaEtapas({ codigo }: { codigo: string }) {
     }),
   ])
   const hoy = hoyLima()
+  // Sin etapas porque Administración ya dio por terminada su OT, no hay nada que esperar de Recursos Humanos.
+  const terminadas =
+    etapas.length === 0
+      ? await otTerminadasSinEtapas(codigo)
+          .then((ots) => Object.values(ots).flat())
+          .catch((e: unknown) => {
+            console.error('Código interno: no se pudo leer si Administración dio por terminada la OT.', e)
+            return []
+          })
+      : []
   return (
     <Tarjeta>
       <TarjetaCabecera
@@ -51,7 +62,15 @@ export async function VistaEtapas({ codigo }: { codigo: string }) {
       />
       <TarjetaCuerpo>
         {etapas.length === 0 ? (
-          <SinDatos compacto titulo="Este código todavía no tiene etapas" descripcion="Las reparte Recursos Humanos en «Tiempos de entrega», una por área." />
+          <SinDatos
+            compacto
+            titulo={terminadas.length > 0 ? 'Este código no tiene etapas' : 'Este código todavía no tiene etapas'}
+            descripcion={
+              terminadas.length > 0
+                ? `Administración dio por ${terminadas.length === 1 ? 'terminada la OT' : 'terminadas las OT'} ${enumerar(terminadas)} sin ellas.`
+                : 'Las reparte Recursos Humanos en «Tiempos de entrega», una por área.'
+            }
+          />
         ) : (
           <>
             {cronograma === null && <AvisoSinCronograma />}

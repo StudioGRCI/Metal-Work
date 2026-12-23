@@ -472,7 +472,7 @@ async function elInicio(ancho) {
   // La cabecera no repite el día: la OT está en proceso desde el mismo día del
   // reporte, así que la frase termina en «ese día». La base guarda la fecha.
   const fraseArriba = `El taller registró su primer reporte diario del código ${porIniciar.codigo} ese día.`
-  comprobar(linea.estado === 'EN_PROCESO' && linea.segun === 'PRIMER_REGISTRO' && linea.texto.startsWith(`En proceso desde el ${HOY}`) && linea.texto.includes(fraseArriba) && linea.texto.includes('Se termina sola cuando el avance llega al 100 %'),
+  comprobar(linea.estado === 'EN_PROCESO' && linea.segun === 'PRIMER_REGISTRO' && linea.texto.startsWith(`En proceso desde el ${HOY}`) && linea.texto.includes(fraseArriba) && linea.texto.includes('No termina sola, porque su código no tiene etapas: la da por terminada Administración.'),
     `la cabecera dice desde cuándo, por qué y qué la termina: «${linea.texto}»`)
   comprobar(linea.texto.split(HOY).length - 1 === 1, `y dice el día una sola vez (${linea.texto.split(HOY).length - 1})`)
   await sinDesborde(adm, `${ancho}, OT iniciada por el reporte`)
@@ -561,7 +561,7 @@ async function elCaminoDeSiempre(ancho) {
   const tarjeta = adm.locator('#salida-de-la-unidad')
   await tarjeta.waitFor({ timeout: 30000 })
   let linea = await lineaDelEstado(adm)
-  comprobar(linea.estado === 'TERMINADA' && linea.segun === 'AVANCE_COMPLETO' && linea.texto.includes(`El avance del código ${entregada.codigo} llegó al 100 %`)
+  comprobar(linea.estado === 'TERMINADA' && linea.segun === 'AVANCE_COMPLETO' && linea.texto.includes(`El código ${entregada.codigo} completó su avance y sus áreas cerraron sus etapas`)
     && linea.texto.includes('Se entrega con el acta de conformidad, que espera la liberación de Tesorería, o sola cuando se registra la salida del vehículo.'),
     `la cabecera de la terminada dice por qué, qué la entrega y que el acta espera la liberación: «${linea.texto}»`)
   const alEmpezar = limpio(await tarjeta.innerText())

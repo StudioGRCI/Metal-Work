@@ -2,9 +2,11 @@
  * El estado de la OT sale de lo registrado (plan de áreas conectadas pero
  * independientes, entrega 2; candados 7, 8 y 33; migración
  * `20261221100000_la_ot_avanza_sola`). La base mueve el estado sola —el primer
- * registro del taller la inicia, el avance al 100 % la termina, el acta o la
- * salida del vehículo la entregan— y deja escrito desde cuándo y por qué
- * (`estado_desde`, `estado_segun`, `estado_segun_detalle`).
+ * registro del taller la inicia; Maestranza, Producción y Acabados la terminan
+ * al cerrar su etapa, o Administración si el código no tiene etapas (migración
+ * `20270101100000`); el acta o la salida del vehículo la entregan— y deja
+ * escrito desde cuándo y por qué (`estado_desde`, `estado_segun`,
+ * `estado_segun_detalle`).
  *
  * Aquí vive lo que las pantallas dicen de eso y no es consulta: la línea de la
  * cabecera, lo que confirma «Aprobar orden», quién registra el acta y cómo se
@@ -50,6 +52,23 @@ export function elEstadoSaleDeLoRegistrado(reglas: ReglasDeLaOt | null): boolean
   return reglas?.estado === 'SE_QUITA'
 }
 
+/**
+ * Cómo termina la OT que va por el código de su unidad (`ot_como_termina`,
+ * migración `20270101100000`). Con etapas, sola: cuando Maestranza, Producción
+ * y Acabados cierran la suya. Sin etapas no hay áreas que la cierren, y la da
+ * por terminada Administración.
+ */
+export type ComoTerminaLaOt = {
+  codigo: string
+  conEtapas: boolean
+  /** El avance del código, de 0 a 100. */
+  avance: number
+  /** Qué falta cerrar y con quién, en la frase de la base («falta que Acabados dé por terminada su etapa «…»»). */
+  falta: string | null
+  /** Lo que marcó Administración, si la dio por terminada y no lo deshizo. */
+  porAdministracion: { en: string; puesto: string | null; avance: number; nota: string | null } | null
+}
+
 /** Lo que la cabecera necesita de la OT para decir cómo va su estado. */
 export type OtParaSuEstado = {
   estado: string
@@ -57,8 +76,12 @@ export type OtParaSuEstado = {
   estado_segun_detalle: string | null
   tipo_trabajo: string | null
   plan_etapas_manual: boolean | null
-  /** El avance es el de su código interno (`avance_del_codigo`): termina con él, no con sus etapas. */
+  /** El avance es el de su código interno (`avance_del_codigo`): termina con las etapas del código, no con las suyas. */
   porCodigo: boolean
+  /** Cómo termina la que va por su código (`ot_como_termina`); `null` o nada si no va por uno. */
+  termino?: ComoTerminaLaOt | null
+  /** No se pudo leer cómo termina: se dice, en vez de callar que quizá la espera Administración. */
+  terminoSinLeer?: boolean
   /**
    * `false`: Tesorería todavía no libera su salida, y sin eso el acta de
    * conformidad no entra. Sin el dato (`null` o nada) no se dice que falta.
@@ -94,6 +117,75 @@ export function soloCambiaDeEstadoHoy(tipoTrabajo: string | null | undefined, re
 }
 
 /**
+ * Qué termina la OT en proceso que va por su código. Lo que falta cerrar va
+ * con el nombre de quien lo cierra, tal como lo escribe la base.
+ */
+function comoTerminaLaDelCodigo(termino: ComoTerminaLaOt | null, sinLeer: boolean): string {
+  // La regla la explica la «i» de la cabecera; en la línea va lo que falta, que es lo que cambia.
+  const lasTresAreas = 'Se termina sola cuando Maestranza, Producción y Acabados cierran su etapa'
+  if (sinLeer) return `${lasTresAreas}, o la da por terminada Administración si su código no tiene etapas. No se pudo leer qué le falta: vuelve a cargar la pantalla.`
+  // La base todavía no tiene la regla nueva (`comoTerminaLaOt`): vale la de antes.
+  if (!termino) return 'Se termina sola cuando el avance llega al 100 %.'
+  if (!termino.conEtapas) return 'No termina sola, porque su código no tiene etapas: la da por terminada Administración.'
+  if (termino.falta) return `No termina todavía: ${termino.falta}.`
+  return 'Sus áreas ya cerraron sus etapas: se termina sola cuando el avance llega al 100 %.'
+}
+
+/**
+ * Si a quien mira se le ofrece «Dar por terminada» (`dar_por_terminada_la_ot`,
+ * con `ordenes.editar`): la OT de un código sin etapas, aprobada y sin terminar.
+ * Es lo mismo que mira la base: en pausa primero se reanuda, la reabierta es de
+ * quien la reabrió, y con la regla del estado en «Frena» se termina con el botón
+ * de siempre. Sin las reglas a la vista no se ofrece.
+ */
+export function seDaPorTerminadaAMano(
+  ot: { estado: string; estado_segun: string | null; termino: ComoTerminaLaOt | null },
+  reglas: ReglasDeLaOt | null,
+): boolean {
+  if (!ot.termino || ot.termino.conEtapas || ot.termino.porAdministracion) return false
+  if (!reglas || reglas.estado === null || reglas.estado === 'FRENA') return false
+  if (ot.estado === 'EN_PROCESO') return ot.estado_segun !== 'REABIERTA'
+  return ot.estado === 'APROBADA' || ot.estado === 'PROGRAMADA'
+}
+
+/**
+ * Administración ya la dio por terminada y la OT todavía no figura así. Es raro
+ * —la base la mueve en el acto—, pero si una regla la detiene o el cambio falló,
+ * callarlo dejaba la pantalla diciendo que nadie la había terminado. La
+ * reabierta para retrabajo no es este caso: la termina quien la reabrió.
+ */
+function terminadaSinCambiarDeEstado(ot: { estado: string; estado_segun: string | null; termino?: ComoTerminaLaOt | null }): boolean {
+  if (!ot.termino?.porAdministracion || ot.termino.conEtapas) return false
+  if (ot.estado === 'EN_PROCESO') return ot.estado_segun !== 'REABIERTA'
+  return ot.estado === 'APROBADA' || ot.estado === 'PROGRAMADA'
+}
+
+/** Qué espera la que Administración ya dio por terminada y no cambió de estado; `null` si no es el caso. */
+export function loQueEsperaSuTermino(
+  ot: { estado: string; estado_segun: string | null; plan_etapas_manual: boolean | null; termino: ComoTerminaLaOt | null },
+  reglas: ReglasDeLaOt | null,
+): string | null {
+  if (!terminadaSinCambiarDeEstado(ot)) return null
+  if (!elEstadoSaleDeLoRegistrado(reglas)) return 'Hoy el estado de la OT lo cambia una persona, así lo dice la regla en «Entre áreas».'
+  if (ot.estado !== 'EN_PROCESO' && ot.plan_etapas_manual && reglas?.inicio !== 'SE_QUITA') {
+    return 'Pasa a «Terminada» en cuanto las etapas de la OT tengan fechas.'
+  }
+  return 'El sistema lo vuelve a intentar cada hora; si mañana sigue igual, avísale al administrador del sistema.'
+}
+
+/**
+ * Si se ofrece «Deshacer el término» que dio Administración: mientras la OT
+ * siga «Terminada» por eso, o espere pasar a «Terminada». Entregada ya no se
+ * deshace, y si después el código recibió etapas, mandan ellas. La que se
+ * reabrió para un retrabajo y se volvió a terminar a mano ya no depende de este
+ * término: deshacerlo no la movería.
+ */
+export function seDeshaceSuTermino(ot: { estado: string; estado_segun: string | null; termino: ComoTerminaLaOt | null }): boolean {
+  if (terminadaSinCambiarDeEstado(ot)) return true
+  return ot.estado === 'TERMINADA' && ot.estado_segun !== 'A_MANO' && Boolean(ot.termino?.porAdministracion) && !ot.termino?.conEtapas
+}
+
+/**
  * Por qué la OT está en su estado y qué la hace avanzar.
  *
  * `motivo` es lo que dejó escrito la base, tal cual («Empezó una etapa del
@@ -113,7 +205,9 @@ export function comoVaElEstado(ot: OtParaSuEstado, reglas: ReglasDeLaOt | null):
   }
 
   let sigue: string | null = null
-  if (ot.estado === 'APROBADA' || ot.estado === 'PROGRAMADA') {
+  if (terminadaSinCambiarDeEstado(ot)) {
+    // Lo que espera va en su aviso (`loQueEsperaSuTermino`): aquí decía que falta darla por terminada.
+  } else if (ot.estado === 'APROBADA' || ot.estado === 'PROGRAMADA') {
     if (sola) {
       // La regla 8 todavía frenando: la base no la inicia mientras a la OT con
       // plan de etapas le falten las etapas o sus fechas.
@@ -126,7 +220,7 @@ export function comoVaElEstado(ot: OtParaSuEstado, reglas: ReglasDeLaOt | null):
     // La garantía y el mantenimiento ya lo dicen en su aviso («Garantía por terminar…»).
     else if (sola && !soloCambiaDeEstado(ot.tipo_trabajo)) {
       sigue = ot.porCodigo
-        ? 'Se termina sola cuando el avance llega al 100 %.'
+        ? comoTerminaLaDelCodigo(ot.termino ?? null, Boolean(ot.terminoSinLeer))
         : 'Se termina sola cuando el avance llega al 100 % y sus etapas quedan terminadas.'
     }
   } else if (ot.estado === 'TERMINADA') {
@@ -151,7 +245,7 @@ export function comoVaElEstado(ot: OtParaSuEstado, reglas: ReglasDeLaOt | null):
  * la única forma en que el estado se mueve solo.
  */
 export const AYUDA_DEL_ESTADO_DE_LA_OT =
-  'El estado de la OT sale de lo que cada área registra, sin esperar a que alguien lo cambie: el primer registro del taller la inicia; el avance al 100 % la termina (la garantía y el mantenimiento, cuando Administración da por terminado el trabajo); y el acta de conformidad, o la salida del vehículo registrada en «Ingreso y salida de vehículos», la entregan. Si ese registro se anula o se corrige, la OT vuelve sola al estado que le toca. La garantía y el mantenimiento se entregan con la salida de su vehículo, sin necesidad de acta. Aprobarla, pausarla, anularla y marcarla facturada lo sigue decidiendo su puesto.'
+  'El estado de la OT sale de lo que cada área registra, sin esperar a que alguien lo cambie: el primer registro del taller la inicia; Maestranza, Producción y Acabados la terminan al cerrar su etapa (si la unidad no lleva una de ellas, lo marca Recursos Humanos); y el acta de conformidad, o la salida del vehículo registrada en «Ingreso y salida de vehículos», la entregan. Si el código no tiene etapas, y en la garantía y el mantenimiento, la da por terminada Administración. Si ese registro se anula o se corrige, la OT vuelve sola al estado que le toca. La garantía y el mantenimiento se entregan con la salida de su vehículo, sin necesidad de acta. Aprobarla, pausarla, anularla y marcarla facturada lo sigue decidiendo su puesto.'
 
 /** Lo que confirma «Aprobar orden»: qué pasa después de aprobarla, según las reglas de hoy. */
 export function loQueSigueAlAprobar(reglas: ReglasDeLaOt | null): string {
@@ -408,7 +502,7 @@ function texto(valor: unknown): string | null {
  * Cada uno deja dos clases de fila con la misma hora: la de siempre, una por
  * paso («Estado de la OT: EN_PROCESO → TERMINADA»), a nombre de quien registró
  * lo que la movió, y una más con el porqué («El estado salió de lo registrado.
- * El avance del código … llegó al 100 % …»). Leídas sueltas parece que esa
+ * El código … completó su avance …»). Leídas sueltas parece que esa
  * persona cambió el estado. Aquí se dice cuáles son del sistema (`automaticos`,
  * por su índice, con de dónde a dónde y la frase) y qué filas de paso quedan
  * dichas en ellas (`pasos`), para no pintarlas.

@@ -12,10 +12,12 @@ import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/co
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   actividadesConAvance,
+  areasDeLaUnidad,
   areasParaRepartir,
   cambiosDeFechaDeEtapas,
   codigoConTiempos,
   etapasConTiempos,
+  otTerminadasSinEtapas,
   etapasEntreAreas,
   personasParaAsignar,
   primerasFechasDeEtapas,
@@ -29,11 +31,12 @@ import {
 import { datosDelCronograma, type PlanoDeActividad } from '@/lib/datos/diseno-codigos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { fueraDelPlazo } from '@/lib/dominio/cronograma'
-import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, pasaLaEntregaEnPalabras, plazoEnPalabras } from '@/lib/dominio/tiempos-entrega'
+import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, pasaLaEntregaEnPalabras, plazoEnPalabras, yaNoEsperaEtapas } from '@/lib/dominio/tiempos-entrega'
 import { fecha, fechaHora, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
 import { AmpliarPlazoDeEtapa } from '../ampliar-plazo'
+import { AreasDeLaUnidad } from '../areas-de-la-unidad'
 import { AsignarResponsable } from '../asignar-responsable'
 import { ConfirmarEtapaDelArea, NoAmpliarElPlazo } from '../entre-areas'
 import {
@@ -71,7 +74,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
   // encadenado a sus etapas: Recursos Humanos lo consulta y ve cuántos planos
   // lleva cada actividad, no cuáles.
   const leerEtapas = etapasConTiempos(codigo)
-  const [resumen, etapas, cronograma, actividades, responsables, personas, primeras, areas, cambios, entreAreas] = await Promise.all([
+  const [resumen, etapas, cronograma, actividades, responsables, personas, primeras, areas, cambios, entreAreas, areasQueEspera, otTerminadas] = await Promise.all([
     codigoConTiempos(codigo),
     leerEtapas,
     leerEtapas.then(datosDelCronograma, () => null),
@@ -87,6 +90,20 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
       console.error('Tiempos de entrega: no se pudo leer qué espera cada etapa entre áreas.', e)
       return null
     }),
+    // Las áreas que la OT espera para terminar. Sin poder leerlo, se dice, y lo demás sale igual.
+    areasDeLaUnidad(codigo).catch((e: unknown) => {
+      console.error('Tiempos de entrega: no se pudo leer qué áreas lleva la unidad.', e)
+      return null
+    }),
+    // Las OT que la primera etapa volvería a abrir: se dice antes de agregarla.
+    asigna
+      ? otTerminadasSinEtapas(codigo)
+          .then((ots) => Object.values(ots).flat())
+          .catch((e: unknown) => {
+            console.error('Tiempos de entrega: no se pudo leer si Administración dio por terminada la OT.', e)
+            return null
+          })
+      : Promise.resolve([]),
   ])
   const opciones = personas.map((p) => ({ valor: p.id, etiqueta: p.nombre, detalle: p.detalle }))
   // Ni está por entregar ni tiene etapas ni reportes. Aquí lleva el aviso de una
@@ -190,19 +207,19 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <Indicador
             titulo="Etapas"
             valor={arriba.length > 0 ? `${terminadas} de ${arriba.length}` : '0'}
-            pie={arriba.length > 0 ? 'Terminadas' : 'Todavía no se reparten'}
+            pie={arriba.length > 0 ? 'Terminadas' : resumen && yaNoEsperaEtapas(resumen) ? 'Su OT ya está terminada' : 'Todavía no se reparten'}
             className="col-span-2 sm:col-span-1"
           />
           <Indicador titulo="Etapas vencidas" valor={String(vencidas)} tono={vencidas > 0 ? 'peligro' : 'neutro'} pie="Ellas o una actividad pasaron su fecha" />
           <Indicador titulo="Etapas por vencer" valor={String(porVencer)} tono={porVencer > 0 ? 'aviso' : 'neutro'} pie="Hoy o en 3 días hábiles" />
         </div>
 
-        {asigna && <SeccionAgregarEtapa codigo={codigo} areas={areas} hayEtapas={arriba.length > 0} ayuda={AYUDA_REPARTIR} />}
+        {asigna && <SeccionAgregarEtapa codigo={codigo} areas={areas} hayEtapas={arriba.length > 0} ayuda={AYUDA_REPARTIR} otTerminadas={otTerminadas} />}
 
         <Tarjeta>
           <TarjetaCabecera
             titulo="Etapas de la unidad"
-            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover con su motivo: la etapa dice de cuál a cuál se movió y guarda el historial. Con «Ampliar plazo» le da más días a un área, y las que empiezan cuando ella terminaba se corren solas los mismos días hábiles. El supervisor de cada área arma dentro su cronograma de actividades y marca cuándo empezó y terminó cada una, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una."
+            ayuda="Las arma Recursos Humanos, una por área, con su fecha comprometida, y la puede mover con su motivo: la etapa dice de cuál a cuál se movió y guarda el historial. Con «Ampliar plazo» le da más días a un área, y las que empiezan cuando ella terminaba se corren solas los mismos días hábiles. El supervisor de cada área arma dentro su cronograma de actividades y marca cuándo empezó y terminó cada una, y el avance sale de su reporte diario. Recursos Humanos pone también a la persona que lleva cada una. La OT termina sola cuando Maestranza, Producción y Acabados cierran su etapa; si la unidad no lleva una de esas áreas, Recursos Humanos lo marca aquí."
           />
           <TarjetaCuerpo className="space-y-3">
             <LineaDeLoQuePaso />
@@ -212,14 +229,22 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
                 No se pudo leer qué etapas armó un área por confirmar o tienen actividades fuera del plazo. Recarga la página para verlo.
               </p>
             )}
+            {areasQueEspera === null && etapas.length > 0 && (
+              <p role="status" className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-areas-sin-leer>
+                No se pudo leer si a la unidad le falta la etapa de un área. Recarga la página para verlo.
+              </p>
+            )}
+            {areasQueEspera && <AreasDeLaUnidad codigo={codigo} areas={areasQueEspera} conSupervisor={areas} espera={resumen !== null && arriba.length > 0} asigna={asigna} />}
             {etapas.length === 0 ? (
               <SinDatos
                 enTabla={false}
                 titulo="Este código todavía no tiene etapas"
                 descripcion={
-                  asigna
-                    ? 'Reparte el trabajo con el formulario de arriba: una etapa por área, con su fecha comprometida. Hasta entonces el semáforo sale solo de la fecha de entrega al cliente.'
-                    : 'Las reparte Recursos Humanos, una por área, con su fecha comprometida. Hasta entonces el semáforo sale solo de la fecha de entrega al cliente.'
+                  resumen && yaNoEsperaEtapas(resumen)
+                    ? 'Su OT ya está terminada: no hace falta repartir nada.'
+                    : asigna
+                      ? 'Reparte el trabajo con el formulario de arriba: una etapa por área, con su fecha comprometida. Hasta entonces el semáforo sale solo de la fecha de entrega al cliente, y la OT la da por terminada Administración.'
+                      : 'Las reparte Recursos Humanos, una por área, con su fecha comprometida. Hasta entonces el semáforo sale solo de la fecha de entrega al cliente, y la OT la da por terminada Administración.'
                 }
               />
             ) : (
