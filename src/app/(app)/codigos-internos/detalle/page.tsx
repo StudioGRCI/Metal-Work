@@ -74,6 +74,7 @@ import {
   vistaValida,
   type VistaCodigo,
 } from '@/lib/dominio/codigos-internos'
+import { SOLO_LA_DIFERENCIA, comoSumanLasCompras, comprasDeOtrasAreas } from '@/lib/dominio/compras-del-codigo'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { totalConIgv } from '@/lib/dominio/finanzas'
 import { situacionCompra, validacionDeCompra } from '@/lib/dominio/logistica'
@@ -372,8 +373,8 @@ function ComoVa({
 }) {
   const costo = costoDelCodigo(c)
   const manoObra = c.mano_obra + c.recargo_extras
-  const gastosPen = c.gastos_mes_pen + c.gastos_ot_pen + c.caja_pen
-  const gastosUsd = c.gastos_mes_usd + c.gastos_ot_usd + c.caja_usd
+  const gastosPen = c.gastos_mes_pen + c.gastos_ot_pen + c.caja_pen + c.compras_area.pen
+  const gastosUsd = c.gastos_mes_usd + c.gastos_ot_usd + c.caja_usd + c.compras_area.usd
   const presupuesto = c.venta?.presupuesto_pen ?? null
   // Cada parte del costo, con lo que pesa en el total en soles (DKS, 27/10/2026: porcentaje y costo).
   // Con dólares en la parte, su % contra el total al cambio saldría corto: no se dice.
@@ -512,11 +513,13 @@ function ComoVa({
           }
           pie={
             gastosPen + gastosUsd === 0
-              ? 'Gastos del mes, trámites aprobados en la OT y egresos de caja con este código'
+              ? 'Gastos del mes, trámites aprobados en la OT, compras de un área y egresos de caja con este código'
               : [
-                  delCosto(gastosPen),
+                  delCosto(gastosPen, gastosUsd),
                   c.gastos_mes_pen + c.gastos_mes_usd > 0 && `${montoMixto(c.gastos_mes_pen, c.gastos_mes_usd)} de gastos del mes`,
                   c.gastos_ot_pen + c.gastos_ot_usd > 0 && `${montoMixto(c.gastos_ot_pen, c.gastos_ot_usd)} aprobados en la OT`,
+                  c.compras_area.compras > 0 &&
+                    `${montoMixto(c.compras_area.pen, c.compras_area.usd)} en ${c.compras_area.compras} ${c.compras_area.compras === 1 ? 'compra de un área' : 'compras de las áreas'}`,
                   c.egresos_caja > 0 &&
                     `${montoMixto(c.caja_pen, c.caja_usd)} en ${c.egresos_caja} ${c.egresos_caja === 1 ? 'egreso' : 'egresos'} de caja`,
                 ]
@@ -534,7 +537,7 @@ function ComoVa({
         <p className="text-xs text-texto-suave">
           Compras con este código: <span className="tabular text-texto">{moneda(c.compras_pen)}</span>
           {c.compras_usd > 0 && <span className="tabular text-texto"> + {moneda(c.compras_usd, 'USD')}</span>} sin IGV en {c.compras}{' '}
-          {c.compras === 1 ? 'OC' : 'OC'}. No se suman al costo: lo comprado entra al almacén y se cuenta cuando sale para este código.
+          {c.compras === 1 ? 'OC' : 'OC'}. {comoSumanLasCompras(lasCompras(c))}
         </p>
       )}
       {!noEsUnidad(codigo) && (
@@ -665,8 +668,8 @@ function RepartoPorMes({ filas, c }: { filas: RepartoATodosFila[]; c: ResumenCod
       )}
       {(c.compras_pen > 0 || c.compras_usd > 0 || c.compras > 0) && (
         <p className="text-xs text-texto-suave">
-          Compras con este código: <span className="tabular text-texto">{montoMixto(c.compras_pen, c.compras_usd)}</span> sin IGV en {c.compras} OC.
-          No se suman a nadie: lo comprado entra al almacén y se reparte cuando sale.
+          Compras con este código: <span className="tabular text-texto">{montoMixto(c.compras_pen, c.compras_usd)}</span> sin IGV en {c.compras} OC.{' '}
+          {comoSumanLasCompras({ ...lasCompras(c), seReparte: true })}
         </p>
       )}
     </div>
@@ -798,6 +801,12 @@ function LineaCierre({
       )
     }
     const precio = verPrecio && c.venta?.margen_pct !== null && c.venta?.margen_pct !== undefined
+    // Lo que un área pidió comprar y Gerencia no decidió no traba el cierre, pero se congela sin él: se dice antes.
+    const espera = c.compras_area
+    const esperaAGerencia =
+      espera.por_aprobar === 0
+        ? ''
+        : ` No incluye ${espera.por_aprobar} OC de ${espera.por_aprobar === 1 ? 'un área que espera' : 'las áreas que esperan'} a Gerencia (${montoMixto(espera.por_aprobar_pen, espera.por_aprobar_usd)}).`
     return (
       <div id="cierre-del-costeo" className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-base)] border border-borde p-3 text-xs text-texto-suave" data-cierre="abierto">
         <div className="space-y-1">
@@ -820,7 +829,7 @@ function LineaCierre({
           codigo={codigo}
           resumen={`Hoy suma ${moneda(c.costo_pen)}${precio ? ` y deja un margen de ${porcentaje(c.venta?.margen_pct, 1)}` : ''}.${
             verPrecio && !c.venta ? ' Se congela sin margen: el código no tiene cotización aprobada.' : ''
-          }`}
+          }${esperaAGerencia}`}
           sugerida={c.entregada_el ? `Entregada al cliente con su acta del ${fecha(c.entregada_el)}.` : ''}
         />
       </div>
@@ -855,6 +864,16 @@ function LineaCierre({
       {cierra && <ReabrirCosteo codigo={codigo} />}
     </div>
   )
+}
+
+/** Las compras del código, en las partes que `comoSumanLasCompras` distingue. */
+function lasCompras(c: ResumenCodigo) {
+  const a = c.compras_area
+  return {
+    compras: c.compras,
+    area: { compras: a.compras, monto: montoMixto(a.pen, a.usd), enCero: a.pen <= 0 && a.usd <= 0, enDolares: a.en_dolares > 0 },
+    porAprobar: { compras: a.por_aprobar, monto: montoMixto(a.por_aprobar_pen, a.por_aprobar_usd) },
+  }
 }
 
 /** «2 OS aprobadas · 1 por aprobar (S/ 700.00)»: lo que espera a Gerencia no suma todavía. */
@@ -1279,10 +1298,24 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
   const manoObraSub = lineas.filter(
     (l) => l.fuente === 'MANO_OBRA_SUBCONTRATADA' || l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_PAGAR' || l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_RECIBIR',
   )
-  const gastos = lineas.filter((l) => l.fuente === 'GASTOS_DEL_MES' || l.fuente === 'GASTOS_OT' || l.fuente === 'CAJA')
+  const gastos = lineas.filter((l) => l.fuente === 'GASTOS_DEL_MES' || l.fuente === 'GASTOS_OT' || l.fuente === 'COMPRAS_AREA' || l.fuente === 'CAJA')
+  // La OC de un área no pasa por el almacén: ya está arriba, en «Gastos y caja».
+  const sumaDeLaDeArea = new Map<string, number>()
+  for (const l of lineas) {
+    if (l.fuente === 'COMPRAS_AREA' && l.referencia_id) sumaDeLaDeArea.set(l.referencia_id, (sumaDeLaDeArea.get(l.referencia_id) ?? 0) + (l.monto ?? 0))
+  }
+  const enElCostoDe = ({ id, moneda: enQue }: { id: string; moneda: string }) => {
+    const suma = sumaDeLaDeArea.get(id)
+    // Con lo devuelto en céntimos: menos de medio céntimo es cero.
+    return suma === undefined ? null : suma < 0.005 ? `Devuelta entera: ${enQue === 'USD' ? SOLO_LA_DIFERENCIA : 'no suma'}` : 'Ya sumada en «Gastos y caja»'
+  }
   // La nota de cada OC la da su línea del costeo («Sin lo devuelto al proveedor que no se repone»): sin
   // ella, su importe no cuadraba con el del PDF y nada decía por qué.
   const notaDeLaCompra = new Map(lineas.flatMap((l) => (l.fuente === 'COMPRAS' && l.referencia_id && l.detalle ? [[l.referencia_id, l.detalle] as const] : [])))
+  // Las que hizo otra área y esta cuenta no ve: la base dice cuáles son y de quién, sin proveedor ni número.
+  const listadas = new Set(compras.map((oc) => oc.id))
+  const ajenas = lineas.filter((l) => l.fuente === 'COMPRAS' && l.referencia_id && !listadas.has(l.referencia_id))
+  const deOtrasAreas = comprasDeOtrasAreas(ajenas.length, ajenas.map((l) => (l.concepto ?? '').replace(/^Compra de /, '')).filter(Boolean))
   const suma = (ls: typeof lineas, m: 'PEN' | 'USD') => ls.reduce((n, l) => n + (l.moneda === m ? (l.monto ?? 0) : 0), 0)
   // Lo que los servicios aprobados pesan en el costo: los soles de cada OS (la que está en dólares,
   // con el monto en soles que guarda) y, aparte, los dólares de las que todavía no lo tienen. Null
@@ -1665,7 +1698,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
       <Tarjeta className="overflow-hidden" data-gastos-y-caja>
         <TarjetaCabecera
           titulo="Gastos y caja"
-          ayuda="La parte de este código en los gastos del mes que registra Administración —luz, agua, celulares— y en el sueldo de la oficina: por sus horas del mes entre las unidades que trabajaron (los registrados antes del 20/10/2026, con su tasa o en partes iguales). Los trámites, comisiones y viáticos que Administración aprobó en la OT de la unidad. Y los egresos que Tesorería escribió en la caja diaria con este código. Los pagos de OC, OS y recibos no entran aquí, porque ya se cuentan arriba."
+          ayuda="La parte de este código en los gastos del mes que registra Administración —luz, agua, celulares— y en el sueldo de la oficina: por sus horas del mes entre las unidades que trabajaron (los registrados antes del 20/10/2026, con su tasa o en partes iguales). Los trámites, comisiones y viáticos que Administración aprobó en la OT de la unidad. Lo que Administración, Recursos Humanos o Contabilidad compró directo para este código, desde que Gerencia lo aprueba, porque no pasa por el almacén: con factura, sin IGV; con boleta, entero. Y los egresos que Tesorería escribió en la caja diaria con este código. Los pagos de las OC, las OS y los recibos no entran aquí, porque ya se cuentan por su documento."
         />
         <Tabla>
           <TablaCabecera>
@@ -1680,17 +1713,21 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
             {gastos.length === 0 ? (
               <SinDatos
                 titulo="Ningún gasto ni egreso de caja en este código"
-                descripcion="Los gastos del mes y el sueldo de la oficina se reparten por las horas de cada unidad en el mes; los de la OT entran cuando Administración los aprueba, y los egresos de caja cuando Tesorería les pone el código."
+                descripcion="Los gastos del mes y el sueldo de la oficina se reparten por las horas de cada unidad en el mes; los de la OT entran cuando Administración los aprueba; lo que compra un área, cuando lo aprueba Gerencia, y los egresos de caja cuando Tesorería les pone el código."
               />
             ) : (
               <>
                 {gastos.map((l, i) => (
-                  <TR key={`${l.fuente}-${l.referencia_id ?? i}`} data-gasto={l.fuente}>
+                  <TR key={`${l.fuente}-${l.referencia_id ?? ''}-${i}`} data-gasto={l.fuente}>
                     <TD className="tabular align-top whitespace-nowrap">{fecha(l.fecha)}</TD>
                     <TD className="align-top">
                       <p className="text-texto">{l.concepto}</p>
                       <p className="text-xs text-texto-suave">
-                        {l.fuente === 'CAJA' ? ['Caja diaria', l.detalle, l.documento].filter(Boolean).join(' · ') : l.detalle}
+                        {l.fuente === 'CAJA'
+                          ? ['Caja diaria', l.detalle, l.documento].filter(Boolean).join(' · ')
+                          : l.fuente === 'COMPRAS_AREA'
+                            ? [l.documento, l.detalle].filter(Boolean).join(' · ')
+                            : l.detalle}
                       </p>
                     </TD>
                     <TD className="tabular hidden text-right align-top whitespace-nowrap text-texto-suave sm:table-cell">
@@ -1716,7 +1753,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="Compras con este código"
-          ayuda="Las órdenes de compra sin IGV, menos las rechazadas. No se suman al costo: lo comprado entra al almacén y se cuenta cuando sale para este código."
+          ayuda="Las órdenes de compra sin IGV, menos las rechazadas. Esta lista no se suma: lo que compra Logística entra al almacén y se cuenta cuando sale para este código, y lo que compra un área se cuenta en «Gastos y caja» desde que Gerencia lo aprueba."
         />
         <Tabla>
           <TablaCabecera>
@@ -1729,7 +1766,11 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
           </TablaCabecera>
           <tbody>
             {compras.length === 0 ? (
-              <SinDatos titulo="Ninguna compra con este código" descripcion="Logística pone el código en la OC al comprar para una unidad." />
+              deOtrasAreas ? (
+                <SinDatos titulo={deOtrasAreas} descripcion="Su proveedor y su número no los ve tu puesto. Lo que Gerencia ya aprobó está arriba, en «Gastos y caja»." />
+              ) : (
+                <SinDatos titulo="Ninguna compra con este código" descripcion="Logística, o el área que compra directo, pone el código en la OC al comprar para una unidad." />
+              )
             ) : (
               compras.map((oc) => {
                 const situacion = situacionCompra({ ...oc, validacion: validacionDeCompra(oc.validaciones) })
@@ -1753,10 +1794,12 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                       <p className="text-xs text-texto sm:hidden">{oc.proveedor}</p>
                       {/* En el teléfono, aquí: la columna del importe la partía en seis renglones. */}
                       {notaDeLaCompra.has(oc.id) && <p className="text-xs text-texto-suave sm:hidden">{notaDeLaCompra.get(oc.id)}</p>}
+                      {enElCostoDe(oc) && <p className="text-xs text-texto-suave sm:hidden">{enElCostoDe(oc)}</p>}
                     </TD>
                     <TD className="hidden align-top sm:table-cell">{oc.proveedor}</TD>
                     <TD className="align-top">
-                      <Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>
+                      {/* «La recibe Recursos Humanos» en un solo renglón dejaba el importe fuera del teléfono. */}
+                      <Insignia className="max-sm:rounded-[var(--radius-base)] max-sm:whitespace-normal" tono={situacion.tono}>{situacion.etiqueta}</Insignia>
                     </TD>
                     <TD className="tabular text-right align-top">
                       <span className="whitespace-nowrap">{moneda(oc.monto, oc.moneda)}</span>
@@ -1770,10 +1813,22 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                           {notaDeLaCompra.get(oc.id)}
                         </p>
                       )}
+                      {enElCostoDe(oc) && (
+                        <p className="hidden text-xs text-texto-suave sm:block" data-ya-en-el-costo>
+                          {enElCostoDe(oc)}
+                        </p>
+                      )}
                     </TD>
                   </TR>
                 )
               })
+            )}
+            {compras.length > 0 && deOtrasAreas && (
+              <TR>
+                <TD colSpan={4} className="text-xs text-texto-suave" data-compras-de-otras-areas>
+                  {deOtrasAreas}: su proveedor y su número no los ve tu puesto.
+                </TD>
+              </TR>
             )}
           </tbody>
         </Tabla>

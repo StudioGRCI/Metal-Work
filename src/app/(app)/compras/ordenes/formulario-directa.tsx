@@ -205,7 +205,7 @@ export function NuevaCompraDirecta({
         titulo={deArea ? 'Nueva orden de compra de tu área' : 'Nueva orden de compra directa'}
         descripcion={
           deArea
-            ? 'Lo de tu oficina. El número OC-…-MW lo pone el sistema; Gerencia la aprueba, Tesorería la paga y, cuando llegue, la marcas «Recibido».'
+            ? 'Lo de tu oficina, o de una unidad: suma al costo del código que pongas. El número OC-…-MW lo pone el sistema; Gerencia la aprueba, Tesorería la paga y, cuando llegue, la marcas «Recibido».'
             : 'Sin requerimiento: para el almacén. El número OC-…-MW lo pone el sistema y Gerencia la aprueba antes de que el conductor la recoja.'
         }
         ancho="xl"
@@ -669,7 +669,7 @@ function FormularioCompraDirecta({
                 etiqueta="Código interno"
                 htmlFor="ocd-codigo"
                 requerido
-                ayuda={deArea ? 'OFICINA si es para tu oficina; si es para una unidad, el de la unidad (por ejemplo PLA_SR_O4_1_26/28).' : AYUDA_CODIGO_INTERNO}
+                ayuda={deArea ? 'OFICINA si es para tu oficina; si es para una unidad, el de la unidad (por ejemplo PLA_SR_O4_1_26/28). Al aprobarla Gerencia, suma al costo de ese código.' : AYUDA_CODIGO_INTERNO}
               >
                 <CodigoInternoConLista id="ocd-codigo" name="codigo_interno" requerido valorInicial={deArea ? 'OFICINA' : 'PLANTA'} codigos={codigos} fijos={CODIGOS_FIJOS} />
               </Campo>
