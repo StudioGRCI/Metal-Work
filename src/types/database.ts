@@ -20592,6 +20592,12 @@ export type Database = {
         }
         Returns: string
       }
+      compra_a_cuenta_viva: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
       compra_con_factura_registrada: {
         Args: {
           p_compra: string | null

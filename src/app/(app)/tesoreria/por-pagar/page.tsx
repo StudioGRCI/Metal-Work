@@ -406,8 +406,8 @@ export default async function PaginaPorPagar() {
           className="mt-5 scroll-mt-20"
           descripcion={
             pagaACuenta
-              ? 'Si hay que pagarle antes de que la registre, págala a cuenta con el voucher: al registrarla, el pago ya figura descontado.'
-              : 'Lo pagado a cuenta antes de registrarse la factura: al registrarla, figura descontado.'
+              ? 'Si hay que pagarle antes de que la registre, págala a cuenta con el voucher: es un adelanto al proveedor, y la primera factura suya con saldo, de esa OC o de otra, ya lo trae descontado.'
+              : 'Lo pagado a cuenta antes de registrarse la factura: es un adelanto al proveedor, y la primera factura suya con saldo lo trae descontado.'
           }
         >
           <div className="space-y-3">
@@ -1479,8 +1479,8 @@ function Factura({
                       etiqueta={`el pago a cuenta del ${fecha(p.fecha)} por ${moneda(p.montoDeLaBoletaEntero ?? p.monto, codigoMoneda(p.monedaDeLaBoleta ?? m))}`}
                       queQueda={
                         p.montoDeLaBoletaEntero !== null && Math.abs(p.montoDeLaBoletaEntero - Number(p.monto)) > 0.005
-                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}). Cada factura de la OC que lo tomaba lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe aquí.`
-                          : 'La factura lo vuelve a tomar de lo que quede pagado a cuenta de la OC, y lo que no alcance lo debe aquí.'
+                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}). Cada factura que lo tomaba lo vuelve a tomar de lo que quede pagado a cuenta al proveedor, y lo que no alcance lo debe aquí.`
+                          : 'La factura lo vuelve a tomar de lo que quede pagado a cuenta al proveedor, y lo que no alcance lo debe aquí.'
                       }
                       aCuenta
                       puedeDevolver={false}
@@ -2072,7 +2072,7 @@ function CompraACuentaFila({
             <p className="text-xs text-texto-suave">
               Logística anexó la factura {c.factura_anexada}
               {pagado > 0
-                ? ': cuando Contabilidad la registre para esta OC, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».'
+                ? ': cuando Contabilidad la registre, toma lo que quede pagado a cuenta al proveedor, y lo que falte se paga por ella en «Facturas por pagar».'
                 : '; falta que Contabilidad la registre para esta OC.'}
             </p>
           )}

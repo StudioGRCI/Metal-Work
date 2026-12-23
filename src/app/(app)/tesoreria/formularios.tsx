@@ -696,10 +696,10 @@ export function PagarCompra({
             ? aCuenta.parciales
               ? `${conPunto(proveedor)} Contabilidad registró ${aCuenta.parciales.includes(',') ? 'las facturas parciales' : 'la factura parcial'} ${aCuenta.parciales} y la del resto todavía no. ${
                   (aCuenta.debe ?? 0) > 0
-                    ? `Lo que pagues lo ${aCuenta.parciales.includes(',') ? 'toman primero las parciales, que esperan' : 'toma primero la parcial, que espera'} ${montoEntero(aCuenta.debe ?? 0, codigoMoneda)}; lo demás queda a cuenta para la factura del resto.`
-                    : `${aCuenta.parciales.includes(',') ? 'Las parciales ya están cubiertas' : 'La parcial ya está cubierta'}: lo que pagues queda a cuenta para la factura del resto.`
+                    ? `Lo que pagues lo ${aCuenta.parciales.includes(',') ? 'toman primero las parciales, que esperan' : 'toma primero la parcial, que espera'} ${montoEntero(aCuenta.debe ?? 0, codigoMoneda)}; lo demás queda a cuenta del proveedor: lo descuenta la primera factura suya con saldo, de esta OC o de otra.`
+                    : `${aCuenta.parciales.includes(',') ? 'Las parciales ya están cubiertas' : 'La parcial ya está cubierta'}: lo que pagues queda a cuenta del proveedor, y lo descuenta la primera factura suya con saldo, de esta OC o de otra.`
                 }`
-              : `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta.`
+              : `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta del proveedor, y lo descuenta la primera factura suya con saldo, de esta OC o de otra.`
             : `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV.`
         }
         ancho="md"
@@ -770,7 +770,7 @@ export function PagarCompra({
                   : 'Contabilidad todavía no registra la factura de esta compra.'
               }
               espera="Contabilidad"
-              luego={`pagas a cuenta con tu voucher y Contabilidad recibe el aviso; al registrar la factura${aCuenta.parciales ? ' del resto' : ''}, este pago ya figura descontado.`}
+              luego="pagas a cuenta con tu voucher y Contabilidad recibe el aviso. La primera factura de este proveedor con saldo, de esta OC o de otra, toma el pago, y en «Facturas por pagar» ya figura descontado."
               ejemplo="Ej.: el proveedor no despacha sin el adelanto"
               idCampo={campo('motivo')}
               error={delMotivo ? (error ?? undefined) : undefined}

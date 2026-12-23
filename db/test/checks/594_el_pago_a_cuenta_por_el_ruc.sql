@@ -199,6 +199,7 @@ select test.afirmar(pg_temp.pendiente('oa') = 'ABIERTO', 'y a Contabilidad le qu
 -- Contabilidad registra la factura del proveedor sin enlazarla a la OC. Antes,
 -- lo pagado a cuenta quedaba sin tomar y la factura se pagaba entera otra vez.
 select pg_temp.como('contabilidad');
+set local role authenticated;
 select pg_temp.registrar_factura('f1', 'pv1', null, 'F590-001', 300);
 reset role;
 select test.afirmar(pg_temp.tomado('f1', 'pa') = 200 and pg_temp.saldo('f1') = 100,
@@ -215,8 +216,10 @@ reset role;
 -- Después llega la factura de la OC, enlazada a ella. Lo pagado a cuenta ya lo
 -- tomó la primera: no se mueve (la primera ya se pagó contando con él), y esta
 -- se paga entera. Al proveedor le sale lo que suman sus dos facturas.
+select set_config('prueba.total_oa', pg_temp.total('oa')::text, true);
 select pg_temp.como('contabilidad');
-select pg_temp.registrar_factura('fa', 'pv1', 'oa', 'F590-002', pg_temp.total('oa'));
+set local role authenticated;
+select pg_temp.registrar_factura('fa', 'pv1', 'oa', 'F590-002', current_setting('prueba.total_oa')::numeric);
 reset role;
 select test.afirmar(pg_temp.tomado('f1', 'pa') = 200 and pg_temp.tomado('fa', 'pa') = 0
                     and pg_temp.saldo('f1') = 0 and pg_temp.saldo('fa') = pg_temp.total('oa'),
@@ -234,8 +237,10 @@ select pg_temp.como('tesoreria');
 set local role authenticated;
 select test.afirmar(pg_temp.pagar('pb', 'ob', 150) = pg_temp.id('pb'), 'Tesorería paga a cuenta la OC B');
 reset role;
+select set_config('prueba.total2', (pg_temp.total('od') + pg_temp.total('ob'))::text, true);
 select pg_temp.como('contabilidad');
-select pg_temp.registrar_factura('f2', 'pv2', 'od', 'F590-003', pg_temp.total('od') + pg_temp.total('ob'));
+set local role authenticated;
+select pg_temp.registrar_factura('f2', 'pv2', 'od', 'F590-003', current_setting('prueba.total2')::numeric);
 reset role;
 select test.afirmar(pg_temp.tomado('f2', 'pb') = 150 and pg_temp.saldo('f2') = pg_temp.total('od') + pg_temp.total('ob') - 150,
   'la factura enlazada a la OC D toma lo pagado a cuenta de la B, del mismo proveedor');
@@ -254,6 +259,7 @@ reset role;
 -- La factura sin OC ya estaba registrada y sin pagar; Tesorería paga a cuenta
 -- una OC del mismo proveedor: el pago se descuenta de ella en el acto.
 select pg_temp.como('contabilidad');
+set local role authenticated;
 select pg_temp.registrar_factura('f6', 'pv4', null, 'F590-006', 250);
 reset role;
 select pg_temp.como('tesoreria');
@@ -273,6 +279,7 @@ set local role authenticated;
 select test.afirmar(pg_temp.pagar('ph', 'oh', 120) = pg_temp.id('ph'), 'Tesorería paga a cuenta la OC H');
 reset role;
 select pg_temp.como('contabilidad');
+set local role authenticated;
 select pg_temp.registrar_factura('f7', 'pv6', null, 'F590-007', 200);
 reset role;
 select test.afirmar(pg_temp.tomado('f7', 'ph') = 0, 'con el RUC de otro proveedor, la factura no toma nada');
@@ -296,6 +303,7 @@ select test.afirmar(pg_temp.pendiente('oh') = 'CERRADO', 'y el pendiente de la H
 -- que sí podía tomarlo, la factura no se paga: la plata saldría dos veces. Se
 -- arma ese estado saltándose los disparadores, como lo dejaría un error.
 select pg_temp.como('contabilidad');
+set local role authenticated;
 select pg_temp.registrar_factura('f3', 'pv3', null, 'F590-004', 400);
 reset role;
 set local session_replication_role = replica;
@@ -317,5 +325,60 @@ select public.anular_pago_compra(pg_temp.id('pg'), 'El banco devolvió la transf
 reset role;
 select test.afirmar(pg_temp.tomado('f6', 'pg') = 0 and pg_temp.saldo('f6') = 250,
   'anulado el pago a cuenta, la factura sin OC vuelve a deberse entera');
+
+-- ============================================ 9. Anular el pago de la factura sin OC con un anticipo libre
+-- Tesorería paga entera la F6; después paga a cuenta la OC G (sin factura con
+-- saldo: queda libre); después anula el pago de la F6. La F6 vuelve a deber y
+-- toma el anticipo; antes quedaba sin descontar y el freno no la dejaba pagar.
+select set_config('prueba.x7', gen_random_uuid()::text, true), set_config('prueba.x8', gen_random_uuid()::text, true),
+       set_config('prueba.pj', gen_random_uuid()::text, true);
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select pg_temp.pagar_factura('x7', 'f6', 250);
+select pg_temp.pagar('pj', 'og', 100);
+reset role;
+select test.afirmar((select monto from public.anticipo_sin_descontar_del_ruc(current_setting('prueba.ruc4'), 'PEN')) = 100,
+  'con la F6 pagada, el pago a cuenta de la G queda libre');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select public.anular_pago_factura(pg_temp.id('x7'), 'Se adjuntó el voucher de otra operación');
+reset role;
+select test.afirmar(pg_temp.tomado('f6', 'pj') = 100 and pg_temp.saldo('f6') = 150,
+  'anulado su pago, la F6 toma los S/ 100 pagados a cuenta y le quedan S/ 150');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(pg_temp.pagar_factura('x8', 'f6', 150) = pg_temp.id('x8'),
+  'y Tesorería paga lo que de verdad falta, sin que el freno la pare');
+reset role;
+
+-- ============================================ 10. La factura de una OC que espera a Gerencia
+-- La OC D vuelve a «por aprobar» (como la deja evaluar_aprobacion_compra cuando
+-- su total pasa lo aprobado); su factura F2 sigue registrada con saldo. La F2 no
+-- se paga, así que suelta lo que tomaba y no toma el anticipo, y el pago a
+-- cuenta de la B (aprobada) entra; antes caía con «espera la aprobación de Gerencia».
+update public.ordenes_compra_materiales set aprobacion = 'POR_APROBAR', aprobado_por = null, aprobado_en = null
+ where id = pg_temp.id('od');
+select set_config('prueba.pk', gen_random_uuid()::text, true);
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(pg_temp.pagar('pk', 'ob', 10) = pg_temp.id('pk'),
+  'con la factura de una OC por aprobar en el RUC, Tesorería paga a cuenta otra OC aprobada');
+reset role;
+select test.afirmar(pg_temp.tomado('f2', 'pk') = 0 and pg_temp.tomado('f2', 'pb') = 0
+                    and (select monto from public.anticipo_sin_descontar_del_ruc(current_setting('prueba.ruc2'), 'PEN')) = 160,
+  'la factura de la OC por aprobar no toma lo pagado a cuenta: los S/ 160 quedan libres para otra factura del proveedor');
+-- Gerencia la aprueba: la F2 vuelve a tomar el anticipo del RUC.
+update public.ordenes_compra_materiales set aprobacion = 'APROBADA', aprobado_por = pg_temp.id('gerente'), aprobado_en = now()
+ where id = pg_temp.id('od');
+select test.afirmar(pg_temp.tomado('f2', 'pb') = 150 and pg_temp.tomado('f2', 'pk') = 10
+                    and (select monto from public.anticipo_sin_descontar_del_ruc(current_setting('prueba.ruc2'), 'PEN')) = 0,
+  'aprobada la OC D, su factura vuelve a tomar los S/ 160 pagados a cuenta');
+
+-- ============================================ 11. La OC ya repartida no vuelve a entrar en cada reparto
+-- Con toda la historia del proveedor el cierre pasaba de 200 OC. La OC A ya no
+-- tiene nada por repartir: no entra; la G, con su pago anulado sin tomas, tampoco.
+select test.afirmar(not (pg_temp.id('oa') = any(public.compras_a_cuenta_del_ruc(current_setting('prueba.ruc1'), 'PEN')))
+                    and not (pg_temp.id('og') = any(public.compras_a_cuenta_del_ruc(current_setting('prueba.ruc4'), 'PEN'))),
+  'las OC sin nada por repartir quedan fuera del reparto del RUC');
 
 rollback;

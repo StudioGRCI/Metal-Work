@@ -1400,15 +1400,17 @@ candado y queda en AVISA.
 | Qué | Antes | Con la regla en «Avisa» |
 | --- | --- | --- |
 | Pagar a cuenta una OC con factura aprobada, en Por pagar de Tesorería | No se podía: se pagaba por su factura, cuando Contabilidad la registraba | `tesoreria.registrar_pagos` (Tesorería), con su voucher y un motivo corto, y solo la OC de contado de un proveedor con RUC en el padrón. La de crédito se paga por su factura, a su plazo. El pendiente le queda a Contabilidad (`adquisiciones.registrar`). |
-| Descontar lo pagado a cuenta de la factura | — | Nadie a mano: la base lo aplica sola al pagar a cuenta y al registrar, corregir o anular la factura. Lo toma cualquier factura de compra registrada del mismo RUC y la misma moneda, con OC, sin OC o enlazada a otra OC del proveedor (no la de una OC con boleta ni la parcial de varias OC). |
-| Pagar en «Facturas por pagar» la factura de un RUC con algo pagado a cuenta sin descontar | Se pagaba entera | No entra: la plata saldría dos veces. Con el descuento automático no debería pasar; si pasa, se avisa al administrador. |
+| Descontar lo pagado a cuenta de la factura | — | Nadie a mano: la base lo aplica sola al pagar a cuenta, al registrar, corregir o anular la factura, al anular un pago propio de la factura y cuando Gerencia aprueba, rechaza o anula la OC de la factura. Lo toma cualquier factura de compra registrada del mismo RUC y la misma moneda, con OC, sin OC o enlazada a otra OC del proveedor (no la de una OC con boleta, ni la parcial de varias OC, ni la de una OC que traba su pago: por aprobar, rechazada o anulada). |
+| Pagar en «Facturas por pagar» la factura de un RUC con algo pagado a cuenta sin descontar | Se pagaba entera | No entra: la plata saldría dos veces. Con el descuento automático no debería pasar (las entradas de arriba lo vuelven a repartir); si pasa, se avisa al administrador. |
 
 Lo que tiene que saber quien cruce permisos:
 - El pendiente de Contabilidad se cierra cuando lo pagado a cuenta queda tomado
   entero, por la factura de su OC o por otra del mismo RUC.
 - Las funciones nuevas (`facturas_a_cuenta_del_ruc`, `compras_a_cuenta_del_ruc`,
-  `anticipo_sin_descontar_del_ruc`) son internas: nadie las llama por la API.
-- Comprobado con el rol de cada puesto en los checks 582 y 590.
+  `compra_a_cuenta_viva`, `anticipo_sin_descontar_del_ruc`) son internas: nadie
+  las llama por la API. El reparto del RUC mira solo las OC con algo por
+  repartir: la ya repartida queda como está.
+- Comprobado con el rol de cada puesto en los checks 582 y 594.
 
 ## Personal por confirmar: Portería y el reporte diario sin esperar
 

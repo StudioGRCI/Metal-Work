@@ -29,12 +29,19 @@
 --     su factura, a su plazo, y sin RUC ninguna factura sabría tomar lo pagado.
 --   · La base aplica sola el anticipo: al pagar a cuenta, al registrar, corregir
 --     o anular la factura (`fn_factura_toma_el_anticipo_del_ruc`, al confirmar
---     la transacción, cuando la corrección ya terminó) y al anular el pago.
+--     la transacción, cuando la corrección ya terminó), al anular el pago a
+--     cuenta o un pago propio de la factura (4.2), y cuando Gerencia aprueba,
+--     rechaza o anula la OC de la factura (4.1): la factura de una OC que traba
+--     su pago no toma el anticipo. El reparto mira solo las OC con algo por
+--     repartir (`compra_a_cuenta_viva`), no toda la historia del proveedor.
 --   · El freno va donde sale la plata (`fn_pago_factura_descuenta_el_anticipo`):
 --     mientras al RUC le quede algo pagado a cuenta sin descontar, su factura no
 --     se paga en «Facturas por pagar».
 --   · El pendiente de Contabilidad se cierra cuando lo pagado a cuenta queda
---     tomado entero, por la factura de su OC o por otra del mismo RUC.
+--     tomado entero, por la factura de su OC o por otra del mismo RUC: es la
+--     consecuencia de la primera decisión (lo pagado ya está descontado de una
+--     factura del proveedor y no queda nada que esperar). Si después llega la
+--     factura propia de la OC, se paga por ella en «Facturas por pagar».
 --   · La regla 24 gobierna su candado y pasa a «Avisa», con su fila en el
 --     historial; si el administrador la vuelve a «Frena», todo como antes.
 --
@@ -43,15 +50,19 @@
 -- la factura de una OC con boleta la sigue tomando el pago de la boleta, y la
 -- factura en otra moneda no toma nada.
 --
+-- Riesgo aceptado en el plan: la factura de una OC puede tomar el anticipo de
+-- otra OC del mismo RUC. La cuenta del proveedor queda bien; de qué OC vino cada
+-- anticipo lo dice la pantalla (entrega 24B).
+--
 -- Idempotente. No borra datos. Sin `drop`: las funciones se reemplazan y los
--- disparadores nuevos se crean solo si no están.
+-- disparadores nuevos se crean solo si no están, o con `create or replace trigger`.
 -- =============================================================================
 
 -- 0. La guarda: las funciones que se redefinen son las que el repositorio conoce -------------------
 do $$
 declare
   conocidas constant jsonb := '{
-    "compras_del_cierre(uuid[])": ["11b78cfc0ce1db0e5f216f61cae887dc", "1abecea96056348ea4141c8946c789c3"],
+    "compras_del_cierre(uuid[])": ["11b78cfc0ce1db0e5f216f61cae887dc", "cc4cb8550df90cb18e94c765692757ba"],
     "bloquear_cierre(uuid[],uuid)": ["314959d7bb33c19d5782a638fd547b76", "547e0b65f2f23e8d2d05e946ae94584e"],
     "conciliar_pago_directo(uuid[])": ["a520abfdbdf802851f47d88fb49764f4", "98e965bcc166cee3167a85444c1cc7d5"],
     "pago_a_cuenta_con_su_factura(uuid)": ["8c5f2b9499ed1a91334b21634d90312e", "b2cd029870e89dce0b74fa8ccb048bde"],
@@ -79,7 +90,11 @@ end $$;
 -- registradas de ese RUC y esa moneda, menos la de una OC con boleta (esa la
 -- toma el pago de su boleta) y la parcial de varias OC (la base la reparte en
 -- proporción al total de cada OC, y un pago a cuenta repartido así salía dos
--- veces: entrega 3). Con la regla 24 apagada, ninguna.
+-- veces: entrega 3). Tampoco la factura de una OC que traba su pago (por
+-- aprobar, rechazada o anulada, `oc_que_traba_el_pago`): esa no se paga, y si
+-- tomara el anticipo, el pago a cuenta de cualquier OC del RUC caía con «espera
+-- la aprobación de Gerencia» (lo vio el auditor en el banco). Cuando Gerencia la
+-- aprueba, entra (3.3). Con la regla 24 apagada, ninguna.
 create or replace function public.facturas_a_cuenta_del_ruc(p_ruc text, p_moneda text)
 returns table (adquisicion_id uuid)
 language sql
@@ -99,13 +114,38 @@ as $$
                         and exists (select 1 from public.adquisiciones_ordenes_compra m
                                      where m.adquisicion_id = a.id and m.quitada_en is null
                                        and m.orden_compra_id <> l.orden_compra_id))
+     and not exists (select 1 from public.oc_que_traba_el_pago(a))
 $$;
 comment on function public.facturas_a_cuenta_del_ruc(text, text) is
-  'Regla 24 (entrega 24A): las facturas de compra registradas de un RUC y una moneda que toman lo pagado a cuenta a ese proveedor; no la de una OC con boleta ni la parcial de varias OC. Ninguna con la regla apagada. Interna.';
+  'Regla 24 (entrega 24A): las facturas de compra registradas de un RUC y una moneda que toman lo pagado a cuenta a ese proveedor; no la de una OC con boleta, ni la parcial de varias OC, ni la de una OC que traba su pago. Ninguna con la regla apagada. Interna.';
 revoke all on function public.facturas_a_cuenta_del_ruc(text, text) from public, anon, authenticated;
 
--- 1.2 Las OC con factura de un RUC y una moneda que tienen un pago a cuenta
--- (vigente o anulado: el anulado también tiene que soltar lo que tomó).
+-- 1.2 Las OC con factura de un RUC y una moneda con algo por repartir: un pago
+-- a cuenta vigente que ninguna factura tomó entero, o uno anulado que todavía
+-- tiene lo que tomó. La OC ya repartida no entra: sus tomas quedan como están
+-- (la conciliación las cuenta fijas), y con toda la historia del proveedor el
+-- cierre pasaba de 200 OC y todo pago y toda factura de ese RUC caía (lo vieron
+-- los auditores con 201 OC). La OC que se toca a propósito (su pago, su factura)
+-- entra igual: la conciliación la recibe por nombre.
+create or replace function public.compra_a_cuenta_viva(p_compra uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select exists (select 1 from public.pagos_orden_compra p
+                  where p.orden_compra_id = p_compra and p.anulado_en is null
+                    and p.monto - coalesce((select sum(x.monto) from public.pagos_adquisicion x
+                                             where x.pago_orden_compra_id = p.id and x.anulado_en is null), 0) > 0.005)
+      or exists (select 1 from public.pagos_orden_compra p
+                   join public.pagos_adquisicion x on x.pago_orden_compra_id = p.id and x.anulado_en is null
+                  where p.orden_compra_id = p_compra and p.anulado_en is not null)
+$$;
+comment on function public.compra_a_cuenta_viva(uuid) is
+  'Regla 24 (entrega 24A): la OC tiene algo por repartir: un pago a cuenta vigente que las facturas no tomaron entero, o uno anulado con tomas vigentes. Interna.';
+revoke all on function public.compra_a_cuenta_viva(uuid) from public, anon, authenticated;
+
 create or replace function public.compras_a_cuenta_del_ruc(p_ruc text, p_moneda text)
 returns uuid[]
 language sql
@@ -118,10 +158,10 @@ as $$
     join public.proveedores p on p.id = c.proveedor_id
    where public.pago_a_cuenta_en_marcha() and p_ruc is not null
      and c.con_factura and c.moneda = p_moneda and btrim(p.numero_documento) = p_ruc
-     and exists (select 1 from public.pagos_orden_compra x where x.orden_compra_id = c.id)
+     and public.compra_a_cuenta_viva(c.id)
 $$;
 comment on function public.compras_a_cuenta_del_ruc(text, text) is
-  'Regla 24 (entrega 24A): las OC con factura de un RUC y una moneda con algún pago a cuenta, vigente o anulado. Ninguna con la regla apagada. Interna.';
+  'Regla 24 (entrega 24A): las OC con factura de un RUC y una moneda con algo por repartir (compra_a_cuenta_viva). Ninguna con la regla apagada. Interna.';
 revoke all on function public.compras_a_cuenta_del_ruc(text, text) from public, anon, authenticated;
 
 -- 1.3 Lo pagado a cuenta a un RUC que ninguna factura tomó todavía, con las OC de donde sale.
@@ -185,7 +225,7 @@ begin
                              where o2.id = n.id and o2.con_factura) fx
         join public.adquisiciones a on a.id = fx.id
         cross join lateral unnest(public.compras_de_la_factura(a) || public.compras_a_cuenta_del_ruc(a.ruc_proveedor, a.moneda)) o(id)
-        join public.ordenes_compra_materiales c on c.id = o.id and (not c.con_factura or (public.pago_a_cuenta_en_marcha() and exists (select 1 from public.pagos_orden_compra pc where pc.orden_compra_id = c.id)))
+        join public.ordenes_compra_materiales c on c.id = o.id and (not c.con_factura or (public.pago_a_cuenta_en_marcha() and public.compra_a_cuenta_viva(c.id)))
        where not (c.id = any(v_cierre)));
     v_cierre := v_cierre || v_nuevas;
     if cardinality(v_cierre) > 200 then
@@ -597,7 +637,10 @@ begin
     select * into v_adq from public.adquisiciones where id = new.adquisicion_id;
   end if;
   if v_adq.tipo = 'FACTURA_COMPRA' then
-    v_compras := v_compras || public.compras_a_cuenta_del_ruc(v_adq.ruc_proveedor, v_adq.moneda);
+    -- Y las OC cuyos pagos ya toma (`compras_de_la_factura`): una OC repartida
+    -- no está en `compras_a_cuenta_del_ruc`, y anulada la factura, lo suyo no se soltaba.
+    v_compras := v_compras || public.compras_a_cuenta_del_ruc(v_adq.ruc_proveedor, v_adq.moneda)
+                 || public.compras_de_la_factura(v_adq);
   end if;
   if cardinality(v_compras) > 0 then
     perform public.conciliar_pago_directo(v_compras);
@@ -623,6 +666,69 @@ begin
       for each row execute function public.fn_factura_toma_el_anticipo_del_ruc();
   end if;
 end $$;
+
+
+-- 4.1 Cuando Gerencia aprueba, rechaza o anula la OC de una factura, la factura
+-- entra o sale de las que toman el anticipo (1.1): se vuelve a repartir el RUC.
+-- Sin esto, la factura recién aprobada se quedaba sin tomar lo pagado a cuenta,
+-- y el freno no dejaba pagarla.
+create or replace function public.fn_aprobacion_reparte_el_anticipo_del_ruc()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_compras uuid[] := '{}';
+begin
+  if not public.pago_a_cuenta_en_marcha() then return null; end if;
+  select coalesce(array_agg(distinct x), '{}') into v_compras
+    from public.facturas_de_la_compra(new.id) f
+    join public.adquisiciones a on a.id = f.adquisicion_id and a.tipo = 'FACTURA_COMPRA'
+    cross join lateral unnest(public.compras_a_cuenta_del_ruc(a.ruc_proveedor, a.moneda) || public.compras_de_la_factura(a)) x;
+  if cardinality(v_compras) > 0 then
+    perform public.conciliar_pago_directo(v_compras);
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.fn_aprobacion_reparte_el_anticipo_del_ruc() from public, anon, authenticated;
+create or replace trigger trg_aprobacion_reparte_el_anticipo_del_ruc
+  after update on public.ordenes_compra_materiales
+  for each row
+  when (old.aprobacion is distinct from new.aprobacion or old.anulada_en is distinct from new.anulada_en)
+  execute function public.fn_aprobacion_reparte_el_anticipo_del_ruc();
+
+-- 4.2 Cuando se anula un pago propio de la factura (o el descuento de una nota
+-- de crédito), la factura vuelve a deber y toma el anticipo del RUC. El
+-- disparador de antes (`fn_conciliar_por_pago_de_factura`) mira solo las OC de
+-- la factura: la factura sin OC volvía a deber con el anticipo sin descontar, y
+-- el freno no la dejaba pagar (lo vieron los dos auditores).
+create or replace function public.fn_pago_anulado_toma_el_anticipo_del_ruc()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_adq public.adquisiciones%rowtype;
+begin
+  if new.pago_orden_compra_id is not null or old.anulado_en is not null or new.anulado_en is null
+     or current_setting('metalwork.corrigiendo', true) = 'factura' or not public.pago_a_cuenta_en_marcha() then
+    return null;
+  end if;
+  select * into v_adq from public.adquisiciones where id = new.adquisicion_id;
+  if v_adq.tipo = 'FACTURA_COMPRA'
+     and exists (select 1 from public.facturas_a_cuenta_del_ruc(v_adq.ruc_proveedor, v_adq.moneda) r where r.adquisicion_id = v_adq.id) then
+    perform public.conciliar_pago_directo(public.compras_a_cuenta_del_ruc(v_adq.ruc_proveedor, v_adq.moneda));
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.fn_pago_anulado_toma_el_anticipo_del_ruc() from public, anon, authenticated;
+create or replace trigger trg_pago_anulado_toma_el_anticipo_del_ruc
+  after update on public.pagos_adquisicion
+  for each row execute function public.fn_pago_anulado_toma_el_anticipo_del_ruc();
 
 
 -- 5. El freno donde sale la plata ------------------------------------------------------------------
@@ -824,7 +930,10 @@ update public.reglas_entre_areas r
 
 do $$
 begin
-  if not exists (select 1 from public.reglas_entre_areas_cambios c where c.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR') then
+  if exists (select 1 from public.reglas_entre_areas_cambios c where c.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR') then
+    raise notice 'La regla 24 ya tiene historial: se deja en el modo que dejó el administrador (%).',
+      (select r.modo from public.reglas_entre_areas r where r.codigo = 'FACTURA_REGISTRADA_PARA_PAGAR');
+  else
     perform public.cambiar_regla_entre_areas('FACTURA_REGISTRADA_PARA_PAGAR', 'AVISA', null,
       'Entrega 24A del plan de áreas independientes: Tesorería paga a cuenta la OC de contado con un motivo, y cualquier factura del RUC del proveedor lo descuenta.');
   end if;
