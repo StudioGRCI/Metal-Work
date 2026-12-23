@@ -1,11 +1,11 @@
 'use client'
 
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useCallback, useRef, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
-import { useEnvio } from '@/lib/envio'
+import { useCursorAlRechazo, useEnvio } from '@/lib/envio'
 
 import { cerrarCosto, confirmarIgv, fijarPresupuesto } from './acciones'
 
@@ -108,6 +108,8 @@ export function FijarPresupuesto({
     siSeVa: { que: 'el presupuesto', enlace: 'Volver al expediente' },
     corrige: true,
   })
+  const aviso = useRef<HTMLParagraphElement>(null)
+  useCursorAlRechazo(enviando, error, useCallback(() => aviso.current, []))
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     setMensaje(null)
@@ -134,7 +136,7 @@ export function FijarPresupuesto({
           </Campo>
         </div>
         {error && (
-          <p role="alert" className="text-sm text-peligro">
+          <p ref={aviso} role="alert" tabIndex={-1} className="text-sm text-peligro outline-none">
             {error}
           </p>
         )}

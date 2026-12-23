@@ -7,7 +7,7 @@ import type { RecorridoDelCodigoBase, ResumenCodigo } from '@/lib/datos/codigos-
 import type { FacturadoDelCodigo } from '@/lib/datos/facturacion'
 import { cambioDesdeElCierre, costoDelCodigo, enlaceCodigo, faltanteDelCosto } from '@/lib/dominio/codigos-internos'
 import { ESTADO_COTIZACION, TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
-import type { PasoDescrito } from '@/lib/dominio/recorrido'
+import { cuandoSeFactura, quienRegistraLaFactura, type PasoDescrito } from '@/lib/dominio/recorrido'
 import { fecha, moneda, porcentaje, type CodigoMoneda } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -207,25 +207,37 @@ export function RecorridoDelCodigo({
     const sinComparar = facturado.sinComparar ? SIN_COMPARAR[facturado.sinComparar] : null
     // Sin confirmar el IGV, lo vendido se toma con IGV, como en la bandeja: puede faltar el 18 %, y no se da por hecho.
     const igvSinConfirmar = Boolean(v?.igvSinConfirmar)
+    // Con una corrección abierta la base no deja facturar: se dice a quién se espera, no «la registra Contabilidad». Con
+    // varias cotizaciones puede ser cualquiera, no solo la del primer paso. Sin lo vendido, solo se sabe el estado de esa.
+    const esperan = v
+      ? v.esperan
+      : cotizacion && cuandoSeFactura(cotizacion.estado, false)
+        ? [{ numero: cotizacion.numero, estado: cotizacion.estado, fueAprobada: false }]
+        : []
+    const enEspera = esperan === null || esperan.length > 0
+    const quienLaRegistra = esperan
+      ? quienRegistraLaFactura({ esperan, listas: v?.listas ?? 0, sola: (v?.como.length ?? 1) === 1 && (base?.cotizaciones ?? 1) <= 1 })
+      : 'no se pudo leer si tiene una corrección sin aprobar'
     pasos.push({
       clave: 'facturado',
       titulo: 'Facturado',
       situacion: sinFactura ? 'FALTA' : !v || enParte || otraMoneda || igvSinConfirmar ? 'AHORA' : 'HECHO',
       valor: sinFactura ? 'Sin factura' : enParte && v ? `${montos(facturado.total)} de ${montos(v.vendido)}` : montos(facturado.total),
       pie: sinFactura
-        ? v
-          ? `por facturar ${montos(v.vendido)} con IGV · la registra Contabilidad`
-          : 'La registra Contabilidad sobre la cotización aprobada'
+        ? [v && `por facturar ${montos(v.vendido)} con IGV`, quienLaRegistra ?? 'La registra Contabilidad sobre la cotización aprobada']
+            .filter(Boolean)
+            .join(' · ')
         : [
             cuantas,
             enParte && v && `falta facturar ${montos(v.falta)}`,
+            enParte && enEspera && quienLaRegistra,
             otraMoneda && 'en otra moneda que la cotización: no se compara',
             igvSinConfirmar && 'falta confirmar si la cotización incluye IGV',
             sinComparar,
           ]
             .filter(Boolean)
             .join(' · '),
-      pieEnAviso: enParte || otraMoneda || igvSinConfirmar || Boolean(sinComparar),
+      pieEnAviso: enParte || otraMoneda || igvSinConfirmar || (sinFactura && enEspera) || Boolean(sinComparar),
       tono: enParte ? 'aviso' : undefined,
       enlace: { href: `${enlaceCodigo(codigo, 'facturacion')}#seccion-elegida`, texto: 'Ver factura y cobro' },
     })
@@ -275,7 +287,14 @@ export function RecorridoDelCodigo({
                 {p.titulo}
               </p>
               <p className={cn('tabular text-sm font-medium break-words', p.situacion === 'FALTA' ? 'text-texto-suave' : 'text-texto')}>
-                {p.tono ? <Insignia tono={p.tono}>{p.valor}</Insignia> : p.valor}
+                {/* «S/ 23,600.00 de S/ 29,500.00» no cabe en su columna a 1280 px: se parte en el «de», no pisa la de al lado. */}
+                {p.tono ? (
+                  <Insignia tono={p.tono} className="rounded-xl whitespace-normal">
+                    {p.valor}
+                  </Insignia>
+                ) : (
+                  p.valor
+                )}
               </p>
               {p.pie && <p className={cn('text-xs break-words', p.pieEnPeligro ? 'text-peligro' : p.pieEnAviso ? 'text-aviso' : 'text-texto-suave')}>{p.pie}</p>}
             </div>
