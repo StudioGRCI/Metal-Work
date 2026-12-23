@@ -2,6 +2,7 @@ import { renderToBuffer } from '@react-pdf/renderer'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { cargarOrdenesCompra, preciosAnterioresDeCompras, type OrdenCompraListada, type PrecioAnterior } from '@/lib/datos/logistica'
+import { plazosDeCompras } from '@/lib/datos/plazos-compras'
 import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte, type ReportePdf } from '@/lib/documentos/reporte-tabla'
@@ -64,11 +65,20 @@ export async function GET(request: NextRequest) {
       return dia >= rango.primerDia && dia <= rango.ultimoDia && compraEnFiltros(c, filtros)
     })
     .sort((a, b) => a.creado_en.localeCompare(b.creado_en))
-  // Sin la comparación el reporte sale igual, y lo dice.
-  const precios = await preciosAnterioresDeCompras(compras.map((c) => c.id)).catch((e: unknown) => {
-    console.error(e)
-    return null
-  })
+  const ids = compras.map((c) => c.id)
+  const [precios, plazos] = await Promise.all([
+    // Sin la comparación el reporte sale igual, y lo dice.
+    preciosAnterioresDeCompras(ids).catch((e: unknown) => {
+      console.error(e)
+      return null
+    }),
+    // «En qué va» dice lo mismo que la lista: la que se completó después de observada, completa.
+    plazosDeCompras(ids).catch((e: unknown) => {
+      console.error(e)
+      return null
+    }),
+  ])
+  const enQueVa = (c: OrdenCompraListada) => situacionCompra({ ...c, completa: Boolean(plazos?.get(c.id)?.completa_en) && !c.observada_entera }).etiqueta
   const precioDe = (c: OrdenCompraListada) => {
     if (!precios) return 'No se pudo comparar'
     const lineas: PrecioAnterior[] = precios.get(c.id) ?? []
@@ -134,7 +144,7 @@ export async function GET(request: NextRequest) {
           condicionDePago(c.condicion_pago, c.dias_credito),
           divisa(c.moneda) === 'USD' ? 'US$' : 'S/',
           c.total,
-          situacionCompra(c).etiqueta,
+          enQueVa(c),
           c.tiene_factura ? 'Adjunto' : c.aprobacion === 'RECHAZADA' || c.aprobacion === 'ANULADA' ? 'No se paga' : 'Pendiente',
           precioDe(c),
         ]),
@@ -168,7 +178,7 @@ export async function GET(request: NextRequest) {
         [paraQuien(c), c.requerimientos.join(', ')].filter(Boolean).join(' · '),
         condicionDePago(c.condicion_pago, c.dias_credito),
         moneda(c.total, divisa(c.moneda)),
-        situacionCompra(c).etiqueta,
+        enQueVa(c),
         precioDe(c),
       ],
       detalle: [fecha(c.creado_en), c.numero ? null : `Ref. ${c.referencia}`, c.motivo_rechazo ? `${c.aprobacion === 'ANULADA' ? 'Anulada' : 'Rechazada'}: ${c.motivo_rechazo}` : null].filter(

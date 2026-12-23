@@ -29,9 +29,10 @@ function campoDelRechazo(error: string | null): 'motivo' | 'documento' | null {
  * falta y de quién, y pide el motivo junto al botón; cada material va con su
  * id de esta pantalla, así que reenviar lo mismo no lo recibe dos veces.
  *
- * Va montado en cada OC mientras la regla avisa, aunque no tenga nada por
- * recibir: recibida entera, la fila pierde el botón y su verde se iría con él.
- * La OC recibida en parte por aquí ofrece «Recibir el resto», sin motivo.
+ * Va montado en cada OC, aunque no tenga nada por recibir: recibida entera, la
+ * fila pierde el botón y su verde se iría con él. La que ya se entregó y llegó
+ * incompleta —por aquí o con el conductor— ofrece «Recibir lo que falta», sin
+ * motivo y también con la regla en «Frena» (migración 20270105100000).
  */
 export function RecibirSinEntrega({
   ordenId,
@@ -86,13 +87,13 @@ export function RecibirSinEntrega({
         data-ya-recibida={yaRecibida || undefined}
       >
         <PackageCheck aria-hidden className="size-4" />
-        {yaRecibida ? 'Recibir el resto' : 'Recibir'}
+        {yaRecibida ? 'Recibir lo que falta' : 'Recibir'}
       </Boton>
       {estado}
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
-        titulo={`Recibir · ${nombre}`}
+        titulo={`${yaRecibida ? 'Recibir lo que falta' : 'Recibir'} · ${nombre}`}
         descripcion={proveedor ?? undefined}
         ancho="md"
       >
@@ -152,8 +153,7 @@ export function RecibirSinEntrega({
             </Campo>
             {yaRecibida ? (
               <p className="text-sm text-texto-suave">
-                Ya recibiste una parte de esta compra sin la entrega de Logística, y Logística tiene su aviso: lo que falta
-                entra sin otro motivo.
+                Entra contra esta misma orden, con su precio.
               </p>
             ) : (
               <MotivoParaSeguir
