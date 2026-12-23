@@ -79,7 +79,8 @@ export function Indicador({
   className,
 }: IndicadorProps) {
   const color = TONOS[tono]
-  const noCabeEnMediaColumna = typeof valor === 'string' && valor.length > 12
+  // Un monto escrito entero («S/ 160,480.00»): no se parte por palabras.
+  const letrasDelMonto = typeof valor === 'string' && /^-?(S\/|US\$)\s-?[\d,.]+$/.test(valor) ? valor.length : 0
 
   const cuerpo = (
     <TarjetaCuerpo>
@@ -101,9 +102,18 @@ export function Indicador({
           grande que su rótulo. `text-xl` y no más, para que un monto de siete
           cifras entre en la quinta parte de la fila. */}
       {/* En la media columna del teléfono un monto de seis cifras no cabía a
-          24 px y dejaba «S/» en su propio renglón: ahí baja a los 20 del monitor. */}
-      <div className={noCabeEnMediaColumna ? 'max-sm:@container' : undefined}>
-        <div className={cn('tabular mt-1.5 text-2xl leading-tight font-semibold sm:text-xl', noCabeEnMediaColumna && 'max-sm:@max-[13rem]:text-xl', color.valor)}>
+          24 px y dejaba «S/» en su propio renglón: su letra sale del ancho de la
+          tarjeta y de cuántas letras lleva (0.53 de su tamaño cada una, con
+          margen para la fuente de cada teléfono), entre 16 y los 24 de siempre. */}
+      <div className={letrasDelMonto ? 'max-sm:@container' : undefined}>
+        <div
+          style={letrasDelMonto ? ({ '--letras': letrasDelMonto } as React.CSSProperties) : undefined}
+          className={cn(
+            'tabular mt-1.5 text-2xl leading-tight font-semibold sm:text-xl',
+            letrasDelMonto && 'max-sm:text-[length:clamp(1rem,calc(100cqi/(var(--letras)*0.53)),1.5rem)]',
+            color.valor,
+          )}
+        >
           {valor}
         </div>
       </div>

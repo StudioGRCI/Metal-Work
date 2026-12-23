@@ -21692,7 +21692,7 @@ export type Database = {
           facturas: number | null
           cotizaciones: number | null
           ordenes: number | null
-          compras: number | null
+          servicios: number | null
           gastos: number | null
         }[]
       }

@@ -3,19 +3,22 @@
 --
 -- Lo que se arma, todo sin ningún cambio registrado (d = días antes de hoy):
 --   d40  una factura en dólares y la cotización en dólares aprobada ese día;
---   d38  otra factura en dólares y la OT de esa cotización;
---   d25  una factura en soles de una cotización en dólares, y una OC en dólares;
+--   d38  otra factura en dólares y la OT de esa cotización, que no tiene código;
+--   d25  una factura en soles de una cotización en dólares;
 --   d22  un recibo por honorarios y un egreso de caja en dólares;
 --   d20  un gasto del mes en dólares que ningún código lleva todavía;
 --   d18  tres salidas del almacén en dólares, una cargada a TODOS LOS ACTIVOS,
 --        que el Costeo parte en dos líneas y aquí cuenta una vez;
+--   d16  un gasto aprobado, una salida del almacén en dólares y la merma de esos
+--        materiales, de dos OT sin código, que se costean solas;
 --   d15  una OS en dólares sin su monto en soles;
 --   hoy  una factura en dólares: no es de los días pasados.
 -- Y lo que no cuenta: la factura anulada, la de soles con cotización en soles,
 -- la cotización sin aprobar, la archivada, la OC rechazada, la OS que ya tiene
 -- su monto en soles y la OS anulada (d5 a d8); el egreso en dólares con su
 -- propio cambio, el que no es de ningún código, el recibo anulado y el gasto del
--- mes anulado (d6 y d7).
+-- mes anulado (d6 y d7); la OC en dólares, que ningún cálculo mira por su día, la
+-- OT que sí tiene código y el gasto de la OT por aprobar (d5 y d9).
 --
 -- 1. Contabilidad y Administración reciben la misma lista, aunque Administración
 --    no lea alguna de esas tablas; en orden y con sus cuentas.
@@ -70,6 +73,9 @@ declare
   v_subcontrato uuid := gen_random_uuid();
   v_caja uuid := gen_random_uuid();
   v_material uuid := gen_random_uuid();
+  v_unidad uuid := gen_random_uuid();
+  v_suelta uuid := gen_random_uuid();
+  v_sin_codigo uuid := gen_random_uuid();
 begin
   delete from public.tipos_de_cambio;
   insert into public.clientes (tipo_documento, numero_documento, razon_social)
@@ -96,11 +102,21 @@ begin
                  (5, v_usd, 'QA-690-USD', 5, 'USD', true),
                  (6, v_pen, 'QA-690-PEN', 8, 'PEN', false)) as c(n, cot, numero, dias, moneda, anulada);
 
-  insert into public.ordenes_trabajo (numero, sede_id, cliente_id, estado, descripcion, fecha_registro, cotizacion_pdf_id)
-  values ('QA-690-1', v_sede, v_cliente, 'EN_PROCESO', 'Fabricación del check 690', pg_temp.hace(38), v_usd);
+  -- Sin código: la que no tiene unidad y la de una unidad sin código. La de
+  -- mantenimiento sí lo tiene, el de su número (`codigo_de_costeo_de_la_ot`).
+  insert into public.unidades (id) values (v_unidad);
+  insert into public.ordenes_trabajo (id, numero, sede_id, cliente_id, unidad_id, tipo_trabajo, estado, descripcion, fecha_registro, cotizacion_pdf_id)
+  values (v_suelta, 'QA-690-1', v_sede, v_cliente, null, 'FABRICACION', 'EN_PROCESO', 'Fabricación del check 690', pg_temp.hace(38), v_usd),
+         (v_sin_codigo, 'QA-690-2', v_sede, v_cliente, v_unidad, 'FABRICACION', 'EN_PROCESO', 'Fabricación del check 690', pg_temp.hace(9), v_pen),
+         (gen_random_uuid(), '690-2026', v_sede, v_cliente, null, 'MANTENIMIENTO', 'EN_PROCESO', 'Mantenimiento del check 690', pg_temp.hace(9), v_usd);
+  insert into public.ot_gastos_areas (id, orden_id, area_id, tipo, descripcion, fecha, monto, moneda, comprobante_ruta, comprobante_nombre, estado, registrado_por, revisado_por, revisado_en)
+  select g.id, v_suelta, (select id from public.areas order by codigo limit 1), 'SERVICIO', 'Gasto en dólares del check 690', pg_temp.hace(g.dias), 30, 'USD',
+         'ot/' || v_suelta || '/gastos/' || g.id || '.pdf', 'g.pdf', g.estado, v_autor,
+         case when g.estado = 'APROBADO' then v_autor end, case when g.estado = 'APROBADO' then now() end
+    from (values (gen_random_uuid(), 16, 'APROBADO'), (gen_random_uuid(), 9, 'PENDIENTE')) as g(id, dias, estado);
 
   insert into public.ordenes_compra_materiales (numero, referencia, proveedor, moneda, origen, motivo, creado_por, creado_en, aprobacion)
-  values ('OC-CHK690-1', 'OC del check 690', 'PROVEEDOR 690 S.A.C.', 'USD', 'DIRECTA', 'Compra directa del check 690', v_autor, pg_temp.mediodia(25), 'NO_REQUERIDA');
+  values ('OC-CHK690-1', 'OC del check 690', 'PROVEEDOR 690 S.A.C.', 'USD', 'DIRECTA', 'Compra directa del check 690', v_autor, pg_temp.mediodia(9), 'NO_REQUERIDA');
   -- Rechazada: su CHECK pide quién, cuándo y por qué.
   insert into public.ordenes_compra_materiales (numero, referencia, proveedor, moneda, origen, motivo, creado_por, creado_en, aprobacion, rechazado_por, rechazado_en, motivo_rechazo)
   values ('OC-CHK690-2', 'OC rechazada del check 690', 'PROVEEDOR 690 S.A.C.', 'USD', 'DIRECTA', 'Compra directa del check 690', v_autor, pg_temp.mediodia(5), 'RECHAZADA', v_autor, now(), 'Rechazada en el check 690');
@@ -135,12 +151,18 @@ begin
                                              precio_unitario, moneda, registrado_por, registrado_en)
   select gen_random_uuid(), 'SALIDA', 'SALIDA_GENERAL', v_material, 1, 'Salida del check 690', 'Quien recibe 690', s.codigo, s.codigo, 10, 'USD', v_autor, pg_temp.mediodia(18)
     from (values ('QA-690-A'), ('QA-690-B'), ('TODOS LOS ACTIVOS')) as s(codigo);
+  -- La salida para la OT de la unidad sin código.
+  insert into public.movimientos_materiales (id, tipo, origen, material_id, cantidad, documento_referencia, recibido_por_nombre, codigo_unidad, unidad_id, orden_id,
+                                             precio_unitario, moneda, registrado_por, registrado_en)
+  values (gen_random_uuid(), 'SALIDA', 'SALIDA_GENERAL', v_material, 1, 'Salida del check 690', 'Quien recibe 690', 'UNIDAD SIN CÓDIGO 690', v_unidad, v_sin_codigo, 10, 'USD', v_autor, pg_temp.mediodia(16));
+  insert into public.ot_mermas (orden_id, porcentaje, motivo, registrado_por, registrado_en)
+  values (v_sin_codigo, 5, 'Merma del check 690', v_autor, pg_temp.mediodia(16));
 end $$;
 set local session_replication_role = origin;
 
-/** La lista entera en una línea: «d40 1f 1c 0o 0k 0g». */
+/** La lista entera en una línea: «d40 1f 1c 0o 0s 0g». */
 create or replace function pg_temp.lista() returns text language sql as $$
-  select coalesce(string_agg(format('d%s %sf %sc %so %sk %sg', pg_temp.hace(0) - x.fecha, x.facturas, x.cotizaciones, x.ordenes, x.compras, x.gastos), ' | ' order by x.n), '')
+  select coalesce(string_agg(format('d%s %sf %sc %so %ss %sg', pg_temp.hace(0) - x.fecha, x.facturas, x.cotizaciones, x.ordenes, x.servicios, x.gastos), ' | ' order by x.n), '')
     from (select s.*, row_number() over () as n from public.dias_sin_cambio() s) x;
 $$;
 
@@ -148,10 +170,10 @@ set local role authenticated;
 
 -- 1. La misma lista para los dos que lo registran -------------------------------------
 select pg_temp.como('contabilidad');
-select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0k 0g | d38 1f 0c 1o 0k 0g | d25 1f 0c 0o 1k 0g | d22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g',
-  'Contabilidad recibe los siete días que esperan, del más antiguo al más reciente, y nada más («' || pg_temp.lista() || '»)');
+select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0s 0g | d38 1f 0c 1o 0s 0g | d25 1f 0c 0o 0s 0g | d22 0f 0c 0o 0s 2g | d20 0f 0c 0o 0s 1g | d18 0f 0c 0o 0s 3g | d16 0f 0c 0o 0s 3g | d15 0f 0c 0o 1s 0g',
+  'Contabilidad recibe los ocho días que esperan, del más antiguo al más reciente, y nada más («' || pg_temp.lista() || '»)');
 select pg_temp.como('administracion');
-select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0k 0g | d38 1f 0c 1o 0k 0g | d25 1f 0c 0o 1k 0g | d22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g',
+select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0s 0g | d38 1f 0c 1o 0s 0g | d25 1f 0c 0o 0s 0g | d22 0f 0c 0o 0s 2g | d20 0f 0c 0o 0s 1g | d18 0f 0c 0o 0s 3g | d16 0f 0c 0o 0s 3g | d15 0f 0c 0o 1s 0g',
   'Administración recibe la misma lista («' || pg_temp.lista() || '»)');
 
 -- 2. Quien no lo registra, no ----------------------------------------------------------
@@ -166,16 +188,16 @@ select test.debe_fallar('select * from public.dias_sin_cambio()', 'Almacén no r
 select pg_temp.como('contabilidad');
 insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
 values (pg_temp.hace(40), 3.70, 3.71, 'SUNAT', public.usuario_actual());
-select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 1k 0g | d22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g',
+select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 0s 0g | d22 0f 0c 0o 0s 2g | d20 0f 0c 0o 0s 1g | d18 0f 0c 0o 0s 3g | d16 0f 0c 0o 0s 3g | d15 0f 0c 0o 1s 0g',
   'con el cambio del primer día salen ese y el de dos días después («' || pg_temp.lista() || '»)');
 
 -- 4. El límite de los nueve días ---------------------------------------------------------
 insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
 values (pg_temp.hace(35), 3.70, 3.71, 'SUNAT', public.usuario_actual());
-select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 1k 0g | d22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g', 'el cambio de diez días antes no alcanza («' || pg_temp.lista() || '»)');
+select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 0s 0g | d22 0f 0c 0o 0s 2g | d20 0f 0c 0o 0s 1g | d18 0f 0c 0o 0s 3g | d16 0f 0c 0o 0s 3g | d15 0f 0c 0o 1s 0g', 'el cambio de diez días antes no alcanza («' || pg_temp.lista() || '»)');
 insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
 values (pg_temp.hace(34), 3.70, 3.71, 'SUNAT', public.usuario_actual());
-select test.afirmar(pg_temp.lista() = 'd22 0f 0c 0o 0k 2g | d20 0f 0c 0o 0k 1g | d18 0f 0c 0o 0k 3g | d15 0f 0c 0o 1k 0g', 'el de nueve días antes sí («' || pg_temp.lista() || '»)');
+select test.afirmar(pg_temp.lista() = 'd22 0f 0c 0o 0s 2g | d20 0f 0c 0o 0s 1g | d18 0f 0c 0o 0s 3g | d16 0f 0c 0o 0s 3g | d15 0f 0c 0o 1s 0g', 'el de nueve días antes sí («' || pg_temp.lista() || '»)');
 
 -- 5. Con todos registrados, ninguno -------------------------------------------------------
 insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)

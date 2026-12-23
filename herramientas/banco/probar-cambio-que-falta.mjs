@@ -12,8 +12,10 @@
  *      que la compra se rechaza con el cursor en la venta.
  *   3. Al guardar uno salen de la lista ese y los nueve siguientes, y el globo
  *      baja solo, sin recargar; «Registrar el siguiente» queda con el cursor y
- *      lleva al que sigue. Con el de hoy, el recordatorio se va. Una fecha
- *      posterior a hoy no entra.
+ *      lleva al que sigue, también si se guardó con Enter. Con el de hoy, el
+ *      recordatorio se va. Un día pasado registrado sin elegirlo de la lista
+ *      entra con su fecha y el formulario vuelve a hoy. Una fecha posterior a
+ *      hoy o de un año mal tecleado no entra.
  *   4. En un feriado el de hoy no se pide.
  *   5. Administración ve los mismos días y los puede registrar, sin
  *      recordatorio. Gerencia consulta el cambio sin la lista ni el formulario,
@@ -213,10 +215,11 @@ const esperarElDia = async (pagina, dia) => {
 /** Dónde está el cursor: el id, o el texto del botón o enlace. */
 const cursor = (pagina) => pagina.evaluate(() => document.activeElement?.id || document.activeElement?.textContent?.trim() || document.activeElement?.tagName)
 const esperarElCursor = (pagina, sel) => pagina.waitForFunction((s) => document.activeElement?.matches(s), sel, { timeout: 5000 }).catch(() => {})
-async function registrar(pagina, compra, venta) {
+async function registrar(pagina, compra, venta, conEnter = false) {
   await pagina.fill('#tc-compra', compra)
   await pagina.fill('#tc-venta', venta)
-  await pagina.locator('#registrar-cambio button[type="submit"]').click()
+  if (conEnter) await pagina.press('#tc-venta', 'Enter')
+  else await pagina.locator('#registrar-cambio button[type="submit"]').click()
 }
 
 let salida = 1
@@ -352,9 +355,13 @@ try {
   await pagina.locator(`[data-dia="${D3}"] a`).click()
   await esperarElDia(pagina, D3)
   comprobar((await diaPuesto(pagina)) === D3 && (await pagina.inputValue('#tc-compra')) === '', `el siguiente día sale vacío y con su fecha (${await diaPuesto(pagina)}, «${await pagina.inputValue('#tc-compra')}»)`)
-  await registrar(pagina, '3.72', '3.73')
+  await registrar(pagina, '3.72', '3.73', true)
   await pagina.locator(`[data-dia="${D3}"]`).waitFor({ state: 'detached', timeout: 15000 })
   const resto = quedan.filter((d) => !loToma(d, D3))
+  if (resto.length > 0) {
+    await esperarElCursor(pagina, '[data-registrar-siguiente]')
+    comprobar((await cursor(pagina)).startsWith('Registrar el siguiente'), `guardado con Enter, el cursor también queda en el que sigue («${await cursor(pagina)}»)`)
+  }
   comprobar((await diasDe('contabilidad')).join() === resto.join(), `la base da los mismos que quedan (${resto.length})`)
   if (resto.length === 0) comprobar((await pagina.locator('#dias-sin-cambio').count()) === 0, 'sin días que esperen, la tarjeta se va')
 
@@ -369,10 +376,24 @@ try {
   await registrar(pagina, '3.745', '3.752')
   await pagina.locator('#registrar-cambio [role="alert"]').waitFor({ timeout: 15000 })
   comprobar(limpio(await pagina.locator('#tc-error').innerText()) === 'La fecha no puede ser posterior a hoy.' && !(await uno('select 1 as si from public.tipos_de_cambio where fecha = $1', [manana])), 'el cambio de mañana no entra')
-  await pagina.fill('#tc-fecha', HOY)
+  // El año con dos cifras llega como 0026.
+  await pagina.evaluate(() => document.querySelector('#tc-fecha').removeAttribute('min'))
+  await pagina.fill('#tc-fecha', `0026-${HOY.slice(5)}`)
+  await registrar(pagina, '3.745', '3.752')
+  await pagina.locator('#tc-error', { hasText: 'Revisa el año de la fecha' }).waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar(limpio(await pagina.locator('#tc-error').innerText()).startsWith('Revisa el año de la fecha') && !(await uno(`select 1 as si from public.tipos_de_cambio where fecha < '2000-01-01'`)), 'el año tecleado con dos cifras no entra')
+  // Un día pasado con la fecha abierta: entra con su fecha y el formulario vuelve a hoy, que es lo que dice la tarjeta.
+  await pagina.fill('#tc-fecha', D2)
+  await registrar(pagina, '3.71', '3.72', true)
+  await pagina.locator('#tc-entro', { hasText: dma(D2) }).waitFor({ timeout: 15000 })
+  comprobar(limpio(await pagina.locator('#tc-entro').innerText()) === `Cambio del ${dma(D2)} registrado.` && Boolean(await uno('select 1 as si from public.tipos_de_cambio where fecha = $1', [D2])), `con la fecha abierta se registra el ${dma(D2)}`)
+  await esperarElDia(pagina, HOY)
+  comprobar((await diaPuesto(pagina)) === HOY && (await pagina.inputValue('#tc-compra')) === '' && limpio(await pagina.locator('#registrar-cambio h2').first().innerText()) === 'Registrar el cambio de hoy', `y el formulario vuelve a hoy, vacío (${await diaPuesto(pagina)})`)
   await registrar(pagina, '3.745', '3.752')
   await pagina.locator('#registrar-cambio').getByText('Cambio de hoy registrado').waitFor({ timeout: 15000 })
-  comprobar((await globo(pagina)) === resto.length, `con el de hoy, el globo queda en ${resto.length} (dice ${await globo(pagina)})`)
+  // El del día pasado también quitó de la lista los que lo toman.
+  const alFinal = resto.filter((d) => !loToma(d, D2))
+  comprobar((await globo(pagina)) === alFinal.length, `con el de hoy, el globo queda en ${alFinal.length} (dice ${await globo(pagina)})`)
   await pagina.locator('nav a[href="/"]').first().click()
   await pagina.waitForURL((u) => u.pathname === '/')
   await pagina.locator('[data-te-toca]').waitFor()

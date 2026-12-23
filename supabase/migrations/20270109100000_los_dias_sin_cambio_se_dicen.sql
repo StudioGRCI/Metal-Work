@@ -5,7 +5,7 @@
 -- su hilo (punto 09 de la supervisión). El cambio del dólar lo registran a mano
 -- Contabilidad o Administración, y nada les decía de qué días faltaba. Sin él,
 -- la factura en dólares no entra a Resultados, la unidad vendida en dólares no
--- muestra su margen ni puede cerrar su costeo, y la compra en dólares queda
+-- muestra su margen ni puede cerrar su costeo, y lo gastado en dólares queda
 -- «sin cambio» en el costo de su código. Esas pantallas lo dicen, pero las mira
 -- Gerencia, no quien lo registra.
 --
@@ -20,20 +20,30 @@
 --   * la cotización aprobada en dólares: el de su aprobación
 --     (`codigos_internos_costo_calculado`, el presupuesto y el margen del
 --     código). La archivada no se vendió y no cuenta;
---   * la OT de una cotización en dólares: el de su registro (`margen_ot`);
---   * la compra y el servicio en dólares: el de la OC, y el de la factura de la
---     OS o, sin ella, el de su emisión (`codigo_interno_lineas`). El servicio
---     que ya tiene su monto en soles no espera nada;
+--   * la OT sin código interno de una cotización en dólares: el de su registro
+--     (`margen_ot`). La que tiene código toma el cambio de la cotización;
+--   * el servicio en dólares sin su monto en soles: el de la factura de la OS o,
+--     sin ella, el de su emisión (`codigo_interno_lineas_servicio`);
 --   * los demás gastos en dólares: el de la fecha de su línea en el Costeo
 --     (`codigo_interno_lineas`): la salida del almacén con precio en dólares y
 --     su merma, el recibo y lo pactado con un subcontratista, el egreso de caja
 --     sin su propio cambio, el gasto de la OT, la nota de crédito y el IGV de la
 --     boleta de una parte. El gasto del mes se lee de su tabla, con el día en que
 --     se registró: el que ningún código lleva todavía no tiene línea, y
---     Resultados igual lo espera.
+--     Resultados igual lo espera;
+--   * los gastos y las salidas de la OT sin código, que se costea sola en su
+--     expediente (`detalle_costeo_ot`).
 -- Así, con la lista vacía el Costeo por código no le pide a Contabilidad ningún
 -- cambio de un día pasado: sale de las mismas líneas, no de una copia de sus
 -- reglas.
+--
+-- No cuentan, a propósito:
+--   * la orden de compra: lo comprado pesa al salir del almacén, con el día de
+--     esa salida, y ningún cálculo mira después el cambio del día de la OC;
+--   * la caja diaria de un día pasado con saldo en dólares: lo pediría casi todos
+--     los días. De hoy en adelante la cubre el recordatorio del cambio de hoy;
+--   * la planilla y los gastos del mes que el expediente de una OT sin código
+--     reparte con la fecha del día 1.
 --
 -- Corre como dueña (`security definer`) para que Administración, que registra
 -- el cambio y no lee todas las facturas, reciba la misma lista que Contabilidad.
@@ -46,7 +56,7 @@
 -- =============================================================================
 
 create or replace function public.dias_sin_cambio()
-returns table (fecha date, facturas integer, cotizaciones integer, ordenes integer, compras integer, gastos integer)
+returns table (fecha date, facturas integer, cotizaciones integer, ordenes integer, servicios integer, gastos integer)
 language plpgsql
 stable
 security definer
@@ -59,7 +69,24 @@ declare
 begin
   perform public.exigir_permiso('tesoreria.tipo_cambio');
   return query
-  with documento as (
+  with suelta as (
+    -- La OT sin código interno: su costo y su margen salen de ella misma.
+    select o.id, o.fecha_registro, o.cotizacion_pdf_id
+      from public.ordenes_trabajo o
+      left join public.unidades u on u.id = o.unidad_id
+     where o.estado::text <> 'ANULADA'
+       and public.codigo_de_costeo_de_la_ot(o.tipo_trabajo::text, o.numero, u.codigo_interno) is null
+  ), salida_suelta as (
+    -- Lo que salió para ella, con el precio de `precio_de_salida`, sin lo que volvió.
+    select s.id as orden_id, m.id, (m.registrado_en at time zone 'America/Lima')::date as dia
+      from public.movimientos_materiales m
+      left join public.requerimiento_material_detalles d on d.id = m.requerimiento_detalle_id
+      left join public.requerimientos_materiales r on r.id = d.requerimiento_id
+      join suelta s on s.id = case when m.tipo = 'DESPACHO' then r.orden_id else m.orden_id end
+     cross join lateral public.precio_de_salida(m.material_id, m.registrado_en, m.precio_unitario, m.moneda, m.id) p
+     where m.tipo in ('SALIDA', 'DESPACHO') and p.moneda = 'USD' and p.precio is not null
+       and m.cantidad > coalesce((select sum(x.cantidad) from public.movimientos_materiales x where x.devolucion_de = m.id), 0)
+  ), documento as (
     select f.fecha_emision as dia, 'FACTURA'::text as tipo, null::uuid as cotizacion, null::uuid as gasto
       from public.facturas_venta f
       join public.cotizaciones_pdf c on c.id = f.cotizacion_pdf_id
@@ -70,15 +97,11 @@ begin
      where c.moneda = 'USD' and c.monto_venta is not null and c.estado::text <> 'ANULADA' and c.archivada_en is null
     union all
     select o.fecha_registro, 'OT', null, null
-      from public.ordenes_trabajo o
+      from suelta o
       join public.cotizaciones_pdf c on c.id = o.cotizacion_pdf_id
-     where c.moneda = 'USD' and c.monto_venta is not null and c.estado::text <> 'ANULADA' and o.estado::text <> 'ANULADA'
+     where c.moneda = 'USD' and c.monto_venta is not null and c.estado::text <> 'ANULADA'
     union all
-    select (c.creado_en at time zone 'America/Lima')::date, 'COMPRA', null, null
-      from public.ordenes_compra_materiales c
-     where c.moneda = 'USD' and c.aprobacion not in ('RECHAZADA', 'ANULADA')
-    union all
-    select coalesce(s.fecha_cambio, (s.creado_en at time zone 'America/Lima')::date), 'COMPRA', null, null
+    select coalesce(s.fecha_cambio, (s.creado_en at time zone 'America/Lima')::date), 'SERVICIO', null, null
       from public.ordenes_servicio s
      where s.moneda = 'USD' and s.monto_pen is null and s.estado <> 'ANULADA' and s.aprobacion <> 'RECHAZADA'
     union all
@@ -90,6 +113,17 @@ begin
     select (g.creado_en at time zone 'America/Lima')::date, 'GASTO', null, g.id
       from public.gastos_generales_mes g
      where g.moneda = 'USD' and g.estado = 'ACTIVO'
+    union all
+    select g.fecha, 'GASTO', null, g.id
+      from public.ot_gastos_areas g
+      join suelta s on s.id = g.orden_id
+     where g.moneda = 'USD' and g.estado = 'APROBADO'
+    union all
+    select v.dia, 'GASTO', null, v.id from salida_suelta v
+    union all
+    select (mm.registrado_en at time zone 'America/Lima')::date, 'GASTO', null, mm.id
+      from public.ot_mermas mm
+     where mm.porcentaje > 0 and exists (select 1 from salida_suelta v where v.orden_id = mm.orden_id)
   ), falta as (
     -- Primero los días, una vez cada uno: con todo registrado no queda ninguno y
     -- ya no se mira qué cotización se aprobó.
@@ -101,8 +135,9 @@ begin
          count(*) filter (where d.tipo = 'FACTURA')::integer,
          count(*) filter (where d.tipo = 'COTIZACION')::integer,
          count(*) filter (where d.tipo = 'OT')::integer,
-         count(*) filter (where d.tipo = 'COMPRA')::integer,
-         -- Una vez cada uno: lo cargado a TODOS LOS ACTIVOS tiene una línea por código.
+         count(*) filter (where d.tipo = 'SERVICIO')::integer,
+         -- Una vez cada uno: lo cargado a TODOS LOS ACTIVOS tiene una línea por código,
+         -- y la salida de una OT sin código puede llevar el suyo.
          count(distinct d.gasto)::integer
     from documento d
     join falta q on q.dia = d.dia
@@ -113,7 +148,7 @@ end;
 $$;
 
 comment on function public.dias_sin_cambio() is
-  'Los días pasados con documentos en dólares y sin cambio propio ni de los nueve días anteriores: cuántas facturas de venta, cotizaciones aprobadas, OT, compras o servicios, y gastos o salidas del almacén lo esperan. Solo días y cuentas. Exige tesoreria.tipo_cambio. Migración 20270109100000.';
+  'Los días pasados con documentos en dólares y sin cambio propio ni de los nueve días anteriores: cuántas facturas de venta, cotizaciones aprobadas, OT sin código, órdenes de servicio, y gastos o salidas del almacén lo esperan. Solo días y cuentas. Exige tesoreria.tipo_cambio. Migración 20270109100000.';
 
 revoke all on function public.dias_sin_cambio() from public, anon;
 grant execute on function public.dias_sin_cambio() to authenticated;
