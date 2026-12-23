@@ -117,7 +117,7 @@ function RevisionPorResponder({
   const otra = cobro?.otraMoneda ?? null
   const mOtra: CodigoMoneda = cobro?.moneda === 'USD' ? 'PEN' : 'USD'
   return (
-    <article className="rounded-[var(--radius-base)] border border-borde p-4" data-revision={v.id}>
+    <article className="rounded-[var(--radius-base)] border border-borde p-4" data-revision={v.id} data-fila-de={v.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-semibold text-texto">
