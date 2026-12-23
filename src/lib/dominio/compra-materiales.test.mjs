@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {igvCompra,importeDeLinea,lineasGuardadas,montosCompra,precioConIgv,precioEnTexto,precioSinIgv,precioValido} from './compra-materiales.ts'
+import {igvCompra,importeDeLinea,lineasGuardadas,montosCompra,precioConIgv,precioEnTexto,precioSinIgv,precioValido,unidadDeCompra} from './compra-materiales.ts'
 
 test('cada línea se redondea al céntimo y la que no tiene precio no suma',()=>{
  assert.equal(importeDeLinea({cantidad:0.005,precio:1},true),0.01)
@@ -103,4 +103,26 @@ test('el precio con IGV de un precio sin IGV, para mostrarlo',()=>{
  assert.equal(precioConIgv('21.19'),'25.004200000000')
  assert.equal(precioConIgv(100),'118.000000000000')
  assert.equal(precioConIgv(''),null)
+})
+
+test('lo que se compra para un RQ va en la unidad en que se pidió',()=>{
+ const porConfirmar={unidad:'UND',unidad_pendiente:true}
+ // Pedido en KG, el material que figura en UND por confirmar se compra en KG.
+ assert.deepEqual(unidadDeCompra(porConfirmar,['KG','KG']),
+  {unidad:'KG',nota:'Su unidad está por confirmar: se compra en KG, como se pidió, y Almacén la confirma al recibirlo.',choca:false})
+ // La directa no trae insumos: va en la del catálogo.
+ assert.deepEqual(unidadDeCompra(porConfirmar,[]),
+  {unidad:'UND',nota:'Su unidad está por confirmar: se compra en UND y Almacén la confirma al recibirlo.',choca:false})
+ // Dos RQ en unidades distintas no se suman: la base no deja salir la orden.
+ const dos=unidadDeCompra(porConfirmar,['UND','KG'])
+ assert.equal(dos.unidad,null)
+ assert.ok(dos.choca&&dos.nota.startsWith('Se pidió en KG y en UND'))
+})
+
+test('con la unidad confirmada se compra en ella, y se dice si se pidió en otra',()=>{
+ const enUnd={unidad:'UND'}
+ assert.deepEqual(unidadDeCompra(enUnd,['UND']),{unidad:'UND',nota:null,choca:false})
+ assert.deepEqual(unidadDeCompra(enUnd,['KG']),
+  {unidad:'UND',nota:'Se pidió en KG y este material se cuenta en UND: escribe la cantidad en UND.',choca:true})
+ assert.deepEqual(unidadDeCompra(undefined,['KG']),{unidad:null,nota:null,choca:false})
 })

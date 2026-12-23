@@ -177,3 +177,39 @@ export function lineasGuardadas(guardadas: unknown): LineaDeCompra[] {
 export function igvCompra(subtotal: number) {
   return Math.round(subtotal * 18) / 100
 }
+
+/**
+ * En qué unidad se compra una línea que junta insumos de RQ, y lo que hay que
+ * decir de ella. El material con la unidad por confirmar va en la que se pidió:
+ * la base la pone al enlazar el insumo (`fn_rq_linea_unidad_al_comprar`). La
+ * confirmada no cambia, así que lo pedido en otra se vuelve a escribir en ella.
+ */
+export function unidadDeCompra(
+  material: { unidad: string | null; unidad_pendiente?: boolean } | undefined,
+  pedidas: string[],
+): { unidad: string | null; nota: string | null; choca: boolean } {
+  if (!material) return { unidad: null, nota: null, choca: false }
+  const distintas = [...new Set(pedidas)].sort()
+  if (material.unidad_pendiente) {
+    if (distintas.length > 1) {
+      return {
+        unidad: null,
+        nota: `Se pidió en ${distintas.join(' y en ')}, y su unidad está por confirmar: pide a Almacén que confirme en qué se cuenta.`,
+        choca: true,
+      }
+    }
+    const unidad = distintas[0] ?? material.unidad
+    return {
+      unidad,
+      nota: `Su unidad está por confirmar: se compra en ${unidad ?? 'la que tiene'}${distintas.length ? ', como se pidió,' : ''} y Almacén la confirma al recibirlo.`,
+      choca: false,
+    }
+  }
+  const otras = distintas.filter((u) => u !== material.unidad)
+  if (!material.unidad || otras.length === 0) return { unidad: material.unidad, nota: null, choca: false }
+  return {
+    unidad: material.unidad,
+    nota: `Se pidió en ${otras.join(' y en ')} y este material se cuenta en ${material.unidad}: escribe la cantidad en ${material.unidad}.`,
+    choca: true,
+  }
+}

@@ -276,6 +276,22 @@ console.log('4. Una cuenta que no se puede leer no sale como «nada»')
     comprobar(te?.sinComprobar === 1, 'una fila dice «No se pudo contar lo que te espera»')
     comprobar(/1 sin comprobar/.test(te?.cabecera ?? ''), `la cabecera dice que falta comprobar una (${te?.cabecera})`)
     await pagina.screenshot({ path: join(CAPTURAS, 'te-toca-sin-comprobar-1440.png') })
+    // Con esa pantalla abierta, su línea del menú se lee sobre el color del módulo en que se está.
+    const falla = te?.filas.find((f) => f.texto.includes('No se pudo contar'))
+    await pagina.goto(`${BASE}${falla?.pantalla ?? '/'}`, { waitUntil: 'networkidle' })
+    const linea = await pagina.evaluate(() => {
+      const enlace = document.querySelector('aside nav[aria-label="Menú principal"] a[aria-current="page"]')
+      const aviso = [...(enlace?.querySelectorAll('span') ?? [])].find((x) => x.childElementCount === 0 && x.textContent.startsWith('No se pudo contar'))
+      if (!aviso) return null
+      const luz = (color) => {
+        const [r, g, b] = color.match(/[\d.]+/g).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const [a, b] = [luz(getComputedStyle(aviso).color), luz(getComputedStyle(enlace).backgroundColor)].sort((x, y) => y - x)
+      return { texto: aviso.textContent, contraste: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100 }
+    })
+    comprobar(linea?.contraste >= 4.5, `en su pantalla, el menú dice «${linea?.texto}» y se lee (contraste ${linea?.contraste})`)
+    await pagina.screenshot({ path: join(CAPTURAS, 'menu-sin-contar-1440.png') })
     await contexto.close()
     // Otra cuenta que también lee los reportes diarios no se entera.
     const otra = await entrar('sup.prd', { width: 1440, height: 900 })

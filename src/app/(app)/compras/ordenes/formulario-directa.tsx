@@ -21,7 +21,7 @@ import type { MaterialParaConteo } from '@/lib/datos/atencion-materiales'
 import type { ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
-import { importeDeLinea, montosCompra, precioSinIgv, precioValido } from '@/lib/dominio/compra-materiales'
+import { importeDeLinea, montosCompra, precioSinIgv, precioValido, unidadDeCompra } from '@/lib/dominio/compra-materiales'
 import { deDondeSaleElProveedor, type ProveedorDelMaterial } from '@/lib/dominio/proveedor-de-material'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
 import { esRechazoDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
@@ -407,11 +407,11 @@ function FormularioCompraDirecta({
       })),
     [catalogo],
   )
-  const unidadDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.unidad])), [catalogo])
+  const porId = useMemo(() => new Map(catalogo.map((m) => [m.id, m])), [catalogo])
+  // Los de unidad por confirmar (regla 20): se compran, y Almacén la confirma al recibirlos.
+  const unidadDe = (l: Linea) => unidadDeCompra(porId.get(l.material_id), l.insumos.map((x) => x.unidad))
   const proveedorDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.proveedor ?? null])), [catalogo])
   const sinSuProveedor = useMemo(() => new Set(catalogo.filter((m) => m.proveedorSinLeer).map((m) => m.id)), [catalogo])
-  // Los de unidad por confirmar (regla 20): se compran, y Almacén la confirma al recibirlos.
-  const porConfirmar = useMemo(() => new Set(catalogo.filter((m) => m.unidad_pendiente).map((m) => m.id)), [catalogo])
   function pedirAlta(clave: string, texto: string) {
     setAvisoAlta(null)
     setSugeridoAlta(texto)
@@ -675,7 +675,7 @@ function FormularioCompraDirecta({
                   alNoEncontrar={altaDeMaterial ? { etiqueta: 'Darlo de alta', alElegir: (texto) => pedirAlta(l.clave, texto) } : undefined}
                 />
               </Campo>
-              <Campo etiqueta={`Cantidad${unidadDe.get(l.material_id) ? ` (${unidadDe.get(l.material_id)})` : ''}`} htmlFor={`ocd-cant-${l.clave}`}>
+              <Campo etiqueta={`Cantidad${unidadDe(l).unidad ? ` (${unidadDe(l).unidad})` : ''}`} htmlFor={`ocd-cant-${l.clave}`}>
                 <Entrada
                   id={`ocd-cant-${l.clave}`}
                   type="number"
@@ -718,9 +718,9 @@ function FormularioCompraDirecta({
                 enElPadron={proveedores.find((p) => p.id === proveedorDe.get(l.material_id)?.proveedorId)}
                 alElegir={elegirProveedor}
               />
-              {porConfirmar.has(l.material_id) && (
-                <p className="text-xs text-texto-suave sm:col-span-4" data-unidad-por-confirmar>
-                  Su unidad está por confirmar: se compra en {unidadDe.get(l.material_id) ?? 'la que tiene'} y Almacén la confirma al recibirlo.
+              {unidadDe(l).nota && (
+                <p className={`text-xs sm:col-span-4 ${unidadDe(l).choca ? 'text-aviso' : 'text-texto-suave'}`} data-unidad-por-confirmar>
+                  {unidadDe(l).nota}
                 </p>
               )}
               {altaDeMaterial && !l.material_id && (

@@ -21,6 +21,10 @@
  *      lo avisa para unirse; el RQ que espera la revisión no ofrece comprarlo, y
  *      los enlaces abren otra pestaña.
  *   7. Almacén: «Llegó material» y el ingreso general avisan del RQ abierto.
+ *   8. El RQ que pide 110 KG de un material que figura en UND por confirmar
+ *      (migración 20270116100000): la orden dice y guarda KG, y recibida, el
+ *      kardex suma 110 KG. El insumo en KG que se compra con un material que se
+ *      cuenta en UND dice que la cantidad va en UND.
  *
  * Pide discos de corte para la planta (PLANTA), que no se miden contra el
  * metrado de Diseño: la regla 16 (lo que se pasa del metrado) no frena al repetir.
@@ -563,6 +567,88 @@ async function compraDirecta(ancho, numeros) {
   await v.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
 }
 
+// ------------------------------------------------------------ 8. Lo pedido en KG se compra y entra en KG
+async function comprarEnLoPedido(ancho) {
+  const clave = `${ancho}-${Date.now().toString(36).slice(-5).toUpperCase()}`
+  const [kilos] = await consulta(
+    `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente)
+     select $1, $2, m.categoria_id, m.unidad_medida_id, true from public.materiales m where m.id = $3
+     returning id::text, codigo, descripcion, categoria_id::text`,
+    [`PRB-KG-${clave}`, `Plancha pedida en kilos ${clave}`, material.id],
+  )
+  const [{ id: kg }] = await consulta(`select id::text from public.unidades_medida where codigo = 'KG'`)
+  const unidad = async () =>
+    (await consulta(
+      `select u.codigo || case when m.unidad_pendiente then ' por confirmar' else '' end as u
+         from public.materiales m join public.unidades_medida u on u.id = m.unidad_medida_id where m.id = $1`,
+      [kilos.id],
+    ))[0].u
+  const rq = await pedido(`Plancha en kilos que Almacén no revisa (banco ${clave})`, [
+    { material_id: kilos.id, cantidad: 110, unidad_medida_id: kg },
+    { descripcion: `Discos por kilo ${clave}`, cantidad: 3, unidad_medida_id: kg, categoria_id: kilos.categoria_id },
+  ])
+  await comoPuesto('requerimientos', `select public.validar_requerimiento($1::uuid, null)`, [rq.id])
+  await haceDiezDias(rq.id)
+  console.log(`\n— ${ancho} px · Logística compra el ${rq.numero}: 110 KG de lo que figura en ${await unidad()}`)
+
+  const log = await sesion('logistica', ancho)
+  await ir(log, '/requerimientos/atencion')
+  await filaDe(log, rq.numero).getByRole('link', { name: 'Generar OC' }).click()
+  await log.waitForURL(/vista=comprar/, { timeout: 20000 })
+  await conReact(log)
+  await log.getByRole('button', { name: /Generar OC · 2 insumos/ }).click()
+  const v = ventanaDe(log)
+  await v.waitFor({ timeout: 10000 })
+  const deKilos = v.locator('fieldset > div', { hasText: kilos.descripcion }).first()
+  const deDiscos = v.locator('fieldset > div', { hasText: `Discos por kilo ${clave}` }).first()
+  const dice = limpio(await deKilos.innerText())
+  comprobar(/Cantidad \(KG\)/.test(dice) && /se compra en KG, como se pidió, y Almacén la confirma al recibirlo/.test(dice), `la línea va en KG y lo dice: «${dice.slice(0, 260)}»`)
+  comprobar((await deKilos.locator('[id^="ocd-cant-"]').inputValue()) === '110', 'con los 110 que se pidieron')
+  await deDiscos.locator('[id^="ocd-mat-"]').click()
+  await log.locator('input[type="search"]').last().fill(material.codigo)
+  await log.locator('[role="option"]', { hasText: material.codigo }).first().click()
+  const enUnidades = limpio(await deDiscos.locator('[data-unidad-por-confirmar]').innerText().catch(() => ''))
+  comprobar(
+    enUnidades === 'Se pidió en KG y este material se cuenta en UND: escribe la cantidad en UND.' && /Cantidad \(UND\)/.test(limpio(await deDiscos.innerText())),
+    `el disco, que se cuenta en UND, dice que la cantidad va en UND: «${enUnidades}»`,
+  )
+  await deDiscos.locator('[id^="ocd-cant-"]').fill('40')
+  await capturar(log, `materiales-sin-esperar-${ancho}-15-en-kilos.png`, deKilos)
+  await sinDesborde(log, 'la orden con la unidad que se pidió')
+  await v.locator('#ocd-proveedor').click()
+  await log.locator('[role="option"]').first().click()
+  await deKilos.locator('[id^="ocd-precio-"]').first().fill('6')
+  await deDiscos.locator('[id^="ocd-precio-"]').first().fill('15')
+  await v.locator('input[name="motivo_para_seguir"]').fill('El proveedor cierra hoy y el área la necesita')
+  await v.getByRole('button', { name: 'Emitir orden de compra' }).click()
+  await v.waitFor({ state: 'detached', timeout: 60000 }).catch(() => {})
+  const [oc] = await hasta(
+    () => consulta(
+      `select o.id::text, o.numero, o.aprobacion, d.cantidad::float8 as cantidad from public.ordenes_compra_materiales o
+         join public.orden_compra_material_detalles d on d.orden_compra_id = o.id where d.material_id = $1`, [kilos.id]),
+    (f) => f.length > 0,
+  )
+  comprobar(oc?.cantidad === 110 && (await unidad()) === 'KG por confirmar', `la ${oc?.numero} compra ${oc?.cantidad} y el material quedó en ${await unidad()}`)
+  if (!oc) return
+
+  if (oc.aprobacion === 'POR_APROBAR') await comoPuesto('gerencia', 'select public.aprobar_compra($1)', [oc.id])
+  await comoPuesto('logistica', 'select public.programar_recojo($1, 10)', [oc.id])
+  for (const f of ['marcar_compra_en_recojo', 'marcar_compra_recogida', 'marcar_compra_dejada_almacen']) await comoPuesto('conductor', `select public.${f}($1)`, [oc.id])
+  const alm = await sesion('almacen', ancho)
+  await ir(alm, '/almacen/kardex')
+  const bloque = alm.locator('#por-validar form', { hasText: oc.numero })
+  comprobar(/110 KG/.test(limpio(await bloque.innerText())), `Almacén lee 110 KG: «${limpio(await bloque.innerText()).slice(0, 220)}»`)
+  await capturar(alm, `materiales-sin-esperar-${ancho}-16-llega-en-kilos.png`, bloque)
+  await sinDesborde(alm, 'el kardex con la compra por validar')
+  await bloque.getByRole('button', { name: /Validar/ }).click()
+  await bloque.waitFor({ state: 'detached', timeout: 30000 }).catch(() => {})
+  const [k] = await hasta(
+    () => consulta(`select unidad_medida, saldo::float8 as saldo from public.v_kardex_almacen where material_id = $1`, [kilos.id]),
+    (f) => f.length > 0,
+  )
+  comprobar(k?.unidad_medida === 'KG' && k.saldo === 110 && (await unidad()) === 'KG', `recibida, el kardex tiene ${k?.saldo} ${k?.unidad_medida} y la unidad queda en ${await unidad()}`)
+}
+
 // ------------------------------------------------------------ 7. «Llegó material» y el ingreso general
 async function llegoMaterial(ancho, numeros) {
   console.log(`— ${ancho} px · Almacén: «Llegó material» y el ingreso general`)
@@ -621,6 +707,7 @@ try {
     const abiertos = [deHoy.numero, ...[...porAncho.values()].flatMap((x) => [x.tarde.numero, x.atender.numero])]
     await compraDirecta(ancho, abiertos)
     await llegoMaterial(ancho, abiertos)
+    await comprarEnLoPedido(ancho)
   }
 } finally {
   for (const { contexto } of abiertas.values()) await contexto.close()

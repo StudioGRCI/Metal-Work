@@ -19204,6 +19204,14 @@ export type Database = {
         }
         Returns: null
       }
+      avisar_a_diseno_de_la_unidad: {
+        Args: {
+          p_material: string | null
+          p_antes: string | null
+          p_quien: string | null
+        }
+        Returns: null
+      }
       avisar_a_permiso: {
         Args: {
           p_permiso: string | null
