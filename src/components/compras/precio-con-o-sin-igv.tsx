@@ -29,6 +29,10 @@ type Props = {
   sinEquivalencia?: boolean
   /** Lo que se dice bajo el campo cuando todavía no hay precio. */
   ayuda?: string
+  /** El id del texto que habla de este precio y se pinta en otro sitio de la línea. */
+  descritoPor?: string
+  /** El rechazo de la orden pide volver a escribirlo. */
+  porCorregir?: boolean
   className?: string
 }
 
@@ -54,6 +58,8 @@ function Control({
   de,
   requerido,
   disabled,
+  descritoPor,
+  porCorregir,
   ...descrito
 }: Props & Descrito) {
   return (
@@ -73,8 +79,8 @@ function Control({
         value={valor}
         onChange={(e) => alCambiar(e.target.value)}
         className="min-w-0 flex-1"
-        aria-describedby={descrito['aria-describedby']}
-        aria-invalid={descrito['aria-invalid']}
+        aria-describedby={[descritoPor, descrito['aria-describedby']].filter(Boolean).join(' ') || undefined}
+        aria-invalid={descrito['aria-invalid'] || porCorregir || undefined}
       />
       {conFactura && (
         <Seleccion

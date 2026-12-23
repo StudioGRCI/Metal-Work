@@ -52,6 +52,8 @@ await tomar('02-fila', { poliza: porPagar, boton })
 await boton.click()
 const ventana = pagina.getByRole('dialog')
 await ventana.waitFor()
+// Desde la 20270104300000 pide la cuenta de la que salió: el banco en soles de la demostración.
+await ventana.locator('select[name="caja_id"]').selectOption({ label: 'BCP soles · soles' })
 await ventana.locator('input[type="file"]').setInputFiles({ name: 'Voucher SOAT PRU-418.pdf', mimeType: 'application/pdf', buffer: PDF_DE_PRUEBA('VOUCHER DEL PAGO DEL SOAT') })
 await pagina.evaluate(() => document.activeElement?.blur())
 if ((await ventana.locator('input[name="monto"]').inputValue()) !== String(PRIMA)) throw new Error('El pago no vino con la prima.')

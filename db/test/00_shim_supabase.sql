@@ -45,6 +45,19 @@ create table if not exists auth.users (
   updated_at        timestamptz not null default now()
 );
 
+-- La sesión abierta en cada aparato y los pases con que se renueva, que caen con
+-- ella: cambiar la clave de alguien las cierra (migración 20270112120000).
+create table if not exists auth.sessions (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create table if not exists auth.refresh_tokens (
+  id         bigint generated always as identity primary key,
+  token      text not null unique,
+  session_id uuid references auth.sessions(id) on delete cascade
+);
+
 create or replace function auth.uid() returns uuid
 language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
@@ -189,6 +202,21 @@ begin
    limit 1;
   if not found then raise exception 'test.crear_caja: crea antes el usuario de Tesorería del check'; end if;
   return v_id;
+end;
+$$;
+
+-- Desde la migración 20270107140000 la planilla diaria paga también los domingos y
+-- feriados de cada semana trabajada. Un check con días relativos a hoy y totales
+-- escritos a mano saldría distinto según el día en que se corra: este ayudante
+-- deja su calendario sin ningún día de descanso (dura lo que la transacción). La
+-- regla de los descansos la prueba el check 673.
+create or replace function test.sin_descansos()
+returns void language plpgsql security definer set search_path to 'public' as $$
+begin
+  update public.empresa set dias_laborables = '{1,2,3,4,5,6,7}';
+  -- También para las fechas pasadas: el cambio rige desde hoy (20270107135000).
+  delete from public.dias_de_taller_anteriores;
+  update public.feriados set laborable = true;
 end;
 $$;
 

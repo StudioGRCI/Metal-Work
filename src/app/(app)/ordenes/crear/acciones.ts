@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { revisarElCodigo } from '@/lib/datos/codigo-al-cargar'
 import { fichaDePlantilla, type FichaDePlantilla } from '@/lib/datos/crear-ot'
 import { pdfDeOtEmitida } from '@/lib/documentos/generar-ot-emitida'
 import { fichaPorSeccion } from '@/lib/dominio/ficha-de-la-ot'
@@ -125,10 +126,18 @@ export async function crearOtEnElSistema(
       const otro = fila.tomado_por.toUpperCase() === codigoEscrito ? '' : ` (lo tiene ${fila.tomado_por})`
       return {
         ok: false,
-        error: `El código ${codigoEscrito} ya no está libre${otro}: otra unidad lo tomó mientras llenabas la OT. El correlativo que sigue es /${fila.siguiente}.`,
+        error: `El código ${codigoEscrito} ya no está libre${otro}: otra unidad lo tomó mientras llenabas la OT. El correlativo que sigue es /${fila.siguiente}. Si es el mismo vehículo, recarga la pantalla.`,
       }
     }
   }
+
+  // Lo que ya tiene el código, o el de la OT que se anuló, se confirma antes de
+  // armar el PDF: dado, ya no se cambia. Y desde aquí va el código como ya está
+  // escrito: el PDF con /45 y la unidad con _45 eran dos códigos para Diseño.
+  const unidad = typeof v.unidad === 'number' ? v.unidad : undefined
+  const revisado = await revisarElCodigo(supabase, { cotizacion: v.cotizacion_id, unidad, codigo: codigoEscrito, orden: v.orden_id, datos })
+  if (!revisado.ok) return revisado
+  const codigo = revisado.codigo
 
   // Lo que el PDF dice de la cotización: su número, su cliente y su carrocería.
   const { data: cot, error: errorCot } = await supabase
@@ -144,7 +153,6 @@ export async function crearOtEnElSistema(
   // Sin el cliente, el PDF saldría para siempre sin su RUC.
   if (errorCliente) return { ok: false, error: 'No se pudo leer el cliente de la cotización: revisa la conexión y vuelve a intentar.' }
 
-  const unidad = typeof v.unidad === 'number' ? v.unidad : undefined
   const cantidad = cot.cantidad_unidades ?? 1
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
   const marcaModelo = [v.marca, v.modelo].filter((t) => t && t.trim()).join(' ') || null
@@ -167,7 +175,7 @@ export async function crearOtEnElSistema(
         unidadDeLaCotizacion: cantidad > 1 ? `Unidad ${unidad ?? '—'} de ${cantidad}` : null,
         carroceria: cot.carroceria ?? 'Carrocería',
         tipoUnidad: TIPO[v.tipo_unidad],
-        codigoInterno: codigoEscrito,
+        codigoInterno: codigo,
         marcaModelo: marcaModelo ? marcaModelo.toLocaleUpperCase('es-PE') : null,
         fechaEntrega: v.fecha_entrega ? fecha(v.fecha_entrega) : null,
         ficha: fichaPorSeccion(v.ficha),
@@ -195,7 +203,7 @@ export async function crearOtEnElSistema(
       p_cotizacion: v.cotizacion_id,
       p_orden: v.orden_id,
       p_numero: numero,
-      p_codigo_interno: v.codigo_interno,
+      p_codigo_interno: codigo,
       p_tipo_unidad: v.tipo_unidad,
       // Vacía va como null: la OT entra y queda en «Por completar» hasta que se la pongan.
       p_fecha_entrega: v.fecha_entrega || null,
@@ -218,7 +226,7 @@ export async function crearOtEnElSistema(
       revalidatePath('/diseno/codigo')
       return {
         ok: true,
-        mensaje: `Listo: la OT ${n} quedó emitida con el código ${codigoEscrito}. Diseño y el taller ya la tienen.`,
+        mensaje: `Listo: la OT ${n} quedó emitida con el código ${codigo}. Diseño y el taller ya la tienen.`,
         datos: { id: v.orden_id, numero: n },
       }
     }

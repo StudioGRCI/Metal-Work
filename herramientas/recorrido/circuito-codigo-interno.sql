@@ -485,7 +485,7 @@ begin
             jsonb_build_object('mimetype', 'application/pdf', 'size', 80000))
     returning name into v_luz_ruta;
     perform pg_temp.ensayo_como((k->>'TESORERIA')::uuid);
-    perform public.registrar_gasto_del_mes(v_luz, null, v_hoy, 'ELECTRICIDAD', 'Recibo de luz del ensayo', 1000, 'PEN', v_luz_ruta, 'recibo-luz.pdf');
+    perform public.registrar_gasto_del_mes(v_luz, null, v_hoy, 'ELECTRICIDAD', 'Recibo de luz del ensayo', 1000, 'PEN', v_luz_ruta, 'recibo-luz.pdf', v_banco, null);
 
     v_paso := 'Tesorería paga S/ 300 de movilidad por caja chica con el código';
     reset role; perform pg_temp.ensayo_como((k->>'TESORERIA')::uuid);

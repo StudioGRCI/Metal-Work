@@ -686,7 +686,7 @@ do $$ begin
   reset role;
 end $$;
 -- Lo último que dijo Tesorería puede ser una devolución en dinero que la dejó pagada: lo que dejó de pagarle
--- sigue contando (la auditoría de la 20270116100000 lo vio perderse).
+-- sigue contando (la auditoría de la 20270122100000 lo vio perderse).
 savepoint la_devolucion_la_deja_pagada;
 set local session_replication_role = replica;
 insert into public.devoluciones_orden_compra (id, orden_compra_id, fecha, moneda, monto, operacion, deja_pagada, archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
@@ -701,7 +701,7 @@ do $$ begin
   reset role;
 end $$;
 rollback to savepoint la_devolucion_la_deja_pagada;
--- La marca que contaba con un pago que después se anuló ya no vale (20270116100000): lo que dejó de
+-- La marca que contaba con un pago que después se anuló ya no vale (20270122100000): lo que dejó de
 -- pagarle ya no cuenta como cobrado de vuelta, y lo devuelto vuelve a esperar su nota.
 savepoint la_marca_ya_no_vale;
 set local session_replication_role = replica;
@@ -730,7 +730,7 @@ do $$ begin
   reset role;
 end $$;
 -- Pero si después una devolución en dinero la dejó pagada con lo que había, lo que dejó de pagarle cuenta
--- (20270116100000: `devolucion_reembolsada` lee la marca como la base, sea de un pago o de una devolución).
+-- (20270122100000: `devolucion_reembolsada` lee la marca como la base, sea de un pago o de una devolución).
 savepoint a_cuenta_y_la_devolucion_la_deja_pagada;
 set local session_replication_role = replica;
 insert into public.devoluciones_orden_compra (id, orden_compra_id, fecha, moneda, monto, operacion, deja_pagada, archivo_ruta, archivo_mime, archivo_tamano, registrado_por)

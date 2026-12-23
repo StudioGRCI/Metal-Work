@@ -160,9 +160,10 @@ select pg_temp.igual((select coalesce(ruta, 'sin enlace') || ' · ' || cuerpo fr
   'a Almacén le llega la observación y a quién responderle, sin un enlace que no abre');
 
 -- Administración recibe dos: el de entregar, que se llama solo «Orden … terminada», es el que se mira.
-create or replace function pg_temp.de_la_terminada() returns text language sql volatile as $$
-  select coalesce((select cuerpo from public.notificaciones where usuario_id = pg_temp.id('ofi') and titulo ~ '^Orden [^ ]+ terminada$'
-                    order by ctid desc limit 1), 'no llegó');
+-- Por su texto: los avisos de esta prueba nacen con la misma hora, y su lugar en la tabla no dice cuál es el último.
+create or replace function pg_temp.la_terminada_dice(p_como text) returns integer language sql volatile as $$
+  select count(*)::integer from public.notificaciones
+   where usuario_id = pg_temp.id('ofi') and titulo ~ '^Orden [^ ]+ terminada$' and cuerpo like p_como;
 $$;
 
 -- 5. Terminada con la salida ya liberada -------------------------------------------------------
@@ -189,7 +190,7 @@ begin
   perform set_config('metalwork.estado_por_lo_registrado', '', true);
   perform pg_temp.igual(pg_temp.cuerpo('tes', 'Orden % terminada: falta liberar la salida'),
     'Administración la dio por terminada. Confirma que el cliente está al día para que la unidad pueda salir.', 'la que terminó Administración');
-  perform test.afirmar(pg_temp.de_la_terminada() like 'Lista para entregar cuando Tesorería libere la salida.',
+  perform test.afirmar(pg_temp.la_terminada_dice('Lista para entregar cuando Tesorería libere la salida.') = 2 and pg_temp.la_terminada_dice('%') = 2,
     'y Administración espera a Tesorería');
   perform test.como_usuario(pg_temp.id('tes'));
   set local role authenticated;
@@ -205,7 +206,7 @@ begin
   update public.ordenes_trabajo set estado = 'TERMINADA' where id = pg_temp.id('ot');
   perform test.afirmar((select count(*) from public.notificaciones where usuario_id = pg_temp.id('tes')) = v_antes,
     'si vuelve al taller y termina otra vez, a Tesorería no se le pide liberarla de nuevo');
-  perform test.afirmar(pg_temp.de_la_terminada() like 'Tesorería ya liberó la salida%',
+  perform test.afirmar(pg_temp.la_terminada_dice('Tesorería ya liberó la salida%') = 1 and pg_temp.la_terminada_dice('%') = 3,
     'y a Administración se le dice que ya está liberada');
 end $$;
 

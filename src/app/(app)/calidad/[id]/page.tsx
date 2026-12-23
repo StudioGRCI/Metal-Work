@@ -136,7 +136,7 @@ function Fotos({ titulo, fotos, vacio, codigo }: { titulo: string; fotos: FotoCa
 
 function ListaDeFotos({ fotos, codigo, chicas = false }: { fotos: FotoCalidad[]; codigo: string; chicas?: boolean }) {
   return (
-    <ul className={cn('grid gap-2', chicas ? 'mt-2 max-w-md grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4')}>
+    <ul className={cn('grid gap-2', chicas ? 'mt-2 max-w-md grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4')} data-visor-grupo="">
       {fotos.map((f) => (
         <li key={f.id}>
           {f.enlace ? (

@@ -193,7 +193,7 @@ try {
         const marcadas = await pagina.locator('main tbody > tr').filter({ has: pagina.locator('[data-unidad-por-confirmar]') }).count()
         comprobar(filas > 0 && filas === marcadas, `Materiales ${ancho}: el filtro deja solo los que esperan su unidad (${marcadas} de ${filas})`)
         const dice = await pagina.locator('main tbody > tr').first().locator('[data-unidad-por-confirmar]').evaluateAll((es) => es.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent.trim()))
-        comprobar(dice.length === 1 && dice[0].includes('confirmar unidad'), `Materiales ${ancho}: la fila lo dice una vez, a quien puede confirmarla («${dice.join('|')}»)`)
+        comprobar(dice.length === 1 && dice[0].includes('unidad por confirmar'), `Materiales ${ancho}: la fila lo dice una vez («${dice.join('|')}»)`)
         // «Corregir» abre su ventana, con la casilla de confirmar la unidad. No se envía.
         await pagina.locator('main tbody > tr').first().getByRole('button', { name: /^Corregir / }).click()
         const ventana = pagina.locator('[role="dialog"]').first()
@@ -208,7 +208,7 @@ try {
       await base.query('delete from materiales where codigo = $1', [MATERIAL_QA.codigo])
       const sembrado = await uno(
         `insert into materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente)
-         select $1, $2, categoria_id, unidad_medida_id, true from materiales where activo order by codigo limit 1 returning id`,
+         select $1, $2, categoria_id, unidad_medida_id, true from materiales where activo and not de_oficina order by codigo limit 1 returning id`,
         [MATERIAL_QA.codigo, MATERIAL_QA.descripcion],
       )
       try {
@@ -385,9 +385,10 @@ try {
     const lineas = await leerLineas(pagina)
     const vacias = lineas.filter((l) => l.puntos.length === 4 && l.puntos.every((p) => !p.hecho))
     comprobar(vacias.length > 0 && vacias.every((l) => l.sinNada && l.insignias === 0), `Códigos internos ${ancho}: el código sin nada de Diseño lo dice en una línea, sin casillas (${vacias.length})`)
-    comprobar(vacias.every((l) => /^Diseño todavía no carga: ficha técnica, planos, materiales, DXF\.$/.test(l.texto)), `Códigos internos ${ancho}: la línea nombra los cuatro puntos («${vacias[0]?.texto}»)`)
+    // En el teléfono la línea espera a «Más»: escondida, `innerText` la da sin los espacios.
+    comprobar(vacias.every((l) => /^Diseño todavía no carga: ?ficha técnica, ?planos, ?materiales, ?DXF\.$/.test(l.texto)), `Códigos internos ${ancho}: la línea nombra los cuatro puntos («${vacias[0]?.texto}»)`)
     comprobar(lineas.filter((l) => l.puntos.some((p) => p.hecho)).every((l) => !l.sinNada && l.puntos.length === 4), `Códigos internos ${ancho}: el que tiene algo cargado conserva sus cuatro casillas`)
-    comprobar((await separacion(pagina, 'main ul:has(> li > a[data-codigo])')) === 20, `Códigos internos ${ancho}: 20 px entre los filtros y la lista`)
+    comprobar((await separacion(pagina, 'main ul:has(> li > article[data-codigo])')) === 20, `Códigos internos ${ancho}: 20 px entre los filtros y la lista`)
     const t = await leerTabla(pagina)
     comprobarCaja(t, errores, `Códigos internos ${ancho}`)
     if (ancho === 1440) {
@@ -397,7 +398,7 @@ try {
       await Promise.all([pagina.waitForURL(/ver=sin-diseno/), pastilla.click()])
       await pagina.waitForLoadState('networkidle')
       const filtradas = await leerLineas(pagina)
-      const filas = await pagina.locator('main a[data-codigo]').count()
+      const filas = await pagina.locator('main article[data-codigo]').count()
       comprobar(filas > 0 && filtradas.length === filas, `el filtro deja códigos de unidad, cada uno con lo que Diseño entrega (${filtradas.length} de ${filas})`)
       comprobar(filtradas.every((l) => l.puntos.filter((p) => ['planos', 'materiales'].includes(p.clave)).every((p) => !p.hecho)), 'ninguno de los filtrados tiene planos, materiales ni etapas')
       const total = Number(((await pagina.locator('main p', { hasText: /^\d[\d,]* códigos? ·/ }).first().textContent()) ?? '').match(/^([\d,]+)/)?.[1].replace(/,/g, '') ?? -2)
@@ -484,7 +485,7 @@ try {
     // El detalle del código también lleva la línea: ahí no hay casillas repetidas, pero dice lo mismo.
     const { pagina, contexto, errores } = await entrar('gerencia', 1440)
     await ir(pagina, '/codigos-internos?ver=sin-diseno')
-    const enlace = await pagina.locator('main a[data-codigo]').first().getAttribute('href')
+    const enlace = await pagina.locator('main article[data-codigo] a').first().getAttribute('href')
     await ir(pagina, enlace)
     const linea = await leerLineas(pagina)
     comprobar(linea.length >= 1 && linea.every((l) => l.puntos.length === 4), `el detalle del código nombra los cuatro puntos (${linea[0]?.texto})`)

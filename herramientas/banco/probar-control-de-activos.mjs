@@ -108,6 +108,12 @@ const avisosDe = async (correo, desde) =>
     [correo, desde],
   )
 
+// La cuenta de la que sale el pago y a la que entra el cobro: en soles y con hoy abierto.
+const [caja] = await consulta(
+  `select c.id, c.nombre from cajas c where c.activa and c.moneda = 'PEN' and c.fecha_inicio <= $1
+      and not exists (select 1 from cierres_caja x where x.caja_id = c.id and x.anulado_en is null and x.fecha >= $1) order by c.nombre limit 1`,
+  [hoy],
+)
 let activoId = null
 try {
   const [{ ahora: inicio }] = await consulta('select now() as ahora')
@@ -211,6 +217,8 @@ try {
     comprobar(!(await v.locator('input[name="cancela"]').isChecked()), 'una cuota (100 de 450) no deja la póliza pagada sola')
     await v.locator('input[name="monto"]').fill('450')
     comprobar(await v.locator('input[name="cancela"]').isChecked(), 'y con 450 vuelve a marcarse')
+    // Desde la 20270104300000 sale de una cuenta y la caja diaria se mueve sola.
+    await v.locator('select[name="caja_id"]').selectOption(caja.id)
     // Sin comprobante no sale.
     await v.getByRole('button', { name: 'Registrar pago' }).click()
     await pagina.waitForTimeout(500)
@@ -224,11 +232,15 @@ try {
     const pagos = await consulta(`select concepto, poliza_id, monto::numeric, comprobante_ruta from activo_pagos where activo_id = $1`, [activoId])
     comprobar(pagos.length === 1 && pagos[0].concepto === 'SOAT' && pagos[0].poliza_id === poliza.id && Number(pagos[0].monto) === 450, `dos toques, un pago del SOAT por 450 (${pagos.length})`)
     comprobar((await consulta(`select cancela from activo_pagos where activo_id = $1`, [activoId]))[0]?.cancela === true, 'el pago queda como el que paga la póliza')
+    const egresos = await consulta(`select m.tipo, m.monto::float, m.caja_id, m.descripcion from movimientos_caja m join activo_pagos g on g.id = m.origen_id where g.activo_id = $1 and m.origen = 'PAGO_ACTIVO'`, [activoId])
+    comprobar(egresos.length === 1 && egresos[0].tipo === 'EGRESO' && egresos[0].monto === 450 && egresos[0].caja_id === caja.id, `con un solo egreso de S/ 450 en ${caja.nombre} («${egresos[0]?.descripcion}»)`)
     await fila.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
     comprobar((await fila.count()) === 0, 'y sale de «Por pagar»')
     await pagina.goto(`${BASE}/activos/${activoId}`, { waitUntil: 'networkidle' })
     const filaPoliza = limpio(await pagina.locator(`[data-poliza="${poliza.id}"]`).innerText())
     comprobar(filaPoliza.includes('Pagado'), `la ficha dice «Pagado»: «${filaPoliza}»`)
+    const deLaCaja = limpio((await pagina.locator('#pagos [data-caja-del-pago]').allInnerTexts()).join(' | '))
+    comprobar(deLaCaja.includes(caja.nombre), `y de qué cuenta salió: «${deLaCaja}»`)
     comprobar((await pagina.locator('[data-corregir-activo], [data-nueva-poliza], [data-nueva-transferencia]').count()) === 0, 'Tesorería no corrige, no carga pólizas ni vende')
     comprobar(errores.length === 0, `Tesorería, sin errores en la consola (${errores.join(' | ')})`)
     await contexto.close()
@@ -290,10 +302,13 @@ try {
     await v.locator('input[name="monto"]').fill('72000')
     await v.locator('input[type="file"]').setInputFiles({ name: 'deposito-venta.pdf', mimeType: 'application/pdf', buffer: PDF })
     comprobar(limpio(await v.locator('h2').first().innerText()).startsWith('Cobro:'), 'la ventana dice que es un cobro')
+    await v.locator('select[name="caja_id"]').selectOption(caja.id)
     await v.getByRole('button', { name: 'Registrar cobro' }).click()
-    await pagina.getByText('Cobro registrado con su comprobante.').waitFor({ timeout: 20000 })
+    await pagina.locator('[data-aviso-caja]', { hasText: 'Cobro registrado con su comprobante.' }).waitFor({ state: 'attached', timeout: 20000 })
     const cobros = await consulta(`select 1 from activo_pagos where activo_id = $1 and concepto = 'COBRO_DE_VENTA'`, [activoId])
     comprobar(cobros.length === 1, 'el cobro de la venta queda con su comprobante')
+    const ingresos = await consulta(`select m.tipo, m.monto::float, m.caja_id from movimientos_caja m join activo_pagos g on g.id = m.origen_id where g.activo_id = $1 and m.origen = 'COBRO_VENTA_ACTIVO'`, [activoId])
+    comprobar(ingresos.length === 1 && ingresos[0].tipo === 'INGRESO' && ingresos[0].monto === 72000 && ingresos[0].caja_id === caja.id, `y entra a ${caja.nombre} una sola vez`)
 
     // ---------------------------------------------------------------- 7. El reporte del mes
     await pagina.goto(`${BASE}/activos`, { waitUntil: 'networkidle' })

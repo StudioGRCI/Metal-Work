@@ -258,6 +258,7 @@ export function AccionesEstado({
           ) : t === 'entrega' ? (
             <Boton
               key="entrega"
+              id="registrar-el-acta"
               variante={actaOpcional ? 'secundario' : 'primario'}
               tamano="sm"
               data-registrar-acta={sinActa ? 'tardia' : 'entrega'}
@@ -443,7 +444,7 @@ function VentanaEntrega({
       descripcion={
         yaSalio
           ? yaSalio.salida
-            ? `${yaSalio.salida} El acta lleva la fecha de esa salida y la garantía corre desde ese día.${yaSalio.liberada ? '' : ' La orden debe estar liberada por Tesorería.'}`
+            ? `${yaSalio.salida} El acta lleva esa fecha y la garantía corre desde ese día.${yaSalio.liberada ? '' : ' La orden debe estar liberada por Tesorería.'}`
             : `La orden ya figura entregada y le falta su acta de conformidad.${yaSalio.liberada ? '' : ' Debe estar liberada por Tesorería.'}`
           : opcional
             ? 'Es opcional, para cuando el cliente la pide. Al guardarla la OT queda entregada; después se avisa a portería desde la pestaña «Entrega».'

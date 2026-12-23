@@ -676,7 +676,7 @@ function FormularioRequerimiento({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-texto-suave">
                   <span>
                     {material
-                      ? [material.codigo, material.categoria, material.unidad_pendiente ? 'unidad por confirmar: elige en cuál lo necesitas' : null]
+                      ? [material.codigo, material.categoria, material.unidad_pendiente ? `unidad por confirmar: déjala en ${material.unidad || 'UND'} si no sabes que se cuenta en otra` : null]
                           .filter(Boolean)
                           .join(' · ')
                       : paraLaOt

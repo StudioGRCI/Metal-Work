@@ -1,6 +1,7 @@
 'use client'
 
 import { Camera, FileText, Images, RotateCcw, X } from 'lucide-react'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 
 import { revisarArchivo } from '@/components/ui/elegir-archivo'
@@ -13,8 +14,13 @@ import {
   laPestanaEsDeLaVersionAnterior,
   laPestanaEsDeOtraCuenta,
   OtraCuentaEnLaPestana,
+  partida,
   quitarConLaCuenta,
   SE_ACTUALIZO_EL_SISTEMA,
+  seCerroLaSesion,
+  SESION_CERRADA,
+  SesionCerrada,
+  sigueDondeSalio,
   SIN_RESPUESTA,
   vigilarLaVersion,
 } from '@/lib/envio'
@@ -92,6 +98,7 @@ const sinAchicar = new WeakSet<FotoLista>()
 const reintentadas = new WeakSet<FotoLista>()
 
 const NO_SUBIO_OTRA_CUENTA = 'No se subió: en otra pestaña entró otra cuenta. Cuando vuelva la tuya, usa «Reintentar».'
+const NO_SUBIO_SIN_SESION = 'No se subió: tu sesión se cerró. Entra con tu contraseña en otra pestaña y usa «Reintentar».'
 // La pestaña ya se sabe de antes del último despliegue: lo que se envíe desde
 // ella no va a entrar, y al recargar, como pide el aviso de arriba, la foto
 // subida quedaría suelta. No se sube, y sin «Reintentar», que daría lo mismo.
@@ -157,7 +164,36 @@ export function quitarAlSaberseVieja(bucket: string, fotos: FotoLista[]) {
 }
 
 /** Un envío con fotos: con cuáles salió, si su ventana se cerró mientras iba y si ya terminó. */
-type Intento = { fotos: FotoLista[]; sinVentana: boolean; termino: boolean }
+type Intento = { fotos: FotoLista[]; sinVentana: boolean; termino: boolean; alIrse?: () => void }
+
+/**
+ * Lo que contestó un envío con su ventana abierta y la persona ya en otra
+ * dirección (`alIrse`). Desde Next 16.4 «Atrás» cambia la dirección en el acto,
+ * pero la pantalla se va recién cuando vuelve el envío: la ventana alcanzaba a
+ * recibir el rechazo y se iba con él, y al volver nada lo decía. Se dice al
+ * desmontarse. Si la pantalla pedida se pintó y esto sigue montado (otra
+ * búsqueda de la misma lista), la ventana sigue a la vista y lo dice ella.
+ */
+function useLoQueDiceAlIrse(elEnvio: () => { termino: boolean; alIrse?: () => void } | null | undefined) {
+  const envio = useRef(elEnvio)
+  useEffect(() => {
+    envio.current = elEnvio
+  })
+  const ruta = usePathname()
+  const busqueda = useSearchParams()
+  useEffect(() => {
+    const este = envio.current()
+    if (este?.termino) este.alIrse = undefined
+  }, [ruta, busqueda])
+  useEffect(
+    () => () => {
+      const este = envio.current()
+      // Fuera de la pintada que lo desmonta: no se avisa a quien se va.
+      if (este?.termino && este.alIrse) queueMicrotask(este.alIrse)
+    },
+    [],
+  )
+}
 
 /**
  * Cómo terminó el envío que salió con la ventana ya cerrada, cuando no entró:
@@ -173,6 +209,7 @@ export type Desenlace = {
 }
 
 const CORTADO_OTRA_CUENTA = 'en otra pestaña entró otra cuenta. Cuando vuelva la tuya, vuelve a enviarlo.'
+const CORTADO_SIN_SESION = 'tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo.'
 
 // La pestaña es de antes del último despliegue (`SE_ACTUALIZO_EL_SISTEMA`): en
 // la ventana, y junto al botón si se cerró mientras se enviaba. Las fotos se
@@ -283,7 +320,12 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
     // Cómo terminó con la ventana cerrada lo dice `EstadoDelEnvio`: el aviso de arriba manda aquí.
     return dichoJuntoAlBoton(async (previo: unknown, datos: FormData): Promise<ResultadoAccion<T>> => {
       const este: Intento = { fotos, sinVentana: false, termino: false }
+      const desde = partida()
       intento.current = este
+      const decir = (como: Desenlace) => {
+        if (este.sinVentana) setDesenlace(como)
+        else if (guardar && !sigueDondeSalio(desde)) este.alIrse = () => setDesenlace(como)
+      }
       for (const f of fotos) enCamino.current.add(f)
       const dudar = () => {
         for (const f of este.fotos) if (f.ruta) enDuda.current.add(f.ruta)
@@ -298,7 +340,7 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
         else if (este.sinVentana) quitarFotosSueltas(bucket, este.fotos)
         // «Ya quedó la primera vez» no es un rechazo: se dice sin rojo, y que lo
         // cambiado al reenviarlo no se guardó (vigesimoséptima pasada).
-        if (este.sinVentana && !r.ok) setDesenlace({ tono: yaEntro ? 'ya-entro' : enDudaR ? 'en-duda' : 'no-entro', motivo: r.error })
+        if (!r.ok) decir({ tono: yaEntro ? 'ya-entro' : enDudaR ? 'en-duda' : 'no-entro', motivo: r.error })
         return r
       } catch (e) {
         // Una pestaña de antes del último despliegue: el servidor no conoce la
@@ -309,20 +351,19 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
         if (esDeLaVersionAnterior(e)) {
           // La anulación del vehículo va por aquí sin fotos.
           const conFotosQueElegir = este.fotos.length > 0 || actuales.current.length > 0
-          if (este.sinVentana) {
-            quitarFotosSueltas(bucket, este.fotos)
-            setDesenlace({ tono: 'no-entro', motivo: SE_ACTUALIZO_SIN_VENTANA })
-          } else {
+          if (este.sinVentana) quitarFotosSueltas(bucket, este.fotos)
+          else {
             quitarFotosSueltas(bucket, [...new Set([...este.fotos, ...actuales.current])])
             setFotos([])
           }
+          decir({ tono: 'no-entro', motivo: SE_ACTUALIZO_SIN_VENTANA })
           return { ok: false, error: conFotosQueElegir ? seActualizo : SE_ACTUALIZO_EL_SISTEMA }
         }
-        // Lo cortó la traba antes de salir: no se envió nada. Lo demás no se sabe.
-        const corte = e instanceof OtraCuentaEnLaPestana
+        // Lo cortó la traba antes de salir, o la sesión se cerró: no se envió nada. Lo demás no se sabe.
+        const corte = e instanceof OtraCuentaEnLaPestana ? CORTADO_OTRA_CUENTA : e instanceof SesionCerrada ? CORTADO_SIN_SESION : null
         if (!corte) dudar()
         else if (este.sinVentana) quitarFotosSueltas(bucket, este.fotos)
-        if (este.sinVentana) setDesenlace(corte ? { tono: 'no-entro', motivo: CORTADO_OTRA_CUENTA } : { tono: 'en-duda', motivo: SIN_RESPUESTA })
+        decir(corte ? { tono: 'no-entro', motivo: corte } : { tono: 'en-duda', motivo: SIN_RESPUESTA })
         throw e
       } finally {
         este.termino = true
@@ -337,7 +378,7 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
     if (enCurso) {
       enCurso.sinVentana = true
       setSigue(true)
-    }
+    } else if (intento.current) intento.current.alIrse = undefined
     const quedan = new Set(enDuda.current)
     for (const f of enCurso?.fotos ?? []) if (f.ruta) quedan.add(f.ruta)
     quitarFotosSueltas(bucket, fotos.filter((f) => !(f.ruta && quedan.has(f.ruta))))
@@ -365,6 +406,7 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
     },
     [guardar, setSigue],
   )
+  useLoQueDiceAlIrse(() => intento.current)
 
   return {
     fotos,
@@ -437,6 +479,7 @@ export function useEnvioDeLaVentana(
     },
     [clave, setSigue],
   )
+  useLoQueDiceAlIrse(() => intentosDeLaVentana.get(clave))
 
   // El desenlace de antes se cambia cuando este vuelve, no al salir: lo de la
   // transición que envía React lo pinta recién después de ponerse al día, y el
@@ -448,26 +491,39 @@ export function useEnvioDeLaVentana(
   // por «Nueva tarea» o una búsqueda (D4 de la trigesimosexta pasada).
   function empezar(decirArriba?: (motivo: string) => void) {
     const este: IntentoDeLaVentana = { sinVentana: false, termino: false }
+    const desde = partida()
     intentosDeLaVentana.set(clave, este)
     return (motivo: string | null) => {
       este.termino = true
-      if (intentosDeLaVentana.get(clave) === este) intentosDeLaVentana.delete(clave)
+      const seFue = !este.sinVentana && !sigueDondeSalio(desde)
+      if (!seFue && intentosDeLaVentana.get(clave) === este) intentosDeLaVentana.delete(clave)
       if (este.sinVentana) setSigue(false)
-      if (!este.sinVentana) return setDesenlace(null)
-      if (!motivo) return setDesenlace(alEntrar ? { tono: 'entro', motivo: alEntrar.dice, mientras: alEntrar.mientras } : null)
+      else setDesenlace(null)
+      if (!este.sinVentana && !seFue) return
+      const alla = partida()
+      const decir = (como: Desenlace | null) => {
+        if (!seFue) return setDesenlace(como)
+        // Lo que entró ya se dijo en verde: si la persona se fue a otro lado antes
+        // de que se pintara lo que pidió con «Atrás», al volver salía otra vez.
+        este.alIrse = () => {
+          if (como?.tono !== 'entro' || sigueDondeSalio(alla)) setDesenlace(como)
+        }
+      }
+      if (!motivo) return decir(alEntrar ? { tono: 'entro', motivo: alEntrar.dice, mientras: alEntrar.mientras } : null)
       // La pestaña es de antes del último despliegue: «copia lo escrito» no
       // tiene dónde, la ventana se abre vacía (funcionalidad H5).
-      const dicho = motivo === SE_ACTUALIZO_EL_SISTEMA ? SE_ACTUALIZO_SIN_VENTANA : motivo
+      const dicho = motivo === SE_ACTUALIZO_EL_SISTEMA ? SE_ACTUALIZO_SIN_VENTANA : motivo === SESION_CERRADA ? CORTADO_SIN_SESION : motivo
       decirArriba?.(dicho)
-      if (motivo === SE_ACTUALIZO_EL_SISTEMA) return setDesenlace({ tono: 'no-entro', motivo: dicho })
+      if (dicho !== motivo) return decir({ tono: 'no-entro', motivo: dicho })
       // Sin respuesta, o el servidor cayó a medio camino: pudo entrar.
       const enDuda = pudoHaberEntrado(motivo) || motivo === FALLO_DEL_SERVIDOR
-      setDesenlace({ tono: enDuda ? 'en-duda' : 'no-entro', motivo })
+      decir({ tono: enDuda ? 'en-duda' : 'no-entro', motivo })
     }
   }
 
   function cerrar() {
     const enCurso = intentosDeLaVentana.get(clave)
+    if (enCurso?.termino) enCurso.alIrse = undefined
     if (!enCurso || enCurso.termino) return
     enCurso.sinVentana = true
     enCurso.cerradaEn = performance.now()
@@ -492,7 +548,7 @@ export function useLoQueDiceLaVentana(clave: string) {
   return { desenlace, sigue }
 }
 
-type IntentoDeLaVentana = { sinVentana: boolean; termino: boolean; cerradaEn?: number }
+type IntentoDeLaVentana = { sinVentana: boolean; termino: boolean; cerradaEn?: number; alIrse?: () => void }
 // El envío en curso de cada ventana, por su clave: el botón que la abre puede
 // desmontarse y volver mientras va.
 const intentosDeLaVentana = new Map<string, IntentoDeLaVentana>()
@@ -693,7 +749,13 @@ export function SelectorFotos({
               ruta: error ? undefined : ruta,
               pdf: item.pdf && { ...item.pdf, ruta: error ? undefined : rutaPdf },
               // Si la sesión cambió mientras subía, el rechazo es por eso y no por el permiso.
-              error: error ? (laPestanaEsDeOtraCuenta() ? NO_SUBIO_OTRA_CUENTA : explicarFalla(error.message, deLaFoto.error ? undefined : hastaMbPdf)) : undefined,
+              error: error
+                ? laPestanaEsDeOtraCuenta()
+                  ? NO_SUBIO_OTRA_CUENTA
+                  : seCerroLaSesion()
+                    ? NO_SUBIO_SIN_SESION
+                    : explicarFalla(error.message, deLaFoto.error ? undefined : hastaMbPdf)
+                : undefined,
             }
           : item,
       ),

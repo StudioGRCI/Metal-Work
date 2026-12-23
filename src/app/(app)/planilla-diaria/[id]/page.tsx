@@ -1,5 +1,6 @@
 import { FileText } from 'lucide-react'
 import { notFound } from 'next/navigation'
+import { Fragment, type ReactNode } from 'react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
@@ -11,7 +12,8 @@ import { TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { planillaDiaria, type PagoPlanilla, type PersonaPlanilla } from '@/lib/datos/planilla-diaria'
-import { ESTADO_PLANILLA, estadoDePlanilla, personasTexto } from '@/lib/dominio/planilla-diaria'
+import { SALVO_LO_ANOTADO } from '@/lib/dominio/caja'
+import { ESTADO_PLANILLA, RECARGO_DEL_DESCANSO_PENDIENTE, estadoDePlanilla, personasTexto, porElDescanso } from '@/lib/dominio/planilla-diaria'
 import { TIPO_CUENTA, cobraEnEfectivo, horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -101,7 +103,7 @@ export default async function PaginaPlanilla({ params }: PageProps<'/planilla-di
                 ? 'Paga a la cuenta de cada persona y registra el pago con su comprobante; después adjunta su boleta de pago.'
                 : arma
                   ? 'Cuando Tesorería adjunte la boleta de pago, entrégasela a la persona y márcala como entregada.'
-                  : 'Las horas validadas de cada persona, con lo que se le paga.'
+                  : 'Las horas validadas de cada persona y sus domingos y feriados, con lo que se le paga.'
             }
           />
           <ul className="divide-y divide-borde">
@@ -148,14 +150,14 @@ export default async function PaginaPlanilla({ params }: PageProps<'/planilla-di
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <EnlaceArchivo enlace={g.enlace} texto="Comprobante" />
+                      <EnlaceArchivo enlace={g.enlace} texto="Comprobante" de={`Pagado el ${fecha(g.fecha_pago)}`} />
                       {pagaDeLaCaja && !g.anulado_en && (
                         <AnularConMotivo
                           tipo="pago"
                           id={g.id}
                           planillaId={p.id}
                           titulo="Anular el pago"
-                          descripcion="No se borra: queda con su motivo y su comprobante, y esas personas vuelven a quedar por pagar. La caja diaria anula su egreso."
+                          descripcion={`No se borra: queda con su motivo y su comprobante, y esas personas vuelven a quedar por pagar. La caja diaria anula su egreso, ${SALVO_LO_ANOTADO}.`}
                         />
                       )}
                     </div>
@@ -190,6 +192,7 @@ function Persona({
   /** La base no dio las cuentas: se dice que no se pudo leer, no «sin cuenta». */
   cuentaSinLeer: boolean
 }) {
+  const trabajoEnDescanso = g.detalle.some((d) => d.sin_taller && d.concepto === 'ORDINARIAS')
   return (
     <li className="space-y-3 px-4 py-3" data-persona={g.nombre}>
       <div className="flex items-start justify-between gap-3">
@@ -197,28 +200,12 @@ function Persona({
           <p className="font-medium text-texto">{g.nombre}</p>
           <p className="text-xs text-texto-suave">{g.cargo ?? 'Sin cargo'}</p>
           <p className="mt-1 text-xs text-texto">
-            <span className="tabular">{horasCortas(g.horas_ordinarias)}</span> ordinarias · <span className="tabular">{moneda(g.monto_ordinarias)}</span>
-            {g.horas_extras > 0 && (
-              <>
-                {' · '}
-                <span className="font-medium text-acento">
-                  <span className="tabular">{horasCortas(g.horas_extras)}</span> extras · <span className="tabular">{moneda(g.monto_extras)}</span>
-                </span>
-                {/* Cuánto de eso es recargo, con la tasa de la ley que lo produjo: el detalle de abajo lo trae día por día (DKS, 27/10/2026: porcentaje y costo). */}
-                {recargoDe(g) > 0 && (
-                  <span className="text-texto-suave">
-                    {' '}
-                    (recargo del {tasasDe(g)}: <span className="tabular whitespace-nowrap">{moneda(recargoDe(g))}</span>)
-                  </span>
-                )}
-              </>
-            )}
-            {g.horas_permiso > 0 && (
-              <>
-                {' · '}
-                <span className="tabular">{horasCortas(g.horas_permiso)}</span> de permiso justificado · <span className="tabular whitespace-nowrap">{moneda(g.monto_permiso)}</span>
-              </>
-            )}
+            {loQueSePaga(g).map((parte, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' · '}
+                {parte}
+              </Fragment>
+            ))}
           </p>
           {g.descuentos.length > 0 && (
             <ul className="mt-1 space-y-0.5 text-xs" data-descuentos>
@@ -263,7 +250,7 @@ function Persona({
         )}
         {g.boleta_ruta ? (
           <>
-            <EnlaceArchivo enlace={g.boleta_enlace} texto="Boleta" />
+            <EnlaceArchivo enlace={g.boleta_enlace} texto="Boleta" de={g.nombre} />
             {g.boleta_entregada_en ? (
               <Insignia tono="exito">Boleta entregada el {fecha(g.boleta_entregada_en)}</Insignia>
             ) : (
@@ -297,10 +284,15 @@ function Persona({
                   {d.concepto === 'ORDINARIAS' ? (
                     <>
                       <span className="tabular">{horasCortas(d.horas)}</span> ordinarias
+                      {d.sin_taller && `, trabajadas en ${d.sin_taller}`}
                     </>
                   ) : d.concepto === 'PERMISO' ? (
                     <>
                       <span className="tabular">{horasCortas(d.horas)}</span> de permiso justificado con extras
+                    </>
+                  ) : d.concepto === 'DESCANSO' ? (
+                    <>
+                      <span className="tabular">{horasCortas(d.horas)}</span> {porElDescanso(d.fecha, d.horas, d.sin_taller)}
                     </>
                   ) : (
                     <>
@@ -324,18 +316,66 @@ function Persona({
             ))}
           </tbody>
         </Tabla>
+        {trabajoEnDescanso && <p className="pt-2 text-texto-suave">{RECARGO_DEL_DESCANSO_PENDIENTE}</p>}
       </Pliegue>
     </li>
   )
 }
 
-function EnlaceArchivo({ enlace, texto }: { enlace: string | null; texto: string }) {
+/** Los renglones de lo que cobra, con sus horas y su monto. Una planilla puede llevar solo su domingo. */
+function loQueSePaga(g: PersonaPlanilla) {
+  const partes: ReactNode[] = []
+  if (g.horas_ordinarias > 0) {
+    partes.push(
+      <>
+        <span className="tabular">{horasCortas(g.horas_ordinarias)}</span> ordinarias ·{' '}
+        <span className="tabular whitespace-nowrap">{moneda(g.monto_ordinarias)}</span>
+      </>,
+    )
+  }
+  if (g.horas_extras > 0) {
+    partes.push(
+      <>
+        <span className="font-medium text-acento">
+          <span className="tabular">{horasCortas(g.horas_extras)}</span> extras · <span className="tabular">{moneda(g.monto_extras)}</span>
+        </span>
+        {/* Cuánto de eso es recargo, con la tasa de la ley que lo produjo: el detalle de abajo lo trae día por día (DKS, 27/10/2026: porcentaje y costo). */}
+        {recargoDe(g) > 0 && (
+          <span className="text-texto-suave">
+            {' '}
+            (recargo del {tasasDe(g)}: <span className="tabular whitespace-nowrap">{moneda(recargoDe(g))}</span>)
+          </span>
+        )}
+      </>,
+    )
+  }
+  if (g.horas_permiso > 0) {
+    partes.push(
+      <>
+        <span className="tabular">{horasCortas(g.horas_permiso)}</span> de permiso justificado ·{' '}
+        <span className="tabular whitespace-nowrap">{moneda(g.monto_permiso)}</span>
+      </>,
+    )
+  }
+  if (g.horas_descanso > 0) {
+    partes.push(
+      <>
+        <span className="tabular">{horasCortas(g.horas_descanso)}</span> de domingos y feriados ·{' '}
+        <span className="tabular whitespace-nowrap">{moneda(g.monto_descanso)}</span>
+      </>,
+    )
+  }
+  return partes
+}
+
+function EnlaceArchivo({ enlace, texto, de }: { enlace: string | null; texto: string; /** De quién o de qué es, para leerlo arriba en el visor. */ de: string }) {
   if (!enlace) return <span className="text-xs text-texto-suave">{texto} (no se pudo abrir ahora)</span>
   return (
     <a
       href={enlace}
       target="_blank"
       rel="noreferrer"
+      data-visor-detalle={de}
       className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-borde px-2 text-xs font-medium text-acento hover:bg-superficie-2"
     >
       <FileText aria-hidden className="size-3.5" />

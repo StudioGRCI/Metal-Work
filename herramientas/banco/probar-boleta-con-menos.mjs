@@ -1,6 +1,6 @@
 /**
  * La OC con boleta dada por pagada con menos de su total (migración
- * 20270116100000, supervisión del 2026-12-23, informe 04).
+ * 20270122100000, supervisión del 2026-12-23, informe 04).
  *
  * Tesorería paga S/ 100 a cuenta de una OC con boleta y después el resto
  * menos S/ 12 con «Sí, queda pagada» (un descuento del proveedor). Anular el de

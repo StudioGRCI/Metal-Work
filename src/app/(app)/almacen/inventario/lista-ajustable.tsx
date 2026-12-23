@@ -27,6 +27,8 @@ export type FilaDelInventario = {
   codigo: string
   descripcion: string
   unidad: string
+  /** Nadie confirmó todavía en qué se cuenta. */
+  unidadPorConfirmar: boolean
   subfamiliaId: string | null
   subfamilia: string | null
   existencia: number
@@ -146,6 +148,7 @@ export function ListaAjustable({
   verTodos,
   materiales,
   ajusta,
+  confirma,
   clasifica,
   subfamilias,
   vacio,
@@ -157,6 +160,8 @@ export function ListaAjustable({
   verTodos?: string
   materiales: FilaDelInventario[]
   ajusta: boolean
+  /** Quien cuenta en el kardex (`almacen.recibir`): el enlace para confirmar la unidad. */
+  confirma: boolean
   /** Con el modo de clasificar: cada fila ofrece poner o cambiar su subfamilia. */
   clasifica: boolean
   /** Las de la familia elegida, para clasificar. */
@@ -360,6 +365,21 @@ export function ListaAjustable({
                     {m.proveedor && (
                       <p className="mt-1 text-xs break-words text-texto-suave" data-proveedor="">
                         Proveedor: {m.proveedor}
+                      </p>
+                    )}
+                    {m.unidadPorConfirmar && (
+                      <p className="mt-1 text-xs text-texto-suave" data-unidad-por-confirmar="">
+                        {m.unidad} por confirmar
+                        {/* Aquí se cuenta en la unidad que figura; en el conteo del kardex, además, se confirma. */}
+                        {confirma && (
+                          <>
+                            {' · '}
+                            <Link href={`/almacen/kardex?contar=${m.id}`} aria-label={`Contar ${m.descripcion} para confirmar su unidad`}
+                              className="inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline md:min-h-0">
+                              contarlo y confirmarla
+                            </Link>
+                          </>
+                        )}
                       </p>
                     )}
                     {m.ir && (
@@ -577,7 +597,6 @@ export function ListaAjustable({
                 sinCompras
                 materiales={cambios.map((c) => c.material.id)}
                 nombres={Object.fromEntries(cambios.map((c) => [c.material.id, c.material.descripcion]))}
-                unidades={Object.fromEntries(cambios.map((c) => [c.material.id, c.material.unidad]))}
               />
             )}
 

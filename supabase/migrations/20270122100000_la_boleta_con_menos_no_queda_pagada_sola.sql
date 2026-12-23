@@ -170,7 +170,7 @@ begin
   perform public.caja_anular_por_pago('PAGO_ORDEN_COMPRA', p_id, p_motivo, 'pago');
   update public.pagos_orden_compra
      -- La hora de la anulación es la de ahora, no la del comienzo de la transacción: si esperó
-     -- a que entrara un pago de la misma OC, queda después de él (migración 20270116100000).
+     -- a que entrara un pago de la misma OC, queda después de él (migración 20270122100000).
      set anulado_por = public.usuario_actual(), anulado_en = clock_timestamp(), motivo_anulacion = btrim(p_motivo)
    where id = p_id;
   perform set_config('metalwork.conciliacion_por', 'se anuló un pago por la boleta de la ' || v_nombre, true);
@@ -241,7 +241,7 @@ begin
            -- Sin factura, lo que diría `sin_completar` si se anula cada devolución vigente: la ventana «Anular la devolución».
            -- Y, si la OC está dada por pagada con menos o algún pago vigente lo dijo, si se anula cada pago vigente:
            -- la ventana «Anular el pago» (la marca que contaba con él deja de valer, o vuelve a valer una de antes;
-           -- 20270116100000).
+           -- 20270122100000).
            case when pd.factura is null and (coalesce(dv.devuelto, 0) > 0 or coalesce(pc.sin_completar, false) or coalesce(g.alguna_marca, false)) then
              (select jsonb_object_agg(z.id, z.sin_completar)
                 from (select d.id, x.sin_completar
@@ -346,7 +346,7 @@ AS $function$
   select coalesce((select h.vale > 0
                           and (select coalesce(sum(r.monto), 0) from public.devoluciones_orden_compra r
                                 where r.orden_compra_id = e.compra and r.anulado_en is null and r.moneda = e.moneda)
-                              -- La marca que vale, como la cuenta la base: la que contaba con un pago que se anuló ya no (20270116100000).
+                              -- La marca que vale, como la cuenta la base: la que contaba con un pago que se anuló ya no (20270122100000).
                               + (select case when c.moneda::text = e.moneda
                                               and exists (select 1 from public.pago_que_cancela_la_compra(c.id, null) x
                                                            where x.sin_completar)
@@ -367,7 +367,7 @@ CREATE OR REPLACE FUNCTION public.oc_ya_esta_pagada(p_compra uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  -- Pagada por sus pagos como la cuenta la base (20270116100000): el «Sí, queda pagada» que dejó de valer, o el
+  -- Pagada por sus pagos como la cuenta la base (20270122100000): el «Sí, queda pagada» que dejó de valer, o el
   -- pago que llegaba al total antes de que se anulara otro o subiera el total, ya no la dan por pagada.
   select exists (select 1 from public.pago_que_cancela_la_compra(p_compra, null) x
                   where x.pago_id is not null or x.sin_completar)
@@ -380,7 +380,7 @@ AS $function$
 $function$;
 
 comment on column public.pagos_orden_compra.cancela_sin_completar is
-  'Tesorería dio la OC por cancelada con este pago sin que sus pagos llegaran al total. Mientras siga vigente, sea lo último que dijo Tesorería (no hay una devolución posterior) y no se haya anulado después ninguno de los pagos con los que contó (20270116100000), la OC está pagada.';
+  'Tesorería dio la OC por cancelada con este pago sin que sus pagos llegaran al total. Mientras siga vigente, sea lo último que dijo Tesorería (no hay una devolución posterior) y no se haya anulado después ninguno de los pagos con los que contó (20270122100000), la OC está pagada.';
 
 comment on function public.pago_que_cancela_la_compra(uuid, uuid) is
-  'Si una OC con boleta está cancelada sin llegar al total (lo último que dijo Tesorería: un pago que la dio por cancelada o una devolución que la dejó pagada) y el pago vigente que la cancela, o el que hizo llegar lo neto al total. El pago que la dio por cancelada deja de contar si después se anuló un pago registrado antes que él (20270116100000). p_sin deja fuera una devolución o un pago vigente: lo que diría si se anulara. Interna: la llaman las funciones del pago de la OC.';
+  'Si una OC con boleta está cancelada sin llegar al total (lo último que dijo Tesorería: un pago que la dio por cancelada o una devolución que la dejó pagada) y el pago vigente que la cancela, o el que hizo llegar lo neto al total. El pago que la dio por cancelada deja de contar si después se anuló un pago registrado antes que él (20270122100000). p_sin deja fuera una devolución o un pago vigente: lo que diría si se anulara. Interna: la llaman las funciones del pago de la OC.';

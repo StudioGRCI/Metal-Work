@@ -2,6 +2,7 @@ import { Camera, ChevronLeft, ChevronRight, PencilLine, Plus } from 'lucide-reac
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
@@ -119,6 +120,9 @@ export default async function PaginaReportesDiarios({ searchParams }: PageProps<
           )
         }
       />
+
+      {/* El anulado de quien ya no tiene cuenta se le dice a quien lleva su área, que aquí ve solo los suyos. */}
+      <IrALaTarjetaDelAviso siNoEsta="El reporte del aviso no está entre los tuyos: lo subió otra persona y se anuló. Sus horas y su avance ya no cuentan." />
 
       {observados.length > 0 && <ObservadosPorCorregir reportes={observados} recorridos={recorridos} />}
 
@@ -296,6 +300,7 @@ function FilaReporte({
     <div
       className="overflow-hidden rounded-[var(--radius-base)] border border-borde bg-superficie has-[>a:hover]:border-acento"
       data-reporte={r.id}
+      data-fila-de={r.id}
     >
       <Link href={`/reportes-diarios/${r.id}`} className={`block p-4 ${anulado ? 'opacity-60' : ''}`}>
         <div className="flex flex-wrap items-start justify-between gap-2">

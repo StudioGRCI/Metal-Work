@@ -47,6 +47,7 @@ import { cierraElCostoDeLaOt, exigirPermiso, puede } from '@/lib/sesion'
 import { cn, esUuid } from '@/lib/utils'
 
 import { VistaEtapas } from '../../../codigos-internos/detalle/vistas-diseno'
+import { ListaDeActasAnuladas, NoSeLeyeronLasAnuladas } from '../anular-acta'
 import { Pestanas } from '../pestanas'
 import { queMeToca } from '../te-toca'
 import { CerrarCosto, ConfirmarIgv, FijarPresupuesto } from './acciones-costo'
@@ -285,9 +286,16 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
               valor={<span data-costo-codigo={delCodigo.pen}>{moneda(delCodigo.pen)}</span>}
               pie={
                 faltanteDelCosto({ sinPrecio: delCodigo.sinPrecio, horasSinCosto: delCodigo.sinCosto, sinCambio: delCodigo.sinCambio })
-                  ?? (delCodigo.margenPct !== null
-                    ? `Margen a hoy ${porcentajeYMonto(delCodigo.margenPct, delCodigo.margenPen, 'PEN', 1)} · el costo del código ${delCodigo.codigo}`
-                    : `El costo del código ${delCodigo.codigo}`)
+                  ?? [
+                    delCodigo.margenPct !== null
+                      ? `${delCodigo.cierre ? 'Margen al cierre' : 'Margen a hoy'} ${porcentajeYMonto(delCodigo.margenPct, delCodigo.margenPen, 'PEN', 1)}`
+                      : delCodigo.margenDeHoy && 'Se cerró sin margen',
+                    // La cifra es el costo de hoy y el margen, el del cierre: sin esto se leían como de la misma fecha.
+                    hoySeria(delCodigo),
+                    `${delCodigo.margenPct !== null || delCodigo.margenDeHoy ? 'el' : 'El'} costo del código ${delCodigo.codigo}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
               }
               tono={delCodigo.sinPrecio + delCodigo.sinCosto + delCodigo.sinCambio > 0 ? 'aviso' : 'neutro'}
             />
@@ -361,7 +369,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
                   <dt className="shrink-0 text-texto-suave">Cotización</dt>
                   <dd className="min-w-0 text-right font-medium text-texto">
                     {cotizacion.url ? (
-                      <a href={cotizacion.url} target="_blank" rel="noreferrer" className="text-acento hover:underline">
+                      <a href={cotizacion.url} target="_blank" rel="noreferrer" data-visor-nombre={`Cotización ${cotizacion.numero}`} className="text-acento hover:underline">
                         {cotizacion.numero}
                       </a>
                     ) : (
@@ -567,7 +575,17 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
                 </section>
               )}
               {puedeFijarPresupuesto && !delCodigo.cierre && (
-                <FijarPresupuesto ordenId={orden.id} manual={expediente.presupuesto?.origen === 'MANUAL'} />
+                <FijarPresupuesto
+                  ordenId={orden.id}
+                  manual={expediente.presupuesto?.origen === 'MANUAL'}
+                  seVe={
+                    delCodigo.presupuestoPen !== null
+                      ? 'ARRIBA'
+                      : delCodigo.pen <= 0 && (expediente.presupuesto?.presupuesto_pen ?? null) !== null
+                        ? 'CON_COSTO'
+                        : 'CON_COTIZACION'
+                  }
+                />
               )}
               {puede(perfil, 'codigos_internos.ver') && (
                 <p className="text-sm">
@@ -739,6 +757,18 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
             {expediente.salida?.constancia && (
               <p className="mt-3 text-sm text-texto-suave">{expediente.salida.constancia}</p>
             )}
+            {/* Su número no se vuelve a usar: el expediente dice qué pasó con él. */}
+            {!expediente.actasAnuladas && (
+              <div className="mt-3"><NoSeLeyeronLasAnuladas /></div>
+            )}
+            {expediente.actasAnuladas && expediente.actasAnuladas.length > 0 && (
+              <div className="mt-4 border-t border-borde pt-3">
+                <h3 className="mb-2 text-xs font-medium text-texto-suave">
+                  {expediente.actasAnuladas.length === 1 ? 'Acta de conformidad anulada' : 'Actas de conformidad anuladas'}
+                </h3>
+                <ListaDeActasAnuladas actas={expediente.actasAnuladas} constanciaVigente={expediente.salida?.constancia ?? null} />
+              </div>
+            )}
           </TarjetaCuerpo>
         </Tarjeta>
 
@@ -747,7 +777,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
           <Tarjeta id="fotos" className="scroll-mt-2">
             <TarjetaCabecera titulo="Evidencia fotográfica" descripcion={`${conFoto.length} fotos de los reportes del taller, de la más antigua a la más reciente`} />
             <TarjetaCuerpo>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-4">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-4" data-visor-grupo="Evidencia fotográfica">
                 {conFoto.map((r) => (
                   <li key={r.id} className="no-partir">
                     <a href={r.foto_url!} target="_blank" rel="noreferrer" className="group block">
@@ -938,7 +968,7 @@ function Proceso({ expediente, eventos }: { expediente: Expediente; eventos: Eve
       {expediente.reportesAlTope && (
         <p className="mb-3 text-xs text-texto-tenue">Se muestran los primeros 500 reportes del taller.</p>
       )}
-      <ol className="space-y-5">
+      <ol className="space-y-5" data-visor-grupo="Fotos de los reportes">
         {[...porDia.entries()].map(([dia, del_dia]) => (
           <li key={dia} className="no-partir">
             <p className="mb-2 text-xs font-semibold text-texto-suave">{fechaLarga(dia)}</p>
@@ -964,7 +994,7 @@ function Proceso({ expediente, eventos }: { expediente: Expediente; eventos: Eve
                           </>
                         )}
                       </p>
-                      {p.detalle && <p className="mt-0.5 text-sm text-texto-suave">{p.detalle}</p>}
+                      {p.detalle && <p className="mt-0.5 text-sm wrap-break-word text-texto-suave">{p.detalle}</p>}
                       <p className="mt-0.5 text-xs text-texto-tenue">
                         {hora(p.cuando)}
                         {p.quien && ` · ${p.quien}`}
@@ -1281,6 +1311,9 @@ function PresupuestoDeLaCarroceria({
   )
 }
 
+/** Con el costeo cerrado, el margen de hoy si ya no es el que quedó congelado. */
+const hoySeria = (costo: CostoDeOrden) => costo.margenDeHoy && `hoy sería ${porcentaje(costo.margenDeHoy.pct, 1)}`
+
 /** El costo del código de la unidad: lo mismo que la lista de Códigos internos, con su cierre. */
 function CostoDelCodigo({ costo, verMargen }: { costo: CostoDeOrden; verMargen: boolean }) {
   const falta = faltanteDelCosto({ sinPrecio: costo.sinPrecio, horasSinCosto: costo.sinCosto, sinCambio: costo.sinCambio })
@@ -1295,11 +1328,16 @@ function CostoDelCodigo({ costo, verMargen }: { costo: CostoDeOrden; verMargen: 
         <CifraMargen
           etiqueta={costo.cierre ? 'Margen al cierre' : 'Margen a hoy'}
           valor={costo.margenPct === null ? '—' : porcentaje(costo.margenPct, 1)}
-          pie={
+          pie={[
             costo.margenPct === null
-              ? 'Sin cotización aprobada con precio, o sin costo todavía'
-              : `${costo.margenPen === null ? '' : `${moneda(costo.margenPen)} · `}sobre la cotización aprobada sin IGV`
-          }
+              ? costo.cierre
+                ? 'Se cerró sin margen: no tenía cotización aprobada con precio'
+                : 'Sin cotización aprobada con precio, o sin costo todavía'
+              : `${costo.margenPen === null ? '' : `${moneda(costo.margenPen)} · `}sobre la cotización aprobada sin IGV`,
+            hoySeria(costo),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           tono={costo.margenPct !== null && costo.margenPct < 0 ? 'peligro' : undefined}
         />
       )}

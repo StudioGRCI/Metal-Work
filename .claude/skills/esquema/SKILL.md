@@ -209,6 +209,19 @@ decididas. Una función que manda un aviso dice cinco cosas, no una:
 Los títulos son la llave de 3 y 4: cambiar el texto de uno obliga a cambiarlo
 también ahí. Los checks 596, 597 y 598 lo prueban.
 
+Y la **vuelta atrás**: lo que se anula, se rechaza o cambia de dueño se le dice a
+quien ya se había enterado. Los dieciséis avisos que faltaban eran casi todos eso
+(la OT, el pago, la compra o el subcontrato anulado seguían vivos para quien los
+esperaba; migración `20270115520000`, checks 599 a 601). Va en un disparador
+propio, `after … when (old… is null and new… is not null)`, con su cuerpo en un
+`begin … exception when others then raise warning` para que un aviso que falla no
+deshaga la anulación, un solo aviso por cuenta y ninguno a quien lo hizo.
+Y ese aviso también tiene su vuelta: la OT que se reabre o se reemplaza, el pago
+que se vuelve a hacer y el código que se corrige lo cierran. Los auditores
+encontraron cuatro que seguían diciendo «vuelve a estar por pagar» o «ya puede
+salir» de algo que ya no era así. Un aviso nuevo se carga también en la
+demostración con su fecha y su leído, o `datos-demo.sql` se detiene.
+
 ## Trampas
 
 - **Una tabla con permiso por columna no entrega la columna nueva.** Desde la
@@ -232,6 +245,21 @@ también ahí. Los checks 596, 597 y 598 lo prueban.
   llenar necesita su `grant insert (columna)`. Y `authenticated` no tiene
   `update` sobre la tabla: lo que se le escribe después (el aviso a portería)
   va por una función que corre como dueña y sella quién y cuándo.
+
+- **Una OT puede tener varias actas: la vigente es la que no está anulada.**
+  Desde la migración 20270120100000 el acta mal registrada se anula
+  (`anular_acta_de_conformidad`) y se registra otra, así que toda lectura de
+  `ot_entregas` por su OT lleva `anulada_en is null`, en SQL y en `src/lib/datos`
+  (con PostgREST, `.is('anulada_en', null)`; en un embebido desde `ot_salidas`,
+  `.is('entrega.anulada_en', null)`). Sin eso la anulada seguía facturando la
+  OT o dando garantía a la unidad. La llave única es un índice parcial con el
+  nombre de antes (`uq_ot_entregas_orden`): un `on conflict (orden_id)` sobre
+  esa tabla lleva `where anulada_en is null` o cae, y el embebido `ot_entregas`
+  desde la OT llega como lista.
+- **En un disparador BEFORE, la columna `generated` llega vacía en `new`.**
+  `garantia_vence` se calcula después de los BEFORE: comparar `to_jsonb(new)`
+  con `to_jsonb(old)` para congelar una fila la daba siempre por cambiada. Se
+  deja fuera de la comparación, como `actualizado_en`.
 
 *(Sección viva: aquí se anota lo que salió mal al tocar el esquema. Ver `aprender`.)*
 

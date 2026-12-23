@@ -78,6 +78,8 @@ end $$;
 do $$
 begin
   update public.empresa set dias_laborables = '{1,2,3,4,5}';
+  -- El cambio rige desde hoy (check 675); aquí se miran fechas fijas, que pueden ser pasadas.
+  delete from public.dias_de_taller_anteriores;
 
   -- Sin sábado, del viernes 28 de agosto se pasa al lunes 31 con un solo día.
   if public.sumar_dias_habiles(date '2026-08-28', 1) <> date '2026-08-31' then
@@ -87,6 +89,7 @@ begin
   raise notice '  ok · si la empresa cierra los sábados, los plazos se corren solos';
 
   update public.empresa set dias_laborables = '{1,2,3,4,5,6}';
+  delete from public.dias_de_taller_anteriores;
 end $$;
 
 -- --------------------------------------------------------- contar entre dos

@@ -4,7 +4,7 @@
   "puesto": "Diseño e Ingeniería",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Diseño, ficha técnica, medidas generales, vistas, código interno, orden de trabajo, Planos, Adjuntar ficha técnica, Lo que Diseño entrega, Tramitador, Acabados, Producción, Gerencia de Producción, logos, trámites.",
+  "pista_whisper": "Metal Work. Diseño, ficha técnica, medidas generales, vistas, código interno, orden de trabajo, Planos, Ir a la ficha técnica, Adjuntar ficha técnica, Lo que Diseño entrega, Tramitador, Acabados, Producción, Gerencia de Producción, logos, trámites.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["La ficha no decía qué llevaba", "Cualquier archivo la daba por entregada"],
-      "ahora": { "captura": "01-codigo", "resalte": "falta", "puntos": ["Dos partes: medidas generales y vistas", "El sistema dice cuál falta"] },
+      "ahora": { "captura": "02-partes", "resalte": "falta", "puntos": ["Dos partes: medidas generales y vistas", "El sistema dice cuál falta"] },
       "frases": [
         "Antes, la ficha técnica no decía qué llevaba, y cualquier archivo la daba por entregada.",
         "Ahora va en dos partes, medidas generales y vistas, y el sistema te dice cuál falta."
@@ -26,13 +26,13 @@
       "rotulo": "Abre el código de la unidad",
       "tomas": [
         { "captura": "01-codigo", "resalte": "entrada" },
-        { "captura": "01-codigo", "resalte": "falta", "desdeFrase": 1 },
-        { "captura": "01-codigo", "resalte": "entrega", "desdeFrase": 2 }
+        { "captura": "01-codigo", "resalte": "salto", "desdeFrase": 1 },
+        { "captura": "02-entrega", "resalte": "entrega", "desdeFrase": 2 }
       ],
       "frases": [
         "Entra a Planos, y abre el código de la unidad.",
-        "Junto a la orden de trabajo, la ficha dice qué le falta.",
-        "Y en Lo que Diseño entrega, todavía falta la ficha."
+        "Junto a la orden de trabajo, toca Ir a la ficha técnica.",
+        "En Lo que Diseño entrega ves que todavía falta."
       ]
     },
     {

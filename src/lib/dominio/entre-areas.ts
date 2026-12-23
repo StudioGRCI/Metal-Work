@@ -274,6 +274,8 @@ export type OtDelTablero = {
   liberada?: boolean | null
   /** Cuándo la liberó: desde entonces la tiene quien registra el acta. */
   liberadaEn?: string | null
+  /** Cuándo se anuló su última acta: desde entonces vuelve a faltar la correcta. */
+  actaAnuladaEn?: string | null
   /**
    * Es una garantía o un mantenimiento (`soloCambiaDeEstado` de
    * `estado-de-la-ot.ts`): su OT solo cambia de estado, y terminada o entregada
@@ -342,7 +344,8 @@ export function loQueEsperaLaOt(
       tiene: puede.entregar.nombre,
       espera: yaSalio ? 'Registra el acta de conformidad: la unidad ya salió de la planta.' : 'Registra el acta de conformidad.',
       // Con la liberación a la vista, desde que Tesorería liberó: antes no la podía registrar.
-      desde: masReciente([desde, ot.liberadaEn ?? null]) ?? desde,
+      // Y desde que se anuló la mala, si la tuvo: hasta ese día no faltaba.
+      desde: masReciente([desde, ot.liberadaEn ?? null, ot.actaAnuladaEn ?? null]) ?? desde,
       sinCuenta: puede.entregar.sinCuenta,
     }
   }

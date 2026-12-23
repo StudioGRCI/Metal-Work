@@ -514,7 +514,7 @@ export async function ordenesPorEntrega(limite = 8) {
   const { data, error, count } = await supabase
     .from('ot_resumen')
     .select(
-      'id, numero, estado, prioridad, cliente_id, cliente, placa, unidad_id, codigo_interno, numero_chasis, marca, modelo, avance_porcentaje, fecha_entrega_comprometida, dias_atraso',
+      'id, numero, tipo_trabajo, estado, prioridad, cliente_id, cliente, placa, unidad_id, codigo_interno, numero_chasis, marca, modelo, avance_porcentaje, fecha_entrega_comprometida, dias_atraso',
       { count: 'exact' },
     )
     .in('estado', ESTADOS_ABIERTOS)
@@ -589,16 +589,105 @@ export const salidaDelVehiculoDeLaOt = cache(async (ordenId: string): Promise<st
   return data?.[0]?.salida_en ?? null
 })
 
+/** Un acta de conformidad anulada: conserva su número y dice por qué, quién y cuándo. */
+export type ActaAnulada = {
+  id: string
+  numero: string
+  fecha_entrega: string
+  recibe_nombre: string
+  recibe_cargo: string | null
+  /** Lo que decía el acta: con el motivo a la vista, se puede comparar. */
+  garantia_meses: number
+  garantia_vence: string | null
+  conforme: boolean
+  observaciones: string | null
+  motivo_anulacion: string
+  anulada_en: string
+  /** El puesto de quien la anuló; `null` si no se lee. */
+  puesto: string | null
+  /** La unidad ya se había entregado: el acta correcta conserva su fecha y lo que ya se hizo. */
+  unidad_ya_entregada: boolean
+  /** Cuándo se avisó a portería, si se avisó: el aviso pasa al acta correcta. */
+  aviso_en: string | null
+  /** Lo que decía su constancia de salida: pasa también al acta correcta… */
+  constancia: string | null
+  /** …salvo que quien anuló dijera que también estaba mal: entonces se registra otra. */
+  constancia_tambien_mal: boolean
+}
+
+/**
+ * Las actas anuladas de la OT, la última primero (migración 20270120100000).
+ * Las ve quien ve la OT, igual que la vigente. `null` si no se pudieron leer: la
+ * pantalla sale igual, porque lo que manda es el acta vigente, y lo dice.
+ */
+export const actasAnuladasDeLaOt = cache(async (ordenId: string): Promise<ActaAnulada[] | null> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('ot_entregas')
+    .select(
+      'id, numero, fecha_entrega, recibe_nombre, recibe_cargo, garantia_meses, garantia_vence, conforme, observaciones, motivo_anulacion, anulada_en, unidad_ya_entregada, constancia_tambien_mal, salida_confirmada_en,' +
+        ' quien:usuarios!ot_entregas_anulada_por_fkey(puesto), salidas:ot_salidas(constancia)',
+    )
+    .eq('orden_id', ordenId)
+    .not('anulada_en', 'is', null)
+    .order('anulada_en', { ascending: false })
+  if (error) {
+    console.error(`OT: no se pudieron leer sus actas anuladas: ${error.message}`)
+    return null
+  }
+  type Fila = Omit<ActaAnulada, 'puesto' | 'aviso_en' | 'constancia' | 'constancia_tambien_mal'> & {
+    constancia_tambien_mal: boolean | null
+    salida_confirmada_en: string | null
+    quien: { puesto: string | null } | null
+    salidas: { constancia: string } | { constancia: string }[] | null
+  }
+  return ((data ?? []) as unknown as Fila[]).map(({ quien, salidas, salida_confirmada_en, ...acta }) => ({
+    ...acta,
+    puesto: quien?.puesto ?? null,
+    aviso_en: salida_confirmada_en,
+    constancia: [salidas ?? []].flat()[0]?.constancia ?? null,
+    constancia_tambien_mal: Boolean(acta.constancia_tambien_mal),
+  }))
+})
+
+/** Dónde está la unidad según el registro de vehículos (`ot_donde_esta_su_unidad`). */
+export type DondeEstaLaUnidad = 'SALIO' | 'EN_PLANTA' | 'SIN_REGISTRO'
+
+/**
+ * Lo pide la ventana que anula el acta, para preguntar si la unidad ya se
+ * entregó solo cuando el sistema no lo sabe. Si no se puede leer, se pregunta:
+ * la base igual hace caso primero al registro del vehículo.
+ */
+export async function dondeEstaSuUnidad(ordenId: string): Promise<DondeEstaLaUnidad> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ot_donde_esta_su_unidad', { p_orden: ordenId })
+  if (error) console.error(`OT: no se pudo leer dónde está su unidad: ${error.message}`)
+  return data === 'SALIO' || data === 'EN_PLANTA' ? data : 'SIN_REGISTRO'
+}
+
+/**
+ * Si la última acta de la OT se registró antes de que entrara su vehículo: su
+ * aviso a portería y su constancia no son de esa salida, y el acta que la
+ * reemplace no los conserva (`fn_acta_recoge_lo_de_la_anulada`). Si no se puede
+ * leer se da por que sí pasan, que es lo de casi siempre.
+ */
+export async function suActaEsAnteriorAlVehiculo(ordenId: string): Promise<boolean> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ot_acta_anterior_a_su_vehiculo', { p_orden: ordenId })
+  if (error) console.error(`OT: no se pudo leer si su acta es anterior al vehículo: ${error.message}`)
+  return data === true
+}
+
 /**
  * Las tres compuertas de salida: papeles, tesorería y portería. Y, aparte, la
  * salida del vehículo según su registro de ingreso y salida
  * (`salidaDelVehiculo`): desde la entrega 2 del plan de áreas independientes
  * esa salida entrega la OT aunque falte el acta, y la tarjeta lo tiene que decir.
  */
-export async function estadoDeSalida(ordenId: string) {
+export async function estadoDeSalida(ordenId: string, opciones: { anulaElActa: boolean }) {
   const supabase = await createClient()
 
-  const [liberacion, entrega, fisica, salidaDelVehiculo] = await Promise.all([
+  const [liberacion, entrega, fisica, salidaDelVehiculo, anuladas, dondeEsta, actaAnteriorAlVehiculo] = await Promise.all([
     supabase
       .from('liberaciones_tesoreria')
       .select('liberado_en, observacion, liberador:usuarios!liberaciones_tesoreria_liberado_por_fkey(puesto)')
@@ -608,11 +697,17 @@ export async function estadoDeSalida(ordenId: string) {
       .from('ot_entregas')
       .select('id, numero, fecha_entrega, salida_confirmada_en, confirmador:usuarios!ot_entregas_salida_confirmada_por_fkey(puesto)')
       .eq('orden_id', ordenId)
+      // La vigente: las anuladas van aparte.
+      .is('anulada_en', null)
       .maybeSingle(),
     supabase.from('ot_salidas')
       .select('id, creado_en, constancia, responsable:usuarios!ot_salidas_registrado_por_fkey(cargo), entrega:ot_entregas!inner(orden_id)')
-      .eq('entrega.orden_id', ordenId).maybeSingle(),
+      .eq('entrega.orden_id', ordenId).is('entrega.anulada_en', null).maybeSingle(),
     salidaDelVehiculoDeLaOt(ordenId),
+    actasAnuladasDeLaOt(ordenId),
+    // Solo a quien puede anular el acta: es lo que su ventana necesita saber.
+    opciones.anulaElActa ? dondeEstaSuUnidad(ordenId) : Promise.resolve(null),
+    suActaEsAnteriorAlVehiculo(ordenId),
   ])
 
   if (liberacion.error) throw new Error(`No se pudo leer la liberación: ${liberacion.error.message}`)
@@ -623,6 +718,12 @@ export async function estadoDeSalida(ordenId: string) {
     /** Cuándo salió el vehículo de la planta, según su registro; `null` si no salió o salió al arenado. */
     salidaDelVehiculo: salidaDelVehiculo ? { salida_en: salidaDelVehiculo } : null,
     fisica: fisica.data,
+    /** Las actas que se anularon, la última primero; `null` si no se pudieron leer. */
+    anuladas,
+    /** Dónde está la unidad, solo para quien puede anular el acta. */
+    dondeEsta,
+    /** El aviso y la constancia de su última acta no pasan a la que la reemplace. */
+    actaAnteriorAlVehiculo,
     liberacion: liberacion.data as unknown as {
       liberado_en: string
       observacion: string | null

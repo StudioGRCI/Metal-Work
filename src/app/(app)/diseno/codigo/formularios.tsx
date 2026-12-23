@@ -1511,7 +1511,7 @@ export function SubirFicha({
             // El que quedó en duda no va entre «los que faltan»: elegirlo otra vez sin mirar lo repetiría.
             const pendientes = elegidos.slice(duda ? i + 1 : i).map((x) => `«${x.archivo.name}»`).join(', ')
             const enDuda = duda ? `De ${nombre} no se sabe si quedó: mira si ya está en la ficha de la OT antes de elegirlo otra vez.` : ''
-            // Los que quedaron se ven ya junto a la OT.
+            // Los que quedaron se ven ya en su parte de la ficha.
             if (listos.length > 0) refrescarSiEsDeLaPestana(router)
             return {
               ok: false,

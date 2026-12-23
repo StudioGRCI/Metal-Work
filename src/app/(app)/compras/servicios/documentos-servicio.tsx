@@ -30,10 +30,13 @@ const esComprobante = (tipo: string) => (COMPROBANTES_DE_SERVICIO as readonly st
  */
 export function ListaDocumentosServicio({
   documentos,
+  de,
   anula,
   enOtraMoneda = false,
 }: {
   documentos: DocumentoDeServicio[]
+  /** De qué OS y de qué proveedor son: se lee arriba en el visor, donde «Contrato» solo no dice nada. */
+  de: string
   anula: boolean
   /** La OS no está en soles: anular su factura la devuelve al tipo de cambio del día en que se emitió. */
   enOtraMoneda?: boolean
@@ -44,7 +47,7 @@ export function ListaDocumentosServicio({
       {documentos.map((d) => (
         <li key={d.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           {d.url ? (
-            <a href={d.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-0 items-center gap-1 font-medium text-acento hover:underline sm:min-h-0">
+            <a href={d.url} target="_blank" rel="noreferrer" data-visor-detalle={de} className="inline-flex min-h-11 min-w-0 items-center gap-1 font-medium text-acento hover:underline sm:min-h-0">
               <FileText aria-hidden className="size-3.5 shrink-0" />
               <span className="tabular truncate">{etiquetaDocumentoServicio(d)}</span>
             </a>

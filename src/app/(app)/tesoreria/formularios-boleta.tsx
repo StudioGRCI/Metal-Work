@@ -14,7 +14,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
-import { nombreMoneda, type CuentaParaPagar } from '@/lib/dominio/caja'
+import { nombreMoneda, SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, MAXIMO_MB_FINANZAS, QUEDA_PAGADO_CAMBIO, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
 import {
   facturaSegunElRechazo,
@@ -210,7 +210,7 @@ export function RegistrarDevolucion({
         <form onSubmit={alEnviar} className="space-y-4">
           <SinCuentasEnLaCaja cuentas={cuentas} tipo="devolucion" />
           <p className="text-sm text-texto-suave">
-            Regístrala aquí el día que entra, no en Caja diaria: la caja la toma sola. Si ya la anotaste a mano, anula antes ese movimiento.
+            Regístrala aquí el día que entra, no en Caja diaria: la caja la toma sola. Si ya la anotaste a mano, elige su cuenta y di que es esa: no se suma otra vez.
           </p>
           <input type="hidden" name="id" value={devolucion.id ?? ''} />
           <input type="hidden" name="orden_compra_id" value={ordenCompraId} />
@@ -352,7 +352,7 @@ export function AnularDevolucion({
         titulo="Anular la devolución"
         descripcion={
           noSeAnula ??
-          `Queda en el historial con su motivo y su constancia, y la caja diaria anula su ingreso; si su día ya está cerrado, hoy sale de esa cuenta lo que entró. ${queQueda}`
+          `Queda en el historial con su motivo y su constancia, y la caja diaria anula su ingreso, ${SALVO_LO_ANOTADO}. Si su día ya está cerrado, hoy sale de esa cuenta lo que entró. ${queQueda}`
         }
         ancho="md"
       >
