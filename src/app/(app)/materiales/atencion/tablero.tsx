@@ -247,7 +247,7 @@ export function TableroMateriales({
                         key={`condicion-${compra.orden_compra_id}`} compra={compra} />)}
                       {[compra].map((compra) => compra.orden_compra_id && <RecojoCompra
                         key={compra.orden_compra_id} compra={compra} />)}
-                      {[compra].map(c=><Link key={'pdf-'+c.orden_compra_id} href={`/compras/${c.orden_compra_id}/pdf`} className="inline-flex min-h-11 items-center text-sm font-medium text-acento underline">Descargar compra {c.nombre}</Link>)}
+                      {[compra].map(c=><Link key={'pdf-'+c.orden_compra_id} href={`/compras/${c.orden_compra_id}/pdf`} prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-acento underline">Descargar compra {c.nombre}</Link>)}
                       {lineasCompra.filter((compra) => compra.precio_unitario === null).map((compra) => (
                         <PrecioCompra key={compra.id} compra={compra} />
                       ))}

@@ -7,6 +7,8 @@
  *       con 17 entra. Sube el DUA y la base lo anota con su archivo en Storage.
  *       Contabilidad abre la misma unidad, no ve «Registrar la hoja», no se le
  *       ofrece el DUA y sube la factura de Metal Work.
+ *       En toda la corrida, ningún documento se pide sin que alguien toque
+ *       «Ver»: abrir la hoja de una unidad los bajaba todos.
  *   40. La lista dice qué falta de cada unidad y baja su reporte en Excel.
  *   41. Gerencia abre el reporte trimestral PRODUCE, con las dos tablas
  *       marcadas, y lo baja en Excel y en PDF de un clic. Ventas no entra ni lo
@@ -123,12 +125,18 @@ async function entrar(correo, viewport) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(String(e).slice(0, 300)))
+  // Los documentos que el navegador pide sin que nadie toque «Ver». Solo pasa en la
+  // aplicación compilada (next build y next start), como en la nube.
+  const sinTocar = []
+  pagina.on('request', (r) => {
+    if (r.url().includes('/tramites/documentacion/archivo/') && r.headers()['next-router-prefetch']) sinTocar.push(r.url())
+  })
   await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}), pagina.click('button[type="submit"]')])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  return { pagina, contexto, errores }
+  return { pagina, contexto, errores, sinTocar }
 }
 
 async function bajar(pagina, ruta) {
@@ -235,7 +243,7 @@ try {
 
   // ---------------------------------------------- 39: Contabilidad sube la factura de Metal Work
   {
-    const { pagina, contexto, errores } = await entrar(CUENTAS.contabilidad, MONITOR)
+    const { pagina, contexto, errores, sinTocar } = await entrar(CUENTAS.contabilidad, MONITOR)
     await pagina.goto(`${BASE}/tramites/documentacion/${deMontaje.id}`, { waitUntil: 'networkidle' })
     comprobar((await pagina.locator('[data-accion="editar-hoja"]').count()) === 0, 'Contabilidad no ve «Registrar/Corregir la hoja»')
     await pagina.locator('[data-accion="subir-documento"]').first().click()
@@ -259,6 +267,8 @@ try {
     await pagina.waitForTimeout(500)
     const facturasDespues = await contar()
     comprobar(facturasDespues === facturasAntes + 1, `el clic anotó una factura de Metal Work a nombre de Contabilidad (${facturasAntes} → ${facturasDespues})`)
+    const conVer = await pagina.locator('a[href^="/tramites/documentacion/archivo/"]').count()
+    comprobar(conVer > 0 && sinTocar.length === 0, `ningún documento se pide sin tocar «Ver» (${conVer} en pantalla, ${sinTocar.length} pedidos solos)`)
     await pagina.goto(`${BASE}/tramites/documentacion?vista=factura`, { waitUntil: 'networkidle' })
     comprobar((await pagina.locator(`tr[data-unidad="${deMontaje.id}"]`).count()) === 0, 'con su factura, la unidad sale de «Sin factura de Metal Work»')
     await pagina.screenshot({ path: `${CAPTURAS}/e9-39-ficha-contabilidad-1440.png`, fullPage: true })

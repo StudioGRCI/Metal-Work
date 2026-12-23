@@ -247,7 +247,7 @@ function ListaDeDocumentos({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {retirado && <Insignia tono="neutro">Retirado</Insignia>}
-              <EnlaceBoton href={`/tramites/documentacion/archivo/${d.id}`} target="_blank" rel="noopener" variante="contorno" tamano="sm" aria-label={`Ver ${nombre}`}>
+              <EnlaceBoton href={`/tramites/documentacion/archivo/${d.id}`} target="_blank" rel="noopener" prefetch={false} variante="contorno" tamano="sm" aria-label={`Ver ${nombre}`}>
                 <ExternalLink aria-hidden className="size-4" />
                 Ver
               </EnlaceBoton>
