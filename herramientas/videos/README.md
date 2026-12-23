@@ -495,6 +495,42 @@ de dos en dos, porque el segundo de cada par confirma lo que dejó el primero:
 - Para repetir los de vehículos sin rehacer el banco, se anula antes el ingreso de `BNC-101` con
   `anular_registro_vehiculo` y la cuenta de Requerimientos: un registro no se borra.
 
+### Los de las áreas conectadas (entrega 8C, factura, garantías y costeo)
+
+La entrega 6 del mismo plan dejó facturar antes de la OT (regla 2), registrar el reclamo de una
+unidad que no está en la lista (regla 4), anotar la causa de la garantía con el taller trabajando
+(regla 5) y ver en «Entre áreas» lo que falta para cerrar un costeo (regla 38). Un video por tarea y
+por puesto, en este orden sobre un banco recién preparado:
+
+| Entrega | Video (puesto) | Banco |
+| --- | --- | --- |
+| 6A | `como-facturar-una-cotizacion-que-todavia-no-tiene-ot` (Contabilidad) | recién preparado; fuera de cámara Ventas sube la cotización inventada `9061-2026` y Gerencia la aprueba. Se detiene si `9061` ya existe |
+| 6A | `como-cargar-la-ot-de-una-cotizacion-ya-facturada` (Administración) | detrás del anterior; carga la OT `9161-2026` y la factura toma el código |
+| 6B | `como-registrar-un-reclamo-de-una-unidad-que-no-esta-en-la-lista` (Ventas) | recién preparado, con el reloj del banco: registra a las 10:20 una plataforma «sin placa a la vista» |
+| 6B | `como-confirmar-la-unidad-de-un-reclamo-de-garantia` (Diseño e Ingeniería) | detrás del anterior; confirma la unidad del cliente |
+| 6B | `como-anotar-la-causa-de-una-garantia-sin-esperar-al-taller` (Control de calidad) | detrás del anterior; fuera de cámara Administración abre la OT de garantía `9361-2026` en papel y Gerencia la aprueba |
+| 6C | `como-ver-lo-que-falta-para-cerrar-un-costeo` (Gerencia) | cualquiera recién preparado; deja una salida sin precio de un disco de corte en la unidad entregada y la valoriza con la sesión de Logística, y en el `finally` la quita |
+
+- Las otras caras van en los manuales, no en video: Tesorería cobra la factura sin OT como
+  cualquier otra; Administración abre la OT de garantía cuando Diseño confirma, y el reclamo con
+  la causa ya anotada se cierra al terminar la garantía; Gerencia solo consulta. Gerencia Comercial
+  registra el reclamo en la misma ventana que Ventas, así que le sirve el video de Ventas: su manual
+  lo nombra.
+- El monto de la cotización es inventado (S/ 52,864.00 con IGV) y se declara en
+  `montosInventados`: sin dos cifras iguales seguidas en la parte entera, porque con S/ 56,640.00
+  el OCR de la revisión leía «5640.00» y lo tomaba por un monto real. Los demás montos de la demostración salen
+  borrosos con `tapando`; donde el código interno es de la tarea, con `patron: IMPORTES`, para que
+  se lea.
+- Las horas («10:20 a. m.») se tapan junto con los montos: el OCR las lee como importes.
+- En Unidades, la lista de la demostración va con el chasis (`/^[A-Z0-9]{10,20}$/`: hay uno de 18
+  caracteres), el vehículo con su año y la capacidad borrosos con `tapar`: el OCR lee «AXOR 3344
+  2019» como un DNI y «40.0 t» como un monto. La bandeja de reclamos de arriba se lee entera.
+- Administración y Diseño no tienen «Entre áreas» en el menú: llegan desde «Te toca» del Dashboard.
+- La salida del costeo se mete con `session_replication_role = replica` y el script se detiene si
+  la base no es `mw_demo`. Lleva un material sin compra con precio ni valorización: si tuviera
+  precio, no faltaría nada. El `finally` quita la salida y la valorización, pero el alta de la
+  valorización queda en `audit_log` del banco, como cualquier prueba; se va al preparar el banco.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la

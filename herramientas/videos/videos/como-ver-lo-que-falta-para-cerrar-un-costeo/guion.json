@@ -1,0 +1,141 @@
+{
+  "id": "como-ver-lo-que-falta-para-cerrar-un-costeo",
+  "tarea": "Cómo ver lo que falta para cerrar un costeo",
+  "puesto": "Gerencia",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia, Entre áreas, Cierre del costeo, código interno, Logística, salida del almacén sin precio, Costeo, cierre, mes.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Mira **qué falta** para cerrar cada costeo",
+      "frases": [
+        "Mira en un solo lugar qué falta para cerrar cada costeo."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Había que abrir el costeo de cada código",
+        "Y preguntar área por área"
+      ],
+      "ahora": {
+        "captura": "02-fila",
+        "resalte": [
+          "codigo",
+          "paso"
+        ],
+        "puntos": [
+          "Cada falta, con su área",
+          "Sabes a quién pedirla"
+        ]
+      },
+      "frases": [
+        "Antes, había que abrir el costeo de cada código para saber qué faltaba, y preguntar área por área.",
+        "Ahora Entre áreas te dice qué falta y qué área lo debe."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca Cierre del costeo",
+      "tomas": [
+        {
+          "captura": "01-entre-areas",
+          "resalte": [
+            "area",
+            "fila"
+          ]
+        }
+      ],
+      "frases": [
+        "En Entre áreas, busca Cierre del costeo. Cada falta va en la tarjeta del área que la debe."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Qué falta y de quién",
+      "tomas": [
+        {
+          "captura": "02-fila",
+          "resalte": [
+            "codigo",
+            "paso"
+          ]
+        },
+        {
+          "captura": "02-fila",
+          "resalte": "abrir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La fila dice el código interno, su OT, y qué le falta: aquí, Logística valoriza una salida sin precio.",
+        "Toca Abrir para ver el costeo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El costeo lo confirma",
+      "tomas": [
+        {
+          "captura": "03-cierre",
+          "resalte": "cierre"
+        }
+      ],
+      "frases": [
+        "En el Costeo del código, debajo de las cifras, se dice lo mismo: qué falta para cerrarlo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Hecho, se va solo",
+      "tomas": [
+        {
+          "captura": "04-se-fue",
+          "resalte": [
+            "titulo",
+            "busqueda"
+          ]
+        }
+      ],
+      "frases": [
+        "Cuando Logística pone el precio, la fila se va sola. No tienes que marcar nada."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Ves todo en un solo lugar",
+        "Sabes a qué área pedírselo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ves en un solo lugar qué detiene cada cierre.",
+        "Y sabes a qué área pedírselo, sin revisar código por código.",
+        "El sistema te muestra qué falta; tú decides a quién se lo pides."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Busca Cierre del costeo",
+        "Mira qué falta y de quién",
+        "Se va cuando se cumple"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: en Entre áreas, busca Cierre del costeo.",
+        "Dos: mira qué falta y qué área lo debe.",
+        "Tres: la fila se va sola cuando se cumple."
+      ]
+    }
+  ]
+}

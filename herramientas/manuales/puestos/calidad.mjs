@@ -1,4 +1,5 @@
-// Calidad (CALIDAD). Sin cambios de pantalla desde el 28/11; las etapas por área las arma RR. HH. (PR 321).
+// Calidad (CALIDAD). Las etapas por área las arma RR. HH. (PR 321). Áreas conectadas, entrega 6B (PR 409): anota
+// la causa de la garantía antes de que el taller termine, y el reclamo se cierra cuando Administración la termina (regla 5).
 const puesto = {
   archivo: 'Manual-de-Calidad',
   cuenta: 'calidad',
@@ -35,6 +36,7 @@ const puesto = {
     'La OT tiene la pestaña **Cotización aprobada**: qué cotización se aprobó y cuándo, lo que se fabrica, sus accesorios y la entrega comprometida. Sin precio ni forma de pago: eso lo ven Gerencia, Administración, Contabilidad y Tesorería.',
     'Las etapas de cada código las arma ahora **RR. HH.**, por área y con su plazo; cada área arma dentro su cronograma de actividades. Al inspeccionar eliges la etapa como siempre.',
     'En **Seguimiento por código** ves también el término del código y si pasa la entrega al cliente.',
+    '**La causa de una garantía la anotas cuando la sabes**, sin esperar al taller: con la OT de garantía en el taller, la ficha del reclamo ofrece «Anotar la causa». El reclamo dice «Causa anotada» y se cierra solo cuando Administración da por terminada la garantía. Si la anotas después de terminada, se cierra en el acto, como antes.',
   ],
   tareas: [
     {
@@ -68,12 +70,12 @@ const puesto = {
     },
     {
       titulo: 'Anotar la causa de un reclamo de garantía',
-      cuando: 'Cuando Administración dio por terminada la garantía. Te llega el aviso y el reclamo aparece en Garantías.',
+      cuando: 'En cuanto sepas por qué falló: con la OT de garantía en el taller, o cuando Administración da por terminada la garantía (te llega el aviso).',
       pasos: [
-        'Entra a **Garantías** y abre el reclamo.',
+        'Entra a **Garantías** y abre el reclamo. Con la garantía en el taller, la ficha dice que ya puedes anotar la causa y ofrece «Anotar la causa».',
         'Elige la causa: Fabricación, Material, Montaje, Uso del cliente, Desgaste u Otra.',
         'En «Qué pasó» escribe lo que encontraste al revisarla: qué falló y por qué.',
-        'Toca **Anotar y cerrar**. El reclamo queda cerrado con su causa y ya no se cambia.',
+        'Con el taller trabajando, toca «Anotar la causa»: el reclamo dice «Causa anotada» y se cierra solo cuando Administración termine la garantía. Con la garantía ya terminada, toca **Anotar y cerrar**: queda cerrado en el acto. La causa ya no se cambia. Video: «Cómo anotar la causa de una garantía sin esperar al taller».',
       ],
     },
   ],
@@ -86,7 +88,7 @@ const puesto = {
         ['Una inspección está «Por corregir» hace días', 'El área todavía no la marca corregida. La pantalla dice desde cuándo espera; Gerencia también lo ve.'],
         ['No encuentras el código interno', 'Solo aparecen los códigos que ya existen en el sistema. Si falta, lo registra Administración con su orden de trabajo.'],
         ['Registraste una inspección por error', 'Ábrela y anúlala con su motivo. No se borra: queda en la pestaña Anuladas.'],
-        ['No puedes anotar la causa de una garantía', 'Su trabajo todavía no está terminado. Administración lo da por terminado en la orden de trabajo.'],
+        ['No puedes anotar la causa de una garantía', 'Todavía no tiene su OT de garantía, o se anuló: Administración la abre o enlaza otra. Desde que la tiene ya puedes anotarla.'],
       ],
     },
   ],

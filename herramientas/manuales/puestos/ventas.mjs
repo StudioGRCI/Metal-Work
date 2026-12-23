@@ -1,4 +1,5 @@
-// Ventas (VENTAS). Desde el 17/12/2026 la cotización lleva su forma de pago.
+// Ventas (VENTAS). Desde el 17/12/2026 la cotización lleva su forma de pago. Áreas conectadas, entrega 6B
+// (PR 409): registra el reclamo de una unidad que no está en la lista, «por confirmar», y Diseño la confirma (regla 4).
 const puesto = {
   archivo: 'Manual-de-Ventas',
   cuenta: 'ventas',
@@ -31,6 +32,7 @@ const puesto = {
     'En **Trámites** ves también la ficha técnica de la unidad, cuando Diseño ya la adjuntó.',
     'En **Cotización** archivas la que registraste y el cliente no compró, con su motivo: sale de lo pendiente y se conserva tal cual. Desarchivarla le toca a Gerencia o a Administración.',
     'Cada cotización dice cuántas unidades están **en producción** y cuántas se entregaron, y el reporte sale por año, mes, semana o día en Excel y PDF.',
+    '**El reclamo de una unidad que no está en la lista** ya se registra: en la ventana eliges «No está: la describo», el cliente, y escribes cómo es la unidad. Sale con su número RG y «Unidad por confirmar»; Diseño la confirma en Unidades, y entonces Administración abre su OT de garantía. No esperas a nadie.',
   ],
   tareas: [
     {
@@ -57,6 +59,7 @@ const puesto = {
       pasos: [
         'Entra a **Garantías** y toca [[Registrar reclamo]].',
         'Elige la unidad: el cliente sale solo de la unidad. Escribe qué reclama el cliente y anota quién lo trae y su contacto.',
+        'Si la unidad no está en la lista, elige «No está: la describo»: elige el cliente y escribe cómo es (la placa, el chasis, la marca o el color). Va «por confirmar»: Diseño la confirma en Unidades. Video: «Cómo registrar un reclamo de una unidad que no está en la lista».',
         'Toma o elige hasta cuatro fotos de la falla y regístralo. Sale con su número RG y le llega a Administración.',
         'Mientras no tenga OT, puedes anularlo con su motivo. Nunca se borra.',
       ],

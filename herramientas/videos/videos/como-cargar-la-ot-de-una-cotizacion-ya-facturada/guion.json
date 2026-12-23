@@ -1,0 +1,171 @@
+{
+  "id": "como-cargar-la-ot-de-una-cotizacion-ya-facturada",
+  "tarea": "Cómo cargar la OT de una cotización ya facturada",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, Dashboard, Te toca, Entre áreas, cotización, factura, Contabilidad, OT, código interno, Subir el PDF de la OT, Guardar código y OT.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Carga la OT **y la factura toma su código**",
+      "frases": [
+        "Carga la OT, y la factura que ya existe toma su código sola."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Contabilidad te esperaba para facturar",
+        "Se cobraba tarde"
+      ],
+      "ahora": {
+        "captura": "04-ventana",
+        "resalte": [
+          "nota"
+        ],
+        "puntos": [
+          "Contabilidad ya facturó",
+          "Tú pones el código"
+        ]
+      },
+      "frases": [
+        "Antes, Contabilidad tenía que esperar tu OT para facturar, y se cobraba tarde.",
+        "Ahora factura primero, y tú cargas la OT cuando la tengas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Te lo avisa el Dashboard",
+      "tomas": [
+        {
+          "captura": "01-te-toca",
+          "resalte": "toca"
+        }
+      ],
+      "frases": [
+        "En el Dashboard, Te toca dice que un documento siguió sin tu paso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ábrelo desde Entre áreas",
+      "tomas": [
+        {
+          "captura": "02-abrir",
+          "resalte": [
+            "fila",
+            "abrir"
+          ]
+        }
+      ],
+      "frases": [
+        "En Entre áreas ves la factura, su cotización y lo que se espera de ti. Toca Abrir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube el PDF de la OT",
+      "tomas": [
+        {
+          "captura": "03-cotizacion",
+          "resalte": [
+            "numero",
+            "subir"
+          ]
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": [
+            "titulo",
+            "nota"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Llegas a la cotización. Toca Subir el PDF de la OT.",
+        "La ventana te dice que ya tiene factura, y que tomará el código que pongas aquí."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Código y número",
+      "tomas": [
+        {
+          "captura": "05-datos",
+          "resalte": [
+            "codigo",
+            "numero"
+          ]
+        },
+        {
+          "captura": "06-guardar",
+          "resalte": "guardar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Pon el código interno, el PDF y el número de la OT, como siempre.",
+        "Toca Guardar código y OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Tu pendiente se cierra",
+      "tomas": [
+        {
+          "captura": "07-con-codigo",
+          "resalte": [
+            "codigo",
+            "numero"
+          ]
+        },
+        {
+          "captura": "08-sin-pendiente",
+          "resalte": "titulo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Listo: la cotización tiene su código y su OT, y la factura lo tomó.",
+        "Y en Entre áreas, ese pendiente ya no está."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Nadie espera tu paso para cobrar",
+        "La factura queda con su código"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque nadie tiene que esperar tu paso para cobrar.",
+        "Y la factura queda con su código, sin que nadie la corrija a mano.",
+        "El sistema te avisa qué sigue; tú decides cuándo cargarla."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Mira Te toca",
+        "Sube el PDF de la OT",
+        "La factura toma el código"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: mira Te toca en el Dashboard.",
+        "Dos: sube el PDF de la OT con su código.",
+        "Tres: la factura toma el código sola."
+      ]
+    }
+  ]
+}

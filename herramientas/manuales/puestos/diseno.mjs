@@ -1,6 +1,7 @@
 // Diseño e Ingeniería (DISENO). Desde el 28/11: RR. HH. reparte las etapas (PR 321), Requerimientos autoriza
 // el metrado (PR 337), la ficha técnica en dos partes (PR 334), los DXF solo para Maestranza (PR 330) y la
-// lista de materiales la vuelve a cargar el jefe de Diseño (PR 355).
+// lista de materiales la vuelve a cargar el jefe de Diseño (PR 355). Áreas conectadas, entrega 6B (PR 409):
+// confirma en Unidades la unidad del reclamo de garantía que Ventas registró «por confirmar» (regla 4).
 const puesto = {
   archivo: 'Manual-de-Diseno-e-Ingenieria',
   cuenta: 'diseno',
@@ -43,8 +44,19 @@ const puesto = {
     'La **ficha técnica** se adjunta en dos partes, **medidas generales** y **vistas**, con varios archivos a la vez. «Lo que Diseño entrega» la da por entregada solo con las dos, y la ven Trámites, Acabados, Producción y la Gerencia de Producción. La supervisión da su V°B°.',
     'Los **DXF** los descarga solo Maestranza: Producción ya no los usa.',
     'En la **evaluación de desempeño** se escribe el nombre de quien evalúa.',
+    '**La unidad de un reclamo de garantía la confirmas tú**: cuando Ventas registra un reclamo de una unidad que no está en la lista, te llega a «Te toca» del Dashboard y a «Entre áreas». En **Unidades**, arriba, «Reclamos de garantía con la unidad por confirmar» dice cómo la describió Ventas; con «Confirmar la unidad» eliges cuál es entre las del cliente. Entonces Administración abre su OT de garantía.',
   ],
   tareas: [
+    {
+      titulo: 'Confirmar la unidad de un reclamo de garantía',
+      cuando: 'Cuando Ventas registra un reclamo con la unidad «por confirmar»: te llega a «Te toca».',
+      pasos: [
+        'En el **Dashboard**, «Te toca» dice que un documento siguió sin tu paso: ábrelo y, en **Entre áreas**, toca «Abrir» en el reclamo.',
+        'Llegas a **Unidades**: arriba está el reclamo, con el cliente y cómo describió Ventas la unidad. Toca «Confirmar la unidad».',
+        'Elige la unidad entre las activas del cliente y toca «Confirmar». Si no está, Ventas la agrega en la ficha del cliente.',
+        'El reclamo queda con su unidad, tu pendiente se cierra y Administración ya puede abrir su OT de garantía. Video: «Cómo confirmar la unidad de un reclamo de garantía».',
+      ],
+    },
     {
       titulo: 'Cargar lo de un código',
       cuando: 'Cuando entra una OT nueva.',
