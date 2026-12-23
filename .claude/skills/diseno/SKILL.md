@@ -994,7 +994,9 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   tamaño del formulario; y en una tabla las columnas llevan ancho propio y el
   vacío, su `colSpan` exacto. Y cuatro que vieron sus auditores: la que vuelve a
   esperar crece un aviso y corría las de abajo entre los dos toques, así que la
-  lista sujeta la fila que se tocó (`SujetaLaTocada`); el botón que envía cambia
+  lista sujeta la fila que se tocó (`SujetaLaTocada`), una sola para toda la
+  pantalla: con una por lista, la de abajo corría la página y el segundo toque
+  validaba la compra que acababa de entrar en la de arriba; el botón que envía cambia
   su ícono por la rueda, o a 360 px empuja a los demás a otro renglón y la fila
   guarda ese alto; lo de un pedido anterior (su error, su ventana) se suelta al
   volver a esperar, con `key={pedido}` o `useAlVolverAEsperar`; y `comoQuedaron`

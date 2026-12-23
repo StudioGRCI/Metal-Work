@@ -74,7 +74,6 @@ export const DECISION_EXTRAS: Record<string, { etiqueta: string; tono: Tono }> =
   RESERVAR: { etiqueta: 'Reservadas', tono: 'info' },
 }
 
-/** En qué va una planilla, según sus pagos y sus boletas. */
 /** La persona y el día: la llave de una jornada con horas extras. */
 export const llaveDeLaJornada = (f: { trabajador_id: string; fecha: string }) => `${f.trabajador_id}-${f.fecha}`
 
@@ -127,6 +126,7 @@ export function comoQuedaronLasExtras(decisiones: DecisionDeUnaJornada[]): Map<s
   )
 }
 
+/** En qué va una planilla, según sus pagos y sus boletas. */
 export type EstadoPlanilla = 'ANULADA' | 'POR_PAGAR' | 'PAGO_PARCIAL' | 'PAGADA' | 'BOLETAS_ENTREGADAS'
 
 export const ESTADO_PLANILLA: Record<EstadoPlanilla, { etiqueta: string; tono: Tono }> = {

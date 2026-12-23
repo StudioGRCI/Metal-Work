@@ -11,6 +11,7 @@ import { Tarjeta } from '@/components/ui/tarjeta'
 import { Ventana } from '@/components/ui/ventana'
 import { leerDecisiones, listaDeItems, textoDeDecisiones, type DecisionDelMetrado } from '@/lib/dominio/metrado-rq'
 import { useEnvio } from '@/lib/envio'
+import { cn } from '@/lib/utils'
 
 import { autorizarInsumos } from './acciones'
 
@@ -63,6 +64,34 @@ function comoQuedaron(insumos: { item: number; decision: ComoEsta }[]) {
 }
 
 /**
+ * Lo que se dice bajo los botones tras decidir una parte. Vale mientras la base dé esa
+ * decisión con el mismo sustento: seguía en verde «Ítem 1 autorizado» con el ítem 1 otra
+ * vez marcado y pidiendo noventa donde se habían autorizado cinco.
+ */
+function comoVaLaParte(
+  { hecho, suyos, decision }: { hecho: string; suyos: InsumoPorAutorizar[]; decision: DecisionDelMetrado },
+  vistos: InsumoPorAutorizar[],
+  esperan: InsumoPorAutorizar[],
+  decisionDe: (i: InsumoPorAutorizar) => ComoEsta,
+) {
+  const ahora = vistos.filter((i) => suyos.some((s) => s.item === i.item))
+  if (ahora.every((i) => suyos.some((s) => cual(s) === cual(i)) && decisionDe(i) === decision)) {
+    if (esperan.length === 0) return { vale: true, vuelve: false, texto: hecho }
+    const uno = esperan.length === 1
+    const siguen = uno ? `El ítem ${esperan[0].item} sigue esperando tu visto` : `Los ítems ${listaDeItems(esperan.map((i) => i.item))} siguen esperando tu visto`
+    const donde = decision === 'AUTORIZADO' ? `: ${uno ? 'márcalo arriba para decidirlo' : 'márcalos arriba para decidirlos'}` : ''
+    return { vale: true, vuelve: false, texto: `${hecho} ${siguen}${donde}.` }
+  }
+  const vuelven = esperan.filter((i) => ahora.includes(i)).map((i) => i.item)
+  if (vuelven.length === 0) return { vale: false, vuelve: false, texto: comoQuedaron(ahora.map((i) => ({ item: i.item, decision: decisionDe(i) }))) }
+  return {
+    vale: false,
+    vuelve: true,
+    texto: `${vuelven.length === 1 ? `El ítem ${vuelven[0]} vuelve` : `Los ítems ${listaDeItems(vuelven)} vuelven`} a esperar tu visto: mira el sustento de ahora.`,
+  }
+}
+
+/**
  * El visto de Requerimientos a lo que un RQ pide de más. Autorizar va de un toque, con
  * los insumos marcados; no autorizar pide la nota que le llega a quien pidió.
  *
@@ -90,20 +119,24 @@ export function VistoDelRequerimiento({
   const [vistos, setVistos] = useState(insumos)
   // Lo que contestó cada visto dado aquí, hasta que la pantalla traiga lo de la base.
   const [dados, setDados] = useState<ReadonlyMap<string, DecisionDelMetrado>>(new Map())
+  let otroSustento = false
   if (insumos !== recibidos) {
     setRecibidos(insumos)
     const ahora = new Map(insumos.map((i) => [i.item, i]))
     const estaban = new Set(vistos.map((i) => i.item))
+    otroSustento = vistos.some((i) => (ahora.get(i.item)?.sustentado ?? i.sustentado) !== i.sustentado)
     setVistos([...vistos.map((i) => ahora.get(i.item) ?? i), ...insumos.filter((i) => !estaban.has(i.item))])
     // El que ya no llega como pendiente, lo dice la base. El que sigue llegando se leyó
     // antes de decidirlo, y no recupera su casilla.
     const pendientes = new Set(insumos.map(cual))
     setDados(new Map([...dados].filter(([c]) => pendientes.has(c))))
   }
-  const [parcial, setParcial] = useState<{ texto: string; decision: DecisionDelMetrado } | null>(null)
+  // Lo que se decidió aquí de una parte del RQ (`suyos`, cada uno con su sustento).
+  const [parcial, setParcial] = useState<{ hecho: string; suyos: InsumoPorAutorizar[]; decision: DecisionDelMetrado } | null>(null)
   // Lo que se desmarcó, no lo marcado: el insumo que vuelve a esperar el visto
-  // (sustentado otra vez) llega marcado, y el que queda solo no tiene casilla.
-  const [desmarcados, setDesmarcados] = useState<ReadonlySet<string>>(new Set())
+  // (sustentado otra vez) llega marcado, y el que queda solo no tiene casilla. Por su
+  // ítem: el que se apartó sigue apartado aunque corrijan su sustento entre los dos toques.
+  const [desmarcados, setDesmarcados] = useState<ReadonlySet<number>>(new Set())
   const [rechazo, setRechazo] = useState(false)
 
   const enEspera = new Set(dice ? [] : insumos.map(cual).filter((c) => !dados.has(c)))
@@ -127,17 +160,9 @@ export function VistoDelRequerimiento({
     // Tras autorizar lo marcado, lo que se dejó fuera sigue fuera: volvía marcado y con
     // el botón listo, y el segundo toque autorizaba justo lo que se había apartado.
     if (decision === 'RECHAZADO') setDesmarcados(new Set())
-    const quedan = esperan.filter((i) => !items.includes(i.item)).map((i) => i.item)
-    if (quedan.length > 0) {
-      const uno = quedan.length === 1
-      const siguen = uno ? `El ítem ${quedan[0]} sigue esperando tu visto` : `Los ítems ${listaDeItems(quedan)} siguen esperando tu visto`
-      setParcial({
-        texto:
-          decision === 'AUTORIZADO'
-            ? `${nombrarItems(items)} ${items.length === 1 ? 'autorizado' : 'autorizados'}. ${siguen}: ${uno ? 'márcalo arriba para decidirlo' : 'márcalos arriba para decidirlos'}.`
-            : `${r.mensaje ?? ''} ${siguen}.`,
-        decision,
-      })
+    if (esperan.some((i) => !items.includes(i.item))) {
+      const hecho = decision === 'AUTORIZADO' ? `${nombrarItems(items)} ${items.length === 1 ? 'autorizado' : 'autorizados'}.` : (r.mensaje ?? '')
+      setParcial({ hecho, suyos: vistos.filter((i) => items.includes(i.item)), decision })
       return
     }
     const estado = new Map(leerDecisiones(decisiones))
@@ -155,17 +180,23 @@ export function VistoDelRequerimiento({
     setParcial(null)
     setRechazo(false)
   })
+  // El rechazo de lo que se tocó antes («ya está autorizado») no es del sustento de ahora.
+  if (otroSustento) {
+    autorizar.limpiar()
+    noAutorizar.limpiar()
+  }
   const conCasillas = vistos.length > 1
-  const elegidos = conCasillas ? esperan.filter((i) => !desmarcados.has(cual(i))) : esperan
+  const elegidos = conCasillas ? esperan.filter((i) => !desmarcados.has(i.item)) : esperan
   const ocupado = autorizar.enviando || noAutorizar.enviando
-  const marcar = (insumo: string, si: boolean) =>
+  const marcar = (item: number, si: boolean) =>
     setDesmarcados((previo) => {
       const nuevo = new Set(previo)
-      if (si) nuevo.delete(insumo)
-      else nuevo.add(insumo)
+      if (si) nuevo.delete(item)
+      else nuevo.add(item)
       return nuevo
     })
   const ocultos = elegidos.map((i) => <input key={i.item} type="hidden" name="item" value={i.item} />)
+  const deParte = parcial && comoVaLaParte(parcial, vistos, esperan, decisionDe)
   const todoAutorizado = vistos.every((i) => decisionDe(i) === 'AUTORIZADO')
 
   return (
@@ -184,9 +215,9 @@ export function VistoDelRequerimiento({
                       type="checkbox"
                       id={casilla}
                       className="size-4 accent-[var(--acento)]"
-                      checked={!desmarcados.has(cual(i))}
+                      checked={!desmarcados.has(i.item)}
                       disabled={ocupado}
-                      onChange={(e) => marcar(cual(i), e.target.checked)}
+                      onChange={(e) => marcar(i.item, e.target.checked)}
                       aria-describedby={`${casilla}-cuenta`}
                     />
                   </label>
@@ -257,13 +288,14 @@ export function VistoDelRequerimiento({
             No autorizar
           </Boton>
           {elegidos.length === 0 && !parcial && <p className="text-xs text-texto-suave">{esperan.length > 1 ? 'Marca al menos un insumo.' : 'Marca el insumo que falta.'}</p>}
-          {parcial && (
+          {deParte && (
             <AvisoEnfocado
               soloSiQuedoSuelto
               sinMoverLaPagina
-              className={parcial.decision === 'AUTORIZADO' ? 'basis-full' : 'basis-full text-texto'}
+              className={cn('basis-full', deParte.vuelve ? 'text-aviso' : !(deParte.vale && parcial.decision === 'AUTORIZADO') && 'text-texto')}
+              {...(deParte.vuelve ? { 'data-vuelve-a-esperar': numero } : {})}
             >
-              {parcial.texto}
+              {deParte.texto}
             </AvisoEnfocado>
           )}
           {antes !== null && !parcial && (

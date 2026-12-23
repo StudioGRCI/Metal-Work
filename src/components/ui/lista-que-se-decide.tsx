@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, createContext, useContext, useRef, useState } from 'react'
+import { Component, createContext, useContext, useId, useState } from 'react'
 
 import { TR } from '@/components/ui/tabla'
 import { cn } from '@/lib/utils'
@@ -84,7 +84,7 @@ export function ListaQueSeDecide({
     setRecibidas(filas)
     setVistas(enSuSitio(vistas, filas))
   }
-  const tocada = useRef<HTMLElement | null>(null)
+  const lista = useId()
   const [quedo] = useState(() => (id: string, dicho: Dicho) => setDichos((d) => new Map(d).set(id, dicho)))
 
   const esperan = new Set(filas.map((f) => f.id))
@@ -108,13 +108,13 @@ export function ListaQueSeDecide({
   return (
     <LoDecidido value={{ decididas, vuelven, pedidos, quedo }}>
       {vistas.map((f) => (
-        <Sitio key={f.id} decidida={decididas.has(f.id)} datos={f.datos} enTabla={enTabla} tocada={tocada}>
+        <Sitio key={f.id} decidida={decididas.has(f.id)} datos={f.datos} enTabla={enTabla} lista={lista}>
           {f.nodo}
         </Sitio>
       ))}
       {filas.length === 0 && vacia}
       {/* La última: mide cuando cada `Sitio` ya repuso su alto. Antes que ellos, con la lista encogida, corría la página. */}
-      <SujetaLaTocada tocada={tocada} />
+      <SujetaLaTocada lista={lista} />
     </LoDecidido>
   )
 }
@@ -177,26 +177,57 @@ function enSuSitio(vistas: Fila[], ahora: Fila[]): Fila[] {
   return [...vistas.map((f) => nuevas.get(f.id) ?? f), ...ahora.filter((f) => !estaban.has(f.id))]
 }
 
-type Tocada = React.RefObject<HTMLElement | null>
+/**
+ * La última fila que se tocó: una sola para toda la pantalla, aunque tenga dos listas (el
+ * Kardex, Horas extras). Con una por lista, la de abajo seguía sujetando la suya mientras se
+ * decidía en la de arriba: entraba una compra, corría la página su alto justo y el segundo
+ * toque validaba la que nadie había contado.
+ */
+let laTocada: { lista: string; caja: HTMLElement; hasta: number } | null = null
+
+/** Milisegundos. Lo que cabe entre dos toques: pasado eso el dedo ya va a otra fila, y sujetar esta se la correría. */
+const ENTRE_TOQUES = 5000
+
+const soltarLaTocada = () => {
+  laTocada = null
+}
 
 /**
- * La última fila que se tocó no se mueve de la pantalla cuando la lista se pone al día. Si
+ * La fila que se acaba de tocar no se mueve de la pantalla cuando la lista se pone al día. Si
  * una de más arriba vuelve a esperar, crece lo que mide su aviso (48 px en el teléfono), las
  * de abajo bajan y el segundo toque caía en los botones de la anterior. El navegador no lo
  * arregla solo: Chrome se sujeta de la primera fila a la vista, que puede ser la que crece,
  * y Safari no se sujeta. Es una clase por lo mismo que `Sitio`: mide justo antes del cambio.
+ *
+ * Un toque en otra parte la suelta, y también el dedo que solo la apoyó para desplazar
+ * (`pointercancel`). En `window` y al bajar: antes que el `onPointerDownCapture` de la fila,
+ * que la vuelve a poner.
  */
-class SujetaLaTocada extends Component<{ tocada: Tocada }> {
+class SujetaLaTocada extends Component<{ lista: string }> {
+  componentDidMount() {
+    window.addEventListener('pointerdown', soltarLaTocada, true)
+    window.addEventListener('pointercancel', soltarLaTocada, true)
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener('pointerdown', soltarLaTocada, true)
+    window.removeEventListener('pointercancel', soltarLaTocada, true)
+    if (laTocada?.lista === this.props.lista) soltarLaTocada()
+  }
+
   getSnapshotBeforeUpdate(): number | null {
-    const caja = this.props.tocada.current?.getBoundingClientRect()
+    if (laTocada?.lista !== this.props.lista) return null
+    // Con la conexión lenta la respuesta tarda más que eso: mientras su botón gira, cuenta de nuevo.
+    if (laTocada.caja.querySelector('.animate-spin')) laTocada.hasta = performance.now() + ENTRE_TOQUES
+    if (performance.now() > laTocada.hasta) return null
+    const caja = laTocada.caja.getBoundingClientRect()
     // La que ya no está a la vista no sujeta nada: movería lo que se está leyendo.
-    return caja && caja.bottom > 0 && caja.top < window.innerHeight ? caja.top : null
+    return caja.bottom > 0 && caja.top < window.innerHeight ? caja.top : null
   }
 
   componentDidUpdate(_antes: unknown, _estado: unknown, estaba: number | null) {
-    const caja = this.props.tocada.current
-    if (estaba === null || !caja?.isConnected) return
-    const corrida = caja.getBoundingClientRect().top - estaba
+    if (estaba === null || !laTocada?.caja.isConnected) return
+    const corrida = laTocada.caja.getBoundingClientRect().top - estaba
     if (Math.abs(corrida) >= 1) window.scrollBy({ top: corrida, behavior: 'instant' })
   }
 
@@ -212,7 +243,7 @@ class SujetaLaTocada extends Component<{ tocada: Tocada }> {
  * el teléfono). Es una clase porque solo `getSnapshotBeforeUpdate` mide justo
  * antes de que cambie.
  */
-class Sitio extends Component<{ decidida: boolean; enTabla: boolean; datos?: Fila['datos']; tocada: Tocada; children: React.ReactNode }> {
+class Sitio extends Component<{ decidida: boolean; enTabla: boolean; datos?: Fila['datos']; lista: string; children: React.ReactNode }> {
   caja: HTMLElement | null = null
   mira: ResizeObserver | null = null
   ponerCaja = (caja: HTMLElement | null) => {
@@ -220,7 +251,7 @@ class Sitio extends Component<{ decidida: boolean; enTabla: boolean; datos?: Fil
   }
 
   seToco = () => {
-    this.props.tocada.current = this.caja
+    if (this.caja) laTocada = { lista: this.props.lista, caja: this.caja, hasta: performance.now() + ENTRE_TOQUES }
   }
 
   getSnapshotBeforeUpdate(antes: { decidida: boolean }): number | null {

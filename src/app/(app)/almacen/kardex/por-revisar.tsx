@@ -125,7 +125,7 @@ function MaterialParaRevisar({ material: m, catalogos, existentes }: {
             <AvisoEnfocado soloSiQuedoSuelto sinQuitarloAOtroAviso={dice.texto === null} sinMoverLaPagina className={cn('flex-1', dice.texto === null && 'text-texto')}>
               {dice.texto ??
                 (sinGuardar && dice.estado === 'CONFIRMADO'
-                  ? `«${m.descripcion}» ya estaba confirmado desde tu primer envío: lo que corregiste no se guardó.`
+                  ? `«${m.descripcion}» ${dice.cambio ? 'ya estaba confirmado, con otros datos: lo último que corregiste no se guardó. Búscalo en el kardex para ver cómo quedó.' : 'ya estaba confirmado desde tu primer envío: lo que corregiste no se guardó.'}`
                   : comoLoDiceLaBase(m.descripcion, dice))}
             </AvisoEnfocado>
           </div>
