@@ -310,12 +310,18 @@ begin
   reset role;
 end $$;
 
--- ============================================ 2c. El IGV es el de la versión que se cobra
--- Ventas corrige la cotización (versión 2, por revisar) sin confirmar el IGV:
--- el código no adivina el precio. Al confirmarlo, vuelve el margen.
+-- ============================================ 2c. El precio es el que Gerencia aprobó, con el IGV de esa versión
+-- Ventas corrige la cotización (versión 2, por revisar): mientras Gerencia no la
+-- aprueba, el código sigue con el precio de la versión 1 (20270102100000). Una vez
+-- aprobada vale la 2, y sin su IGV confirmado el código no adivina el precio.
 do $$
-declare k jsonb;
+declare k jsonb; v_antes jsonb;
 begin
+  perform test.como_usuario(current_setting('prueba.gerente')::uuid);
+  set local role authenticated;
+  v_antes := pg_temp.costo('CHK397_A_26/01');
+  reset role;
+
   perform test.como_usuario(current_setting('prueba.vendedor')::uuid);
   set local role authenticated;
   update public.cotizaciones_pdf
@@ -327,8 +333,12 @@ begin
   perform test.como_usuario(current_setting('prueba.gerente')::uuid);
   set local role authenticated;
   k := pg_temp.costo('CHK397_A_26/01');
+  perform test.afirmar((k->>'precio_neto_pen')::numeric = 37000 and k = v_antes,
+    'con la corrección por revisar, el código sigue con lo que Gerencia aprobó: 37 000; salió ' || coalesce(k->>'precio_neto_pen', 'nada'));
+  update public.cotizaciones_pdf set estado = 'APROBADA' where id = current_setting('prueba.cot')::uuid;
+  k := pg_temp.costo('CHK397_A_26/01');
   perform test.afirmar((k->>'precio_neto_pen') is null and (k->>'margen_pct') is null and (k->>'venta_sin_igv_confirmado')::integer = 1,
-    'una corrección sin su IGV confirmado no tiene precio ni margen (como margen_ot); salió ' || coalesce(k->>'precio_neto_pen', 'nada'));
+    'la versión 2, aprobada sin su IGV confirmado, no tiene precio ni margen (como margen_ot); salió ' || coalesce(k->>'precio_neto_pen', 'nada'));
   perform test.debe_fallar(format('select public.cerrar_costeo_codigo(%L, %L)', 'CHK397_A_26/01', 'Unidad entregada al cliente'),
     'y no se cierra así: el cierre quedaría congelado sin margen', 'incluye IGV');
   reset role;

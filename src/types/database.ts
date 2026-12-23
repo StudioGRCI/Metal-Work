@@ -21209,6 +21209,18 @@ export type Database = {
         }
         Returns: boolean
       }
+      cotizacion_lo_aprobado: {
+        Args: {
+          p_cotizacion: string | null
+        }
+        Returns: {
+          monto: number | null
+          moneda: string | null
+          incluye_igv: boolean | null
+          unidades: number | null
+          aprobada_en: string | null
+        }[]
+      }
       cotizaciones_con_factura: {
         Args: {
           p_ids: string[] | null

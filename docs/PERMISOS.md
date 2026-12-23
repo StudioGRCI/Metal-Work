@@ -1767,6 +1767,20 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
   (`cotizaciones_pdf_versiones.tipo_carroceria_id` y `cantidad_unidades`;
   archivada antes, la carrocería sale de la OT y las unidades quedan vacías). Comprobado con el check `574` y con clic por
   puesto en el banco (`probar-cotizacion-por-codigo.mjs`).
+- **Solo vale el precio que Gerencia aprobó** (migración `20270102100000`).
+  Mientras una corrección está por revisar, o si Gerencia la rechazó, el margen
+  y el presupuesto de la OT y del código, el precio que congela el cierre del
+  costeo y lo que lee Contabilidad en Facturación siguen con la última versión
+  aprobada: su total, su moneda, su IGV, sus unidades y la fecha en que se
+  aprobó. Lo de la corrección entra recién cuando Gerencia la aprueba, y la
+  bandeja de Facturación la sigue marcando «en corrección», sin dejar facturar.
+  Lo resuelve `cotizacion_lo_aprobado`, que no se llama de afuera: la leen solo
+  las funciones que ya exigen su permiso. Comprobado con el check `620`.
+- La misma migración carga la merma y el presupuesto de cada OT al código con
+  que se costea: los de una garantía o un mantenimiento van a «OT N», no a la
+  unidad fabricada, y el estado de cuenta de los contratistas nombra la OT de
+  cada código. No cambia quién los fija ni quién los lee. Comprobado con los
+  checks `621` y `559`.
 - `ordenes_trabajo` no guarda un monto de cotización. Lo que Tesorería cobra
   sale de la factura de venta (`facturas_venta`), no de la cotización.
 - La cotización de venta no se arma ni se costea dentro de la aplicación. Se
