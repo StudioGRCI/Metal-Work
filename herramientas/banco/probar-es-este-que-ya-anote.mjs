@@ -89,7 +89,7 @@ const anotar = async (tipo, monto, dias, descripcion, codigo = null) =>
 const DEPOSITO = `Depósito del cliente ${SUFIJO}`
 const JUNTOS = `Transferencia por alquiler y luz ${SUFIJO}`
 const deposito = await anotar('INGRESO', 1000, 4, DEPOSITO)
-const { codigo: CODIGO } = await una(`select codigo_interno as codigo from ordenes_trabajo where codigo_interno is not null and estado <> 'ANULADA' order by numero limit 1`)
+const { codigo: CODIGO } = await una(`select codigo_interno as codigo from unidades where codigo_interno is not null order by codigo_interno limit 1`)
 const juntos = await anotar('EGRESO', 500, 0, JUNTOS, CODIGO)
 /** Lo que ese egreso anotado a mano suma todavía al costeo de su código. */
 const enElCosteo = async (id) => (await una(`select coalesce(sum(monto), 0)::float as n from codigo_interno_lineas_caja($1) where referencia_id = $2`, [CODIGO, id])).n
