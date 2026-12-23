@@ -604,6 +604,18 @@ export async function dxfDeCodigo(codigo: string | null): Promise<DxfDeCodigo[]>
   }))
 }
 
+/** Cuántos DXF vigentes tiene un código; `undefined` si no se pudo contar: la pestaña sale sin su cuenta. */
+export async function cuantosDxf(codigo: string): Promise<number | undefined> {
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('codigo_dxf')
+    .select('id', { count: 'exact', head: true })
+    .eq('codigo_interno', normalizarCodigo(codigo))
+    .is('quitado_en', null)
+  if (error) console.error(`No se pudieron contar los DXF de un código: ${error.message}`)
+  return count ?? undefined
+}
+
 /** Un plano de Diseño conectado a una actividad del cronograma del área. */
 export type PlanoDeActividad = {
   plano_id: string

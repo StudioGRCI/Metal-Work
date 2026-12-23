@@ -234,7 +234,7 @@ try {
     const { pagina, contexto } = await entrar('gerencia.local@metalwork.test')
     const ms = await ir(pagina, '/codigos-internos')
     comprobar(ms < RESPUESTA_MAXIMA_MS, `Códigos internos responde en ${(ms / 1000).toFixed(1)} s (antes, de 21 a 32 s)`)
-    const vistos = await pagina.locator('main li a[data-codigo]').evaluateAll((a) => a.map((l) => l.dataset.codigo))
+    const vistos = await pagina.locator('main li article[data-codigo]').evaluateAll((a) => a.map((l) => l.dataset.codigo))
     comprobar(vistos.length === POR_PAGINA, `pinta ${POR_PAGINA} por página (pintó ${vistos.length})`)
     comprobar(
       vistos.every((c) => !c.startsWith(prefijo) || Number(c.slice(prefijo.length)) > TERMINADOS),
@@ -245,7 +245,7 @@ try {
     comprobar(deCerrados === `Costeo cerrado (${cerrados.toLocaleString('es-PE')})`, `la pastilla dice «${deCerrados}» y la base tiene ${cerrados} cerrados`)
 
     await ir(pagina, '/codigos-internos?costeo=cerrados')
-    const filas = await pagina.locator('main li a[data-codigo]').count()
+    const filas = await pagina.locator('main li article[data-codigo]').count()
     const conInsignia = await pagina.locator('main li', { hasText: 'Costeo cerrado' }).count()
     comprobar(filas === POR_PAGINA && conInsignia === filas, `«Costeo cerrado» pinta ${filas}, todos con su insignia (${conInsignia})`)
 
@@ -254,7 +254,7 @@ try {
     comprobar(cuerpo.includes('Mira en «Costeo cerrado» (1)'), `buscado entre los abiertos, ${masViejo} avisa que está en «Costeo cerrado»`)
     await ir(pagina, `/codigos-internos?costeo=cerrados&q=${encodeURIComponent(masViejo)}`)
     const encontrado = await pagina
-      .locator(`main li a[data-codigo="${masViejo}"]`)
+      .locator(`main li article[data-codigo="${masViejo}"]`)
       .waitFor({ timeout: 10000 })
       .then(() => true)
       .catch(() => false)
