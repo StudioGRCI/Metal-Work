@@ -9,10 +9,11 @@
  *      dice qué cambió y tiene el cursor. «Ver lo de ahora» se ve entero y la pone
  *      al día sin recargar, el rojo pasa a ámbar, y entonces sí se aprueba. Si la
  *      corrigen otra vez, vuelve a decirlo; si deshacen la corrección, también. La
- *      que compra un requerimiento dice además si su unidad pasó a otra, y la del
- *      material nuevo, si Almacén le cambió el código, el nombre o la unidad. Un
- *      rojo sin atender pasa a ámbar en su sitio: no se lleva el cursor ni mueve la
- *      página, y si el cursor estaba en su botón, que se va, pasa al aviso.
+ *      directa dice la unidad para la que es y si pasó a otra; la que compra un
+ *      requerimiento, si la de él pasó a otra, y la del material nuevo, si Almacén
+ *      le cambió el código, el nombre o la unidad. Un rojo sin atender pasa a ámbar
+ *      en su sitio: no se lleva el cursor ni mueve la página, y si el cursor estaba
+ *      en su botón, que se va, pasa al aviso.
  *   2. «Rechazar» sigue la misma regla, y el motivo escrito no se pierde, tampoco
  *      al cerrar la ventana para mirar la tarjeta. Cerrada y vuelta a abrir, el
  *      motivo escrito sobre lo de antes no rechaza lo de ahora sin decirlo.
@@ -147,6 +148,7 @@ const oc = {
   quieta: await compra('QUIETA'),
   otra: await compra('OTRA'),
   vuelve: await compra('VUELVE'),
+  codigo: await compra('CODIGO'),
 }
 // La de un requerimiento: su unidad la dice el RQ, y Requerimientos puede pasarlo a otra.
 const consumible = await uno(
@@ -260,6 +262,9 @@ const estadoOc = async (o) => (await uno('select aprobacion from public.ordenes_
 const estadoOs = async (o) => (await uno('select aprobacion from public.ordenes_servicio where id = $1', [o.id])).aprobacion
 const enDb = (c) => uno('select estado, version from public.cotizaciones_pdf where id = $1', [c.id])
 
+/** La orden decidida se queda en su sitio y dice cómo quedó. */
+const yaDecidida = (pagina, o) => pagina.locator(`[data-decidida="${o.numero}"]`).waitFor({ timeout: 15000 }).catch(() => {})
+
 /** Toca «Aprobar» o «Rechazar» y espera el rechazo en el mismo sitio. */
 async function noEntra(donde, boton) {
   await boton.click()
@@ -318,6 +323,7 @@ try {
   await ir(ger, '/compras/aprobacion')
   const tarjetaOc = (o) => ger.locator(`#OC-${o.id}`)
   comprobar(/148[.,]31/.test(await tarjetaOc(oc.precio).innerText()), `Gerencia ve la ${oc.precio.numero} con su monto sin IGV (148.31)`)
+  comprobar(limpio(await tarjetaOc(oc.codigo).innerText()).includes('PLANTA · Almacén'), `y que la ${oc.codigo.numero}, directa, va a PLANTA por el almacén`)
 
   // Con la pantalla de Gerencia abierta, Logística corrige el precio con su botón…
   {
@@ -340,6 +346,8 @@ try {
   await comoPuesto('logistica', [`select public.fijar_condicion_pago_compra($1, 'CONTADO', 0, 'USD')`, [oc.moneda.id]])
   await comoPuesto('logistica', [`select public.corregir_orden_compra(gen_random_uuid(), $1, 'El proveedor solo emite boleta de venta', null, null, '{"con_factura": false}'::jsonb)`, [oc.boleta.id]])
   await comoPuesto('logistica', [`select public.fijar_condicion_pago_compra($1, 'CREDITO', 60, 'PEN')`, [oc.pago.id]])
+  const paraOtra = `QAV_${SUFIJO}_26/09`
+  await comoPuesto('logistica', [`select public.corregir_orden_compra(gen_random_uuid(), $1, 'Era para la unidad, no para la planta', null, null, $2::jsonb)`, [oc.codigo.id, JSON.stringify({ codigo_interno: paraOtra })]])
   const detalles = await consulta('select id, cantidad::float8 as cantidad from public.orden_compra_material_detalles where orden_compra_id = $1', [oc.lineas.id])
   const correccion = (await uno('select gen_random_uuid() as id')).id
   const justificante = `${oc.lineas.id}/${correccion}.pdf`
@@ -371,6 +379,7 @@ try {
     ['la factura', oc.boleta, 'ahora va con boleta.'],
     ['el pago', oc.pago, 'el pago pasó de contado a crédito a 60 días.'],
     ['las cantidades, por el mismo monto', oc.lineas, 'cambiaron sus insumos, sus cantidades o sus precios, por el mismo monto.'],
+    ['la unidad para la que es', oc.codigo, `el código interno pasó de PLANTA a ${paraOtra}.`],
     ['la unidad de su requerimiento', oc.unidad, `el código interno pasó de ${unidad.antes} a ${unidad.ahora}.`],
     ['el código, el nombre y la unidad de su insumo', oc.insumo, `cambió un insumo, que ahora dice «Perno de lo que se ve ${SUFIJO}» (${cajas.codigo}, código PER-${SUFIJO}).`],
   ]
@@ -399,6 +408,7 @@ try {
     const enAmbar = await ger.locator('[role="status"]').filter({ hasText: 'cambió mientras la mirabas' }).count()
     comprobar(enAmbar === cambios.length, `y los otros también dejan de estar en rojo (${enAmbar} de ${cambios.length})`)
     comprobar(/30 días/.test(await tarjetaOc(oc.rechazo).innerText()), 'la que se iba a rechazar ya dice el pago de ahora')
+    comprobar(limpio(await tarjetaOc(oc.codigo).innerText()).includes(`${paraOtra} · Almacén`), 'y la directa, la unidad para la que es ahora')
     await tarjetaOc(oc.rechazo).getByRole('button', { name: 'Rechazar', exact: true }).click()
     comprobar((await ventana.locator('textarea[name="motivo"]').inputValue()) === motivo, 'y su motivo, escrito sobre el pago de antes, sigue en la ventana')
     const dijo = await noEntra(ventana, ventana.getByRole('button', { name: 'Rechazar', exact: true }))
@@ -429,7 +439,7 @@ try {
     comprobar(/cierra esta ventana para mirarla/.test(await verLoDeAhora(ventana)), 'con la conexión de vuelta, se pone al día')
     await ventana.getByRole('button', { name: 'Rechazar', exact: true }).click()
     comprobar((await hasta(() => estadoOc(oc.rechazo), (a) => a === 'RECHAZADA')) === 'RECHAZADA', `la ${oc.rechazo.numero} se rechaza con lo que ahora se ve`)
-    await tarjetaOc(oc.rechazo).waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+    await yaDecidida(ger, oc.rechazo)
   }
 
   // Un rojo sin atender, y se sigue con otra tarjeta: la que nadie tocó entra con el mismo toque, y
@@ -502,12 +512,12 @@ try {
     comprobar(dijo.includes('crédito a 30 días') && dice === `La ${oc.vuelve.numero} volvió a como la viste: ya puedes decidir.`, `si deshacen la corrección, lo dice («${dice}»)`)
     await ger.locator(`[data-aprobar="${oc.vuelve.numero}"]`).click()
     comprobar((await hasta(() => estadoOc(oc.vuelve), (a) => a === 'APROBADA')) === 'APROBADA', `y la ${oc.vuelve.numero} se aprueba con un toque`)
-    await t.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+    await yaDecidida(ger, oc.vuelve)
   }
   for (const [, o] of cambios) {
     await ger.locator(`[data-aprobar="${o.numero}"]`).click()
     comprobar((await hasta(() => estadoOc(o), (a) => a === 'APROBADA')) === 'APROBADA', `la ${o.numero} se aprueba con lo que ahora se ve`)
-    await tarjetaOc(o).waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+    await yaDecidida(ger, o)
   }
 
   // ---------------------------------------------- 3. Las OS

@@ -218,7 +218,7 @@ let previas = 0
     .filter({ has: pagina.getByRole('button', { name: 'Aprobar' }) })
     .last()
   await carta.getByRole('button', { name: 'Aprobar' }).click()
-  await pagina.getByText(`${os1} · `).first().waitFor({ state: 'detached', timeout: 30000 }).catch(() => {})
+  await pagina.locator(`[data-decidida="${os1}"]`).waitFor({ timeout: 30000 }).catch(() => {})
 
   await pagina.goto(`${BASE}/codigos-internos/detalle?codigo=${encodeURIComponent(CODIGO)}&vista=costeo`, { waitUntil: 'networkidle' })
   const tarjeta = pagina.locator('[data-servicios]')

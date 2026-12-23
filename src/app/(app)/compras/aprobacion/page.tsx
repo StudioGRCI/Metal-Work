@@ -4,6 +4,7 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { ListaQueSeDecide, MientrasEspera } from '@/components/ui/lista-que-se-decide'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
@@ -23,7 +24,7 @@ import { comprasSinRevisionDeStock, dejaSeguir, reglasDeCompras, type CompraSinR
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { exigirSesion, puede } from '@/lib/sesion'
 
-import { AnularCompra, DecisionCompra, FormularioRegla } from './controles'
+import { AnularCompra, DecisionCompra, EstadoDeLaCompra, FormularioRegla, SinDecidirla } from './controles'
 
 export const metadata = { title: 'Aprobación de compras' }
 
@@ -111,17 +112,39 @@ export default async function PaginaAprobacionCompras() {
               la pantalla en un momento antes de aprobar.
             </p>
           )}
-          {pendientes.length === 0 ? (
-            <Tarjeta>
-              <SinDatos
-                enTabla={false}
-                titulo="Nada espera aprobación"
-                descripcion={aprueba ? 'Cuando Logística emita una compra o un servicio que la pida, aparece aquí y te llega un aviso.' : undefined}
-              />
-            </Tarjeta>
-          ) : (
-            pendientes.map((c, i) => <CompraPorAprobar key={`${c.tipo}-${c.id}`} compra={c} aprueba={aprueba} sinEsperarCuenta={sinEsperarCuenta} dias={dias[i]} sinRevision={c.tipo === 'OC' ? sinRevision?.get(c.id) : undefined} />)
-          )}
+          {/* Siempre puesta, también vacía: guarda la que se acaba de decidir. */}
+          <ListaQueSeDecide
+            comoQuedaron={Object.fromEntries(
+              decididas.map((c) => [
+                `${c.tipo}-${c.id}`,
+                // Solo la aprobada se compara con lo que muestra su tarjeta: la rechazada y la anulada sueltan sus insumos.
+                { pedido: c.pedida_en ?? '', estado: c.aprobacion, muestra: c.aprobacion === 'APROBADA' ? c.visto : undefined },
+              ]),
+            )}
+            filas={pendientes.map((c, i) => ({
+              id: `${c.tipo}-${c.id}`,
+              pedido: c.pedida_en ?? '',
+              muestra: c.visto,
+              nodo: (
+                <CompraPorAprobar
+                  compra={c}
+                  aprueba={aprueba}
+                  sinEsperarCuenta={sinEsperarCuenta}
+                  dias={dias[i]}
+                  sinRevision={c.tipo === 'OC' ? sinRevision?.get(c.id) : undefined}
+                />
+              ),
+            }))}
+            vacia={
+              <Tarjeta>
+                <SinDatos
+                  enTabla={false}
+                  titulo="Nada espera aprobación"
+                  descripcion={aprueba ? 'Cuando Logística emita una compra o un servicio que la pida, aparece aquí y te llega un aviso.' : undefined}
+                />
+              </Tarjeta>
+            }
+          />
         </section>
 
         {anulables.length > 0 && <ComprasAnulables compras={anulables} />}
@@ -314,9 +337,10 @@ function CompraPorAprobar({
   const enDolares = c.moneda === 'USD'
   const deRq = c.requerimientos.length > 0
   const origen = ORIGEN_COMPRA[c.origen === 'DIRECTA' && deRq ? 'RQ' : c.origen]
+  const fila = `${c.tipo}-${c.id}`
   return (
     // Con su ancla: «Por decidir» salta a esta compra y la resalta.
-    <Tarjeta id={`${c.tipo}-${c.id}`} data-fila-de={c.id} className="scroll-mt-20 target:border-acento">
+    <Tarjeta id={fila} data-fila-de={c.id} className="scroll-mt-20 target:border-acento">
       <TarjetaCabecera
         titulo={`${c.sin_numero ? 'OC sin número' : c.numero} · ${c.proveedor}`}
         descripcion={[
@@ -331,7 +355,7 @@ function CompraPorAprobar({
           <div className="flex flex-wrap gap-1">
             <Insignia tono="neutro">{c.tipo === 'OS' ? 'Servicio' : 'Compra'}</Insignia>
             {c.tipo === 'OC' && origen && c.origen === 'DIRECTA' && <Insignia tono={origen.tono}>{origen.etiqueta}</Insignia>}
-            <Insignia tono="aviso">Por aprobar</Insignia>
+            <EstadoDeLaCompra fila={fila} />
             {sinRevision && sinRevision.porRevisar.length > 0 && (
               <Insignia tono="aviso" data-sin-revision>
                 Sin revisión de stock
@@ -342,12 +366,14 @@ function CompraPorAprobar({
                 Puede sobrar
               </Insignia>
             )}
-            <DiasEnEspera dias={dias} desde={c.pedida_en} />
+            <MientrasEspera id={fila}>
+              <DiasEnEspera dias={dias} desde={c.pedida_en} />
+            </MientrasEspera>
           </div>
         }
       />
       <TarjetaCuerpo className="space-y-4">
-        <RevisionDeStock sinRevision={sinRevision} />
+        <RevisionDeStock fila={fila} sinRevision={sinRevision} />
         {c.motivo && (
           <p className="text-sm text-texto">
             <span className="text-xs text-texto-suave">{c.tipo === 'OS' ? 'Qué se hace: ' : deRq ? 'Para qué: ' : c.area_que_compra ? 'Para qué se compra: ' : 'Por qué sin requerimiento: '}</span>
@@ -381,7 +407,7 @@ function CompraPorAprobar({
           </div>
           <div>
             <dt className="text-xs text-texto-suave">Para</dt>
-            <dd className="text-texto">{destinoDeCompra(c)}</dd>
+            <dd className="break-words text-texto">{destinoDeCompra(c)}</dd>
           </div>
         </dl>
         {c.detraccion && <LineaDetraccion detraccion={c.detraccion} />}
@@ -389,10 +415,13 @@ function CompraPorAprobar({
         {c.tipo === 'OS' && c.cuenta && (
           c.cuenta === 'SIN_CUENTA' ? (
             <p id={`sin-cuenta-${c.id}`} className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-cuenta-proveedor>
-              {c.proveedor} no tiene una cuenta bancaria registrada para el pago (la del Banco de la Nación es solo para la detracción):{' '}
-              {sinEsperarCuenta
-                ? 'puedes aprobarla igual con un motivo. Logística recibe el aviso para agregarla en el padrón, y la cuenta se pide recién al pagar.'
-                : 'esta orden no se puede aprobar hasta que Logística la agregue en el padrón de proveedores.'}
+              {c.proveedor} no tiene una cuenta bancaria registrada para el pago (la del Banco de la Nación es solo para la detracción)
+              <MientrasEspera id={fila}>
+                {sinEsperarCuenta
+                  ? ': puedes aprobarla igual con un motivo. Logística recibe el aviso para agregarla en el padrón, y la cuenta se pide recién al pagar'
+                  : ': esta orden no se puede aprobar hasta que Logística la agregue en el padrón de proveedores'}
+              </MientrasEspera>
+              .
             </p>
           ) : (
             <p className="text-sm text-texto" data-cuenta-proveedor>
@@ -492,6 +521,9 @@ function CompraPorAprobar({
 
         {aprueba ? (
           <DecisionCompra
+            // Con otro pedido nace de nuevo: la ventana de «Rechazar» que quedó a medias, su
+            // motivo o el rojo de antes no son de lo que ahora espera.
+            key={c.pedida_en}
             id={c.id}
             numero={c.nombre}
             tipo={c.tipo}
@@ -501,7 +533,7 @@ function CompraPorAprobar({
             sinEsperarCuenta={sinEsperarCuenta && c.proveedor ? { proveedor: c.proveedor } : null}
           />
         ) : (
-          <p className="text-xs text-texto-suave">La decide quien aprueba las compras; te avisa el sistema cuando lo haga.</p>
+          <SinDecidirla fila={fila} numero={c.nombre} />
         )}
       </TarjetaCuerpo>
     </Tarjeta>
@@ -538,7 +570,7 @@ function NumerosDeRq({ numeros }: { numeros: string[] }) {
  * (regla 17): qué RQ se compran sin ella, si Almacén revisó después, qué tenía
  * de lo que compra esta orden, y si ya dio el RQ por listo sin revisarlo.
  */
-function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
+function RevisionDeStock({ fila, sinRevision }: { fila: string; sinRevision?: CompraSinRevision }) {
   if (!sinRevision) return null
   const { porRevisar, revisadosTarde, yaListos } = sinRevision
   const conParte = revisadosTarde.filter((r) => r.tenia)
@@ -555,7 +587,8 @@ function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
       {conParte.map((r) => (
         <p key={r.requerimiento} data-revisado-tarde>
           <span className="font-medium">Almacén revisó tarde el <span className="tabular whitespace-nowrap">{r.requerimiento}</span>:</span>{' '}
-          tenía {r.tenia}, ya separado para ese requerimiento. Mira si esta orden compra de más antes de aprobarla.
+          tenía {r.tenia}, ya separado para ese requerimiento.
+          <MientrasEspera id={fila}> Mira si esta orden compra de más antes de aprobarla.</MientrasEspera>
         </p>
       ))}
       {sinParte.length > 0 && (
@@ -575,7 +608,7 @@ function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
               ? `Almacén revisó tarde y tenía ${r.tenia}. `
               : `Almacén revisó tarde y no tenía nada, pero ya lo ${r.entregado ? 'entregó' : 'dio por listo'}. `
             : `Almacén lo ${r.entregado ? 'entregó' : 'dio por listo'} sin anotar qué tenía. `}
-          Esta orden puede sobrar: pregúntale a Almacén antes de aprobarla.
+          Esta orden puede sobrar<MientrasEspera id={fila}>: pregúntale a Almacén antes de aprobarla</MientrasEspera>.
         </p>
       ))}
     </div>
