@@ -5,10 +5,11 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
-import { listarPermisos, listarTrabajadores, type Permiso } from '@/lib/datos/rrhh'
+import { porSumarAlRecibo } from '@/lib/datos/rxh-personal'
+import { cobranConRecibo, listarPermisos, listarTrabajadores, type Permiso } from '@/lib/datos/rrhh'
 import { DESCUENTOS_DESDE, horaCorta, horasCortas, mesDeLima, mesValido, mesVecino, minutosEntre, minutosLargos } from '@/lib/dominio/rrhh'
 import { fecha, hoyLima, mesLargo, moneda } from '@/lib/format'
-import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
+import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
 import { AnularPermiso, DescontarPermiso, JustificarPermiso, RegistrarPermiso, ReportarPermiso } from './controles'
 
@@ -22,20 +23,29 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
   const mesActual = mesDeLima(hoy)
   const mes = mesValido(params.mes) ? params.mes : mesActual
 
-  const [pendientes, delMes, personal] = await Promise.all([
+  const [pendientes, delMes, personal, conRecibo, porSumar] = await Promise.all([
     listarPermisos(),
     listarPermisos(mes),
     gestiona ? listarTrabajadores('activos') : Promise.resolve([]),
+    // A quien cobra con recibo, del taller o de la oficina, ningún pago le resta nada (migración 20270107100000).
+    cobranConRecibo(),
+    // Lo que se le restó de más antes de cobrar así: quien carga su recibo ve cuánto se le suma.
+    puede(perfil, 'rrhh.personal') ? porSumarAlRecibo() : Promise.resolve(null),
   ])
   const horasPendientes = pendientes.reduce((n, p) => n + p.por_justificar, 0)
   const vigentesDelMes = delMes.filter((p) => !p.anulado_en)
   const horasDelMes = vigentesDelMes.reduce((n, p) => n + p.horas, 0)
+  // Lo restado es del día, no del permiso: se dice una vez, en el primero de ese día.
+  const porDevolverEnSuRecibo = (p: Permiso) =>
+    delMes.find((o) => o.trabajador_id === p.trabajador_id && o.fecha === p.fecha)?.id !== p.id
+      ? 0
+      : (porSumar?.get(p.trabajador_id) ?? []).filter((x) => x.concepto === 'PERMISO' && x.fecha === p.fecha).reduce((n, x) => n + (x.monto ?? 0), 0)
 
   return (
     <>
       <EncabezadoPagina
         titulo="Permisos"
-        ayuda="Las horas de permiso que pide cada persona y cómo las devuelve: se justifican con sus horas extras reservadas, de una vez o por partes, y entonces se pagan. Lo que no se justifica, desde el día del permiso, se descuenta (no se paga, o se resta de su próximo pago) o se reporta en sus observaciones. Al lado de cada permiso ves lo que marcó en portería ese día y las horas que le puso el supervisor."
+        ayuda="Las horas de permiso que pide cada persona y cómo las devuelve: se justifican con sus horas extras reservadas, de una vez o por partes, y entonces se pagan. Lo que no se justifica, desde el día del permiso, se descuenta (no se paga, o se resta de su próximo pago; a quien cobra con recibo por honorarios no se le resta) o se reporta en sus observaciones. Al lado de cada permiso ves lo que marcó en portería ese día y las horas que le puso el supervisor."
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Permisos' }]}
         acciones={
           gestiona && (
@@ -109,6 +119,8 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
                                   horasReporte={p.horas_reporte}
                                   valorHora={p.valor_hora}
                                   oficina={p.planilla === 'ADMINISTRATIVA'}
+                                  delTaller={p.del_taller}
+                                  conRecibo={conRecibo.cubre(p.trabajador_id, p.fecha)}
                                 />
                               ) : (
                                 <span className="text-xs text-texto-suave">De antes de octubre de 2026: se reporta, no se descuenta</span>
@@ -165,7 +177,17 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
             {delMes.length === 0 ? (
               <li className="px-4 py-6 text-center text-sm text-texto-suave">No hay permisos registrados este mes.</li>
             ) : (
-              delMes.map((p) => <Registro key={p.id} permiso={p} gestiona={gestiona} hoy={hoy} />)
+              delMes.map((p) => (
+                <Registro
+                  key={p.id}
+                  permiso={p}
+                  gestiona={gestiona}
+                  hoy={hoy}
+                  conRecibo={conRecibo.cubre(p.trabajador_id, p.fecha)}
+                  emiteRecibos={conRecibo.personas.has(p.trabajador_id)}
+                  porDevolver={porDevolverEnSuRecibo(p)}
+                />
+              ))
             )}
           </ul>
         </Tarjeta>
@@ -174,10 +196,27 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
   )
 }
 
-function Registro({ permiso: p, gestiona, hoy }: { permiso: Permiso; gestiona: boolean; hoy: string }) {
+function Registro({
+  permiso: p,
+  gestiona,
+  hoy,
+  conRecibo,
+  emiteRecibos,
+  porDevolver,
+}: {
+  permiso: Permiso
+  gestiona: boolean
+  hoy: string
+  /** Ese día lo paga un recibo por honorarios: ningún pago se lo resta. */
+  conRecibo: boolean
+  /** Hoy cobra así: lo que se le devuelva va en su próximo recibo, sea del día que sea. */
+  emiteRecibos: boolean
+  /** Se le restó de más por ese día antes de cobrar con recibo: se le suma al próximo. */
+  porDevolver: number
+}) {
   const anulado = p.anulado_en !== null
   return (
-    <li className={`flex items-start justify-between gap-3 px-4 py-3 ${anulado ? 'opacity-60' : ''}`} data-registro-permiso={p.nombre}>
+    <li className={`flex items-start justify-between gap-3 px-4 py-3 ${anulado && porDevolver === 0 ? 'opacity-60' : ''}`} data-registro-permiso={p.nombre}>
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           {anulado ? (
@@ -210,20 +249,39 @@ function Registro({ permiso: p, gestiona, hoy }: { permiso: Permiso; gestiona: b
             {p.descontadas > 0 && (
               <p className="text-xs text-texto-suave" data-descontado>
                 Descontado: {horasCortas(p.descontadas)}
-                <LoDescontado permiso={p} />.
+                <LoDescontado permiso={p} conRecibo={conRecibo} />.
               </p>
             )}
           </>
         )}
+        {porDevolver > 0 && (
+          <p className="text-xs text-aviso" data-en-su-recibo>
+            Por devolver <span className="tabular whitespace-nowrap">{moneda(porDevolver)}</span>: va en su próximo recibo.
+          </p>
+        )}
         <Porteria permiso={p} hoy={hoy} />
       </div>
-      {gestiona && !anulado && <AnularPermiso id={p.id} descripcion={`El permiso de ${p.nombre} del ${fecha(p.fecha)}`} />}
+      {gestiona && !anulado && <AnularPermiso id={p.id} descripcion={`El permiso de ${p.nombre} del ${fecha(p.fecha)}`} emiteRecibos={emiteRecibos} />}
     </li>
   )
 }
 
+/** Descontado, pero sin nada restado ni por restar todavía: por qué. */
+function porQueNoResta(p: Permiso, conRecibo: boolean): string {
+  if (conRecibo) return 'cobra con recibo por honorarios: ningún pago se lo resta'
+  if (p.del_taller) {
+    if (p.horas_reporte === null) return 'si el reporte de ese día se las cuenta como trabajadas, se restan'
+    if (Math.min(p.horas_reporte, 8) + p.horas - 8 <= p.justificadas) {
+      return 'el reporte de ese día no se las contó como trabajadas: no se pagan y no hay nada que restar'
+    }
+    // El supervisor sí las contó: la base espera los dos vistos del reporte.
+    if (p.valor_hora !== null) return 'se restan cuando el reporte de ese día tenga sus dos vistos'
+  }
+  return 'se resta cuando su ficha tenga la remuneración'
+}
+
 /** En soles, lo que el permiso descontado ya restó y lo que falta (solo para quien ve el sueldo). */
-function LoDescontado({ permiso: p }: { permiso: Permiso }) {
+function LoDescontado({ permiso: p, conRecibo }: { permiso: Permiso; conRecibo: boolean }) {
   // Quien no ve el sueldo solo ve las horas.
   if (p.descontado === null || p.por_restar === null) return null
   const partes: React.ReactNode[] = []
@@ -244,13 +302,7 @@ function LoDescontado({ permiso: p }: { permiso: Permiso }) {
     )
   }
   if (partes.length === 0) {
-    partes.push(
-      <span key="nada">
-        {p.planilla === 'TALLER'
-          ? 'el reporte de ese día no se las contó como trabajadas: no se pagan y no hay nada que restar'
-          : 'se resta cuando su ficha tenga la remuneración'}
-      </span>,
-    )
+    partes.push(<span key="nada">{porQueNoResta(p, conRecibo)}</span>)
   }
   return partes.map((x, i) => (
     <span key={i}>

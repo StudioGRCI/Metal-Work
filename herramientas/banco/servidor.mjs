@@ -23,9 +23,10 @@ import pg from 'pg'
 // cambio, los convierte a Date de medianoche UTC, y la aplicación —que formatea
 // en hora de Lima— los corría un día hacia atrás. El banco imita a PostgREST:
 // la fecha sin hora viaja como texto y no se toca. (1082 date, 1114 timestamp
-// sin zona, 1182/1115 sus arreglos.)
+// sin zona, 1182 un arreglo de date, que llega como lista de esos textos: 1009 es
+// el arreglo de text.)
 pg.types.setTypeParser(1082, (v) => v)
-pg.types.setTypeParser(1182, (v) => v)
+pg.types.setTypeParser(1182, pg.types.getTypeParser(1009))
 // La fecha con hora, como la escribe PostgREST: texto ISO con sus microsegundos
 // («2026-10-22T14:50:01.123456-05:00»). Como Date de JavaScript se quedaba en
 // milisegundos, y un filtro por igualdad con el valor leído (`.eq('creado_en',
