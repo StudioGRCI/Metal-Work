@@ -144,8 +144,9 @@ $$;
 revoke all on function public.oc_ya_esta_pagada(uuid) from public, anon, authenticated;
 
 -- Lo que Almacén le devolvió al proveedor sin reposición y nadie resolvió todavía: ni
--- su nota de crédito, ni el dinero de vuelta que alcance para cubrirlo. Es la misma
--- cuenta de `devoluciones_sin_nota_credito`, de una sola OC y sin pedir permiso.
+-- su nota de crédito, ni el dinero de vuelta que alcance para cubrirlo. Cuenta como
+-- `devoluciones_sin_nota_credito`, de una sola OC y sin pedir permiso, y además la de la OC
+-- con boleta, que no espera nota: esa pide el reembolso.
 create or replace function public.oc_con_devolucion_por_resolver(p_compra uuid)
 returns boolean
 language sql
@@ -856,21 +857,43 @@ begin
     perform public.cerrar_avisos_cumplidos('planillas_diarias', f.planilla_id);
 
   -- Tributos, trámites, activos
+  -- La revisión diaria avisa una vez de cada plazo y lo deja anotado. Si lo que cerró ese
+  -- aviso se deshace, se borra lo anotado de ese plazo y la revisión siguiente avisa otra vez.
   when 'ordenes_tributo' then
+    -- La que la corregía se anuló: la de antes vuelve a esperar su pago.
+    if tg_op = 'UPDATE' and new.anulada_en is not null and old.anulada_en is null then
+      delete from public.orden_tributo_avisos a where a.orden_id = new.corrige_a;
+    end if;
     perform public.cerrar_avisos_cumplidos('ordenes_tributo', f.id);
     perform public.cerrar_avisos_cumplidos('ordenes_tributo', f.corrige_a);
   when 'ordenes_tributo_pagos' then
+    if tg_op = 'UPDATE' and new.anulado_en is not null and old.anulado_en is null then
+      delete from public.orden_tributo_avisos a where a.orden_id = new.orden_id;
+    end if;
     perform public.cerrar_avisos_cumplidos('ordenes_tributo', f.orden_id);
   when 'tramites' then
+    if tg_op = 'UPDATE' then
+      -- El plazo volvió a su fecha (se había cambiado por error), o el trámite que se había
+      -- concluido volvió a estar en curso. Lo anotado de las otras fechas se queda.
+      if new.fecha_limite is distinct from old.fecha_limite
+         or (old.estado = 'CONCLUIDO' and new.estado not in ('CONCLUIDO', 'ANULADO')) then
+        delete from public.tramite_avisos a
+         where a.tramite_id = new.id and a.tipo in ('POR_VENCER', 'VENCIDO') and a.fecha = new.fecha_limite;
+      end if;
+      -- Su renovación se anuló: el documento vencido vuelve a estar sin quien lo renueve.
+      if new.estado = 'ANULADO' and old.estado <> 'ANULADO' then
+        delete from public.tramite_avisos a where a.tramite_id = new.renueva_a and a.tipo = 'VIGENCIA_VENCIDA';
+      end if;
+    end if;
     perform public.cerrar_avisos_cumplidos('tramites', f.id);
     perform public.cerrar_avisos_cumplidos('tramites', f.renueva_a);
-    -- El plazo volvió a una fecha de la que ya se avisó (se había cambiado por error, y su
-    -- aviso se fue): la revisión siguiente avisa otra vez. Lo anotado de las otras fechas se queda.
-    if tg_op = 'UPDATE' and new.fecha_limite is distinct from old.fecha_limite then
-      delete from public.tramite_avisos a
-       where a.tramite_id = f.id and a.tipo in ('POR_VENCER', 'VENCIDO') and a.fecha = new.fecha_limite;
-    end if;
   when 'activo_polizas' then
+    -- Se anuló la que la renovaba: la de antes vuelve a regir.
+    if tg_op = 'UPDATE' and new.anulada_en is not null and old.anulada_en is null then
+      delete from public.activo_avisos a using public.activo_polizas p
+       where p.id = a.poliza_id and p.activo_id = new.activo_id and p.tipo = new.tipo
+         and p.anulada_en is null and p.vigente_hasta < new.vigente_hasta;
+    end if;
     perform public.cerrar_avisos_cumplidos('activo_polizas', p.id)
        from public.activo_polizas p where p.activo_id = f.activo_id and p.tipo = f.tipo;
   when 'activo_pagos' then
@@ -910,10 +933,8 @@ begin
       perform public.cerrar_avisos_cumplidos('codigo_etapas', f.id);
       perform public.cerrar_avisos_cumplidos('codigo_etapas', f.padre_id);
     end if;
-    -- El primer plano o material del código: su OT ya no lo espera. La lista de
-    -- materiales entra de a cientos de filas: con la primera de la transacción basta.
-    if tg_op = 'INSERT' and tg_table_name <> 'codigo_etapas' and current_setting('avisos.codigo_visto', true) is distinct from tg_table_name || ' ' || f.codigo_interno then
-      perform set_config('avisos.codigo_visto', tg_table_name || ' ' || f.codigo_interno, true);
+    -- El plano o el material del código: su OT ya no lo espera.
+    if tg_op = 'INSERT' and tg_table_name <> 'codigo_etapas' then
       for x in select o.id from public.ordenes_trabajo o
                  left join public.unidades u on u.id = o.unidad_id
                 where o.estado <> 'ANULADA'
@@ -993,8 +1014,6 @@ begin
       -- Estos se borran de verdad: la OC anulada sale de la lista del recojo y la
       -- OT que ya se puso al día sale de la lista de las que fallan.
       when 'programacion_recojo' then 'insert or update or delete'
-      -- El insumo que se quita del RQ puede ser el único que faltaba comprar.
-      when 'requerimiento_lineas' then 'insert or update or delete'
       when 'ot_estados_sin_poner_al_dia' then 'delete'
       else 'insert or update' end;
     execute format('drop trigger if exists trg_avisos_cumplidos on public.%I', v_tabla);
@@ -1002,6 +1021,13 @@ begin
                    v_cuando, v_tabla);
   end loop;
 end $$;
+
+comment on table public.tramite_avisos is
+  'Cada aviso de vencimiento de un trámite que salió (de qué trámite, de qué tipo, por qué fecha y por cuál de los días de aviso de su tipo, a cuántas cuentas), cada renovación que abrió la revisión (RENOVACION, en el trámite que se renueva) y cada revisión diaria que corrió (REVISION). Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de un plazo que vuelve a correr, para que se avise otra vez. POR_RENOVAR es de antes de la entrega 4. Migraciones 20261127004000, 20261127170000 y 20261231500000.';
+comment on table public.activo_avisos is
+  'Cada aviso de SOAT o seguro por vencer (a 30, 15 y 7 días) o vencido que salió, para no repetirlo. Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de la póliza que vuelve a regir (se anuló la que la renovaba, o la venta de su activo), para que se avise otra vez. Migraciones 20261213100000 y 20261231500000.';
+comment on table public.orden_tributo_avisos is
+  'Cada aviso de una orden de tributos por vencer (a 5, 3 y 1 días y el mismo día) o vencida que salió, para no repetirlo. Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de la orden que vuelve a esperar su pago (se anuló el pago, o la que la corregía), para que se avise otra vez. Migraciones 20261230601000 y 20261231500000.';
 
 -- 5. Lo que ya estaba hecho antes de hoy ------------------------------------------------------
 

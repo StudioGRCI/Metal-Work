@@ -10,7 +10,9 @@
  *      en esa compra, marcada, con el cursor y entera a la vista. Aprueba, y la
  *      marca no salta a la fila de «Anular» de esa OC ni sale «ya no espera tu
  *      aprobación» de lo que acaba de decidir. El aviso de esa compra, abierto
- *      después, cae en «Decididas», no en «Anular».
+ *      otra vez desde la campana sin salir de la pantalla, y también entrando de
+ *      nuevo, cae en «Decididas», no en «Anular»; y si la compra sigue por
+ *      aprobar, vuelve a bajar hasta ella.
  *   3. Una clase de aviso de cada una que tiene el banco, abierta por la cuenta
  *      que la recibió, en 390: la fila marcada y a la vista, o la pantalla dice
  *      que ya no está; sin errores y sin salirse de costado. `SOLO_CIRCUITO=1`
@@ -120,6 +122,8 @@ const marcaDe = (pagina) =>
     return {
       marcadas: document.querySelectorAll('[data-del-aviso]').length,
       documento: fila?.getAttribute('data-fila-de') ?? fila?.id ?? null,
+      rol: fila?.getAttribute('role') ?? fila?.tagName.toLowerCase() ?? null,
+      nombre: (fila?.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.innerText ?? '').join(' ').replace(/\s+/g, ' ').trim(),
       anular: Boolean(fila?.hasAttribute('data-anulable')),
       conElCursor: Boolean(fila && fila === document.activeElement),
       // Entera, o llevada arriba si no cabe o si la página ya no baja más.
@@ -195,20 +199,27 @@ await tieneQueEstar('gerencia', oc[0], 'Compra por aprobar', 'sin leer', 'emitid
 for (const [n, ancho] of [[0, 390], [1, 1440]]) {
   const { contexto, pagina, errores } = await entrar('gerencia', ancho)
   const { id } = await aviso('gerencia', oc[n], 'Compra por aprobar')
-  // Desde la campana, como la persona: la ida va sin recargar.
   await conReact(pagina)
-  await pagina.locator('button[aria-label^="Avisos"]').first().click()
   const numero = (await uno('select numero from ordenes_compra_materiales where id = $1', [oc[n]])).numero
-  await pagina.locator('#panel-avisos li', { hasText: `Compra por aprobar: ${numero}` }).locator('button').first().click()
-  await pagina.waitForURL((u) => u.pathname === '/compras/aprobacion')
-  await pagina.locator('[data-del-aviso]').waitFor({ timeout: 15000 })
-  await pagina.waitForTimeout(400)
-  const llega = await marcaDe(pagina)
+  // Desde la campana, como la persona: la ida va sin recargar.
+  const desdeLaCampana = async () => {
+    await pagina.locator('button[aria-label^="Avisos"]').first().click()
+    await pagina.locator('#panel-avisos li', { hasText: `Compra por aprobar: ${numero}` }).locator('button').first().click()
+    await pagina.waitForURL((u) => u.pathname === '/compras/aprobacion')
+    await pagina.locator('[data-del-aviso]').waitFor({ timeout: 15000 }).catch(() => {})
+    await pagina.waitForTimeout(600)
+    return marcaDe(pagina)
+  }
+  const llega = await desdeLaCampana()
   comprobar(
     llega.marcadas === 1 && llega.documento?.includes(oc[n]) && !llega.anular && llega.conElCursor && llega.aLaVista,
     `[Gerencia ${ancho}] el aviso cae en su compra, marcada, con el cursor y a la vista ${JSON.stringify(llega)}`,
   )
+  comprobar(llega.nombre.includes(numero), `[Gerencia ${ancho}] el lector de pantalla dice en cuál cayó: «${llega.nombre}» (${llega.rol})`)
   await pagina.screenshot({ path: `${CAPTURAS}/aviso-gerencia-llega-${ancho}.png` })
+  await pagina.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); document.activeElement?.blur() })
+  const otraVez = await desdeLaCampana()
+  comprobar(otraVez.documento?.includes(oc[n]) && otraVez.conElCursor && otraVez.aLaVista, `[Gerencia ${ancho}] con la vista en otra parte, el mismo aviso vuelve a llevarla ${JSON.stringify(otraVez)}`)
 
   await pagina.locator('[data-del-aviso]').getByRole('button', { name: 'Aprobar', exact: true }).click()
   const ventana = pagina.locator('dialog[open], [role="dialog"]')
@@ -224,6 +235,13 @@ for (const [n, ancho] of [[0, 390], [1, 1440]]) {
   comprobar(!despues.anular && despues.marcadas === 0, `[Gerencia ${ancho}] aprobada, la marca no salta a otra fila ${JSON.stringify(despues)}`)
   comprobar(despues.dice === null, `[Gerencia ${ancho}] ni dice «ya no está» de lo que acaba de decidir: «${despues.dice ?? ''}»`)
   await pagina.screenshot({ path: `${CAPTURAS}/aviso-gerencia-aprobo-${ancho}.png` })
+
+  const reabierto = await desdeLaCampana()
+  comprobar(
+    !reabierto.anular && reabierto.documento?.includes(oc[n]) && reabierto.conElCursor && reabierto.aLaVista,
+    `[Gerencia ${ancho}] ya aprobada y sin salir de la pantalla, el mismo aviso cae en «Decididas» ${JSON.stringify(reabierto)}`,
+  )
+  comprobar(/Aprobada/.test(reabierto.nombre), `[Gerencia ${ancho}] y el lector de pantalla dice qué se decidió: «${reabierto.nombre}»`)
 
   await pagina.goto(`${BASE}/avisos/abrir/${id}`, { waitUntil: 'load' })
   await pagina.locator('[data-del-aviso]').waitFor({ timeout: 15000 })

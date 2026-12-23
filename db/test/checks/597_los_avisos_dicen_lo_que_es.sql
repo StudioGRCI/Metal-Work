@@ -143,18 +143,19 @@ reset role;
 select pg_temp.igual((select ruta from public.notificaciones where usuario_id = pg_temp.id('jefe') and origen_id = pg_temp.id('plano')),
   '/planos?q=QA597+SR%2F1', 'el aviso del plano abre los de su código');
 
--- 4. A Almacén la observación le llega en el aviso: no abre las OT --------------------------------
+-- 4. A Almacén la observación le llega en el aviso, entera: no abre las OT -------------------------
+select set_config('prueba.larga', 'Falta el candado' || repeat(', y el pasador de la puerta', 60) || ': lo último que se dice', true);
 select test.como_usuario(pg_temp.id('ger'));
 set local role authenticated;
-select public.levantar_observacion_ot(pg_temp.id('ot'), (select id from public.areas where codigo = 'ALM'), 'Falta el candado');
+select public.levantar_observacion_ot(pg_temp.id('ot'), (select id from public.areas where codigo = 'ALM'), current_setting('prueba.larga'));
 select public.levantar_observacion_ot(pg_temp.id('ot'), pg_temp.id('mtz'), 'El chasis no lleva el refuerzo');
 reset role;
 select test.afirmar(pg_temp.ruta('jefe', 'Observación en la orden') like '/ordenes/' || pg_temp.id('ot') || '%',
   'a Maestranza le llega con su OT');
 select pg_temp.igual((select coalesce(ruta, 'sin enlace') || ' · ' || cuerpo from public.notificaciones
                        where usuario_id = pg_temp.id('alm') and titulo like 'Observación en la orden%'),
-  format('sin enlace · Para %s: Falta el candado. Cuando esté, avísale a %s, que la da por resuelta.',
-         (select nombre from public.areas where codigo = 'ALM'), public.puesto_de(pg_temp.id('ger'))),
+  format('sin enlace · Para %s: %s. Cuando esté, avísale a %s, que la da por resuelta.',
+         (select nombre from public.areas where codigo = 'ALM'), current_setting('prueba.larga'), public.puesto_de(pg_temp.id('ger'))),
   'a Almacén le llega la observación y a quién responderle, sin un enlace que no abre');
 
 -- Administración recibe dos: el de entregar, que se llama solo «Orden … terminada», es el que se mira.

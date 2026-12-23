@@ -1,6 +1,6 @@
 -- El aviso no se cierra antes de tiempo (migración 20261231500000; auditoría de
--- funcionamiento del 2026-12-23). Cinco reglas daban por leído un aviso que
--- todavía pedía algo, o que esa persona no había leído:
+-- funcionamiento del 2026-12-23). Estas reglas daban por leído un aviso
+-- que todavía pedía algo, o que esa persona no había leído:
 --   1. la OC con una factura parcial pagada sigue por pagar: falta la siguiente;
 --   2. con dos devoluciones, la nota de crédito de una no cierra el aviso de la otra;
 --   3. con dos devoluciones de una OC con boleta, S/ 5 de vuelta no son los S/ 50;
@@ -8,9 +8,13 @@
 --      al jefe del área le espera hasta que quien la reportó confirme;
 --   5. «Código nuevo» del taller espera a que cada área lo lea, y el de Diseño, a
 --      que estén el plano y la lista de materiales;
---   6. la venta de un activo que se anula, y el plazo de un trámite que vuelve a
---      su fecha, vuelven a avisar; y el insumo no autorizado sigue mientras no se
---      corrija, aunque otro del mismo RQ espere su visto.
+--   6. el insumo no autorizado sigue mientras no se corrija, aunque otro del
+--      mismo RQ se sustente después y espere su visto;
+--   7. lo que se deshace vuelve a avisar en la revisión diaria: la venta de un
+--      activo o la póliza nueva que se anulan, el plazo de un trámite que vuelve a
+--      su fecha, el trámite concluido que se reabre, la renovación que se anula y
+--      el pago de un tributo que se anula.
+-- Y si revisar los avisos falla, lo que la persona guardaba se guarda igual.
 -- Con la cuenta de cada puesto —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
@@ -38,7 +42,7 @@ begin
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
   perform set_config('prueba.hoy', (now() at time zone 'America/Lima')::date::text, true);
   foreach v in array array['rq', 'oc', 'ing', 'dev1', 'dev2', 'f1', 'f2', 'nc1', 'nc2', 'pago', 'pago2', 'rqb', 'ocb', 'ingb', 'dev1b', 'dev2b',
-                           'pagob', 'reem1', 'reem2', 'av', 'activo', 'soat', 'venta', 'tr', 'rqm', 'cli', 'ot', 'plano', 'rev'] loop
+                           'pagob', 'reem1', 'reem2', 'av', 'av2', 'activo', 'soat', 'soat2', 'venta', 'final1', 'final2', 'ren1', 'ren2', 'trb', 'trr', 'trr2', 'pagot', 'tr', 'rqm', 'cli', 'ot', 'plano', 'rev'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -268,6 +272,16 @@ select * from public.averias_confirmar(pg_temp.id('av'), true, null);
 reset role;
 select pg_temp.quedan('supervisor', 'av', 'Avería AV-', 0, 'confirmada por quien la reportó');
 select pg_temp.quedan('ssoma', 'av', 'Riesgo para las personas', 1, 'confirmada: el riesgo lo lee SSOMA');
+select pg_temp.como('vendedor');
+set local role authenticated;
+select * from public.averias_reportar(pg_temp.id('av2'), pg_temp.id('equipo'), 'AVERIA', true, true, 'Se reportó dos veces por error.', '[]'::jsonb);
+reset role;
+select pg_temp.quedan('ssoma', 'av2', 'Riesgo para las personas', 1, 'reportada la segunda');
+select pg_temp.como('mantenimiento');
+set local role authenticated;
+select public.averias_anular(pg_temp.id('av2'), 'Es la misma falla del reporte anterior.');
+reset role;
+select pg_temp.quedan('ssoma', 'av2', 'Riesgo para las personas', 0, 'anulada: no había tal riesgo');
 
 -- 5. «Código nuevo»: a cada quien, cuando ya no le falta ------------------------------------------------
 do $$ begin
@@ -300,19 +314,20 @@ reset role;
 select pg_temp.quedan('diseno', 'ot', 'Código nuevo con su OT', 0, 'con el plano y la lista de materiales');
 select pg_temp.quedan('supervisor', 'ot', 'Código nuevo en el taller', 1, 'el taller lo lee cada área');
 
--- 6. Lo que vuelve a pedir -------------------------------------------------------------------------------
+-- 6. El insumo no autorizado -------------------------------------------------------------------------------
 -- El insumo no autorizado sigue mientras no se corrija, aunque otro del mismo RQ espere su visto.
 select pg_temp.como('requerimientos');
 set local role authenticated;
 select public.emitir_requerimiento(pg_temp.id('rqm'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK598_A', 'Más planchas que las del metrado', null,
   jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.m2'), 'cantidad', 12),
                     jsonb_build_object('material_id', current_setting('prueba.m3'), 'cantidad', 2)));
-select public.sustentar_insumos(pg_temp.id('rqm'), '[{"item": 1, "sustento": "Van dos planchas más en el refuerzo"},
-                                                     {"item": 2, "sustento": "Los perfiles van en la parte trasera"}]');
+select public.sustentar_insumos(pg_temp.id('rqm'), '[{"item": 1, "sustento": "Van dos planchas más en el refuerzo"}]');
 select pg_temp.como('requerimientos2');
 select public.autorizar_insumos(pg_temp.id('rqm'), '{1}', false, 'Falta ver el plano antes de pedirlas');
+select pg_temp.como('requerimientos');
+select public.sustentar_insumos(pg_temp.id('rqm'), '[{"item": 2, "sustento": "Los perfiles van en la parte trasera"}]');
 reset role;
-select pg_temp.quedan('requerimientos', 'rqm', 'No autorizado', 1, 'rechazado uno y el otro por autorizar');
+select pg_temp.quedan('requerimientos', 'rqm', 'No autorizado', 1, 'rechazado uno y el otro sustentado después');
 select pg_temp.como('requerimientos2');
 set local role authenticated;
 select public.autorizar_insumos(pg_temp.id('rqm'), '{2}', true, null);
@@ -331,6 +346,7 @@ select public.sustentar_insumos(pg_temp.id('rqm'), '[{"item": 1, "sustento": "El
 reset role;
 select pg_temp.quedan('requerimientos', 'rqm', 'No autorizado', 0, 'sustentado otra vez');
 
+-- 7. Lo que se deshace vuelve a avisar en la revisión diaria ---------------------------------------------
 -- El SOAT vencido de un activo cuya venta se anuló.
 create or replace function pg_temp.laborable(d date) returns date language sql as $$
   select min(x)::date from generate_series(d, d + 20, interval '1 day') x where public.es_laborable(x::date);
@@ -353,6 +369,20 @@ select public.activos_anular_transferencia(pg_temp.id('venta'), 'El comprador se
 reset role;
 select count(*) from public.revisar_activos(pg_temp.laborable(current_date + 21));
 select pg_temp.quedan('administracion', 'soat', 'Venció el SOAT', 1, 'anulada la venta');
+-- Se cargó el nuevo y era el de otra camioneta: al anularlo, rige otra vez el vencido.
+select pg_temp.como('administracion');
+set local role authenticated;
+select public.activos_registrar_poliza(pg_temp.id('soat2'), pg_temp.id('activo'), 'SOAT', 'rimac', null, current_date, current_date + 365, null, null, null, null);
+reset role;
+select pg_temp.quedan('administracion', 'soat', 'Venció el SOAT', 0, 'cargado el nuevo');
+select pg_temp.como('administracion');
+set local role authenticated;
+select public.activos_anular_poliza(pg_temp.id('soat2'), 'Era el de otra camioneta');
+reset role;
+select count(*) from public.revisar_activos(pg_temp.laborable(current_date + 28));
+select pg_temp.quedan('administracion', 'soat', 'Venció el SOAT', 1, 'anulado el nuevo');
+select count(*) from public.revisar_activos(pg_temp.laborable(current_date + 35));
+select pg_temp.quedan('administracion', 'soat', 'Venció el SOAT', 1, 'sin que nada cambie, no se repite');
 
 -- El plazo de un trámite que se cambió por error y volvió a su fecha.
 create or replace function pg_temp.plazo(p_dias int) returns void language plpgsql as $$
@@ -376,8 +406,115 @@ select pg_temp.quedan('tramitador', 'tr', 'Por vencer', 0, 'con el plazo cambiad
 select pg_temp.plazo(3);
 select count(*) from public.revisar_tramites(pg_temp.laborable(current_setting('prueba.hoy')::date));
 select pg_temp.quedan('tramitador', 'tr', 'Por vencer', 1, 'con su plazo de antes');
+-- También si de la fecha equivocada se avisó: queda solo el de la fecha que vale.
+select pg_temp.plazo(6);
+select count(*) from public.revisar_tramites(pg_temp.laborable(current_setting('prueba.hoy')::date));
+select pg_temp.plazo(3);
+select pg_temp.quedan('tramitador', 'tr', 'Por vencer', 0, 'el de la fecha equivocada ya no está');
+select count(*) from public.revisar_tramites(pg_temp.laborable(current_setting('prueba.hoy')::date));
+select pg_temp.quedan('tramitador', 'tr', 'Por vencer', 1, 'con su plazo otra vez');
+
+-- El trámite que se concluyó con el documento equivocado, y el documento cuya renovación se anula.
+create or replace function pg_temp.concluir(p_tramite text, p_archivo text, p_vigente int) returns void language plpgsql as $$
+declare v_visto timestamptz := (select actualizado_en from public.tramites where id = pg_temp.id(p_tramite));
+begin
+  perform pg_temp.como('tramitador');
+  set local role authenticated;
+  if (select v.estado from public.tramites_visibles(pg_temp.id(p_tramite)) v) = 'POR_INICIAR' then
+    perform public.tramites_actualizar(pg_temp.id(p_tramite), 'EN_TRAMITE', 'SOAT de la camioneta 598', 'Rímac', null, current_setting('prueba.hoy')::date,
+                                       current_setting('prueba.hoy')::date + 3, null, v_visto);
+  end if;
+  perform public.tramites_concluir(pg_temp.id(p_archivo), pg_temp.id(p_tramite),
+    pg_temp.subir('tramites', pg_temp.id(p_tramite) || '/' || gen_random_uuid() || '.pdf'), 'soat.pdf',
+    current_setting('prueba.hoy')::date, current_setting('prueba.hoy')::date + p_vigente);
+  reset role;
+end $$;
+select pg_temp.concluir('tr', 'final1', 300);
+select pg_temp.quedan('tramitador', 'tr', 'Por vencer', 0, 'concluido');
+select pg_temp.como('tramitador');
+set local role authenticated;
+select public.tramites_retirar_archivo(pg_temp.id('final1'), 'Es el documento de otra camioneta');
+reset role;
+select count(*) from public.revisar_tramites(pg_temp.laborable(current_setting('prueba.hoy')::date));
+select pg_temp.quedan('tramitador', 'tr', 'Por vencer', 1, 'reabierto al retirar el documento');
+select pg_temp.concluir('tr', 'final2', 5);
+create or replace function pg_temp.renovar_y_anular(p_nuevo text) returns void language plpgsql as $$
+begin
+  perform pg_temp.como('tramitador');
+  set local role authenticated;
+  perform public.tramites_renovar(pg_temp.id('tr'), pg_temp.id(p_nuevo));
+  perform public.tramites_pedir_anulacion(pg_temp.id(p_nuevo), 'La camioneta se va a vender');
+  reset role;
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.tramites_resolver_anulacion(pg_temp.id(p_nuevo), true, null, (select anulacion_pedida_en from public.tramites where id = pg_temp.id(p_nuevo)));
+  reset role;
+end $$;
+select pg_temp.renovar_y_anular('ren1');
+select count(*) from public.revisar_tramites(pg_temp.laborable(current_setting('prueba.hoy')::date + 8));
+select pg_temp.quedan('tramitador', 'tr', 'Venció el documento', 1, 'vencido y con su renovación anulada');
+select pg_temp.renovar_y_anular('ren2');
+select pg_temp.quedan('tramitador', 'tr', 'Venció el documento', 0, 'se abrió otra renovación');
+select count(*) from public.revisar_tramites(pg_temp.laborable(current_setting('prueba.hoy')::date + 15));
+select pg_temp.quedan('tramitador', 'tr', 'Venció el documento', 1, 'anulada también esa');
+
+-- La orden de tributos cuyo pago se anula, y la rechazada cuya corrección se anula.
+create or replace function pg_temp.tributo(p_id text, p_detalle text, p_corrige text) returns void language plpgsql as $$
+begin
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform public.tributos_emitir(pg_temp.id(p_id), 'OTRO', p_detalle, (date_trunc('month', current_setting('prueba.hoy')::date) - interval '1 month')::date, 100,
+    current_setting('prueba.hoy')::date + 1, null, pg_temp.subir('tributos', pg_temp.id(p_id) || '/' || gen_random_uuid() || '.pdf'),
+    case when p_corrige is not null then pg_temp.id(p_corrige) end);
+  reset role;
+end $$;
+select pg_temp.tributo('trb', 'QA 598 PAGO', null);
+select pg_temp.tributo('trr', 'QA 598 CORRIGE', null);
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.tributos_decidir(pg_temp.id('trb'), true, null);
+select public.tributos_decidir(pg_temp.id('trr'), false, 'El monto no es el de la declaración');
+reset role;
+select count(*) from public.revisar_tributos(pg_temp.laborable(current_setting('prueba.hoy')::date + 2));
+select pg_temp.quedan('tesoreria', 'trb', 'Venció sin pagarse', 1, 'aprobada y vencida');
+select pg_temp.quedan('contabilidad', 'trr', 'Venció sin pagarse', 1, 'rechazada y vencida');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select public.tributos_pagar(pg_temp.id('pagot'), pg_temp.id('trb'), current_setting('prueba.hoy')::date, 'OP-T598',
+  pg_temp.subir('tributos', pg_temp.id('trb') || '/' || gen_random_uuid() || '.pdf'), current_setting('prueba.caja')::uuid, null);
+reset role;
+select pg_temp.tributo('trr2', 'QA 598 CORRIGE', 'trr');
+select pg_temp.quedan('tesoreria', 'trb', 'Venció sin pagarse', 0, 'pagada');
+select pg_temp.quedan('contabilidad', 'trr', 'Venció sin pagarse', 0, 'vuelta a emitir');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select public.tributos_anular_pago(pg_temp.id('pagot'), 'La constancia es de otra orden');
+select pg_temp.como('contabilidad');
+select public.tributos_anular(pg_temp.id('trr2'), 'Se emitió con el mes equivocado');
+reset role;
+select count(*) from public.revisar_tributos(pg_temp.laborable(current_setting('prueba.hoy')::date + 9));
+select pg_temp.quedan('tesoreria', 'trb', 'Venció sin pagarse', 1, 'anulado su pago');
+select pg_temp.quedan('contabilidad', 'trr', 'Venció sin pagarse', 1, 'anulada la que la corregía');
 
 -- Dos correcciones de un RQ: cada una dice su motivo, y la segunda no se lleva la primera.
 select test.afirmar(public.familia_del_aviso('requerimientos', 'Requerimiento corregido: RQ-1') is null, 'cada corrección se lee');
+
+-- «Código nuevo en el taller» se va con la unidad ya terminada.
+do $$ begin
+  set local session_replication_role = replica;
+  update public.ordenes_trabajo set estado = 'TERMINADA' where id = pg_temp.id('ot');
+  set local session_replication_role = origin;
+end $$;
+select public.cerrar_avisos_cumplidos('ordenes_trabajo', pg_temp.id('ot'));
+select pg_temp.quedan('supervisor', 'ot', 'Código nuevo en el taller', 0, 'con la OT terminada');
+
+-- Si revisar los avisos falla, lo que la persona guardaba se guarda igual.
+create or replace function public.cerrar_avisos_cumplidos(p_tabla text, p_id uuid) returns integer language plpgsql security definer set search_path to 'public' as $$
+begin raise exception 'Falla puesta por el check 598'; end $$;
+select pg_temp.como('administracion');
+set local role authenticated;
+select public.activos_dar_de_baja(pg_temp.id('activo'), 'Se malogró el motor y no se repara');
+reset role;
+select test.afirmar((select estado <> 'EN_USO' from public.activos where id = pg_temp.id('activo')), 'el activo se dio de baja aunque sus avisos no se pudieron revisar');
 
 rollback;

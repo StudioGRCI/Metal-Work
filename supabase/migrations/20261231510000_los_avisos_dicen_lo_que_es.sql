@@ -362,14 +362,15 @@ begin
   return v_id;$n$);
 
   -- La observación de la OT llega a quien puede leerla -----------------------------------------
-  -- Almacén no abre las OT: a su gente el aviso le lleva la observación más
-  -- larga y a quién decirle que ya está, y no la manda a una pantalla que no abre.
+  -- Almacén no abre las OT: a su gente el aviso le lleva la observación entera
+  -- (hasta los 2000 caracteres que admite) y a quién decirle que ya está, y no la
+  -- manda a una pantalla que no abre.
   perform pg_temp.corregir('levantar_observacion_ot',
     $v$         format('Para %s: %s', v_area, left(v_texto, 200)),
          '/ordenes/' || p_orden, 'ot_observaciones', v_id$v$,
     $n$         case when a.abre then format('Para %s: %s', v_area, public.resumen_para_aviso(v_texto, 200))
               else format('Para %s: %s Cuando esté, avísale a %s, que la da por resuelta.', v_area,
-                          public.resumen_para_aviso(v_texto, 400), coalesce(public.puesto_de(v_yo), 'quien la anotó')) end,
+                          public.con_punto_final(v_texto), coalesce(public.puesto_de(v_yo), 'quien la anotó')) end,
          case when a.abre then '/ordenes/' || p_orden end, 'ot_observaciones', v_id$n$);
   perform pg_temp.corregir('levantar_observacion_ot',
     $v$    join public.roles r on r.id = u.rol_id

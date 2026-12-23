@@ -161,7 +161,9 @@ export default async function PaginaAprobacionCompras() {
                           </p>
                         </TD>
                         <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">{moneda(c.monto, divisa(c.moneda))}</TD>
-                        <TD className="hidden md:table-cell">{estado && <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>}</TD>
+                        <TD className="hidden md:table-cell" data-nombra-la-fila>
+                          {estado && <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>}
+                        </TD>
                         <TD className="hidden text-texto-suave md:table-cell">
                           {c.decidida_por ?? '—'}
                           <p className="text-xs">{fechaHora(c.decidida_en)}</p>

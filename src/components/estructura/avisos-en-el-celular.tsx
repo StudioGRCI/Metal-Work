@@ -39,6 +39,8 @@ import { destinoAviso } from '@/lib/dominio/destino-aviso'
 import { fechaHora } from '@/lib/format'
 import { hayVentanaAbierta } from '@/lib/ventanas-abiertas'
 
+import { buscarLaFilaDelAviso } from './ir-a-la-tarjeta-del-aviso'
+
 /**
  * Los avisos en el celular (migración 20261210200000): activarlos en este
  * aparato, probarlos y dejar de recibirlos.
@@ -667,7 +669,9 @@ export function AbrirAvisoDelCelular({ usuario }: { usuario: string }) {
       // lo dice arriba (aquí no hay aviso propio); lo demás no detiene la ida.
       esDeLaVersionAnterior(e, { sinAvisoPropio: true })
     }
-    navegarSiEsDeLaPestana(router, destinoAviso(m.ruta ?? null, m.origen ?? null) ?? '/avisos', desde)
+    const destino = destinoAviso(m.ruta ?? null, m.origen ?? null) ?? '/avisos'
+    buscarLaFilaDelAviso(destino)
+    navegarSiEsDeLaPestana(router, destino, desde)
   })
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
