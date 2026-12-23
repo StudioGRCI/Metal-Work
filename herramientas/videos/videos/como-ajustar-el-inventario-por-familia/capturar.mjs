@@ -66,7 +66,7 @@ try {
     [PROVEEDOR],
   )
   const { rows } = await base.query(
-    `select distinct on (c.nombre) c.id::text as familia, m.codigo, m.descripcion
+    `select distinct on (c.nombre) c.id::text as familia, m.codigo
        from public.categorias_material c join public.materiales m on m.categoria_id = c.id and m.activo and not m.de_oficina
       where c.nombre <> $1 order by c.nombre, m.codigo limit $2`,
     [FAMILIA, OTRAS_FAMILIAS],
@@ -148,7 +148,7 @@ const lasFotosCargaron = () =>
     return fotos.length > 0 && fotos.every((img) => img.complete && img.naturalWidth > 0)
   })
 await lasFotosCargaron()
-await tomar('02-familia', { conFoto: pastilla('Con foto'), faltaLaFoto: pastilla('Falta la foto') }, { arriba: titulo })
+await tomar('02-familia', { conFoto: pastilla('Con foto'), faltaLaFoto: pastilla('Falta la foto'), todo: pastilla('Todo') }, { arriba: titulo })
 
 // 3. La subfamilia y lo que se quiere ver.
 const chip = pastilla(SUBFAMILIA)

@@ -4,7 +4,7 @@
   "puesto": "Almacén",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Inventario por familia, subfamilia, Almacén, kardex, pintura, foto, Falta la foto, proveedor, Mostrar, Conteo, Llegó material, Se consumió, Corrección, Clasificar, Cambios, galones.",
+  "pista_whisper": "Metal Work. Inventario por familia, subfamilia, Almacén, kardex, pintura, foto, Falta la foto, proveedor, Todo, Conteo, Llegó material, Se consumió, Corrección, Clasificar, Cambios, galones.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -38,11 +38,13 @@
       "rotulo": "Abre con los que tienen foto",
       "tomas": [
         { "captura": "02-familia", "resalte": "conFoto" },
-        { "captura": "02-familia", "resalte": "faltaLaFoto", "desdeFrase": 1 }
+        { "captura": "02-familia", "resalte": "faltaLaFoto", "desdeFrase": 1 },
+        { "captura": "02-familia", "resalte": "todo", "desdeFrase": 2 }
       ],
       "frases": [
         "La lista abre con los materiales que ya tienen foto.",
-        "Los demás esperan en el filtro Falta la foto, y pasan a la lista cuando se la pones."
+        "Los demás esperan en el filtro Falta la foto, y pasan a la lista cuando se la pones.",
+        "Si vas a contarlos todos, toca Todo."
       ]
     },
     {
@@ -68,7 +70,7 @@
       ],
       "frases": [
         "Cada material dice cuánto hay en almacén.",
-        "Y debajo del nombre, a qué proveedor se le compra.",
+        "Y debajo del nombre, su proveedor, si ya está anotado.",
         "Si contaste uno menos, toca el menos.",
         "O escribe la cantidad que contaste."
       ]
