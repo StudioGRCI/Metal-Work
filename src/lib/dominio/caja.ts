@@ -77,16 +77,21 @@ export function esExtorno(origen: string, tipo: 'INGRESO' | 'EGRESO') {
 }
 
 /**
- * Los dos avisos de la caja que Tesorería tiene que leer sin ir a buscarlos
+ * Los avisos de la caja que Tesorería tiene que leer sin ir a buscarlos
  * (`cajaTrasElPago`, `cajaTrasAnular`): `AvisoDeLaCaja` los abre solos. La
  * acción los pega detrás de su confirmación, así que se buscan dentro del
  * mensaje.
  */
 export const CAJA_SIN_LEER = 'No se pudo leer cómo quedó la caja diaria.'
 export const CAJA_NO_SE_MOVIO = 'La caja no se movió'
+/**
+ * Y el pago a cuenta que tomó la factura de otra OC del proveedor (regla 24):
+ * la fila de la OC todavía no lo dice, y es lo único que dice adónde fue la plata.
+ */
+export const SE_DESCONTO_DE_OTRA = 'se descontó de otra'
 
 export function avisoDeCajaPideAtencion(mensaje: string) {
-  return mensaje.includes(CAJA_SIN_LEER) || mensaje.includes(CAJA_NO_SE_MOVIO)
+  return mensaje.includes(CAJA_SIN_LEER) || mensaje.includes(CAJA_NO_SE_MOVIO) || mensaje.includes(SE_DESCONTO_DE_OTRA)
 }
 
 /** Una cuenta activa de la caja, para elegir de cuál salió un pago o a cuál entró un cobro. */

@@ -2101,12 +2101,12 @@ function CompraACuentaFila({
                   <a href="#facturas-por-pagar" className="font-medium text-acento underline-offset-2 hover:underline">
                     «Facturas por pagar»
                   </a>
-                  . Lo demás queda para la factura del resto.
+                  . Lo demás queda a cuenta del proveedor: lo descuenta la primera factura suya con saldo, de esta OC o de otra.
                 </>
               ) : c.cancelada ? (
                 `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}.`
               ) : (
-                `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}: lo que se pague a cuenta queda para la factura del resto.`
+                `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}: lo que se pague ahora queda a cuenta del proveedor, y lo descuenta la primera factura suya con saldo, de esta OC o de otra.`
               )}
             </p>
           )}

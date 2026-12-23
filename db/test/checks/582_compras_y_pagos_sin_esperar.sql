@@ -146,7 +146,7 @@ select test.afirmar(
     where c.regla_codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'CUENTA_BANCARIA_PARA_APROBAR')),
   'cada una con su fila en el historial, como entrega del sistema');
 -- La 24 (pago a cuenta) no se entregó aquí: se gobierna y pasa a «Avisa» en
--- su propia entrega, la 24A (migración 20261231100000, check 590).
+-- su propia entrega, la 24A (migración 20261231100000, check 594).
 select test.afirmar(
   (select modo = 'AVISA' and gobernada from public.reglas_entre_areas where codigo = 'FACTURA_REGISTRADA_PARA_PAGAR'),
   'la regla 24 avisa desde su propia entrega, la 24A');
@@ -356,7 +356,7 @@ select test.afirmar((select estado = 'SIN_USAR' from pg_temp.pendiente('ENTREGA_
 -- ============================================ 3. Regla 24: Tesorería paga a cuenta antes de la factura
 -- Gobernada y en «Avisa» desde la entrega 24A (migración 20261231100000): aquí,
 -- lo de la OC con su factura; lo del RUC (la factura sin OC, la de otra OC del
--- mismo proveedor), en el check 590.
+-- mismo proveedor), en el check 594.
 select set_config('prueba.total24', public.total_orden_compra(pg_temp.id('oc24'))::text, true);
 select pg_temp.como('comprador');
 set local role authenticated;

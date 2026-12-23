@@ -1409,7 +1409,9 @@ Lo que tiene que saber quien cruce permisos:
 - Las funciones nuevas (`facturas_a_cuenta_del_ruc`, `compras_a_cuenta_del_ruc`,
   `compra_a_cuenta_viva`, `anticipo_sin_descontar_del_ruc`) son internas: nadie
   las llama por la API. El reparto del RUC mira solo las OC con algo por
-  repartir: la ya repartida queda como está.
+  repartir: la ya repartida queda como está. Lo que una factura ya tomó se
+  queda en ella; lo nuevo va primero a las facturas de su OC y después a las
+  demás del RUC.
 - Comprobado con el rol de cada puesto en los checks 582 y 594.
 
 ## Personal por confirmar: Portería y el reporte diario sin esperar

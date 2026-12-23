@@ -21,9 +21,10 @@
 --     registrada de ese RUC y esa moneda, con OC, sin OC o enlazada a otra OC del
 --     mismo proveedor (`facturas_a_cuenta_del_ruc`). Es el criterio que DKS
 --     decidió el 22/10 («la factura se liga por el RUC», migración
---     20261022170000), y la factura de compra ya no se registra sin RUC. Primero
---     la toma la factura que ya la tomaba (no se mueve: pudo pagarse contando
---     con eso), después las de su OC, después las demás del RUC.
+--     20261022170000), y la factura de compra ya no se registra sin RUC. Lo que
+--     una factura ya tomó se queda en ella (pudo pagarse contando con eso);
+--     lo nuevo va primero a las facturas de su OC y, cuando todas las OC
+--     tomaron las suyas, a las demás del RUC (2.3).
 --   · Solo las OC de contado se pagan a cuenta, y solo las de un proveedor con
 --     RUC en el padrón (`fn_pago_a_cuenta_de_contado`): la de crédito se paga por
 --     su factura, a su plazo, y sin RUC ninguna factura sabría tomar lo pagado.
@@ -62,9 +63,9 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "compras_del_cierre(uuid[])": ["11b78cfc0ce1db0e5f216f61cae887dc", "cc4cb8550df90cb18e94c765692757ba"],
-    "bloquear_cierre(uuid[],uuid)": ["314959d7bb33c19d5782a638fd547b76", "547e0b65f2f23e8d2d05e946ae94584e"],
-    "conciliar_pago_directo(uuid[])": ["a520abfdbdf802851f47d88fb49764f4", "98e965bcc166cee3167a85444c1cc7d5"],
+    "compras_del_cierre(uuid[])": ["11b78cfc0ce1db0e5f216f61cae887dc", "5a2f3919ffc16093befb29815afd66b5"],
+    "bloquear_cierre(uuid[],uuid)": ["314959d7bb33c19d5782a638fd547b76", "79086d77c54d642ab0585d61211dfcee"],
+    "conciliar_pago_directo(uuid[])": ["a520abfdbdf802851f47d88fb49764f4", "85c7e27ddcfc839735983a030457f63d"],
     "pago_a_cuenta_con_su_factura(uuid)": ["8c5f2b9499ed1a91334b21634d90312e", "b2cd029870e89dce0b74fa8ccb048bde"],
     "compras_con_factura_sin_registrar()": ["4226f95a6d31e8ba4c0bf54a6d503738", "9e4ee2588774f0b39c6a42c4d21956fe"],
     "lo_que_falta_a_cuenta(uuid)": ["9053879d4040a3d57ab52b498a4b536f", "10719c714a3be1e3b3c2561a0c1c87bc"]
@@ -121,8 +122,9 @@ comment on function public.facturas_a_cuenta_del_ruc(text, text) is
 revoke all on function public.facturas_a_cuenta_del_ruc(text, text) from public, anon, authenticated;
 
 -- 1.2 Las OC con factura de un RUC y una moneda con algo por repartir: un pago
--- a cuenta vigente que ninguna factura tomó entero, o uno anulado que todavía
--- tiene lo que tomó. La OC ya repartida no entra: sus tomas quedan como están
+-- a cuenta vigente que las facturas no tomaron entero (descontado lo que el
+-- proveedor devolvió y lo pasado a mano), o uno anulado que todavía tiene lo
+-- que tomó. La OC ya repartida no entra: sus tomas quedan como están
 -- (la conciliación las cuenta fijas), y con toda la historia del proveedor el
 -- cierre pasaba de 200 OC y todo pago y toda factura de ese RUC caía (lo vieron
 -- los auditores con 201 OC). La OC que se toca a propósito (su pago, su factura)
@@ -134,16 +136,14 @@ stable
 security definer
 set search_path to 'public'
 as $$
-  select exists (select 1 from public.pagos_orden_compra p
-                  where p.orden_compra_id = p_compra and p.anulado_en is null
-                    and p.monto - coalesce((select sum(x.monto) from public.pagos_adquisicion x
-                                             where x.pago_orden_compra_id = p.id and x.anulado_en is null), 0) > 0.005)
+  select exists (select 1 from public.libre_de_los_pagos_de_compra(p_compra) l
+                  where l.para_repartir - l.tomado_solo > 0.005)
       or exists (select 1 from public.pagos_orden_compra p
                    join public.pagos_adquisicion x on x.pago_orden_compra_id = p.id and x.anulado_en is null
                   where p.orden_compra_id = p_compra and p.anulado_en is not null)
 $$;
 comment on function public.compra_a_cuenta_viva(uuid) is
-  'Regla 24 (entrega 24A): la OC tiene algo por repartir: un pago a cuenta vigente que las facturas no tomaron entero, o uno anulado con tomas vigentes. Interna.';
+  'Regla 24 (entrega 24A): la OC tiene algo por repartir: un pago a cuenta vigente que las facturas no tomaron entero (sin lo devuelto ni lo pasado a mano), o uno anulado con tomas vigentes. Interna.';
 revoke all on function public.compra_a_cuenta_viva(uuid) from public, anon, authenticated;
 
 create or replace function public.compras_a_cuenta_del_ruc(p_ruc text, p_moneda text)
@@ -204,28 +204,35 @@ begin
                      where c.id = any(p_compras) and (not c.con_factura or (public.pago_a_cuenta_en_marcha() and exists (select 1 from public.pagos_orden_compra pc where pc.orden_compra_id = c.id))));
   -- Regla 24: las OC pagadas a cuenta del mismo RUC comparten sus facturas.
   v_cierre := v_cierre || array(select distinct x
-                                  from unnest(v_cierre) n(id)
-                                  join public.ordenes_compra_materiales oc on oc.id = n.id and oc.con_factura
-                                  cross join lateral unnest(public.compras_a_cuenta_del_ruc(public.ruc_de_la_compra(oc.id), oc.moneda)) x
+                                  from (select distinct public.ruc_de_la_compra(oc.id) as ruc, oc.moneda
+                                          from unnest(v_cierre) n(id)
+                                          join public.ordenes_compra_materiales oc on oc.id = n.id and oc.con_factura) pr
+                                  cross join lateral unnest(public.compras_a_cuenta_del_ruc(pr.ruc, pr.moneda)) x
                                  where not (x = any(v_cierre)));
   v_nuevas := v_cierre;
+  -- El pozo de cada RUC y moneda se mira una vez por vuelta, no una vez por
+  -- cada OC o cada factura: con 400 facturas de un proveedor, un pago a cuenta
+  -- tardaba 10 s (lo midió el auditor).
   while cardinality(v_nuevas) > 0 loop
     v_nuevas := array(
+      with n as (select x as id from unnest(v_nuevas) x),
+      pares as (select distinct public.ruc_de_la_compra(o2.id) as ruc, o2.moneda
+                  from n join public.ordenes_compra_materiales o2 on o2.id = n.id and o2.con_factura),
+      fx as (select f.adquisicion_id as id from n cross join lateral public.facturas_de_la_compra(n.id) f
+             union
+             select x.adquisicion_id from public.pagos_adquisicion x
+               join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id
+              where p.orden_compra_id in (select id from n) and x.anulado_en is null
+             union
+             select r.adquisicion_id from pares cross join lateral public.facturas_a_cuenta_del_ruc(pares.ruc, pares.moneda) r),
+      pares_f as (select distinct a.ruc_proveedor, a.moneda from public.adquisiciones a where a.id in (select id from fx)),
+      oc as (select o.id from public.adquisiciones a cross join lateral unnest(public.compras_de_la_factura(a)) o(id)
+              where a.id in (select id from fx)
+             union
+             select o.id from pares_f cross join lateral unnest(public.compras_a_cuenta_del_ruc(pares_f.ruc_proveedor, pares_f.moneda)) o(id))
       select distinct c.id
-        from unnest(v_nuevas) n(id)
-        cross join lateral (select f.adquisicion_id as id from public.facturas_de_la_compra(n.id) f
-                            union
-                            select x.adquisicion_id from public.pagos_adquisicion x
-                              join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id
-                             where p.orden_compra_id = n.id and x.anulado_en is null
-                            union
-                            select r.adquisicion_id
-                              from public.ordenes_compra_materiales o2
-                              cross join lateral public.facturas_a_cuenta_del_ruc(public.ruc_de_la_compra(o2.id), o2.moneda) r
-                             where o2.id = n.id and o2.con_factura) fx
-        join public.adquisiciones a on a.id = fx.id
-        cross join lateral unnest(public.compras_de_la_factura(a) || public.compras_a_cuenta_del_ruc(a.ruc_proveedor, a.moneda)) o(id)
-        join public.ordenes_compra_materiales c on c.id = o.id and (not c.con_factura or (public.pago_a_cuenta_en_marcha() and public.compra_a_cuenta_viva(c.id)))
+        from oc
+        join public.ordenes_compra_materiales c on c.id = oc.id and (not c.con_factura or (public.pago_a_cuenta_en_marcha() and public.compra_a_cuenta_viva(c.id)))
        where not (c.id = any(v_cierre)));
     v_cierre := v_cierre || v_nuevas;
     if cardinality(v_cierre) > 200 then
@@ -262,9 +269,10 @@ begin
                    where p.orden_compra_id = any(v_cierre) and x.anulado_en is null
                   union
                   select r.adquisicion_id
-                    from unnest(v_cierre) c(id)
-                    join public.ordenes_compra_materiales oc on oc.id = c.id and oc.con_factura
-                    cross join lateral public.facturas_a_cuenta_del_ruc(public.ruc_de_la_compra(oc.id), oc.moneda) r)
+                    from (select distinct public.ruc_de_la_compra(oc.id) as ruc, oc.moneda
+                            from unnest(v_cierre) c(id)
+                            join public.ordenes_compra_materiales oc on oc.id = c.id and oc.con_factura) pr
+                    cross join lateral public.facturas_a_cuenta_del_ruc(pr.ruc, pr.moneda) r)
    order by a.id
      for update;
   perform 1 from public.ordenes_compra_materiales c where c.id = any(v_cierre) order by c.id for no key update;
@@ -273,7 +281,8 @@ end;
 $function$;
 
 -- 2.3 La conciliación: el pozo de la OC con factura suma las facturas de su
--- RUC, y la que ya tomaba lo pagado a cuenta va primero. Al final, mira el
+-- RUC, y el reparto va en tres vueltas (lo ya tomado, las de su OC, las demás
+-- del RUC). Al final, mira el
 -- pendiente de toda OC con factura que tiene un pago a cuenta, aunque no tenga
 -- factura suya.
 CREATE OR REPLACE FUNCTION public.conciliar_pago_directo(p_compras uuid[])
@@ -289,8 +298,14 @@ declare
   v_x        record;
   v_facturas uuid[];
   v_libres   numeric[];
-  v_suyas    uuid[];
   v_f        uuid;
+  v_marcha   boolean := public.pago_a_cuenta_en_marcha();
+  v_pg_id    uuid[] := '{}';
+  v_pg_oc    uuid[] := '{}';
+  v_pg_mon   text[] := '{}';
+  v_pg_resto numeric[] := '{}';
+  v_pg_cta   boolean[] := '{}';
+  i          integer;
   v_d_pago   uuid[] := '{}';
   v_d_fact   uuid[] := '{}';
   v_d_monto  numeric[] := '{}';
@@ -329,11 +344,25 @@ begin
                   -- Regla 24: lo pagado a cuenta de una OC con factura lo toma
                   -- cualquier factura de su RUC y su moneda (`facturas_a_cuenta_del_ruc`).
                   select r.adquisicion_id
-                    from unnest(v_cierre) c(id)
-                    join public.ordenes_compra_materiales oc on oc.id = c.id and oc.con_factura
-                    cross join lateral public.facturas_a_cuenta_del_ruc(public.ruc_de_la_compra(oc.id), oc.moneda) r);
+                    from (select distinct public.ruc_de_la_compra(oc.id) as ruc, oc.moneda
+                            from unnest(v_cierre) c(id)
+                            join public.ordenes_compra_materiales oc on oc.id = c.id and oc.con_factura) pr
+                    cross join lateral public.facturas_a_cuenta_del_ruc(pr.ruc, pr.moneda) r);
 
-  -- El reparto: la OC que se pagó primero toma primero.
+  -- El reparto. La OC que se pagó primero toma primero, en tres vueltas:
+  --   1. Regla 24: lo que cada pago a cuenta ya tenía tomado se queda donde
+  --      está, toma por toma y en el orden en que se tomó, mientras esa factura
+  --      todavía pueda tomarlo (es de su OC o del pozo de su RUC) y le quepa: la
+  --      factura pudo pagarse contando con eso. Ordenado por la fecha de la
+  --      factura, lo ya tomado se iba a la factura emitida antes y registrada
+  --      después, y las ya pagadas volvían a deberse (lo vio el auditor).
+  --   2. Cada pago, en las facturas de su OC, por su fecha.
+  --   3. Regla 24: lo que sobra de cada pago a cuenta, en las demás facturas
+  --      del RUC, por su fecha, después de la vuelta 2 de todas las OC. En una
+  --      sola vuelta, el pago de la OC B se comía la factura de la OC D antes
+  --      de que D llegara a la suya, y la factura de D no se podía registrar
+  --      (lo vio el auditor).
+  -- Con la regla apagada, o en la OC con boleta, solo la vuelta 2, como antes.
   for v_oc in select c.id, c.moneda, c.con_factura
                 from public.ordenes_compra_materiales c
                 left join lateral (select p.fecha_pago, p.creado_en from public.pagos_orden_compra p
@@ -341,48 +370,87 @@ begin
                                     order by p.fecha_pago, p.creado_en limit 1) pp on true
                where c.id = any(v_cierre)
                order by pp.fecha_pago nulls last, pp.creado_en nulls last, c.id loop
-    if v_oc.con_factura and public.pago_a_cuenta_en_marcha() then
-      -- Regla 24: primero la factura que ya toma lo pagado a cuenta de esta OC
-      -- (no se mueve: puede estar pagada contando con eso), después las suyas y
-      -- después las demás de su RUC, cada grupo por su fecha.
-      v_suyas := array(
-        select s.id
-          from (select a.id, 1 as grupo from public.adquisiciones a
-                 where a.id = any(v_facturas)
-                   and exists (select 1 from public.pagos_adquisicion x
-                                 join public.pagos_orden_compra p on p.id = x.pago_orden_compra_id and p.anulado_en is null
-                                where x.adquisicion_id = a.id and x.anulado_en is null and p.orden_compra_id = v_oc.id)
-                union all
-                select f.adquisicion_id, 2 from public.facturas_de_la_compra(v_oc.id) f
-                union all
-                select r.adquisicion_id, 3
-                  from public.facturas_a_cuenta_del_ruc(public.ruc_de_la_compra(v_oc.id), v_oc.moneda) r) s
-          join public.adquisiciones a on a.id = s.id and a.moneda = v_oc.moneda
-         group by s.id, a.fecha_emision, a.creado_en
-         order by min(s.grupo), a.fecha_emision, a.creado_en, s.id);
-    else
-      v_suyas := array(select a.id from public.facturas_de_la_compra(v_oc.id) f
-                         join public.adquisiciones a on a.id = f.adquisicion_id
-                        where a.moneda = v_oc.moneda
-                        order by a.fecha_emision, a.creado_en, a.id);
-    end if;
-    continue when cardinality(v_suyas) = 0;
     for v_p in select l.pago_id, l.para_repartir from public.libre_de_los_pagos_de_compra(v_oc.id) l
                 where l.para_repartir > 0 order by l.orden loop
-      v_resto := v_p.para_repartir;
-      foreach v_f in array v_suyas loop
-        exit when v_resto <= 0;
-        j := array_position(v_facturas, v_f);
-        continue when j is null or v_libres[j] <= 0;
-        v_toma := least(v_resto, v_libres[j]);
-        v_d_pago := v_d_pago || v_p.pago_id;
-        v_d_fact := v_d_fact || v_f;
-        v_d_monto := v_d_monto || v_toma;
-        v_resto := v_resto - v_toma;
-        v_libres[j] := v_libres[j] - v_toma;
-      end loop;
+      v_pg_id    := v_pg_id || v_p.pago_id;
+      v_pg_oc    := v_pg_oc || v_oc.id;
+      v_pg_mon   := v_pg_mon || v_oc.moneda;
+      v_pg_resto := v_pg_resto || v_p.para_repartir;
+      v_pg_cta   := v_pg_cta || (v_oc.con_factura and v_marcha);
     end loop;
   end loop;
+
+  -- Vuelta 1: lo ya tomado se queda.
+  if v_marcha then
+    for v_x in select x.pago_orden_compra_id as pago, x.adquisicion_id as factura, x.monto
+                 from public.pagos_adquisicion x
+                where x.pago_orden_compra_id = any(v_pg_id) and x.anulado_en is null and x.monto_de_la_boleta is null
+                order by x.creado_en, x.id loop
+      i := array_position(v_pg_id, v_x.pago);
+      continue when not v_pg_cta[i] or v_pg_resto[i] <= 0;
+      j := array_position(v_facturas, v_x.factura);
+      continue when j is null or v_libres[j] <= 0;
+      continue when not exists (select 1 from public.facturas_de_la_compra(v_pg_oc[i]) f
+                                  join public.adquisiciones a on a.id = f.adquisicion_id and a.moneda = v_pg_mon[i]
+                                 where f.adquisicion_id = v_x.factura)
+                and not exists (select 1 from public.facturas_a_cuenta_del_ruc(public.ruc_de_la_compra(v_pg_oc[i]), v_pg_mon[i]) r
+                                 where r.adquisicion_id = v_x.factura);
+      v_toma := least(v_x.monto, v_pg_resto[i], v_libres[j]);
+      v_d_pago := v_d_pago || v_x.pago;
+      v_d_fact := v_d_fact || v_x.factura;
+      v_d_monto := v_d_monto || v_toma;
+      v_pg_resto[i] := v_pg_resto[i] - v_toma;
+      v_libres[j] := v_libres[j] - v_toma;
+    end loop;
+  end if;
+
+  -- Vuelta 2: las facturas de su OC.
+  for i in 1 .. coalesce(cardinality(v_pg_id), 0) loop
+    continue when v_pg_resto[i] <= 0;
+    for v_f in select a.id from public.facturas_de_la_compra(v_pg_oc[i]) f
+                 join public.adquisiciones a on a.id = f.adquisicion_id
+                where a.moneda = v_pg_mon[i]
+                order by a.fecha_emision, a.creado_en, a.id loop
+      exit when v_pg_resto[i] <= 0;
+      j := array_position(v_facturas, v_f);
+      continue when j is null or v_libres[j] <= 0;
+      v_toma := least(v_pg_resto[i], v_libres[j]);
+      v_d_pago := v_d_pago || v_pg_id[i];
+      v_d_fact := v_d_fact || v_f;
+      v_d_monto := v_d_monto || v_toma;
+      v_pg_resto[i] := v_pg_resto[i] - v_toma;
+      v_libres[j] := v_libres[j] - v_toma;
+    end loop;
+  end loop;
+
+  -- Vuelta 3: lo que sobra de cada pago a cuenta, en las demás facturas del RUC.
+  for i in 1 .. coalesce(cardinality(v_pg_id), 0) loop
+    continue when not v_pg_cta[i] or v_pg_resto[i] <= 0;
+    for v_f in select r.adquisicion_id
+                 from public.facturas_a_cuenta_del_ruc(public.ruc_de_la_compra(v_pg_oc[i]), v_pg_mon[i]) r
+                 join public.adquisiciones a on a.id = r.adquisicion_id
+                order by a.fecha_emision, a.creado_en, a.id loop
+      exit when v_pg_resto[i] <= 0;
+      j := array_position(v_facturas, v_f);
+      continue when j is null or v_libres[j] <= 0;
+      v_toma := least(v_pg_resto[i], v_libres[j]);
+      v_d_pago := v_d_pago || v_pg_id[i];
+      v_d_fact := v_d_fact || v_f;
+      v_d_monto := v_d_monto || v_toma;
+      v_pg_resto[i] := v_pg_resto[i] - v_toma;
+      v_libres[j] := v_libres[j] - v_toma;
+    end loop;
+  end loop;
+
+  -- Una toma por pago y factura, en el orden en que salió; sin las que quedaron en cero.
+  select coalesce(array_agg(u.pago order by u.primero), '{}'),
+         coalesce(array_agg(u.factura order by u.primero), '{}'),
+         coalesce(array_agg(u.monto order by u.primero), '{}')
+    into v_d_pago, v_d_fact, v_d_monto
+    from (select d.pago, d.factura, sum(d.monto) as monto, min(d.n) as primero
+            from unnest(v_d_pago, v_d_fact, v_d_monto) with ordinality d(pago, factura, monto, n)
+           group by d.pago, d.factura
+          having sum(d.monto) > 0) u;
 
   -- Lo que ya está tomado y calza se queda; lo demás se anula, en todo el cierre.
   for v_x in select x.id, x.pago_orden_compra_id, x.adquisicion_id, x.monto, x.monto_de_la_boleta, x.registrado_por,

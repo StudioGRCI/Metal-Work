@@ -348,11 +348,12 @@ async function seDescuentaAlInstante(ancho, oc) {
   comprobar(pagos.length === 1 && Number(pagos[0].monto) === Number(monto), `un pago a cuenta de ${monto} (${JSON.stringify(pagos.map((x) => x.monto))})`)
   if (pagos.length !== 1) return
   const aviso = await hasta(
-    async () => limpio(await tes.locator('[role="status"]').allInnerTexts().then((x) => x.join(' '))),
+    // Si lo tomó la factura de otra OC, el aviso se abre solo y va en la región de alerta.
+    async () => limpio(await tes.locator('[role="status"], [role="alert"]').allInnerTexts().then((x) => x.join(' '))),
     (t) => /Pago a cuenta registrado/.test(t),
     10000,
   )
-  comprobar(/se descontó de la factura F/.test(aviso) && !/lo toma la factura de la OC/.test(aviso), `el aviso dice de qué factura se descontó: «${aviso.slice(0, 200)}»`)
+  comprobar(/se descontó de (su factura|otra factura del proveedor:) F/.test(aviso) && !/lo toma la factura de la OC/.test(aviso), `el aviso dice de qué factura se descontó: «${aviso.slice(0, 200)}»`)
   const tomas = await consulta(
     `select a.numero_documento, x.monto from public.pagos_adquisicion x join public.adquisiciones a on a.id = x.adquisicion_id
       where x.pago_orden_compra_id = $1 and x.anulado_en is null`,
@@ -486,7 +487,7 @@ async function pagarACuenta(ancho, oc) {
   const conParcial = tes.locator(`#compras-a-cuenta [data-compra-a-cuenta="${oc.numero}"]`)
   const linea = (await conParcial.locator('[data-factura-parcial]').count()) ? limpio(await conParcial.locator('[data-factura-parcial]').innerText()) : ''
   comprobar(
-    linea.includes(parcial) && /tomó S\/ 40\.00 de lo pagado a cuenta/.test(linea) && /factura del resto/.test(linea),
+    linea.includes(parcial) && /tomó S\/ 40\.00 de lo pagado a cuenta/.test(linea) && /queda a cuenta del proveedor/.test(linea),
     `tras la factura parcial, la OC sigue con lo que tomó y lo que falta: «${linea}»`,
   )
   const sigue = await pendiente('FACTURA_REGISTRADA_PARA_PAGAR', oc.id)
