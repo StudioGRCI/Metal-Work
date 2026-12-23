@@ -61,6 +61,11 @@ export function hayFallidas(fotos: FotoLista[]) {
   return fotos.some((f) => f.error)
 }
 
+/** Si alguna se puede volver a intentar: la que no sirve (no es una imagen, pesa de más) ya dice que se elija otra. */
+export function hayPorReintentar(fotos: FotoLista[]) {
+  return fotos.some((f) => f.error && f.vistaPrevia)
+}
+
 // Las que se retiraron mientras subían o se achicaban: al terminar, se quitan de Storage.
 const retiradas = new WeakSet<FotoLista>()
 // De ellas, las que se quitaron una por una (✕): la cola sigue con las demás.
@@ -103,6 +108,8 @@ const quitandose = new WeakMap<FotoLista, Promise<unknown>>()
 // La que ya estaba subida, o subiendo, cuando la pestaña se supo de antes del
 // último despliegue (`quitarAlSaberseVieja`).
 const SE_QUITO_SE_ACTUALIZO = 'Se quitó: el sistema se actualizó.'
+// La que no sirve, sin miniatura y sin «Reintentar».
+const noEntro = (f: FotoLista) => Boolean(f.error) && !f.vistaPrevia && f.error !== SE_QUITO_SE_ACTUALIZO
 
 /**
  * La pestaña se supo de antes del último despliegue (`vigilarLaVersion`) con
@@ -691,12 +698,18 @@ export function SelectorFotos({
     return salio ? 'sigue' : 'cortada'
   }
 
+  // «Elige otra» con el botón de elegir escondido no se podía cumplir: donde va
+  // una sola, la que no sirvió (un PDF, una muy pesada) no ocupa el lugar.
+  const ocupan = maximo === 1 ? fotos.filter((f) => !noEntro(f)).length : fotos.length
+
   async function agregar(lista: FileList | null) {
     // Cada foto sube al elegirla, con la sesión que haya: si es de otra cuenta,
     // no se sube y la pantalla se traba (vigesimosegunda pasada).
     if (!lista || laPestanaEsDeOtraCuenta()) return
 
-    const disponibles = Math.max(0, (maximo ?? Number.POSITIVE_INFINITY) - fotos.length)
+    // Donde va una sola, la que no sirvió deja su lugar a la que se elige ahora.
+    if (maximo === 1) alCambiar((f) => f.filter((item) => !noEntro(item)))
+    const disponibles = Math.max(0, (maximo ?? Number.POSITIVE_INFINITY) - ocupan)
     // Si a media cola entra otra cuenta, las que faltan se quedan elegidas, sin
     // subir y con «Reintentar» para cuando vuelva la de la pantalla.
     let cortada = false
@@ -765,7 +778,7 @@ export function SelectorFotos({
             className={cn(
               'relative overflow-hidden rounded-[var(--radius-base)] border',
               // El dibujo se ve entero antes de guardarlo: recortado al cuadro no se sabía si era ese.
-              cosa === 'imagen' ? 'h-40 w-full max-w-72 bg-superficie' : 'size-24',
+              cosa === 'imagen' && foto.vistaPrevia ? 'h-40 w-full max-w-72 bg-white' : 'size-24',
               foto.error ? 'border-peligro' : 'border-borde',
             )}
           >
@@ -817,7 +830,7 @@ export function SelectorFotos({
           </div>
         ))}
 
-        {(maximo === undefined || fotos.length < maximo) && <label className={cn(MOSAICO, 'pointer-fine:hidden')}>
+        {(maximo === undefined || ocupan < maximo) && <label className={cn(MOSAICO, 'pointer-fine:hidden')}>
           <Camera aria-hidden className="size-5" />
           <span className="text-xs">Tomar foto</span>
           <input
@@ -832,7 +845,7 @@ export function SelectorFotos({
           />
         </label>}
 
-        {(maximo === undefined || fotos.length < maximo) && <label className={MOSAICO}>
+        {(maximo === undefined || ocupan < maximo) && <label className={MOSAICO}>
           <Images aria-hidden className="size-5" />
           <span className="text-xs pointer-fine:hidden">De la galería</span>
           <span className="hidden text-xs pointer-fine:inline">{maximo === 1 ? `Elegir ${cosa}` : cosa === 'imagen' ? 'Elegir imágenes' : 'Elegir fotos'}</span>

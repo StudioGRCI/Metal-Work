@@ -20400,6 +20400,7 @@ export type Database = {
           carroceria: string | null
           cliente: string | null
           registrada: boolean | null
+          imagen_id: string | null
           imagen_ruta: string | null
           imagen_en: string | null
           imagen_de: string | null

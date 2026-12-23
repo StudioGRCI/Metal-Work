@@ -1,9 +1,10 @@
 'use client'
 
 import { Camera, ImagePlus, Trash2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { fotosParaEnviar, hayFallidas, haySubiendo, SelectorFotos, useFotosDelEnvio } from '@/components/avance/selector-fotos'
+import { fotosParaEnviar, hayFallidas, hayPorReintentar, haySubiendo, SelectorFotos, useFotosDelEnvio } from '@/components/avance/selector-fotos'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
@@ -94,6 +95,17 @@ export function VentanaDeFoto({
   // El enlace firmado que no cargó (venció a la hora, o se cortó): se dice en vez de un cuadro vacío.
   const [rota, setRota] = useState<string | null>(null)
   const url = foto?.url && foto.url !== rota ? foto.url : null
+  // El botón tocado desaparece («Cambiar», «Quitar», «No») y el cursor caía a la
+  // página, detrás de la ventana: va a lo que ocupó su lugar.
+  const irA = useRef<'elegir' | 'pregunta' | 'cambiar' | null>(null)
+  const elegir = useRef<HTMLFieldSetElement>(null)
+  const pregunta = useRef<HTMLParagraphElement>(null)
+  const botonCambiar = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const va = irA.current
+    irA.current = null
+    if (va) ({ elegir, pregunta, cambiar: botonCambiar })[va].current?.focus()
+  }, [cambiando, quitando])
   const delEnvio = useFotosDelEnvio(bucket)
   const { fotos, setFotos } = delEnvio
   const Nombre = cosa === 'foto' ? 'Foto' : 'Imagen'
@@ -133,10 +145,22 @@ export function VentanaDeFoto({
     setAbierta(false)
   }
 
+  function empezarACambiar() {
+    irA.current = 'elegir'
+    setCambiando(true)
+  }
+
   function dejarDeCambiar() {
     delEnvio.cerrar()
     envio.limpiar()
+    irA.current = 'cambiar'
     setCambiando(false)
+  }
+
+  function preguntarSiQuitar(si: boolean) {
+    irA.current = si ? 'pregunta' : 'cambiar'
+    if (!si) quitar.limpiar()
+    setQuitando(si)
   }
 
   return (
@@ -156,8 +180,8 @@ export function VentanaDeFoto({
                   // Mientras se cambia, chica: el selector y «Guardar» quedan a la vista en un teléfono bajo.
                   className={cn(
                     'w-full rounded-[var(--radius-base)] border border-borde object-contain',
-                    // Un dibujo trae su fondo blanco: sobre el gris salía con dos franjas.
-                    cosa === 'imagen' ? 'bg-superficie' : 'bg-superficie-2',
+                    // Un dibujo se guarda sobre blanco: con el fondo del tema salía entre dos franjas.
+                    cosa === 'imagen' ? 'bg-white' : 'bg-superficie-2',
                     cambiando ? 'max-h-32' : 'max-h-[55vh]',
                   )}
                   data-foto-grande=""
@@ -181,11 +205,11 @@ export function VentanaDeFoto({
 
           {pone && foto && !cambiando && !quitando && (
             <div className="flex flex-wrap gap-2">
-              <Boton type="button" variante="contorno" onClick={() => setCambiando(true)} data-cambiar-foto="">
+              <Boton ref={botonCambiar} type="button" variante="contorno" onClick={empezarACambiar} data-cambiar-foto="">
                 <Icono aria-hidden className="size-4" />
                 Cambiar la {cosa}
               </Boton>
-              <Boton type="button" variante="fantasma" onClick={() => setQuitando(true)} data-quitar-foto="">
+              <Boton type="button" variante="fantasma" onClick={() => preguntarSiQuitar(true)} data-quitar-foto="">
                 <Trash2 aria-hidden className="size-4" />
                 Quitar la {cosa}
               </Boton>
@@ -194,7 +218,7 @@ export function VentanaDeFoto({
 
           {pone && foto && quitando && (
             <div className="space-y-3 rounded-[var(--radius-base)] border border-borde p-3">
-              <p className="text-sm text-texto">
+              <p ref={pregunta} tabIndex={-1} className="text-sm text-texto outline-none">
                 ¿Quitar la {cosa}? {alQuitar}
               </p>
               {quitar.error && (
@@ -203,7 +227,7 @@ export function VentanaDeFoto({
                 </p>
               )}
               <div className="flex flex-wrap justify-end gap-2">
-                <Boton type="button" variante="contorno" disabled={quitar.enviando} onClick={() => setQuitando(false)}>
+                <Boton type="button" variante="contorno" disabled={quitar.enviando} onClick={() => preguntarSiQuitar(false)}>
                   No
                 </Boton>
                 <Boton
@@ -224,6 +248,21 @@ export function VentanaDeFoto({
             </div>
           )}
 
+          {/* Se quitó con la ventana abierta: no llegó la respuesta de «Sí, quitarla» y la
+              pantalla se puso al día, o la quitó otra persona. Quedaba en blanco. */}
+          {!foto && !cambiando && (
+            <div className="space-y-3">
+              <AvisoEnfocado aviso>
+                Esta {cosa} ya no está puesta: se quitó. La anterior queda guardada como registro.
+              </AvisoEnfocado>
+              <div className="flex justify-end">
+                <Boton type="button" variante="contorno" onClick={cerrar}>
+                  Cerrar
+                </Boton>
+              </div>
+            </div>
+          )}
+
           {pone && cambiando && (
             <form
               onSubmit={(e) =>
@@ -236,7 +275,7 @@ export function VentanaDeFoto({
               ))}
               <input type="hidden" name="antes" value={foto?.ruta ?? ''} />
               {/* Trabado mientras se envía: una foto elegida o quitada entonces no iba con el envío. */}
-              <fieldset disabled={envio.enviando} className="min-w-0 space-y-1">
+              <fieldset ref={elegir} tabIndex={-1} disabled={envio.enviando} className="min-w-0 space-y-1 outline-none">
                 <legend className="text-sm font-medium text-texto">{foto ? `La ${cosa} nueva` : rotulo}</legend>
                 <p className="text-xs text-texto-suave">{consejo}</p>
                 <SelectorFotos
@@ -251,7 +290,7 @@ export function VentanaDeFoto({
                   cosa={cosa}
                   ladoMaximo={ladoMaximo}
                 />
-                {fallidas && !subiendo && <p className="pt-2 text-sm text-peligro">La {cosa} no subió: vuelve a intentarlo o elige otra.</p>}
+                {hayPorReintentar(fotos) && !subiendo && <p className="pt-2 text-sm text-peligro">La {cosa} no subió: vuelve a intentarlo o elige otra.</p>}
               </fieldset>
               <PieDeVentana
                 error={envio.error}

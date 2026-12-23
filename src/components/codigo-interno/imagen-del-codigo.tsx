@@ -4,12 +4,12 @@ import { ImageOff, ImagePlus } from 'lucide-react'
 import { useState } from 'react'
 
 import { ponerImagenDeCodigo, quitarImagenDeCodigo } from '@/app/(app)/tramites/disenos/acciones'
+import { ImagenAchicada } from '@/components/codigo-interno/miniatura-del-codigo'
 import { VentanaDeFoto } from '@/components/ui/ventana-de-foto'
 import {
   BUCKET_IMAGENES_CODIGO,
   LADO_IMAGEN_CODIGO,
   MAXIMO_MB_IMAGEN_CODIGO,
-  type ImagenDeCodigo,
   type ImagenLeida,
 } from '@/lib/dominio/imagen-de-codigo'
 import { cn } from '@/lib/utils'
@@ -28,7 +28,8 @@ const FORMA = {
  * también se pone, se cambia y se quita. Sin imagen, a quien solo mira no le
  * sale nada.
  *
- * Dentro de una fila que ya es un enlace va `MiniaturaDelCodigo`, que no se toca.
+ * Dentro de una fila que ya es un enlace va `MiniaturaDelCodigo` (en su propio
+ * archivo), que no se toca.
  */
 export function ImagenDelCodigo({
   codigo,
@@ -51,6 +52,7 @@ export function ImagenDelCodigo({
   alDecir?: (texto: string) => void
 }) {
   const [dicho, setDicho] = useState('')
+  const [rota, setRota] = useState<string | null>(null)
   // No se sabe si tiene: ni se da por sin imagen, ni se ofrece ponerla.
   if (imagen === 'sin-leer') {
     return (
@@ -89,7 +91,7 @@ export function ImagenDelCodigo({
         ancho={imagen ? 'xl' : 'md'}
         conEnlace
         alDecir={alDecir ?? setDicho}
-        boton={({ abrir, url, alRomperse }) => (
+        boton={({ abrir }) => (
           <button
             type="button"
             onClick={abrir}
@@ -100,60 +102,21 @@ export function ImagenDelCodigo({
               FORMA[forma],
               'outline-offset-2',
               imagen
-                ? 'border-borde bg-superficie text-texto-suave hover:border-acento'
+                ? 'border-borde text-texto-suave hover:border-acento'
                 : 'border-dashed border-borde-fuerte text-texto-suave hover:bg-superficie-2 hover:text-texto',
             )}
           >
-            {url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={url}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                onError={alRomperse}
-                // Entera, nunca recortada: un remolque es largo, y cortado al cuadro no se reconocía.
-                className="absolute inset-0 size-full object-contain"
-              />
+            {imagen && rota !== imagen.id ? (
+              <ImagenAchicada key={imagen.id} id={imagen.id} tamano={forma === 'tarjeta' ? 'mediana' : 'chica'} alRomperse={() => setRota(imagen.id)} />
             ) : (
-              <span className="flex flex-col items-center gap-1 px-1 text-center text-xs">
-                {imagen ? <ImageOff aria-hidden className="size-5" /> : <ImagePlus aria-hidden className="size-5" />}
-                {forma === 'tarjeta' && (imagen ? 'No se pudo abrir' : 'Poner la imagen')}
+              <span className={cn('flex flex-col items-center text-center text-xs', forma === 'tarjeta' ? 'gap-1 px-1' : 'gap-0.5 px-1 leading-tight sm:gap-1')}>
+                {imagen ? <ImageOff aria-hidden className="size-5" /> : <ImagePlus aria-hidden className={forma === 'tarjeta' ? 'size-5' : 'size-4 sm:size-5'} />}
+                {imagen ? forma === 'tarjeta' && 'No se pudo abrir' : forma === 'tarjeta' ? 'Poner la imagen' : 'Poner imagen'}
               </span>
             )}
           </button>
         )}
       />
     </>
-  )
-}
-
-/**
- * La imagen del código dentro de una fila que ya es un enlace a su ficha: solo
- * se mira. Un solo elemento, para ponerlo antes del código. Sin imagen no ocupa
- * lugar.
- */
-export function MiniaturaDelCodigo({ imagen, className }: { imagen: ImagenDeCodigo | null | undefined; className?: string }) {
-  const [rota, setRota] = useState<string | null>(null)
-  if (!imagen) return null
-  const url = imagen.url !== rota ? imagen.url : null
-  return (
-    <span className={cn(CAJA, 'aspect-[4/3] w-16 border-borde bg-superficie text-texto-suave sm:w-20', className)} data-miniatura-codigo="">
-      {url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" loading="lazy" decoding="async" onError={() => setRota(url)} className="absolute inset-0 size-full object-contain" />
-      ) : (
-        <ImageOff aria-hidden className="size-5" />
-      )}
-    </span>
-  )
-}
-
-/** Cuando las imágenes de una lista no se pueden leer: se dice, y la lista sigue. */
-export function AvisoSinImagenes() {
-  return (
-    <p className="text-xs text-texto-suave" data-sin-imagenes="">
-      Las imágenes de los diseños no se pudieron leer ahora: recarga la pantalla para verlas.
-    </p>
   )
 }

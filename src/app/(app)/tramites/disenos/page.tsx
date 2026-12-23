@@ -19,8 +19,8 @@ const RUTA = '/tramites/disenos'
 const POR_PAGINA = 24
 
 const FILTROS: Record<string, { etiqueta: string; cumple: (c: CodigoConSuImagen) => boolean }> = {
-  sin: { etiqueta: 'Sin imagen', cumple: (c) => c.ruta === null },
-  con: { etiqueta: 'Con imagen', cumple: (c) => c.ruta !== null },
+  sin: { etiqueta: 'Sin imagen', cumple: (c) => c.imagen === null },
+  con: { etiqueta: 'Con imagen', cumple: (c) => c.imagen !== null },
 }
 
 /**
@@ -51,7 +51,7 @@ export default async function PaginaDisenosPorCodigo({ searchParams }: PageProps
   const pagina = Math.min(Math.max(1, Math.trunc(Number(params.pagina)) || 1), paginas)
   const mostrar = codigos.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
   // Solo se firman las de esta página.
-  const enlaces = await enlacesDeImagenes(mostrar.flatMap((c) => (c.ruta ? [c.ruta] : [])))
+  const enlaces = await enlacesDeImagenes(mostrar.flatMap((c) => (c.imagen ? [c.imagen.ruta] : [])))
   const conImagen = todos.filter(FILTROS.con.cumple).length
 
   return (
@@ -59,7 +59,7 @@ export default async function PaginaDisenosPorCodigo({ searchParams }: PageProps
       <EncabezadoPagina
         titulo="Diseños por código"
         descripcion={todos.length > 0 ? `${cantidad(conImagen)} de ${cantidad(todos.length)} códigos con la imagen de su diseño.` : undefined}
-        ayuda="La imagen del diseño de cada código interno, para reconocer la unidad sin leer el código. La pones aquí o en la documentación de la unidad, y la ven Gerencia, Administración, Diseño, Almacén, Calidad y Supervisión en la lista y la ficha del código. Al cambiarla o quitarla, la anterior queda guardada como registro."
+        ayuda="La imagen del diseño de cada código interno, para reconocer la unidad sin leer el código. La pones aquí o en la documentación de la unidad, y la ve cada puesto donde busca el código. Al cambiarla o quitarla, la anterior queda guardada como registro."
         migas={[{ titulo: 'Trámites', ruta: '/tramites' }, { titulo: 'Diseños por código' }]}
       />
       <div className="space-y-5">
@@ -90,7 +90,7 @@ export default async function PaginaDisenosPorCodigo({ searchParams }: PageProps
               carroceria: c.carroceria,
               cliente: c.cliente,
               registrada: c.registrada,
-              imagen: c.ruta ? { ruta: c.ruta, url: enlaces[c.ruta] ?? null } : null,
+              imagen: c.imagen ? { ...c.imagen, url: enlaces[c.imagen.ruta] ?? null } : null,
               puesta: c.imagen_en ? `Puesta el ${fecha(c.imagen_en)}${c.imagen_de ? ` por ${c.imagen_de}` : ''}` : null,
             }))}
           />

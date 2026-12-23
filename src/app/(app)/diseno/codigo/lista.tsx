@@ -1,8 +1,8 @@
 import Link from 'next/link'
 
 import { ListaDxf } from '@/components/codigo-interno/dxf'
-import { AvisoSinImagenes, MiniaturaDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
+import { AvisoSinImagenes, MiniaturaDelCodigo } from '@/components/codigo-interno/miniatura-del-codigo'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
@@ -145,6 +145,8 @@ export async function ListaDeCodigosDeDiseno({
       return null
     }),
   ])
+  // Cuando la mitad ya la tiene, las demás filas guardan su ancho en el monitor: los códigos quedan en columna.
+  const conHueco = codigos.filter((c) => imagenes?.has(c.codigo)).length * 2 >= codigos.length
 
   return (
     <>
@@ -215,7 +217,7 @@ export async function ListaDeCodigosDeDiseno({
                   <div className="rounded-[var(--radius-base)] border border-borde bg-superficie p-3" data-codigo={c.codigo}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="flex min-w-0 items-start gap-3">
-                        <MiniaturaDelCodigo imagen={imagenes?.get(c.codigo)} />
+                        <MiniaturaDelCodigo imagen={imagenes?.get(c.codigo)} hueco={conHueco} />
                         <Nombre c={c} veOt={veOt} />
                       </div>
                       <Resumen c={c} vista={vista} />
@@ -238,7 +240,7 @@ export async function ListaDeCodigosDeDiseno({
                     <Link href={enlace(c.codigo, vista)} className="block" data-codigo={c.codigo}>
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="flex min-w-0 items-start gap-3">
-                          <MiniaturaDelCodigo imagen={imagenes?.get(c.codigo)} />
+                          <MiniaturaDelCodigo imagen={imagenes?.get(c.codigo)} hueco={conHueco} />
                           <Nombre c={c} veOt={veOt} />
                         </div>
                         <Resumen c={c} vista={vista} />

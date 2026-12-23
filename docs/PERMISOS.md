@@ -782,7 +782,11 @@ quién y cuándo.
 | Poner o cambiar la imagen de un código: JPG, PNG, WEBP o HEIC, que el navegador achica a 2000 px y hasta 5 MB | `tramites.gestionar`: Tramitador | `poner_imagen_de_codigo` (`security definer`), el mismo permiso que la acción `ponerImagenDeCodigo` y que la política de subida del bucket privado `imagenes-codigo`, que además pide la carpeta de su cuenta. Recibe la imagen que la pantalla mostraba: si otra persona la cambió mientras tanto, no la pisa y lo dice. Solo códigos de unidades: PLANTA, OFICINA y las OT no llevan |
 | Quitarla | `tramites.gestionar`: Tramitador | `quitar_imagen_de_codigo`, el mismo permiso que `quitarImagenDeCodigo` |
 | Ver la lista «Diseños por código», con los que faltan | `tramites.gestionar`: Tramitador | `codigos_internos_con_imagen`, el mismo permiso que la pantalla `/tramites/disenos`. Da el código, la placa, el vehículo y el cliente: el Tramitador no lee `unidades` |
-| Ver la imagen al lado del código (Códigos internos, Planos y las demás listas de Diseño, Planos y etapas, y la documentación de la unidad) | Quien ya ve códigos internos, los códigos de Diseño, las OT o los trámites: Tramitador, Gerencia, Administración, Diseño, Supervisión, Almacén y Calidad, entre otros. Portería no | `ve_imagen_de_codigos()`, en la política de lectura de `codigo_imagenes` y en la del bucket. La tabla no tiene `grant` de escritura |
+| Ver la imagen al lado del código (Códigos internos, Planos y las demás listas de Diseño, Planos y etapas, y la documentación de la unidad) | Quien ya ve códigos internos, los códigos de Diseño, las OT o los trámites: Tramitador, Gerencia, Administración, Contabilidad, Diseño, Supervisión, Almacén y Calidad, entre otros. Portería no | `ve_imagen_de_codigos()`, en la política de lectura de `codigo_imagenes` y en la del bucket. El cuadro pide una copia achicada a `/codigos-internos/imagen/[id]`, que lee la fila y el archivo con la sesión de quien mira, por esas mismas dos políticas. La tabla no tiene `grant` de escritura |
+
+La imagen va con el código: si a la unidad le corrigen el suyo («Editar OT»), se
+queda en el de antes, como sus planos. Ese código sigue en «Diseños por código»,
+sin unidad, para quitarla de ahí, y el nuevo sale entre los que faltan.
 
 ## Responsables de área
 

@@ -6,12 +6,13 @@ import { BUCKET_IMAGENES_CODIGO, type ImagenDeCodigo, type ImagenLeida } from '@
 import { createClient } from '@/lib/supabase/server'
 
 /**
- * La imagen vigente de cada código interno (migración 20261231100000), con su
- * enlace firmado por una hora, por código. El que no está en el mapa no tiene.
- * Quién las ve lo decide la base (`ve_imagen_de_codigos`): a los demás les
- * vuelve vacío. `null` si no se pueden leer: la lista sale igual y lo dice.
+ * La imagen vigente de cada código interno (migración 20261231100000), por
+ * código. El que no está en el mapa no tiene. Quién las ve lo decide la base
+ * (`ve_imagen_de_codigos`): a los demás les vuelve vacío. `null` si no se pueden
+ * leer: la lista sale igual y lo dice. Sin enlace firmado: una fila pinta la
+ * miniatura (`enlaceDeMiniatura`).
  */
-export async function imagenesDeCodigos(codigos: readonly string[]): Promise<Map<string, ImagenDeCodigo> | null> {
+export async function imagenesDeCodigos(codigos: readonly string[]): Promise<Map<string, { id: string; ruta: string }> | null> {
   const pedidos = new Set(codigos.map(normalizarCodigo).filter(Boolean))
   if (pedidos.size === 0) return new Map()
   const supabase = await createClient()
@@ -29,18 +30,19 @@ export async function imagenesDeCodigos(codigos: readonly string[]): Promise<Map
     console.error(`No se pudieron leer las imágenes de los códigos: ${error.message}`)
     return null
   }
-  const suyas = data.filter((f) => pedidos.has(f.codigo_interno))
-  const enlaces = await enlacesDeImagenes(suyas.map((f) => f.ruta))
-  return new Map(suyas.map((f) => [f.codigo_interno, { ruta: f.ruta, url: enlaces[f.ruta] ?? null }]))
+  return new Map(data.filter((f) => pedidos.has(f.codigo_interno)).map((f) => [f.codigo_interno, { id: f.id, ruta: f.ruta }]))
 }
 
-/** La de un solo código, para su ficha. */
+/** La de un solo código, para su ficha, con su enlace firmado para abrirla en grande. */
 export async function imagenDelCodigo(codigo: string): Promise<ImagenLeida> {
   const imagenes = await imagenesDeCodigos([codigo]).catch((e: unknown) => {
     console.error('[imagenes-de-codigo]', e)
     return null
   })
-  return imagenes === null ? 'sin-leer' : (imagenes.get(normalizarCodigo(codigo)) ?? null)
+  if (imagenes === null) return 'sin-leer'
+  const suya = imagenes.get(normalizarCodigo(codigo))
+  if (!suya) return null
+  return { ...suya, url: (await enlacesDeImagenes([suya.ruta]))[suya.ruta] ?? null }
 }
 
 /**
@@ -67,10 +69,10 @@ export type CodigoConSuImagen = {
   vehiculo: string | null
   carroceria: string | null
   cliente: string | null
-  /** Si el código es de una unidad registrada; si no, solo está en otros documentos. */
+  /** Si alguna unidad registrada lleva el código; si no, solo está en otros documentos o en su imagen. */
   registrada: boolean
-  /** La ruta de su imagen; el enlace se firma solo para las que se pintan. */
-  ruta: string | null
+  /** Su imagen; el enlace se firma solo para las que se pintan. */
+  imagen: { id: string; ruta: string } | null
   imagen_en: string | null
   imagen_de: string | null
 }
@@ -82,7 +84,7 @@ export type CodigoConSuImagen = {
 export async function codigosConSuImagen(): Promise<CodigoConSuImagen[]> {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(
-    () => supabase.rpc('codigos_internos_con_imagen').select('codigo, placa, vehiculo, carroceria, cliente, registrada, imagen_ruta, imagen_en, imagen_de'),
+    () => supabase.rpc('codigos_internos_con_imagen').select('codigo, placa, vehiculo, carroceria, cliente, registrada, imagen_id, imagen_ruta, imagen_en, imagen_de'),
     // Ninguno: la función ya da un orden total (la unidad más nueva y después el código, que no se repite).
     [],
   )
@@ -97,7 +99,7 @@ export async function codigosConSuImagen(): Promise<CodigoConSuImagen[]> {
             carroceria: c.carroceria,
             cliente: c.cliente,
             registrada: c.registrada === true,
-            ruta: c.imagen_ruta,
+            imagen: c.imagen_id && c.imagen_ruta ? { id: c.imagen_id, ruta: c.imagen_ruta } : null,
             imagen_en: c.imagen_en,
             imagen_de: c.imagen_de,
           },

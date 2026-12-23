@@ -1,9 +1,9 @@
 import Link from 'next/link'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
-import { AvisoSinImagenes, MiniaturaDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { LineaDeDiseno } from '@/components/codigo-interno/linea-diseno'
 import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
+import { AvisoSinImagenes, MiniaturaDelCodigo } from '@/components/codigo-interno/miniatura-del-codigo'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Paginacion } from '@/components/estructura/paginacion'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
@@ -17,7 +17,6 @@ import { leerListaDeCodigos, sumarCodigosDeDiseno, type AvanceDeCodigo, type Res
 import type { CodigoDeDiseno } from '@/lib/datos/diseno-codigos'
 import { imagenesDeCodigos } from '@/lib/datos/imagenes-de-codigo'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
-import type { ImagenDeCodigo } from '@/lib/dominio/imagen-de-codigo'
 import type { LoQueDebeDiseno } from '@/lib/dominio/lo-que-debe-diseno'
 import {
   costoDelCodigo,
@@ -116,6 +115,8 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
       return null
     }),
   ])
+  // Con pocas, el hueco de las demás se leía como algo que falta: se guarda cuando la mitad ya la tiene.
+  const conHueco = mostrar.filter((c) => imagenes?.has(c.codigo)).length * 2 >= mostrar.length
   const cerrados = buscados.filter(ESTADOS.cerrados).length
   // El «Todos» del segundo grupo es de lo elegido en el primero: dicho a secas se leía como todos los códigos.
   const todosDelEstado = estado === 'cerrados' ? 'Todos los cerrados' : estado === 'todos' ? 'Todos' : 'Todos los abiertos'
@@ -241,6 +242,7 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
                   debe={debe === null ? null : debe.get(c.codigo)}
                   avance={avances.get(c.codigo)}
                   imagen={imagenes?.get(c.codigo)}
+                  hueco={conHueco}
                 />
               </li>
             ))}
@@ -267,6 +269,7 @@ function FilaCodigo({
   debe,
   avance,
   imagen,
+  hueco,
 }: {
   codigo: ResumenCodigo
   parecidos: string[]
@@ -274,7 +277,9 @@ function FilaCodigo({
   /** `null`: no se pudo leer. */
   debe: LoQueDebeDiseno | undefined | null
   avance: AvanceDeCodigo | undefined
-  imagen: ImagenDeCodigo | undefined
+  imagen: { id: string } | undefined
+  /** Las demás filas de la página tienen imagen: esta guarda su ancho en el monitor. */
+  hueco: boolean
 }) {
   const costo = costoDelCodigo(c)
   const sinPrecio = faltaElPrecio(costo.pen + costo.usd, c.materiales_sin_precio + c.horas_sin_costo)
@@ -327,7 +332,7 @@ function FilaCodigo({
     >
       <div className="grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex min-w-0 items-start gap-3">
-          <MiniaturaDelCodigo imagen={imagen} />
+          <MiniaturaDelCodigo imagen={imagen} hueco={hueco} />
           <div className="min-w-0">
             <p className="font-mono font-semibold break-all text-texto">{c.codigo}</p>
             {diseno?.unidad && <p className="text-xs text-texto">{diseno.unidad}</p>}

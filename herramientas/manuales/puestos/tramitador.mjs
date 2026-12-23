@@ -1,11 +1,13 @@
-// Tramitador (TRAMITADOR). Desde el 28/11 ve la ficha técnica de la unidad en el trámite (PR 334 y 335).
+// Tramitador (TRAMITADOR). Desde el 28/11 ve la ficha técnica de la unidad en el trámite (PR 334 y 335) y
+// desde el 23/12 pone la imagen del diseño de cada código interno.
 const puesto = {
   // Van en la ficha de un trámite, y el armador recorre solo las pantallas del menú.
-  botonesSinVer: ['Renovar ahora', 'Actualizar'],
+  // Los de la imagen salen dentro de su ventana, con un código que ya la tiene.
+  botonesSinVer: ['Renovar ahora', 'Actualizar', 'Guardar la imagen', 'Cambiar la imagen', 'Quitar la imagen'],
   archivo: 'Manual-del-Tramitador',
   cuenta: 'tramitador',
   titulo: 'Tramitador',
-  subtitulo: 'Los trámites de las unidades y de la empresa: expediente, cierre, avisos y renovaciones',
+  subtitulo: 'Los trámites de las unidades y de la empresa, y la imagen del diseño de cada código interno',
   version: '23 de diciembre de 2026',
   ficha: [
     ['Cuenta', 'tramitador@\nmetalworkperusac.com'],
@@ -14,18 +16,20 @@ const puesto = {
     ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
   ],
   intro:
-    'El Tramitador guarda cada trámite con su número, su entidad, su expediente y su fecha límite, sube sus archivos y lo cierra con el documento final. El sistema le avisa lo que vence, abre solo la tarjeta y las placas de cada unidad terminada y propone las renovaciones.',
+    'El Tramitador guarda cada trámite con su número, su entidad, su expediente y su fecha límite, sube sus archivos y lo cierra con el documento final. El sistema le avisa lo que vence, abre solo la tarjeta y las placas de cada unidad terminada y propone las renovaciones. También pone la imagen del diseño en cada código interno, para que todos reconozcan la unidad sin leer el código.',
   columnas: {
     ves: [
       '**Trámites**, en ocho vistas: En curso, Por vencer, Vencidos, Por renovar, Observados, Concluidos, Por anular y Anulados.',
       'De cada uno: su número TR, de quién es, la entidad, el expediente, la fecha límite y cuántos días le quedan.',
       'La **ficha técnica** de la unidad (medidas generales y vistas), en el trámite de una unidad.',
+      '**Diseños por código**: cada código interno con su placa, su cliente y su imagen, y cuáles faltan.',
     ],
     registras: [
       'Cada **trámite**: de una unidad (tarjeta, placas, certificados) o de la empresa (licencias, SOAT, permisos).',
       'Su avance, los **archivos** (cargo, recibo, otro documento) y cada **gestión** con su fecha.',
       'El **cierre** con el documento final y, si se renueva, hasta cuándo vale.',
       'Los tipos de trámite y sus días de aviso.',
+      'La **imagen del diseño** de cada código interno: ponerla, cambiarla o quitarla.',
     ],
     noTeToca: [
       'Anular un trámite: lo pides tú y lo aprueba o no Gerencia.',
@@ -34,6 +38,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    'En **Diseños por código** pones la imagen del diseño (el dibujo o el render) de cada código interno. Se ve en la lista y en la ficha del código.',
     'Un **documento que ya venció** también se renueva: se registra, se presenta y se cierra igual, con el día en que venció como fecha límite. Los que falta renovar salen en la vista **Por renovar**.',
     'En el trámite de una unidad ves su **ficha técnica**, en dos partes (medidas generales y vistas), cuando Diseño ya la adjuntó en la OT.',
   ],
@@ -87,6 +92,26 @@ const puesto = {
         'Ciérralo con el documento nuevo y pon hasta cuándo vale.',
         'Si ya lo habías renovado con un trámite aparte, no abras otro: el viejo sigue en Por renovar, porque el sistema no sabe que es el mismo.',
       ],
+    },
+    {
+      titulo: 'Poner la imagen del diseño de un código',
+      cuando: 'Cuando llega una unidad nueva, o cuando Diseño cambia el dibujo.',
+      pasos: [
+        'Entra a **Diseños por código**. Con el filtro «Sin imagen» ves los que faltan; también puedes buscar por código, placa, vehículo o cliente.',
+        'Toca el cuadro del código y elige una sola imagen: JPG, PNG, WebP o la foto del teléfono. El sistema la achica sola.',
+        'Mírala antes de guardarla y toca [[Guardar la imagen]]. Queda en el código, y la ve cada puesto donde lo busca.',
+        'Si cambió el dibujo, abre la imagen y toca [[Cambiar la imagen]]. Si te equivocaste de código, [[Quitar la imagen]]. La anterior no se borra: queda como registro.',
+        'También se pone desde la documentación de la unidad, al lado del título.',
+        'Si a la unidad le corrigieron el código, la imagen se queda en el de antes: quítala de ahí y ponla en el nuevo.',
+      ],
+      captura: {
+        ruta: '/tramites/disenos',
+        antes: async (p) => {
+          await p.locator('[data-imagen-codigo="sin"]').first().click()
+          await p.waitForTimeout(1000)
+        },
+        pie: 'La ventana para poner la imagen de un código.',
+      },
     },
     {
       titulo: 'Atender los avisos, renovar y pedir una anulación',

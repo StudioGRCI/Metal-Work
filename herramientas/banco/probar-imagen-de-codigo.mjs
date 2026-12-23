@@ -6,17 +6,22 @@
  *      código que da la base. En uno sin imagen elige un PNG sin fondo y toca
  *      tres veces «Guardar la imagen»: queda una, a su nombre, en JPEG y con el
  *      fondo blanco (sin él, las líneas negras salían sobre negro).
+ *      El cuadro baja una copia achicada, que el navegador guarda; la grande,
+ *      la entera.
  *   2. La cambia: la anterior queda en el registro y en Storage. Otra pestaña
- *      abierta de antes no la pisa: dice que la imagen cambió.
- *   3. Elegir una y «Cancelar» la quita de Storage. «Quitar la imagen» deja el
- *      código sin imagen y las dos en el registro.
+ *      abierta de antes no la pisa: dice que la imagen cambió. Al tocar «Cambiar»,
+ *      «Quitar» o «No», el cursor queda dentro de la ventana.
+ *   3. Elegir una y «Cancelar» la quita de Storage; un PDF no entra y deja elegir
+ *      otra. «Quitar la imagen» deja el código sin imagen y las dos en el
+ *      registro; si se pierde la respuesta, la ventana lo dice.
  *   4. «Sin imagen (N)» y «Con imagen (N)» cuentan lo que dice la base, y busca
  *      por la placa y por el cliente.
  *   5. Desde la documentación de una unidad también se pone.
  *   6. Gerencia (lista y ficha del código), Administración (documentación),
- *      Diseño (Planos y su ficha), Almacén y Supervisión (seguimiento) la ven
- *      cargada, sin «Cambiar» ni «Quitar».
- *   7. Portería y Gerencia no entran a «Diseños por código».
+ *      Diseño (Planos y su ficha), Almacén y Supervisión (seguimiento) y
+ *      Contabilidad (documentación) la ven cargada, sin «Cambiar» ni «Quitar».
+ *   7. Portería y Gerencia no entran a «Diseños por código», y a Portería el
+ *      enlace de la imagen no se la da.
  *   8. Capturas en 390 y 1440; en 390 nada se sale de costado.
  *
  * Deja en el banco dos códigos con su imagen y las anteriores en el registro:
@@ -154,6 +159,8 @@ async function esquina(pagina, src) {
 }
 
 const suelto = await sueltas()
+/** El enlace de la copia chica de la imagen, para pedirlo con otra cuenta. */
+let enlaceDeUna = ''
 
 // ============================================ 1 a 5. El Tramitador
 {
@@ -186,9 +193,13 @@ const suelto = await sueltas()
     `tres toques dejan una sola, vigente y a nombre del Tramitador (${filas.length})`)
   comprobar((await enStorage(filas[0].ruta)) === 1 && filas[0].mime_type === 'image/jpeg', 'el archivo está en Storage, en JPEG')
   comprobar(await cargada(img), 'la tarjeta la muestra')
-  const { color, lado } = await esquina(pagina, await img.getAttribute('src'))
-  comprobar(color.every((c) => c > 245), `el PNG sin fondo quedó con fondo blanco (${color.join(', ')})`)
-  comprobar(lado === 2000, `y se guarda a 2000 px para leer sus cotas (${lado})`)
+  enlaceDeUna = await img.getAttribute('src')
+  const chica = await pagina.request.get(`${BASE}${enlaceDeUna}`)
+  const medidas = await img.evaluate((i) => Math.max(i.naturalWidth, i.naturalHeight))
+  comprobar(
+    chica.headers()['content-type'] === 'image/webp' && chica.headers()['cache-control'] === 'private, max-age=2592000, immutable' && medidas === 800,
+    `el cuadro baja una copia de ${medidas} px y ${Math.round((await chica.body()).length / 1024)} KB, que el navegador guarda`,
+  )
   comprobar((await pagina.locator('[data-dicho-de-imagen]').innerText()).includes(`Imagen guardada. ${una.codigo}`), 'el lector oye «Imagen guardada.»')
 
   // La pestaña vieja cree que no tiene imagen.
@@ -208,17 +219,32 @@ const suelto = await sueltas()
   await ventana(pagina, una.codigo).waitFor()
   comprobar(await cargada(ventana(pagina, una.codigo).locator('[data-foto-grande]')), 'la abre en grande')
   comprobar((await ventana(pagina, una.codigo).getByRole('link', { name: 'Abrir en su tamaño' }).count()) === 1, 'con su enlace para verla en su tamaño')
+  const grande = ventana(pagina, una.codigo).locator('[data-foto-grande]')
+  const { color, lado } = await esquina(pagina, await grande.getAttribute('src'))
+  comprobar(color.every((c) => c > 245), `el PNG sin fondo quedó con fondo blanco (${color.join(', ')})`)
+  comprobar(lado === 2000, `y se guarda a 2000 px para leer sus cotas (${lado})`)
   await capturar(pagina, 'ver-1440.png')
+  // El cursor no cae a la página al tocar un botón que desaparece.
+  const cursor = () => ventana(pagina, una.codigo).evaluate((d) => (d.contains(document.activeElement) ? document.activeElement.textContent.trim().slice(0, 60) : 'fuera'))
+  await ventana(pagina, una.codigo).locator('[data-quitar-foto]').click()
+  comprobar((await cursor()).startsWith('¿Quitar la imagen?'), `al tocar «Quitar», el cursor va a la pregunta («${await cursor()}»)`)
+  await ventana(pagina, una.codigo).getByRole('button', { name: 'No', exact: true }).click()
+  comprobar((await cursor()) === 'Cambiar la imagen', `con «No», vuelve a «Cambiar la imagen» («${await cursor()}»)`)
   await ventana(pagina, una.codigo).locator('[data-cambiar-foto]').click()
+  comprobar((await cursor()).startsWith('La imagen nueva'), `al tocar «Cambiar», va a donde se elige («${await cursor()}»)`)
   await (await elegir(pagina, una.codigo, 'volquete.png')).click()
   await seCierra(pagina, una.codigo)
   filas = await imagenesDe(una.codigo)
   comprobar(filas.length === 2 && filas[0].quitada_en !== null && filas[0].quitada_por === tramitador.id && filas[1].quitada_en === null && (await enStorage(filas[0].ruta)) === 1,
     'al cambiarla, la nueva queda vigente y la anterior en el registro y en Storage')
 
-  // Elegir y cancelar.
+  // Un PDF no es una imagen: lo dice y deja elegir otra en su lugar. Elegir y cancelar.
   await cuadro(pagina, otra.codigo).click()
   await ventana(pagina, otra.codigo).waitFor()
+  await ventana(pagina, otra.codigo)
+    .locator('input[type="file"]:not([capture])')
+    .setInputFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+  comprobar(await ventana(pagina, otra.codigo).getByText('No es una imagen').isVisible(), 'un PDF no entra, y lo dice')
   await elegir(pagina, otra.codigo, 'plataforma.png')
   await ventana(pagina, otra.codigo).getByRole('button', { name: 'Cancelar' }).click()
   await seCierra(pagina, otra.codigo)
@@ -256,6 +282,29 @@ const suelto = await sueltas()
   await pagina.locator('[data-imagen-codigo="con"] img').waitFor({ timeout: 15000 })
   comprobar((await vigenteDe(otra.codigo)).length === 1, 'desde la documentación de la unidad también se pone')
   await capturar(pagina, 'documentacion-1440.png')
+
+  // La quita y se pierde la respuesta: la ventana no queda en blanco.
+  const perder = async (r) => {
+    if (r.request().method() !== 'POST') return r.continue()
+    await r.fetch()
+    await r.abort()
+  }
+  await pagina.route('**/tramites/documentacion/**', perder)
+  await pagina.locator('[data-imagen-codigo="con"]').click()
+  await ventana(pagina, otra.codigo).locator('[data-quitar-foto]').click()
+  await ventana(pagina, otra.codigo).locator('[data-confirmar-quitar-foto]').click()
+  const yaNoEsta = ventana(pagina, otra.codigo).getByText('Esta imagen ya no está puesta')
+  await yaNoEsta.waitFor({ timeout: 20000 })
+  comprobar((await vigenteDe(otra.codigo)).length === 0, 'si se pierde la respuesta al quitarla, la ventana dice que ya no está')
+  await pagina.unroute('**/tramites/documentacion/**', perder)
+  await ventana(pagina, otra.codigo).getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+  await seCierra(pagina, otra.codigo)
+  // El corte lo puso la prueba.
+  errores.splice(0, errores.length, ...errores.filter((e) => !/ERR_FAILED|Failed to fetch/.test(e)))
+  await pagina.locator('[data-imagen-codigo="sin"]').click()
+  await (await elegir(pagina, otra.codigo, 'plataforma.png')).click()
+  await seCierra(pagina, otra.codigo)
+  comprobar((await vigenteDe(otra.codigo)).length === 1, 'y se vuelve a poner')
 
   // Los filtros y la búsqueda.
   const [cuentas] = await consulta(
@@ -322,10 +371,15 @@ const mira = async (cuenta, quien, lista, ficha, viewport = MONITOR) => {
   comprobar(errores.length === 0, `${quien}: sin errores en la consola${errores.length ? `: ${errores.join(' | ')}` : ''}`)
   await contexto.close()
 }
-const noEntra = async (cuenta, quien) => {
+const noEntra = async (cuenta, quien, veLaImagen) => {
   const { pagina, contexto } = await entrar(cuenta)
   await ir(pagina, '/tramites/disenos')
   comprobar(pagina.url().includes('/sin-permiso'), `${quien} no entra a «Diseños por código» (${new URL(pagina.url()).pathname})`)
+  const { status, tipo } = await pagina.evaluate(
+    (r) => fetch(r, { cache: 'no-store' }).then((x) => ({ status: x.status, tipo: x.headers.get('content-type') })),
+    enlaceDeUna,
+  )
+  comprobar(veLaImagen ? status === 200 && tipo === 'image/webp' : status === 404, `${quien}: el enlace de la imagen ${veLaImagen ? 'la abre' : 'no se la da'} (${status})`)
   await contexto.close()
 }
 const de = (ruta, codigo = una.codigo) => `${ruta}?codigo=${encodeURIComponent(codigo)}`
@@ -334,8 +388,9 @@ for (const tanda of [
   [telefono, () => mira('gerencia', 'Gerencia', '/codigos-internos', de('/codigos-internos/detalle'))],
   [() => mira('diseno', 'Diseño', '/diseno/planos', de('/diseno/codigo')), () => mira('almacen', 'Almacén', '/seguimiento', de('/seguimiento/codigo'))],
   [() => mira('administracion', 'Administración', null, `/tramites/documentacion/${una.id}`), () => mira('sup.mtz', 'Supervisión', null, de('/seguimiento/codigo'))],
-  [() => mira('gerencia', 'Gerencia en el teléfono', '/codigos-internos', de('/codigos-internos/detalle'), CELULAR), () => noEntra('gerencia', 'Gerencia')],
-  [() => mira('diseno', 'Diseño en el teléfono', '/diseno/planos', de('/diseno/codigo'), CELULAR), () => noEntra('porteria', 'Portería')],
+  [() => mira('gerencia', 'Gerencia en el teléfono', '/codigos-internos', de('/codigos-internos/detalle'), CELULAR), () => noEntra('gerencia', 'Gerencia', true)],
+  [() => mira('diseno', 'Diseño en el teléfono', '/diseno/planos', de('/diseno/codigo'), CELULAR), () => noEntra('porteria', 'Portería', false)],
+  [() => mira('contabilidad', 'Contabilidad', null, `/tramites/documentacion/${una.id}`)],
 ]) {
   await Promise.all(tanda.map((f) => f()))
 }

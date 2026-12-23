@@ -13,13 +13,18 @@
 --      ACTIVOS, el número de una OT o uno que nadie conoce.
 --   4. Quitar: solo la que la pantalla mostraba; repetido, lo de antes.
 --   5. La lista: las unidades registradas con su placa y su cliente, el código que
---      solo está en otros documentos, y la imagen con quién la puso.
---   6. Quién ve y quién escribe: Gerencia, Administración, Diseño, Almacén, Calidad
---      y la supervisión de cada área ven la tabla y la imagen anotada; Portería no
---      ve nada. La suelta, solo su dueño, que la quita. Nadie más sube, pone ni
---      quita, `anon` no ejecuta y nadie escribe la tabla directo.
+--      solo está en otros documentos, y la imagen con quién la puso. Si a la unidad
+--      le corrigen el código, la imagen sigue en la lista con el de antes, para
+--      poder quitarla.
+--   6. Quién ve y quién escribe: Gerencia, Administración, Contabilidad, Diseño,
+--      Almacén, Calidad y la supervisión de cada área ven la tabla y la imagen
+--      anotada; Portería no ve nada. La suelta, solo su dueño, que la quita. Nadie
+--      más sube, pone ni quita (salvo el administrador: la política de subir y la
+--      función aceptan a los mismos), `anon` no ejecuta y nadie escribe la tabla
+--      directo.
 --
--- Con la cuenta del puesto —nunca ADMIN— y `set local role authenticated`.
+-- Con la cuenta del puesto y `set local role authenticated`; con la del
+-- administrador, solo que la política y la función coincidan.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -32,11 +37,11 @@ do $$
 declare v text; v_id uuid; v_cliente uuid;
 begin
   foreach v in array array['TRAMITADOR:tra', 'TRAMITADOR:trb', 'GERENTE:gerente', 'ADMINISTRACION:administracion', 'DISENO_LIDER:diseno',
-                           'ALMACENERO:almacen', 'CALIDAD:calidad', 'SUPERVISOR:supervisor', 'PORTERO:porteria'] loop
+                           'ALMACENERO:almacen', 'CALIDAD:calidad', 'SUPERVISOR:supervisor', 'CONTABILIDAD:contabilidad', 'PORTERO:porteria', 'ADMIN:admin'] loop
     v_id := test.crear_usuario(initcap(split_part(v, ':', 2)), 'Check 594', split_part(v, ':', 2) || '.594@prueba.local', split_part(v, ':', 1));
     perform set_config('prueba.' || split_part(v, ':', 2), v_id::text, true);
   end loop;
-  foreach v in array array['f1', 'f2', 'f3', 'f4', 'suelta', 'baja', 'ajena'] loop
+  foreach v in array array['f1', 'f2', 'f3', 'f4', 'suelta', 'baja', 'ajena', 'corregida', 'deladmin'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   insert into public.clientes (tipo_documento, numero_documento, razon_social)
@@ -44,10 +49,18 @@ begin
   insert into public.unidades (codigo_interno, tipo_vehiculo, placa, marca, modelo, cliente_id, activo) values
     ('CHK594_A_1_26/01', 'VOLQUETE', 'CHK594', 'MARCA', 'MODELO', v_cliente, true),
     ('CHK594 B 1 26/02', 'VOLQUETE', null, null, null, v_cliente, true),
+    ('CHK594_CORREGIDO', 'VOLQUETE', null, null, null, v_cliente, true),
     ('CHK594_INACTIVA', 'VOLQUETE', null, null, null, v_cliente, false);
   -- Uno que solo está en un plano de Diseño, y uno que solo está en un plano anulado.
   insert into public.codigo_planos (codigo_interno, numero, nombre, area_id, creado_por)
   values ('CHK594_SOLO_PLANO', '001', 'Chasis', (select id from public.areas where codigo = 'MTZ'), current_setting('prueba.diseno')::uuid);
+  insert into public.codigo_planos (codigo_interno, numero, nombre, area_id, creado_por, anulado_en, anulado_por, motivo_anulacion)
+  values ('CHK594_PLANO_ANULADO', '001', 'Chasis', (select id from public.areas where codigo = 'MTZ'), current_setting('prueba.diseno')::uuid,
+          now(), current_setting('prueba.diseno')::uuid, 'Código equivocado');
+  -- Y uno que solo está en una compra anulada.
+  insert into public.ordenes_compra_materiales (proveedor, referencia, origen, motivo, creado_por, numero, codigo_interno, aprobacion, anulada_en, anulada_por, motivo_anulacion)
+  values ('Anulado de prueba 594', 'REF-594', 'DIRECTA', 'Compra anulada del check 594', current_setting('prueba.administracion')::uuid, 'OC-9594-MW',
+          'CHK594_OC_ANULADA', 'ANULADA', now(), current_setting('prueba.administracion')::uuid, 'Anulada en el check 594');
 end $$;
 
 create or replace function pg_temp.como(p_clave text) returns void language plpgsql as $$
@@ -75,7 +88,7 @@ $$;
 do $$
 declare v text;
 begin
-  foreach v in array array['gerente', 'administracion', 'diseno', 'almacen', 'calidad', 'supervisor', 'porteria'] loop
+  foreach v in array array['gerente', 'administracion', 'diseno', 'almacen', 'calidad', 'supervisor', 'contabilidad', 'porteria'] loop
     perform pg_temp.como(v);
     set local role authenticated;
     perform test.debe_fallar(format('select pg_temp.subir(%L, %L)', v, 'ajena'), v || ' no sube imágenes de un código', 'row-level security');
@@ -125,7 +138,7 @@ select test.debe_fallar(format('select public.poner_imagen_de_codigo(%L, %L, nul
   'sin código no va', 'Elige el código');
 select test.debe_fallar(format('select public.poner_imagen_de_codigo(%L, %L, null)', c, pg_temp.ruta('tra', 'f2')),
     c || ' no lleva imagen', 'no es el código interno de una unidad')
-  from unnest(array['PLANTA', 'OFICINA', 'TODOS LOS ACTIVOS', 'OT 2921-2026', 'CHK594_NADIE']) as c;
+  from unnest(array['PLANTA', 'OFICINA', 'TODOS LOS ACTIVOS', 'OT 2921-2026', 'CHK594_NADIE', 'CHK594_PLANO_ANULADO', 'CHK594_OC_ANULADA']) as c;
 reset role;
 
 -- La ruta de otra cuenta: la otra Tramitadora sube la suya y esta quiere ponerla a su nombre.
@@ -159,6 +172,7 @@ select pg_temp.subir('tra', 'suelta');
 -- ============================================ 5. La lista
 select test.afirmar(
   (select placa = 'CHK594' and vehiculo = 'MARCA MODELO' and cliente = 'CLIENTE DE PRUEBA 594 S.A.C.' and registrada
+          and imagen_id = (select id from public.codigo_imagenes where ruta = pg_temp.ruta('tra', 'f2'))
           and imagen_ruta = pg_temp.ruta('tra', 'f2') and imagen_en is not null and imagen_de = 'Tra Check 594'
      from public.codigos_internos_con_imagen() where codigo = 'CHK594_A_1_26/01'),
   'la unidad registrada, con su placa, su cliente y la imagen de ahora con quién la puso');
@@ -168,7 +182,7 @@ select test.afirmar(
   'la que no tiene imagen va sin ella, y el código que solo está en un plano también se ofrece');
 select test.afirmar(
   not exists (select 1 from public.codigos_internos_con_imagen()
-               where codigo in ('PLANTA', 'OFICINA', 'TODOS LOS ACTIVOS', 'CHK594_INACTIVA') or public.es_codigo_de_ot(codigo))
+               where codigo in ('PLANTA', 'OFICINA', 'TODOS LOS ACTIVOS', 'CHK594_INACTIVA', 'CHK594_PLANO_ANULADO', 'CHK594_OC_ANULADA') or public.es_codigo_de_ot(codigo))
   and (select count(*) = count(distinct codigo) from public.codigos_internos_con_imagen()),
   'sin lo que no es una unidad, y cada código una vez');
 reset role;
@@ -177,7 +191,7 @@ reset role;
 do $$
 declare v text;
 begin
-  foreach v in array array['gerente', 'administracion', 'diseno', 'almacen', 'calidad', 'supervisor', 'trb'] loop
+  foreach v in array array['gerente', 'administracion', 'diseno', 'almacen', 'calidad', 'supervisor', 'contabilidad', 'trb'] loop
     perform pg_temp.como(v);
     set local role authenticated;
     perform test.afirmar(
@@ -257,6 +271,30 @@ select test.afirmar(
 select pg_temp.subir('tra', 'baja');
 select test.afirmar(public.poner_imagen_de_codigo('CHK594_INACTIVA', pg_temp.ruta('tra', 'baja'), null) = 'CHK594_INACTIVA',
   'desde la documentación de una unidad de baja, su código también la lleva');
+
+-- Le corrigen el código a la unidad («Editar OT»): la imagen queda en el de antes y se puede quitar.
+select pg_temp.subir('tra', 'corregida');
+select public.poner_imagen_de_codigo('CHK594_CORREGIDO', pg_temp.ruta('tra', 'corregida'), null);
+reset role;
+update public.unidades set codigo_interno = 'CHK594_CORREGIDO_BIEN' where codigo_interno = 'CHK594_CORREGIDO';
+select pg_temp.como('tra');
+set local role authenticated;
+select test.afirmar(
+  (select not registrada and imagen_ruta = pg_temp.ruta('tra', 'corregida') from public.codigos_internos_con_imagen() where codigo = 'CHK594_CORREGIDO')
+  and (select registrada and imagen_ruta is null from public.codigos_internos_con_imagen() where codigo = 'CHK594_CORREGIDO_BIEN'),
+  'al corregir el código de la unidad, la imagen sigue en la lista con el de antes y el nuevo sale sin ella');
+select test.afirmar(public.quitar_imagen_de_codigo('CHK594_CORREGIDO', pg_temp.ruta('tra', 'corregida')) = 'CHK594_CORREGIDO',
+  'se quita del de antes');
+select test.afirmar(not exists (select 1 from public.codigos_internos_con_imagen() where codigo = 'CHK594_CORREGIDO'),
+  'y sin imagen ese código sale de la lista');
+reset role;
+
+-- El administrador: la política de subir y la función aceptan a los mismos.
+select pg_temp.como('admin');
+set local role authenticated;
+select pg_temp.subir('admin', 'deladmin');
+select test.afirmar(public.poner_imagen_de_codigo('CHK594 B 1 26/02', pg_temp.ruta('admin', 'deladmin'), null) = 'CHK594 B 1 26/02',
+  'el administrador, que la función deja poner la imagen, también la puede subir');
 reset role;
 
 rollback;

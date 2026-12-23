@@ -22,8 +22,9 @@
 --     la cambió mientras tanto, se rechaza en vez de pisarla sin verla.
 --
 -- La ve quien ya ve códigos internos en su trabajo (`ve_imagen_de_codigos`):
--- Trámites, Gerencia, Administración, Diseño, Supervisión, Almacén, Calidad y
--- quien consulta las OT. Portería, SSOMA o un conductor no la necesitan.
+-- Trámites, Gerencia, Administración, Contabilidad (la documentación de las
+-- unidades), Diseño, Supervisión, Almacén, Calidad y quien abre las OT, que ya ve
+-- ahí los planos de la unidad. Portería, SSOMA o un conductor no la necesitan.
 --
 -- Solo agrega: no cambia ni borra ningún dato.
 
@@ -33,7 +34,7 @@ create or replace function public.ve_imagen_de_codigos()
 returns boolean language sql stable security definer set search_path to 'public' as $$
   select coalesce(
     public.usuario_actual() is not null and public.es_usuario_activo()
-     and (public.tramites_ve_todos()
+     and (public.tramites_ve_todos() or public.ve_documentacion_de_unidades()
           or public.tiene_permiso('codigos_internos.ver') or public.tiene_permiso('codigos_internos.area')
           or public.tiene_permiso('codigos_internos.seguimiento')
           or public.tiene_permiso('diseno.codigos') or public.tiene_permiso('diseno.materiales')
@@ -43,7 +44,7 @@ $$;
 revoke all on function public.ve_imagen_de_codigos() from public, anon;
 grant execute on function public.ve_imagen_de_codigos() to authenticated;
 comment on function public.ve_imagen_de_codigos() is
-  'Quien ve la imagen del diseño de los códigos internos: quien ve los trámites, los códigos internos, los códigos de Diseño o las OT. La usan la política de codigo_imagenes y la del bucket imagenes-codigo (migración 20261231100000).';
+  'Quien ve la imagen del diseño de los códigos internos: quien ve los trámites, la documentación de las unidades, los códigos internos, los códigos de Diseño o las OT. La usan la política de codigo_imagenes y la del bucket imagenes-codigo (migración 20261231100000).';
 
 -- 2. La tabla ---------------------------------------------------------------------------
 create table if not exists public.codigo_imagenes (
@@ -143,7 +144,8 @@ comment on function public.imagen_de_codigo_anotada(text) is
   'Si algún código interno nombra (o nombró) la imagen de esa ruta. La usan las políticas del bucket imagenes-codigo (migración 20261231100000).';
 
 -- La ruta es {cuenta}/{imagen}: el código no va en ella, porque lleva «/» y
--- espacios. Cada cuenta sube solo a su carpeta y solo con `tramites.gestionar`.
+-- espacios. Cada cuenta sube solo a su carpeta y solo con `tramites.gestionar`,
+-- el permiso que exige la función que la pone (que también deja al administrador).
 -- La ve quien la subió (para quitarla del formulario: Storage quita con un
 -- DELETE … RETURNING y le aplica también esta política) y, ya anotada, quien ve
 -- las imágenes de los códigos. La suelta (subida y no guardada) la quita su
@@ -164,7 +166,7 @@ end $$;
 alter policy imagen_codigo_subir on storage.objects with check (
   bucket_id = 'imagenes-codigo' and owner_id = (select auth.uid())::text
   and split_part(name, '/', 1) = (select auth.uid())::text
-  and (select public.tiene_permiso('tramites.gestionar')));
+  and (select public.es_admin() or public.tiene_permiso('tramites.gestionar')));
 alter policy imagen_codigo_ver on storage.objects using (
   bucket_id = 'imagenes-codigo'
   and (owner_id = (select auth.uid())::text
@@ -187,7 +189,7 @@ returns setof text language sql stable security definer set search_path to 'publ
       select public.normalizar_codigo_interno(u.codigo_interno) as codigo from public.unidades u where u.activo and u.codigo_interno is not null
       union select public.normalizar_codigo_interno(r.codigo_interno) from public.requerimientos r where r.estado <> 'ANULADO'
       union select public.normalizar_codigo_interno(c.codigo_interno) from public.ordenes_compra_materiales c
-             where c.codigo_interno is not null and c.aprobacion <> 'RECHAZADA'
+             where c.codigo_interno is not null and c.aprobacion not in ('RECHAZADA', 'ANULADA')
       union select public.normalizar_codigo_interno(s.codigo_interno) from public.ordenes_servicio s
              where s.codigo_interno is not null and s.estado <> 'ANULADA'
       union select public.normalizar_codigo_interno(d.codigo_interno) from public.reportes_diarios d where d.anulado_en is null
@@ -197,6 +199,12 @@ returns setof text language sql stable security definer set search_path to 'publ
       union select m.codigo_interno from public.codigo_materiales m where m.quitado_en is null
       union select e.codigo_interno from public.codigo_etapas e where e.quitada_en is null
       union select x.codigo_interno from public.codigo_dxf x where x.quitado_en is null
+      -- Al corregirle el código a la unidad («Editar OT»), la imagen queda en el de
+      -- antes, como sus planos: sale en la lista para poder quitarla. La de una
+      -- unidad de baja no, que sigue en su documentación.
+      union select i.codigo_interno from public.codigo_imagenes i
+             where i.quitada_en is null
+               and not exists (select 1 from public.unidades u where public.normalizar_codigo_interno(u.codigo_interno) = i.codigo_interno)
     ) c
    where c.codigo is not null and char_length(c.codigo) between 2 and 60
      and c.codigo not in ('PLANTA', 'OFICINA', 'TODOS LOS ACTIVOS')
@@ -214,7 +222,7 @@ comment on function public.codigos_que_llevan_imagen() is
 -- en otros documentos.
 create or replace function public.codigos_internos_con_imagen()
 returns table (codigo text, placa text, vehiculo text, carroceria text, cliente text, registrada boolean,
-               imagen_ruta text, imagen_en timestamptz, imagen_de text)
+               imagen_id uuid, imagen_ruta text, imagen_en timestamptz, imagen_de text)
 language plpgsql stable security definer set search_path to 'public' rows 200 as $$
 #variable_conflict use_column
 begin
@@ -234,7 +242,7 @@ begin
      group by 1
   )
   select k.codigo, u.placa, u.vehiculo, u.carroceria, u.cliente, u.codigo is not null,
-         i.ruta, i.subida_en,
+         i.id, i.ruta, i.subida_en,
          case when i.id is not null then
            (select coalesce(nullif(btrim(concat_ws(' ', q.nombres, q.apellidos)), ''), 'Otra cuenta') from public.usuarios q where q.id = i.subida_por) end
     from public.codigos_que_llevan_imagen() as k(codigo)
