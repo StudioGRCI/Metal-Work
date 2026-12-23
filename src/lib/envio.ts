@@ -889,6 +889,9 @@ type Opciones = {
  * se puede preguntar antes; la pestaña lo anota mientras se pone al día y la
  * pantalla que nace de la recarga lo dice arriba (`anotarLaPuestaAlDia`, G1 de
  * la crítica, quincuagésima quinta pasada).
+ *
+ * La usa también «Ver lo de ahora» de una decisión (`RechazoDeLaDecision`): sin
+ * conexión, el botón se llevaba la pantalla y el motivo a medio escribir.
  */
 export const sePuedePonerAlDia = async (): Promise<boolean> => !laPestanaEsDeOtroDespliegue() && (await porQueNoSePoneAlDia()) === null
 

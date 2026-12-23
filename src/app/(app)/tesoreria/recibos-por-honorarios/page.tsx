@@ -268,10 +268,10 @@ function Fila({
         ) : (
           <Insignia tono="aviso">Por pagar</Insignia>
         )}
-        <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
+        <EnlaceArchivo enlace={r.enlace} texto="Recibo" de={`${r.numero} · ${sub?.nombre ?? 'Subcontratista'}`} />
         {pago && (
           <>
-            <EnlaceArchivo enlace={pago.enlace} texto="Voucher" />
+            <EnlaceArchivo enlace={pago.enlace} texto="Voucher" de={`${r.numero} · ${sub?.nombre ?? 'Subcontratista'}`} />
             {pago.operacion && <span className="tabular text-texto-suave">Op. {pago.operacion}</span>}
             {cajas && (
               <span className="text-texto-suave">

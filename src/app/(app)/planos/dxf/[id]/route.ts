@@ -6,10 +6,10 @@ import { exigirPermiso } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 /**
- * Descargar un DXF de un código, con su nombre. El enlace firmado se pide en el
- * momento del toque y no al pintar la lista: Maestranza baja un juego de
- * muchos .dxf uno por uno, o deja la pantalla abierta toda la mañana, y un
- * enlace de hace diez minutos ya no bajaba. Quién lo baja lo deciden la
+ * El DXF de un código, con su nombre: lo piden «Descargar», el dibujo en chico
+ * de la lista y el visor. El enlace firmado se saca en cada pedido y no al armar
+ * la página: Maestranza baja un juego de muchos .dxf uno por uno, o deja la
+ * pantalla abierta toda la mañana, y un enlace de hace diez minutos ya no bajaba. Quién lo baja lo deciden la
  * política de `codigo_dxf` y la del archivo (`puede_ver_dxf`): Diseño y los
  * supervisores de Maestranza y de Producción; uno quitado ya no baja.
  */

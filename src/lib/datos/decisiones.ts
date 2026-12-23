@@ -1,6 +1,8 @@
 import 'server-only'
 
 import { enlaceCodigo } from '@/lib/dominio/codigos-internos'
+import { VISTA_DEL_ESTADO, type EnQueVaElRxh } from '@/lib/dominio/rxh-personal'
+import { rutaDeLaOrden } from '@/lib/dominio/tributos'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -18,6 +20,10 @@ export const TIPOS_DE_DECISION = [
   'TRABAJO_SIN_ORDEN',
   'CIERRE_CODIGO',
   'ORDEN_TRABAJO',
+  'TRIBUTO',
+  'SUBCONTRATO',
+  'RXH',
+  'TRAMITE',
 ] as const
 export type TipoDecision = (typeof TIPOS_DE_DECISION)[number]
 
@@ -29,6 +35,10 @@ export const NOMBRE_DEL_TIPO: Record<TipoDecision, { uno: string; varios: string
   TRABAJO_SIN_ORDEN: { uno: 'Trabajo sin orden', varios: 'Trabajos sin orden' },
   CIERRE_CODIGO: { uno: 'Costeo del código', varios: 'Cierre de códigos' },
   ORDEN_TRABAJO: { uno: 'Orden de trabajo', varios: 'Órdenes de trabajo' },
+  TRIBUTO: { uno: 'Orden de tributos', varios: 'Tributos' },
+  SUBCONTRATO: { uno: 'Costo del subcontrato', varios: 'Subcontratos' },
+  RXH: { uno: 'Recibo por honorarios', varios: 'Recibos del personal' },
+  TRAMITE: { uno: 'Trámite', varios: 'Trámites' },
 }
 
 export type Decision = 'APROBADO' | 'DEVUELTO' | 'ANULADO' | 'VISTO' | 'CERRADO' | 'REABIERTO'
@@ -43,6 +53,13 @@ export const DECISION: Record<Decision, { etiqueta: string; varias: string; tono
   ANULADO: { etiqueta: 'Anulación', varias: 'Anulaciones', tono: 'peligro' },
 }
 export const DECISIONES = Object.keys(DECISION) as Decision[]
+
+/** Cómo se nombra en su fila: la orden de tributos se rechaza y se genera otra, y del trámite se decide su anulación. */
+export function etiquetaDeLaDecision(tipo: TipoDecision, decision: Decision): string {
+  if (decision === 'DEVUELTO' && tipo === 'TRIBUTO') return 'Rechazo'
+  if (decision === 'DEVUELTO' && tipo === 'TRAMITE') return 'Anulación no aprobada'
+  return DECISION[decision].etiqueta
+}
 
 export type FilaDecision = {
   /** Única por fila: un documento puede tener varias decisiones en el mes. */
@@ -77,6 +94,15 @@ function rutaDe(tipo: TipoDecision, documento: string, nombre: string, codigo: s
       return enlaceCodigo(codigo ?? nombre, 'costeo')
     case 'ORDEN_TRABAJO':
       return `/ordenes/${documento}`
+    case 'TRIBUTO':
+      return rutaDeLaOrden(documento)
+    case 'SUBCONTRATO':
+      return `/subcontratos/${documento}#costo`
+    case 'RXH':
+      // Su lista abre por pestañas, y el enlace dice en cuál está hoy el recibo.
+      return `/rrhh/recibos-por-honorarios?ver=${VISTA_DEL_ESTADO[(enlace ?? 'POR_APROBAR') as EnQueVaElRxh] ?? 'por-aprobar'}#rxh-${documento}`
+    case 'TRAMITE':
+      return `/tramites/${documento}`
   }
 }
 

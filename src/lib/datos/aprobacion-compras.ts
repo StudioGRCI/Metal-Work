@@ -85,6 +85,8 @@ export type CompraParaAprobar = {
    * `null` en la OC o si no se pudo leer.
    */
   cuenta: { banco: string; numero: string; moneda: string } | 'TIENE' | 'SIN_CUENTA' | null
+  /** Lo que la tarjeta muestra, como lo mandan «Aprobar» y «Rechazar» (`loQueSeVe`). */
+  visto: string
 }
 
 export type ReglaAprobacion = {
@@ -167,6 +169,40 @@ export async function esAprobadorDeCompras(): Promise<boolean> {
   const { data, error } = await supabase.rpc('es_aprobador_compras')
   if (error) throw new Error(`No se pudo saber quién aprueba las compras: ${error.message}`)
   return data === true
+}
+
+/**
+ * Lo que la tarjeta muestra de una orden y se puede corregir mientras espera. Va con
+ * «Aprobar» y «Rechazar», y la base no decide si ya es otra cosa: dice qué cambió
+ * (`decidir_compra_segun_lo_visto` y `decidir_servicio_segun_lo_visto`, 20270110100000).
+ * Lo que no se pudo leer no va, y no se compara.
+ */
+function loQueSeVe(
+  c: { tipo: string | null; moneda: string | null; condicion_pago: string | null; dias_credito: number | null; fecha_estimada: string | null; lineas: unknown },
+  monto: number,
+  conFactura: boolean | undefined,
+  servicio: { codigo_interno: string | null; detraccion_afecta: boolean | null; detraccion_codigo: string | null; detraccion_motivo: string | null } | undefined,
+  codigos: string[],
+): string {
+  if (c.tipo === 'OS') {
+    return JSON.stringify({
+      // Vista sin código es '': no se aprueba si ya lo tiene.
+      codigo: servicio && (servicio.codigo_interno ?? ''),
+      detraccion: servicio && { afecta: servicio.detraccion_afecta, codigo: servicio.detraccion_codigo, motivo: servicio.detraccion_motivo },
+      fecha: c.fecha_estimada,
+    })
+  }
+  return JSON.stringify({
+    monto,
+    moneda: c.moneda ?? 'PEN',
+    con_factura: conFactura,
+    condicion: c.condicion_pago ?? 'CONTADO',
+    dias: c.dias_credito ?? 0,
+    // Los de sus requerimientos: Requerimientos puede pasar uno a otra unidad mientras se mira.
+    codigos,
+    fecha: c.fecha_estimada,
+    lineas: ((c.lineas as LineaParaAprobar[] | null) ?? []).map((l) => [l.material_codigo ?? '', l.cantidad, l.precio_unitario, l.precio_con_igv ?? null, l.material ?? '', l.unidad ?? '']),
+  })
 }
 
 /** La línea como la cuenta la base: con su precio con IGV si se escribió así. */
@@ -328,6 +364,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
         con_factura: c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true),
         area_que_compra: c.tipo === 'OS' ? null : (areaQueCompra.get(c.id ?? '') ?? null),
         cuenta: c.tipo === 'OS' ? cuentaDelProveedor(c.id ?? '', c.moneda) : null,
+        visto: loQueSeVe(c, montos.subtotal, conFactura.get(c.id ?? ''), porId.get(c.id ?? ''), insumos.get(c.id ?? '')?.codigos ?? []),
       }
     }),
     // Operario y Solo consulta quedan fuera: la base tampoco los acepta. ADMIN

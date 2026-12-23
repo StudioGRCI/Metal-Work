@@ -149,7 +149,7 @@ export default async function PaginaPlanilla({ params }: PageProps<'/planilla-di
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <EnlaceArchivo enlace={g.enlace} texto="Comprobante" />
+                      <EnlaceArchivo enlace={g.enlace} texto="Comprobante" de={`Pagado el ${fecha(g.fecha_pago)}`} />
                       {pagaDeLaCaja && !g.anulado_en && (
                         <AnularConMotivo
                           tipo="pago"
@@ -249,7 +249,7 @@ function Persona({
         )}
         {g.boleta_ruta ? (
           <>
-            <EnlaceArchivo enlace={g.boleta_enlace} texto="Boleta" />
+            <EnlaceArchivo enlace={g.boleta_enlace} texto="Boleta" de={g.nombre} />
             {g.boleta_entregada_en ? (
               <Insignia tono="exito">Boleta entregada el {fecha(g.boleta_entregada_en)}</Insignia>
             ) : (
@@ -367,13 +367,14 @@ function loQueSePaga(g: PersonaPlanilla) {
   return partes
 }
 
-function EnlaceArchivo({ enlace, texto }: { enlace: string | null; texto: string }) {
+function EnlaceArchivo({ enlace, texto, de }: { enlace: string | null; texto: string; /** De quién o de qué es, para leerlo arriba en el visor. */ de: string }) {
   if (!enlace) return <span className="text-xs text-texto-suave">{texto} (no se pudo abrir ahora)</span>
   return (
     <a
       href={enlace}
       target="_blank"
       rel="noreferrer"
+      data-visor-detalle={de}
       className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-borde px-2 text-xs font-medium text-acento hover:bg-superficie-2"
     >
       <FileText aria-hidden className="size-3.5" />

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { FALTA_LO_QUE_SE_VIO, mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -62,6 +62,51 @@ export async function fijarReglaAprobacion(_previo: unknown, datos: FormData): P
   }
 }
 
+/**
+ * Lo que la tarjeta mostraba (`loQueSeVe`, en `src/lib/datos/aprobacion-compras.ts`).
+ * La base lo compara con la orden de ese momento: si Logística la corrigió
+ * mientras se miraba, no decide y dice qué cambió (migración 20270110100000).
+ */
+const VISTO = {
+  OC: z.object({
+    monto: z.number(),
+    moneda: z.string(),
+    con_factura: z.boolean().optional(),
+    condicion: z.string(),
+    dias: z.number().int(),
+    codigos: z.array(z.string()),
+    fecha: z.string().nullable(),
+    // El código, la cantidad, el precio, el precio con IGV, el nombre y la unidad de cada insumo.
+    lineas: z.array(z.tuple([z.string(), z.number(), z.number().nullable(), z.number().nullable(), z.string(), z.string()])),
+  }),
+  OS: z.object({
+    codigo: z.string().optional(),
+    detraccion: z.object({ afecta: z.boolean().nullable(), codigo: z.string().nullable(), motivo: z.string().nullable() }).optional(),
+    fecha: z.string().nullable(),
+  }),
+}
+
+/** Lo visto que viene en el envío, o `null` si no viene (una pestaña de antes) o no se entiende. */
+function loVisto(tipo: 'OC' | 'OS', datos: FormData) {
+  try {
+    return VISTO[tipo].safeParse(JSON.parse(String(datos.get('visto')))).data ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Aprueba o rechaza en la base, solo si la orden es la que se vio. */
+async function decidir(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orden: { tipo: 'OC' | 'OS'; id: string; visto: NonNullable<ReturnType<typeof loVisto>> },
+  motivo: string | null,
+) {
+  const decision = { p_aprueba: motivo === null, p_motivo: motivo, p_visto: orden.visto }
+  return orden.tipo === 'OS'
+    ? supabase.rpc('decidir_servicio_segun_lo_visto', { p_id: orden.id, ...decision })
+    : supabase.rpc('decidir_compra_segun_lo_visto', { p_compra: orden.id, ...decision })
+}
+
 // Aprobar y rechazar no se cruzan con un permiso aquí: quien aprueba es un
 // puesto que fija Gerencia, y eso lo comprueba la función de la base
 // (`es_aprobador_compras`). La pantalla solo muestra los botones a ese puesto.
@@ -70,6 +115,8 @@ export async function aprobarCompra(_previo: unknown, datos: FormData): Promise<
   const id = z.guid().safeParse(datos.get('id'))
   if (!id.success) return { ok: false, error: 'No se reconoció la orden. Vuelve a cargar la pantalla.' }
   const tipo = TIPO.parse(datos.get('tipo'))
+  const visto = loVisto(tipo, datos)
+  if (!visto) return { ok: false, error: FALTA_LO_QUE_SE_VIO }
 
   const supabase = await createClient()
   // La OS cuyo proveedor no tiene cuenta (regla 28 en «Avisa», entrega 3): con el
@@ -78,10 +125,7 @@ export async function aprobarCompra(_previo: unknown, datos: FormData): Promise<
     const noSigue = await seguirSinEsperar(supabase, datos, REGLAS_DE_COMPRAS.aprobarSinCuenta, 'ORDEN_SERVICIO', id.data, 'Logística')
     if (noSigue) return { ok: false, error: noSigue }
   }
-  const { error } =
-    tipo === 'OS'
-      ? await supabase.rpc('aprobar_orden_servicio', { p_id: id.data })
-      : await supabase.rpc('aprobar_compra', { p_compra: id.data })
+  const { error } = await decidir(supabase, { tipo, id: id.data, visto }, null)
   if (error) return { ok: false, error: mensajeDeError(error) }
 
   // Si entretanto el proveedor ya tenía su cuenta, no se abrió pendiente: el
@@ -124,12 +168,11 @@ export async function rechazarCompra(_previo: unknown, datos: FormData): Promise
     .safeParse({ id: datos.get('id'), motivo: datos.get('motivo') })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el motivo.' }
   const tipo = TIPO.parse(datos.get('tipo'))
+  const visto = loVisto(tipo, datos)
+  if (!visto) return { ok: false, error: FALTA_LO_QUE_SE_VIO }
 
   const supabase = await createClient()
-  const { error } =
-    tipo === 'OS'
-      ? await supabase.rpc('rechazar_orden_servicio', { p_id: analisis.data.id, p_motivo: analisis.data.motivo })
-      : await supabase.rpc('rechazar_compra', { p_compra: analisis.data.id, p_motivo: analisis.data.motivo })
+  const { error } = await decidir(supabase, { tipo, id: analisis.data.id, visto }, analisis.data.motivo)
   if (error) return { ok: false, error: mensajeDeError(error) }
 
   refrescar()

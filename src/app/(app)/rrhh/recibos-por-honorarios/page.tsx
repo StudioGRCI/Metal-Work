@@ -313,8 +313,8 @@ function FilaRxh({
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <Insignia tono={estado.tono}>{enQueVa === 'PAGADO' && r.pago ? `Pagado el ${fecha(r.pago.fecha_pago)}` : aprueba && enQueVa === 'POR_APROBAR' ? 'Por aprobar' : estado.etiqueta}</Insignia>
-        <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
-        {r.pago && <EnlaceArchivo enlace={r.pago.enlace} texto="Voucher" />}
+        <EnlaceArchivo enlace={r.enlace} texto="Recibo" de={`${r.numero} · ${nombre}`} />
+        {r.pago && <EnlaceArchivo enlace={r.pago.enlace} texto="Voucher" de={`${r.numero} · ${nombre}`} />}
         {botones.length > 0 && <AccionesDeFila>{botones}</AccionesDeFila>}
       </div>
       {r.observacion && enQueVa !== 'ANULADO' && (

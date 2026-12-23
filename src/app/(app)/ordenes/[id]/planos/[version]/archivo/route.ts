@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { seccionesDeOrden } from '@/lib/dominio/acceso-orden'
+import { verOBajar } from '@/lib/dominio/archivos'
 import { obtenerSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string; version: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string; version: string }> }) {
   const perfil = await obtenerSesion()
   if (!perfil?.activo) return new Response('Inicia sesión para consultar el plano.', { status: 401 })
   // El PDF se abre desde la pestaña Planos: quien no la ve, no lo descarga por URL.
@@ -20,6 +21,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   return new Response(data, { headers: {
     'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store',
     'X-Content-Type-Options': 'nosniff',
-    'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(plano.nombre_archivo)}`,
+    'Content-Disposition': `${verOBajar(request.url)}; filename*=UTF-8''${encodeURIComponent(plano.nombre_archivo)}`,
   } })
 }
