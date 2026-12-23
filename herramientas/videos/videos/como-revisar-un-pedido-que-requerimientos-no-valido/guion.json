@@ -1,0 +1,107 @@
+{
+  "id": "como-revisar-un-pedido-que-requerimientos-no-valido",
+  "tarea": "Cómo revisar un pedido que Requerimientos no validó",
+  "puesto": "Almacén",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Almacén, Requerimientos, Atención de requerimiento, Revisar sin validar, Sin validar, stock, Entre áreas, Dashboard, Te toca.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Revisa el pedido **aunque Requerimientos no lo haya validado**",
+      "frases": ["Revisa el stock de un pedido, aunque Requerimientos todavía no lo haya validado."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El pedido esperaba la validación", "Si Requerimientos no entraba, nadie lo revisaba"],
+      "ahora": { "captura": "04-motivo", "resalte": ["motivo"], "puntos": ["A los dos días hábiles lo revisas", "Requerimientos recibe el aviso"] },
+      "frases": [
+        "Antes, el pedido esperaba la validación de Requerimientos, y si no entraba, nadie lo revisaba.",
+        "Ahora, pasados dos días hábiles, lo revisas tú con un motivo corto, y Requerimientos recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira hasta cuándo espera",
+      "tomas": [{ "captura": "01-espera", "resalte": ["entrada", "espera"] }],
+      "frases": [
+        "Entra a Atención de requerimiento.",
+        "El pedido de hoy te dice desde qué día puedes revisarlo sin esperar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Revisar sin validar»",
+      "tomas": [{ "captura": "02-fila", "resalte": ["rq", "boton"] }],
+      "frases": [
+        "Cuando ya pasaron los dos días, la fila te ofrece Revisar sin validar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué falta y de quién",
+      "tomas": [{ "captura": "03-ventana", "resalte": "aviso" }],
+      "frases": [
+        "La ventana te dice qué falta y de quién.",
+        "Puedes seguir sin esperar: tu revisión queda hecha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anota lo que tienes y el motivo",
+      "tomas": [
+        { "captura": "04-motivo", "resalte": "stock" },
+        { "captura": "04-motivo", "resalte": "motivo", "desdeFrase": 1 },
+        { "captura": "04-motivo", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Anota cuánto tienes de cada insumo.",
+        "Junto al botón, escribe en una línea por qué sigues sin esperar.",
+        "Y toca Guardar la revisión."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El pedido queda «Sin validar»",
+      "tomas": [{ "captura": "05-sin-validar", "resalte": "insignia" }],
+      "frases": [
+        "El pedido sigue su camino, y queda marcado Sin validar hasta que Requerimientos lo valide."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Míralo en «Te toca»",
+      "tomas": [
+        { "captura": "06-te-toca", "resalte": "fila" },
+        { "captura": "07-hiciste-seguir", "resalte": ["lista", "fila"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En tu Dashboard, Te toca cuenta lo que hiciste seguir.",
+        "Ahí ves tu motivo, y queda abierto hasta que Requerimientos lo valide."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El área no se queda sin material", "Requerimientos sabe qué validar"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el área no se queda sin material por un visto que no llega.",
+        "Y Requerimientos sabe qué le toca validar, con tu motivo.",
+        "El sistema te avisa qué falta; tú decides si sigues."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Espera dos días hábiles", "Revísalo con un motivo corto", "Requerimientos lo valida"],
+      "frases": [
+        "En resumen.",
+        "Uno: el pedido espera dos días hábiles la validación.",
+        "Dos: pasado el plazo, revísalo con un motivo corto.",
+        "Tres: Requerimientos recibe el aviso y lo valida."
+      ]
+    }
+  ]
+}

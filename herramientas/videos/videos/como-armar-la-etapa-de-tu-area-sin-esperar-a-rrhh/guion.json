@@ -1,0 +1,175 @@
+{
+  "id": "como-armar-la-etapa-de-tu-area-sin-esperar-a-rrhh",
+  "tarea": "Cómo armar la etapa de tu área sin esperar a RR. HH.",
+  "puesto": "Supervisor de área",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Planos y etapas, Supervisión, Maestranza, Recursos Humanos, etapa, actividad, por confirmar, plazo, Armar la etapa de mi área, Fuera del plazo del área.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Empieza a trabajar **sin esperar la etapa de Recursos Humanos**",
+      "frases": [
+        "Arma la etapa de tu área y empieza, sin esperar a Recursos Humanos."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Sin etapa, el área no podía planificar",
+        "Una actividad no podía pasar del plazo"
+      ],
+      "ahora": {
+        "captura": "03-armada",
+        "resalte": [
+          "aviso",
+          "insignia"
+        ],
+        "puntos": [
+          "La armas tú, por confirmar",
+          "Recursos Humanos la confirma"
+        ]
+      },
+      "frases": [
+        "Antes, sin la etapa de Recursos Humanos, tu área no podía planificar, y una actividad no podía pasar del plazo.",
+        "Ahora la armas tú, por confirmar, y Recursos Humanos la confirma después."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La tarjeta te dice qué falta",
+      "tomas": [
+        {
+          "captura": "01-tarjeta",
+          "resalte": [
+            "entrada",
+            "bloque"
+          ]
+        },
+        {
+          "captura": "01-tarjeta",
+          "resalte": "armar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Planos y etapas, la tarjeta del código te dice que Recursos Humanos todavía no le dio una etapa a tu área.",
+        "Toca Armar la etapa de mi área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el nombre y las fechas",
+      "tomas": [
+        {
+          "captura": "02-ventana",
+          "resalte": [
+            "campos",
+            "fechas"
+          ]
+        },
+        {
+          "captura": "02-ventana",
+          "resalte": [
+            "queda",
+            "boton"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Escribe el nombre de la etapa, cuándo empieza y cuándo termina tu área.",
+        "Junto al botón se dice que queda por confirmar. Toca Armar la etapa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda armada, por confirmar",
+      "tomas": [
+        {
+          "captura": "03-armada",
+          "resalte": [
+            "aviso",
+            "insignia"
+          ]
+        }
+      ],
+      "frases": [
+        "La etapa queda armada, con su marca Por confirmar, y Recursos Humanos recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Una actividad que se pasa, igual entra",
+      "tomas": [
+        {
+          "captura": "04-actividad",
+          "resalte": "termina"
+        },
+        {
+          "captura": "04-actividad",
+          "resalte": [
+            "nota",
+            "boton"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si una actividad no cabe en el plazo, el calendario ya no te frena.",
+        "Junto al botón se dice que sale del plazo, y que Recursos Humanos decide si lo amplía."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda marcada para Recursos Humanos",
+      "tomas": [
+        {
+          "captura": "05-fuera",
+          "resalte": [
+            "fuera",
+            "plazo"
+          ]
+        }
+      ],
+      "frases": [
+        "La actividad queda marcada Fuera del plazo del área, y la etapa espera la decisión de Recursos Humanos."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Tu área no se queda parada",
+        "Recursos Humanos ve lo que armaste"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque tu área no se queda parada esperando una etapa.",
+        "Y Recursos Humanos ve lo que armaste, para confirmarlo o ampliar el plazo.",
+        "El sistema te avisa qué falta; tú sigues con tu trabajo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Arma la etapa de tu área",
+        "La actividad que se pasa, igual entra",
+        "Recursos Humanos confirma"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: sin etapa, ármala tú desde la tarjeta del código.",
+        "Dos: si una actividad se pasa del plazo, igual entra, marcada.",
+        "Tres: Recursos Humanos confirma la etapa y decide el plazo."
+      ]
+    }
+  ]
+}

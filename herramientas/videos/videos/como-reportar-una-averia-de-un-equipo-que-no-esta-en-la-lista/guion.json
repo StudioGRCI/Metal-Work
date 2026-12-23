@@ -1,0 +1,92 @@
+{
+  "id": "como-reportar-una-averia-de-un-equipo-que-no-esta-en-la-lista",
+  "tarea": "Cómo reportar una avería de un equipo que no está en la lista",
+  "puesto": "Cualquier puesto",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reportar avería, Mantenimiento, padrón, equipo, No está en la lista, por confirmar, Enviar el reporte, Maestranza.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Reporta la avería **aunque el equipo no esté en la lista**",
+      "frases": ["Reporta la avería de un equipo, aunque no aparezca en la lista."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Si el equipo no estaba, no se podía reportar", "La falla quedaba sin aviso"],
+      "ahora": { "captura": "03-escrito", "resalte": ["escrito", "area"], "puntos": ["Lo escribes con su área", "Mantenimiento lo confirma"] },
+      "frases": [
+        "Antes, si el equipo no estaba en la lista, no se podía reportar, y la falla quedaba sin aviso.",
+        "Ahora lo escribes con su área, y Mantenimiento confirma cuál es al atenderlo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Búscalo como siempre",
+      "tomas": [{ "captura": "01-no-sale", "resalte": ["entrada", "lista"] }],
+      "frases": [
+        "En Reportar avería, busca el equipo por su código o por lo que es.",
+        "Si no sale en la lista, no esperes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «No está en la lista»",
+      "tomas": [{ "captura": "02-boton", "resalte": "boton" }],
+      "frases": [
+        "Toca No está en la lista, debajo del equipo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe qué equipo es y su área",
+      "tomas": [{ "captura": "03-escrito", "resalte": ["escrito", "area"] }],
+      "frases": [
+        "Escribe qué equipo es, con tus palabras, y elige de qué área es."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo demás, como siempre",
+      "tomas": [
+        { "captura": "04-enviar", "resalte": "enviar" },
+        { "captura": "04-enviar", "resalte": "aviso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Lo demás es igual: si detiene el trabajo, qué hace y una foto.",
+        "Junto al botón se dice que va con el equipo por confirmar. Toca Enviar el reporte."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra con el equipo por confirmar",
+      "tomas": [{ "captura": "05-registrado", "resalte": ["registrado", "marca"] }],
+      "frases": [
+        "El reporte queda registrado, con el equipo por confirmar, y a Mantenimiento le llega el aviso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Ninguna falla se queda sin aviso", "Mantenimiento sabe qué revisar"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ninguna falla se queda sin aviso porque falte un equipo en la lista.",
+        "Y Mantenimiento sabe qué revisar, y lo pone en su padrón.",
+        "El sistema te avisa qué falta; tú reportas igual."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Toca «No está en la lista»", "Escribe el equipo y su área", "Mantenimiento lo confirma"],
+      "frases": [
+        "En resumen.",
+        "Uno: si el equipo no sale, toca No está en la lista.",
+        "Dos: escribe qué equipo es y de qué área.",
+        "Tres: Mantenimiento confirma cuál es al atenderlo."
+      ]
+    }
+  ]
+}

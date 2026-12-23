@@ -3,7 +3,8 @@
 // mensuales (PR 318 y 323) y el reporte diario con el plan del día siguiente (PR 346). Desde la entrega 6 de
 // Administración: aprueba el costo de cada subcontrato de mano de obra antes de que Tesorería pague.
 // Áreas conectadas (entregas 1, 2, 3 y 7, PR 393, 394, 398 y 411): «Entre áreas», el estado de la OT que sale
-// de lo registrado, la OS sin la cuenta del proveedor y las reglas a la vista.
+// de lo registrado, la OS sin la cuenta del proveedor y las reglas a la vista. Entrega 4 (PR 399): la OC que
+// Logística compró sin la revisión de stock de Almacén llega marcada, con lo que Almacén tenía si revisó tarde.
 const puesto = {
   // Sale solo cuando una OS espera tu firma y su proveedor no tiene cuenta: el banco de hoy no tiene ninguna.
   botonesSinVer: ['Aprobar sin la cuenta'],
@@ -40,6 +41,7 @@ const puesto = {
     '**Entre áreas**, en tu menú: cada documento que espera el paso de un área, con el paso que falta y hace cuántos días. Arriba, cuántos pendientes hay y cuál es el más antiguo; el resumen por responsable baja a su tarjeta, y el filtro «2 días hábiles o más» deja solo lo detenido. Es de consulta: cada documento se atiende en su pantalla.',
     'Cuando un área sigue sin esperar a otra (con un **motivo**, si la regla lo pide), el pendiente queda a nombre del área que debe hasta que da su paso. Lo ves en Entre áreas con sus días. Solo siguen frenando la firma, la plata y la evidencia.',
     'El **estado de la OT sale de lo registrado**: el primer registro del taller la pasa a «En proceso», el avance al 100 % a «Terminada», y el acta o la salida del vehículo a «Entregada». La cabecera dice desde cuándo y por qué. Iniciarla ya no pide etapas.',
+    'La **OC que Logística compró sin la revisión de stock** de Almacén (pasados 2 días hábiles) llega marcada «Sin revisión de stock», con el RQ que va así. Si Almacén revisó después, la tarjeta dice cuánto tenía, para que mires si la orden compra de más; si ya lo dio por listo, dice «Puede sobrar».',
     'Apruebas una **OS aunque su proveedor no tenga cuenta bancaria**, con un motivo corto: a Logística le queda registrar la cuenta, y Tesorería no paga sin ella.',
     '**Las reglas entre áreas**: en Entre áreas, [[Las reglas]] muestra cada una con su modo de hoy (Frena, Espera, Avisa o Se quita), lo aprobado en el plan y su historial. Las cambia solo el administrador del sistema, con motivo; tú las consultas.',
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
@@ -76,6 +78,15 @@ const puesto = {
         'En **Aprobación de compras**, la tarjeta de la OS dice que el proveedor no tiene una cuenta para el pago.',
         'Junto al botón, escribe en una línea por qué la apruebas sin la cuenta y toca [[Aprobar sin la cuenta]].',
         'La OS queda aprobada. A Logística le queda registrar la cuenta: lo ves en Entre áreas, y se cierra solo cuando la registra. Tesorería no paga hasta entonces.',
+      ],
+    },
+    {
+      titulo: 'Aprobar una OC sin revisión de stock',
+      cuando: 'Cuando Logística compró un RQ que Almacén no revisó en 2 días hábiles.',
+      pasos: [
+        'En **Aprobación de compras**, la tarjeta de la OC dice «Sin revisión de stock» y qué requerimiento va así. Almacén ya tiene el aviso.',
+        'Si Almacén revisó después, la tarjeta dice cuánto tenía, ya separado para ese RQ: mira si la orden compra de más.',
+        'Con eso a la vista, decides: [[Aprobar]] o [[Rechazar]]. En Entre áreas ves lo que le queda a Almacén.',
       ],
     },
     {

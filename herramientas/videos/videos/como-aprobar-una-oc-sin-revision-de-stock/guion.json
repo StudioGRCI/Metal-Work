@@ -1,0 +1,90 @@
+{
+  "id": "como-aprobar-una-oc-sin-revision-de-stock",
+  "tarea": "Cómo aprobar una OC sin revisión de stock",
+  "puesto": "Gerencia",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia, Logística, Almacén, Aprobación de compras, orden de compra, requerimiento, Sin revisión de stock, Aprobar, Entre áreas.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Aprueba la compra **sabiendo si Almacén ya revisó el stock**",
+      "frases": ["Aprueba la compra sabiendo si Almacén ya revisó el stock, y qué tenía."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La compra esperaba la revisión de stock", "El área se quedaba sin material"],
+      "ahora": { "captura": "02-detalle", "resalte": ["detalle"], "puntos": ["Logística compra sin esperar", "Tú ves qué falta antes de aprobar"] },
+      "frases": [
+        "Antes, la compra esperaba la revisión de stock de Almacén, y el área se quedaba sin material.",
+        "Ahora Logística compra sin esperar, y tú ves qué falta antes de aprobar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre Aprobación de compras",
+      "tomas": [{ "captura": "01-entrada", "resalte": ["entrada", "insignia"] }],
+      "frases": [
+        "Entra a Aprobación de compras.",
+        "La orden que va sin la revisión dice Sin revisión de stock."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué RQ va sin revisión",
+      "tomas": [{ "captura": "02-detalle", "resalte": "detalle" }],
+      "frases": [
+        "La tarjeta te dice qué requerimiento se compra sin la revisión.",
+        "Puede que Almacén tenga parte, y ya tiene el aviso para revisarlo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si Almacén revisó tarde, mira qué tenía",
+      "tomas": [{ "captura": "03-revisado-tarde", "resalte": "tarde" }],
+      "frases": [
+        "Si Almacén revisó después, la tarjeta te dice cuánto tenía.",
+        "Así ves si la orden compra de más antes de aprobarla."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Decide: aprueba o rechaza",
+      "tomas": [{ "captura": "04-aprobar", "resalte": "aprobar" }],
+      "frases": [
+        "Con eso a la vista, decides. Si está bien, toca Aprobar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Míralo en «Entre áreas»",
+      "tomas": [{ "captura": "05-almacen", "resalte": "fila" }],
+      "frases": [
+        "En Entre áreas ves que a Almacén le queda revisar el stock de ese requerimiento, con el motivo de Logística."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El área no se queda sin material", "No se compra de más"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el área no se queda sin material por una revisión que no llega.",
+        "Y tú cuidas que no se compre de más.",
+        "El sistema te muestra lo que falta; tú decides."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca la marca Sin revisión de stock", "Lee qué tenía Almacén", "Aprueba o rechaza"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca la marca Sin revisión de stock.",
+        "Dos: lee qué requerimiento va así, y qué tenía Almacén.",
+        "Tres: aprueba o rechaza, sabiéndolo."
+      ]
+    }
+  ]
+}

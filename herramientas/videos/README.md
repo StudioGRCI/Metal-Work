@@ -437,6 +437,64 @@ sus entregas 1, 2, 3 y 7. Uno por tarea y por puesto, en este orden y sobre el b
   «si el taller ya registró el acta»; el detalle del código dice «El taller todavía no registró la
   entrega»). Se rehacen cuando se corrijan esos dos textos de la aplicación.
 
+### Los de las áreas conectadas (entrega 8B, materiales)
+
+La entrega 4 del mismo plan cambió lo que hacen Almacén, Logística y Gerencia con un pedido que se
+queda esperando (reglas 15 y 17). Uno por tarea y por puesto; en un banco recién preparado van en
+este orden, porque «Entre áreas» muestra solo los cinco más viejos de cada área:
+
+| Entrega | Video (puesto) | Banco |
+| --- | --- | --- |
+| 4 | `como-aprobar-una-oc-sin-revision-de-stock` (Gerencia) | recién preparado; deja una OC aprobada y otra, revisada tarde, por aprobar |
+| 4 | `como-comprar-un-rq-que-almacen-no-reviso` (Logística) | detrás del anterior; deja la OC emitida sin revisión de stock |
+| 4 | `como-revisar-un-pedido-que-requerimientos-no-valido` (Almacén) | detrás del anterior; deja el RQ revisado sin validar |
+
+- Lo que cambió para el otro lado de cada regla no es una tarea nueva y va en su manual, no en
+  un video: Requerimientos valida como siempre el RQ que sale «Sin validar» (regla 15) y Almacén
+  revisa como siempre el stock de un RQ que ya se compró (regla 17); la unidad por confirmar
+  (regla 20) la cierra Almacén al recibir, con el paso de recibir de siempre.
+- Cada uno pide sus RQ fuera de cámara con la sesión del puesto que los pide (el supervisor de
+  Producción), por la política de su rol, y lleva su fecha diez días atrás solo en el banco
+  (`session_replication_role = replica`) para que el plazo de la regla ya haya pasado.
+- La búsqueda `?q=` de Atención no filtra la lista: la captura sube hasta la fila del RQ.
+- El precio que se escribe en la OC va borroso aparte (lo escrito en un campo no lo ve `tapando`),
+  y se tapan los importes de la lista.
+
+### Los de las áreas conectadas (entrega 8B, personal, etapas, vehículos y equipos)
+
+La entrega 5 del mismo plan dejó registrar sin esperar la ficha de RR. HH., su etapa, la OT del
+vehículo o el equipo del padrón (reglas 30, 11, 9, 10, 14 y 35): uno registra «por confirmar» y el
+área dueña lo confirma después. Un video por tarea y por puesto; en un banco recién preparado van
+de dos en dos, porque el segundo de cada par confirma lo que dejó el primero:
+
+| Entrega | Video (puesto) | Banco |
+| --- | --- | --- |
+| 5A | `como-marcar-a-alguien-que-no-esta-en-personal` (Portería) | recién preparado, con el reloj del banco: marca a las 07:56 a una persona sin ficha |
+| 5A | `como-poner-en-el-reporte-a-alguien-que-no-esta-en-la-lista` (Supervisor de área) | detrás del anterior (si no está la marca, Portería la hace fuera de cámara); escribe a otra persona sin ficha |
+| 5A | `como-confirmar-al-personal-por-confirmar` (Recursos Humanos) | detrás de los dos; fuera de cámara hace la ficha de quien se confirma y marca a un visitante que se descarta |
+| 5B | `como-armar-la-etapa-de-tu-area-sin-esperar-a-rrhh` (Supervisor de área) | recién preparado; fuera de cámara le quita a Maestranza su etapa de un código de demostración |
+| 5B | `como-confirmar-la-etapa-que-armo-un-area` (Recursos Humanos) | detrás del anterior; decide «No ampliar» con su motivo y confirma |
+| 5C | `como-registrar-un-vehiculo-que-todavia-no-tiene-ot` (Requerimientos) | recién preparado; la placa `BNC-101` no tiene que estar en planta |
+| 5C | `como-enlazar-un-vehiculo-con-su-ot` (Administración) | detrás del anterior; el código sale de `vehiculos_codigos_para_enlazar()` |
+| 5C | `como-reportar-una-averia-de-un-equipo-que-no-esta-en-la-lista` (cualquier puesto, con la cuenta del supervisor de Maestranza) | con el reloj del banco: reporta a las 10:40 |
+| 5C | `como-confirmar-el-equipo-de-una-averia` (Mantenimiento) | detrás del anterior; confirma el equipo del padrón |
+
+- Las personas, la placa y el equipo son de prueba y llevan «Prueba» en el apellido o en el nombre.
+  El DNI de la ficha que se hace fuera de cámara es inventado y no sale en el video.
+- Los dos de vehículos tapan el RUC con `tapando({ patron: '\b\d{7,}\b' })` y el chasis con
+  `tapar`: el código interno que se enlaza es de la tarea y se lee. `tapar` lleva siempre
+  `[data-tapar]`, o el borroso de `tapando` no se ve.
+- El de la etapa del supervisor quita fuera de cámara la etapa de Maestranza de un código de la
+  demostración con `session_replication_role = replica`, solo en el banco: sin auditoría y firmada
+  como quien la creó. Captura desde el filtro «Terminados» de Planos y etapas, porque con los planos
+  ya recibidos la tarjeta de ese código no sale en la vista de siempre. Lleva las dos caras de lo
+  mismo (la etapa por confirmar y la actividad fuera de su plazo, reglas 9 y 10): las dos pasan
+  en la misma tarjeta y RR. HH. las decide juntas.
+- La ficha que RR. HH. confirma se hace fuera de cámara con su sesión y las funciones de
+  «Registrar persona», con un DNI inventado de la serie 999999xx de la demostración.
+- Para repetir los de vehículos sin rehacer el banco, se anula antes el ingreso de `BNC-101` con
+  `anular_registro_vehiculo` y la cuenta de Requerimientos: un registro no se borra.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la
@@ -593,7 +651,8 @@ el veredicto para mirarla: ocho cifras que solo salen en la lectura en bloque y
 que son un número de documento con su año («RQ-0015-2026», «9001-2026») que la
 lectura suelta de esa misma captura muestra con su guion o su barra, con una
 cifra cambiada como mucho («00152020», en el aviso de «Cómo autorizar los
-insumos de un RQ»). Un DNI que la lectura suelta también lee, o que no se parece
+insumos de un RQ»), o con las mismas cifras y un espacio en lugar de cada guion
+(«RQ 0015 2026», en «Cómo comprar un RQ que Almacén no revisó»). Un DNI que la lectura suelta también lee, o que no se parece
 a ningún número de documento de la captura, tumba el video igual. Todo lo que el video muestra del sistema sale de
 ellas. En los **cuadros** del video la letra es chica y a medio fundido hay dos
 pantallas encimadas, y el OCR se equivoca («90012026» por «9001-2026»,

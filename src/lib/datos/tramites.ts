@@ -2,6 +2,7 @@ import 'server-only'
 
 import { filtrosDeBusqueda } from '@/lib/dominio/busqueda'
 import { MAXIMO_UNIDADES_PARA_ELEGIR } from '@/lib/dominio/tramites'
+import { hoyLima } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
 /*
@@ -149,7 +150,7 @@ function aTramite(f: Fila): Tramite | null {
 /** Cuántos trámites abiertos trae la lista como mucho: el tope de filas de la API. */
 export const MAXIMO_VIVOS = 1000
 
-/** Cuántos concluidos trae la lista como mucho: los más recientes. Los abiertos van todos. */
+/** Cuántos concluidos trae la lista como mucho: los más recientes. Los abiertos y los que falta renovar van todos. */
 export const MAXIMO_CONCLUIDOS = 200
 
 /** Cuántos anulados trae la lista como mucho: los más recientes. */
@@ -160,7 +161,7 @@ const SELECT =
 
 /**
  * Los trámites que ve quien pregunta, del más reciente al más viejo: todos los
- * vivos y los últimos anulados. Con `busqueda`, los que la llevan en su número,
+ * vivos, los concluidos que falta renovar y los últimos concluidos y anulados. Con `busqueda`, los que la llevan en su número,
  * su tipo, su entidad, lo que se tramita, su expediente, la placa, el código
  * interno, el cliente o la OT: el filtro va en la base, así que encuentra
  * también los que pasan del tope.
@@ -178,18 +179,28 @@ export async function listarTramites(busqueda?: string | null): Promise<Tramite[
   }
   // Lo abierto se lee entero: con el tope, un trámite viejo sin cerrar salía de
   // la lista sin que nadie lo terminara. El tope es para lo concluido y lo anulado.
-  const [vivos, concluidos, anulados] = await Promise.all([
+  const [vivos, concluidos, porRenovar, anulados] = await Promise.all([
     // Por la situación y no por el estado: el concluido que espera el visto de
     // Gerencia para anularse es «Por anular», y tiene que salir aunque haya más
     // concluidos que el tope.
     consulta().not('situacion', 'in', '(ANULADO,CONCLUIDO)').order('creado_en', { ascending: false }).range(0, MAXIMO_VIVOS - 1),
     // Los que se cerraron último, que es como los ordena su vista.
     consulta().eq('situacion', 'CONCLUIDO').order('concluido_en', { ascending: false }).range(0, MAXIMO_CONCLUIDOS - 1),
+    // Los que falta renovar van todos (`faltaRenovar`): se cerraron hace un año o más, y con el tope
+    // de los concluidos eran los primeros en caer, con la vista diciendo que no faltaba ninguno.
+    consulta()
+      .eq('situacion', 'CONCLUIDO')
+      .lt('vigente_hasta', hoyLima())
+      .is('renovado_con', null)
+      .order('vigente_hasta', { ascending: false })
+      .range(0, MAXIMO_VIVOS - 1),
     consulta().eq('situacion', 'ANULADO').order('creado_en', { ascending: false }).range(0, MAXIMO_ANULADOS - 1),
   ])
-  const error = vivos.error ?? concluidos.error ?? anulados.error
+  const error = vivos.error ?? concluidos.error ?? porRenovar.error ?? anulados.error
   if (error) throw new Error(`No se pudieron leer los trámites: ${error.message}`)
-  return ([...(vivos.data ?? []), ...(concluidos.data ?? []), ...(anulados.data ?? [])] as Fila[])
+  const filas = [...(vivos.data ?? []), ...(concluidos.data ?? []), ...(porRenovar.data ?? []), ...(anulados.data ?? [])] as Fila[]
+  // El que falta renovar y se cerró hace poco viene en las dos consultas: una vez.
+  return [...new Map(filas.map((f) => [f.id, f])).values()]
     .flatMap((f) => aTramite(f) ?? [])
     .sort((x, y) => y.creado_en.localeCompare(x.creado_en))
 }

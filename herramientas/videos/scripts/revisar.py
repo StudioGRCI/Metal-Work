@@ -523,15 +523,19 @@ def revisar(carpeta: Path, formato: str) -> bool:
     # cifras, como un DNI. Se perdona solo si es eso, y queda anotado para mirarlo: un DNI que salió
     # solo en la lectura en bloque, que la lectura suelta de la misma captura no trae, y que difiere
     # en una cifra o en ninguna de un número de documento con su año (RQ-0015-2026, 9001-2026) que
-    # esa lectura suelta sí muestra con su guion o su barra.
+    # esa lectura suelta sí muestra con su guion o su barra. También se come los dos guiones y deja un
+    # espacio en cada uno («RQ 0015 2026»): cuatro y cuatro cifras, como un DNI partido. Ese se perdona
+    # solo si son las mismas cifras, sin ninguna cambiada.
     def documento_mal_leido(texto, hallado) -> str | None:
         clase, valor = hallado
         suelto = texto[0]
-        if clase != 'DNI' or not re.fullmatch(r'\d{8}', valor) or hallado in datos_en(suelto, inventados):
+        partido = re.fullmatch(r'\d{4} \d{4}', valor) is not None
+        if clase != 'DNI' or not (partido or re.fullmatch(r'\d{8}', valor)) or hallado in datos_en(suelto, inventados):
             return None
+        cifras = valor.replace(' ', '')
         for m in re.finditer(r'(?<!\d)(\d{4})[-/](20\d\d)(?!\d)', suelto):
             visto = m.group(1) + m.group(2)
-            if sum(a != b for a, b in zip(visto, valor)) <= 1:
+            if sum(a != b for a, b in zip(visto, cifras)) <= (0 if partido else 1):
                 return m.group(0)
         return None
 

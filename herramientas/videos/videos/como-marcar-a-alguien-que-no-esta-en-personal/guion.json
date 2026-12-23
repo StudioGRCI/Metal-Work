@@ -1,0 +1,91 @@
+{
+  "id": "como-marcar-a-alguien-que-no-esta-en-personal",
+  "tarea": "Cómo marcar a alguien que no está en Personal",
+  "puesto": "Portería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Asistencia, Portería, Recursos Humanos, Personal, ingreso, por confirmar, ficha, DNI, marca.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Marca el ingreso **aunque todavía no esté en Personal**",
+      "frases": ["Marca el ingreso de quien llega, aunque todavía no esté en Personal."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Si no estaba en Personal, no se podía marcar", "Su ingreso quedaba en un papel"],
+      "ahora": { "captura": "04-marcado", "resalte": "tarjeta", "puntos": ["Lo marcas por confirmar", "Recursos Humanos hace su ficha"] },
+      "frases": [
+        "Antes, si alguien no estaba en Personal, no se le podía marcar, y su ingreso quedaba en un papel.",
+        "Ahora lo marcas por confirmar, y Recursos Humanos recibe el aviso para hacer su ficha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Búscalo como a cualquiera",
+      "tomas": [
+        { "captura": "01-buscar", "resalte": ["entrada", "buscador"] },
+        { "captura": "01-buscar", "resalte": "aviso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En Asistencia, búscalo por su nombre, como a cualquiera.",
+        "Si no está, la pantalla te lo dice, y te ofrece marcarlo igual."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe su nombre",
+      "tomas": [{ "captura": "02-nombre", "resalte": ["nombres", "apellidos"] }],
+      "frases": [
+        "Escribe sus nombres y sus apellidos, como figuran en su DNI."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Marca su ingreso por confirmar",
+      "tomas": [
+        { "captura": "03-boton", "resalte": "boton" },
+        { "captura": "03-boton", "resalte": "aparte", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Marcar su ingreso por confirmar.",
+        "Junto al botón se dice que esa marca queda aparte: no cuenta para su asistencia ni su pago todavía."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en «Por confirmar»",
+      "tomas": [
+        { "captura": "04-marcado", "resalte": ["tarjeta", "estado"] },
+        { "captura": "05-insignia", "resalte": "insignia", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Su tarjeta aparece en Por confirmar, con la hora que puso el sistema.",
+        "A la salida la marcas igual, desde su misma tarjeta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Nadie entra sin quedar anotado", "Recursos Humanos sabe a quién registrar"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque nadie entra a la planta sin quedar anotado.",
+        "Y Recursos Humanos sabe a quién le falta su ficha.",
+        "El sistema te avisa qué falta; tú no detienes a nadie en la puerta."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Búscalo por su nombre", "Márcalo por confirmar", "Recursos Humanos hace su ficha"],
+      "frases": [
+        "En resumen.",
+        "Uno: búscalo por su nombre.",
+        "Dos: si no está, márcalo por confirmar.",
+        "Tres: Recursos Humanos hace su ficha y lo confirma."
+      ]
+    }
+  ]
+}

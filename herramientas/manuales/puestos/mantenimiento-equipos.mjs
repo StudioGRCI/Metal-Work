@@ -1,4 +1,5 @@
-// Mantenimiento de equipos y averías: la cuenta MANTENIMIENTO, su grupo «Mantenimiento». Sin cambios desde el 28/11.
+// Mantenimiento de equipos y averías: la cuenta MANTENIMIENTO, su grupo «Mantenimiento». Áreas conectadas,
+// entrega 5C (PR 407): la avería de un equipo que no está en el padrón llega «Equipo por confirmar» (regla 35).
 const puesto = {
   archivo: 'Manual-de-Mantenimiento-de-equipos-y-averias',
   cuenta: 'mantenimiento',
@@ -32,7 +33,10 @@ const puesto = {
       'Comprar el repuesto: se pide con un RQ, que primero valida Requerimientos.',
     ],
   },
-  nuevo: ['El RQ de repuestos pasa primero por **Requerimientos**, que lo valida y lo pasa a Almacén.'],
+  nuevo: [
+    'El RQ de repuestos pasa primero por **Requerimientos**, que lo valida y lo pasa a Almacén.',
+    '**La avería de un equipo que no está en el padrón te llega igual**: quien la reporta escribe qué equipo es y de qué área. El reporte dice «Equipo por confirmar»: primero confirmas cuál es del padrón (o lo das de alta) y después la atiendes.',
+  ],
   tareas: [
     {
       titulo: 'Llevar el padrón de equipos',
@@ -50,6 +54,7 @@ const puesto = {
       cuando: 'Cuando la campana avisa «Avería AV-…». Cualquier puesto la reporta con «Reportar avería».',
       pasos: [
         'Entra a **Averías**. En «Por atender» van arriba las que detienen el trabajo o son un riesgo para las personas.',
+        'Si dice «Equipo por confirmar», abre su ficha: lees lo que escribió quien la reportó. Toca «Confirmar el equipo», elige cuál es del padrón y toca «Confirmar». Si todavía no está, dalo de alta primero.',
         'Abre el reporte, revisa el equipo y toca Atender: escribe tu diagnóstico. Pasa a «En atención».',
         'Si necesitas repuestos, pídelos con un RQ y enlázalo: quien reportó ve el número y cómo va, sin precios.',
         'Al terminar, cierra la avería con el trabajo hecho y las horas parado. El equipo vuelve a Operativo.',
