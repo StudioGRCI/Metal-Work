@@ -182,13 +182,21 @@ const noSeSale = async (pagina, que) => {
   comprobar(ancho <= pagina.viewportSize().width && v.de <= v.en + 1, `${que}: nada se sale (${ancho} px; ventana ${v.de}/${v.en})`)
 }
 
+/** La lista abierta termina dentro de la caja de la ventana que rueda, sin cortarse. */
+const listaCompleta = (pagina) => pagina.evaluate(() => {
+  const ul = document.querySelector('[role="dialog"] ul[role="listbox"]')
+  let caja = ul?.parentElement
+  while (caja && !(caja !== ul && /auto|scroll/.test(getComputedStyle(caja).overflowY))) caja = caja.parentElement
+  return Boolean(ul && caja) && ul.getBoundingClientRect().bottom <= caja.getBoundingClientRect().bottom + 1
+})
+
 /** Ingresa `m` en KG, con el precio con IGV. */
 async function ingresaEnKilos(pagina, m, ancho) {
   await ir(pagina, '/almacen/kardex')
   await abrirIngreso(pagina, m)
   const dice = await texto(ventana(pagina))
   comprobar(dice.includes('Del catálogo') && dice.includes('UND por confirmar') && dice.includes('Unidad en que se cuenta'), `${ancho}: el material por confirmar sale en el ingreso y pregunta su unidad`)
-  comprobar((await pagina.locator('#ing-unidad-confirmada').inputValue()) !== '', `${ancho}: propone la que tiene`)
+  comprobar((await pagina.locator('#ing-unidad-confirmada').inputValue()) === '', `${ancho}: sin saldo no propone ninguna, hay que elegirla`)
   await pagina.selectOption('#ing-unidad-confirmada', kg)
   await pagina.fill('#ing-cantidad', '12.345')
   await pagina.fill('#ing-doc', 'Factura U06')
@@ -227,7 +235,9 @@ async function cuentaEnKilos(pagina, m, ancho) {
 
   // Con 200 UND adentro, no entra en KG.
   await abrirIngreso(pagina, mat.atado)
+  comprobar((await pagina.locator('#ing-unidad-confirmada').inputValue()) !== '', 'con saldo propone la unidad en que ya se contó')
   await pagina.selectOption('#ing-unidad-confirmada', kg)
+  comprobar(/Hay 200 UND en el almacén: mientras haya saldo, no pasa a KG\. Regístralo en UND/.test(await texto(ventana(pagina))), 'el ingreso avisa antes de enviar que hay 200 UND')
   await pagina.fill('#ing-cantidad', '5')
   await pagina.fill('#ing-doc', 'Factura U06')
   await pagina.getByRole('button', { name: 'Confirmar ingreso' }).click()
@@ -242,8 +252,17 @@ async function cuentaEnKilos(pagina, m, ancho) {
   await elegir(pagina, 'conteo-material', mat.atado.codigo)
   await pagina.selectOption('#conteo-unidad', kg)
   await pagina.fill('#conteo-cantidad', '50')
-  comprobar((await texto(ventana(pagina))).includes('Hay 200 UND registradas'), 'el conteo avisa antes de que hay 200 UND registradas')
+  comprobar((await texto(ventana(pagina))).includes('Hay 200 UND en el almacén: mientras haya saldo, no pasa a KG'), 'el conteo avisa antes de que hay 200 UND')
+  comprobar(!(await texto(ventana(pagina))).includes('Quedará un ajuste'), 'y no promete ningún ajuste')
   await foto(pagina, 'conteo-atado-1440')
+  await pagina.fill('#conteo-cantidad', '0')
+  comprobar(/Quedará un ajuste de -200 UND/.test(await texto(ventana(pagina))) && !(await texto(ventana(pagina))).includes('no pasa a'), 'contar 0 KG saca 200 UND, no 200 KG')
+  await ir(pagina, `/almacen/inventario?q=${encodeURIComponent(mat.atado.codigo)}`)
+  const porConfirmar = pagina.locator('[data-unidad-por-confirmar]')
+  comprobar((await porConfirmar.count()) === 1 && (await texto(porConfirmar)).startsWith('UND por confirmar'), `Inventario por familia dice que su unidad está por confirmar («${await texto(porConfirmar.first()).catch(() => '')}»)`)
+  await foto(pagina, 'inventario-1440')
+  await porConfirmar.getByRole('link').click()
+  comprobar((await espera(pagina.locator('#conteo-unidad'))) && (await texto(ventana(pagina))).includes('Saldo registrado: 200 UND'), 'y el enlace abre el conteo de ese material')
   await ir(pagina, '/almacen/kardex')
   await cuentaEnKilos(pagina, mat.conteo, 1440)
 
@@ -253,6 +272,7 @@ async function cuentaEnKilos(pagina, m, ancho) {
   await pagina.selectOption('#ing-origen', 'DEVOLUCION')
   comprobar(await espera(ventana(pagina).getByText('No hay ninguna entrega de este material')), 'sin salidas, dice que no hay ninguna entrega que pueda volver')
   comprobar((await pagina.locator('#ing-precio').count()) === 0, 'y la devolución no pide precio')
+  comprobar(await pagina.getByRole('button', { name: 'Confirmar ingreso' }).isDisabled(), 'ni deja confirmar sin entrega')
   // La primera lectura falla: lo dice y deja volver a intentar.
   let cortar = true
   await pagina.route('**/almacen/kardex**', (r) => (r.request().method() === 'POST' && cortar ? r.abort() : r.continue()))
@@ -269,6 +289,7 @@ async function cuentaEnKilos(pagina, m, ancho) {
   // Las `option` de los desplegables del navegador no cuentan: solo las del buscador.
   const vieja = pagina.locator('li[role="option"], button[role="option"]').first()
   comprobar((await texto(vieja)).includes(`Salieron 4 UND · recibió Operario de prueba · con el código ${mat.viejo.codigo}`), `la del código unido, la más vieja, está: «${await texto(vieja).catch(() => '')}»`)
+  comprobar(await listaCompleta(pagina), 'la lista de entregas sale entera dentro de la ventana')
   await foto(pagina, 'devolucion-lista-1440')
   await vieja.click()
   await pagina.fill('#ing-cantidad', '2.01')
@@ -398,6 +419,7 @@ async function cuentaEnKilos(pagina, m, ancho) {
   await contexto.close()
   const l = await entrar(CUENTAS.logistica, 390)
   await ir(l.pagina, `/compras/valorizacion?q=${encodeURIComponent(mat.sinsalidas.codigo)}`)
+  comprobar(/Última compra: S\/ 118\.00, anotada a mano/.test(await texto(l.pagina.locator('tbody tr', { hasText: mat.sinsalidas.codigo }))), '390: Valorización dice la última compra y que se anotó a mano')
   await noSeSale(l.pagina, '390: Valorización')
   await foto(l.pagina, 'valorizacion-390')
   await l.contexto.close()

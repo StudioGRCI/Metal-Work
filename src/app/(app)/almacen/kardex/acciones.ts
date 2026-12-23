@@ -387,6 +387,8 @@ export async function leerPlanillaAlmacen(_previo: unknown, datos: FormData): Pr
     let unidadId: string | null = null
     let nuevo: FilaPlanilla['nuevo'] = null
     let sugerencias: SugerenciaPlanilla[] = []
+    // La unidad en que queda un material que la tenía por confirmar: la escrita en la fila.
+    let queda: string | null = null
     if (f.codigo) {
       material = materialPorCodigo.get(f.codigo.toUpperCase()) ?? null
       if (!material) errores.push(`El código ${f.codigo} no está en el catálogo activo de Almacén.`)
@@ -421,14 +423,14 @@ export async function leerPlanillaAlmacen(_previo: unknown, datos: FormData): Pr
     if (material && unidadId && unidadId !== material.unidad_id && !material.unidad_pendiente) {
       errores.push(`${material.codigo} se cuenta en ${material.unidad ?? 'otra unidad'}: corrige la unidad o déjala vacía.`)
     } else if (material?.unidad_pendiente && f.hoja === 'Ingresos') {
-      const queda = (unidadId ? (medidas.data ?? []).find((u) => u.id === unidadId)?.codigo : material.unidad) ?? 'UND'
+      queda = (unidadId ? (medidas.data ?? []).find((u) => u.id === unidadId)?.codigo : material.unidad) ?? 'UND'
       const hay = saldo.get(material.id) ?? 0
       // Lo contado en una unidad no pasa a otra: 20 UND no son 20 KG (`lo_que_ata_la_unidad`).
       if (unidadId && unidadId !== material.unidad_id && hay !== 0) {
         errores.push(`Hay ${cantidad(hay)} ${material.unidad ?? ''} de este material en el almacén: mientras haya saldo, no entra en ${queda}. Corrige la unidad o déjala vacía.`)
       } else avisos.push(`Su unidad seguía provisional en el catálogo: al registrarlo queda en ${queda} y ya aparece en salidas.`)
     }
-    return { errores, avisos, material, unidadId, nuevo, sugerencias }
+    return { errores, avisos, material, unidadId, nuevo, sugerencias, queda }
   })
 
   const ids = await Promise.all(leidas.map((f) => idDeFila(perfil.id, f)))
@@ -482,7 +484,7 @@ export async function leerPlanillaAlmacen(_previo: unknown, datos: FormData): Pr
       id: ids[i], hoja: f.hoja, fila: f.fila, fecha,
       fechaTexto: !f.fecha ? '—' : f.fechaSupuesta ? `${fechaTexto} (hoy: la fila no tenía fecha)` : `${fechaTexto}${f.hora ? ` ${f.hora}` : ''}`,
       materialId: material?.id ?? null, codigo: material?.codigo ?? f.codigo, descripcion: material?.descripcion ?? null,
-      descripcionEscrita: f.descripcion, unidadMedida: material?.unidad ?? nuevo?.unidad ?? null, unidadId, nuevo, sugerencias,
+      descripcionEscrita: f.descripcion, unidadMedida: resueltas[i].queda ?? material?.unidad ?? nuevo?.unidad ?? null, unidadId, nuevo, sugerencias,
       cantidad: f.cantidad,
       origen: f.origen ?? (f.hoja === 'Ingresos' ? origenSegunSaldo(material?.id) : 'INGRESO_GENERAL'),
       documento: f.documento || (f.hoja === 'Ingresos' && f.fecha ? `Planilla de Almacén del ${fechaTexto}` : f.documento),

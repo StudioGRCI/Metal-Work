@@ -193,7 +193,7 @@ try {
         const marcadas = await pagina.locator('main tbody > tr').filter({ has: pagina.locator('[data-unidad-por-confirmar]') }).count()
         comprobar(filas > 0 && filas === marcadas, `Materiales ${ancho}: el filtro deja solo los que esperan su unidad (${marcadas} de ${filas})`)
         const dice = await pagina.locator('main tbody > tr').first().locator('[data-unidad-por-confirmar]').evaluateAll((es) => es.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent.trim()))
-        comprobar(dice.length === 1 && dice[0].includes('confirmar unidad'), `Materiales ${ancho}: la fila lo dice una vez, a quien puede confirmarla («${dice.join('|')}»)`)
+        comprobar(dice.length === 1 && dice[0].includes('unidad por confirmar'), `Materiales ${ancho}: la fila lo dice una vez («${dice.join('|')}»)`)
         // «Corregir» abre su ventana, con la casilla de confirmar la unidad. No se envía.
         await pagina.locator('main tbody > tr').first().getByRole('button', { name: /^Corregir / }).click()
         const ventana = pagina.locator('[role="dialog"]').first()

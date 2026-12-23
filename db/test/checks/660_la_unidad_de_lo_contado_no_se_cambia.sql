@@ -5,12 +5,15 @@
 --      sí retira y corrige el que nadie usa, y vuelve a poner en uso el retirado.
 --      El administrador, igual.
 --   2. La unidad por confirmar: con conteos y saldo no cambia; en 0, sí. Lo
---      pedido en otra unidad la ata.
+--      pedido en otra unidad la ata. Lo ya contado lo confirma Almacén, no
+--      Diseño. Confirmada por error, un conteo de 0 deja corregirla. Almacén no
+--      la cambia si Diseño ya lo puso en la lista de una unidad en trabajo.
 --   3. Almacén la confirma al ingresar y al contar. Contar 0 no la confirma. El
 --      mismo envío otra vez no hace nada; con otra unidad, lo dice.
 --   4. El material escrito a mano: es el que está en el catálogo; con varios
 --      iguales, se pide elegir.
---   5. La planilla y la revisión de un RQ no cambian la unidad de lo contado.
+--   5. La planilla y la revisión de un RQ no cambian la unidad de lo contado ni
+--      de lo que otro RQ u otra OC pide.
 --   6. Quién entra: Logística y Supervisión no confirman; nadie llama las internas.
 --
 -- Cada paso con el rol que lo da —nunca ADMIN, salvo el que lo dice— y
@@ -59,7 +62,7 @@ begin
   -- fijo: con saldo y su unidad confirmada. libre: sin uso. pedido: en un RQ abierto.
   -- comprado: en una OC abierta. Los «p_…»: con la unidad por confirmar.
   foreach v in array array['fijo', 'libre', 'vuelto', 'pedido', 'comprado', 'p_libre', 'p_contado', 'p_ingreso', 'p_conteo', 'p_cero',
-                           'p_nombre', 'p_doble1', 'p_doble2', 'p_planilla', 'p_rq', 'p_rq_ok', 'p_pedido', 'p_confirmado'] loop
+                           'p_nombre', 'p_doble1', 'p_doble2', 'p_planilla', 'p_rq', 'p_rq_ok', 'p_pedido', 'p_confirmado', 'p_dos', 'p_error', 'p_lista', 'prestado'] loop
     v_id := gen_random_uuid();
     perform set_config('prueba.' || v, v_id::text, true);
     insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente)
@@ -67,13 +70,20 @@ begin
                                               when v = 'p_nombre' then 'Ángulo de  prueba 660' else 'Material ' || v || ' del check 660' end,
             v_cat, pg_temp.id('und'), v like 'p\_%');
   end loop;
-  foreach v in array array['i1', 'i2', 'i3', 'i4', 'i5', 'i6', 'i7', 'i8', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'n1', 'n2', 'n3',
-                           'rq1', 'rq2', 'rq3', 'oc1', 'l1'] loop
+  foreach v in array array['i1', 'i2', 'i3', 'i4', 'i5', 'i6', 'i7', 'i8', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'n1', 'n2', 'n3',
+                           'rq1', 'rq2', 'rq3', 'rq4', 'rq5', 'oc1', 'l1'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
 
--- El armazón: el saldo de `fijo`, una OC abierta de `comprado` y los RQ.
+-- El armazón: el saldo de `fijo`, una OC abierta de `comprado`, `p_lista` en la
+-- lista de una unidad, `prestado` con un préstamo por reponer y los RQ.
+insert into public.codigo_materiales (codigo_interno, material_id, cantidad, creado_por)
+values ('CHK660_SR_2', pg_temp.id('p_lista'), 20, pg_temp.id('dis'));
+set local session_replication_role = replica;
+insert into public.prestamos_entre_codigos (material_id, cantidad, codigo_dueno, codigo_destino, movimiento_id, de_accesorios, motivo, registrado_por)
+values (pg_temp.id('prestado'), 2, 'CHK660_SR_1', 'CHK660_SR_2', gen_random_uuid(), false, 'Préstamo de prueba del check 660', pg_temp.id('alm'));
+set local session_replication_role = origin;
 insert into public.movimientos_materiales (id, tipo, cantidad, registrado_por, material_id, origen, documento_referencia, cantidad_de_stock)
 values (gen_random_uuid(), 'INGRESO', 33, pg_temp.id('alm'), pg_temp.id('fijo'), 'SALDO_INICIAL', 'QA-660', 0);
 insert into public.ordenes_compra_materiales (id, proveedor, referencia, origen, motivo, creado_por, numero)
@@ -93,6 +103,11 @@ begin
   perform public.emitir_requerimiento(pg_temp.id('rq3'), 'OPERACION', pg_temp.id('mtz'), 'CHK660_SR_1', 'Armado de la tolva de prueba 660', null,
     jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('p_rq_ok'), 'cantidad', 10, 'unidad_medida_id', pg_temp.id('kg')),
                       jsonb_build_object('material_id', pg_temp.id('p_confirmado'), 'cantidad', 3, 'unidad_medida_id', pg_temp.id('kg'))));
+  -- El mismo material por confirmar, pedido en UND y en KG.
+  perform public.emitir_requerimiento(pg_temp.id('rq4'), 'OPERACION', pg_temp.id('mtz'), 'CHK660_SR_1', 'Armado de la tolva de prueba 660', null,
+    jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('p_dos'), 'cantidad', 5, 'unidad_medida_id', pg_temp.id('und'))));
+  perform public.emitir_requerimiento(pg_temp.id('rq5'), 'OPERACION', pg_temp.id('mtz'), 'CHK660_SR_1', 'Armado de la tolva de prueba 660', null,
+    jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('p_dos'), 'cantidad', 2, 'unidad_medida_id', pg_temp.id('kg'))));
 end $$;
 reset role;
 
@@ -110,6 +125,8 @@ select test.debe_fallar(format('update public.materiales set unidad_medida_id = 
   '1. ni le cambia la unidad a lo pedido', 'está pedido en RQ');
 select test.debe_fallar(format('update public.materiales set activo = false where id = %L', pg_temp.id('comprado')),
   '1. ni retira uno que viene en una OC', 'está pedido en OC-9660-MW');
+select test.debe_fallar(format('update public.materiales set activo = false where id = %L', pg_temp.id('prestado')),
+  '1. ni uno con un préstamo por reponer', 'tiene un préstamo entre códigos por reponer');
 select test.debe_fallar(format('update public.materiales set unidad_medida_id = %L where id = %L', pg_temp.id('kg'), pg_temp.id('comprado')),
   '1. ni le cambia la unidad: la OC se lee en ella', 'OC-9660-MW con otra unidad');
 do $$
@@ -161,6 +178,8 @@ end $$;
 select test.debe_fallar($$select pg_temp.ingresar('i1', 'p_ingreso', 'und', 12.5)$$, '3. el mismo envío con otra unidad lo dice', 'la primera vez que lo enviaste');
 select test.debe_fallar($$select pg_temp.ingresar('i2', 'p_ingreso', 'und', 1)$$, '3. confirmada, ya no se cambia', 'ya se cuenta en KG');
 select test.debe_fallar($$select pg_temp.ingresar('i2', 'p_pedido', 'kg', 1)$$, '3. ni la que un RQ abierto pide en otra', 'con otra unidad');
+select test.debe_fallar($$select pg_temp.ingresar('i2', 'p_lista', 'kg', 1)$$, '2. ni la que Diseño puso en la lista de una unidad: 20 UND no son 20 KG',
+  'Diseño lo tiene en UND en la lista de materiales de CHK660_SR_2');
 select test.debe_fallar(format('select public.registrar_ingreso_con_unidad(%L, %L, %L, 1, %L, %L, null, %L)', pg_temp.id('i2'), pg_temp.id('p_conteo'), pg_temp.id('kg'), 'DEVOLUCION', 'GR-660', 'PEN'),
   '3. una devolución no confirma la unidad', 'ingreso general o un saldo inicial');
 -- Al contar.
@@ -188,6 +207,15 @@ select pg_temp.como('dis');
 set local role authenticated;
 select test.debe_fallar(format('update public.materiales set unidad_medida_id = %L, unidad_pendiente = false where id = %L', pg_temp.id('kg'), pg_temp.id('p_contado')),
   '2. ni Diseño, mientras haya saldo', 'La confirma Almacén');
+select test.debe_fallar(format('update public.materiales set unidad_pendiente = false where id = %L', pg_temp.id('p_contado')),
+  '2. ni la confirma en la misma: lo contado lo confirma Almacén', 'la confirma Almacén al contarlo');
+do $$
+declare v integer;
+begin
+  update public.materiales set descripcion = 'Material p_contado, corregido' where id = pg_temp.id('p_contado');
+  get diagnostics v = row_count;
+  perform test.afirmar(v = 1 and pg_temp.unidad('p_contado') = 'UND por confirmar', '2. su nombre sí lo corrige');
+end $$;
 reset role;
 select pg_temp.como('alm');
 set local role authenticated;
@@ -205,7 +233,31 @@ begin
     jsonb_build_object('id', gen_random_uuid(), 'material', pg_temp.id('p_cero'), 'saldo_visto', 0, 'cantidad', 8)));
   perform pg_temp.contar('c5', 'p_cero', 'und', 9);
   perform test.afirmar(pg_temp.unidad('p_cero') = 'UND' and pg_temp.saldo('p_cero') = 9, '3. con saldo, la misma unidad queda confirmada al volver a contar');
+  -- Confirmada por error: Almacén la cuenta en 0 y Diseño corrige la unidad.
+  perform pg_temp.contar('c8', 'p_error', 'und', 7);
 end $$;
+reset role;
+select pg_temp.como('dis');
+set local role authenticated;
+select test.debe_fallar(format('update public.materiales set unidad_medida_id = %L where id = %L', pg_temp.id('kg'), pg_temp.id('p_error')),
+  '2. confirmada por error y con saldo, no se cambia', 'hay 7 UND en el almacén');
+reset role;
+select pg_temp.como('alm');
+set local role authenticated;
+select pg_temp.contar('c9', 'p_error', 'und', 0);
+reset role;
+select pg_temp.como('dis');
+set local role authenticated;
+do $$
+begin
+  update public.materiales set unidad_medida_id = pg_temp.id('kg') where id = pg_temp.id('p_error');
+  perform test.afirmar(pg_temp.unidad('p_error') = 'KG', '2. contada en 0, Diseño corrige la unidad');
+  update public.materiales set unidad_medida_id = pg_temp.id('kg'), unidad_pendiente = false where id = pg_temp.id('p_lista');
+  perform test.afirmar(pg_temp.unidad('p_lista') = 'KG', '2. y la de lo que puso en su propia lista');
+end $$;
+reset role;
+select pg_temp.como('alm');
+set local role authenticated;
 
 -- ============================================ 4. El material escrito a mano
 do $$
@@ -245,6 +297,13 @@ begin
 end $$;
 select test.debe_fallar(format($$select public.rq_revisar_stock(%L, '[{"item":1,"en_stock":0},{"item":2,"en_stock":3}]', null)$$, pg_temp.id('rq3')),
   '5. lo confirmado en UND no se revisa como 3 KG', 'se cuenta en UND');
+select test.debe_fallar(format($$select public.rq_revisar_stock(%L, '[{"item":1,"en_stock":0}]', null)$$, pg_temp.id('rq5')),
+  '5. lo que otro RQ pide en UND no pasa a KG al revisar este', 'con otra unidad');
+do $$
+begin
+  perform public.rq_revisar_stock(pg_temp.id('rq4'), '[{"item":1,"en_stock":0}]', null);
+  perform test.afirmar(pg_temp.unidad('p_dos') = 'UND', '5. y el que lo pide en la suya sí se revisa y la confirma');
+end $$;
 reset role;
 
 -- ============================================ 6. Quién entra

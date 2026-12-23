@@ -13,7 +13,8 @@
 --   1. el congelado en la salida;
 --   2. el del último ingreso de hasta ese día. Si ese ingreso no es de una OC y
 --      Logística fijó un precio después de él, el de Logística;
---   3. el de la OC de la línea del RQ que esa salida entrega;
+--   3. el de la OC de la línea del RQ que esa salida entrega, si no hay un
+--      ingreso con precio;
 --   4. el que fijó Logística.
 -- Un ingreso a mano posterior, con su precio, vuelve a valer hasta que Logística
 -- fije otro: es una compra más nueva. Lo devuelto por el taller trae el precio
@@ -32,7 +33,7 @@ declare
   huella text;
 begin
   for v in select * from (values
-    ('public.precio_de_salida(uuid,timestamptz,numeric,text,uuid)', 'ced708f9fb76616e97b5ac6c72ee3497', 'fb67b4315352dc0e17341db1777a90c6'),
+    ('public.precio_de_salida(uuid,timestamptz,numeric,text,uuid)', 'ced708f9fb76616e97b5ac6c72ee3497', '7bbcc9b7f68e467310ddc084614b46ad'),
     ('public.identificar_material_movimiento()', 'f4c99fedee18c883e16056e6278bda5a', 'b1ff5611d629dc630073c688b2764e19'),
     ('public.materiales_para_valorizar()', '3a03cd9ba9102ea9cc5fe97f2bc5b43c', '80854ccd4c4716a47474cbf899273b6c')
   ) as t(funcion, antes, despues)
@@ -67,18 +68,22 @@ begin
     from (select 1) uno
     left join lateral (
       -- Primero se elige el último ingreso y después se mira si cede: al revés,
-      -- se colaría una compra más vieja que los dos.
-      select u.precio_unitario, u.moneda
+      -- se colaría una compra más vieja que los dos. `corregido`: lo escrito a
+      -- mano ya lo corrigió Logística, y la OC del RQ no vuelve a pasar delante.
+      select case when not c.cede then u.precio_unitario end as precio_unitario,
+             case when not c.cede then u.moneda end as moneda,
+             c.cede and u.origen <> 'DEVOLUCION' as corregido
         from (select i.precio_unitario, i.moneda, i.origen, i.registrado_en
                 from public.movimientos_materiales i
                where i.material_id = p_material and i.tipo = 'INGRESO' and i.precio_unitario is not null
                  and i.moneda in ('PEN', 'USD') and i.registrado_en <= p_en
                order by (i.origen = 'DEVOLUCION'), i.registrado_en desc, i.id
                limit 1) u
-       where u.origen = 'COMPRA' or not exists (
-         select 1 from public.valorizaciones_material x
-          where x.material_id = p_material and x.vigente_desde <= p_en
-            and (u.origen = 'DEVOLUCION' or x.vigente_desde > u.registrado_en))) ing on true
+        cross join lateral (
+          select u.origen <> 'COMPRA' and exists (
+            select 1 from public.valorizaciones_material x
+             where x.material_id = p_material and x.vigente_desde <= p_en
+               and (u.origen = 'DEVOLUCION' or x.vigente_desde > u.registrado_en)) as cede) c) ing on true
     left join lateral (
       -- Solo la OC de la línea de RQ que esta salida entrega: otra OC del material
       -- puede no haber llegado nunca.
@@ -88,7 +93,7 @@ begin
         join public.orden_compra_material_detalles cd
           on cd.requerimiento_detalle_id = m.requerimiento_detalle_id or cd.id = rl.orden_compra_detalle_id
         join public.ordenes_compra_materiales c on c.id = cd.orden_compra_id
-       where m.id = p_salida
+       where m.id = p_salida and not coalesce(ing.corregido, false)
          and cd.precio_unitario >= 0 and c.moneda in ('PEN', 'USD') and c.creado_en <= p_en
          and c.aprobacion in ('APROBADA', 'NO_REQUERIDA')
        order by c.creado_en desc, cd.id

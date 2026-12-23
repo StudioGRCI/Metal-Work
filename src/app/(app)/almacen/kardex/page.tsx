@@ -74,6 +74,9 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
   // «Atención de requerimiento» manda aquí con el RQ para registrar su salida.
   const rqInicial = typeof params.rq === 'string' && /^[0-9a-f-]{36}$/i.test(params.rq) ? params.rq : undefined
 
+  // «Inventario por familia» manda aquí el material con la unidad por confirmar, para contarlo.
+  const contarInicial = typeof params.contar === 'string' && /^[0-9a-f-]{36}$/i.test(params.contar) ? params.contar : undefined
+
   const puedeSalida = puede(perfil, 'almacen.despachar')
   const puedeIngreso = puede(perfil, 'almacen.recibir')
   // Almacén y Supervisión general ya no abren la OT (2026-10-15): el número queda como referencia.
@@ -158,6 +161,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
 
   const { filas, total, cronologico, pagina } = kardex
   const saldoPorMaterial = new Map(materiales.map((m) => [m.material_id, m.existencia]))
+  const catalogoConSaldo = (catalogo ?? []).map((m) => ({ ...m, saldo: saldoPorMaterial.get(m.id) ?? 0 }))
   const elegido = filtros.material ? materiales.find((m) => m.material_id === filtros.material) : undefined
   const minimoElegido = elegido ? minimos.get(elegido.material_id) ?? null : null
   const stockLeido = stock !== null
@@ -243,12 +247,10 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
               }))}
             />
           )}
-          {puedeIngreso && catalogo && unidadesMedida && <NuevoIngreso materiales={catalogo} unidades={unidadesMedida} />}
+          {puedeIngreso && catalogo && unidadesMedida && <NuevoIngreso materiales={catalogoConSaldo} unidades={unidadesMedida} />}
           {puedeIngreso && paraDevolver && <DevolverAlProveedor ingresos={paraDevolver} />}
           {puedeIngreso && catalogo && unidadesMedida && (
-            <RegistrarConteo unidades={unidadesMedida} materiales={catalogo.map((m) => ({
-              ...m, saldo: saldoPorMaterial.get(m.id) ?? 0,
-            }))} />
+            <RegistrarConteo key={contarInicial} unidades={unidadesMedida} materiales={catalogoConSaldo} inicial={contarInicial} />
           )}
           {puedeIngreso && <ConteoInicial />}
           {/* En la esquina, aparte del trabajo diario: se usa solo cuando se cae la señal. */}

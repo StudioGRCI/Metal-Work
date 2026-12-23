@@ -139,6 +139,11 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
                       {costeo}
                       {m.precio !== null && monedaLogistica && <span className="tabular">Logística: {precioUnitario(m.precio, monedaLogistica)}</span>}
                     </span>
+                    {m.ultima_compra !== null && monedaCompra && (
+                      <span className="tabular mt-1 block text-xs text-texto-suave md:hidden">
+                        Última compra: {precioUnitario(m.ultima_compra, monedaCompra)}, {m.compra_con_oc ? 'con OC' : 'anotada a mano'}
+                      </span>
+                    )}
                   </TD>
                   <TD className="tabular text-right">
                     {cantidad(m.existencia)}

@@ -20,7 +20,11 @@ const NO_SE_LEYO = 'No se pudieron leer las entregas de este material.'
  * con un código que después se unió a este. Si no se pueden leer, lo dice y deja
  * volver a intentar: una lista vacía diría que no salió nada.
  */
-export function EntregaDeLaDevolucion({ material }: { material: { id: string; codigo: string; unidad: string | null } }) {
+export function EntregaDeLaDevolucion({ material, alLeer }: {
+  material: { id: string; codigo: string; unidad: string | null }
+  /** Cuántas entregas de ese material pueden volver: sin ninguna, el ingreso no se confirma. */
+  alLeer: (leido: { material: string; cuantas: number } | null) => void
+}) {
   const [intento, setIntento] = useState(0)
   const [elegida, setElegida] = useState('')
   const clave = `${material.id}|${intento}`
@@ -29,7 +33,9 @@ export function EntregaDeLaDevolucion({ material }: { material: { id: string; co
     let vigente = true
     entregasDelMaterial(material.id).then(
       (r) => {
-        if (vigente) setLeido({ clave, filas: r.ok ? (r.datos ?? []) : [], error: r.ok ? null : r.error })
+        if (!vigente) return
+        setLeido({ clave, filas: r.ok ? (r.datos ?? []) : [], error: r.ok ? null : r.error })
+        alLeer(r.ok ? { material: material.id, cuantas: r.datos?.length ?? 0 } : null)
       },
       (e: unknown) => {
         if (vigente) setLeido({ clave, filas: [], error: motivoDelFallo(e, NO_SE_LEYO) })
@@ -38,7 +44,7 @@ export function EntregaDeLaDevolucion({ material }: { material: { id: string; co
     return () => {
       vigente = false
     }
-  }, [material.id, clave])
+  }, [material.id, clave, alLeer])
 
   const listo = leido.clave === clave
   const filas = listo ? leido.filas : []

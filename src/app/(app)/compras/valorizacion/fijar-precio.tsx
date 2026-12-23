@@ -65,7 +65,9 @@ export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Precio de ${material.descripcion}`}
-        descripcion="Precio unitario con el que se valoriza el almacén. Rige desde ahora; lo que ya salió conserva su costo."
+        descripcion={material.compraConOc
+          ? 'Precio unitario de Logística, para comparar con el de la compra. No cambia el costo mientras mande la OC.'
+          : 'Precio unitario con el que se valoriza el almacén. Rige desde ahora; lo que ya salió conserva su costo.'}
       >
         <form key={id} onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="operacion_id" value={id} />

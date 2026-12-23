@@ -130,7 +130,7 @@ export async function cargarAtencionMateriales(permisos: {
     .order('creado_en', { ascending: false })
     .limit(300)
   if (ordenId) consultaAtencion.eq('orden_id', ordenId)
-  const [atencion, existencias, areas, catalogo] = await Promise.all([
+  const [atencion, existencias, areas] = await Promise.all([
     permisos.verRequerimientos
       ? consultaAtencion
       : Promise.resolve({ data: [], error: null }),
@@ -139,9 +139,6 @@ export async function cargarAtencionMateriales(permisos: {
       : Promise.resolve({ data: [], error: null }),
     permisos.despachar
       ? supabase.from('areas').select('id, codigo, nombre').in('codigo', ['MTZ', 'PRD', 'ACB']).eq('activo', true)
-      : Promise.resolve({ data: [], error: null }),
-    permisos.verExistencias && !ordenId
-      ? catalogoCompleto(supabase)
       : Promise.resolve({ data: [], error: null }),
   ])
 
@@ -213,7 +210,6 @@ export async function cargarAtencionMateriales(permisos: {
       cantidad_stock: porDetalle.get(linea.detalle_id ?? '')?.cantidad_stock ?? null,
     })),
     existencias: existencias.data ?? [],
-    catalogoAlmacen: catalogo.data ?? [],
     compras: (compras.data ?? []).map((compra) => ({
       ...compra,
       fecha_estimada: corregidas.get(compra.orden_compra_id ?? '')?.fecha ?? compra.fecha_estimada,

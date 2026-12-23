@@ -20,12 +20,14 @@
 --
 --   · `lo_que_ata_la_unidad` es la única regla: la unidad no cambia con saldo,
 --     con movimientos en el kardex, ni con un RQ o una OC abiertos en la unidad
---     de hoy. Con la unidad por confirmar y solo conteos, cambia cuando el saldo
---     está en 0 (un conteo de 0 lo pone ahí).
+--     de hoy. Contada por error, se corrige: un conteo de 0 deja el saldo en 0.
+--     Almacén tampoco cambia la de lo que Diseño ya puso en la lista de una
+--     unidad en trabajo: «20 UND» del metrado pasaban a «20 KG».
 --   · Un disparador se la aplica a quien cambia la tabla directo (Diseño y el
---     administrador), que además no retira un material con saldo ni pedido en un
---     RQ o una OC abiertos. Volverlo a poner en uso sigue libre: así se deshace
---     la unión de un repetido.
+--     administrador), que además no retira un material con saldo, pedido en un RQ
+--     o una OC abiertos, ni con un préstamo entre códigos por reponer, y no
+--     confirma la unidad de lo que ya está contado: eso es de Almacén. Volverlo a
+--     poner en uso sigue libre: así se deshace la unión de un repetido.
 --   · Almacén confirma la unidad al registrar un ingreso
 --     (`registrar_ingreso_con_unidad`) o un conteo (`registrar_conteo_con_unidad`).
 --   · La planilla y la revisión de un RQ siguen la misma regla. Y un insumo
@@ -45,7 +47,7 @@ declare
   conocidas constant jsonb := '{
     "registrar_ingreso_material_libre(uuid,uuid,text,uuid,numeric,text,text,numeric,text)": ["68f51e540f6e3cc013a17b33cd792132", "c29b4909267b20cb9c369db975361608"],
     "registrar_ingreso_planilla_libre(uuid,uuid,uuid,text,uuid,numeric,text,text,numeric,text,timestamptz)": ["c80d9e4744f358c4208222d4b023c052", "f0e037153f62d115a3713647be2165d1"],
-    "rq_revisar_stock(uuid,jsonb,text)": ["a053b622d62d805a914bcf5d44eb037c", "1c6054d4b46551e84be41a6cbc212d35"]
+    "rq_revisar_stock(uuid,jsonb,text)": ["a053b622d62d805a914bcf5d44eb037c", "91e59e762008963cfb6200b5e260f57d"]
   }';
   firma text;
   huella text;
@@ -67,7 +69,8 @@ end $$;
 -- Los RQ y las OC que todavía esperan ese material, con la unidad en que lo
 -- piden. La línea de un RQ guarda la suya; la de una OC no: es la del RQ que
 -- compra o, en una compra directa, la que tenga hoy el material.
-create or replace function public.pedidos_abiertos_del_material(p_material uuid)
+-- `p_sin_rq` deja fuera un RQ y lo que se compró para él: el que se está revisando.
+create or replace function public.pedidos_abiertos_del_material(p_material uuid, p_sin_rq uuid default null)
 returns table(numero text, unidad_id uuid)
 language sql
 stable
@@ -78,6 +81,7 @@ as $function$
     from public.requerimiento_lineas l
     join public.requerimientos r on r.id = l.requerimiento_id
    where l.material_id = p_material and r.estado not in ('ENTREGADO', 'ANULADO')
+     and r.id is distinct from p_sin_rq
   union
   select public.nombre_de_oc(c.numero, c.referencia), coalesce(l.unidad_medida_id, m.unidad_medida_id)
     from public.orden_compra_material_detalles d
@@ -87,15 +91,45 @@ as $function$
     cross join lateral public.cuenta_de_la_linea_de_compra(d.id) k
    where d.material_id = p_material
      and c.anulada_en is null and c.recibida_en is null and c.aprobacion not in ('RECHAZADA', 'ANULADA')
-     and k.neto + k.sin_reponer < d.cantidad::numeric;
+     and k.neto + k.sin_reponer < d.cantidad::numeric
+     and (p_sin_rq is null or l.requerimiento_id is distinct from p_sin_rq);
 $function$;
-comment on function public.pedidos_abiertos_del_material(uuid) is
+comment on function public.pedidos_abiertos_del_material(uuid, uuid) is
   'Los RQ y las OC abiertos que esperan ese material, con la unidad en que lo piden. Interna.';
-revoke all on function public.pedidos_abiertos_del_material(uuid) from public, anon, authenticated;
+revoke all on function public.pedidos_abiertos_del_material(uuid, uuid) from public, anon, authenticated;
+
+-- Las listas de materiales en trabajo donde está, dichas para la pantalla: las
+-- de los códigos con una OT abierta o sin OT todavía, y las de las OT abiertas.
+-- La cuenta es la de `unir_repetidos_interno`.
+create or replace function public.listas_de_diseno_del_material(p_material uuid)
+returns text
+language sql
+stable
+security definer
+set search_path to 'public'
+as $function$
+  select string_agg(distinct s.quien, ', ' order by s.quien)
+    from (select x.codigo_interno as quien
+            from public.codigo_materiales x
+            cross join lateral (
+              select count(*) filter (where o.estado::text <> 'ANULADA') as suyas,
+                     count(*) filter (where o.estado::text not in ('ENTREGADA', 'FACTURADA', 'ANULADA')) as abiertas
+                from public.unidades u join public.ordenes_trabajo o on o.unidad_id = u.id
+               where public.normalizar_codigo_interno(u.codigo_interno) = public.normalizar_codigo_interno(x.codigo_interno)) c
+           where x.material_id = p_material and x.quitado_en is null and (c.abiertas > 0 or c.suyas = 0)
+          union
+          select 'la OT ' || o.numero
+            from public.ot_materiales x join public.ordenes_trabajo o on o.id = x.orden_id
+           where x.material_id = p_material and o.estado::text not in ('ENTREGADA', 'FACTURADA', 'ANULADA')) s;
+$function$;
+comment on function public.listas_de_diseno_del_material(uuid) is
+  'Los códigos y las OT en trabajo que tienen ese material en su lista, dichos para la pantalla; null si ninguno. Interna.';
+revoke all on function public.listas_de_diseno_del_material(uuid) from public, anon, authenticated;
 
 -- Por qué ese material no puede pasar a esa unidad; null si puede. Una sola
--- regla para Diseño, el ingreso, el conteo y la planilla.
-create or replace function public.lo_que_ata_la_unidad(p_material uuid, p_unidad uuid)
+-- regla para Diseño, el ingreso, el conteo, la planilla y la revisión de un RQ.
+-- Las listas no atan a Diseño (`p_es_diseno`): son suyas.
+create or replace function public.lo_que_ata_la_unidad(p_material uuid, p_unidad uuid, p_sin_rq uuid default null, p_es_diseno boolean default false)
 returns text
 language plpgsql
 stable
@@ -120,22 +154,23 @@ begin
   if exists (select 1 from public.movimientos_materiales x where x.material_id = p_material) then
     return format('ya tiene movimientos en el kardex, contados en %s', v_unidad);
   end if;
-  -- Un conteo confirma la unidad de un material que ya la tenía; con la unidad
-  -- por confirmar y el saldo en 0, todavía se puede elegir la buena.
-  if not v_m.unidad_pendiente and exists (select 1 from public.conteos_inventario x where x.material_id = p_material) then
-    return format('ya se contó en %s', v_unidad);
-  end if;
   select string_agg(distinct p.numero, ', ' order by p.numero) into v_pedidos
-    from public.pedidos_abiertos_del_material(p_material) p where p.unidad_id is distinct from p_unidad;
+    from public.pedidos_abiertos_del_material(p_material, p_sin_rq) p where p.unidad_id is distinct from p_unidad;
   if v_pedidos is not null then
     return format('está pedido en %s con otra unidad', v_pedidos);
+  end if;
+  if not p_es_diseno then
+    v_pedidos := public.listas_de_diseno_del_material(p_material);
+    if v_pedidos is not null then
+      return format('Diseño lo tiene en %s en la lista de materiales de %s', v_unidad, v_pedidos);
+    end if;
   end if;
   return null;
 end;
 $function$;
-comment on function public.lo_que_ata_la_unidad(uuid, uuid) is
-  'Por qué ese material no puede pasar a esa unidad (saldo, movimientos, conteos o pedidos abiertos), dicho para la pantalla; null si puede. Interna.';
-revoke all on function public.lo_que_ata_la_unidad(uuid, uuid) from public, anon, authenticated;
+comment on function public.lo_que_ata_la_unidad(uuid, uuid, uuid, boolean) is
+  'Por qué ese material no puede pasar a esa unidad (saldo, movimientos, pedidos abiertos o listas de Diseño; el RQ `p_sin_rq` no cuenta), dicho para la pantalla; null si puede. Interna.';
+revoke all on function public.lo_que_ata_la_unidad(uuid, uuid, uuid, boolean) from public, anon, authenticated;
 
 -- 2. Quien cambia el catálogo directo ---------------------------------------------------------------
 
@@ -152,24 +187,32 @@ as $function$
 declare
   v_saldo   numeric;
   v_unidad  text;
+  v_actual  uuid;
   v_pedidos text;
 begin
   perform public.exigir_permiso('diseno.planos');
-  if not coalesce(p_retirar, false) then
-    return public.lo_que_ata_la_unidad(p_material, p_unidad);
-  end if;
-  select um.codigo into v_unidad
+  select um.codigo, um.id into v_unidad, v_actual
     from public.materiales m join public.unidades_medida um on um.id = m.unidad_medida_id where m.id = p_material;
   v_saldo := public.saldo_material_interno(p_material);
+  if not coalesce(p_retirar, false) then
+    -- La misma unidad es confirmarla: lo que ya está contado lo confirma Almacén.
+    if p_unidad = v_actual then
+      return case when v_saldo <> 0 then format('hay %s %s en el almacén', trim_scale(v_saldo), v_unidad) end;
+    end if;
+    return public.lo_que_ata_la_unidad(p_material, p_unidad, null, true);
+  end if;
   select string_agg(distinct p.numero, ', ' order by p.numero) into v_pedidos
     from public.pedidos_abiertos_del_material(p_material) p;
   return nullif(concat_ws(' y ',
     case when v_saldo <> 0 then format('hay %s %s en el almacén', trim_scale(v_saldo), v_unidad) end,
-    'está pedido en ' || v_pedidos), '');
+    'está pedido en ' || v_pedidos,
+    case when exists (select 1 from public.prestamos_entre_codigos x
+                       where x.material_id = p_material and x.estado in ('PENDIENTE', 'REPOSICION_PEDIDA'))
+         then 'tiene un préstamo entre códigos por reponer' end), '');
 end;
 $function$;
 comment on function public.por_que_sigue_el_material(uuid, uuid, boolean) is
-  'Por qué ese material no se retira o no pasa a esa unidad, para el disparador trg_material_en_uso. Pide el permiso de la política editar_materiales.';
+  'Por qué ese material no se retira, no pasa a esa unidad o no se confirma en la suya, para el disparador trg_material_en_uso. Pide el permiso de la política editar_materiales.';
 revoke all on function public.por_que_sigue_el_material(uuid, uuid, boolean) from public, anon;
 grant execute on function public.por_que_sigue_el_material(uuid, uuid, boolean) to authenticated;
 
@@ -198,7 +241,13 @@ begin
     if v_porque is not null then
       raise exception 'La unidad de «%» no se cambia: %.%', old.descripcion, v_porque,
         case when old.unidad_pendiente then ' La confirma Almacén al contarlo o al recibirlo.'
-             else ' Si se cuenta de otra forma, va como otro material.' end
+             else ' Se cambia cuando no tenga saldo, movimientos ni pedidos en ella; si no, va como otro material.' end
+        using errcode = 'check_violation';
+    end if;
+  elsif old.unidad_pendiente and not new.unidad_pendiente then
+    v_porque := public.por_que_sigue_el_material(old.id, old.unidad_medida_id, false);
+    if v_porque is not null then
+      raise exception 'La unidad de «%» la confirma Almacén al contarlo o al recibirlo: %.', old.descripcion, v_porque
         using errcode = 'check_violation';
     end if;
   end if;
@@ -206,13 +255,14 @@ begin
 end;
 $function$;
 comment on function public.fn_material_en_uso() is
-  'Disparador: quien edita el catálogo no retira un material con saldo o pedido, ni le cambia la unidad a lo que ya está contado o pedido en ella.';
+  'Disparador: quien edita el catálogo no retira un material con saldo o pedido, ni le cambia la unidad a lo que ya está contado o pedido en ella, ni confirma la de lo que tiene saldo (la confirma Almacén).';
 revoke all on function public.fn_material_en_uso() from public, anon, authenticated;
 
 create or replace trigger trg_material_en_uso
-  before update of activo, unidad_medida_id on public.materiales
+  before update of activo, unidad_medida_id, unidad_pendiente on public.materiales
   for each row
-  when (old.activo is distinct from new.activo or old.unidad_medida_id is distinct from new.unidad_medida_id)
+  when (old.activo is distinct from new.activo or old.unidad_medida_id is distinct from new.unidad_medida_id
+        or old.unidad_pendiente is distinct from new.unidad_pendiente)
   execute function public.fn_material_en_uso();
 
 -- 3. Almacén confirma la unidad ---------------------------------------------------------------------
@@ -500,7 +550,7 @@ declare
   -- Logística lo compró antes de esta revisión (regla 17): se anota lo que
   -- había, sin cambiar dónde está el RQ.
   v_tarde    boolean;
-  v_saldo    numeric;
+  v_porque   text;
 begin
   perform public.exigir_permiso('almacen.recibir');
   select * into v_rq from public.requerimientos where id = p_id for update;
@@ -585,6 +635,14 @@ begin
     raise exception 'El requerimiento % ya pasó la revisión de stock.', v_rq.numero using errcode = 'check_violation';
   end if;
 
+  -- Los materiales, bloqueados en orden: un conteo a la vez que la revisión
+  -- dejaba 20 UND contadas leídas como 20 KG.
+  perform 1 from public.materiales m
+    where m.id in (select l.material_id from public.requerimiento_lineas l where l.requerimiento_id = p_id
+                   union
+                   select nullif(x->>'material_id', '')::uuid from jsonb_array_elements(p_lineas) x)
+    order by m.id for update;
+
   -- Cada insumo con su material del catálogo, antes de anotar el stock.
   for v_linea in
     select l.*, nullif(x->>'material_id', '')::uuid as elegido, um.codigo as unidad_codigo
@@ -645,17 +703,23 @@ begin
     -- revisión (regla 17) y tiene su unidad confirmada se anota como siempre.
     if v_material.id is not null and v_material.unidad_medida_id <> v_linea.unidad_medida_id then
       select codigo into v_unidad from public.unidades_medida where id = v_material.unidad_medida_id;
-      if (not v_material.unidad_pendiente and not v_tarde)
-         or (v_material.unidad_pendiente and exists (select 1 from public.movimientos_materiales where material_id = v_material.id)) then
+      if not v_material.unidad_pendiente and not v_tarde then
         raise exception 'El insumo % se pidió en % y «%» (%) se cuenta en %: así no se puede revisar. Pide que lo anulen y lo registren en %.',
           v_linea.item, coalesce(v_linea.unidad_codigo, 'otra unidad'), v_material.descripcion, v_material.codigo, v_unidad, v_unidad
           using errcode = 'check_violation';
       end if;
-      v_saldo := public.saldo_material_interno(v_material.id);
-      if v_material.unidad_pendiente and v_saldo <> 0 then
-        raise exception 'El insumo % se pidió en % y de «%» (%) hay % % en el almacén. Si de verdad va en %, registra antes un conteo de 0 en el kardex; si no, pide que lo anulen y lo registren en %.',
-          v_linea.item, coalesce(v_linea.unidad_codigo, 'otra unidad'), v_material.descripcion, v_material.codigo,
-          trim_scale(v_saldo), v_unidad, coalesce(v_linea.unidad_codigo, 'la otra unidad'), v_unidad using errcode = 'check_violation';
+      -- Lo que ata la unidad, sin contar este mismo RQ ni lo comprado para él.
+      v_porque := case when v_material.unidad_pendiente
+                       then public.lo_que_ata_la_unidad(v_material.id, v_linea.unidad_medida_id, p_id) end;
+      if v_porque is not null then
+        raise exception 'El insumo % se pidió en % y «%» (%) sigue en %: %.%',
+          v_linea.item, coalesce(v_linea.unidad_codigo, 'otra unidad'), v_material.descripcion, v_material.codigo, v_unidad, v_porque,
+          case when public.saldo_material_interno(v_material.id) <> 0
+                    and not exists (select 1 from public.movimientos_materiales x where x.material_id = v_material.id)
+               then format(' Si de verdad va en %s, registra antes un conteo de 0 en el kardex; si no, pide que lo anulen y lo registren en %s.',
+                           coalesce(v_linea.unidad_codigo, 'la otra unidad'), v_unidad)
+               else format(' Pide que lo anulen y lo registren en %s.', v_unidad) end
+          using errcode = 'check_violation';
       end if;
     end if;
 

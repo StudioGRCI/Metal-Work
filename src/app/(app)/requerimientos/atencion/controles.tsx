@@ -434,9 +434,13 @@ function FormularioStock({
                         : ` · se compran ${formatoCantidad(falta)} ${l.unidad}`)}
                 </p>
                 <EnElSistema sistema={sistema} codigo={codigo} />
-                {l.unidad_pendiente && (
+                {l.unidad_pendiente && (sistema && sistema !== 'no_se_pudo' && sistema.existencia !== 0 && sistema.unidad !== l.unidad ? (
+                  <p className="text-xs text-aviso" data-unidad-que-choca>
+                    Ya se contó en {sistema.unidad}: así no se puede revisar en {l.unidad}. Pide que lo anulen y lo registren en {sistema.unidad}.
+                  </p>
+                ) : (
                   <p className="text-xs text-texto-suave">La unidad de este material era provisional: queda en {l.unidad}.</p>
-                )}
+                ))}
               </div>
               <Campo etiqueta={`Tienes (${l.unidad || 'cantidad'})`} htmlFor={`rq-stock-${id}-${l.item}`} requerido>
                 <Entrada

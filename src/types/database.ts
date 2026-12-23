@@ -23539,6 +23539,12 @@ export type Database = {
           ya_recibida: boolean | null
         }[]
       }
+      listas_de_diseno_del_material: {
+        Args: {
+          p_material: string | null
+        }
+        Returns: string
+      }
       llegado_de_la_linea_de_compra: {
         Args: {
           p_detalle: string | null
@@ -23556,6 +23562,8 @@ export type Database = {
         Args: {
           p_material: string | null
           p_unidad: string | null
+          p_sin_rq?: string | null
+          p_es_diseno?: boolean | null
         }
         Returns: string
       }
@@ -24649,6 +24657,7 @@ export type Database = {
       pedidos_abiertos_del_material: {
         Args: {
           p_material: string | null
+          p_sin_rq?: string | null
         }
         Returns: {
           numero: string | null

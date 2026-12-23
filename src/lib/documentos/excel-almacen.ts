@@ -172,7 +172,7 @@ export async function generarPlanillaAlmacen({ materiales, unidades, generadoEn,
       { titulo: 'Cantidad', ancho: 11, formato: '#,##0.###' },
       { titulo: 'Tipo de ingreso', ancho: 16 },
       { titulo: 'Guía o documento', ancho: 30 },
-      { titulo: 'Precio unitario (opcional)', ancho: 14, formato: '#,##0.00##' },
+      { titulo: 'Precio unitario sin IGV (opcional)', ancho: 16, formato: '#,##0.00##' },
       { titulo: 'Moneda', ancho: 10 },
     ])
 
