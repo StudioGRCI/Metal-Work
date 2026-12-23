@@ -95,13 +95,14 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
     porReemitir.length > 0 && (porReemitir.length === 1 ? 'Una rechazada por volver a emitir.' : `${porReemitir.length} rechazadas por volver a emitir.`),
   ].filter(Boolean)
   const hoy = hoyLima()
-  const resumida = ({ id, tributo, detalle, periodo, numero, monto, compensacion_numero }: OrdenDeTributo): OtraOrden => ({
+  const resumida = ({ id, tributo, detalle, periodo, numero, monto, enQueVa, compensacion_numero }: OrdenDeTributo): OtraOrden => ({
     id,
     tributo,
     detalle,
     periodo,
     numero,
     monto,
+    enQueVa,
     compensacion_numero,
   })
   // De varias del mismo mes, la ventana nombra la primera, como la base; de las rechazadas, la última.

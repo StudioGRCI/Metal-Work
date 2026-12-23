@@ -10,8 +10,10 @@ import {
   laDelMismoMes,
   mesAnterior,
   mesSiguiente,
+  porQueNoSeCompensaAun,
   primeroLoQueEspera,
   seCompensaConRetenciones,
+  sigueSinPagarse,
   sinDeclaracion,
   textosDeLaOrden,
   tributoEnTexto,
@@ -69,6 +71,8 @@ test('la segunda del mismo tributo y mes se reconoce; la de otro mes o tributo, 
 test('el número de comprobante que ya está en otra orden se reconoce, escrito como sea; vacío, no', () => {
   const lista = [...VIGENTES, { id: '4', tributo: 'IGV', detalle: null, periodo: '2026-11-01', numero: 'OPT-0004-2026', monto: 50, compensacion_numero: 'COMP-1' }]
   assert.equal(laDelMismoComprobante(' comp-1 ', lista)?.numero, 'OPT-0004-2026')
+  // Si está en varias, la última, como el aviso a Gerencia.
+  assert.equal(laDelMismoComprobante('COMP-1', [...lista, { ...lista[3], numero: 'OPT-0005-2026' }])?.numero, 'OPT-0005-2026')
   assert.equal(laDelMismoComprobante('COMP-2', lista), null)
   // Las que paga Tesorería no llevan número: el campo vacío no se parece a ellas.
   assert.equal(laDelMismoComprobante('  ', lista), null)
@@ -113,6 +117,21 @@ test('EsSalud y la ONP no se compensan con retenciones: van a otra entidad', () 
   assert.deepEqual(CODIGOS_DE_TRIBUTO.filter((t) => !seCompensaConRetenciones(t)), ['ESSALUD', 'ONP'])
   // Sin tributo elegido no se ofrece.
   assert.equal(seCompensaConRetenciones(''), false)
+})
+
+test('lo que todavía no se pudo compensar dice qué mes revisar', () => {
+  assert.equal(porQueNoSeCompensaAun('IGV', '2026-11-01', '2026-12-23'), null)
+  assert.equal(
+    porQueNoSeCompensaAun('IGV', '2026-12-01', '2026-12-23'),
+    'Diciembre 2026 todavía no termina: se compensa desde el 01/01/2027. Revisa el mes que se declara.',
+  )
+  assert.equal(porQueNoSeCompensaAun('ITAN', '2027-01-01', '2026-12-23'), 'Enero 2027 todavía no empieza: se compensa desde el 01/01/2027. Revisa el mes de la cuota.')
+  assert.equal(porQueNoSeCompensaAun('ITAN', '2026-12-01', '2026-12-23'), null)
+  assert.equal(porQueNoSeCompensaAun('RENTA_ANUAL', '2026-12-01', '2026-12-23'), 'El año 2026 todavía no termina: se compensa desde el 01/01/2027. Revisa el año que se declara.')
+})
+
+test('sigue sin pagarse la que espera a Gerencia o a Tesorería', () => {
+  assert.deepEqual(Object.keys(EN_QUE_VA_LA_ORDEN).filter((enQueVa) => sigueSinPagarse({ enQueVa })), ['POR_APROBAR', 'POR_PAGAR'])
 })
 
 test('se compensa después de que termina el mes que se declara; la cuota, desde su mes', () => {

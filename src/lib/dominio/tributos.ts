@@ -92,6 +92,20 @@ export function compensableDesde(tributo: string, periodo: string): string {
   return sinDeclaracion(tributo) ? periodo : `${mesSiguiente(periodo)}-01`
 }
 
+/** Por qué todavía no se pudo compensar lo que se eligió, o `null`. Nombra el mes, que es lo que hay que revisar: ningún día sirve. */
+export function porQueNoSeCompensaAun(tributo: string, periodo: string, hoy: string): string | null {
+  const desde = compensableDesde(tributo, periodo)
+  if (desde <= hoy) return null
+  const [anio, mes] = periodo.split('-')
+  const dia = desde.split('-').reverse().join('/')
+  if (tributo === 'RENTA_ANUAL') return `El año ${anio} todavía no termina: se compensa desde el ${dia}. Revisa el año que se declara.`
+  const nombre = MESES[Number(mes) - 1] ?? mes
+  return (
+    `${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} ${anio} todavía no ${sinDeclaracion(tributo) ? 'empieza' : 'termina'}:` +
+    ` se compensa desde el ${dia}. Revisa el ${textosDeLaOrden(tributo).mes.toLowerCase()}.`
+  )
+}
+
 /** Dónde está cada orden, de Contabilidad a Tesorería. La compensada no sale de Contabilidad. */
 export type EnQueVaLaOrden = 'POR_APROBAR' | 'RECHAZADA' | 'POR_PAGAR' | 'PAGADA' | 'COMPENSADA' | 'ANULADA'
 
@@ -139,7 +153,10 @@ export function primeroLoQueEspera<T extends { enQueVa: EnQueVaLaOrden; vence: s
 }
 
 /** Otra orden del mismo tributo y mes: la vigente pide una nota; la rechazada, decir si se reemplaza. */
-export type OtraOrden = LoQueSePaga & { id: string; numero: string; monto: number; compensacion_numero?: string | null }
+export type OtraOrden = LoQueSePaga & { id: string; numero: string; monto: number; enQueVa: EnQueVaLaOrden; compensacion_numero?: string | null }
+
+/** La que Gerencia todavía no aprueba o Tesorería todavía no paga: si lo mismo ya se compensó, hay que anularla. */
+export const sigueSinPagarse = (o: { enQueVa: EnQueVaLaOrden }) => o.enQueVa === 'POR_APROBAR' || o.enQueVa === 'POR_PAGAR'
 
 const igual = (texto: string | null) => (texto ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
 
@@ -164,12 +181,13 @@ export function laDelMismoMes(escrita: { tributo: string; detalle: string; mes: 
 }
 
 /**
- * La orden vigente que ya lleva ese número de comprobante, o `null`. No impide
- * emitir —una resolución puede cubrir varios tributos—, pero lo más común es que
- * se haya adjuntado la del mes pasado, y ya no hay quien lo revise después.
+ * La última orden vigente que ya lleva ese número de comprobante, o `null` (la
+ * lista va de la más vieja a la última). No impide emitir —una resolución puede
+ * cubrir varios tributos—, pero lo más común es que se haya adjuntado la del mes
+ * pasado, y ya no hay quien lo revise después.
  */
 export function laDelMismoComprobante(numero: string, ordenes: readonly OtraOrden[]): OtraOrden | null {
-  return igual(numero) === '' ? null : (ordenes.find((v) => igual(v.compensacion_numero ?? null) === igual(numero)) ?? null)
+  return igual(numero) === '' ? null : (ordenes.findLast((v) => igual(v.compensacion_numero ?? null) === igual(numero)) ?? null)
 }
 
 /** El que sigue a un mes o a un día: `2027-01`. */

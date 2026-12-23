@@ -133,6 +133,7 @@ declare
   v_numero  text;
   v_texto   text;
   v_repite  text;
+  v_espera  text;
   -- Una cuota, el ITAN o un arbitrio se paga en su mes; lo que se declara, desde el siguiente.
   v_cuota   constant boolean := p_tributo in ('ITAN', 'FRACCIONAMIENTO', 'OTRO');
 begin
@@ -259,7 +260,20 @@ begin
     end if;
   end if;
 
+  -- Si lo mismo ya había salido para que se pague, hay que anular esa: si no,
+  -- Tesorería paga lo que ya se compensó.
+  if v_comp then
+    select o.numero into v_espera from public.ordenes_tributo o
+     where o.tributo = p_tributo and o.periodo = v_periodo and o.detalle is not distinct from v_detalle
+       and o.estado in ('POR_APROBAR', 'APROBADA') and o.anulada_en is null
+       and not exists (select 1 from public.ordenes_tributo_pagos p where p.orden_id = o.id and p.anulado_en is null)
+     order by o.creado_en limit 1;
+  end if;
   -- El mismo mes no se paga dos veces sin que alguien diga por qué.
+  if v_nota is null and v_espera is not null then
+    raise exception '% ya tiene la orden %, que sigue por pagar. Si es la misma que compensaste, anúlala primero para que Tesorería no la pague; si esta es por otra parte (un saldo, los intereses, una rectificatoria), escríbelo en la nota.',
+      v_texto, v_espera using errcode = 'check_violation';
+  end if;
   if v_nota is null and v_otra.id is not null then
     raise exception '% ya tiene la orden % por %. Si esta es por otra parte (un saldo, los intereses, una rectificatoria), escríbelo en la nota.',
       v_texto, v_otra.numero, public.tributo_soles(v_otra.monto) using errcode = 'check_violation';
@@ -292,6 +306,7 @@ begin
     perform public.notificar_a_permiso('tributos.aprobar', 'Tributo compensado: ' || v_numero,
       v_texto || ' por ' || public.tributo_soles(p_monto) || ' · Contabilidad lo compensó con retenciones el ' || to_char(v_el, 'DD/MM/YYYY')
         || case when p_corrige is not null then '. Reemplaza a la ' || v_vieja.numero || ', que rechazaste' else '' end
+        || coalesce('. La orden ' || v_espera || ' del mismo tributo y mes sigue por pagar', '')
         || coalesce('. El mismo número de comprobante ya está en la ' || v_repite, '')
         || case when v_nota is not null then '. Nota: ' || v_nota else '' end
         || '. No sale dinero de la caja ni espera tu aprobación.',

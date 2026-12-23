@@ -25,7 +25,7 @@ begin
       from public.roles r where r.codigo = split_part(v, ':', 2);
     perform set_config('prueba.' || split_part(v, ':', 1), v_id::text, true);
   end loop;
-  foreach v in array array['igv', 'saldo', 'renta', 'renta2', 'cuota', 'sencilla', 'pago'] loop
+  foreach v in array array['igv', 'saldo', 'renta', 'renta2', 'cuota', 'sencilla', 'pago', 'tarde'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -218,6 +218,21 @@ begin
                          where n.usuario_id = pg_temp.id('gerente') and n.origen_id = pg_temp.id('renta2')), 'y de la primera, nada de eso');
   perform test.afirmar((select n.cuerpo like '%Reemplaza a la ' || (pg_temp.opt('renta')).numero || '%' from public.notificaciones n
                          where n.usuario_id = pg_temp.id('gerente') and n.origen_id = pg_temp.id('renta2')), 'y a Gerencia se le dice a cuál reemplaza');
+end $$;
+
+-- ============================================ 3b. Lo que ya había salido para pagarse no se compensa callado
+do $$
+declare v_mes date := pg_temp.dia('mes'); v_hoy date := pg_temp.dia('hoy');
+begin
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  -- «sencilla» es la retención de quinta, que espera a Gerencia.
+  perform test.debe_fallar(format('select pg_temp.compensar(%L, ''RENTA_QUINTA'', %L, 90, null, %L, null, %L, ''730-E'', %L)', pg_temp.id('tarde'), v_mes,
+      pg_temp.subir(pg_temp.id('tarde')), v_hoy, pg_temp.subir(pg_temp.id('tarde'))), 'si el mismo mes sigue por pagar, pide anular esa primero', 'anúlala primero');
+  perform pg_temp.compensar(pg_temp.id('tarde'), 'RENTA_QUINTA', v_mes, 40, 'otra parte', pg_temp.subir(pg_temp.id('tarde')), null, v_hoy, '730-E', pg_temp.subir(pg_temp.id('tarde')));
+  reset role;
+  perform test.afirmar((select n.cuerpo like '%La orden ' || (pg_temp.opt('sencilla')).numero || ' del mismo tributo y mes sigue por pagar%' from public.notificaciones n
+                         where n.usuario_id = pg_temp.id('gerente') and n.origen_id = pg_temp.id('tarde')), 'con su nota sale, y a Gerencia se le dice cuál sigue por pagar');
 end $$;
 
 -- ============================================ 4. Si quedó mal, se anula y queda como evidencia

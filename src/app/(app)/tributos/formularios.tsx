@@ -24,8 +24,10 @@ import {
   laDelMismoMes,
   mesAnterior,
   mesSiguiente,
+  porQueNoSeCompensaAun,
   rutaDeLaOrden,
   seCompensaConRetenciones,
+  sigueSinPagarse,
   sinDeclaracion,
   textosDeLaOrden,
   tributoEnTexto,
@@ -268,22 +270,24 @@ function FormularioOrden({
   const anual = tributo === 'RENTA_ANUAL'
   const textos = textosDeLaOrden(tributo)
   const escrita = { tributo, detalle, mes: anual ? anio : mes }
-  const choca = laDelMismoMes(escrita, vigentes)
   // La que Gerencia rechazó de ese tributo y mes: si esta la reemplaza lo dice la
   // persona. De entrada, sí; con otra vigente, esta suele ser por otra parte.
   const rechazada = corrige ? null : laDelMismoMes(escrita, rechazadas)
-  const [marca, setMarca] = useState<{ de: string; reemplaza: boolean } | null>(null)
-  const reemplaza = rechazada !== null && (marca?.de === rechazada.id ? marca.reemplaza : !choca)
-  const porOtraParte = Boolean(choca) || (rechazada !== null && !reemplaza)
   // La que se compensó con retenciones no espera pago: la cierra quien la emite.
   const seCompensa = seCompensaConRetenciones(tributo)
   const [forma, setForma] = useState<'tesoreria' | 'retenciones'>('tesoreria')
   const compensada = seCompensa && forma === 'retenciones'
+  // Si lo mismo ya salió para que Tesorería lo pague, es la que hay que nombrar: sin anularla, se paga lo compensado.
+  const sinPagar = compensada ? laDelMismoMes(escrita, vigentes.filter(sigueSinPagarse)) : null
+  const choca = sinPagar ?? laDelMismoMes(escrita, vigentes)
+  const [marca, setMarca] = useState<{ de: string; reemplaza: boolean } | null>(null)
+  const reemplaza = rechazada !== null && (marca?.de === rechazada.id ? marca.reemplaza : !choca)
+  const porOtraParte = Boolean(choca) || (rechazada !== null && !reemplaza)
   const [comprobante, setComprobante] = useState('')
   const repetido = compensada ? laDelMismoComprobante(comprobante, vigentes) : null
   const periodo = anual ? `${anio}-12-01` : /^\d{4}-\d{2}$/.test(mes) ? `${mes}-01` : null
   const desde = periodo ? compensableDesde(tributo, periodo) : undefined
-  const faltaParaCompensar = desde !== undefined && desde > hoy
+  const aunNo = compensada && periodo ? porQueNoSeCompensaAun(tributo, periodo, hoy) : null
   const vencida = vence !== '' && vence < hoy && !compensada
   const prefijo = `orden-${id.slice(0, 8)}`
   const esteAnio = Number(hoy.slice(0, 4))
@@ -427,10 +431,19 @@ function FormularioOrden({
               etiqueta="Día en que se compensó"
               htmlFor={`${prefijo}-compensada`}
               requerido
-              error={compensada && faltaParaCompensar ? `Se compensa desde el ${fecha(desde)}.` : undefined}
+              error={aunNo ?? undefined}
               ayuda="El que dice el comprobante."
             >
-              <Entrada id={`${prefijo}-compensada`} name="compensada_el" type="date" required min={faltaParaCompensar ? undefined : desde} max={hoy} />
+              {/* Sin día que sirva, el envío se queda aquí con el porqué, antes de subir los archivos. */}
+              <Entrada
+                id={`${prefijo}-compensada`}
+                ref={(campo) => campo?.setCustomValidity(aunNo ?? '')}
+                name="compensada_el"
+                type="date"
+                required
+                min={aunNo ? undefined : desde}
+                max={hoy}
+              />
             </Campo>
             <Campo etiqueta="N.º del comprobante" htmlFor={`${prefijo}-numero`} requerido ayuda="El número de orden de SUNAT o el de la resolución.">
               <Entrada
@@ -458,6 +471,7 @@ function FormularioOrden({
             htmlFor={`${prefijo}-comprobante`}
             requerido
             ayuda="Si la compensación sale en la misma declaración, adjúntala también aquí."
+            ayudaEnIcono={false}
           >
             <ElegirArchivo id={`${prefijo}-comprobante`} name="comprobante" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />
           </Campo>
@@ -466,7 +480,9 @@ function FormularioOrden({
           <p role="status" className={choca || rechazada ? 'text-xs text-aviso' : 'sr-only'} data-ya-hay-orden>
             {choca && (
               <>
-                Ya está la orden <span className="tabular">{choca.numero}</span> por <span className="tabular">{moneda(choca.monto)}</span>.{' '}
+                Ya está la orden <span className="tabular">{choca.numero}</span> por <span className="tabular">{moneda(choca.monto)}</span>
+                {choca.enQueVa === 'COMPENSADA' && ', compensada con retenciones'}
+                {sinPagar && ', que sigue por pagar. Si es la misma que compensaste, anúlala primero para que Tesorería no la pague'}.{' '}
               </>
             )}
             {rechazada && (
