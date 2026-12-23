@@ -325,7 +325,16 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
           ) : undefined
         }
       />
-      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso no está en lo que se ve aquí: puede estar en «Terminados», en otra página, o ya no es de tu área. Búscalo por su código." />
+      {/* El aviso ya trae su código buscado: si no sale ninguno, la lista vacía dice dónde está. */}
+      <IrALaTarjetaDelAviso
+        siNoEsta={
+          !codigoBuscado
+            ? 'Lo que anunciaba el aviso no está en lo que se ve aquí: puede estar en «Terminados», en otra página, o ya no es de tu área. Búscalo por su código.'
+            : enPagina.length > 0
+              ? 'Lo que anunciaba el aviso ya no está en este código: se quitó, se cambió o pasó a otra área.'
+              : undefined
+        }
+      />
 
       {conBandeja && hayTaller && (
         <SinReporteDeHoy codigos={sinReporte} piden={pidenHoy.size} hoy={hoy} sinArea={perfil.area_id === null} />

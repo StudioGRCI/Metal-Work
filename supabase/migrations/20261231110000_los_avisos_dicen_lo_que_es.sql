@@ -23,6 +23,8 @@
 --     queda nada vencido se da por leído.
 --   · Unir o corregir un material cerraba, junto con «Material nuevo…», el aviso
 --     que en ese mismo paso se le mandaba a quien hizo la orden de compra.
+--   · El aviso ya leído que vuelve a quedar sin leer con algo nuevo no llegaba al
+--     celular: ahora sale otra vez.
 --   · Avisos sin quién los atienda: la respuesta de Tesorería, la OT enlazada y
 --     la anulación del trámite iban a quien lo pidió aunque ya no tuviera cuenta
 --     o hubiera cambiado de puesto; ahora van a su puesto. Y a Almacén se le
@@ -71,6 +73,15 @@ drop trigger if exists trg_aviso_bien_puntuado on public.notificaciones;
 create trigger trg_aviso_bien_puntuado
   before insert on public.notificaciones
   for each row when (new.cuerpo is not null) execute function public.fn_aviso_bien_puntuado();
+
+-- El aviso ya leído que vuelve a «sin leer» con algo nuevo (llegaron más archivos
+-- DXF, la cotización salió del archivo) sonaba en la campana y no en el celular:
+-- el disparador del envío solo miraba los que nacen.
+drop trigger if exists trg_aviso_reabierto_al_celular on public.notificaciones;
+create trigger trg_aviso_reabierto_al_celular
+  after update of leida_en on public.notificaciones
+  for each row when (old.leida_en is not null and new.leida_en is null)
+  execute function public.fn_aviso_al_celular();
 
 -- A quién se le avisa de lo que pidió una persona: a ella, si su cuenta sigue
 -- activa y su puesto todavía lo lleva; si no, a quienes lo llevan hoy.

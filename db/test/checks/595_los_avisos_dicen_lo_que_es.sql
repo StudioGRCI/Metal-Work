@@ -288,4 +288,12 @@ begin
     'sin nada vencido, el recordatorio de antes se da por leído');
 end $$;
 
+-- 9. El que vuelve a quedar sin leer también sale al celular --------------------------------------
+-- El envío va por pg_net, que la prueba no tiene: se mira que el disparador esté y cuándo corre.
+select test.afirmar(
+  (select pg_get_triggerdef(oid) ~* 'after update of leida_en' and pg_get_triggerdef(oid) ~* 'old\.leida_en is not null'
+          and pg_get_triggerdef(oid) ~* 'new\.leida_en is null' and pg_get_triggerdef(oid) ~ 'fn_aviso_al_celular'
+     from pg_trigger where tgrelid = 'public.notificaciones'::regclass and tgname = 'trg_aviso_reabierto_al_celular'),
+  'el aviso leído que vuelve a quedar sin leer se manda otra vez al celular, y marcarlo leído no manda nada');
+
 rollback;
