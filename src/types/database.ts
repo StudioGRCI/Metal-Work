@@ -19288,6 +19288,13 @@ export type Database = {
         }
         Returns: null
       }
+      avisar_por_facturar: {
+        Args: {
+          p_orden: string | null
+          p_factura_anulada: string | null
+        }
+        Returns: null
+      }
       avisar_reembolso_a_tesoreria: {
         Args: {
           p_compra: string | null
@@ -20881,6 +20888,15 @@ export type Database = {
           codigo: string | null
         }[]
       }
+      codigos_por_facturar: {
+        Args: {
+          p_cotizacion: string | null
+        }
+        Returns: {
+          codigo: string | null
+          unidad: number | null
+        }[]
+      }
       codigos_que_llevan_imagen: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -21768,6 +21784,12 @@ export type Database = {
           sin_fecha: number | null
           nuestras: number | null
         }[]
+      }
+      dar_por_leidos: {
+        Args: {
+          p_avisos: string[] | null
+        }
+        Returns: null
       }
       dar_por_revisada_la_recepcion: {
         Args: {
@@ -30111,6 +30133,12 @@ export type Database = {
           p_orden: string | null
         }
         Returns: string
+      }
+      vehiculo_espera_otra_ot: {
+        Args: {
+          p_registro: string | null
+        }
+        Returns: boolean
       }
       vehiculo_lo_que_falta_para_salir: {
         Args: {
