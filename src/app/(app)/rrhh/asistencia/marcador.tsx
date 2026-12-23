@@ -17,11 +17,11 @@ import { horaCorta, minutosLargos } from '@/lib/dominio/rrhh'
 import {
   decirElRechazoSiSeFue,
   esDeLaVersionAnterior,
+  esPorSesionCerrada,
   motivoDelFallo,
   partida,
   quedoEnDuda,
   refrescarSiEsDeLaPestana,
-  SESION_CERRADA,
   SesionCerrada,
   SIN_RESPUESTA,
   useCursorAlRechazo,
@@ -70,9 +70,10 @@ type Ultima = {
  * servidor cayó a medio camino. Vive en la pestaña, no en el teléfono: es solo
  * para volver a mandar el mismo envío, que la base reconoce y no guarda dos
  * veces. La hora la pone la base cuando llega. Con `error`, no entró, y llegó
- * cuando su tarjeta ya no estaba (se buscaba a otra persona): se dice aquí.
+ * cuando su tarjeta ya no estaba (se buscaba a otra persona): se dice aquí. Con
+ * `sinSesion` tampoco salió, porque la sesión se cerró, y se reintenta igual.
  */
-type Pendiente = { id: string; tipo: Tipo; persona: Persona; error?: string }
+type Pendiente = { id: string; tipo: Tipo; persona: Persona; error?: string; sinSesion?: boolean }
 
 const nombreDe = (p: Persona) => `${p.nombres} ${p.apellidos}`
 const queEs = (tipo: Tipo) => (tipo === 'INGRESO' ? 'el ingreso' : 'la salida')
@@ -601,8 +602,8 @@ function PendienteDeMarca({
     // conexión y se llevaba la confirmación y lo que estaba sin confirmar.
     { documento: `pendiente-${x.id}`, refrescar: false, siSeVa: siSeVaDe(x.persona) },
   )
-  // Con la sesión cerrada este reintento no salió, y el de antes sigue en duda.
-  const sinSesion = envio.error === SESION_CERRADA
+  // Con la sesión cerrada no salió, y se puede volver a tocar: el de antes, si lo hubo, sigue en duda.
+  const sinSesion = envio.error ? esPorSesionCerrada(envio.error) : x.sinSesion
   const definitivo = x.error ?? (envio.error && !sinSesion && !quedoEnDuda(envio.error) ? envio.error : null)
 
   // El envío que no contestó deja el botón que se tocó apagado y el cursor en la
@@ -657,7 +658,7 @@ function PendienteDeMarca({
           <input type="hidden" name="marca_id" value={x.id} />
           <input type="hidden" name="trabajador_id" value={x.persona.id} />
           <input type="hidden" name="tipo" value={x.tipo} />
-          {envio.error && (
+          {(envio.error || sinSesion) && (
             <p role="alert" className="mb-2 text-sm text-texto">
               {sinSesion
                 ? 'Tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a tocar aquí, sin recargar.'
@@ -798,16 +799,18 @@ function TarjetaPersona({
   // pantalla). Con las dos, la duda se decía dos veces.
   const siSeVa = siSeVaDe(p)
   const enviar = async (previo: unknown, datos: FormData): Promise<ResultadoAccion<MarcaGuardada>> => {
-    // La sesión cerrada no deja duda: la marca no salió, y se toca otra vez al volver a entrar.
+    // La sesión cerrada no deja duda: la marca no salió, y se toca otra vez al
+    // volver a entrar, con el mismo id. Sin tarjeta, desde la lista de arriba.
     const r = await marcarAsistencia(previo, datos).catch((e: unknown): ResultadoAccion<MarcaGuardada> => {
-      if (e instanceof SesionCerrada) return { ok: false, error: e.message }
-      throw e
+      if (!(e instanceof SesionCerrada)) throw e
+      return { ok: false, error: e.message }
     })
     const fue = enviado.current
     if (!r.ok && !quedoEnDuda(r.error) && fue) {
-      alGastar(fue.id)
+      const sinSesion = esPorSesionCerrada(r.error)
+      if (!sinSesion) alGastar(fue.id)
       // Sin tarjeta, el rechazo va a la lista de arriba, que no se desmonta.
-      if (!montada.current) alQuedarEnDuda({ id: fue.id, tipo: fue.tipo, persona: p, error: r.error })
+      if (!montada.current) alQuedarEnDuda({ id: fue.id, tipo: fue.tipo, persona: p, ...(sinSesion ? { sinSesion } : { error: r.error }) })
       decirElRechazoSiSeFue(fue.desde, r.error, siSeVa, { documento: lineaDe(p) })
     }
     return r

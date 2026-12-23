@@ -43,6 +43,17 @@ export class SesionCerrada extends Error {
 export const SESION_CERRADA = 'No se envió: tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo desde aquí, sin recargar.'
 
 /**
+ * Lo mismo, cuando el envío anterior del formulario quedó sin respuesta: aquel
+ * pudo entrar, y «vuelve a enviarlo» registraba dos veces la unidad o el
+ * repuesto, que no llevan id propio.
+ */
+export const SESION_CERRADA_EN_DUDA =
+  'Tu sesión se cerró, y del envío anterior no se sabe si quedó. Entra con tu contraseña en otra pestaña y mira si ya está antes de enviarlo otra vez.'
+
+/** El envío no corrió porque la sesión se cerró. */
+export const esPorSesionCerrada = (motivo: string | null | undefined) => motivo === SESION_CERRADA || motivo === SESION_CERRADA_EN_DUDA
+
+/**
  * La pestaña es de antes del último despliegue y el servidor ya no conoce el id
  * de la acción que manda esta pantalla (404 con `x-nextjs-action-not-found`). Ese
  * id no cambia en cada despliegue: es un hash con una clave que Next guarda en
@@ -578,7 +589,7 @@ export function decirElRechazoSiSeFue(
   // «No se guardó: en otra pestaña…» ya lo dice la frase de delante.
   const porque = conMayuscula(motivo.replace(/^No se guardó: /, ''))
   // Con la sesión cerrada, este envío no entró; uno de antes sin respuesta, quizás sí.
-  if (motivo === SESION_CERRADA) {
+  if (esPorSesionCerrada(motivo)) {
     const dice = `${conMayuscula(que)} no se guardó esta vez: tu sesión se cerró. Entra con tu contraseña y mira si ya estaba antes de repetirlo.`
     return ponerIdaQueNoSalio({ dice, enlace, url: desde.direccion, rechazo: true, de, documento })
   }
@@ -923,6 +934,8 @@ export function useAccion<T = never>(
   const [enviando, iniciar] = useTransition()
   const enCurso = useRef(false)
   const [resultado, setResultado] = useState<ResultadoAccion<T> | null>(null)
+  // Un envío de este formulario quedó en duda, y ninguno entró después (`SESION_CERRADA_EN_DUDA`).
+  const quedoUnaDuda = useRef(false)
   // Lo que traba la ventana del envío (`trabarLaVentana`) hasta que la pantalla
   // se pone al día: `enviando` vuelve a false en la misma pintada en que
   // `alTerminar` cierra la ventana. Si el formulario se desmonta antes, se suelta.
@@ -987,6 +1000,8 @@ export function useAccion<T = never>(
     // La subida con su archivo no lanza: devuelve «No llegó la respuesta…» (`anotarSinDejarloSuelto`).
     const pudoEntrar = lanzo || pudoHaberEntrado(salida.error)
     if (pudoEntrar && !yaEntro) alQuedarEnDuda?.(datos, desde)
+    if (yaEntro) quedoUnaDuda.current = false
+    else if (pudoEntrar) quedoUnaDuda.current = true
     // Una corrección que pudo entrar se pone al día ya, en la transición del
     // envío y con su formulario a la vista: esperaba a que se cerrara la
     // ventana, y cancelada y vuelta a abrir antes de la pantalla al día traía
@@ -1094,6 +1109,7 @@ export function useAccion<T = never>(
             anotarQueSeVa()
             throw deNext
           }
+          if (e instanceof SesionCerrada && quedoUnaDuda.current) mensaje = SESION_CERRADA_EN_DUDA
           const fallo: ResultadoAccion<T> = { ok: false, error: mensaje }
           setResultado(fallo)
           // La acción que el servidor ya no conoce no corrió: no hay nada que
@@ -1116,6 +1132,7 @@ export function useAccion<T = never>(
         }
 
         entro()
+        quedoUnaDuda.current = false
         // El ok puede llegar con la traba ya puesta: salió antes del cambio de
         // cuenta, y la página espera a la cuenta.
         if (!corrige) {
@@ -1502,9 +1519,24 @@ function revisarLaSesion(): boolean {
   if (!cuentaDeLaPestana || typeof document === 'undefined') return false
   const sesion = cuentaEnLaCookie()
   if (!sesion) return false
+  huboCookie = true
   noticias++
   marcarOtraCuenta(sesion === cuentaDeLaPestana ? null : textoOtraCuenta(sesion))
+  // Volvió a entrar la misma cuenta tras cerrarse la sesión: no hubo traba que quitar.
+  if (otraCuenta === null) hacerLoPendiente()
   return true
+}
+
+let huboCookie = false
+
+/**
+ * Si la sesión de la pantalla se cerró: su cookie se podía leer y ya no está.
+ * La borra la respuesta que ve la sesión cerrada, y desde ahí Storage atiende
+ * como a quien no entró: la subida decía «No tienes permiso» y el borrado volvía
+ * vacío.
+ */
+export function seCerroLaSesion() {
+  return !revisarLaSesion() && huboCookie && !document.cookie.split(';').some((par) => COOKIE_DE_LA_SESION.test(par.split('=')[0].trim()))
 }
 
 /**
@@ -1719,7 +1751,10 @@ function marcarOtraCuenta(texto: string | null) {
   // Antes de avisar: la traba lo lee al quitarse.
   if (texto === null && estabaTrabada) alVolverSeFue = [...alVolver].some((hacer) => navegaciones.get(hacer)?.() ?? false)
   for (const avisar of vigias) avisar()
-  if (texto !== null || !estabaTrabada) return
+  if (texto === null && estabaTrabada) hacerLoPendiente()
+}
+
+function hacerLoPendiente() {
   const pendientes = [...alVolver]
   alVolver.clear()
   navegaciones.clear()
@@ -1751,12 +1786,12 @@ export function cuandoVuelvaLaCuenta(hacer: () => void) {
  * de cada bucket deja quitarlo solo a su dueño: con la traba puesta la sesión es
  * de la otra cuenta, el borrado volvía vacío y sin error, y el archivo quedaba
  * suelto para siempre (vigesimosexta pasada). Entonces se deja para cuando
- * vuelva la cuenta de la pantalla. Si tampoco así se puede, se queda: nadie más
- * lo ve.
+ * vuelva la cuenta de la pantalla, y lo mismo si su sesión se cerró. Si tampoco
+ * así se puede, se queda: nadie más lo ve.
  */
 export async function quitarConLaCuenta(quitar: () => Promise<unknown>) {
   const intentar = () => quitar().catch(() => null)
-  if (laPestanaEsDeOtraCuenta()) cuandoVuelvaLaCuenta(() => void intentar())
+  if (laPestanaEsDeOtraCuenta() || seCerroLaSesion()) cuandoVuelvaLaCuenta(() => void intentar())
   else await intentar()
 }
 
@@ -1765,14 +1800,18 @@ export async function quitarConLaCuenta(quitar: () => Promise<unknown>) {
  * tanda): lanza `OtraCuentaEnLaPestana` si la sesión ya es de otra cuenta. El
  * primer toque se mira en `useAccion` y `salio()`, pero lo que sigue sale con la
  * sesión que haya en ese momento: el comprobante de la OC quedaba subido por la
- * cuenta que entró en otra pestaña a media subida (vigesimotercera pasada).
+ * cuenta que entró en otra pestaña a media subida (vigesimotercera pasada). Con
+ * la sesión cerrada lanza `SesionCerrada`.
  */
 export function seguirConLaCuentaDeLaPestana() {
   if (laPestanaEsDeOtraCuenta()) throw new OtraCuentaEnLaPestana()
+  if (seCerroLaSesion()) throw new SesionCerrada()
 }
 
 /** Lo que se dice cuando el paso que sigue a uno que ya quedó no sale porque entró otra cuenta. */
 export const ENTRO_OTRA_CUENTA = 'En otra pestaña entró otra cuenta.'
+/** Lo mismo, si se cerró la sesión: la ventana ya no está, y no hay un «desde aquí». */
+export const SE_CERRO_TU_SESION = 'Tu sesión se cerró. Entra con tu contraseña en otra pestaña.'
 
 /**
  * Lo que dice una ventana cuya cadena cortó la traba sin que quedara nada (la
@@ -1788,13 +1827,16 @@ export const NO_SE_GUARDO_OTRA_CUENTA = 'No se guardó: en otra pestaña entró 
  * El paso que sigue a uno que ya quedó (el comprobante de la OC recién
  * emitida, el contrato del subcontrato recién registrado). Si la sesión cambió,
  * no lanza: lo que sí quedó no se diría y la ventana seguiría abierta como si
- * nada. Devuelve `ENTRO_OTRA_CUENTA` para que se diga qué falta y dónde hacerlo.
+ * nada. Devuelve `ENTRO_OTRA_CUENTA`, o `SE_CERRO_TU_SESION`, para que se diga
+ * qué falta y dónde hacerlo.
  */
 export async function pasoTrasLoQueQuedo<T>(paso: () => Promise<ResultadoAccion<T>>): Promise<ResultadoAccion<T>> {
   try {
-    return await paso()
+    const r = await paso()
+    return !r.ok && r.error === SESION_CERRADA ? { ok: false, error: SE_CERRO_TU_SESION } : r
   } catch (e) {
     if (e instanceof OtraCuentaEnLaPestana) return { ok: false, error: ENTRO_OTRA_CUENTA }
+    if (e instanceof SesionCerrada) return { ok: false, error: SE_CERRO_TU_SESION }
     throw e
   }
 }

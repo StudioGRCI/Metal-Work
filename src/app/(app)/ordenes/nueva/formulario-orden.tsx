@@ -18,7 +18,7 @@ import { PRIORIDAD, TIPO_TRABAJO, opciones } from '@/lib/dominio/estados'
 import { descripcionDeLaOt } from '@/lib/dominio/garantias'
 import { MAXIMO_ADJUNTO_MB } from '@/lib/adjuntos'
 import type { PlantillaParaLaOt } from '@/lib/datos/crear-ot'
-import { camposDe, decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, mientrasSeEnvia, navegarSiEsDeLaPestana, NO_SE_GUARDO_OTRA_CUENTA, nombreDe, OtraCuentaEnLaPestana, partida, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana, type SiSeVa, useCursorAlRechazo, useEnvio, useFormularioMontado, useIdDelEnvio } from '@/lib/envio'
+import { camposDe, decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, mientrasSeEnvia, motivoDelFallo, navegarSiEsDeLaPestana, NO_SE_GUARDO_OTRA_CUENTA, nombreDe, OtraCuentaEnLaPestana, partida, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana, type SiSeVa, useCursorAlRechazo, useEnvio, useFormularioMontado, useIdDelEnvio } from '@/lib/envio'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
 import { anotarSinDejarloSuelto } from '@/lib/subida-privada'
 import { createClient } from '@/lib/supabase/client'
@@ -508,7 +508,7 @@ export function FormularioOrden({
           return
         }
         // Lo que se cae acá es la subida: la orden todavía no se registró.
-        const motivo = 'No se pudo subir el PDF de la orden. Revisa la señal y vuelve a intentar.'
+        const motivo = motivoDelFallo(e, 'No se pudo subir el PDF de la orden. Revisa la señal y vuelve a intentar.')
         setError(motivo)
         decirElRechazoSiSeFue(desde, motivo, SI_SE_VA, { de })
       } finally {

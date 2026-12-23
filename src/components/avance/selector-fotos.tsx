@@ -14,6 +14,9 @@ import {
   OtraCuentaEnLaPestana,
   quitarConLaCuenta,
   SE_ACTUALIZO_EL_SISTEMA,
+  seCerroLaSesion,
+  SESION_CERRADA,
+  SesionCerrada,
   SIN_RESPUESTA,
   vigilarLaVersion,
 } from '@/lib/envio'
@@ -69,6 +72,7 @@ const quitadas = new WeakSet<FotoLista>()
 const sinAchicar = new WeakSet<FotoLista>()
 
 const NO_SUBIO_OTRA_CUENTA = 'No se subió: en otra pestaña entró otra cuenta. Cuando vuelva la tuya, usa «Reintentar».'
+const NO_SUBIO_SIN_SESION = 'No se subió: tu sesión se cerró. Entra con tu contraseña en otra pestaña y usa «Reintentar».'
 // La pestaña ya se sabe de antes del último despliegue: lo que se envíe desde
 // ella no va a entrar, y al recargar, como pide el aviso de arriba, la foto
 // subida quedaría suelta. No se sube, y sin «Reintentar», que daría lo mismo.
@@ -144,6 +148,7 @@ export type Desenlace = {
 }
 
 const CORTADO_OTRA_CUENTA = 'en otra pestaña entró otra cuenta. Cuando vuelva la tuya, vuelve a enviarlo.'
+const CORTADO_SIN_SESION = 'tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo.'
 
 // La pestaña es de antes del último despliegue (`SE_ACTUALIZO_EL_SISTEMA`): en
 // la ventana, y junto al botón si se cerró mientras se enviaba. Las fotos se
@@ -287,11 +292,11 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
           }
           return { ok: false, error: conFotosQueElegir ? SE_ACTUALIZO_CON_FOTOS : SE_ACTUALIZO_EL_SISTEMA }
         }
-        // Lo cortó la traba antes de salir: no se envió nada. Lo demás no se sabe.
-        const corte = e instanceof OtraCuentaEnLaPestana
+        // Lo cortó la traba antes de salir, o la sesión se cerró: no se envió nada. Lo demás no se sabe.
+        const corte = e instanceof OtraCuentaEnLaPestana ? CORTADO_OTRA_CUENTA : e instanceof SesionCerrada ? CORTADO_SIN_SESION : null
         if (!corte) dudar()
         else if (este.sinVentana) quitarFotosSueltas(bucket, este.fotos)
-        if (este.sinVentana) setDesenlace(corte ? { tono: 'no-entro', motivo: CORTADO_OTRA_CUENTA } : { tono: 'en-duda', motivo: SIN_RESPUESTA })
+        if (este.sinVentana) setDesenlace(corte ? { tono: 'no-entro', motivo: corte } : { tono: 'en-duda', motivo: SIN_RESPUESTA })
         throw e
       } finally {
         este.termino = true
@@ -426,9 +431,9 @@ export function useEnvioDeLaVentana(
       if (!motivo) return setDesenlace(alEntrar ? { tono: 'entro', motivo: alEntrar.dice, mientras: alEntrar.mientras } : null)
       // La pestaña es de antes del último despliegue: «copia lo escrito» no
       // tiene dónde, la ventana se abre vacía (funcionalidad H5).
-      const dicho = motivo === SE_ACTUALIZO_EL_SISTEMA ? SE_ACTUALIZO_SIN_VENTANA : motivo
+      const dicho = motivo === SE_ACTUALIZO_EL_SISTEMA ? SE_ACTUALIZO_SIN_VENTANA : motivo === SESION_CERRADA ? CORTADO_SIN_SESION : motivo
       decirArriba?.(dicho)
-      if (motivo === SE_ACTUALIZO_EL_SISTEMA) return setDesenlace({ tono: 'no-entro', motivo: dicho })
+      if (dicho !== motivo) return setDesenlace({ tono: 'no-entro', motivo: dicho })
       // Sin respuesta, o el servidor cayó a medio camino: pudo entrar.
       const enDuda = pudoHaberEntrado(motivo) || motivo === FALLO_DEL_SERVIDOR
       setDesenlace({ tono: enDuda ? 'en-duda' : 'no-entro', motivo })
@@ -637,7 +642,7 @@ export function SelectorFotos({
               subiendo: false,
               ruta: error ? undefined : ruta,
               // Si la sesión cambió mientras subía, el rechazo es por eso y no por el permiso.
-              error: error ? (laPestanaEsDeOtraCuenta() ? NO_SUBIO_OTRA_CUENTA : explicarFalla(error.message)) : undefined,
+              error: error ? (laPestanaEsDeOtraCuenta() ? NO_SUBIO_OTRA_CUENTA : seCerroLaSesion() ? NO_SUBIO_SIN_SESION : explicarFalla(error.message)) : undefined,
             }
           : item,
       ),

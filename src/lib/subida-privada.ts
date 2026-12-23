@@ -1,6 +1,6 @@
 import { motivoDeSubida, type ResultadoAccion } from '@/lib/acciones'
 
-import { cuandoVuelvaLaCuenta, esDeLaVersionAnterior, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, motivoDelFallo, OtraCuentaEnLaPestana, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana } from '@/lib/envio'
+import { cuandoVuelvaLaCuenta, esDeLaVersionAnterior, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, OtraCuentaEnLaPestana, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seCerroLaSesion, seguirConLaCuentaDeLaPestana, SESION_CERRADA, SesionCerrada } from '@/lib/envio'
 import { noGuardoNada } from '@/lib/ruta-nueva'
 import { createClient } from '@/lib/supabase/client'
 
@@ -79,8 +79,9 @@ export async function anotarSinDejarloSuelto<T = never>({
     // nombrara: no se pide, y se deja para cuando vuelva la de la pantalla, como
     // todo borrado desde el navegador. Entretanto no se sabe. Antes, tras un
     // rechazo con la traba puesta, no se dejaba para nadie y el archivo quedaba
-    // suelto (vigesimoséptima pasada).
-    if (laPestanaEsDeOtraCuenta()) {
+    // suelto (vigesimoséptima pasada). Con la sesión cerrada, igual; salvo el de
+    // una ruta fija (`alQuitarlo`): el reintento lo usa, y quitarlo se cruzaría.
+    if (laPestanaEsDeOtraCuenta() || (!alQuitarlo && seCerroLaSesion())) {
       cuandoVuelvaLaCuenta(() => void quitarSiSuelto())
       return 'sin respuesta'
     }
@@ -116,6 +117,11 @@ export async function anotarSinDejarloSuelto<T = never>({
       await quitarSiSuelto()
       return { ok: false, error: SE_ACTUALIZO_EL_SISTEMA }
     }
+    // La sesión se cerró: tampoco corrió, y no es la señal.
+    if (e instanceof SesionCerrada) {
+      void quitarSiSuelto()
+      return { ok: false, error: SESION_CERRADA }
+    }
     await new Promise((listo) => setTimeout(listo, PAUSA_ANTES_DE_PREGUNTAR_MS))
     // En la pausa entró otra cuenta: no se pregunta con ella, y no se sabe si la
     // primera quedó. El archivo se mira cuando vuelva la cuenta de la pantalla:
@@ -126,18 +132,18 @@ export async function anotarSinDejarloSuelto<T = never>({
       return { ok: false, error: sinRespuesta }
     }
     let otraVez: ResultadoAccion<T> | null
-    // El despliegue llegó durante la pausa, o la sesión se cerró.
-    let porque = NO_QUEDO_SIN_RESPUESTA
+    // El despliegue llegó durante la pausa.
+    let vieja = false
     try {
       otraVez = await anotar()
     } catch (e) {
       otraVez = null
-      porque = motivoDelFallo(e, NO_QUEDO_SIN_RESPUESTA)
+      vieja = esDeLaVersionAnterior(e)
     }
     if (otraVez?.ok) return otraVez
     // Quitado quiere decir que ninguna fila lo nombraba: no quedó, y lo que
     // dijo la base la segunda vez es el motivo de verdad.
-    if ((await quitarSiSuelto()) === 'quitado') return otraVez ?? { ok: false, error: porque }
+    if ((await quitarSiSuelto()) === 'quitado') return otraVez ?? { ok: false, error: vieja ? SE_ACTUALIZO_EL_SISTEMA : NO_QUEDO_SIN_RESPUESTA }
     return { ok: false, error: sinRespuesta }
   }
   // Si una subida de adentro ya dijo que no se sabe, o que no se pudo retirar,
@@ -281,7 +287,7 @@ export async function subirArchivoPrivado<T = never>({ bucket, ruta, archivo, co
     if (!error) confirmados.set(clave, este)
     intentados.set(clave, este)
   } catch (e) {
-    if (e instanceof OtraCuentaEnLaPestana) throw e
+    if (e instanceof OtraCuentaEnLaPestana || e instanceof SesionCerrada) throw e
     return { ok: false, error: sinRespuesta }
   }
   const resultado = await anotarSinDejarloSuelto({

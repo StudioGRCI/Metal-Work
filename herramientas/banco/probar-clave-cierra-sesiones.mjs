@@ -6,13 +6,17 @@
 // Ventas, a medio registrar un cliente en el teléfono, lee que su sesión se
 // cerró, entra en otra pestaña y lo envía sin escribirlo de nuevo. Portería, que
 // marca la asistencia, también lo lee en vez de «revisa la señal», y al volver a
-// entrar cada marca entra una vez, también la que estaba «Sin confirmar». Y el
-// administrador que cambia la suya alcanza a leer que se cambió.
+// entrar cada marca entra una vez, también la que estaba «Sin confirmar» y la que
+// volvió con la tarjeta ya fuera de la vista. Administración, que sube la OC del
+// cliente, lo lee en vez de «no tienes permiso», y al volver a entrar no queda un
+// archivo suelto. Y el administrador que cambia la suya alcanza a leer que se
+// cambió.
 //
 // Uso (banco local arriba):
 //   BANCO_CLAVE=… node herramientas/banco/probar-clave-cierra-sesiones.mjs
-// Al terminar repone las claves que había. Deja un cliente QA_CLAVE_… y dos
-// personas inventadas del taller, dadas de baja, con su ingreso de hoy.
+// Al terminar repone las claves que había. Deja dos clientes QA_CLAVE_…, una OC
+// del cliente en una OT en proceso y tres personas inventadas del taller, dadas de
+// baja, con su ingreso de hoy.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import pg from 'pg'
@@ -26,6 +30,7 @@ const LOGISTICA = 'logistica.local@metalwork.test'
 const VENTAS = 'ventas.local@metalwork.test'
 const PORTERIA = 'porteria.local@metalwork.test'
 const RRHH = 'rrhh.local@metalwork.test'
+const ADMINISTRACION = 'administracion.local@metalwork.test'
 const NUEVA = `clave-nueva-${Date.now()}`
 if (!CLAVE) throw new Error('Falta BANCO_CLAVE')
 mkdirSync(CAPTURAS, { recursive: true })
@@ -76,7 +81,8 @@ const cambiar = (ventana) => ventana.getByRole('button', { name: 'Cambiar la con
 
 let anteriores = []
 const sello = Date.now().toString().slice(-6)
-const [ana, beto] = ['Ana', 'Beto'].map((nombre, i) => ({ id: crypto.randomUUID(), nombres: `${nombre} ${sello}`, apellidos: 'Prueba Clave', dni: `7${sello}${i}` }))
+const gente = ['Ana', 'Beto', 'Caro'].map((nombre, i) => ({ id: crypto.randomUUID(), nombres: `${nombre} ${sello}`, apellidos: 'Prueba Clave', dni: `7${sello}${i}` }))
+const [ana, beto, caro] = gente
 /** RR. HH. los registra, y al terminar los da de baja. */
 async function comoRrhh(hacer) {
   await db.query('begin')
@@ -161,9 +167,34 @@ try {
   await ventas.waitForURL((u) => !u.pathname.endsWith('/nuevo'), { timeout: 15000 }).catch(() => {})
   comprobar((await cuantos()) === 1, 'y el mismo formulario entra una vez, sin escribirlo de nuevo')
 
-  // Portería, marcando a dos personas en el teléfono.
+  // Otro cliente entra sin que llegue la respuesta, y al repetirlo la sesión ya se cerró.
+  const cerrarSesion = (correo) => db.query('delete from auth.sessions where user_id = (select id from usuarios where correo = $1)', [correo])
+  /** La próxima acción de esa pantalla corre, y su respuesta se pierde. */
+  const perderLaRespuesta = async (pagina, ruta) => {
+    let armado = true
+    await pagina.route(ruta, async (r) => {
+      if (!armado || r.request().method() !== 'POST' || !r.request().headers()['next-action']) return r.fallback()
+      armado = false
+      await r.fetch({ maxRedirects: 0 }).catch(() => {})
+      await r.abort('connectionreset')
+    })
+  }
+  await ventas.goto(`${BASE}/clientes/nuevo`, { waitUntil: 'networkidle' })
+  await ventas.fill('input[name="razon_social"]', `${cliente}_B`)
+  await ventas.selectOption('select[name="tipo_documento"]', 'DNI').catch(() => {})
+  await ventas.fill('input[name="numero_documento"]', String(Date.now()).slice(-8))
+  await perderLaRespuesta(ventas, '**/clientes/nuevo*')
+  await enviar.click()
+  await ventas.getByText('No llegó la respuesta').first().waitFor({ timeout: 15000 }).catch(() => {})
+  await cerrarSesion(VENTAS)
+  await enviar.click()
+  const enDudaYSinSesion = ventas.getByText('del envío anterior no se sabe si quedó').first()
+  await enDudaYSinSesion.waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar(await enDudaYSinSesion.isVisible(), 'si el envío anterior quedó sin respuesta, no le pide repetirlo: le pide mirar si ya está')
+
+  // Portería, marcando en el teléfono.
   await comoRrhh(async () => {
-    for (const p of [ana, beto]) {
+    for (const p of gente) {
       await db.query("select public.rrhh_guardar_trabajador($1, $2, $3, $4, 'Soldador', null, '23:58', '23:59', 'Banco de Pruebas', 'AHORROS', $5, null)", [p.id, p.nombres, p.apellidos, p.dni, `191-${p.dni}`])
     }
   })
@@ -198,17 +229,11 @@ try {
   comprobar((await entro(ana)) && (await marcas(ana)) === 1, 'y la misma tarjeta marca, una vez')
 
   // La respuesta de esta se pierde: entró y la pantalla no lo sabe.
-  let armado = true
-  await porteria.route('**/rrhh/asistencia*', async (ruta) => {
-    if (!armado || ruta.request().method() !== 'POST' || !ruta.request().headers()['next-action']) return ruta.fallback()
-    armado = false
-    await ruta.fetch().catch(() => {})
-    await ruta.abort('connectionreset')
-  })
+  await perderLaRespuesta(porteria, '**/rrhh/asistencia*')
   await marcar(beto)
   const enDuda = porteria.locator(`[data-pendiente-de="${beto.id}"]`)
   await enDuda.waitFor({ timeout: 20000 })
-  await db.query('delete from auth.sessions where user_id = (select id from usuarios where correo = $1)', [PORTERIA])
+  await cerrarSesion(PORTERIA)
   await enDuda.getByRole('button', { name: /^Reintentar/ }).click()
   await enDuda.getByText('Tu sesión se cerró').waitFor({ timeout: 15000 }).catch(() => {})
   await porteria.screenshot({ path: `${CAPTURAS}/clave-porteria-sin-confirmar-390.png` })
@@ -219,6 +244,51 @@ try {
   comprobar(await volverAEntrar(), 'Portería vuelve a entrar')
   await enDuda.getByRole('button', { name: /^Reintentar/ }).click()
   comprobar((await entro(beto)) && (await marcas(beto)) === 1, 'y al reintentar sigue siendo una sola marca')
+
+  // A esta le toca con la sesión cerrada, y mientras va se busca a otra persona.
+  await cerrarSesion(PORTERIA)
+  await porteria.route('**/rrhh/asistencia*', async (r) => {
+    if (r.request().method() === 'POST') await new Promise((listo) => setTimeout(listo, 1500))
+    await r.fallback()
+  })
+  await marcar(caro)
+  await porteria.getByRole('searchbox').fill(ana.nombres)
+  const sinTarjeta = porteria.locator(`[data-pendiente-de="${caro.id}"]`)
+  await sinTarjeta.getByText('Tu sesión se cerró').waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar((await sinTarjeta.getByText('Tu sesión se cerró').count()) === 1 && (await marcas(caro)) === 0, 'la que volvió con su tarjeta fuera de la vista también lo dice')
+  comprobar(await volverAEntrar(), 'Portería vuelve a entrar otra vez')
+  await sinTarjeta.getByRole('button', { name: /^Reintentar/ }).click()
+  comprobar((await entro(caro)) && (await marcas(caro)) === 1, 'y su «Reintentar» la marca, una vez')
+
+  // Con un archivo: Storage lo recibe y la acción que lo anota ya no corre.
+  const ot = await uno("select id from ordenes_trabajo where estado = 'EN_PROCESO' order by numero limit 1")
+  const administracion = await abrir(TELEFONO)
+  if (!(await entrar(administracion, ADMINISTRACION, CLAVE))) throw new Error('No entró Administración')
+  await administracion.goto(`${BASE}/ordenes/${ot.id}?tab=documentos`, { waitUntil: 'networkidle' })
+  const tarjetaOc = administracion.locator('[data-oc-del-cliente]')
+  const deAntes = Number(await tarjetaOc.getAttribute('data-oc-del-cliente'))
+  if (deAntes > 0) await tarjetaOc.getByRole('button', { name: 'Subir otra' }).click()
+  const elegirLaOc = () => tarjetaOc.locator('input[type="file"]').setInputFiles({ name: 'oc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') })
+  const ocs = () =>
+    uno(
+      `select count(*)::int as archivos, count(a.id)::int as anotadas from storage.objects o left join ot_adjuntos a on a.ruta_storage = o.name
+        where o.bucket_id = 'adjuntos-ot' and o.name like 'ot/' || $1 || '/oc-cliente-%'`,
+      [ot.id],
+    )
+  await cerrarSesion(ADMINISTRACION)
+  await elegirLaOc()
+  await tarjetaOc.getByText('tu sesión se cerró').waitFor({ timeout: 20000 }).catch(() => {})
+  await tarjetaOc.screenshot({ path: `${CAPTURAS}/clave-con-archivo-390.png` })
+  comprobar((await tarjetaOc.getByText('tu sesión se cerró').count()) === 1, 'al subir un archivo, la tarjeta le dice a Administración que su sesión se cerró')
+  comprobar(((o) => o.archivos === deAntes + 1 && o.anotadas === deAntes)(await ocs()), 'el archivo llegó a Storage, sin anotarse')
+  const deVuelta = await administracion.context().newPage()
+  comprobar(await entrar(deVuelta, ADMINISTRACION, CLAVE), 'Administración entra en otra pestaña')
+  await administracion.bringToFront()
+  for (let i = 0; i < 40 && (await ocs()).archivos > deAntes; i++) await administracion.waitForTimeout(250)
+  comprobar((await ocs()).archivos === deAntes, 'y el que quedó suelto se quita solo')
+  await elegirLaOc()
+  await administracion.waitForFunction((n) => Number(document.querySelector('[data-oc-del-cliente]')?.getAttribute('data-oc-del-cliente')) === n, deAntes + 1, { timeout: 20000 }).catch(() => {})
+  comprobar(((o) => o.archivos === deAntes + 1 && o.anotadas === deAntes + 1)(await ocs()), 'al elegirlo otra vez queda uno, anotado')
 
   // La suya.
   const propia = await cambiarLaClave(administrador, admin.correo)
@@ -235,7 +305,7 @@ try {
   console.error(e)
 } finally {
   await comoRrhh(async () => {
-    for (const p of [ana, beto]) await db.query("select public.rrhh_dar_de_baja_trabajador(id, (now() at time zone 'America/Lima')::date) from public.trabajadores where id = $1 and activo", [p.id])
+    for (const p of gente) await db.query("select public.rrhh_dar_de_baja_trabajador(id, (now() at time zone 'America/Lima')::date) from public.trabajadores where id = $1 and activo", [p.id])
   }).catch((e) => fallas.push(`No se dio de baja a los inventados: ${e.message}`))
   for (const { id, encrypted_password } of anteriores) {
     await db.query('update auth.users set encrypted_password = $1 where id = $2', [encrypted_password, id]).catch((e) => fallas.push(`No se repuso una clave: ${e.message}`))
