@@ -25,6 +25,7 @@ import {
   esCodigoDeOt,
   faltaElPrecio,
   llaveParecido,
+  lugaresDelCodigo,
   montoMixto,
   esUnidadDeDiseno,
   noEsUnidad,
@@ -35,7 +36,7 @@ import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { margenDelCodigo } from '@/lib/dominio/margen-del-cierre'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { cantidad, fecha, moneda, parteDe, porcentaje } from '@/lib/format'
-import { exigirPermiso } from '@/lib/sesion'
+import { exigirPermiso, puede } from '@/lib/sesion'
 
 export const metadata = { title: 'Códigos internos' }
 
@@ -69,7 +70,13 @@ const abierto = (c: ResumenCodigo) => c.cierre === null
  * (supervisión del 23/12/2026). El «OT N» es el de una garantía o un
  * mantenimiento, no el de una unidad.
  */
-const sinUnidad = (c: ResumenCodigo) => c.unidades === 0 && c.ordenes === 0 && esUnidadDeDiseno(c.codigo) && !esCodigoDeOt(c.codigo)
+const sinUnidad = (c: ResumenCodigo, d: CodigoDeDiseno | undefined) =>
+  c.unidades === 0 &&
+  c.ordenes === 0 &&
+  esUnidadDeDiseno(c.codigo) &&
+  !esCodigoDeOt(c.codigo) &&
+  // Anular el documento es la forma de arreglar un código mal escrito: lo que solo quedó ahí ya no espera a nadie.
+  (lugaresDelCodigo(c, d).length > 0 || tieneCosto(c))
 
 /**
  * Los filtros de la lista. «Parecidos» es lo que Gerencia tiene que verificar a
@@ -83,12 +90,13 @@ const FILTROS: Record<string, (c: ResumenCodigo, parecido: boolean, diseno: Codi
   costo: (c) => tieneCosto(c),
   parecidos: (_, parecido) => parecido,
   'por-completar': (c) => porCompletar(c),
-  'sin-unidad': (c) => sinUnidad(c),
+  'sin-unidad': (c, _, d) => sinUnidad(c, d),
   'sin-diseno': (c, _, d) => esUnidadDeDiseno(c.codigo) && (!d || d.planos + d.etapas + d.materiales === 0),
 }
 
 export default async function PaginaCodigosInternos({ searchParams }: PageProps<'/codigos-internos'>) {
-  await exigirPermiso('codigos_internos.ver')
+  const perfil = await exigirPermiso('codigos_internos.ver')
+  const verMargen = puede(perfil, 'cotizaciones.ver_pdf_comercial')
   const params = await searchParams
   const q = typeof params.q === 'string' ? params.q.trim() : ''
   const filtro = typeof params.ver === 'string' && Object.hasOwn(FILTROS, params.ver) ? params.ver : null
@@ -239,8 +247,9 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
           </p>
           {filtro === 'sin-unidad' && codigos.length > 0 && (
             <p className="text-sm text-texto" data-que-hacer-sin-unidad>
-              Están en documentos, pero ninguna unidad ni ninguna OT los lleva, así que su costo no llega a ninguna OT. Si la unidad existe, regístrala con
-              ese mismo código y todo se junta solo; si el código está mal escrito, se corrige en su documento.
+              Ninguna unidad ni OT lleva estos códigos: su costo queda suelto. Si la unidad existe, Administración le pone ese mismo código al cargar su OT o
+              con «Editar OT», y todo se junta solo. Si está mal escrito, se corrige en su documento; la salida de almacén se devuelve en el kardex y se
+              registra otra vez con el código correcto.
             </p>
           )}
           {imagenes === null && <AvisoSinImagenes />}
@@ -262,6 +271,7 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
                   avance={avances.get(c.codigo)}
                   imagen={imagenes?.get(c.codigo)}
                   hueco={conHueco}
+                  verMargen={verMargen}
                 />
               </li>
             ))}
@@ -289,6 +299,7 @@ function FilaCodigo({
   avance,
   imagen,
   hueco,
+  verMargen,
 }: {
   codigo: ResumenCodigo
   parecidos: string[]
@@ -299,6 +310,8 @@ function FilaCodigo({
   imagen: { id: string } | undefined
   /** Las demás filas de la página tienen imagen: esta guarda su ancho en el monitor. */
   hueco: boolean
+  /** Quien no ve el precio recibe todo margen vacío: no se le dice que se cerró sin él. */
+  verMargen: boolean
 }) {
   const costo = costoDelCodigo(c)
   const sinPrecio = faltaElPrecio(costo.pen + costo.usd, c.materiales_sin_precio + c.horas_sin_costo)
@@ -383,7 +396,7 @@ function FilaCodigo({
             )}
             {costo.usd > 0 && <span className="block font-normal text-texto">+ {moneda(costo.usd, 'USD')} sin cambio</span>}
           </dd>
-          {(margen.pct !== null || margen.hoy !== null) && (
+          {(margen.pct !== null || (margen.alCierre && verMargen)) && (
             <>
               <dt className="text-texto-suave">{margen.alCierre ? 'Margen al cierre' : 'Margen a hoy'}</dt>
               <dd data-margen={margen.pct ?? 'sin-margen'}>

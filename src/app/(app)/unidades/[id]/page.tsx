@@ -98,6 +98,8 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
   const costoAparte = costosAparte.reduce((s, c) => s + (c?.pen ?? 0), 0)
   const aparteSinCifra = costosAparte.filter((c) => c === null).length
   const aparteIncompleto = costosAparte.some((c) => c !== null && c.sinPrecio + c.sinCambio + c.sinCosto > 0)
+  // En ámbar, solo lo gastado en garantías, como en la unidad sin código: el mantenimiento es un trabajo más.
+  const garantiaConCosto = aparte.some((o) => o.tipo_trabajo === 'GARANTIA' && (costos?.get(o.id)?.pen ?? 0) > 0)
   const nombreDeLoAparte = garantias === 0 ? 'mantenimientos' : mantenimientos === 0 ? 'garantías' : 'garantías y mantenimientos'
   const cuantasAparte = [
     garantias > 0 && `${garantias} ${garantias === 1 ? 'garantía' : 'garantías'}`,
@@ -176,20 +178,20 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
               )}
               {aparte.length > 0 && (
                 <Cifra
-                  etiqueta={`En ${nombreDeLoAparte}`}
+                  etiqueta="Costo aparte"
                   valor={aparteSinCifra === aparte.length ? '—' : moneda(costoAparte)}
                   pie={
                     aparteSinCifra > 0
                       ? `No se pudo calcular el costo de ${aparteSinCifra} de ${aparte.length}`
                       : [
-                          'Cada OT lleva su propio costo',
+                          `En sus ${nombreDeLoAparte}, cada OT con el suyo`,
                           delCodigo && `con lo del código, la unidad suma ${moneda(delCodigo.pen + costoAparte)}`,
                           aparteIncompleto && 'incompleto',
                         ]
                           .filter(Boolean)
                           .join(' · ')
                   }
-                  tono={costoAparte > 0 || aparteSinCifra > 0 ? 'aviso' : undefined}
+                  tono={garantiaConCosto || aparteIncompleto || aparteSinCifra > 0 ? 'aviso' : undefined}
                 />
               )}
               <Cifra etiqueta="Órdenes" valor={String(historia.ordenes.length)} pie={cuantasAparte || 'Ninguna garantía'} />

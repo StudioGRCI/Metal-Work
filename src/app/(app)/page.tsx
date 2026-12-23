@@ -523,7 +523,7 @@ async function OrdenesDelTaller({ perfil }: { perfil: PerfilSesion }) {
                                       {costo.sinPrecio} {costo.sinPrecio === 1 ? 'despacho' : 'despachos'} sin precio
                                     </span>
                                   )}
-                                  {costo.cierre && <span className="block text-texto-suave">Costeo cerrado en {moneda(costo.cierre.costo)}</span>}
+                                  {costo.cierre && <span className="block text-texto-suave">{tramos(`Costeo cerrado en ${moneda(costo.cierre.costo)}`)}</span>}
                                   {costo.sinCosto > 0 && <span className="block text-aviso">Horas sin costo</span>}
                                   {costo.sinCambio > 0 && <span className="block text-aviso">Falta tipo de cambio</span>}
                                 </>

@@ -285,9 +285,16 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
               valor={<span data-costo-codigo={delCodigo.pen}>{moneda(delCodigo.pen)}</span>}
               pie={
                 faltanteDelCosto({ sinPrecio: delCodigo.sinPrecio, horasSinCosto: delCodigo.sinCosto, sinCambio: delCodigo.sinCambio })
-                  ?? (delCodigo.margenPct !== null
-                    ? `${delCodigo.cierre ? 'Margen al cierre' : 'Margen a hoy'} ${porcentajeYMonto(delCodigo.margenPct, delCodigo.margenPen, 'PEN', 1)} · el costo del código ${delCodigo.codigo}`
-                    : `El costo del código ${delCodigo.codigo}`)
+                  ?? [
+                    delCodigo.margenPct !== null
+                      ? `${delCodigo.cierre ? 'Margen al cierre' : 'Margen a hoy'} ${porcentajeYMonto(delCodigo.margenPct, delCodigo.margenPen, 'PEN', 1)}`
+                      : delCodigo.margenDeHoy && 'Se cerró sin margen',
+                    // La cifra es el costo de hoy y el margen, el del cierre: sin esto se leían como de la misma fecha.
+                    hoySeria(delCodigo),
+                    `${delCodigo.margenPct !== null || delCodigo.margenDeHoy ? 'el' : 'El'} costo del código ${delCodigo.codigo}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
               }
               tono={delCodigo.sinPrecio + delCodigo.sinCosto + delCodigo.sinCambio > 0 ? 'aviso' : 'neutro'}
             />
@@ -567,7 +574,17 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
                 </section>
               )}
               {puedeFijarPresupuesto && !delCodigo.cierre && (
-                <FijarPresupuesto ordenId={orden.id} manual={expediente.presupuesto?.origen === 'MANUAL'} seVe={delCodigo.presupuestoPen !== null} />
+                <FijarPresupuesto
+                  ordenId={orden.id}
+                  manual={expediente.presupuesto?.origen === 'MANUAL'}
+                  seVe={
+                    delCodigo.presupuestoPen !== null
+                      ? 'ARRIBA'
+                      : delCodigo.pen <= 0 && (expediente.presupuesto?.presupuesto_pen ?? null) !== null
+                        ? 'CON_COSTO'
+                        : 'CON_COTIZACION'
+                  }
+                />
               )}
               {puede(perfil, 'codigos_internos.ver') && (
                 <p className="text-sm">
@@ -1281,10 +1298,12 @@ function PresupuestoDeLaCarroceria({
   )
 }
 
+/** Con el costeo cerrado, el margen de hoy si ya no es el que quedó congelado. */
+const hoySeria = (costo: CostoDeOrden) => costo.margenDeHoy && `hoy sería ${porcentaje(costo.margenDeHoy.pct, 1)}`
+
 /** El costo del código de la unidad: lo mismo que la lista de Códigos internos, con su cierre. */
 function CostoDelCodigo({ costo, verMargen }: { costo: CostoDeOrden; verMargen: boolean }) {
   const falta = faltanteDelCosto({ sinPrecio: costo.sinPrecio, horasSinCosto: costo.sinCosto, sinCambio: costo.sinCambio })
-  const hoySeria = costo.margenDeHoy ? ` · hoy sería ${porcentaje(costo.margenDeHoy.pct, 1)}` : ''
   return (
     <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
       <CifraMargen
@@ -1296,13 +1315,16 @@ function CostoDelCodigo({ costo, verMargen }: { costo: CostoDeOrden; verMargen: 
         <CifraMargen
           etiqueta={costo.cierre ? 'Margen al cierre' : 'Margen a hoy'}
           valor={costo.margenPct === null ? '—' : porcentaje(costo.margenPct, 1)}
-          pie={
+          pie={[
             costo.margenPct === null
               ? costo.cierre
-                ? `Se cerró sin margen: no tenía cotización aprobada con precio${hoySeria}`
+                ? 'Se cerró sin margen: no tenía cotización aprobada con precio'
                 : 'Sin cotización aprobada con precio, o sin costo todavía'
-              : `${costo.margenPen === null ? '' : `${moneda(costo.margenPen)} · `}sobre la cotización aprobada sin IGV${hoySeria}`
-          }
+              : `${costo.margenPen === null ? '' : `${moneda(costo.margenPen)} · `}sobre la cotización aprobada sin IGV`,
+            hoySeria(costo),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           tono={costo.margenPct !== null && costo.margenPct < 0 ? 'peligro' : undefined}
         />
       )}

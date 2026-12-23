@@ -76,7 +76,7 @@ import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { totalConIgv } from '@/lib/dominio/finanzas'
 import { situacionCompra, validacionDeCompra } from '@/lib/dominio/logistica'
 import { margenDelCodigo } from '@/lib/dominio/margen-del-cierre'
-import { describirRecorridoDeLaCotizacion, recorridoDeLaUnidad, type PasoDescrito } from '@/lib/dominio/recorrido'
+import { describirRecorridoDeLaCotizacion, quienTieneLaCorreccion, recorridoDeLaUnidad, type PasoDescrito } from '@/lib/dominio/recorrido'
 import { ESTADO_REPORTE, type EstadoReporte } from '@/lib/dominio/reporte-diario'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { horasCortas } from '@/lib/dominio/rrhh'
@@ -643,8 +643,8 @@ function IndicadorMargen({ c, codigo }: { c: ResumenCodigo; codigo: string }) {
     }
     // El margen se congeló con su costo: los dos dan la venta de ese día.
     const venta = m.pen + z.costo_pen
-    // El presupuesto de ese día no se guarda: vale el de hoy solo si es el fijado a mano (cerrado no se cambia) o si la venta es la misma.
-    const presupuesto = v && (v.presupuesto_fijado || Math.abs((v.precio_neto_pen ?? 0) - venta) < 0.01) ? v.presupuesto_pen : null
+    // El presupuesto de ese día no se guarda, y el fijado a mano se puede cambiar después: vale solo el de la cotización, si la venta es la misma.
+    const presupuesto = v && !v.presupuesto_fijado && Math.abs((v.precio_neto_pen ?? 0) - venta) < 0.01 ? v.presupuesto_pen : null
     const sePaso = presupuesto !== null && z.costo_pen > presupuesto
     return (
       <Indicador
@@ -1699,6 +1699,8 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                         {oc.requerimientos && ` · ${oc.requerimientos}`}
                       </p>
                       <p className="text-xs text-texto sm:hidden">{oc.proveedor}</p>
+                      {/* En el teléfono, aquí: la columna del importe la partía en seis renglones. */}
+                      {notaDeLaCompra.has(oc.id) && <p className="text-xs text-texto-suave sm:hidden">{notaDeLaCompra.get(oc.id)}</p>}
                     </TD>
                     <TD className="hidden align-top sm:table-cell">{oc.proveedor}</TD>
                     <TD className="align-top">
@@ -1712,7 +1714,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                         </p>
                       )}
                       {notaDeLaCompra.has(oc.id) && (
-                        <p className="text-xs text-texto-suave" data-nota-de-la-compra>
+                        <p className="hidden text-xs text-texto-suave sm:block" data-nota-de-la-compra>
                           {notaDeLaCompra.get(oc.id)}
                         </p>
                       )}
@@ -1852,6 +1854,12 @@ async function VistaDocumentos({ codigo, perfil }: { codigo: string; perfil: Per
   )
 }
 
+const ESTADO_DE_LA_CORRECCION = {
+  VENTAS: 'Gerencia rechazó la corrección y Ventas tiene que subir otra',
+  GERENCIA: 'Ventas la corrigió y Gerencia todavía no aprueba la versión nueva',
+  SIN_SABER: 'Tiene una corrección sin aprobar',
+}
+
 /**
  * La cotización aprobada de este código y sus facturas de venta con cada cobro
  * y su voucher (migración 20261015124000). Solo lectura: factura Contabilidad y
@@ -1860,6 +1868,15 @@ async function VistaDocumentos({ codigo, perfil }: { codigo: string; perfil: Per
 async function VistaFacturacion({ codigo, perfil }: { codigo: string; perfil: PerfilSesion }) {
   const puedeBajar = puede(perfil, PERMISOS_BAJAR_COTIZACION)
   const [cotizaciones, facturas] = await Promise.all([cotizacionesAprobadas(codigo), facturasDelCodigo(codigo)])
+  // Quién tiene la corrección abierta lo dice el recorrido; sin él, solo que hay una.
+  const enCorreccion = cotizaciones.flatMap((c) => (c.en_correccion && c.cotizacion_id ? [c.cotizacion_id] : []))
+  const recorridos =
+    enCorreccion.length === 0
+      ? null
+      : await recorridoDeCotizaciones(enCorreccion).catch((e: unknown) => {
+          console.error('Código interno: no se pudo leer quién tiene la corrección de la cotización.', e)
+          return null
+        })
   const deMoneda = (m: string | null): CodigoMoneda => (m === 'USD' ? 'USD' : 'PEN')
   const otraMoneda = (m: CodigoMoneda): CodigoMoneda => (m === 'USD' ? 'PEN' : 'USD')
   return (
@@ -1905,7 +1922,8 @@ async function VistaFacturacion({ codigo, perfil }: { codigo: string; perfil: Pe
                       <p className="text-xs text-texto-suave">{c.cliente ?? 'Cliente sin registrar'}</p>
                       {c.en_correccion && (
                         <p className="text-xs text-aviso" data-correccion>
-                          Tiene una corrección sin aprobar: el total es el último que aprobó Gerencia y puede cambiar.
+                          {ESTADO_DE_LA_CORRECCION[quienTieneLaCorreccion((c.cotizacion_id && recorridos?.get(c.cotizacion_id)) || []) ?? 'SIN_SABER']}: el
+                          monto es el último aprobado y puede cambiar.
                         </p>
                       )}
                       {/* Lo facturado en la otra moneda va aparte: sumarlo mezclaba soles con dólares (20261126960000).

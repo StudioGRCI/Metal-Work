@@ -15,7 +15,7 @@ import { ventaSinEsperar } from '@/lib/datos/reglas-entre-areas'
 import { PERMISOS_BAJAR_COTIZACION, rutaParaBajarCotizacion } from '@/lib/descarga'
 import { nombreMoneda } from '@/lib/dominio/caja'
 import { comoVaLaUnidad, esperaFactura, rotuloDeCodigos, totalConIgv, type UnidadDeCotizacion } from '@/lib/dominio/finanzas'
-import { describirRecorridoDeLaCotizacion, haceDias } from '@/lib/dominio/recorrido'
+import { describirRecorridoDeLaCotizacion, haceDias, quienTieneLaCorreccion } from '@/lib/dominio/recorrido'
 import { REGLAS_DE_LA_VENTA } from '@/lib/dominio/seguir-sin-esperar'
 import { fecha, hoyLima, moneda, parteDe, porcentaje, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -169,10 +169,10 @@ function esperaDe(
 function correccionDe(c: CotizacionParaFacturar, recorridos: Recorridos | null): { insignia: string; aviso: string } | null {
   if (!c.en_correccion) return null
   const pasos = (c.cotizacion_id && recorridos?.get(c.cotizacion_id)) || []
-  const espera = (paso: string) => pasos.some((p) => p.situacion === 'AHORA' && p.paso === paso)
+  const laTiene = quienTieneLaCorreccion(pasos)
   const total = 'El total de arriba es el último que aprobó Gerencia: se factura cuando apruebe la corrección, porque puede cambiar.'
-  if (espera('CORRECCION')) return { insignia: 'Corrección rechazada', aviso: `Gerencia rechazó la corrección de esta cotización y Ventas tiene que subir otra. ${total}` }
-  if (espera('REVISION')) return { insignia: 'En corrección', aviso: `Ventas corrigió esta cotización y Gerencia todavía no aprueba la versión nueva. ${total}` }
+  if (laTiene === 'VENTAS') return { insignia: 'Corrección rechazada', aviso: `Gerencia rechazó la corrección de esta cotización y Ventas tiene que subir otra. ${total}` }
+  if (laTiene === 'GERENCIA') return { insignia: 'En corrección', aviso: `Ventas corrigió esta cotización y Gerencia todavía no aprueba la versión nueva. ${total}` }
   return { insignia: 'En corrección', aviso: `Esta cotización tiene una corrección que Gerencia todavía no aprueba. ${total}` }
 }
 
