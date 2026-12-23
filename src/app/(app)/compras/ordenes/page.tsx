@@ -416,7 +416,7 @@ function FilaCompra({
     </a>
   )
   const origen = ORIGEN_COMPRA[c.origen === 'DIRECTA' && c.requerimientos.length > 0 ? 'RQ' : c.origen]
-  const situacion = situacionCompra(c)
+  const situacion = situacionCompra({ ...c, completa: Boolean(plazo?.completa_en) && !c.observada_entera })
   const corregida = correccionDeLaFecha(recorrido)
   // Quién la tiene ahora y hace cuántos días; abierto, cada paso y lo que anotó Logística.
   const historia = (
@@ -491,6 +491,12 @@ function FilaCompra({
         {c.motivo_rechazo && (
           <p className="mt-1 text-xs text-peligro">
             {c.aprobacion === 'ANULADA' ? 'Anulada' : 'Rechazada'}: {c.motivo_rechazo}
+          </p>
+        )}
+        {/* Lo observado se resuelve leyendo qué anotó Almacén: antes había que buscarlo en el kardex. */}
+        {situacion.tono === 'peligro' && c.validacion === 'OBSERVADO' && c.observaciones.length > 0 && (
+          <p className="mt-1 text-xs text-texto-suave" data-observado-por-almacen>
+            <span className="font-medium text-texto">Almacén anotó:</span> {c.observaciones.join(' · ')}
           </p>
         )}
         <p className="text-xs text-texto-suave xl:hidden">Para {para || '—'}</p>

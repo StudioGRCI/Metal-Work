@@ -108,28 +108,29 @@ export async function controlDeCompras(desde: string | null, hasta: string | nul
   )
 }
 
-/** Una línea que Almacén puede recibir sin la entrega de Logística (regla 18). */
+/** Una línea con algo por recibir en el Control de compras. */
 export type LineaPorRecibir = {
   linea: string
   descripcion: string
   unidad: string | null
   comprada: number
   pendiente: number
-  /** Almacén ya recibió una parte de esta OC por aquí: lo que falta entra sin otro motivo. */
+  /** La OC ya se entregó a Almacén, por el conductor o por aquí, y llegó incompleta: lo que falta entra sin motivo. */
   yaRecibida: boolean
 }
 
 /**
- * Lo que Almacén puede recibir hoy sin que Logística haya marcado la entrega
- * (`lineas_por_recibir_sin_entrega`, entrega 3), por OC. Si no se pudo leer,
- * `null` y se anota en el registro: la pantalla sigue sin ofrecer recibir, que
- * es lo de antes.
+ * Lo que Almacén puede recibir hoy en el Control de compras, por OC
+ * (`lineas_por_recibir_sin_entrega`): lo que llegó sin que Logística marcara la
+ * entrega (regla 18) y lo que falta de una compra que llegó incompleta, la haya
+ * traído el conductor o no. Si no se pudo leer, `null` y se anota en el
+ * registro: la pantalla sigue sin ofrecer recibir.
  */
 export async function lineasPorRecibirSinEntrega(): Promise<Map<string, LineaPorRecibir[]> | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('lineas_por_recibir_sin_entrega')
   if (error) {
-    console.error(`No se pudo leer lo que Almacén puede recibir sin la entrega: ${error.message}`)
+    console.error(`No se pudo leer lo que Almacén puede recibir en el Control de compras: ${error.message}`)
     return null
   }
   const porCompra = new Map<string, LineaPorRecibir[]>()
