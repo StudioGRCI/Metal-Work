@@ -205,7 +205,7 @@ decididas. Una función que manda un aviso dice cinco cosas, no una:
    nunca con `left(…, n)`, que cortaba palabras a la mitad.
 
 Los títulos son la llave de 3 y 4: cambiar el texto de uno obliga a cambiarlo
-también ahí. Los checks 596 y 597 lo prueban.
+también ahí. Los checks 596, 597 y 598 lo prueban.
 
 ## Trampas
 
