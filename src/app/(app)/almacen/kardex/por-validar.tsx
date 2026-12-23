@@ -82,7 +82,7 @@ function EntregaParaValidar({ entrega, puedeValidar, abreOt, alValidar }: {
   const faltaAlgo = entrega.lineas.some((l) => Number(llego[l.id]) < l.cantidad || observar[l.id])
 
   return (
-    <form onSubmit={alEnviar} className="rounded-[var(--radius-base)] border border-borde bg-superficie" aria-labelledby={`${prefijo}-titulo`}>
+    <form onSubmit={alEnviar} className="rounded-[var(--radius-base)] border border-borde bg-superficie" aria-labelledby={`${prefijo}-titulo`} data-fila-de={entrega.compraId}>
       <input type="hidden" name="compra_id" value={entrega.compraId} />
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-borde px-4 py-3">
         <div className="min-w-0">

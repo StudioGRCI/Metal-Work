@@ -1,7 +1,7 @@
 'use client'
 
 import { Eye, EyeOff } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
@@ -37,6 +37,13 @@ export function FormularioIngreso({ redirigir }: { redirigir: string }) {
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
   const [verClave, setVerClave] = useState(false)
+
+  // El número sobre el ícono es de la cuenta que salió: en un celular compartido
+  // se quedaba el suyo. Al entrar lo vuelve a poner la campana (`campana.tsx`).
+  useEffect(() => {
+    const aparato = navigator as Navigator & { clearAppBadge?: () => Promise<void> }
+    aparato.clearAppBadge?.().catch(() => {})
+  }, [])
 
   async function ingresar(evento: React.FormEvent) {
     evento.preventDefault()

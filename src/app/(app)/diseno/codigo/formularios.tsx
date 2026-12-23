@@ -13,6 +13,7 @@ import { SeleccionBuscable, type OpcionBuscable } from '@/components/ui/seleccio
 import { ConfirmarAccion, Ventana } from '@/components/ui/ventana'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, yaEntroSinVentana } from '@/lib/acciones'
 import { MAXIMO_ADJUNTO_MB, subirParteDeFicha } from '@/lib/adjuntos'
+import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { fueraDelPlazo } from '@/lib/dominio/cronograma'
 import { esParteDeFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
 import {
@@ -29,6 +30,7 @@ import {
   rutaPlanoCodigo,
   type VistaDiseno,
 } from '@/lib/dominio/diseno-codigos'
+import { loQueReabreLaPrimeraEtapa, type OtsPorCodigo } from '@/lib/dominio/tiempos-entrega'
 import { navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, refrescarSiEsDeLaPestana, useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cantidad, fecha } from '@/lib/format'
 import { subirArchivoPrivado } from '@/lib/subida-privada'
@@ -997,7 +999,10 @@ export function ArmarEtapaDeMiArea({
   irAlCodigo = false,
   codigoSugerido,
   codigos = [],
+  otTerminadas,
 }: {
+  /** Las OT que Administración ya dio por terminadas, por código: la primera etapa las vuelve a abrir. `null` si no se pudo leer. */
+  otTerminadas: OtsPorCodigo | null
   /** Sin él, la ventana pide el código interno. */
   codigo?: string
   /** El que pide la ventana sale ya escrito con lo buscado. */
@@ -1018,13 +1023,27 @@ export function ArmarEtapaDeMiArea({
   const [mensaje, setMensaje] = useState('')
   const linea = useRef<HTMLParagraphElement>(null)
   const escrito = useRef('')
+  // El código que se está escribiendo en la ventana que lo pide: si su OT ya está terminada, se dice ahí mismo.
+  const [tecleado, setTecleado] = useState(codigoSugerido ?? '')
+  const suCodigo = normalizarCodigo(codigo ?? tecleado)
+  // Si no se pudo leer, se dice con el código ya escrito: con la ventana recién abierta no se habla de ninguno.
+  const porAbrir = areas.length === 0 || suCodigo === '' ? [] : otTerminadas === null ? null : (otTerminadas[suCodigo] ?? [])
+  const reabre = loQueReabreLaPrimeraEtapa(porAbrir)
   const cerrar = () => setAbierta(false)
+  // El código sale escrito con lo buscado en ese momento.
+  const abrir = () => {
+    setTecleado(codigoSugerido ?? '')
+    setAbierta(true)
+  }
   const va = irAlCodigo || !codigo
   const { alEnviar, enviando, error } = useEnvio(guardarEtapaDeArea, (r, desde) => {
     setAbierta(false)
     if (va) {
       // `armada=<código>`: la pantalla de ese código dice qué pasó, con el cursor en el aviso.
-      navegarSiEsDeLaPestana(router, `/planos?${new URLSearchParams({ q: codigo ?? escrito.current, armada: codigo ?? escrito.current })}`, desde, {
+      // `reabrio`: las OT que volvieron a abrirse con ella, para decirlo ahí también.
+      const reabrio = r.datos?.reabiertas ?? []
+      const suya = codigo ?? escrito.current
+      navegarSiEsDeLaPestana(router, `/planos?${new URLSearchParams({ q: suya, armada: suya, ...(reabrio.length > 0 && { reabrio: reabrio.join(',') }) })}`, desde, {
         dice: r.mensaje ?? 'Etapa armada, por confirmar.',
         enlace: 'Ver el código',
       })
@@ -1056,14 +1075,14 @@ export function ArmarEtapaDeMiArea({
             Recursos Humanos todavía no le dio a {unaSola ? unaSola.nombre : 'tus áreas'} una etapa en este código. Puedes armarla tú con su plazo: queda
             por confirmar, y ya armas tu cronograma debajo.
           </p>
-          <Boton type="button" variante="contorno" tamano="sm" className="shrink-0" onClick={() => setAbierta(true)}>
+          <Boton type="button" variante="contorno" tamano="sm" className="shrink-0" onClick={abrir}>
             <ListPlus aria-hidden className="size-4" />
             Armar la etapa de mi área
           </Boton>
         </div>
       )}
       {!enLaTarjeta && areas.length > 0 && (
-        <Boton type="button" variante="secundario" tamano="sm" onClick={() => setAbierta(true)}>
+        <Boton type="button" variante="secundario" tamano="sm" onClick={abrir}>
           <ListPlus aria-hidden className="size-4" />
           Armar la etapa de mi área
         </Boton>
@@ -1107,6 +1126,7 @@ export function ArmarEtapaDeMiArea({
                   autoCapitalize="characters"
                   list={codigos.length > 0 ? `armar-etapa-codigos-${llave}` : undefined}
                   defaultValue={codigoSugerido}
+                  onChange={(e) => setTecleado(e.target.value)}
                   placeholder="PLA_SR_O4_1_26/28"
                   required
                   className="font-mono"
@@ -1120,6 +1140,14 @@ export function ArmarEtapaDeMiArea({
                 )}
               </Campo>
             )}
+            {/* Siempre puesta: al terminar de escribir el código, se anuncia. */}
+            <p
+              role="status"
+              className={reabre ? 'rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-pretty text-sm text-aviso' : 'sr-only'}
+              data-vuelve-a-abrir=""
+            >
+              {reabre}
+            </p>
             {unaSola ? (
               <input type="hidden" name="area" value={unaSola.id} />
             ) : (

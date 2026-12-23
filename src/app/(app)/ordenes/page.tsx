@@ -234,7 +234,11 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
           : habiles === null
             ? null
             : {
-                texto: habiles === 0 ? 'se entrega hoy' : `faltan ${habiles} ${habiles === 1 ? 'día hábil' : 'días hábiles'} de taller`,
+                texto:
+                  habiles === 0
+                    ? 'se entrega hoy'
+                    : // Terminada, el taller ya acabó: los días que quedan son para entregarla.
+                      `${habiles === 1 ? 'falta' : 'faltan'} ${habiles} ${habiles === 1 ? 'día hábil' : 'días hábiles'} ${orden.estado === 'TERMINADA' ? 'para entregarla' : 'de taller'}`,
                 clase: habiles <= 3 ? 'font-medium text-aviso' : 'text-texto-suave',
               },
     }

@@ -558,6 +558,100 @@ export async function darPorTerminadaLaGarantia(_previo: unknown, datos: FormDat
   return { ok: true, mensaje: analisis.data.tipo === 'MANTENIMIENTO' ? 'Mantenimiento terminado.' : 'Garantía terminada.' }
 }
 
+/** Lo que contesta dar o deshacer el término: en qué estado quedó la OT, o `null` si no se pudo leer. */
+type EstadoQueQuedo = { estado: string | null }
+
+/**
+ * La base mueve el estado al cerrar la transacción, después de contestar, y una
+ * regla o un fallo lo pueden detener: se mira cómo quedó antes de decir que
+ * «quedó terminada» (hallazgo de la auditoría del 2026-12-23).
+ */
+async function comoQuedoSuEstado(supabase: Awaited<ReturnType<typeof createClient>>, ordenId: string): Promise<string | null> {
+  const { data } = await supabase.from('ordenes_trabajo').select('estado').eq('id', ordenId).maybeSingle()
+  return data?.estado ?? null
+}
+
+/** Las pantallas que muestran el estado de la OT o lo que espera su vehículo. */
+function ponerAlDiaElTermino(ordenId: string) {
+  revalidatePath(`/ordenes/${ordenId}`)
+  revalidatePath('/ordenes')
+  revalidatePath('/avance')
+  revalidatePath('/vehiculos')
+}
+
+/**
+ * Administración da por terminada la OT cuyo código no tiene etapas: no hay
+ * áreas que la cierren (decisión de DKS del 2026-12-23, migración
+ * 20270101100000). La base exige el mismo permiso, `ordenes.editar`; pide la
+ * nota si el taller no reportó el 100 %, y pasa la OT a «Terminada» por lo
+ * registrado, no por un cambio a mano.
+ */
+export async function darPorTerminadaLaOt(_previo: unknown, datos: FormData): Promise<ResultadoAccion<EstadoQueQuedo>> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'ordenes.editar')) {
+    return { ok: false, error: 'La OT de un código sin etapas la da por terminada Administración.' }
+  }
+  const analisis = z
+    .object({ orden_id: z.guid(), nota: z.string().trim().max(500, 'La nota va en 500 caracteres como máximo.').optional() })
+    .safeParse(Object.fromEntries(datos))
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Datos incompletos.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('dar_por_terminada_la_ot', {
+    p_orden: analisis.data.orden_id,
+    p_nota: analisis.data.nota || null,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (!data) return { ok: false, error: NO_TOCO_NADA }
+
+  const estado = await comoQuedoSuEstado(supabase, analisis.data.orden_id)
+  ponerAlDiaElTermino(analisis.data.orden_id)
+  return {
+    ok: true,
+    datos: { estado },
+    mensaje:
+      estado === null
+        ? 'La diste por terminada.'
+        : ['TERMINADA', 'ENTREGADA', 'FACTURADA'].includes(estado)
+          ? 'La OT quedó terminada.'
+          : 'La diste por terminada, pero la OT todavía no cambia de estado: abajo dice qué espera.',
+  }
+}
+
+/** Deshacer ese término, con su motivo, mientras la OT no se haya entregado (`deshacer_el_termino_de_la_ot`). */
+export async function deshacerElTerminoDeLaOt(_previo: unknown, datos: FormData): Promise<ResultadoAccion<EstadoQueQuedo>> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'ordenes.editar')) {
+    return { ok: false, error: 'El término que dio Administración lo deshace Administración.' }
+  }
+  const analisis = z
+    .object({
+      orden_id: z.guid(),
+      motivo: z.string().trim().min(5, 'Escribe por qué no estaba terminada.').max(500, 'El motivo va en 500 caracteres como máximo.'),
+    })
+    .safeParse(Object.fromEntries(datos))
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Datos incompletos.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('deshacer_el_termino_de_la_ot', {
+    p_orden: analisis.data.orden_id,
+    p_motivo: analisis.data.motivo,
+  })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (!data) return { ok: false, error: NO_TOCO_NADA }
+
+  const estado = await comoQuedoSuEstado(supabase, analisis.data.orden_id)
+  ponerAlDiaElTermino(analisis.data.orden_id)
+  return {
+    ok: true,
+    datos: { estado },
+    mensaje:
+      estado === 'TERMINADA'
+        ? 'Término deshecho, pero la OT todavía figura «Terminada». Si mañana sigue igual, avísale al administrador del sistema.'
+        : 'Término deshecho.',
+  }
+}
+
 const esquemaPonerCliente = z.object({
   orden_id: z.guid(),
   cliente_id: z.guid('Elige el cliente'),

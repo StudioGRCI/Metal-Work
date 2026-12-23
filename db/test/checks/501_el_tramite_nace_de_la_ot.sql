@@ -429,11 +429,12 @@ select public.revisar_tramites(pg_temp.laborable(pg_temp.hoy() + 75));
 select test.afirmar(not exists (select 1 from public.tramites where renueva_a = pg_temp.id('rev_viejo')),
   'si el Tramitador ya registró a mano la siguiente de la misma unidad, la revisión no abre otra renovación');
 
--- 4c. La OT que llega al 100 % --------------------------------------------------------------------
--- En producción la OT no pasa de «Aprobada»: el término es el 100 % del avance de
--- su código interno (decisión de StudioGRCI, 2026-11-27), que ve la revisión
--- diaria. El avance se finge aquí (check 405 prueba el de verdad): 100 % para el
--- código de esta unidad, 0 para los demás.
+-- 4c. La OT cuyo código terminó -------------------------------------------------------------------
+-- La revisión diaria recoge la OT cuyo código interno terminó y que sigue
+-- «Aprobada» (decisión de StudioGRCI, 2026-11-27), con la misma regla que pasa
+-- la OT a «Terminada» (migración 20270101100000). Esa regla se finge aquí (el
+-- check 610 prueba la de verdad): terminado ese día el código de esta unidad, y
+-- los demás no.
 reset role;
 select test.como_usuario(:'admin_id');
 insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
@@ -444,9 +445,10 @@ insert into public.ordenes_trabajo (cliente_id, unidad_id, sede_id, descripcion,
 values (:'cliente_id', :'unidad_c', :'sede_id', 'Check 501 · reparación al 100 %', 'MANTENIMIENTO', 'APROBADA');
 select set_config('prueba.ot_cien', (select id::text from public.ordenes_trabajo where descripcion = 'Check 501 · al 100 %'), true),
        set_config('prueba.ot_cien_rep', (select id::text from public.ordenes_trabajo where descripcion = 'Check 501 · reparación al 100 %'), true);
-create or replace function public.vehiculo_avance_del_codigo(p_codigo text)
-returns integer language sql stable set search_path to 'public' as $$
-  select case when public.normalizar_codigo_interno(p_codigo) = public.normalizar_codigo_interno('CHK501_C_26/72') then 100 else 0 end;
+create or replace function public.codigo_interno_terminado_el(p_codigo text)
+returns date language sql stable set search_path to 'public' as $$
+  select case when public.normalizar_codigo_interno(p_codigo) = public.normalizar_codigo_interno('CHK501_C_26/72')
+              then current_setting('prueba.dia_cien')::date end;
 $$;
 select set_config('prueba.dia_cien', pg_temp.laborable(pg_temp.hoy() + 1)::text, true);
 select set_config('prueba.r', (select r.avisos::text from public.revisar_tramites(current_setting('prueba.dia_cien')::date) r where r.tipo = 'DE_LA_OT'), true);
@@ -456,7 +458,7 @@ select test.afirmar(
   and (select bool_and(fecha_limite = public.sumar_dias_habiles(current_setting('prueba.dia_cien')::date, 15) and estado = 'POR_INICIAR')
          from public.tramites where orden_id = pg_temp.id('ot_cien'))
   and (select estado::text from public.ordenes_trabajo where id = pg_temp.id('ot_cien')) = 'APROBADA',
-  'la OT aprobada cuyo código llega al 100 % abre su tarjeta y sus placas en la revisión, con 15 días hábiles desde ese día');
+  'la OT aprobada cuyo código terminó abre su tarjeta y sus placas en la revisión, con 15 días hábiles desde ese día');
 select test.afirmar(not exists (select 1 from public.tramites where orden_id = pg_temp.id('ot_cien_rep')),
   'la de mantenimiento de la misma unidad, no');
 select test.afirmar(
