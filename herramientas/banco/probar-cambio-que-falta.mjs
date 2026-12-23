@@ -324,9 +324,19 @@ try {
   await pagina.screenshot({ path: join(CAPTURAS, 'registrar-un-dia-1440.png') })
 
   // Un rechazo no se lleva lo escrito: la venta menor que la compra.
-  await registrar(pagina, '3.70', '3.60')
+  // Mientras se guarda, los campos van trabados: lo tecleado entonces seguía en
+  // la venta cuando el rechazo le llevaba el cursor.
+  await pagina.route('**/tesoreria/tipo-de-cambio**', async (ruta) => {
+    if (ruta.request().method() === 'POST') await new Promise((listo) => setTimeout(listo, 700))
+    await ruta.continue()
+  })
+  await registrar(pagina, '3.70', '3.60', true)
+  await pagina.waitForTimeout(200)
+  comprobar(await pagina.locator('#tc-compra').isDisabled() && await pagina.locator('#tc-venta').isDisabled(), 'mientras se guarda no se puede escribir en los campos')
+  await pagina.keyboard.type('99')
   await pagina.locator('#registrar-cambio [role="alert"]').waitFor({ timeout: 15000 })
-  comprobar((await pagina.inputValue('#tc-compra')) === '3.70' && (await diaPuesto(pagina)) === D1, 'la venta menor que la compra se rechaza y lo escrito sigue')
+  await pagina.unroute('**/tesoreria/tipo-de-cambio**')
+  comprobar((await pagina.inputValue('#tc-compra')) === '3.70' && (await pagina.inputValue('#tc-venta')) === '3.60' && (await diaPuesto(pagina)) === D1, 'la venta menor que la compra se rechaza y lo escrito sigue')
   await esperarElCursor(pagina, '#tc-venta')
   comprobar((await cursor(pagina)) === 'tc-venta' && (await pagina.locator('#tc-venta').getAttribute('aria-invalid')) === 'true', `y el cursor vuelve a la venta, marcada (${await cursor(pagina)})`)
 

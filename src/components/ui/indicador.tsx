@@ -69,6 +69,16 @@ export function tramos(texto: string, sigue = false) {
   ))
 }
 
+/**
+ * Cuántas letras lleva la cifra si es un monto escrito («S/ 160,480.00»), que no
+ * se parte por palabras; si no, 0. También el que viene dentro de un
+ * `<span data-…>`, como el costo del código.
+ */
+function letrasDe(valor: React.ReactNode) {
+  const texto = React.isValidElement<{ children?: React.ReactNode }>(valor) ? React.Children.toArray(valor.props.children)[0] : valor
+  return typeof texto === 'string' && /^-?(S\/|US\$)\s-?[\d,.]+$/.test(texto) ? texto.length : 0
+}
+
 export function Indicador({
   titulo,
   valor,
@@ -79,8 +89,7 @@ export function Indicador({
   className,
 }: IndicadorProps) {
   const color = TONOS[tono]
-  // Un monto escrito entero («S/ 160,480.00»): no se parte por palabras.
-  const letrasDelMonto = typeof valor === 'string' && /^-?(S\/|US\$)\s-?[\d,.]+$/.test(valor) ? valor.length : 0
+  const letrasDelMonto = letrasDe(valor)
 
   const cuerpo = (
     <TarjetaCuerpo>

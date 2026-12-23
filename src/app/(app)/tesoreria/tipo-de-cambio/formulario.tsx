@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -21,43 +21,39 @@ const DE_LA_VENTA = /cambio de venta/
  * título de la tarjeta habla de hoy, y el guardado siguiente cambiaba ese día.
  */
 export function FormularioTipoDeCambio({ hoy, elegido }: { hoy: string; elegido: string | null }) {
-  // Si el rechazo vuelve con la persona ya en otra pantalla, lo dice arriba (`decirElRechazoSiSeFue`).
   const [vez, setVez] = useState(0)
-  const alSalir = useRef<{ fecha: string; cursor: Element | null; escrito: string | null }>({ fecha: hoy, cursor: null, escrito: null })
+  const fechaEnviada = useRef(hoy)
+  // Si el rechazo vuelve con la persona ya en otra pantalla, lo dice arriba (`decirElRechazoSiSeFue`).
   const { alEnviar, enviando, error, resultado } = useEnvio(
     registrarTipoDeCambio,
     () => {
-      if (elegido === null && alSalir.current.fecha !== hoy) setVez((n) => n + 1)
+      if (elegido === null && fechaEnviada.current !== hoy) setVez((n) => n + 1)
     },
     { siSeVa: { que: elegido ? `el cambio del ${fecha(elegido)}` : 'el tipo de cambio', enlace: 'Volver al tipo de cambio' } },
   )
   const entro = resultado?.ok ? (resultado.mensaje ?? null) : null
   const enLaVenta = error !== null && DE_LA_VENTA.test(error)
   // Al volver, el cursor va al campo que lo causó o al aviso; si entró, al día
-  // que sigue. A quien ya tocó otra cosa mientras se guardaba no se le mueve: el
-  // botón apagado suelta el cursor a la página; con Enter, sigue en su campo.
+  // que sigue. Los campos van trabados mientras se guarda —lo escrito entonces se
+  // perdía al volver a hoy, o seguía en la venta tras su rechazo—, así que el
+  // cursor quedó suelto. A quien ya tocó otra cosa de la página no se le mueve.
   useCursorAlRechazo(enviando, error ?? entro, () => {
-    if (error) return document.getElementById(enLaVenta ? 'tc-venta' : 'tc-error')
     const cursor = document.activeElement
-    const { cursor: donde, escrito } = alSalir.current
-    const enSuCampo = cursor !== null && cursor === donde && (cursor instanceof HTMLInputElement ? cursor.value : null) === escrito
-    if (cursor !== document.body && cursor?.tagName !== 'MAIN' && !enSuCampo) return null
+    const suelto = cursor === null || cursor === document.body || cursor.tagName === 'MAIN' || cursor.closest('[data-tipo-de-cambio]') !== null
+    if (!suelto) return null
+    if (error) return document.getElementById(enLaVenta ? 'tc-venta' : 'tc-error')
     return document.querySelector<HTMLElement>('[data-registrar-siguiente]') ?? document.getElementById('tc-entro')
   })
   return (
     <form
+      data-tipo-de-cambio=""
       onSubmit={(e) => {
-        const cursor = document.activeElement
-        alSalir.current = {
-          fecha: String(new FormData(e.currentTarget).get('fecha')),
-          cursor,
-          escrito: cursor instanceof HTMLInputElement ? cursor.value : null,
-        }
+        fechaEnviada.current = String(new FormData(e.currentTarget).get('fecha'))
         alEnviar(e)
       }}
       className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] lg:items-end"
     >
-      <Fragment key={vez}>
+      <fieldset key={vez} disabled={enviando} className="contents">
         {elegido ? (
           <Campo etiqueta="Fecha" htmlFor="tc-fecha">
             <input type="hidden" name="fecha" value={elegido} />
@@ -94,7 +90,7 @@ export function FormularioTipoDeCambio({ hoy, elegido }: { hoy: string; elegido:
             <option value="OTRO">Otra</option>
           </Seleccion>
         </Campo>
-      </Fragment>
+      </fieldset>
       <Boton type="submit" cargando={enviando}>
         Guardar cambio
       </Boton>

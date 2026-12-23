@@ -31,8 +31,10 @@
 --     boleta de una parte. El gasto del mes se lee de su tabla, con el día en que
 --     se registró: el que ningún código lleva todavía no tiene línea, y
 --     Resultados igual lo espera;
---   * los gastos y las salidas de la OT sin código, que se costea sola en su
---     expediente (`detalle_costeo_ot`).
+--   * los gastos y las salidas de la OT cuya unidad no tiene código, que se
+--     costea sola en el Dashboard y en la ficha de su unidad (`detalle_costeo_ot`).
+--     La de mantenimiento o garantía va también: tiene el código de su número,
+--     pero la salida hecha a su vehículo no lo lleva y no está en sus líneas.
 -- Así, con la lista vacía el Costeo por código no le pide a Contabilidad ningún
 -- cambio de un día pasado: sale de las mismas líneas, no de una copia de sus
 -- reglas.
@@ -42,7 +44,7 @@
 --     esa salida, y ningún cálculo mira después el cambio del día de la OC;
 --   * la caja diaria de un día pasado con saldo en dólares: lo pediría casi todos
 --     los días. De hoy en adelante la cubre el recordatorio del cambio de hoy;
---   * la planilla y los gastos del mes que el expediente de una OT sin código
+--   * la planilla y los gastos del mes que el costeo de una OT sin código
 --     reparte con la fecha del día 1.
 --
 -- Corre como dueña (`security definer`) para que Administración, que registra
@@ -70,12 +72,14 @@ begin
   perform public.exigir_permiso('tesoreria.tipo_cambio');
   return query
   with suelta as (
-    -- La OT sin código interno: su costo y su margen salen de ella misma.
-    select o.id, o.fecha_registro, o.cotizacion_pdf_id
+    -- La OT cuya unidad no tiene código interno: se costea sola. `sin_codigo` es
+    -- la que tampoco tiene el de su número: su margen sale de ella misma.
+    select o.id, o.fecha_registro, o.cotizacion_pdf_id,
+           public.codigo_de_costeo_de_la_ot(o.tipo_trabajo::text, o.numero, u.codigo_interno) is null as sin_codigo
       from public.ordenes_trabajo o
       left join public.unidades u on u.id = o.unidad_id
      where o.estado::text <> 'ANULADA'
-       and public.codigo_de_costeo_de_la_ot(o.tipo_trabajo::text, o.numero, u.codigo_interno) is null
+       and nullif(public.normalizar_codigo_interno(u.codigo_interno), 'PLANTA') is null
   ), salida_suelta as (
     -- Lo que salió para ella, con el precio de `precio_de_salida`, sin lo que volvió.
     select s.id as orden_id, m.id, (m.registrado_en at time zone 'America/Lima')::date as dia
@@ -99,7 +103,7 @@ begin
     select o.fecha_registro, 'OT', null, null
       from suelta o
       join public.cotizaciones_pdf c on c.id = o.cotizacion_pdf_id
-     where c.moneda = 'USD' and c.monto_venta is not null and c.estado::text <> 'ANULADA'
+     where o.sin_codigo and c.moneda = 'USD' and c.monto_venta is not null and c.estado::text <> 'ANULADA'
     union all
     select coalesce(s.fecha_cambio, (s.creado_en at time zone 'America/Lima')::date), 'SERVICIO', null, null
       from public.ordenes_servicio s
@@ -137,7 +141,7 @@ begin
          count(*) filter (where d.tipo = 'OT')::integer,
          count(*) filter (where d.tipo = 'SERVICIO')::integer,
          -- Una vez cada uno: lo cargado a TODOS LOS ACTIVOS tiene una línea por código,
-         -- y la salida de una OT sin código puede llevar el suyo.
+         -- y lo de una OT que se costea sola puede estar también en el de un código.
          count(distinct d.gasto)::integer
     from documento d
     join falta q on q.dia = d.dia
