@@ -26,7 +26,7 @@ export type LineaRequerimiento = {
   material_nuevo: boolean
   /**
    * Salió de otro insumo y se compra otra vez: el proveedor no repuso lo devuelto
-   * (migración 20261022185000) o ya no trae lo que faltaba (20270122100000). De esto
+   * (migración 20261022185000) o ya no trae lo que faltaba (20270122100500). De esto
    * último, la OC y el motivo de Logística, para quien lee las compras.
    */
   recompra: { por: 'DEVUELTO' } | { por: 'NO_LLEGO'; compra: string | null; motivo: string | null } | null

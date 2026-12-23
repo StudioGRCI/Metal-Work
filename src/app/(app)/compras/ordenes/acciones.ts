@@ -481,7 +481,7 @@ const DEJAR_DE_ESPERAR = z.object({
  * del dueño): Logística lo dice material por material y con su motivo. La base
  * exige lo mismo que aquí y hace el resto: lo que le falte al requerimiento
  * vuelve a «por comprar», y avisa a quien lo pidió, a Almacén y a quien lleva el
- * pago (`dejar_de_esperar_lo_que_falta`, migración 20270122100000).
+ * pago (`dejar_de_esperar_lo_que_falta`, migración 20270122100500).
  */
 export async function dejarDeEsperarLoQueFalta(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()

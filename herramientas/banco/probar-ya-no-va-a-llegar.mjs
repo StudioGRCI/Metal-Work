@@ -1,5 +1,5 @@
 /**
- * «Ya no va a llegar» (migración 20270122100000, decisión 11 del dueño), con
+ * «Ya no va a llegar» (migración 20270122100500, decisión 11 del dueño), con
  * clic real y la cuenta de cada puesto, nunca ADMIN, a 1440 y a 390 px:
  *
  *   1. Una OC de un RQ con dos insumos llega incompleta. Logística la ve en

@@ -1,5 +1,5 @@
 -- Los avisos de lo que ya no va a llegar se cierran con su trabajo, ni antes ni nunca
--- (migración 20270122100000, con la regla de la 20270115500000).
+-- (migración 20270122100500, con la regla de la 20270115500000).
 -- Cada faro vale 100 en la OC (118 con IGV) y cada OC trae 10.
 --   1. «No pagues lo que no llegó»: hasta que la nota de crédito baja la factura. Pagar lo que sí
 --      llegó no lo cierra: la factura todavía cobra el resto. Anulada la nota, se vuelve a pedir.

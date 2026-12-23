@@ -23,7 +23,7 @@ export type NotaDeLaFactura = {
   moneda: string
   monto: number
   tipo: 'DEVOLUCION' | 'DESCUENTO'
-  /** Es por lo que se compró y no llegó, como lo dijo Contabilidad (migración 20270122100000). */
+  /** Es por lo que se compró y no llegó, como lo dijo Contabilidad (migración 20270122100500). */
   porLoQueNoLlego: boolean
   motivo: string
   url: string | null

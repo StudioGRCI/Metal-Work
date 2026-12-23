@@ -165,7 +165,7 @@ function Formulario({
       numeroDeLaCasa: o.numero,
       referencia: o.referencia,
       proveedor: null,
-      // Sin lo que ya no llega, igual que las que esperan su factura (migración 20270122100000).
+      // Sin lo que ya no llega, igual que las que esperan su factura (migración 20270122100500).
       total: o.sin_precio ? null : (o.se_paga ?? o.total),
       pendiente: o.sin_precio ? null : Math.max((o.se_paga ?? o.total) - o.facturado_otras, 0),
       moneda: o.moneda,

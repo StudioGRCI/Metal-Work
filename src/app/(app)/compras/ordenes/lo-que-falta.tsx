@@ -23,7 +23,7 @@ const A_LA_VISTA = 3
  * Lo que falta de las compras que llegaron incompletas, junto por OC. Lo que
  * llega lo recibe Almacén en el Control de compras; aquí Logística dice lo que el
  * proveedor ya no trae, material por material y con su motivo (migración
- * 20270122100000, decisión 11 del dueño).
+ * 20270122100500, decisión 11 del dueño).
  *
  * Lo que quedó se dice fuera de la tarjeta, con el cursor (`ConAvisos` en la
  * página): cerrado el último material, la tarjeta se va y se llevaba el aviso.

@@ -25,7 +25,7 @@ const esquemaOrdenes = z.array(
     referencia: z.string(),
     moneda: z.string(),
     total: z.coerce.number(),
-    /** El total sin lo que Logística dijo que ya no llega: contra eso se mira si la factura calza (migración 20270122100000). */
+    /** El total sin lo que Logística dijo que ya no llega: contra eso se mira si la factura calza (migración 20270122100500). */
     se_paga: z.coerce.number().optional(),
     /** De esta OC no llegó todo, y sus facturas y boletas pasan o pueden pasar de lo que sí llegó. */
     no_llego_todo: z.boolean().optional(),
@@ -88,7 +88,7 @@ export type CompraSinFactura = {
   en_borrador: boolean
   /** Lo que ya está facturado de ella en facturas que la cubren en parte (migración 20261016701000), sin `notas`. */
   facturado: number
-  /** Las notas de crédito de esas facturas por lo que no llegó: eso ya no está facturado (migración 20270122100000). */
+  /** Las notas de crédito de esas facturas por lo que no llegó: eso ya no está facturado (migración 20270122100500). */
   notas: number
   /** Las facturas registradas que ya la cubren en parte. */
   facturas: string[]

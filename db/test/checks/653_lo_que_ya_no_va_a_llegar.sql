@@ -1,4 +1,4 @@
--- Lo que ya no va a llegar de una compra (migración 20270122100000, supervisión
+-- Lo que ya no va a llegar de una compra (migración 20270122100500, supervisión
 -- del 23/12/2026, punto 05; decisión 11 del dueño). La compra llegó en parte y
 -- el proveedor ya no trae el resto: Logística lo dice por material, con su motivo.
 --   1. Mientras no se sabe cuánto llegó, no se dice: ni sin nada recibido, ni con

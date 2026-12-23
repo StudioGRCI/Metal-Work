@@ -1,5 +1,5 @@
 -- Lo que vuelve al proveedor sin reposición, o ya no llega, se le quita a quien de
--- verdad le falta (migración 20270122100000, supervisión del 23/12/2026). Una OC con
+-- verdad le falta (migración 20270122100500, supervisión del 23/12/2026). Una OC con
 -- dos RQ de Maestranza: A pide 2 y se le entregan, B pide 3 y los tiene listos en
 -- Almacén. El taller regresa los 2 de A.
 --   1. Vuelven al proveedor, que no los repone: B sigue listo, con sus 3 y su

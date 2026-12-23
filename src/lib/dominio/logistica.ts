@@ -51,7 +51,7 @@ export type ValidacionIngreso = 'PENDIENTE' | 'OBSERVADO' | 'NO_LLEGO' | 'CERRAD
  * Una compra deja una fila por línea en el almacén: PENDIENTE si alguna espera
  * a Almacén; si no, OBSERVADO si alguna se observó; VALIDADO si todas entraron.
  * Lo observado que ya se resolvió llega como NO_LLEGO o CERRADO (Logística dijo que
- * no llega nada, o el resto) o COMPLETADO (`como_quedo_lo_observado`, migración 20270122100000).
+ * no llega nada, o el resto) o COMPLETADO (`como_quedo_lo_observado`, migración 20270122100500).
  */
 export function validacionDeCompra(estados: string[]): ValidacionIngreso {
   if (estados.length === 0) return null

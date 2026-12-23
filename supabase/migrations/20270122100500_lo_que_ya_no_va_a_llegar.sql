@@ -135,7 +135,7 @@ create or replace function public.cuenta_de_la_linea_de_compra(p_detalle uuid)
 as $function$
   select coalesce(sum(case when m.tipo = 'INGRESO' then m.cantidad::numeric else -m.cantidad::numeric end), 0),
          -- Lo que ya no se espera: lo devuelto que el proveedor no repone y lo que
-         -- Logística dijo que no va a llegar (20270122100000).
+         -- Logística dijo que no va a llegar (20270122100500).
          coalesce(sum(m.cantidad::numeric - r.repuesto) filter (where m.tipo = 'DEVOLUCION_PROVEEDOR' and not m.se_repone), 0)
            + coalesce((select d.no_llega from public.orden_compra_material_detalles d where d.id = p_detalle), 0),
          coalesce(sum(m.cantidad::numeric - r.repuesto) filter (where m.tipo = 'DEVOLUCION_PROVEEDOR' and m.se_repone), 0)
@@ -471,7 +471,7 @@ begin
   if not (public.es_admin() or public.tiene_permiso('adquisiciones.ver')) then
     raise exception 'No tienes permiso para ver Adquisiciones.' using errcode = 'insufficient_privilege';
   end if;
-  -- La cuenta vive en `facturas_frente_a_sus_compras` (20270122100000).
+  -- La cuenta vive en `facturas_frente_a_sus_compras` (20270122100500).
   return query select f.adquisicion_id, f.ordenes, f.total_oc, f.diferencia, f.control from public.facturas_frente_a_sus_compras(p_ids) f;
 end;
 $function$;
@@ -967,7 +967,7 @@ begin
 end;
 $function$;
 comment on function public.compras_devueltas_sin_reponer() is
-  'Cuánto de cada línea de OC no se queda en la casa: lo que volvió al proveedor y no se repone, y lo que Logística dijo que ya no llega. Sin pedir permiso: la llaman las líneas del costeo, que solo leen funciones con el suyo. Migraciones 20270102100000 y 20270122100000.';
+  'Cuánto de cada línea de OC no se queda en la casa: lo que volvió al proveedor y no se repone, y lo que Logística dijo que ya no llega. Sin pedir permiso: la llaman las líneas del costeo, que solo leen funciones con el suyo. Migraciones 20270102100000 y 20270122100500.';
 revoke all on function public.compras_devueltas_sin_reponer() from public, anon, authenticated;
 
 -- Y lo que quedó se reparte como la compra: al que regresó lo suyo y se fue al proveedor se le
@@ -990,7 +990,7 @@ begin
 end;
 $function$;
 comment on function public.insumos_que_quedan_tras_devolver() is
-  'En las líneas de OC de las que algo volvió al proveedor sin reposición o ya no llega, cuánto le queda a cada insumo de los RQ cuando llegue lo que falta (`reparto_de_la_linea_de_compra`, al momento de la última devolución o del cierre). Las demás líneas no salen: valen por lo que pidieron. Sin pedir permiso: la llaman las líneas del costeo. Migraciones 20270102100000 y 20270122100000.';
+  'En las líneas de OC de las que algo volvió al proveedor sin reposición o ya no llega, cuánto le queda a cada insumo de los RQ cuando llegue lo que falta (`reparto_de_la_linea_de_compra`, al momento de la última devolución o del cierre). Las demás líneas no salen: valen por lo que pidieron. Sin pedir permiso: la llaman las líneas del costeo. Migraciones 20270102100000 y 20270122100500.';
 revoke all on function public.insumos_que_quedan_tras_devolver() from public, anon, authenticated;
 
 -- Cuánto hay separado de un material que en el almacén no está: es la cuenta de lo libre de
@@ -1218,7 +1218,7 @@ create or replace function public.recomprar_lo_devuelto(p_detalle uuid, p_devolu
  set search_path to 'public'
 as $function$
 -- Sin devolución (p_devolucion nulo), es lo que el proveedor ya no trajo: la misma
--- cuenta, con sus palabras (20270122100000).
+-- cuenta, con sus palabras (20270122100500).
 declare
   v_d       public.orden_compra_material_detalles%rowtype;
   v_c       public.ordenes_compra_materiales%rowtype;
@@ -2043,7 +2043,7 @@ begin
 $f$,
        $f$      case when v_devuelto then 'Espera la nota de crédito: %' end
     ];
-    -- Lo que ya no va a llegar (20270122100000).
+    -- Lo que ya no va a llegar (20270122100500).
     v_sueltos := public.avisos_hechos_de_lo_que_no_llego(p_id);
 $f$),
       -- Lo pagado a cuenta de una OC lo puede descontar la factura de otra: el aviso es de la OC que se pagó.

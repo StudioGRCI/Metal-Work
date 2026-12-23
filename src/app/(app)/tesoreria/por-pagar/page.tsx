@@ -680,7 +680,7 @@ function ParteConBoletaFila({
     { clave: x.documento_id, etiqueta: `Boleta ${boleta}`, url: x.url },
   ]
   const condicion = x.condicion_pago === 'CREDITO' ? `crédito a ${x.dias_credito ?? 0} días` : 'contado'
-  // Lo que sí llegó de la OC, y si sus facturas y boletas pasan de eso (el aviso «Revisa sus boletas», migración 20270122100000).
+  // Lo que sí llegó de la OC, y si sus facturas y boletas pasan de eso (el aviso «Revisa sus boletas», migración 20270122100500).
   const llego = noLlego?.length
     ? Math.max(redondear(Number(x.total_oc ?? 0) - montosCompra(noLlego.map((n) => n.vale), Boolean(x.con_factura)).total), 0)
     : null

@@ -1,5 +1,5 @@
 -- Cuánto se paga y cuánto se reclama cuando algo de la compra ya no llega
--- (migración 20270122100000; lo halló la auditoría del punto 05, 23/12/2026).
+-- (migración 20270122100500; lo halló la auditoría del punto 05, 23/12/2026).
 -- Cada faro vale 100 en la OC (118 con IGV) y cada OC trae 10. Las cifras
 -- esperadas están hechas a mano.
 --   1. La factura que cobra el total de sus OC: a Tesorería se le dice cuánto pagar de

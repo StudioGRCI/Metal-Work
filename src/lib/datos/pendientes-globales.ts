@@ -1101,7 +1101,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     const porPagar = () =>
       (saldos ??= (async () => {
         // La que espera a Contabilidad (migración 20261022175000) pudo pagarse fuera: no se le pide a Tesorería.
-        // Ni la que solo cobra lo que no llegó (migración 20270122100000): espera la nota de crédito.
+        // Ni la que solo cobra lo que no llegó (migración 20270122100500): espera la nota de crédito.
         const [{ data, error }, espera, noLlego] = await Promise.all([
           supabase.from('v_cuentas_pagar').select('id, saldo, fecha_vencimiento').gt('saldo', 0).limit(1000),
           supabase.rpc('facturas_en_espera', {}),

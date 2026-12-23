@@ -1,5 +1,5 @@
 -- Lo que ya no va a llegar no cuenta como comprado por el código (migración
--- 20270122100000). Es la regla de lo devuelto sin reponer (20270102100000, check 622)
+-- 20270122100500). Es la regla de lo devuelto sin reponer (20270102100000, check 622)
 -- para lo que nunca llegó: si no, sus compras contaban la OC entera y otra vez la que
 -- compra lo que faltó, y el IGV que no se recupera se repartía con eso. La misma OC de ese check, 7 discos a S/ 5 y 2 pernos a S/ 10
 -- (S/ 55): 4 discos del código A, y 3 discos y los 2 pernos, del B. Lo que llegó trae la

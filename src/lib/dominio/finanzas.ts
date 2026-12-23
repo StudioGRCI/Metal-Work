@@ -121,7 +121,7 @@ export const CONTROL_FACTURA_COMPRA: Record<string, { etiqueta: string; tono: To
   SIN_PRECIO: { etiqueta: 'OC sin precio', tono: 'aviso' },
   // Cubre solo una parte de sus OC: las demás partes van en otras facturas (migración 20261016701000).
   PARCIAL: { etiqueta: 'Factura parcial', tono: 'info' },
-  // De sus OC no llegó todo (migración 20270122100000): la cobra, o puede cobrarlo y hay que mirarla.
+  // De sus OC no llegó todo (migración 20270122100500): la cobra, o puede cobrarlo y hay que mirarla.
   COBRA_NO_LLEGO: { etiqueta: 'Cobra lo que no llegó', tono: 'aviso' },
   REVISA_NO_LLEGO: { etiqueta: 'Revisa: no llegó todo', tono: 'aviso' },
 }
@@ -151,7 +151,7 @@ type ControlParaTexto = { control: string; total_oc: number | null; diferencia: 
 
 /**
  * Lo que la factura cobra y no llegó. La base lo dice solo cuando no hay duda
- * (`COBRA_NO_LLEGO`, migración 20270122100000); si la hay, pide revisarla
+ * (`COBRA_NO_LLEGO`, migración 20270122100500); si la hay, pide revisarla
  * (`ocsQueRevisar`) y aquí va cero. Baja a cero con su nota de crédito.
  */
 export function cobraLoQueNoLlego(c: Pick<ControlParaTexto, 'control' | 'diferencia'> | null | undefined): number {

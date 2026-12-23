@@ -1,5 +1,5 @@
 -- A quién se le quita, a quién se le avisa y a qué código se le carga cuando lo de una línea de OC con
--- dos RQ vuelve al proveedor o ya no llega (migración 20270122100000, supervisión del 23/12/2026). Los
+-- dos RQ vuelve al proveedor o ya no llega (migración 20270122100500, supervisión del 23/12/2026). Los
 -- casos que encontró la segunda revisión; el 655 y el 658 tienen los demás. A es de la unidad CHK659_A
 -- y B, más nuevo, de la CHK659_B. Entre paso y paso pasa una hora, como en el taller.
 --   1. El Costeo no cambia por lo que uno ya cerrado deja o regresa después: ni sin devolución nueva, ni

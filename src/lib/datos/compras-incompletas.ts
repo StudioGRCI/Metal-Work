@@ -27,7 +27,7 @@ export type LoQueFaltaDeLaCompra = {
 
 /**
  * Lo que falta de las compras que llegaron incompletas, para que Logística lo
- * siga o diga que ya no llega (migración 20270122100000). Si la base no
+ * siga o diga que ya no llega (migración 20270122100500). Si la base no
  * contesta, `null`: la lista de órdenes sale igual y la pantalla lo dice.
  */
 export async function comprasIncompletas(): Promise<LoQueFaltaDeLaCompra[] | null> {
