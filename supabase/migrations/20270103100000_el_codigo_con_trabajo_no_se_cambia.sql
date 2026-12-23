@@ -137,6 +137,11 @@ begin
       select 17, 'observación de personal', 'observaciones de personal',
              (select count(*) from public.observaciones_personal o
                where public.normalizar_codigo_interno(o.codigo_interno) = v_codigo and o.anulado_en is null)
+      union all
+      -- Con otro código, la unidad volvería a esperar la etapa de esa área (20270101100000).
+      select 18, 'área marcada «No la lleva»', 'áreas marcadas «No la lleva»',
+             (select count(*) from public.codigo_areas_que_no_lleva a
+               where public.normalizar_codigo_interno(a.codigo_interno) = v_codigo and a.quitada_en is null)
       -- No cuentan, y no se quedan huérfanos de nada:
       --   codigo_actividades: el nombre de un trabajo; vive de su reporte, su plano, su
       --     etapa o su subcontrato, que ya cuentan.

@@ -52,7 +52,7 @@ select x, 'cuenta' from unnest(array[
   'tareos.codigo_interno', 'codigo_etapas.codigo_interno', 'codigo_planos.codigo_interno', 'codigo_dxf.codigo_interno',
   'codigo_materiales.codigo_interno', 'calidad_inspecciones.codigo_interno', 'registro_vehiculos.codigo_interno',
   'facturas_venta.codigo_interno', 'facturas_venta_unidades.codigo_interno', 'movimientos_caja.codigo_interno',
-  'observaciones_personal.codigo_interno']) x
+  'observaciones_personal.codigo_interno', 'codigo_areas_que_no_lleva.codigo_interno']) x
 union all
 -- Llevan un código interno y no cuentan: el porqué, al pie de lo_que_lleva_el_codigo.
 select x, 'no cuenta' from unnest(array[
@@ -225,7 +225,12 @@ insert into piezas values
    $q$insert into public.observaciones_personal (id, trabajador_id, fecha, tipo, motivo, detalle, codigo_interno)
       values ('63000000-0000-4000-8000-000000000001', gen_random_uuid(), current_date, 'OBSERVACION', 'CALIDAD', 'Detalle de prueba 630', 'CHK630 SUELTO')$q$,
    $q$update public.observaciones_personal set anulado_en = now(), anulado_por = gen_random_uuid(), motivo_anulacion = 'Prueba 630 anulado'
-       where id = '63000000-0000-4000-8000-000000000001'$q$);
+       where id = '63000000-0000-4000-8000-000000000001'$q$),
+  -- El área que Recursos Humanos marcó que la unidad no lleva.
+  (21, '1 área marcada «No la lleva»',
+   $q$insert into public.codigo_areas_que_no_lleva (id, codigo_interno, area_id, motivo)
+      values ('63000000-0000-4000-8000-000000000001', 'CHK630 SUELTO', gen_random_uuid(), 'Prueba 630 no lleva')$q$,
+   $q$update public.codigo_areas_que_no_lleva set quitada_en = now(), quitada_por = gen_random_uuid() where id = '63000000-0000-4000-8000-000000000001'$q$);
 
 select test.como_usuario(pg_temp.id('admin'));
 do $$
