@@ -20,7 +20,7 @@ begin
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
   perform test.afirmar((select count(*) = 6 from public.usuarios where apellidos = 'Check 712'), 'las seis cuentas de la prueba existen');
-  foreach v in array array['rqa', 'rqb', 'rqc', 'rqd', 'rqe', 'oc1', 'oc2', 'oc3', 'oc4'] loop
+  foreach v in array array['rqa', 'rqb', 'rqc', 'rqd', 'rqe', 'oc1', 'oc2', 'oc3', 'oc4', 'oc5', 'oc6'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
@@ -152,6 +152,24 @@ select test.afirmar(pg_temp.reemplazos('CHK712_A') = 'Disco de prueba 712 → 5 
   'Gerencia ve los dos reemplazos, también el de la compra que tiene por aprobar');
 select public.rechazar_compra(pg_temp.id('oc2'), 'El disco fino no sirve para el piso');
 select test.afirmar(pg_temp.reemplazos('CHK712_A') = 'Plancha de prueba 712 → 4 Plancha de otra marca 712', 'rechazada, el disco vuelve a estar sin pedir');
+reset role;
+-- La OC directa, sin RQ, cuenta entera para el código; rechazada o anulada, deja de contar.
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.emitir_compra_directa(pg_temp.id(oc), pg_temp.id('prov'), 'COT-712-' || oc, 'Discos de la prueba 712',
+    jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('fino'), 'cantidad', 3, 'precio', 10)), current_date, 'CONTADO', 0, 'PEN', true, 'CHK712_A')
+  from unnest(array['oc5', 'oc6']) oc;
+reset role;
+select pg_temp.como('gerente');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK712_A') = 'Disco de prueba 712: 0 · Disco fino 712: 6 · Plancha de otra marca 712: 4 · Plancha de prueba 712: 0'
+    and pg_temp.reemplazos('CHK712_A') = 'Plancha de prueba 712 → 4 Plancha de otra marca 712',
+  'las dos directas cuentan enteras para el código y no van en lugar de nada');
+select public.rechazar_compra(pg_temp.id('oc5'), 'No hacen falta');
+select test.afirmar(pg_temp.comprado('CHK712_A') like '%Disco fino 712: 3 ·%', 'la rechazada deja de contar');
+select public.aprobar_compra(pg_temp.id('oc6'));
+select public.anular_orden_compra(pg_temp.id('oc6'), 'Se emitió dos veces');
+select test.afirmar(pg_temp.comprado('CHK712_A') = 'Disco de prueba 712: 0 · Plancha de otra marca 712: 4 · Plancha de prueba 712: 0', 'la anulada también');
 reset role;
 
 -- ============================================ 4. El reemplazo que también se pidió por sí mismo

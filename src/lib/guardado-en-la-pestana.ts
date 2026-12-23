@@ -28,10 +28,12 @@ function leer(clave: string): string | null {
   return enMemoria.get(clave) ?? null
 }
 
-export function useGuardadoEnLaPestana(clave: string): [string | null, (valor: string | null) => void] {
+/** `guardar` recibe el texto, o cómo sale del que haya en ese momento: un envío que vuelve tarde no repone lo que se quitó entretanto. */
+export function useGuardadoEnLaPestana(clave: string): [string | null, (valor: string | null | ((actual: string | null) => string | null)) => void] {
   const valor = useSyncExternalStore(suscribir, () => leer(clave), () => null)
   const guardar = useCallback(
-    (nuevo: string | null) => {
+    (valorNuevo: string | null | ((actual: string | null) => string | null)) => {
+      const nuevo = typeof valorNuevo === 'function' ? valorNuevo(leer(clave)) : valorNuevo
       enMemoria.set(clave, nuevo)
       try {
         if (nuevo === null) window.sessionStorage.removeItem(clave)

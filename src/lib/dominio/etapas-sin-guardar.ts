@@ -29,15 +29,20 @@ export function cuantoCambiaron(mensaje: string | null | undefined): number | un
 
 export type EtapaEscrita = { id: string; nombre: string; area: string; peso: number }
 
-/** Un cambio que la persona pidió en el formulario. */
+/** Un cambio que la persona pidió en el formulario. `ids` y `nombres`: las etapas en el orden que puso. */
 export type CambioPedido =
-  | { tipo: 'agregar'; nombre: string; area: string; peso: number }
+  | { tipo: 'agregar'; id: string; nombre: string; area: string; peso: number }
   | { tipo: 'cambiar'; id: string; era: string; nombre?: string; area?: string; peso?: number }
   | { tipo: 'quitar'; id: string; nombre: string }
-  | { tipo: 'orden' }
+  | { tipo: 'orden'; ids: string[]; nombres: string[] }
+
+type Cambiar = Extract<CambioPedido, { tipo: 'cambiar' }>
 
 /** La nota. `que` va vacío cuando ya se guardó una parte: solo queda lo que falta. */
 export type EtapasSinGuardar = { que: string | null; cambios: string[]; pedidos: CambioPedido[] }
+
+const pideAlgo = (c: Cambiar) => c.nombre !== undefined || c.area !== undefined || c.peso !== undefined
+const comoSeCompara = (nombre: string) => nombre.trim().toLocaleLowerCase('es')
 
 /** Los cambios del formulario contra las etapas de las que partió. */
 export function loQueHabiasPuesto(antes: EtapaEscrita[], escrito: EtapaEscrita[]): CambioPedido[] {
@@ -48,10 +53,10 @@ export function loQueHabiasPuesto(antes: EtapaEscrita[], escrito: EtapaEscrita[]
     const nombre = e.nombre.trim()
     const era = eran.get(e.id)
     if (!era) {
-      pedidos.push({ tipo: 'agregar', nombre, area: e.area, peso: e.peso })
+      pedidos.push({ tipo: 'agregar', id: e.id, nombre, area: e.area, peso: e.peso })
       continue
     }
-    const cambio: CambioPedido = {
+    const cambio: Cambiar = {
       tipo: 'cambiar',
       id: e.id,
       era: era.nombre.trim(),
@@ -62,64 +67,92 @@ export function loQueHabiasPuesto(antes: EtapaEscrita[], escrito: EtapaEscrita[]
     if (pideAlgo(cambio)) pedidos.push(cambio)
   }
   for (const era of antes) if (!quedan.has(era.id)) pedidos.push({ tipo: 'quitar', id: era.id, nombre: era.nombre.trim() })
-  const orden = (lista: EtapaEscrita[], estan: (id: string) => boolean) => lista.filter((e) => estan(e.id)).map((e) => e.id).join()
-  if (orden(antes, (id) => quedan.has(id)) !== orden(escrito, (id) => eran.has(id))) pedidos.push({ tipo: 'orden' })
+  const siguen = escrito.filter((e) => eran.has(e.id))
+  if (siguen.map((e) => e.id).join() !== antes.filter((e) => quedan.has(e.id)).map((e) => e.id).join()) {
+    pedidos.push({ tipo: 'orden', ids: siguen.map((e) => e.id), nombres: siguen.map((e) => e.nombre.trim()) })
+  }
   return pedidos
 }
 
-const pideAlgo = (c: Extract<CambioPedido, { tipo: 'cambiar' }>) => c.nombre !== undefined || c.area !== undefined || c.peso !== undefined
-const comoSeCompara = (nombre: string) => nombre.trim().toLocaleLowerCase('es')
-
 /**
  * De lo pedido, lo que `etapas` todavía no tiene: la etapa que falta agregar, la
- * que sigue sin quitarse, el dato que no quedó como se pidió. El orden se da por
- * visto. La etapa que ya no está no se puede cambiar: su cambio se va.
+ * que sigue sin quitarse, el dato o el orden que no quedó como se pidió. Si la
+ * que se agregaba ya está (entró sin que llegara la respuesta, u otra persona
+ * puso una con ese nombre), falta solo lo distinto. El cambio de una etapa que
+ * ya no está se queda: es lo que se había escrito.
  */
 export function loQueFalta(pedidos: CambioPedido[], etapas: EtapaEscrita[]): CambioPedido[] {
-  const nombres = new Set(etapas.map((e) => comoSeCompara(e.nombre)))
   const porId = new Map(etapas.map((e) => [e.id, e]))
+  const porNombre = new Map(etapas.map((e) => [comoSeCompara(e.nombre), e]))
   return pedidos.flatMap((p): CambioPedido[] => {
-    if (p.tipo === 'orden') return []
-    if (p.tipo === 'agregar') return nombres.has(comoSeCompara(p.nombre)) ? [] : [p]
-    const etapa = porId.get(p.id)
-    if (!etapa) return []
-    if (p.tipo === 'quitar') return [p]
-    const falta: CambioPedido = { tipo: 'cambiar', id: p.id, era: etapa.nombre.trim() }
-    if (p.nombre !== undefined && p.nombre !== etapa.nombre.trim()) falta.nombre = p.nombre
+    if (p.tipo === 'orden') {
+      const ahora = etapas.filter((e) => p.ids.includes(e.id)).map((e) => e.id)
+      return ahora.join() === p.ids.filter((id) => porId.has(id)).join() ? [] : [p]
+    }
+    if (p.tipo === 'quitar') return porId.has(p.id) ? [p] : []
+    const etapa = porId.get(p.id) ?? (p.tipo === 'agregar' ? porNombre.get(comoSeCompara(p.nombre)) : undefined)
+    if (!etapa) return [p]
+    const falta: Cambiar = { tipo: 'cambiar', id: etapa.id, era: etapa.nombre.trim() }
+    if (p.nombre !== undefined && p.nombre !== falta.era && (p.id === etapa.id)) falta.nombre = p.nombre
     if (p.area !== undefined && p.area !== etapa.area) falta.area = p.area
     if (p.peso !== undefined && p.peso !== etapa.peso) falta.peso = p.peso
     return pideAlgo(falta) ? [falta] : []
   })
 }
 
+/** De lo que faltaba, lo que `hechos` no volvió a tocar: si la persona puso después otra cosa, vale esa. */
+function loNoTocado(faltaba: CambioPedido[], hechos: CambioPedido[]): CambioPedido[] {
+  return faltaba.flatMap((p): CambioPedido[] => {
+    if (p.tipo === 'orden') return hechos.some((h) => h.tipo === 'orden') ? [] : [p]
+    if (p.tipo !== 'cambiar') return [p]
+    const hecho = hechos.find((h) => (h.tipo === 'agregar' || h.tipo === 'cambiar') && h.id === p.id)
+    if (!hecho) return [p]
+    if (hecho.tipo !== 'cambiar') return []
+    const resto: Cambiar = { tipo: 'cambiar', id: p.id, era: p.era }
+    if (p.nombre !== undefined && hecho.nombre === undefined) resto.nombre = p.nombre
+    if (p.area !== undefined && hecho.area === undefined) resto.area = p.area
+    if (p.peso !== undefined && hecho.peso === undefined) resto.peso = p.peso
+    return pideAlgo(resto) ? [resto] : []
+  })
+}
+
+/** Sin el cambio de una etapa que ya no está: no se puede repetir. */
+const queSePuedeRepetir = (pedidos: CambioPedido[], etapas: EtapaEscrita[]) =>
+  pedidos.filter((p) => p.tipo !== 'cambiar' || etapas.some((e) => e.id === p.id))
+
 /**
- * La nota tras otro rechazo: lo de antes que en este intento tampoco se puso
- * sigue anotado, junto con lo nuevo. Si las dos veces se pidió otra cosa para el
- * mismo dato, vale la última.
+ * La nota tras un rechazo: lo que se había escrito y, si ya había una, lo de antes
+ * que en este intento tampoco se puso. `partida`: las etapas al abrir el
+ * formulario, haya entrado o no un envío sin respuesta: contra ese envío, si no
+ * entró, lo escrito no salía como cambio y se perdía. Lo que sí entró lo descuenta
+ * `notaDeAhora` al pintarla.
  */
 export function sumarALaNota(
   anterior: EtapasSinGuardar | null,
   rechazo: { que: string; cambios: string[] },
-  pedidos: CambioPedido[],
+  partida: EtapaEscrita[],
   escrito: EtapaEscrita[],
 ): EtapasSinGuardar {
-  const nuevos = new Map(pedidos.flatMap((p) => (p.tipo === 'cambiar' ? [[p.id, p] as const] : [])))
-  const deAntes = loQueFalta(anterior?.pedidos ?? [], escrito).flatMap((p): CambioPedido[] => {
-    const nuevo = p.tipo === 'cambiar' ? nuevos.get(p.id) : undefined
-    if (p.tipo !== 'cambiar' || !nuevo) return [p]
-    const resto: CambioPedido = { tipo: 'cambiar', id: p.id, era: nuevo.era }
-    if (p.nombre !== undefined && nuevo.nombre === undefined) resto.nombre = p.nombre
-    if (p.area !== undefined && nuevo.area === undefined) resto.area = p.area
-    if (p.peso !== undefined && nuevo.peso === undefined) resto.peso = p.peso
-    return pideAlgo(resto) ? [resto] : []
-  })
+  const pedidos = loQueHabiasPuesto(partida, escrito)
+  const deAntes = queSePuedeRepetir(loNoTocado(loQueFalta(anterior?.pedidos ?? [], escrito), pedidos), escrito)
   return { ...rechazo, pedidos: [...deAntes, ...pedidos] }
 }
 
-/** La nota después de guardar: solo lo que lo guardado no tiene, o ninguna. */
-export function trasGuardar(nota: EtapasSinGuardar | null, guardadas: EtapaEscrita[]): EtapasSinGuardar | null {
-  const pedidos = loQueFalta(nota?.pedidos ?? [], guardadas)
+/** La nota después de guardar: solo lo que lo guardado no tiene ni se cambió de idea, o ninguna. */
+export function trasGuardar(nota: EtapasSinGuardar | null, partida: EtapaEscrita[], guardadas: EtapaEscrita[]): EtapasSinGuardar | null {
+  const pedidos = queSePuedeRepetir(loNoTocado(loQueFalta(nota?.pedidos ?? [], guardadas), loQueHabiasPuesto(partida, guardadas)), guardadas)
   return pedidos.length > 0 ? { que: null, cambios: [], pedidos } : null
+}
+
+/**
+ * La nota contra las etapas de ahora: lo que ya está en la lista no se dice que
+ * falta (entró sin que llegara la respuesta, se hizo desde otra pestaña, lo puso
+ * otra persona). `null` si no queda nada que repetir.
+ */
+export function notaDeAhora(nota: EtapasSinGuardar | null, etapas: EtapaEscrita[]): EtapasSinGuardar | null {
+  if (!nota) return null
+  const pedidos = loQueFalta(nota.pedidos, etapas)
+  return pedidos.length > 0 ? { ...nota, pedidos } : null
 }
 
 /** Un cambio pedido, como se lee en la nota. */
@@ -130,7 +163,7 @@ export function textoDelPedido(p: CambioPedido, areaPorId: (id: string) => strin
     case 'quitar':
       return `Quitabas «${p.nombre}».`
     case 'orden':
-      return 'Cambiabas el orden.'
+      return `Cambiabas el orden: ${p.nombres.map((n) => `«${n}»`).join(', ')}.`
     case 'cambiar':
       return `En «${p.era}» ponías ${[
         p.nombre !== undefined ? `nombre «${p.nombre}»` : '',
@@ -149,9 +182,10 @@ export function leerSinGuardar(texto: string | null): EtapasSinGuardar | null {
   try {
     const nota = JSON.parse(texto) as EtapasSinGuardar
     const esTexto = (v: unknown) => typeof v === 'string'
-    const deOtraForma =
-      !(nota.que === null || esTexto(nota.que)) || !nota.cambios.every(esTexto) ||
-      !nota.pedidos.every((p) => p.tipo === 'orden' || (p.tipo === 'cambiar' ? esTexto(p.era) : (p.tipo === 'agregar' || p.tipo === 'quitar') && esTexto(p.nombre)))
+    const seLee = (p: CambioPedido) =>
+      p.tipo === 'orden' ? p.ids.every(esTexto) && p.nombres.every(esTexto)
+      : esTexto(p.id) && (p.tipo === 'cambiar' ? esTexto(p.era) : (p.tipo === 'agregar' || p.tipo === 'quitar') && esTexto(p.nombre))
+    const deOtraForma = !(nota.que === null || esTexto(nota.que)) || !nota.cambios.every(esTexto) || !nota.pedidos.every(seLee)
     return deOtraForma ? null : nota
   } catch {
     return null

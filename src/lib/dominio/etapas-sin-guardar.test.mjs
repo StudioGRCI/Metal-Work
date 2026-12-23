@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cuantoCambiaron, lasEtapasCambiaron, leerSinGuardar, loQueFalta, loQueHabiasPuesto, sumarALaNota, textoDelPedido, trasGuardar } from './etapas-sin-guardar.ts'
+import { cuantoCambiaron, lasEtapasCambiaron, leerSinGuardar, loQueFalta, loQueHabiasPuesto, notaDeAhora, sumarALaNota, textoDelPedido, trasGuardar } from './etapas-sin-guardar.ts'
 
 const area = (id) => ({ mtz: 'Maestranza', prd: 'Producción' })[id] ?? ''
 const textos = (pedidos) => pedidos.map((p) => textoDelPedido(p, area))
@@ -36,37 +36,65 @@ test('lo que habías puesto dice solo lo distinto de como estaban al abrir', () 
     'En «Armado» ponías nombre «Armado final», área Maestranza, peso 25 %.',
     'Agregabas «Soldadura», Producción, 5 %.',
     'Quitabas «Pintura».',
-    'Cambiabas el orden.',
+    'Cambiabas el orden: «Armado final», «Corte».',
   ])
+})
+
+test('de lo pedido falta solo lo que las etapas de ahora no tienen', () => {
+  const pedidos = loQueHabiasPuesto(antes, [{ ...antes[1], peso: 25 }, antes[0], soldadura])
+  assert.deepEqual(textos(loQueFalta(pedidos, antes)), textos(pedidos))
+  // Entró sin que llegara la respuesta y otra persona bajó una: falta su diferencia.
+  assert.deepEqual(textos(loQueFalta(pedidos, [{ ...antes[1], peso: 25 }, antes[0], { ...soldadura, peso: 3 }])), ['En «Soldadura» ponías peso 5 %.'])
+  // Otra persona puso una con el mismo nombre, y sigue la que se quitaba.
+  assert.deepEqual(textos(loQueFalta(pedidos, [...antes, { id: 'otra', nombre: ' soldadura', area: 'mtz', peso: 5 }])), [
+    'En «Armado» ponías peso 25 %.', 'En «soldadura» ponías área Producción.', 'Quitabas «Pintura».', 'Cambiabas el orden: «Armado», «Corte».',
+  ])
+  // El orden se mira entre las que siguen; el cambio de la que ya no está se queda.
+  assert.deepEqual(textos(loQueFalta(pedidos, [antes[0]])), ['En «Armado» ponías peso 25 %.', 'Agregabas «Soldadura», Producción, 5 %.'])
+})
+
+test('la nota se pinta contra las etapas de ahora, y sin nada que repetir no sale', () => {
+  const nota = { que: 'Cambiaron.', cambios: ['Se agregó «Lijado» (5 %).'], pedidos: loQueHabiasPuesto(antes, [...antes, soldadura, { ...soldadura, id: 'p', nombre: 'Pulido' }]) }
+  assert.deepEqual(notaDeAhora(nota, antes), nota)
+  const una = notaDeAhora(nota, [...antes, soldadura])
+  assert.deepEqual([una.que, textos(una.pedidos)], ['Cambiaron.', ['Agregabas «Pulido», Producción, 5 %.']])
+  assert.equal(notaDeAhora(nota, [...antes, soldadura, { ...soldadura, id: 'z', nombre: 'Pulido' }]), null)
+  assert.equal(notaDeAhora(null, antes), null)
 })
 
 test('al guardar por partes queda anotado lo que todavía falta, y nada si ya está todo', () => {
   const nota = { que: 'Cambiaron.', cambios: ['Se agregó «Lijado» (5 %).'], pedidos: loQueHabiasPuesto(antes, [{ ...antes[1], nombre: 'Armado final', peso: 25 }, antes[0], soldadura]) }
-  const guardadas = [antes[0], { ...antes[1], peso: 25 }, antes[2], { id: 'otra', nombre: ' soldadura ', area: 'prd', peso: 3 }]
-  const queda = trasGuardar(nota, guardadas)
+  const queda = trasGuardar(nota, antes, [antes[0], { ...antes[1], peso: 25 }, antes[2]])
   assert.deepEqual([queda.que, queda.cambios], [null, []])
-  assert.deepEqual(textos(queda.pedidos), ['En «Armado» ponías nombre «Armado final».', 'Quitabas «Pintura».'])
-  assert.equal(trasGuardar(queda, [{ ...antes[1], nombre: 'Armado final' }]), null)
-  assert.equal(trasGuardar(null, antes), null)
-  // El cambio de una etapa que ya no está no se puede repetir.
-  assert.deepEqual(loQueFalta([{ tipo: 'cambiar', id: 'z', era: 'Lijado', peso: 5 }], antes), [])
+  assert.deepEqual(textos(queda.pedidos), [
+    'En «Armado» ponías nombre «Armado final».', 'Agregabas «Soldadura», Producción, 5 %.', 'Quitabas «Pintura».', 'Cambiabas el orden: «Armado final», «Corte».',
+  ])
+  // Lo que la persona puso después distinto a propósito ya no falta.
+  assert.deepEqual(textos(trasGuardar(nota, antes, [antes[2], { ...antes[1], nombre: 'Armado 2', peso: 22 }, antes[0], { ...soldadura, id: 'm', peso: 3 }]).pedidos), ['Quitabas «Pintura».'])
+  // La que ya no está no se puede cambiar.
+  assert.equal(trasGuardar({ que: null, cambios: [], pedidos: [{ tipo: 'cambiar', id: 'z', era: 'Lijado', peso: 5 }] }, antes, antes), null)
+  assert.equal(trasGuardar(null, antes, antes), null)
 })
 
 test('otro rechazo suma lo nuevo a lo que seguía por repetir', () => {
-  const primera = { que: 'Cambiaron.', cambios: [], pedidos: loQueHabiasPuesto(antes, [antes[0], { ...antes[1], area: 'mtz', peso: 25 }, antes[2], soldadura]) }
-  const escrito = [antes[0], { ...antes[1], peso: 30 }, antes[2], { ...soldadura, id: 'm', nombre: 'Granallado' }]
-  const segunda = sumarALaNota(primera, { que: 'Otra vez.', cambios: ['Cambió el orden.'] }, loQueHabiasPuesto(antes, escrito), escrito)
+  const rechazo = { que: 'Otra vez.', cambios: ['Cambió el orden.'] }
+  const primera = sumarALaNota(null, { que: 'Cambiaron.', cambios: [] }, antes, [{ ...antes[1], area: 'mtz', peso: 25 }, antes[0], antes[2], soldadura])
+  const segunda = sumarALaNota(primera, rechazo, antes, [antes[0], { ...antes[1], peso: 30 }, antes[2], { ...soldadura, id: 'm', nombre: 'Granallado' }])
   assert.deepEqual([segunda.que, segunda.cambios], ['Otra vez.', ['Cambió el orden.']])
   assert.deepEqual(textos(segunda.pedidos), [
     'En «Armado» ponías área Maestranza.',
     'Agregabas «Soldadura», Producción, 5 %.',
+    'Cambiabas el orden: «Armado», «Corte», «Pintura».',
     'En «Armado» ponías peso 30 %.',
     'Agregabas «Granallado», Producción, 5 %.',
   ])
+  // Lo mismo repetido no se anota dos veces.
+  const escrito = [{ ...antes[1], area: 'mtz', peso: 25 }, antes[0], antes[2], { ...soldadura, id: 'm' }]
+  assert.equal(sumarALaNota(primera, rechazo, antes, escrito).pedidos.length, primera.pedidos.length)
 })
 
 test('la nota guardada en la pestaña vuelve igual, y la que no se entiende no sale', () => {
-  const nota = { que: null, cambios: [], pedidos: loQueHabiasPuesto(antes, [{ ...antes[0], peso: 1 }, soldadura]) }
+  const nota = { que: null, cambios: [], pedidos: loQueHabiasPuesto(antes, [antes[1], { ...antes[0], peso: 1 }, soldadura]) }
   assert.deepEqual(leerSinGuardar(JSON.stringify(nota)), nota)
-  for (const mala of [null, '', 'no es json', 'null', '{}', '[]', '{"que":1,"cambios":[],"pedidos":[]}', '{"que":null,"cambios":[],"pedidos":[{"tipo":"otro"}]}']) assert.equal(leerSinGuardar(mala), null)
+  for (const mala of [null, '', 'no es json', 'null', '{}', '[]', '{"que":1,"cambios":[],"pedidos":[]}', '{"que":null,"cambios":[],"pedidos":[{"tipo":"otro"}]}', '{"que":null,"cambios":[],"pedidos":[{"tipo":"orden"}]}']) assert.equal(leerSinGuardar(mala), null)
 })

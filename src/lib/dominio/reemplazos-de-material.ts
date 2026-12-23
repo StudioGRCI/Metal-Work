@@ -27,15 +27,26 @@ const aTresDecimales = (n: number) => Math.round(n * 1000) / 1000
  */
 export function compradoParaSi(m: { comprado: number } & Pick<ConReemplazos, 'cantidad_en_lugar_de' | 'en_lugar_de'>): number {
   const resto = aTresDecimales(m.comprado - m.cantidad_en_lugar_de)
-  return resto <= aTresDecimales(0.001 * m.en_lugar_de.length) ? 0 : resto
+  return resto <= porRedondeo(m) ? 0 : resto
 }
 
+const porRedondeo = (m: Pick<ConReemplazos, 'en_lugar_de'>) => aTresDecimales(0.001 * m.en_lugar_de.length)
+
+type ConCantidades = { disenado: number | null; comprado: number; salido: number } & ConReemplazos
+
+/** Lo comprado o lo salido pasa de lo que puso Diseño, sin contar lo que va en lugar de otro ni su redondeo. */
+export const pasaLoDisenado = (m: ConCantidades): boolean =>
+  m.disenado !== null && aTresDecimales(Math.max(m.comprado, m.salido) - m.cantidad_en_lugar_de - porRedondeo(m)) > m.disenado
+
+/** Nada se compró para el material mismo ni salió del almacén. Si algo salió, no se sabe si fue por él o por el que reemplaza. */
+export const nadaParaSi = (m: ConCantidades): boolean => compradoParaSi(m) === 0 && m.salido <= 0
+
 /**
- * Está en la lista de Diseño, pero todo lo comprado va en lugar de otro y nada
- * salió: lo suyo falta entero. Si algo salió, no se sabe si fue por él o por el otro.
+ * Está en la lista de Diseño, pero todo lo comprado va en lugar de otro, nada
+ * salió y nada va en lugar de él: lo suyo falta entero.
  */
-export const soloVaPorOtro = (m: { disenado: number | null; comprado: number; salido: number } & ConReemplazos): boolean =>
-  m.disenado !== null && m.en_lugar_de.length > 0 && compradoParaSi(m) === 0 && m.salido === 0
+export const soloVaPorOtro = (m: ConCantidades): boolean =>
+  m.disenado !== null && m.en_lugar_de.length > 0 && m.reemplazado_por.length === 0 && nadaParaSi(m)
 
 type Comparado = { material_id: string; material: string; unidad: string | null; disenado: number | null }
 

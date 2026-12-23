@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compradoParaSi, enlazarReemplazos, soloVaPorOtro } from './reemplazos-de-material.ts'
+import { compradoParaSi, enlazarReemplazos, nadaParaSi, pasaLoDisenado, soloVaPorOtro } from './reemplazos-de-material.ts'
 
 const m = (id, disenado, comprado = 0) => ({ material_id: id, material: id.toUpperCase(), unidad: 'UND', disenado, comprado })
 const par = (pedido_id, puesto_id, cantidad = 1) => ({ pedido_id, puesto_id, cantidad })
@@ -48,4 +48,27 @@ test('lo suyo falta entero solo si Diseño lo puso, todo va por otro y nada sali
   assert.equal(soloVaPorOtro({ ...x, comprado: 4 }), false)
   assert.equal(soloVaPorOtro({ ...x, disenado: null }), false)
   assert.equal(soloVaPorOtro({ ...x, en_lugar_de: [], cantidad_en_lugar_de: 0, comprado: 0 }), false)
+})
+
+test('en cadena o cruzados, lo suyo sí se compró: en otro material', () => {
+  const fila = (id, disenado, comprado) => ({ ...m(id, disenado, comprado), salido: 0 })
+  // R lo cubre S y S lo cubre T.
+  const [r, s] = enlazarReemplazos([fila('r', 3, 0), fila('s', 3, 3), fila('t', null, 3)], [par('r', 's', 3), par('s', 't', 3)])
+  // P por Q y Q por P.
+  const [p, q] = enlazarReemplazos([fila('p', 2, 2), fila('q', 2, 2)], [par('p', 'q', 2), par('q', 'p', 2)])
+  for (const x of [r, s, p, q]) {
+    assert.equal(nadaParaSi(x), true)
+    assert.equal(x.reemplazado_por.length, 1)
+    assert.equal(soloVaPorOtro(x), false)
+  }
+})
+
+test('pasa lo diseñado sin contar lo del otro ni las milésimas del redondeo', () => {
+  const x = { disenado: 10, comprado: 12.667, salido: 0, reemplazado_por: [], en_lugar_de: ['A', 'B'], cantidad_en_lugar_de: 2.666 }
+  assert.equal(pasaLoDisenado(x), false)
+  assert.equal(pasaLoDisenado({ ...x, comprado: 12.669 }), true)
+  assert.equal(pasaLoDisenado({ ...x, salido: 13 }), true)
+  assert.equal(pasaLoDisenado({ ...x, en_lugar_de: [], cantidad_en_lugar_de: 0, comprado: 10.001 }), true)
+  assert.equal(pasaLoDisenado({ ...x, en_lugar_de: [], cantidad_en_lugar_de: 0, comprado: 10 }), false)
+  assert.equal(pasaLoDisenado({ ...x, disenado: null }), false)
 })

@@ -41,17 +41,17 @@ export function TablaComparada({ materiales }: { materiales: MaterialComparado[]
             return (
               <TR key={m.material_id} data-material={m.material_codigo}>
                 <TD className="align-top">
-                  <p className="text-texto">{m.material}</p>
+                  {/* El nombre largo y la insignia se parten si no caben: enteros, ensanchaban la tabla y dejaban «Salió» fuera del teléfono. */}
+                  <p className="wrap-anywhere text-texto">{m.material}</p>
                   <p className="text-xs text-texto-suave">
                     {m.material_codigo}
                     {m.unidad && ` · ${m.unidad}`}
                   </p>
                   <p className="sm:hidden">
-                    {/* Se parte si no cabe: entera, ensanchaba la tabla y dejaba «Salió» fuera del teléfono. */}
                     <Insignia tono={como.tono} className="whitespace-normal">{como.etiqueta}</Insignia>
                   </p>
-                  {enSuLugar && <p className="text-xs text-texto">{enSuLugar}</p>}
-                  {enLugarDe && <p className={cn('text-xs text-texto', yaDicho && 'hidden sm:block')}>{enLugarDe}</p>}
+                  {enSuLugar && <p className="wrap-anywhere text-xs text-texto">{enSuLugar}</p>}
+                  {enLugarDe && <p className={cn('wrap-anywhere text-xs text-texto', yaDicho && 'hidden sm:block')}>{enLugarDe}</p>}
                 </TD>
                 <TD className="tabular text-right align-top">{m.disenado === null ? '—' : cantidad(m.disenado)}</TD>
                 {/* Cada cantidad con su parte de lo diseñado (DKS, 27/10/2026: porcentaje y costo); sin soles, que Diseño y el taller no ven.

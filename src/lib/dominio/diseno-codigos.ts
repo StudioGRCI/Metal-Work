@@ -1,6 +1,6 @@
 import type { Tono } from '@/components/ui/etiqueta-estado'
 import { enumerar } from '@/lib/dominio/entre-areas'
-import { compradoParaSi, soloVaPorOtro, type ConReemplazos } from '@/lib/dominio/reemplazos-de-material'
+import { compradoParaSi, nadaParaSi, pasaLoDisenado, soloVaPorOtro, type ConReemplazos } from '@/lib/dominio/reemplazos-de-material'
 import { cantidad, fecha } from '@/lib/format'
 
 /**
@@ -150,14 +150,14 @@ export function comparacionMaterial(m: { disenado: number | null; comprado: numb
   const reemplaza = m.en_lugar_de.length > 0
   // Fuera de la lista: «Reemplazo» solo si todo lo comprado va en lugar de otro.
   if (m.disenado === null) return reemplaza && compradoParaSi(m) === 0 ? { etiqueta: 'Reemplazo', tono: 'info' } : { etiqueta: 'Fuera de la lista', tono: 'aviso' }
-  const usado = Math.max(m.comprado, m.salido)
   // Está en la lista y además va en lugar de otro: lo que va por el otro no es
-  // exceso de este, y lo suyo puede no estar comprado todavía. Si algo salió, no se
-  // sabe si fue por él o por el otro: no se dice que lo suyo falta.
-  if (soloVaPorOtro(m)) return { etiqueta: 'Solo reemplazo', tono: 'info' }
-  if (reemplaza && usado - m.cantidad_en_lugar_de <= m.disenado) return { etiqueta: 'También reemplaza', tono: 'info' }
-  if (usado === 0) return m.reemplazado_por.length > 0 ? { etiqueta: 'Con reemplazo', tono: 'info' } : { etiqueta: 'Sin pedir', tono: 'neutro' }
-  if (usado > m.disenado) return { etiqueta: 'Pasa lo diseñado', tono: 'aviso' }
+  // exceso de este, y lo suyo puede no estar comprado todavía, o estarlo en otro.
+  if (nadaParaSi(m)) {
+    if (m.reemplazado_por.length > 0) return { etiqueta: 'Con reemplazo', tono: 'info' }
+    return reemplaza ? { etiqueta: 'Solo reemplazo', tono: 'info' } : { etiqueta: 'Sin pedir', tono: 'neutro' }
+  }
+  if (pasaLoDisenado(m)) return { etiqueta: 'Pasa lo diseñado', tono: 'aviso' }
+  if (reemplaza) return { etiqueta: 'También reemplaza', tono: 'info' }
   if (m.salido >= m.disenado) return { etiqueta: 'Completo', tono: 'exito' }
   return { etiqueta: 'En camino', tono: 'info' }
 }

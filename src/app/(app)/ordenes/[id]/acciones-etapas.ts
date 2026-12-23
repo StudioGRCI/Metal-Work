@@ -28,12 +28,7 @@ function leerVistas(valor: FormDataEntryValue | null) {
   }
 }
 
-/**
- * `contra`: el rechazo se comparó contra este envío anterior de la misma pantalla
- * (`enviadas`), que quedó sin respuesta y sí había entrado; no contra lo que
- * tenía a la vista al abrirse.
- */
-export async function definirEtapas(_previo: unknown, datos: FormData): Promise<ResultadoAccion & { contra?: string }> {
+export async function definirEtapas(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'diseno.planos')) return { ok: false, error: 'No tienes permiso para definir las etapas.' }
   const orden = uuid.safeParse(datos.get('orden_id'))
@@ -76,22 +71,31 @@ export async function definirEtapas(_previo: unknown, datos: FormData): Promise<
   let { data, error } = await guardar(vistas?.data ?? null)
   // Los envíos de esta pantalla que quedaron sin respuesta, del último al primero: si
   // uno entró, las etapas de ahora son las que ella misma mandó, y corregirlas no pisa
-  // a nadie. Si además las cambió otra persona, vale el rechazo contra el que menos
-  // cambios da: ese es el que entró, y lo propio no se cuenta como ajeno.
-  let contra: string | undefined
+  // a nadie. Si además las cambió otra persona, el rechazo se cuenta desde ese envío,
+  // para no dar por ajeno lo propio. Que entró se sabe si está una etapa que nació en
+  // él; si no, solo si explica las de ahora con menos cambios que lo que se tenía a la
+  // vista: en el empate pudo no haber llegado nunca.
   let cambios = cuantoCambiaron(error?.message)
-  for (const texto of datos.getAll('enviadas').slice(-ENVIOS_EN_DUDA).reverse()) {
-    if (!cambios) break
-    const enviadas = leerVistas(texto)
-    if (!enviadas.success) continue
-    const otraVez = await guardar(enviadas.data)
-    const deEsta = cuantoCambiaron(otraVez.error?.message)
-    if (deEsta !== undefined && (deEsta > cambios || (deEsta === cambios && contra !== undefined))) continue
-    ;({ data, error } = otraVez)
-    contra = String(texto)
-    cambios = deEsta
+  const enDuda = cambios
+    ? datos.getAll('enviadas').slice(-ENVIOS_EN_DUDA).reverse().map((texto) => leerVistas(texto).data).filter((envio) => envio !== undefined)
+    : []
+  if (cambios && enDuda.length > 0) {
+    const { data: ahora } = await supabase.from('ot_etapas').select('id').eq('orden_id', orden.data)
+    const nacidas = new Set(ahora?.map((e) => e.id).filter((id) => !vistas?.data?.some((v) => v.id === id)))
+    let desdeUnoQueEntro = false
+    for (const envio of enDuda) {
+      const entro = envio.some((e) => nacidas.has(e.id))
+      if (desdeUnoQueEntro && !entro) continue
+      const otraVez = await guardar(envio)
+      const deEste = cuantoCambiaron(otraVez.error?.message)
+      if (deEste !== undefined && deEste >= cambios && !(entro && !desdeUnoQueEntro)) continue
+      ;({ data, error } = otraVez)
+      if (!deEste) break
+      cambios = deEste
+      desdeUnoQueEntro = entro
+    }
   }
-  if (error) return { ok: false, error: mensajeDeError(error), contra }
+  if (error) return { ok: false, error: mensajeDeError(error) }
   revalidatePath(`/ordenes/${orden.data}`)
   return {
     ok: true,

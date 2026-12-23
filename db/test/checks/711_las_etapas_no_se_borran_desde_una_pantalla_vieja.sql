@@ -175,6 +175,33 @@ reset role;
 select test.afirmar(pg_temp.etapas() = 'Armado 25, Planos y metrado 30'
     and (select fecha_fin_programada = current_date + 9 from public.ot_etapas where id = current_setting('prueba.e3')::uuid),
   'corregir el porcentaje entra y conserva las fechas de Administración');
+-- Mover solo el fin, o solo el inicio, también es una fecha que la pantalla no tenía.
+select pg_temp.como('diseno');
+set local role authenticated;
+select pg_temp.abrir('a');
+reset role;
+select pg_temp.como('administracion');
+set local role authenticated;
+select public.programar_etapa_administracion(current_setting('prueba.e3')::uuid, current_date + 2, current_date + 12);
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.debe_fallar(pg_temp.guardar('a', pg_temp.plan('e1:Planos y metrado:DIS:30')),
+  'tampoco si Administración solo le movió el fin', 'Administración programó las fechas de «Armado», que ibas a quitar.');
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select pg_temp.abrir('a');
+reset role;
+select pg_temp.como('administracion');
+set local role authenticated;
+select public.programar_etapa_administracion(current_setting('prueba.e3')::uuid, current_date + 3, current_date + 12);
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.debe_fallar(pg_temp.guardar('a', pg_temp.plan('e1:Planos y metrado:DIS:30')),
+  'tampoco si Administración solo le movió el inicio', 'Administración programó las fechas de «Armado», que ibas a quitar.');
+reset role;
 select pg_temp.como('diseno');
 set local role authenticated;
 select pg_temp.abrir('a');

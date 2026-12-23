@@ -13,12 +13,12 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { SinDatos } from '@/components/ui/tabla'
 import { ESTADO_ETAPA, definir } from '@/lib/dominio/estados'
 import {
-  lasEtapasCambiaron, leerSinGuardar, loQueHabiasPuesto, sumarALaNota, textoDelPedido, trasGuardar,
+  lasEtapasCambiaron, leerSinGuardar, notaDeAhora, sumarALaNota, textoDelPedido, trasGuardar,
   type EtapasSinGuardar, type EtapaEscrita,
 } from '@/lib/dominio/etapas-sin-guardar'
 import { programaDeEtapa } from '@/lib/dominio/programa-etapa'
 import { cantidad, fecha, fechaHora, porcentaje, porcentajeCorto } from '@/lib/format'
-import { alVolverACargar, porQueNoSePoneAlDia, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, volverACargar, type SinPonerseAlDia } from '@/lib/envio'
+import { porQueNoSePoneAlDia, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, volverACargar, type SinPonerseAlDia } from '@/lib/envio'
 import { useGuardadoEnLaPestana } from '@/lib/guardado-en-la-pestana'
 import { cn } from '@/lib/utils'
 import type { Vistas } from '@/types/database'
@@ -71,12 +71,29 @@ export function Etapas({
   const llevarElCursor = useRef(false)
   const [dicho, setDicho] = useState('')
   // Lo que no se guardó porque las etapas cambiaron: queda sobre la lista, también
-  // con el formulario abierto otra vez, para repetirlo mirándolo. Al guardar queda lo
-  // que todavía falta. Vive en la pestaña: ir a los planos y volver, o recargar, se
-  // lo llevaba.
+  // con el formulario abierto otra vez, para repetirlo mirándolo. Se anota al llegar
+  // el rechazo y vive en la pestaña: ir a los planos y volver, o recargar, se lo
+  // llevaba. Se pinta contra las etapas de ahora: lo que ya está no falta.
   const [guardada, guardarNota] = useGuardadoEnLaPestana(`etapas-sin-guardar:${cuenta}:${ordenId}`)
-  const nota = puedeDefinir ? leerSinGuardar(guardada) : null
-  const anotar = (nueva: EtapasSinGuardar | null) => guardarNota(nueva && JSON.stringify(nueva))
+  const vigente = puedeDefinir ? notaDeAhora(leerSinGuardar(guardada), comoEscritas(etapas)) : null
+  const anotar = (como: (actual: EtapasSinGuardar | null) => EtapasSinGuardar | null) => guardarNota((texto) => {
+    const nueva = como(leerSinGuardar(texto))
+    return nueva && JSON.stringify(nueva)
+  })
+  // Con el rechazo todavía en el formulario, que ya lo dice todo, arriba sigue la nota
+  // que había. `sola`: la de este intento, por si se quita la de antes.
+  const [rechazado, setRechazado] = useState<{ habia: EtapasSinGuardar | null; sola: EtapasSinGuardar } | null>(null)
+  const nota = rechazado ? rechazado.habia : vigente
+  // Hecho todo, se olvida: si después alguien quita esa etapa, no vuelve a salir.
+  const yaNoFalta = puedeDefinir && guardada !== null && vigente === null && rechazado === null
+  useEffect(() => {
+    if (yaNoFalta) guardarNota(null)
+  }, [yaNoFalta, guardarNota])
+  // Los envíos sin respuesta siguen aquí al cancelar: si uno entró, al abrir otra vez
+  // el formulario con la lista de antes, lo propio salía como cambio de otra persona.
+  // Solo los que tienen las mismas etapas que se ven: con el que agregó otra, guardar
+  // quitaba de la base una etapa que la persona no tenía a la vista.
+  const [enDuda, setEnDuda] = useState<string[]>([])
   const nombreDelArea = (id: string) => areas.find((a) => a.id === id)?.nombre ?? ''
   function alCerrarElFormulario() {
     llevarElCursor.current = true
@@ -130,7 +147,12 @@ export function Etapas({
           <div className="flex flex-wrap items-center gap-2">
             {vencidas > 0 && <Insignia tono="peligro">{vencidas} {vencidas === 1 ? 'vencida' : 'vencidas'}</Insignia>}
             {puedeDefinir && etapas.length > 0 && !editando && (
-              <Boton ref={lapiz} variante="secundario" tamano="sm" onClick={() => { setDicho(''); llevarElCursor.current = true; setEditando(true) }}>
+              <Boton ref={lapiz} variante="secundario" tamano="sm" onClick={() => {
+                setDicho('')
+                setEnDuda((antes) => antes.filter((envio) => sonLasMismas(envio, etapas)))
+                llevarElCursor.current = true
+                setEditando(true)
+              }}>
                 <Pencil aria-hidden className="size-3.5" />
                 Editar o agregar etapa
               </Boton>
@@ -143,14 +165,16 @@ export function Etapas({
         {nota && (
           <div className="space-y-3 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave p-3 text-sm text-texto" data-etapas-sin-guardar>
             {nota.que && <p className="font-medium wrap-anywhere">{nota.que}</p>}
-            {nota.pedidos.length > 0 && (
-              <ListaDe titulo={nota.que ? 'Lo que habías puesto:' : 'De lo que habías puesto antes, todavía falta:'}
-                lineas={nota.pedidos.map((p) => textoDelPedido(p, nombreDelArea))} />
-            )}
+            <ListaDe titulo={nota.que ? 'Lo que habías puesto:' : 'De lo que habías puesto antes, todavía falta:'}
+              lineas={nota.pedidos.map((p) => textoDelPedido(p, nombreDelArea))} />
             {nota.cambios.length > CAMBIOS_A_LA_VISTA
               ? <Pliegue titulo={`Qué cambió (${nota.cambios.length})`}><Lineas lineas={nota.cambios} /></Pliegue>
               : nota.cambios.length > 0 && <ListaDe titulo="Qué cambió:" lineas={nota.cambios} />}
-            <Boton type="button" variante="secundario" tamano="sm" onClick={() => { anotar(null); (conFormulario ? titulo : lapiz).current?.focus() }}>
+            <Boton type="button" variante="secundario" tamano="sm" onClick={() => {
+              anotar(() => rechazado?.sola ?? null)
+              if (rechazado) setRechazado({ ...rechazado, habia: null })
+              ;(conFormulario ? titulo : lapiz).current?.focus()
+            }}>
               Quitar esta nota
             </Boton>
           </div>
@@ -176,8 +200,19 @@ export function Etapas({
               actividadesPorVincular={etapas.length === 0 ? actividadesPorVincular : []}
               refTitulo={titulo}
               alEmpezar={() => setEditando(true)}
-              alGuardar={(mensaje, guardadas) => { setDicho(mensaje); anotar(trasGuardar(nota, guardadas)); alCerrarElFormulario() }}
-              alAnotar={(rechazo, partida, escrito) => anotar(sumarALaNota(nota, rechazo, loQueHabiasPuesto(partida, escrito), escrito))}
+              enDuda={enDuda}
+              alQuedarEnDuda={(envio) => setEnDuda((antes) => [...antes, envio])}
+              alGuardar={(mensaje, partida, guardadas) => {
+                setDicho(mensaje)
+                setEnDuda([])
+                anotar((actual) => trasGuardar(actual, partida, guardadas))
+                alCerrarElFormulario()
+              }}
+              alAnotar={(rechazo, partida, escrito) => {
+                setRechazado({ habia: vigente, sola: sumarALaNota(null, rechazo, partida, escrito) })
+                anotar((actual) => sumarALaNota(actual, rechazo, partida, escrito))
+              }}
+              alPonerseAlDia={() => { setEnDuda([]); setRechazado(null); alCerrarElFormulario() }}
               alCerrar={alCerrarElFormulario} />
           </div>
         ) : (
@@ -292,11 +327,28 @@ const NO_SE_PUDO_VER: Record<SinPonerseAlDia, string> = {
 
 const traerALaVista = (aviso: HTMLElement | null) => aviso?.scrollIntoView({ block: 'nearest' })
 
-/** Las etapas de un envío (`enviadas`), como las del formulario. */
+/** Las etapas de la OT como las escribe el formulario. */
+const comoEscritas = (etapas: Etapa[]): EtapaEscrita[] => etapas
+  .filter((e) => e.etapa_id !== null)
+  .map((e) => ({ id: e.etapa_id!, nombre: e.etapa ?? '', area: e.area_id ?? '', peso: Number(e.peso_pct ?? 0) }))
+
 const etapasDelEnvio = (envio: string): EtapaEscrita[] =>
   (JSON.parse(envio) as { id: string; nombre: string; area_id: string; peso_pct: number }[]).map((e) => ({ id: e.id, nombre: e.nombre, area: e.area_id, peso: e.peso_pct }))
 
-function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesPorVincular, refTitulo, alEmpezar, alGuardar, alAnotar, alCerrar }: {
+/** Si el envío tenía esas etapas, ni una más ni una menos. */
+const sonLasMismas = (envio: string, etapas: Etapa[]) => {
+  const ids = etapasDelEnvio(envio).map((e) => e.id)
+  return ids.length === etapas.length && etapas.every((e) => e.etapa_id !== null && ids.includes(e.etapa_id))
+}
+
+/** Las etapas de los envíos en duda que no están en `conocidas`, una vez cada una. */
+const agregadasYQuitadas = (enDuda: string[], conocidas: EtapaEscrita[]): EtapaEscrita[] => {
+  const otras = new Map(enDuda.flatMap(etapasDelEnvio).map((e) => [e.id, e]))
+  for (const e of conocidas) otras.delete(e.id)
+  return [...otras.values()]
+}
+
+function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesPorVincular, refTitulo, enDuda, alEmpezar, alQuedarEnDuda, alGuardar, alAnotar, alPonerseAlDia, alCerrar }: {
   ordenId: string
   areas: Area[]
   etapas: Etapa[]
@@ -309,9 +361,15 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
    */
   alEmpezar: () => void
   refTitulo: Ref<HTMLHeadingElement>
-  alGuardar: (mensaje: string, guardadas: EtapaEscrita[]) => void
-  /** Las etapas cambiaron y no se guardó: deja anotado lo escrito, contra las etapas de las que partió. */
+  /** Los envíos de esta pantalla que quedaron sin respuesta (`enviadas`, en la acción). */
+  enDuda: string[]
+  alQuedarEnDuda: (envio: string) => void
+  /** `partida`: las etapas de las que partió. */
+  alGuardar: (mensaje: string, partida: EtapaEscrita[], guardadas: EtapaEscrita[]) => void
+  /** Las etapas cambiaron y no se guardó: deja anotado lo escrito. */
   alAnotar: (rechazo: Rechazo, partida: EtapaEscrita[], escrito: EtapaEscrita[]) => void
+  /** Vuelve a la lista, con las etapas de ahora. */
+  alPonerseAlDia: () => void
   /** Vuelve a la lista. */
   alCerrar: () => void
 }) {
@@ -333,38 +391,33 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
       avance: e.avance_porcentaje ?? 0,
       iniciada: e.fecha_inicio_real !== null || e.fecha_fin_real !== null || (e.horas_reales ?? 0) > 0 })))
   const [seleccion, setSeleccion] = useState(alAbrir)
-  const [enDuda, setEnDuda] = useState<string[]>([])
-  // El envío en duda contra el que se comparó el rechazo, si entró (`definirEtapas`).
-  const [contra, setContra] = useState<string | null>(null)
+  // De dónde partió quien escribe: lo que había al abrir y la etapa que agregó en un
+  // envío sin respuesta y después quitó, que puede estar guardada.
+  const partida: EtapaEscrita[] = [...alAbrir, ...agregadasYQuitadas(enDuda, [...alAbrir, ...seleccion])]
   const { alEnviar, enviando, error, resultado } = useEnvio(async (previo, datos) => {
     const salida = await definirEtapas(previo, datos)
-    setContra(salida.contra ?? null)
+    const rechazo = salida.ok ? null : lasEtapasCambiaron(salida.error)
+    if (rechazo) alAnotar(rechazo, partida, seleccion)
     return salida
-  }, (r) => alGuardar(r.mensaje ?? '', seleccion), {
+  }, (r) => alGuardar(r.mensaje ?? '', partida, seleccion), {
     corrige: corrigiendo,
     // Sin respuesta, lo enviado pudo entrar: si entró, lo que cambió no fue de otra
     // persona. Van todos con el siguiente envío, para que la base reconozca el suyo:
     // con dos seguidos sin respuesta, el que entró puede ser el primero.
-    alQuedarEnDuda: () => setEnDuda((antes) => [...antes, JSON.stringify(seleccion.map((e) => {
+    alQuedarEnDuda: () => alQuedarEnDuda(JSON.stringify(seleccion.map((e) => {
       const era = vistas.find((v) => v.id === e.id)
       return { id: e.id, nombre: e.nombre.trim(), area_id: e.area, peso_pct: e.peso, inicio: era?.inicio ?? null, fin: era?.fin ?? null }
-    }))]),
+    }))),
   })
   const aviso = useRef<HTMLDivElement>(null)
   useCursorAlRechazo(enviando, error, () => aviso.current)
   // Reenviar lo mismo daría lo mismo: queda ver cómo están ahora y repetir el
-  // cambio. Los campos se traban, y lo escrito pasa a la nota que queda en la lista.
+  // cambio. Los campos se traban, y lo escrito ya está en la nota que sale con la lista.
   const cambiaron = lasEtapasCambiaron(error)
   const router = useRouter()
   const [poniendoAlDia, ponerAlDia] = useTransition()
   const [preguntando, setPreguntando] = useState(false)
   const [noSePudo, setNoSePudo] = useState<SinPonerseAlDia | null>(null)
-  function anotarLoEscrito() {
-    if (cambiaron) alAnotar(cambiaron, contra === null ? alAbrir : etapasDelEnvio(contra), seleccion)
-  }
-  // Tras un despliegue la pantalla se recarga entera, con este botón o con el del
-  // aviso de arriba: lo escrito se anota antes.
-  useEffect(() => (cambiaron ? alVolverACargar(anotarLoEscrito) : undefined))
   async function verComoEstan() {
     setPreguntando(true)
     setNoSePudo(null)
@@ -375,8 +428,7 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
     setPreguntando(false)
     if (porQueNo) return setNoSePudo(porQueNo)
     ponerAlDia(() => {
-      anotarLoEscrito()
-      alCerrar()
+      alPonerseAlDia()
       refrescarSiEsDeLaPestana(router)
     })
   }
@@ -491,7 +543,7 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
       {resultado?.ok && <p className="text-sm text-exito">{resultado.mensaje}</p>}
       <div className="flex flex-wrap gap-2">
         {cambiaron ? (
-          <Boton type="button" tamano="sm" cargando={preguntando || poniendoAlDia} onClick={() => void verComoEstan()}>
+          <Boton type="button" tamano="sm" ocupado={preguntando || poniendoAlDia} onClick={() => void verComoEstan()}>
             Ver cómo están ahora
           </Boton>
         ) : (
