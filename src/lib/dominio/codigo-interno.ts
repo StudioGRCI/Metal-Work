@@ -72,3 +72,25 @@ export function avisoDeLaFormaDelCodigo(escrito: string, contexto: ContextoDelCo
   }
   return null
 }
+
+/**
+ * «Editar OT» y un código que todavía no es de ninguna unidad, pero ya tiene
+ * algo registrado: lo que se adelantó para esta (un requerimiento, una factura)
+ * o lo de otra que todavía no se carga. Dado, ya no se cambia (migración
+ * 20270103100000), así que se pregunta antes. Lo escribe la acción y lo
+ * reconoce la ventana, que pone la casilla para confirmarlo.
+ */
+export const codigoConRegistros = (codigo: string, lleva: string) =>
+  `El código ${codigo} todavía no es de ninguna unidad y ya tiene registrado: ${lleva}. Si se lo das a esta, después ya no se cambia.`
+
+/** El código que ese rechazo pide confirmar, o null si es otro rechazo. */
+export const codigoPorConfirmar = (rechazo: string | null) =>
+  rechazo?.match(/^El código (.+?) todavía no es de ninguna unidad y ya tiene registrado: /)?.[1] ?? null
+
+/**
+ * El rechazo de «Editar OT» que habla del código interno y va en su campo: ya
+ * lleva trabajo, es de otra unidad, su costo está cerrado, tiene la forma del
+ * número de una OT o la unidad tiene otras OT.
+ */
+export const esDelCodigoInterno = (rechazo: string | null) =>
+  Boolean(rechazo && /código|parece el número de una OT|^La unidad tiene otras OT/.test(rechazo))

@@ -1574,6 +1574,28 @@ Con la regla en FRENA, vuelve lo de antes: la factura pide la OT con su
 código. Lo comprueban el check 587 y
 `herramientas/banco/probar-factura-antes-de-la-ot.mjs`.
 
+## El código interno con trabajo no se cambia
+
+Desde la `20270103100000` nadie cambia ni quita el código interno de una unidad
+si ese código ya lleva algo vigente (requerimientos, compras, servicios, horas,
+etapas, planos, reportes, facturas, caja, un área marcada «No la lleva», el
+diseño que le puso Trámites…), ni
+Administración ni el administrador: todo eso lo guarda escrito y se quedaba en el
+código de antes, con la unidad partida en dos. Va en un disparador de `unidades`, no en un permiso:
+
+| Quién | Qué puede |
+| --- | --- |
+| Administración (`ordenes.editar`, «Editar OT»). El rol de jefe de taller también lo tiene, pero ya no admite cuentas | Dar el código a la unidad que no lo tiene y corregir el que nadie usó. El que ya lleva trabajo, el de la unidad con otra OT o con el costo cerrado lo leen con su motivo (`traba_del_cambio_de_codigo`) y no lo escriben. Si el código que dan ya tiene algo registrado y no es de ninguna unidad, lo confirman antes (`lo_que_ya_tiene_el_codigo_nuevo`). Las dos preguntas piden el mismo permiso que el cambio. |
+| Diseño (`diseno.unidades`) y Ventas (`clientes.editar`), por la API | Lo mismo: su política deja escribir la unidad y el disparador rechaza el cambio del código. |
+| Administrador, por la API | Lo mismo; tampoco borra la unidad si su código lleva trabajo: la desactiva. |
+
+Lo anulado, lo quitado, lo rechazado y la salida que volvió entera no cuentan. Al
+corregir un código (también si se quitó y se dio otro después), los avisos sin leer
+de la OT pasan al nuevo y quien ya leyó el de antes recibe otro (Diseño, el taller
+y quien lo haya recibido). La cuenta (`lo_que_lleva_el_codigo`) lee por encima del
+RLS y no la llama nadie desde la API. Comprobado con el check `630` y con clic por
+puesto en el banco (`probar-codigo-con-trabajo.mjs`).
+
 ## La garantía sin esperar
 
 Desde la migración `20261229700000` (plan «áreas conectadas pero
@@ -1856,6 +1878,35 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
   (`cotizaciones_pdf_versiones.tipo_carroceria_id` y `cantidad_unidades`;
   archivada antes, la carrocería sale de la OT y las unidades quedan vacías). Comprobado con el check `574` y con clic por
   puesto en el banco (`probar-cotizacion-por-codigo.mjs`).
+- **Solo vale el precio que Gerencia aprobó** (migración `20270102100000`).
+  Mientras una corrección está por revisar, o si Gerencia la rechazó, el margen
+  y el presupuesto de la OT y del código, el precio que congela el cierre del
+  costeo y lo que lee Contabilidad en Facturación siguen con la última versión
+  aprobada: su total, su moneda, su IGV, sus unidades y la fecha en que se
+  aprobó. Lo de la corrección entra recién cuando Gerencia la aprueba, y la
+  bandeja de Facturación la sigue marcando «en corrección», sin dejar facturar.
+  Si el IGV de la versión aprobada quedó sin confirmar, el margen sale vacío
+  hasta que Gerencia o Administración lo confirmen en el expediente: con una
+  corrección abierta, su respuesta va a la versión aprobada, y la de quien
+  registró la cotización, a su corrección (`confirmar_igv_cotizacion`; antes
+  las dos caían en la corrección y la última pisaba a la otra). Lo resuelve
+  `cotizacion_lo_aprobado`, que no se llama de afuera: la leen solo las
+  funciones que ya exigen su permiso. Comprobado con el check `620`.
+- La misma migración carga la merma y el presupuesto de cada OT al código con
+  que se costea: los de una garantía o un mantenimiento van a «OT N», no a la
+  unidad fabricada. También lo que Almacén saca para esa OT al elegir el
+  vehículo, mientras no se anule; lo que sale con un RQ o con otro código va
+  donde dice. El estado de
+  cuenta de los contratistas nombra la OT de cada código. No cambia quién los
+  fija ni quién los lee. Comprobado con los checks `621` y `559`.
+- Y lo que vuelve al proveedor sin reposición deja de contar como comprado en
+  el Costeo, en el gasto y en las compras del código: en la OC de dos códigos lo
+  cargaba entero el que seguía en la línea. El IGV de la boleta de una parte,
+  que no se recupera, y el descuento de una nota de crédito se reparten enteros
+  entre lo que quedó de la OC (si volvió todo y ningún insumo sigue en ella,
+  quedan sin código, como antes). Lo cuentan `compras_devueltas_sin_reponer` y
+  `insumos_que_quedan_tras_devolver`, internas. Nadie gana ni pierde un permiso.
+  Comprobado con el check `622`.
 - `ordenes_trabajo` no guarda un monto de cotización. Lo que Tesorería cobra
   sale de la factura de venta (`facturas_venta`), no de la cotización.
 - La cotización de venta no se arma ni se costea dentro de la aplicación. Se

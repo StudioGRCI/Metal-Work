@@ -320,17 +320,22 @@ select pg_temp.subir('tra', 'baja');
 select test.afirmar(public.poner_imagen_de_codigo('CHK594_INACTIVA', pg_temp.ruta('tra', 'baja'), null, null) = 'CHK594_INACTIVA',
   'desde la documentación de una unidad de baja, su código también la lleva');
 
--- Le corrigen el código a la unidad («Editar OT»): la imagen queda en el de antes y se puede quitar.
+-- Con su diseño puesto, el código de la unidad ya no se corrige (20270103100000). Si una
+-- unidad quedó con otro código, la imagen sigue en el de antes y se puede quitar.
 select pg_temp.subir('tra', 'corregida');
 select public.poner_imagen_de_codigo('CHK594_CORREGIDO', pg_temp.ruta('tra', 'corregida'), null, null);
 reset role;
+select test.debe_fallar($q$update public.unidades set codigo_interno = 'CHK594_CORREGIDO_BIEN' where codigo_interno = 'CHK594_CORREGIDO'$q$,
+  'el código con su diseño no se corrige, y dice qué lleva', '1 diseño de Trámites');
+set local session_replication_role = replica;
 update public.unidades set codigo_interno = 'CHK594_CORREGIDO_BIEN' where codigo_interno = 'CHK594_CORREGIDO';
+set local session_replication_role = origin;
 select pg_temp.como('tra');
 set local role authenticated;
 select test.afirmar(
   (select not registrada and imagen_ruta = pg_temp.ruta('tra', 'corregida') from public.codigos_internos_con_imagen() where codigo = 'CHK594_CORREGIDO')
   and (select registrada and imagen_ruta is null from public.codigos_internos_con_imagen() where codigo = 'CHK594_CORREGIDO_BIEN'),
-  'al corregir el código de la unidad, la imagen sigue en la lista con el de antes y el nuevo sale sin ella');
+  'con otro código en la unidad, la imagen sigue en la lista con el de antes y el nuevo sale sin ella');
 select test.afirmar(public.quitar_imagen_de_codigo('CHK594_CORREGIDO', pg_temp.ruta('tra', 'corregida')) = 'CHK594_CORREGIDO',
   'se quita del de antes');
 select test.afirmar(not exists (select 1 from public.codigos_internos_con_imagen() where codigo = 'CHK594_CORREGIDO'),
