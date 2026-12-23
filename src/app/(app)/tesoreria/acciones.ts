@@ -7,11 +7,11 @@ import { mensajeDeError, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { esDeOtroDespliegue } from '@/lib/compilacion'
 import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
-import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
+import { camposDeLaCuenta, leerCuenta, loAnotadoEntretanto, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { nombreMoneda, PAGO_A_CUENTA_SIN_LEER, SE_DESCONTO_DE_OTRA } from '@/lib/dominio/caja'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
-import { cambioDesdeQueAbrio, cambioLoQueFalta, faltaMasQueAlAbrir, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
+import { cambioDesdeQueAbrio, cambioLoQueFalta, faltaMasQueAlAbrir, PANTALLA_DE_ANTES, QUEDA_PAGADO_CAMBIO, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
 import { moneda } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -98,6 +98,9 @@ export async function registrarCobroFactura(_previo: unknown, formulario: FormDa
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el cobro.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'cobro')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
   // La anulada y la ya cobrada tienen saldo cero: solo la que sigue por cobrar tiene algo que faltar.
@@ -200,6 +203,9 @@ export async function registrarPagoFactura(_previo: unknown, formulario: FormDat
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el pago.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'pago')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('registrar_pago_factura', {
@@ -383,6 +389,7 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
       operacion: z.string().max(60, 'El número de operación pasa de 60 caracteres.'),
       comprobante: z.string().max(30, 'El número de la boleta pasa de 30 caracteres.'),
       ruta: z.string().min(1, 'Adjunta el voucher del pago.').max(200),
+      falta_al_abrir: LO_QUE_FALTABA,
       ...camposDeLaCuenta('pago'),
     })
     .safeParse({
@@ -394,10 +401,14 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
       operacion: dato(formulario, 'operacion'),
       comprobante: dato(formulario, 'comprobante'),
       ruta: dato(formulario, 'ruta'),
+      falta_al_abrir: dato(formulario, 'falta_al_abrir'),
       ...leerCuenta(formulario),
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el pago.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'pago')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
   // La OC con factura que Contabilidad todavía no registra se paga a cuenta con
@@ -405,6 +416,22 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
   // pago, que lo usa para abrir el pendiente de Contabilidad. Si falla, el voucher se quita.
   const sinSeguir = await seguirSinEsperar(supabase, formulario, REGLAS_DE_COMPRAS.pagarACuenta, 'ORDEN_COMPRA', d.orden_compra_id, 'Contabilidad')
   if (sinSeguir) return { ok: false, error: sinSeguir }
+  // «Sí, queda pagada» con lo que faltaba al abrir la ventana: si desde entonces se anuló un pago y falta
+  // más, la daría por pagada perdonando lo que nadie decidió perdonar (auditoría del 2026-12-23).
+  if (d.cancela === 'si') {
+    const s = await situacionDeLaCompra(supabase, d.orden_compra_id)
+    if (!s) return { ok: false, error: 'No se pudo leer lo que falta pagar de la OC. Vuelve a intentarlo.' }
+    // Sin lo que mostraba (una pestaña de antes de esto), no se sabe con qué decidió: se vuelve a cargar.
+    if (d.falta_al_abrir === '') return { ok: false, error: PANTALLA_DE_ANTES }
+    if (!s.cancelada && faltaMasQueAlAbrir(Number(s.saldo ?? 0), d.falta_al_abrir)) {
+      const alDia = seRepinta(formulario, true)
+      if (alDia) repintarPagosDeCompra()
+      return {
+        ok: false,
+        error: cambioLoQueFalta(`faltan ${moneda(Number(s.saldo), s.moneda === 'USD' ? 'USD' : 'PEN')} por pagar`, 'pagada', alDia ? undefined : VUELVE_A_CARGAR),
+      }
+    }
+  }
   const { data, error } = await supabase.rpc('registrar_pago_compra', {
     p_id: d.id,
     p_orden_compra: d.orden_compra_id,
@@ -588,6 +615,7 @@ export async function registrarDevolucionCompra(_previo: unknown, formulario: Fo
       operacion: z.string().max(60, 'El número de operación pasa de 60 caracteres.'),
       ruta: z.string().min(1, 'Adjunta la constancia de la devolución.').max(200),
       deja: z.enum(['', 'si', 'no'], 'Di si con lo que queda la OC queda pagada.'),
+      queda_al_abrir: LO_QUE_FALTABA,
       ...camposDeLaCuenta('devolucion'),
     })
     .safeParse({
@@ -598,12 +626,38 @@ export async function registrarDevolucionCompra(_previo: unknown, formulario: Fo
       operacion: dato(formulario, 'operacion'),
       ruta: dato(formulario, 'ruta'),
       deja: dato(formulario, 'deja'),
+      queda_al_abrir: dato(formulario, 'queda_al_abrir'),
       ...leerCuenta(formulario),
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa la devolución.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'devolucion')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
+  // «Sí, queda pagada con S/ X»: X es lo que quedaba al abrir la ventana. Si desde entonces se anuló un pago
+  // y quedaría menos, la daría por pagada perdonando lo que nadie decidió perdonar (auditoría del 2026-12-23).
+  if (d.deja === 'si') {
+    const s = await situacionDeLaCompra(supabase, d.orden_compra_id)
+    if (!s) return { ok: false, error: 'No se pudo leer lo pagado de la OC. Vuelve a intentarlo.' }
+    const quedaria = Math.round((Number(s.neto ?? 0) - d.monto) * 100) / 100
+    // Sin lo que mostraba (una pestaña de antes de esto), no se sabe qué decidió: se vuelve a cargar.
+    if (d.queda_al_abrir === '') return { ok: false, error: PANTALLA_DE_ANTES }
+    if (quedaria < Number(d.queda_al_abrir) - 0.005) {
+      // No se repinta: la tarjeta pasaría de «pagadas» a «por pagar» y se llevaría la ventana con el aviso. La
+      // ventana deja de ofrecer el «Sí» y se pone al día al cerrarla.
+      const ahora = moneda(Math.max(quedaria, 0), s.moneda === 'USD' ? 'USD' : 'PEN').replace(' ', '\u00a0')
+      return {
+        ok: false,
+        error: `${QUEDA_PAGADO_CAMBIO} con esta devolución quedarían ${ahora} pagados. ${
+          esDeOtroDespliegue(formulario.get('compilacion'))
+            ? VUELVE_A_CARGAR
+            : 'Regístrala con «No» si se le debe el resto; si con eso queda pagada, cierra la ventana y vuelve a abrirla para decirlo.'
+        }`,
+      }
+    }
+  }
   const { data, error } = await supabase.rpc('registrar_devolucion_compra', {
     p_id: d.id,
     p_orden_compra: d.orden_compra_id,
@@ -886,6 +940,9 @@ export async function registrarPagoServicio(_previo: unknown, formulario: FormDa
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el pago.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'pago')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
   // «Sí, queda pagada» sale sola del importe: con la orden de antes, cerraría una que todavía se debe.

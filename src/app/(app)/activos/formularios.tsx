@@ -4,6 +4,8 @@ import { Ban, FilePlus2, HandCoins, Pencil, Plus, RotateCcw, ShieldPlus, Signatu
 import Link from 'next/link'
 import { useRef, useState } from 'react'
 
+import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
+import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
@@ -13,6 +15,7 @@ import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { ACEPTA_ARCHIVO_ACTIVO, BUCKET_ACTIVOS, TIPO_ACTIVO, TIPOS_ARCHIVO_ACTIVO } from '@/lib/dominio/activos'
+import { avisoDeCajaPideAtencion, monedaDeCuenta, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MARGEN_DEL_PAGO } from '@/lib/dominio/detraccion'
 import type { ClaveDelEnvio } from '@/lib/dominio/envios'
 import { MAXIMO_MB_FINANZAS } from '@/lib/dominio/finanzas'
@@ -446,7 +449,8 @@ export function AvisoDelPago({ clave, className = '' }: { clave: string; classNa
   // El texto va con la vez del pago: el segundo pago dice lo mismo y, sin
   // cambiar de nodo, el lector de pantalla no lo volvía a leer.
   return (
-    <p role="status" data-aviso-del-pago className={aviso ? `text-sm text-exito ${className}` : 'sr-only'}>
+    <p role="status" data-aviso-del-pago
+      className={aviso ? `text-sm ${avisoDeCajaPideAtencion(aviso.mensaje) ? 'text-aviso' : 'text-exito'} ${className}` : 'sr-only'}>
       {aviso && <span key={aviso.vez}>{aviso.mensaje}</span>}
     </p>
   )
@@ -454,13 +458,15 @@ export function AvisoDelPago({ clave, className = '' }: { clave: string; classNa
 
 /**
  * Tesorería registra un pago del activo —el SOAT, el seguro, la notaría, un
- * impuesto— o el cobro de la venta, con su comprobante, obligatorio.
+ * impuesto— o el cobro de la venta, con su comprobante, obligatorio, y la cuenta
+ * de la caja de la que salió o a la que entró (migración 20270104300000).
  */
-export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy, texto = 'Registrar pago', pequeno = false, avisoEn }: {
+export function RegistrarPago({ activoId, activo, destinos, cuentas, inicial, lugar, hoy, texto = 'Registrar pago', pequeno = false, avisoEn }: {
   activoId: string
   /** El nombre del activo («ABC-123 · TOYOTA HILUX»): va en el título, en el nombre del botón y en el verde. */
   activo: string
   destinos: DestinoDePago[]
+  cuentas: CuentaParaPagar[]
   inicial?: string
   /**
    * De qué ventana es el envío: la fila de una póliza, la venta, «Pagos y
@@ -477,6 +483,8 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
   const [destino, setDestino] = useState(inicial ?? destinos[0]?.valor ?? '')
   const elegidoAlEnviar = useRef('')
   const [, setAviso] = useEstadoCompartido<AvisoPagado | null>(avisoEn, null)
+  // En la ficha, el botón de la póliza pagada se va con su fila: qué pasó en la caja lo dice la página, como al anular.
+  const avisar = useAvisoDeLaCaja()
   const a = useAlta('pago_activo', (datos, id, salio) => {
     elegidoAlEnviar.current = destinos.find((d) => d.valor === datos.get('destino'))?.etiqueta ?? ''
     datos.set('compilacion', laCompilacionDeLaPestana() ?? '')
@@ -484,7 +492,7 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
   },
   `${activoId}:${lugar}`,
   // En la lista se dice de qué fue, porque la fila ya no está para decirlo.
-  avisoEn ? (mensaje) => setAviso({ mensaje: `${activo} · ${elegidoAlEnviar.current} — ${mensaje}`, vez: Date.now() }) : undefined)
+  avisoEn ? (mensaje) => setAviso({ mensaje: `${activo} · ${elegidoAlEnviar.current} — ${mensaje}`, vez: Date.now() }) : avisar)
   const elegido = destinos.find((d) => d.valor === destino)
   // Lo elegido ya no está por pagar (la póliza se pagó o se anuló con la ventana abierta): el desplegable mostraba y
   // mandaba la primera opción, y lo del SOAT quedaba en el seguro (auditoría del 2026-12-23). Se elige otra vez.
@@ -493,6 +501,7 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
   const esCobro = destino.endsWith(':COBRO_DE_VENTA')
   const [moneda, setMoneda] = useState('PEN')
   const [importe, setImporte] = useState('')
+  const [dia, setDia] = useState(hoy)
   // La marca la decide el importe hasta que Tesorería la toca: una cuota no deja la póliza pagada sola.
   const [marca, setMarca] = useState<boolean | null>(null)
   const prima = esPoliza && elegido?.monto ? elegido.monto : null
@@ -528,16 +537,16 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
   const delQue = inicial ? destinos.find((d) => d.valor === inicial)?.etiqueta : undefined
   return (
     <>
-      <Boton variante="secundario" tamano={pequeno ? 'sm' : undefined} onClick={() => { elegir(inicial ?? destinos[0]?.valor ?? ''); a.abrir() }}
+      <Boton variante="secundario" tamano={pequeno ? 'sm' : undefined} onClick={() => { elegir(inicial ?? destinos[0]?.valor ?? ''); setDia(hoy); a.abrir() }}
         aria-label={`${texto}: ${activo}${delQue ? ` · ${delQue}` : ''}`} data-registrar-pago-activo={inicial ?? ''}>
         <HandCoins aria-hidden className="size-4" />{texto}
       </Boton>
-      {!avisoEn && <Listo resultado={a.resultado} />}
       <Ventana abierta={a.abierta} alCerrar={a.cerrar} titulo={`${esCobro ? 'Cobro' : 'Pago'}: ${activo}`}
         descripcion={esCobro
           ? 'Con su comprobante: el depósito o la constancia de la transferencia del comprador.'
           : 'Con su comprobante: el voucher, la constancia de la transferencia o el recibo pagado.'} ancho="lg">
         <EnvioAnterior texto={a.envio.anterior} />
+        <SinCuentasEnLaCaja cuentas={cuentas} tipo={esCobro ? 'cobro' : 'pago'} />
         <form key={a.envio.id ?? 'nuevo'} onSubmit={a.alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={a.envio.id ?? ''} />
           <input type="hidden" name="activo" value={activoId} />
@@ -571,7 +580,7 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
           })()}
           <div className="grid gap-4 sm:grid-cols-[1fr_1fr_8rem]">
             <Campo etiqueta={esCobro ? 'Día del cobro' : 'Día del pago'} htmlFor={`${prefijo}-fecha`} requerido>
-              <Entrada id={`${prefijo}-fecha`} name="fecha" type="date" defaultValue={hoy} max={hoy} required className="tabular" />
+              <Entrada id={`${prefijo}-fecha`} name="fecha" type="date" value={dia} onChange={(e) => setDia(e.target.value)} max={hoy} required className="tabular" />
             </Campo>
             <Campo etiqueta="Importe" htmlFor={`${prefijo}-monto`} requerido
               error={tope !== null && Number(importe) > tope ? `Pasa de lo que falta de la prima: ${deLaPrima(saldo ?? 0)}.` : undefined}>
@@ -584,6 +593,9 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
                 <option value="USD">Dólares</option>
               </Seleccion>
             </Campo>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={monedaDeCuenta(moneda)} tipo={esCobro ? 'cobro' : 'pago'} dia={dia} monto={importe} prefijo={prefijo} costeo="aparte" />
           </div>
           <Campo etiqueta="Detalle" htmlFor={`${prefijo}-descripcion`} requerido={elegido?.pideDetalle}
             ayuda={elegido?.pideDetalle ? 'Qué se pagó: «Impuesto vehicular 2026», «Revisión técnica».' : undefined}>
@@ -629,17 +641,24 @@ const QUE_SE_ANULA = {
 } as const
 
 /** Anular, quitar o dar de baja con motivo: nada se borra, queda a la vista con quién y cuándo. */
-export function AnularConMotivo({ que, id, nombre, descripcion, impide }: {
+export function AnularConMotivo({ que, id, nombre, descripcion, impide, confirmar }: {
   que: keyof typeof QUE_SE_ANULA
   id: string
   nombre: string
   descripcion: string
   /** Por qué todavía no se puede y qué se hace antes: la ventana lo dice en vez de pedir el motivo. */
   impide?: string
+  /** Lo que dice el botón que confirma, si no es lo de siempre (un cobro no es un pago). */
+  confirmar?: string
 }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(anularEnActivos, () => setAbierta(false), { corrige: true })
-  const t = QUE_SE_ANULA[que]
+  // El botón del pago se va con la anulación: qué pasó en la caja lo dice la página, como en Tesorería.
+  const avisar = useAvisoDeLaCaja()
+  const { alEnviar, enviando, error } = useEnvio(anularEnActivos, (r) => {
+    if (que === 'pago') avisar(r.mensaje ?? null)
+    setAbierta(false)
+  }, { corrige: true })
+  const t = { ...QUE_SE_ANULA[que], ...(confirmar && { confirmar }) }
   return (
     <>
       <Boton tamano="sm" variante="fantasma" onClick={() => setAbierta(true)} aria-label={`${t.boton} ${nombre}`} data-anular-activo={que}>
@@ -652,8 +671,8 @@ export function AnularConMotivo({ que, id, nombre, descripcion, impide }: {
           <form onSubmit={alEnviar} className="space-y-4">
             <input type="hidden" name="que" value={que} />
             <input type="hidden" name="id" value={id} />
-            <Campo etiqueta="Motivo" htmlFor={`anular-${que}-${id}`} requerido>
-              <AreaTexto id={`anular-${que}-${id}`} name="motivo" rows={3} required minLength={5} maxLength={300} placeholder={t.placeholder} />
+            <Campo etiqueta="Motivo" htmlFor={`anular-${que}-${id}`} requerido ayuda={que === 'pago' ? 'Con 10 caracteres o más.' : undefined}>
+              <AreaTexto id={`anular-${que}-${id}`} name="motivo" rows={3} required minLength={que === 'pago' ? 10 : 5} maxLength={300} placeholder={t.placeholder} />
             </Campo>
             <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto={t.confirmar} variante="peligro" />
           </form>

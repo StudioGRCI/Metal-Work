@@ -108,7 +108,7 @@ export default async function PaginaPorPagar() {
   // Las correcciones de cada factura, con su justificante: Tesorería paga lo que quedó.
   // Y, para quien lleva la caja, de qué cuenta salió cada pago.
   const verCaja = puede(perfil, 'tesoreria.caja')
-  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta] = await Promise.all([
+  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta, cajasNota] = await Promise.all([
     correccionesDe('FACTURA_COMPRA', cuentas.flatMap((c) => (c.id ? [c.id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ADQUISICION', cuentas.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
     verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', boletas.flatMap((b) => b.pagos.map((p) => p.id))) : undefined,
@@ -118,6 +118,7 @@ export default async function PaginaPorPagar() {
     // El código interno de cada compra a crédito sin comprobante, como en Adquisiciones.
     codigosDeOcs((pendientes.data ?? []).flatMap((c) => (c.orden_compra_id ? [c.orden_compra_id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', aCuenta.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
+    verCaja ? cajaDeLosPagos('REEMBOLSO_NOTA_CREDITO', notas.flatMap((n) => n.usado.flatMap((u) => (u.que === 'DESCUENTO' ? [] : [u.id])))) : undefined,
   ])
   // La factura en otra moneda que espera lo pagado por la boleta no se paga encima: primero se le pasa al cambio.
   // Lo que espera a Gerencia, con los días desde que se pidió su aprobación (plan 11.2), y la regla que la pide.
@@ -359,7 +360,7 @@ export default async function PaginaPorPagar() {
         </TarjetaCuerpo>
       </Tarjeta>
 
-      {notas.length > 0 && <NotasAFavor notas={notas} pasa={pasa} paga={paga} hoy={hoy} cuentas={cuentasCaja} />}
+      {notas.length > 0 && <NotasAFavor notas={notas} pasa={pasa} paga={paga} hoy={hoy} cuentas={cuentasCaja} cajas={cajasNota} />}
 
       {/* El id es el ancla con que Adquisiciones salta a las OC con boleta. */}
       <Tarjeta id="compras-con-boleta" className="mt-5 scroll-mt-20">
@@ -1016,8 +1017,9 @@ function avisoDelPago(b: CompraConBoleta, vigentes: number, paga: boolean, m: Co
  * salió: lo que la base va a hacer. Si su factura había tomado los pagos por la
  * boleta, los vuelve a repartir sin este; lo que una factura tomaba a mano de
  * él (al cambio, o descontado) se deshace y esa factura vuelve a deberlo. Sin
- * factura, la OC sigue pagada si otro pago la dio por cancelada o los otros
- * llegan al total.
+ * factura, la OC sigue pagada si la base dice que otro pago la sigue dando por
+ * cancelada sin este, o si los otros llegan al total; si la dio por cancelada
+ * uno que contaba con este, eso deja de valer.
  */
 function queQuedaAlAnular(b: CompraConBoleta, pagoId: string, m: CodigoMoneda): string {
   const pago = b.pagos.find((p) => p.id === pagoId)
@@ -1042,12 +1044,21 @@ function queQuedaAlAnular(b: CompraConBoleta, pagoId: string, m: CodigoMoneda): 
       otros.length > 0 ? ': tomará lo que quede pagado por la boleta' : ''
     }.`
   }
-  if (otros.some((p) => p.cancela_sin_completar)) return 'La OC sigue pagada: otro de sus pagos la dio por cancelada.'
   const total = Number(b.total ?? 0)
   const neto = redondear(Number(b.pagado ?? 0) - este)
+  // Dada por pagada con menos, la base dice si lo seguiría sin este pago (`sin_completar_al_anular`):
+  // el «Sí, queda pagada» que contaba con él deja de valer, o vale uno de antes (20270122100000).
+  if (sinCompletarAlAnular(b, pagoId)) return 'La OC sigue pagada: otro de sus pagos la dio por cancelada.'
+  const marca = b.sin_completar ? b.pagos.find((p) => p.id === b.pago_que_cancela && p.id !== pagoId) : undefined
+  if (marca && neto < total) {
+    return `La OC vuelve a deber ${importeJunto(total - neto, m)}: el «Sí, queda pagada» del pago de ${importeJunto(Number(marca.monto), m)} contaba con este de ${importeJunto(este, m)} y deja de valer. Al registrar el pago bien, di otra vez si queda pagada.`
+  }
   if (otros.length > 0 && neto >= total) return 'La OC sigue pagada: sus otros pagos cubren el total.'
-  return `La OC vuelve a deber ${moneda(Math.max(total - neto, 0), m)}.`
+  return `La OC vuelve a deber ${importeJunto(total - neto, m)}.`
 }
+
+/** El importe sin partirse entre renglones: «S/» y la cifra juntos. */
+const importeJunto = (v: number, m: CodigoMoneda) => moneda(Math.max(redondear(v), 0), m).replace(' ', '\u00a0')
 
 const redondear = (n: number) => Math.round(n * 100) / 100
 
@@ -1074,13 +1085,14 @@ function anexoPorRevisar(b: CompraConBoleta) {
 }
 
 /**
- * Lo que la base diría de la OC sin factura si se anula esa devolución: si queda
- * cancelada sin llegar al total (`compras_con_boleta_por_pagar` lo trae para
- * cada devolución vigente). Con factura no cuenta: la factura dice cuánto se paga.
+ * Lo que la base diría de la OC sin factura si se anula esa devolución o ese
+ * pago: si queda cancelada sin llegar al total (`compras_con_boleta_por_pagar`
+ * lo trae para cada devolución vigente y, si está dada por pagada con menos,
+ * para cada pago vigente). Con factura no cuenta: la factura dice cuánto se paga.
  */
-function sinCompletarAlAnular(b: CompraConBoleta, devolucionId: string) {
+function sinCompletarAlAnular(b: CompraConBoleta, id: string) {
   const mapa = b.sin_completar_al_anular
-  return Boolean(mapa && typeof mapa === 'object' && !Array.isArray(mapa) && mapa[devolucionId] === true)
+  return Boolean(mapa && typeof mapa === 'object' && !Array.isArray(mapa) && mapa[id] === true)
 }
 
 /**
@@ -1912,12 +1924,14 @@ function NotasAFavor({
   paga,
   hoy,
   cuentas,
+  cajas,
 }: {
   notas: NotaAFavor[]
   pasa: boolean
   paga: boolean
   hoy: string
   cuentas: CuentaParaPagar[]
+  cajas: Map<string, CajaDelPago> | undefined
 }) {
   return (
     <Tarjeta id="notas-credito" className="mt-5 scroll-mt-20">
@@ -1975,6 +1989,7 @@ function NotasAFavor({
                       <li key={u.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                         <span className="text-texto-suave">
                           {fecha(u.fecha)} · <span className="tabular text-texto">{moneda(u.monto, m)}</span> · {que}
+                          {u.que !== 'DESCUENTO' && <CajaDeLaLinea cajas={cajas} id={u.id} tipo="devolucion" monedaDocumento={m} />}
                         </span>
                         {pasa && (u.que === 'DESCUENTO' || paga) && <DeshacerUsoDeLaNota uso={u} etiqueta={conArticulo} />}
                       </li>

@@ -213,7 +213,9 @@ select public.anular_orden_compra(pg_temp.id('oc'), 'El proveedor ya no la entre
 reset role;
 select test.afirmar(pg_temp.sin_leer(q, 'Pago anulado: ' || pg_temp.txt('num_oc')) = 0, 'anulada la OC, a ' || q || ' se le da por leído «Pago anulado»') from unnest(array['log', 'log2']) q;
 rollback to savepoint anulado;
--- Se paga otra vez, en dos partes; anulada la primera, la OC sigue pagada con la que la canceló.
+-- Se paga otra vez, en dos partes; anulada la primera, la OC vuelve a deber lo que pagaba: la segunda llegó al
+-- total contando con ella (20270122100000). Antes el aviso decía «sigue pagada» leyendo la marca guardada,
+-- mientras Cuentas por pagar ya le cobraba los S/ 100.00.
 select set_config('prueba.pago_b', gen_random_uuid()::text, true);
 select pg_temp.como('tes');
 set local role authenticated;
@@ -227,7 +229,9 @@ select public.registrar_pago_compra(gen_random_uuid(), pg_temp.id('oc'), pg_temp
 select public.anular_pago_compra(pg_temp.id('pago_b'), 'Era de otra compra');
 reset role;
 select pg_temp.le_llega('log', 'Pago anulado: ' || pg_temp.txt('num_oc'), '/compras/ordenes#oc-' || pg_temp.txt('oc'),
-  'PROVEEDOR 600 S.A.C. · S/ 100.00. La OC sigue pagada con sus otros pagos. Motivo: Era de otra compra.');
+  'PROVEEDOR 600 S.A.C. · S/ 100.00. Vuelve a estar por pagar. Motivo: Era de otra compra.');
+select test.afirmar((select not cancelada and saldo = 100 from public.situacion_de_pago_de_compra(pg_temp.id('oc'))),
+  'y es lo que dice Cuentas por pagar: le faltan S/ 100.00');
 
 -- La boleta de una parte.
 select pg_temp.comprar('oc_parte', 'log', true);
@@ -403,7 +407,7 @@ begin
   perform pg_temp.como('tes');
   set local role authenticated;
   perform public.activos_registrar_pago(pg_temp.id(p_pago), pg_temp.id('activo'), pg_temp.id(p_poliza), null, 'SOAT', pg_temp.hoy(), p_monto, 'PEN', null,
-    pg_temp.subir('activos', p_pago), 'comprobante.pdf', p_cancela);
+    pg_temp.subir('activos', p_pago), 'comprobante.pdf', p_cancela, pg_temp.id('caja'), null);
   reset role;
 end $$;
 select pg_temp.pagar_soat('pago_soat', 'soat', 100, false);

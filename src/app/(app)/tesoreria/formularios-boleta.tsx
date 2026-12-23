@@ -14,8 +14,8 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
-import { nombreMoneda, type CuentaParaPagar } from '@/lib/dominio/caja'
-import { BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
+import { nombreMoneda, SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
+import { BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, MAXIMO_MB_FINANZAS, QUEDA_PAGADO_CAMBIO, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
 import {
   facturaSegunElRechazo,
   preguntaSiQuedaPagada,
@@ -110,6 +110,8 @@ export function RegistrarDevolucion({
   const [dia, setDia] = useState(hoy)
   const [monto, setMonto] = useState('')
   const [deja, setDeja] = useState('')
+  // Lo pagado cambió con la ventana abierta y ya no queda lo que ofrecía el «Sí»: no se ofrece hasta reabrirla.
+  const [pagadoCambio, setPagadoCambio] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const router = useRouter()
   // La OC cambió con la ventana abierta (Logística anexó o anuló su factura) y la base pide la respuesta, o la
@@ -135,6 +137,11 @@ export function RegistrarDevolucion({
       return registrarDevolucionCompra(null, datos)
     })
     if (!r.ok) {
+      // Lo que quedaba pagado cambió: la respuesta que se dio ya no vale, se vuelve a elegir.
+      if (r.error.startsWith(QUEDA_PAGADO_CAMBIO)) {
+        setDeja('')
+        setPagadoCambio(true)
+      }
       const enCamino = facturaSegunElRechazo(r.error)
       // Contra lo que la ventana mostraba al mandar (`vigente`): la factura pudo llegar y después irse con ella abierta.
       if (enCamino !== null) setRechazo({ para: boleta, enCamino, otro: enCamino === (vigente.enCamino || Boolean(vigente.factura)) })
@@ -157,6 +164,7 @@ export function RegistrarDevolucion({
     setDia(hoy)
     setMonto(sugerido)
     setDeja('')
+    setPagadoCambio(false)
     devolucion.abrir()
     setAbierta(true)
   }
@@ -164,7 +172,7 @@ export function RegistrarDevolucion({
   // que la ventana ya no se pierde si la tarjeta cambia de lista.
   function cerrar() {
     setAbierta(false)
-    if (rechazo?.para === boleta) refrescarSiEsDeLaPestana(router)
+    if (rechazo?.para === boleta || pagadoCambio) refrescarSiEsDeLaPestana(router)
   }
   useAbrirDesdeOtraVentana('devolucion', ordenCompraId, abrir)
 
@@ -182,7 +190,8 @@ export function RegistrarDevolucion({
   const valido = escrito > 0 && escrito <= tope
   const pregunta = valido && preguntaSiQuedaPagada(vigente, escrito)
   const queda = Math.round((boleta.neto - escrito) * 100) / 100
-  const enVivo = valido ? queQuedaTrasLaDevolucion(vigente, -escrito, codigoMoneda, deja === '' ? undefined : deja === 'si') : null
+  // Con lo pagado cambiado, la tarjeta de atrás tiene los importes de antes: no se dice cuánto queda hasta reabrirla.
+  const enVivo = valido && !pagadoCambio ? queQuedaTrasLaDevolucion(vigente, -escrito, codigoMoneda, deja === '' ? undefined : deja === 'si') : null
 
   return (
     <>
@@ -194,17 +203,19 @@ export function RegistrarDevolucion({
         abierta={abierta}
         alCerrar={cerrar}
         titulo={`Devolución de la ${numero}`}
-        descripcion={`${conPunto(proveedor)} Lo que el proveedor te devolvió de lo pagado por la boleta: entra a la cuenta que elijas en la caja diaria. Como mucho, ${moneda(tope, codigoMoneda)}.`}
+        descripcion={`${conPunto(proveedor)} Lo que el proveedor te devolvió de lo pagado por la boleta: entra a la cuenta que elijas en la caja diaria. ${pagadoCambio ? 'Lo pagado cambió: el tope y lo que queda, al volver a abrirla.' : `Como mucho, ${moneda(tope, codigoMoneda)}.`}`}
         ancho="md"
       >
         <EnvioAnterior texto={devolucion.anterior} />
         <form onSubmit={alEnviar} className="space-y-4">
           <SinCuentasEnLaCaja cuentas={cuentas} tipo="devolucion" />
           <p className="text-sm text-texto-suave">
-            Regístrala aquí el día que entra, no en Caja diaria: la caja la toma sola. Si ya la anotaste a mano, anula antes ese movimiento.
+            Regístrala aquí el día que entra, no en Caja diaria: la caja la toma sola. Si ya la anotaste a mano, elige su cuenta y di que es esa: no se suma otra vez.
           </p>
           <input type="hidden" name="id" value={devolucion.id ?? ''} />
           <input type="hidden" name="orden_compra_id" value={ordenCompraId} />
+          {/* Con «Sí, queda pagada», la acción mira que no quede menos que esto: otra pestaña pudo anular un pago. */}
+          {pregunta && <input type="hidden" name="queda_al_abrir" value={queda} />}
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo etiqueta="Día en que entró" htmlFor={campo('fecha')} requerido>
               <Entrada
@@ -253,8 +264,13 @@ export function RegistrarDevolucion({
                 <option value="" disabled>
                   Elige una
                 </option>
-                <option value="si">Sí, queda pagada con {moneda(queda, codigoMoneda)}</option>
-                <option value="no">No, queda debiendo {moneda(Math.round((boleta.total - queda) * 100) / 100, codigoMoneda)}</option>
+                {/* Con lo pagado cambiado, estos importes son los de antes: el «Sí» se dice al reabrirla. */}
+                <option value="si" disabled={pagadoCambio}>
+                  {pagadoCambio ? 'Sí, queda pagada (cierra y vuelve a abrir la ventana)' : `Sí, queda pagada con ${moneda(queda, codigoMoneda)}`}
+                </option>
+                <option value="no">
+                  {pagadoCambio ? 'No, queda debiendo el resto' : `No, queda debiendo ${moneda(Math.round((boleta.total - queda) * 100) / 100, codigoMoneda)}`}
+                </option>
               </Seleccion>
             </Campo>
           )}
@@ -336,7 +352,7 @@ export function AnularDevolucion({
         titulo="Anular la devolución"
         descripcion={
           noSeAnula ??
-          `Queda en el historial con su motivo y su constancia, y la caja diaria anula su ingreso; si su día ya está cerrado, hoy sale de esa cuenta lo que entró. ${queQueda}`
+          `Queda en el historial con su motivo y su constancia, y la caja diaria anula su ingreso, ${SALVO_LO_ANOTADO}. Si su día ya está cerrado, hoy sale de esa cuenta lo que entró. ${queQueda}`
         }
         ancho="md"
       >

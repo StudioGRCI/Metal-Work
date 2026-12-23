@@ -15,9 +15,17 @@ import { PieDeVentana, SoloCerrar } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
-import type { CuentaParaPagar } from '@/lib/dominio/caja'
+import { SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { trasElPagoDelServicio, type DestinoPagoServicio, type SaldoDeServicio } from '@/lib/dominio/detraccion'
-import { BUCKET_COBROS_VENTA, BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, BUCKET_PAGOS_SERVICIO, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
+import {
+  BUCKET_COBROS_VENTA,
+  BUCKET_PAGOS_COMPRAS,
+  BUCKET_PAGOS_FACTURAS,
+  BUCKET_PAGOS_SERVICIO,
+  FALTA_CAMBIO,
+  MAXIMO_MB_FINANZAS,
+  TIPOS_COMPROBANTE_PAGO,
+} from '@/lib/dominio/finanzas'
 import { CAMPO_MOTIVO_PARA_SEGUIR, limpiarMotivo, problemaDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
 import { laCompilacionDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda, type CodigoMoneda } from '@/lib/format'
@@ -235,7 +243,7 @@ export function AnularCobro({ cobroId, primero }: { cobroId: string; /** «S/ 60
         descripcion={
           primero
             ? `El cobro de ${primero} dejó cobrada la factura contando este. Anula primero ese; después anula este y vuelve a registrar lo que de verdad quedó cobrado.`
-            : 'Queda en el historial con su motivo y su voucher. La factura vuelve a deber lo que faltaría cobrar, y la caja diaria anula su ingreso.'
+            : `Queda en el historial con su motivo y su voucher. La factura vuelve a deber lo que faltaría cobrar, y la caja diaria anula su ingreso, ${SALVO_LO_ANOTADO}.`
         }
         ancho="md"
       >
@@ -538,7 +546,7 @@ export function AnularPagoServicio({ pagoId, primero }: { pagoId: string; /** «
         descripcion={
           primero
             ? `El pago de ${primero} dejó pagada la orden contando este. Anula primero ese; después anula este y vuelve a registrar lo que de verdad quedó pagado.`
-            : 'Queda en el historial con su motivo y su voucher. La orden de servicio vuelve a quedar por pagar y la caja diaria anula su egreso.'
+            : `Queda en el historial con su motivo y su voucher. La orden de servicio vuelve a quedar por pagar y la caja diaria anula su egreso, ${SALVO_LO_ANOTADO}.`
         }
         ancho="md"
       >
@@ -668,7 +676,7 @@ export function PagarFactura({
             <Campo etiqueta="N.º de operación" htmlFor={campo('referencia')} requerido ayuda="El que da el banco en la constancia.">
               <Entrada id={campo('referencia')} name="referencia" minLength={3} maxLength={120} required autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? saldo} prefijo={`factura-${adquisicionId}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? saldo} prefijo={`factura-${adquisicionId}`} costeo="compra" />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
@@ -698,7 +706,7 @@ export function AnularPagoFactura({ pagoId }: { pagoId: string }) {
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Anular el pago"
-        descripcion="Queda en el historial con su motivo y su voucher. La factura vuelve a su saldo y la caja diaria anula su egreso."
+        descripcion={`Queda en el historial con su motivo y su voucher. La factura vuelve a su saldo y la caja diaria anula su egreso, ${SALVO_LO_ANOTADO}.`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">
@@ -757,6 +765,8 @@ export function PagarCompra({
   // El día escrito decide qué se dice de la cuenta (antes de su inicio, o cerrada).
   const [dia, setDia] = useState(hoy)
   const [escrito, setEscrito] = useState<string | null>(null)
+  // Las veces que lo que falta cambió con la ventana abierta: «¿Cancela la OC?» se vuelve a elegir.
+  const [faltaCambio, setFaltaCambio] = useState(0)
   // De qué cuenta salió, o por qué la caja no se movió: lo dice la página, porque este botón desaparece si el pago cancela la OC.
   const avisar = useAvisoDeLaCaja()
 
@@ -772,10 +782,13 @@ export function PagarCompra({
       if (problema) return { ok: false, error: problema }
     }
     pago.salio()
-    return subirArchivoFinanzas(BUCKET_PAGOS_COMPRAS, ordenCompraId, archivo, TIPOS_COMPROBANTE_PAGO, (ruta) => {
+    const r = await subirArchivoFinanzas(BUCKET_PAGOS_COMPRAS, ordenCompraId, archivo, TIPOS_COMPROBANTE_PAGO, (ruta) => {
       datos.set('ruta', ruta)
       return registrarPagoCompra(null, datos)
     })
+    // Cada vez que cambia, otra vuelta: el «Sí» elegido con lo de antes tampoco vale.
+    if (!r.ok && r.error.startsWith(FALTA_CAMBIO)) setFaltaCambio((n) => n + 1)
+    return r
   }
   const { alEnviar, enviando, error } = useEnvio(
     pagar,
@@ -800,6 +813,7 @@ export function PagarCompra({
           avisar(null)
           setDia(hoy)
           setEscrito(null)
+          setFaltaCambio(0)
           pago.abrir()
           setAbierta(true)
         }}
@@ -831,6 +845,8 @@ export function PagarCompra({
           {paraPagar}
           <input type="hidden" name="id" value={pago.id ?? ''} />
           <input type="hidden" name="orden_compra_id" value={ordenCompraId} />
+          {/* Con «Sí, queda pagada», la acción mira que no falte más que esto: otra pestaña pudo anular un pago. */}
+          {!aCuenta && <input type="hidden" name="falta_al_abrir" value={saldo} />}
           {aCuenta && (
             <>
               <input type="hidden" name="con_factura" value="si" />
@@ -865,7 +881,20 @@ export function PagarCompra({
             </Campo>
             {!aCuenta && (
               <Campo etiqueta="¿Cancela la OC?" htmlFor={campo('cancela')} requerido ayuda="«A cuenta» si todavía falta pagarle al proveedor; si llega al total, se cancela sola.">
-                <Seleccion id={campo('cancela')} name="cancela" defaultValue="si">
+                {/* Si lo que falta cambió con la ventana abierta, el «Sí» que venía ya no vale: se vuelve a elegir
+                    (un segundo toque con lo de antes la daba por pagada perdonando lo anulado). */}
+                <Seleccion
+                  key={`cancela-${faltaCambio}`}
+                  id={campo('cancela')}
+                  name="cancela"
+                  required
+                  defaultValue={faltaCambio > 0 ? '' : 'si'}
+                >
+                  {faltaCambio > 0 && (
+                    <option value="" disabled>
+                      Elige una
+                    </option>
+                  )}
                   <option value="si">Sí, queda pagada</option>
                   <option value="no">No, es a cuenta</option>
                 </Seleccion>
@@ -879,7 +908,7 @@ export function PagarCompra({
                 <Entrada id={campo('comprobante')} name="comprobante" minLength={3} maxLength={30} autoComplete="off" className="tabular uppercase" />
               </Campo>
             )}
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? (aCuenta ? '' : saldo)} prefijo={`compra-${ordenCompraId}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? (aCuenta ? '' : saldo)} prefijo={`compra-${ordenCompraId}`} costeo="compra" />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
@@ -1022,9 +1051,19 @@ export function AnularPagoCompra({
           )}
           {quePaso === 'no_salio' && (
             <>
-              <p className="text-sm text-texto-suave">Queda en el historial con su motivo y su voucher, y la caja diaria anula su egreso. {queQueda}</p>
+              <p id={`anular-pago-compra-${pagoId}-queda`} className="text-sm text-texto-suave">
+                Queda en el historial con su motivo y su voucher, y la caja diaria anula su egreso, {SALVO_LO_ANOTADO}. {queQueda}
+              </p>
               <Campo etiqueta="Motivo" htmlFor={`anular-pago-compra-${pagoId}`} requerido>
-                <AreaTexto id={`anular-pago-compra-${pagoId}`} name="motivo" required minLength={10} maxLength={500} />
+                {/* El foco cae aquí al elegir «No salió»: lo que va a pasar se oye con el campo. */}
+                <AreaTexto
+                  id={`anular-pago-compra-${pagoId}`}
+                  name="motivo"
+                  required
+                  minLength={10}
+                  maxLength={500}
+                  aria-describedby={`anular-pago-compra-${pagoId}-queda`}
+                />
               </Campo>
             </>
           )}

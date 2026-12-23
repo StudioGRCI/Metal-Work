@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { camposDeLaCuenta, leerCuenta, loAnotadoEntretanto, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
+import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -13,7 +15,12 @@ function dato(formulario: FormData, nombre: string) {
 }
 
 const SOLO_TESORERIA = 'Los gastos del mes los registra Tesorería, con el comprobante de su pago.'
+const ORIGEN = 'GASTO_DEL_MES'
 
+function repintar() {
+  revalidatePath('/costos/gastos-generales')
+  revalidatePath('/tesoreria/caja-diaria')
+}
 
 /**
  * Tesorería registra un gasto del mes que no es de una OT —luz, agua, internet,
@@ -24,6 +31,8 @@ const SOLO_TESORERIA = 'Los gastos del mes los registra Tesorería, con el compr
  * horas entre las unidades de ese mes, como antes.
  * `registrar_gasto_del_mes` exige `tesoreria.gastos_del_mes`, el mismo permiso
  * que se pide aquí; la depreciación no es un pago y no lleva comprobante.
+ * Lo demás sale de la cuenta elegida y la caja diaria se mueve sola (migración
+ * 20270104300000): por eso pide también `tesoreria.caja`, como todo pago.
  */
 export async function registrarGastoDelMes(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -55,6 +64,18 @@ export async function registrarGastoDelMes(_previo: unknown, formulario: FormDat
   }
   const conArchivo = v.data.ruta !== ''
 
+  // La depreciación no sale de ninguna cuenta: la base la rechaza con una.
+  let cuenta: { caja_id: string; monto_cuenta: string } | null = null
+  if (!v.data.concepto.startsWith('DEPRECIACION_')) {
+    if (!puede(perfil, 'tesoreria.caja')) return { ok: false, error: SIN_CAJA }
+    const c = z.object(camposDeLaCuenta('pago')).safeParse(leerCuenta(formulario))
+    if (!c.success) return { ok: false, error: c.error.issues[0]?.message ?? 'Elige la cuenta de la que salió el pago.' }
+    cuenta = c.data
+    // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+    const entretanto = await loAnotadoEntretanto(formulario, 'pago')
+    if (entretanto) return { ok: false, error: entretanto }
+  }
+
   const db = await createClient()
   const { data, error } = await db.rpc('registrar_gasto_del_mes', {
     p_id: v.data.id,
@@ -66,35 +87,42 @@ export async function registrarGastoDelMes(_previo: unknown, formulario: FormDat
     p_moneda: v.data.moneda,
     p_comprobante_ruta: conArchivo ? v.data.ruta : null,
     p_comprobante_nombre: conArchivo ? v.data.nombre || 'comprobante' : null,
+    p_caja: cuenta?.caja_id ?? null,
+    p_monto_cuenta: cuenta ? montoDeLaCuenta(cuenta.monto_cuenta) : null,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== v.data.id) return { ok: false, error: NO_TOCO_NADA }
 
-  revalidatePath('/costos/gastos-generales')
+  const caja = cuenta ? await cajaTrasElPago(ORIGEN, v.data.id, cuenta.caja_id, v.data.fecha_pago, 'pago') : ''
+  repintar()
   return {
     ok: true,
-    mensaje: conArchivo
-      ? 'Gasto registrado con su comprobante: entra al costo de cada unidad por sus horas de ese mes.'
+    mensaje: cuenta
+      ? `Gasto registrado con su comprobante: entra al costo de cada unidad por sus horas de ese mes. ${caja}`.trim()
       : 'Depreciación registrada: entra al costo de cada unidad por sus horas de ese mes.',
   }
 }
 
-/** Anular, nunca borrar: el gasto queda a la vista con el motivo, quién y cuándo. Lo anula Tesorería, que lo registró. */
+/**
+ * Anular, nunca borrar: el gasto queda a la vista con el motivo, quién y cuándo.
+ * Lo anula Tesorería, que lo registró, y su egreso en la caja se anula con él.
+ */
 export async function anularGastoDelMes(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'tesoreria.gastos_del_mes')) return { ok: false, error: SOLO_TESORERIA }
 
   const v = z.object({
     id: z.guid(),
-    motivo: z.string().trim().min(5).max(300),
+    motivo: z.string().trim().min(10).max(300),
   }).safeParse({ id: dato(formulario, 'id'), motivo: dato(formulario, 'motivo') })
-  if (!v.success) return { ok: false, error: 'Escribe el motivo de la anulación (de 5 a 300 caracteres).' }
+  if (!v.success) return { ok: false, error: 'Escribe el motivo de la anulación (de 10 a 300 caracteres).' }
 
   const db = await createClient()
   const { data, error } = await db.rpc('anular_gasto_del_mes', { p_id: v.data.id, p_motivo: v.data.motivo })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== v.data.id) return { ok: false, error: NO_TOCO_NADA }
 
-  revalidatePath('/costos/gastos-generales')
-  return { ok: true, mensaje: 'Gasto anulado: deja de sumar en el costo de los códigos internos.' }
+  const caja = await cajaTrasAnular(ORIGEN, v.data.id, 'pago')
+  repintar()
+  return { ok: true, mensaje: `Gasto anulado: deja de sumar en el costo de los códigos internos. ${caja}`.trim() }
 }

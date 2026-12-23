@@ -472,6 +472,15 @@ function voucherDelGasto() {
   }
   return ruta
 }
+/** Una cuenta en soles con hoy abierto: el gasto del mes sale de una (20270104300000). */
+async function unaCajaAbierta() {
+  const [caja] = await consulta(
+    `select c.id from cajas c where c.activa and c.moneda = 'PEN' and c.fecha_inicio <= (now() at time zone 'America/Lima')::date
+        and not exists (select 1 from cierres_caja x where x.caja_id = c.id and x.anulado_en is null and x.fecha >= (now() at time zone 'America/Lima')::date)
+      order by c.nombre limit 1`,
+  )
+  return caja.id
+}
 await reenvio({
   nombre: 'Gasto del mes',
   clave: 'gasto',
@@ -492,6 +501,7 @@ await reenvio({
     await v.locator('select[name="concepto"]').selectOption('ELECTRICIDAD')
     await v.locator('input[name="descripcion"]').fill(`Recibo de prueba ${marca}`)
     await v.locator('input[name="monto"]').fill(monto)
+    await v.locator('select[name="caja_id"]').selectOption(await unaCajaAbierta())
     await v.locator('#gm-archivo').setInputFiles(voucherDelGasto())
   },
   async cambiar(v, p, monto) {

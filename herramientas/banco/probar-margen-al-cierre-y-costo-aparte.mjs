@@ -25,6 +25,12 @@
  *   7. Gerencia fija a mano el presupuesto de un código sin costo: el aviso dice
  *      cuándo se va a ver, y no que ya se ve. Con costo y sin cotización, al
  *      devolverlo dice que falta la cotización, no el costo.
+ *   8. Administración tiene abierto el expediente de antes del cierre: guardar
+ *      otro presupuesto o devolverlo a la cotización se rechaza, con el porqué y
+ *      quién reabre, y la base no cambia (migración 20270121100000).
+ *   9. Con una corrección abierta, el recorrido del código dice a quién espera
+ *      la factura; con dos cotizaciones, cuál es la que espera.
+ *  10. «Historia en el taller» dice la entrega en cualquier ancho, sin salirse.
  *
  * Todo lo de la corrida lleva su sello; nada numerado se borra después.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
@@ -260,6 +266,59 @@ const otD = await orden(await unidad(SIN_COTIZACION, `Q${sello.slice(0, 2)}-${se
 await abrirEnElTaller(otD.id)
 await egreso(SIN_COTIZACION, 4000, 'Pago de prueba de la unidad sin cotización')
 
+// Otra con su presupuesto fijado a mano, para el expediente que se quedó abierto desde antes del cierre.
+const ABIERTA_DE_ANTES = `MGN_E_${sello}`
+const otE = await orden(await unidad(ABIERTA_DE_ANTES, `R${sello.slice(0, 2)}-${sello.slice(3)}`), 'FABRICACION', 'Unidad con el expediente abierto de antes', 1)
+await abrirEnElTaller(otE.id)
+await egreso(ABIERTA_DE_ANTES, 3000, 'Pago de prueba de la unidad del expediente abierto')
+
+// Cuatro códigos con dos cotizaciones aprobadas cada uno: la de la fabricación y la de una reparación, la que el
+// recorrido pone en su primer paso por ser la última. Una de las dos se corrige después, con la otra facturada o no.
+const conDosCotizaciones = async (codigo, placa) => {
+  const u = await unidad(codigo, placa)
+  const primera = await cotizacion(23600)
+  const fabrica = await orden(u, 'FABRICACION', 'Unidad con dos cotizaciones', 1, primera.id)
+  const segunda = await cotizacion(5900)
+  const repara = await orden(u, 'REPARACION', 'Reparación de la misma unidad', 1, segunda.id)
+  for (const c of [primera, segunda]) {
+    await como(gerencia, `update public.cotizaciones_pdf set estado = 'APROBADA' where id = $1`, [c.id])
+    await como(ventas, `select public.confirmar_igv_cotizacion($1, true)`, [c.id])
+  }
+  for (const o of [fabrica, repara]) await abrirEnElTaller(o.id)
+  return { codigo, primera, segunda }
+}
+const F = await conDosCotizaciones(`MGN_F_${sello}`, `S${sello.slice(0, 2)}-${sello.slice(3)}`)
+const G = await conDosCotizaciones(`MGN_G_${sello}`, `T${sello.slice(0, 2)}-${sello.slice(3)}`)
+const I = await conDosCotizaciones(`MGN_I_${sello}`, `X${sello.slice(0, 2)}-${sello.slice(3)}`)
+const J = await conDosCotizaciones(`MGN_J_${sello}`, `Y${sello.slice(0, 2)}-${sello.slice(3)}`)
+for (const [cotizacion, monto, serie] of [
+  [F.primera, 23600, 'E001'],
+  [J.segunda, 5900, 'E002'],
+]) {
+  const contabilidad = await idDe(CUENTAS.contabilidad)
+  const { id } = await uno('select gen_random_uuid() as id')
+  const ruta = `${id}/${id}.pdf`
+  await consulta(
+    `insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+     values ('facturas-venta', $1, $2::uuid, $2::text, '{"mimetype": "application/pdf", "size": 100}')`,
+    [ruta, contabilidad],
+  )
+  await como(
+    contabilidad,
+    `select public.registrar_factura_venta($1, $2, $3, (now() at time zone 'America/Lima')::date, (now() at time zone 'America/Lima')::date + 30, 'PEN', $5, null, $4, 'factura.pdf')`,
+    [id, cotizacion.id, `${serie}-${Number(sello)}`, ruta, monto],
+  )
+}
+
+// Una unidad sin código, vendida: su OT lleva el costo y el margen en la fila, la más ancha de «Historia en el taller».
+const cotH = await cotizacion(118000)
+const unidadH = await unidad(null, `V${sello.slice(0, 2)}-${sello.slice(3)}`)
+const otH = await orden(unidadH, 'FABRICACION', 'Volquete de prueba en una unidad sin código interno', 1, cotH.id)
+await como(gerencia, `update public.cotizaciones_pdf set estado = 'APROBADA' where id = $1`, [cotH.id])
+await como(ventas, `select public.confirmar_igv_cotizacion($1, true)`, [cotH.id])
+await abrirEnElTaller(otH.id)
+await gastoDeLaOt(otH.id, 60000, 'Gasto de prueba de la unidad sin código')
+
 const costoDe = async (codigo) =>
   uno(
     `select costo_pen::float as costo, margen_pct::float as margen, margen_pen::float as margen_pen, margen_cerrado_pct::float as cerrado, margen_cerrado_pen::float as cerrado_pen
@@ -473,6 +532,76 @@ comprobar(cerrado.cerrado === 40 && cerrado.margen === 10, `la base: congelado $
   await captura(pagina, 'dashboard-1440')
   await contexto.close()
 }
+
+// ------------------------------------------------- 8. el expediente abierto desde antes del cierre
+{
+  const { pagina, contexto } = await entrar(CUENTAS.administracion)
+  const presupuestoDe = async () => (await uno(`select monto_pen::float as monto from public.ot_presupuestos where orden_id = $1 order by fijado_en desc limit 1`, [otE.id]))?.monto ?? null
+  await ir(pagina, `/ordenes/${otE.id}/expediente`)
+  await pagina.getByText('Fijar el presupuesto a mano', { exact: true }).first().click()
+  await pagina.fill('#presupuesto-monto', '9000')
+  await pagina.fill('#presupuesto-motivo', 'Lo acordado con el cliente (prueba)')
+  await pagina.getByRole('button', { name: 'Guardar el presupuesto' }).click()
+  await pagina.locator('#costo [role="status"]', { hasText: 'presupuesto' }).first().waitFor({ timeout: 20000 }).catch(() => {})
+  comprobar((await presupuestoDe()) === 9000, 'con el costeo abierto, Administración fija el presupuesto')
+
+  await como(gerencia, `select public.cerrar_costeo_codigo($1, 'Entregada (prueba del banco)')`, [ABIERTA_DE_ANTES])
+  const rechazo = pagina.locator('#costo [role="alert"]')
+  const POR_QUE = `El costeo del código ${ABIERTA_DE_ANTES} ya está cerrado: el presupuesto de la OT ${otE.numero} no se cambia mientras siga cerrado. Recarga la pantalla para ver el cierre; para corregirlo, Gerencia reabre el costeo en Códigos internos.`
+  await pagina.fill('#presupuesto-monto', '12000')
+  await pagina.fill('#presupuesto-motivo', 'Otro monto después del cierre (prueba)')
+  await pagina.getByRole('button', { name: 'Guardar el presupuesto' }).click()
+  await rechazo.first().waitFor({ timeout: 20000 }).catch(() => {})
+  comprobar((await texto(rechazo)) === POR_QUE, `cerrado, guardar otro se rechaza y dice por qué: «${await texto(rechazo)}»`)
+  comprobar(await rechazo.first().evaluate((e) => e === document.activeElement), 'con el cursor en el aviso')
+  comprobar((await pagina.inputValue('#presupuesto-monto').catch(() => '')) === '12000', 'lo escrito sigue en el campo')
+  comprobar((await presupuestoDe()) === 9000, 'y en la base sigue el de antes')
+  await rechazo.first().scrollIntoViewIfNeeded()
+  await pagina.screenshot({ path: join(CAPTURAS, 'presupuesto-rechazado-1440.png') })
+  await pagina.getByRole('button', { name: 'Volver al de la cotización' }).click()
+  await pagina.waitForFunction(() => !document.querySelector('#costo [aria-busy="true"]'), null, { timeout: 20000 }).catch(() => {})
+  await rechazo.first().waitFor({ timeout: 20000 }).catch(() => {})
+  comprobar((await texto(rechazo)) === POR_QUE && (await presupuestoDe()) === 9000, 'devolverlo a la cotización, tampoco')
+  await ir(pagina, `/ordenes/${otE.id}/expediente`)
+  comprobar((await pagina.locator('#presupuesto-monto').count()) === 0, 'al recargar, el formulario ya no está')
+  await como(gerencia, `select public.reabrir_costeo_codigo($1, 'Falta corregir el presupuesto (prueba del banco)')`, [ABIERTA_DE_ANTES])
+  await ir(pagina, `/ordenes/${otE.id}/expediente`)
+  await pagina.getByText('Cambiar el presupuesto', { exact: true }).first().click()
+  await pagina.fill('#presupuesto-monto', '12000')
+  await pagina.fill('#presupuesto-motivo', 'Corregido con el costeo reabierto (prueba)')
+  await pagina.getByRole('button', { name: 'Guardar el presupuesto' }).click()
+  await pagina.locator('#costo [role="status"]', { hasText: 'presupuesto' }).first().waitFor({ timeout: 20000 }).catch(() => {})
+  comprobar((await presupuestoDe()) === 12000, 'reabierto por Gerencia, se corrige')
+
+  // ------------------------------------------------- 10. «Historia en el taller», del teléfono al monitor
+  // La entrega es columna donde cabe; en el teléfono y entre 1024 y 1279 px va bajo el trabajo.
+  for (const [u, ot, cual] of [
+    [unidadA, garantia, 'con código'],
+    [unidadH, otH, 'sin código y con margen'],
+  ]) {
+    await ir(pagina, `/unidades/${u}`)
+    for (const ancho of [390, 768, 1024, 1279, 1280, 1366, 1440]) {
+      await pagina.setViewportSize({ width: ancho, height: 900 })
+      const historia = await pagina
+        .locator(`a[href="/ordenes/${ot.id}"]`)
+        .first()
+        .evaluate((a) => {
+          const caja = a.closest('table').parentElement
+          const fila = a.closest('tr')
+          return { sobra: caja.scrollWidth - caja.clientWidth, dice: fila.innerText.replace(/\s+/g, ' ') }
+        })
+      const abajo = ancho < 640 || (ancho >= 1024 && ancho < 1280)
+      const entrega = [historia.dice.includes('Entrega prometida'), / Prometida /.test(historia.dice)]
+      const conMargen = u !== unidadH || historia.dice.includes(`Margen a hoy ${pct(40)} · ${soles(40000)}`)
+      comprobar(
+        historia.sobra <= 0 && entrega[0] === abajo && entrega[1] === !abajo && conMargen,
+        `la unidad ${cual}, a ${ancho} px: la tabla no se sale (${historia.sobra}) y la entrega va ${abajo ? 'bajo el trabajo' : 'en su columna'}`,
+      )
+      if ([1024, 1280].includes(ancho)) await captura(pagina, `historia-${u === unidadH ? 'sin-codigo-' : ''}${ancho}`)
+    }
+  }
+  await contexto.close()
+}
 {
   // Ve costos, pero ni el precio ni las órdenes: la ficha no le muestra costo ni margen, como antes.
   const { pagina, contexto } = await entrar(CUENTAS.general)
@@ -517,7 +646,7 @@ const enFacturacion = async (insignia, frase, nombre) => {
   await contexto.close()
 }
 /** En el detalle del código, Gerencia lee el mismo total y quién tiene la corrección. */
-const enElDetalle = async (frase, nombre) => {
+const enElDetalle = async (frase, espera, nombre) => {
   const { pagina, contexto } = await entrar(CUENTAS.gerencia)
   await ir(pagina, detalle(CODIGO, 'facturacion'))
   const tarjeta = await texto(pagina.locator(`[data-cotizacion="${cot.numero}"]`))
@@ -525,21 +654,95 @@ const enElDetalle = async (frase, nombre) => {
     tarjeta.includes(frase) && tarjeta.includes('el monto es el último aprobado') && tarjeta.includes(soles(118000)),
     `en el detalle del código, el total aprobado y «${frase}»`,
   )
+  const paso = await texto(pagina.locator('[data-paso="facturado"]'))
+  comprobar(
+    paso.includes(`por facturar ${soles(118000)} con IGV · Contabilidad la registra ${espera}`) && !paso.includes('la registra Contabilidad'),
+    `y el recorrido: «${paso}»`,
+  )
   await captura(pagina, `${nombre}-1440`)
+  await contexto.close()
+}
+{
+  const { pagina, contexto } = await entrar(CUENTAS.gerencia)
+  await ir(pagina, detalle(CODIGO))
+  const paso = await texto(pagina.locator('[data-paso="facturado"]'))
+  comprobar(paso.includes('la registra Contabilidad') && !paso.includes('cuando'), 'con la cotización aprobada, el recorrido no dice que la factura espere a nadie')
   await contexto.close()
 }
 await corregir()
 await enFacturacion('En corrección', 'todavía no aprueba la versión nueva', 'facturacion-en-correccion')
-await enElDetalle('Gerencia todavía no aprueba la versión nueva', 'detalle-en-correccion')
+await enElDetalle('Gerencia todavía no aprueba la versión nueva', 'cuando Gerencia apruebe la corrección', 'detalle-en-correccion')
 await como(gerencia, `update public.cotizaciones_pdf set estado = 'RECHAZADA', observacion = 'No va el descuento' where id = $1`, [cot.id])
 await enFacturacion('Corrección rechazada', 'Ventas tiene que subir otra', 'facturacion-rechazada')
-await enElDetalle('Gerencia rechazó la corrección y Ventas tiene que subir otra', 'detalle-factura-y-cobro')
+await enElDetalle('Gerencia rechazó la corrección y Ventas tiene que subir otra', 'cuando Ventas suba otra versión y Gerencia la apruebe', 'detalle-factura-y-cobro')
+// Dos cotizaciones y una en corrección, la primera o la segunda: se dice cuál espera, y la otra, si falta, la registra Contabilidad.
+const enCorreccion = async (c) => {
+  const ruta = `cot/${c.id}/v2-${sello}.pdf`
+  await c.subir(ruta)
+  await como(
+    ventas,
+    `update public.cotizaciones_pdf set monto_venta = 4720, motivo_correccion = 'Se quitó un trabajo', ruta_storage = $2, nombre_archivo = 'v2.pdf', estado = 'POR_REVISAR' where id = $1`,
+    [c.id, ruta],
+  )
+}
+const rechazada = (c) => como(gerencia, `update public.cotizaciones_pdf set estado = 'RECHAZADA', observacion = 'No va ese cambio' where id = $1`, [c.id])
+for (const [{ codigo }, cambio, dice, nombre] of [
+  [F, () => enCorreccion(F.segunda), `falta facturar ${soles(5900)} · la ${F.segunda.numero} se factura cuando Gerencia apruebe la corrección`, 'detalle-dos-cotizaciones'],
+  [
+    G,
+    () => enCorreccion(G.segunda),
+    `por facturar ${soles(29500)} con IGV · la registra Contabilidad; la ${G.segunda.numero}, cuando Gerencia apruebe la corrección`,
+    'detalle-dos-sin-factura',
+  ],
+  [
+    I,
+    () => enCorreccion(I.primera),
+    `por facturar ${soles(29500)} con IGV · la registra Contabilidad; la ${I.primera.numero}, cuando Gerencia apruebe la corrección`,
+    'detalle-corrige-la-primera',
+  ],
+  [
+    I,
+    () => enCorreccion(I.segunda),
+    `por facturar ${soles(29500)} con IGV · la ${I.primera.numero} y la ${I.segunda.numero} se facturan cuando Gerencia apruebe la corrección de cada una`,
+    'detalle-corrige-las-dos',
+  ],
+  [
+    I,
+    () => rechazada(I.primera),
+    `la ${I.primera.numero} se factura cuando Ventas suba otra versión y Gerencia la apruebe · la ${I.segunda.numero} se factura cuando Gerencia apruebe la corrección`,
+    'detalle-una-rechazada',
+  ],
+  [J, () => enCorreccion(J.primera), `falta facturar ${soles(23600)} · la ${J.primera.numero} se factura cuando Gerencia apruebe la corrección`, 'detalle-facturada-la-otra'],
+]) {
+  await cambio()
+  for (const correo of [CUENTAS.administracion, CUENTAS.gerencia]) {
+    const { pagina, contexto } = await entrar(correo)
+    await ir(pagina, detalle(codigo))
+    const paso = pagina.locator('[data-paso="facturado"]')
+    const enElPaso = await texto(paso)
+    // Al final de la línea: nada más después, como «la registra Contabilidad» cuando la base no la deja.
+    comprobar(enElPaso.includes(`${dice} Ver factura y cobro`), `con dos cotizaciones, ${correo.split('.')[0]} lee cuál espera: «${enElPaso}»`)
+    if (correo === CUENTAS.gerencia) {
+      await captura(pagina, `${nombre}-1440`)
+      // La cifra no pisa la columna de al lado en una laptop.
+      for (const ancho of [1280, 1366]) {
+        await pagina.setViewportSize({ width: ancho, height: 900 })
+        const sale = await paso.evaluate((li) => Math.max(...[...li.querySelectorAll('span, p')].map((e) => e.getBoundingClientRect().right)) - li.getBoundingClientRect().right)
+        comprobar(sale <= 0, `a ${ancho} px, «Facturado» no se sale de su columna`)
+      }
+      await pagina.setViewportSize({ width: 1280, height: 900 })
+      await captura(pagina, `${nombre}-1280`)
+    }
+    await contexto.close()
+  }
+}
 
 await enElTelefono(CUENTAS.gerencia, [
   [buscado(CODIGO, { costeo: 'cerrados' }), 'lista-cerrado'],
   ['/codigos-internos?ver=sin-unidad', 'sin-unidad'],
   [detalle(CODIGO), 'detalle-cerrado'],
   [detalle(CODIGO, 'facturacion'), 'detalle-factura-y-cobro'],
+  [detalle(F.codigo), 'detalle-dos-cotizaciones'],
 ])
 await enElTelefono(CUENTAS.administracion, [
   [`/ordenes/${fabricacion.id}/expediente`, 'expediente-cerrado'],
