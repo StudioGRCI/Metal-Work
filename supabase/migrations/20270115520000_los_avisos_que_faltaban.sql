@@ -356,7 +356,8 @@ begin
     select * into o from public.ordenes_trabajo t where t.id = new.orden_id;
     -- La que todavía no termina lo dirá al terminar («Tesorería ya liberó la salida»).
     if not found or o.estado::text not in ('TERMINADA', 'ENTREGADA')
-       or exists (select 1 from public.ot_entregas a where a.orden_id = o.id)
+       -- El acta anulada no cuenta. Leída así, sirve antes y después de que la tabla tenga esa columna.
+       or exists (select 1 from public.ot_entregas a where a.orden_id = o.id and to_jsonb(a) ->> 'anulada_en' is null)
        -- La garantía y el mantenimiento no piden acta con la regla 7 quitada (`fn_ot_avisa_de_estado`).
        or (o.tipo_trabajo::text in ('GARANTIA', 'MANTENIMIENTO')
            and exists (select 1 from public.reglas_entre_areas g
