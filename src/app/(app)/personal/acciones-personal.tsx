@@ -240,7 +240,9 @@ export function FilaDePersona({
   // Corrige la ficha que la fila muestra: «Cerrar» espera a que la fila esté al
   // día, para no volver a abrir con los datos de antes (`corrige`).
   const edicion = useEnvio(guardarPersona, undefined, { corrige: true })
-  const clave = useEnvio(cambiarClave)
+  // El administrador que cambia la suya sale también de aquí: ponerse al día lo
+  // llevaba al ingreso antes de que alcanzara a leer que se cambió.
+  const clave = useEnvio(cambiarClave, undefined, { refrescar: !propia })
   // Dada de baja, la fila se va de «Activos» y con ella el botón para
   // deshacerlo: se lleva a la lista donde quedó, con el botón a la vista.
   const estado = useEnvio(
@@ -420,7 +422,11 @@ export function FilaDePersona({
             etiqueta="Contraseña nueva"
             htmlFor={`clave-${persona.id}`}
             requerido
-            ayuda="Anótala y entrégasela: no se vuelve a mostrar. Al cambiarla, la persona sale de todos sus aparatos y entra con la nueva."
+            ayuda={
+              propia
+                ? 'Anótala antes: no se vuelve a mostrar. Al cambiarla sales de todos tus aparatos, también de este, y entras con la nueva.'
+                : 'Anótala y entrégasela: no se vuelve a mostrar. Al cambiarla, la persona sale de todos sus aparatos, entra con la nueva y vuelve a activar los avisos en su celular.'
+            }
             ayudaEnIcono={false}
           >
             <Entrada
@@ -437,9 +443,12 @@ export function FilaDePersona({
             <Boton type="button" variante="contorno" onClick={() => setVentana(null)}>
               {clave.resultado?.ok ? 'Cerrar' : 'Cancelar'}
             </Boton>
-            <Boton type="submit" cargando={clave.enviando}>
-              Cambiar la contraseña
-            </Boton>
+            {/* Otro toque sacaba a quien ya había entrado con la nueva. */}
+            {!clave.resultado?.ok && (
+              <Boton type="submit" cargando={clave.enviando}>
+                Cambiar la contraseña
+              </Boton>
+            )}
           </div>
         </form>
       </Ventana>

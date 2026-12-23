@@ -3,10 +3,13 @@
 // cuenta abierta en el teléfono y en el monitor, el administrador le cambia la
 // clave en Personal, y los dos aparatos piden entrar otra vez. La clave de antes
 // ya no entra, la nueva sí, y a Logística, que también estaba dentro, no la saca.
+// Ventas, a medio registrar un cliente en el teléfono, lee que su sesión se
+// cerró, entra en otra pestaña y lo envía sin escribirlo de nuevo. Y el
+// administrador que cambia la suya alcanza a leer que se cambió.
 //
 // Uso (banco local arriba):
 //   BANCO_CLAVE=… node herramientas/banco/probar-clave-cierra-sesiones.mjs
-// Al terminar le repone a Almacén la clave que tenía.
+// Al terminar repone las claves que había. Deja un cliente QA_CLAVE_….
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import pg from 'pg'
@@ -17,6 +20,7 @@ const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1243/
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const ALMACEN = 'almacen.local@metalwork.test'
 const LOGISTICA = 'logistica.local@metalwork.test'
+const VENTAS = 'ventas.local@metalwork.test'
 const NUEVA = `clave-nueva-${Date.now()}`
 if (!CLAVE) throw new Error('Falta BANCO_CLAVE')
 mkdirSync(CAPTURAS, { recursive: true })
@@ -54,13 +58,23 @@ async function entrar(pagina, correo, clave) {
   return !enElIngreso(pagina)
 }
 
-let anterior
+/** El administrador le cambia la clave a alguien desde su fila de Personal. */
+async function cambiarLaClave(administrador, correo) {
+  await administrador.goto(`${BASE}/personal?q=${encodeURIComponent(correo)}`, { waitUntil: 'networkidle' })
+  const fila = administrador.locator('main tr').filter({ hasText: correo }).first()
+  await fila.getByRole('button', { name: /contraseña/i }).first().click()
+  const ventana = administrador.getByRole('dialog').filter({ hasText: 'Cambiar la contraseña' })
+  await ventana.locator('input[name="clave"]').fill(NUEVA)
+  return ventana
+}
+const cambiar = (ventana) => ventana.getByRole('button', { name: 'Cambiar la contraseña' })
+
+let anteriores = []
 try {
   await db.connect()
   const uno = async (consulta, valores) => (await db.query(consulta, valores)).rows[0]
-  const persona = await uno('select id, nombres, apellidos from usuarios where correo = $1', [ALMACEN])
   const admin = await uno("select u.correo from usuarios u join roles r on r.id = u.rol_id where r.codigo = 'ADMIN' and u.activo order by u.creado_en limit 1")
-  anterior = (await uno('select encrypted_password from auth.users where id = $1', [persona.id])).encrypted_password
+  anteriores = (await db.query('select id, encrypted_password from auth.users where lower(email) = any($1)', [[ALMACEN, VENTAS, admin.correo.toLowerCase()]])).rows
   navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
   const [telefono, monitor, logistica, administrador] = await Promise.all([TELEFONO, MONITOR, MONITOR, MONITOR].map(abrir))
@@ -72,21 +86,16 @@ try {
   ])
   if (entraron.includes(false)) throw new Error('No entraron las cuatro cuentas: revisa BANCO_CLAVE')
 
-  // El administrador le cambia la clave, desde la ficha de la persona.
-  await administrador.goto(`${BASE}/personal`, { waitUntil: 'networkidle' })
-  const fila = administrador.locator('main tr, main li, main article').filter({ hasText: ALMACEN }).first()
-  await fila.getByRole('button', { name: /contraseña/i }).first().click()
-  const ventana = administrador.getByRole('dialog').filter({ hasText: 'Cambiar la contraseña' })
-  await ventana.locator('input[name="clave"]').fill(NUEVA)
+  const ventana = await cambiarLaClave(administrador, ALMACEN)
   comprobar(/sale de todos sus aparatos/.test(await ventana.innerText()), 'la ventana dice que la persona sale de todos sus aparatos')
   await ventana.screenshot({ path: `${CAPTURAS}/clave-ventana.png` })
   await administrador.screenshot({ path: `${CAPTURAS}/clave-ventana-1440.png` })
   await administrador.setViewportSize(TELEFONO)
   await administrador.screenshot({ path: `${CAPTURAS}/clave-ventana-390.png` })
   await administrador.setViewportSize(MONITOR)
-  await ventana.getByRole('button', { name: 'Cambiar la contraseña' }).click()
+  await cambiar(ventana).click()
   await ventana.getByText('Contraseña cambiada').waitFor({ timeout: 15000 })
-  comprobar(true, 'el administrador le cambió la clave a Almacén')
+  comprobar((await cambiar(ventana).count()) === 0, 'el administrador le cambió la clave a Almacén, y el botón se va')
 
   for (const [aparato, pagina] of [['teléfono', telefono], ['monitor', monitor]]) {
     await pagina.goto(`${BASE}/almacen`, { waitUntil: 'load' })
@@ -98,11 +107,52 @@ try {
   comprobar(!enElIngreso(administrador), 'y el administrador también')
   comprobar(!(await entrar(telefono, ALMACEN, CLAVE)), 'la clave de antes ya no entra')
   comprobar(await entrar(telefono, ALMACEN, NUEVA), 'la nueva sí')
+
+  // A medio formulario.
+  const ventas = await abrir(TELEFONO)
+  if (!(await entrar(ventas, VENTAS, CLAVE))) throw new Error('No entró Ventas')
+  const cliente = `QA_CLAVE_${Date.now()}`
+  await ventas.goto(`${BASE}/clientes/nuevo`, { waitUntil: 'networkidle' })
+  await ventas.fill('input[name="razon_social"]', cliente)
+  await ventas.selectOption('select[name="tipo_documento"]', 'DNI').catch(() => {})
+  await ventas.fill('input[name="numero_documento"]', String(Date.now()).slice(-8))
+  const deVentas = await cambiarLaClave(administrador, VENTAS)
+  await cambiar(deVentas).click()
+  await deVentas.getByText('Contraseña cambiada').waitFor({ timeout: 15000 })
+  const enviar = ventas.locator('main form button[type="submit"]').last()
+  await enviar.click()
+  const aviso = ventas.getByText('tu sesión se cerró').first()
+  await aviso.waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar(await aviso.isVisible(), 'a medio formulario, la pantalla dice que la sesión se cerró')
+  await aviso.scrollIntoViewIfNeeded().catch(() => {})
+  await ventas.screenshot({ path: `${CAPTURAS}/clave-a-medio-formulario-390.png` })
+  comprobar((await ventas.inputValue('input[name="razon_social"]').catch(() => '')) === cliente, 'y lo escrito sigue')
+  const cuantos = async () => (await uno('select count(*)::int as n from clientes where razon_social = $1', [cliente])).n
+  comprobar((await cuantos()) === 0, 'sin haber entrado')
+  const otraPestana = await ventas.context().newPage()
+  comprobar(await entrar(otraPestana, VENTAS, NUEVA), 'Ventas entra con la nueva en otra pestaña')
+  await ventas.bringToFront()
+  await enviar.click()
+  await ventas.waitForURL((u) => !u.pathname.endsWith('/nuevo'), { timeout: 15000 }).catch(() => {})
+  comprobar((await cuantos()) === 1, 'y el mismo formulario entra una vez, sin escribirlo de nuevo')
+
+  // La suya.
+  const propia = await cambiarLaClave(administrador, admin.correo)
+  comprobar(/también de este/.test(await propia.innerText()), 'al administrador, su ventana le dice que también sale de este aparato')
+  await cambiar(propia).click()
+  await propia.getByText('Contraseña cambiada').waitFor({ timeout: 15000 })
+  await administrador.waitForTimeout(3000)
+  comprobar(await propia.getByText('Contraseña cambiada').isVisible(), 'y alcanza a leer que se cambió')
+  await administrador.goto(`${BASE}/personal`, { waitUntil: 'load' })
+  comprobar(enElIngreso(administrador), 'después este aparato le pide la nueva')
+  comprobar(await entrar(administrador, admin.correo, NUEVA), 'y con ella entra')
 } catch (e) {
   fallas.push(String(e?.message ?? e))
   console.error(e)
 } finally {
-  if (anterior) await db.query('update auth.users set encrypted_password = $1 where lower(email) = $2', [anterior, ALMACEN]).catch((e) => fallas.push(`No se repuso la clave: ${e.message}`))
+  for (const { id, encrypted_password } of anteriores) {
+    await db.query('update auth.users set encrypted_password = $1 where id = $2', [encrypted_password, id]).catch((e) => fallas.push(`No se repuso una clave: ${e.message}`))
+  }
   await navegador?.close().catch(() => {})
   await db.end().catch(() => {})
 }

@@ -30,6 +30,18 @@ export class OtraCuentaEnLaPestana extends Error {
 }
 
 /**
+ * La sesión se cerró con la pantalla abierta (le cambiaron la clave, venció) y
+ * el proxy mandó la acción al ingreso: no corrió. Antes decía que el
+ * servidor había fallado y que se volviera a cargar la pantalla, y eso se
+ * llevaba lo escrito al ingreso.
+ */
+class SesionCerrada extends Error {
+  constructor() {
+    super('No se envió: tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo desde aquí, sin recargar.')
+  }
+}
+
+/**
  * La pestaña es de antes del último despliegue y el servidor ya no conoce el id
  * de la acción que manda esta pantalla (404 con `x-nextjs-action-not-found`). Ese
  * id no cambia en cada despliegue: es un hash con una clave que Next guarda en
@@ -752,7 +764,7 @@ export const quedoEnDuda = (motivo: string) => pudoHaberEntrado(motivo) || motiv
  */
 export function explicarFallo(e: unknown): string {
   unstable_rethrow(e)
-  if (e instanceof OtraCuentaEnLaPestana) return e.message
+  if (e instanceof OtraCuentaEnLaPestana || e instanceof SesionCerrada) return e.message
   console.error(e)
   if (esDeLaVersionAnterior(e)) return SE_ACTUALIZO_EL_SISTEMA
   if (e instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine)) return SIN_RESPUESTA
@@ -1076,9 +1088,9 @@ export function useAccion<T = never>(
           }
           const fallo: ResultadoAccion<T> = { ok: false, error: mensaje }
           setResultado(fallo)
-          // La acción que el servidor ya no conoce no corrió: no hay nada que
-          // poner al día, ni al cerrar (R34 de realización).
-          await despuesDelRechazo(fallo, desde, mensaje !== SE_ACTUALIZO_EL_SISTEMA, desenlace)
+          // La acción que el servidor ya no conoce, o que se quedó sin sesión, no
+          // corrió: no hay nada que poner al día, ni al cerrar (R34 de realización).
+          await despuesDelRechazo(fallo, desde, mensaje !== SE_ACTUALIZO_EL_SISTEMA && !(e instanceof SesionCerrada), desenlace)
           return
         }
         // Una acción que redirige (abrir la orden desde la cotización) no
@@ -1619,6 +1631,7 @@ export function refrescarLaSesionAntesDeCadaAccion() {
     const eraLaSuya = !laPestanaEsDeOtraCuenta()
     if ((await sesionAlDia(pedir)) && eraLaSuya && laPestanaEsDeOtraCuenta()) throw new OtraCuentaEnLaPestana()
     const respuesta = await pedir(entrada, opciones)
+    if (respuesta.redirected && new URL(respuesta.url).pathname === '/ingresar') throw new SesionCerrada()
     const ida = respuesta.headers.get('x-action-redirect')?.split(';')[0]
     if (ida) ultimaRedireccion = ida
     return respuesta

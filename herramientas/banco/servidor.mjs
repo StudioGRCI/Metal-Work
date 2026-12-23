@@ -298,6 +298,7 @@ async function manejarSesion(req, res, url) {
   }
 
   if (ruta === '/logout' && req.method === 'POST') {
+    await grupo.query('delete from auth.sessions where id = $1', [sesionDe(req).id])
     return responder(res, 204, null)
   }
 
