@@ -333,4 +333,70 @@ select test.afirmar(
     where rp.permiso_codigo = 'compras.guia_remision') = array['CONTABILIDAD'],
   'y Contabilidad es quien tiene ese permiso');
 
+-- ============================================ 6. Aprobada otra vez, el conductor se entera; y el anexo de la rechazada
+create or replace function pg_temp.le_dicen(p_quien text, p_oc text, p_titulo text, p_cuerpo text) returns bigint language sql security definer as $$
+  select count(*) from public.notificaciones n
+   where n.usuario_id = pg_temp.id(p_quien) and n.origen_id = pg_temp.id(p_oc) and n.titulo like p_titulo and n.cuerpo like p_cuerpo;
+$$;
+select set_config('prueba.vuelve', gen_random_uuid()::text, true), set_config('prueba.d2', gen_random_uuid()::text, true);
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.emitir('vuelve');
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.aprobar_compra(pg_temp.id('vuelve'));
+reset role;
+select test.afirmar(pg_temp.le_dicen('conductor', 'vuelve', 'Ya puedes%', '%') = 0
+  and pg_temp.le_dicen('comprador', 'vuelve', 'Compra aprobada: OC-%', '%Prográmala en Gestión de compras%') = 1,
+  'la primera vez que se aprueba, Logística la programa y al conductor todavía no se le dice nada');
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.programar_recojo(pg_temp.id('vuelve'), 40, null);
+select pg_temp.precio('vuelve', 120);
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.aprobar_compra(pg_temp.id('vuelve')), public.aprobar_compra(pg_temp.id('encamino'));
+reset role;
+select test.afirmar(pg_temp.le_dicen('conductor', 'vuelve', 'Ya puedes recoger la OC-%', '%Gerencia ya aprobó%') = 1
+  and pg_temp.le_dicen('conductor', 'encamino', 'Ya puedes dejar la OC-%', '%Gerencia ya aprobó%') = 1,
+  'aprobada otra vez, al conductor le llega que ya puede recoger la de su lista y dejar la que trae');
+select test.afirmar(pg_temp.le_dicen('comprador', 'vuelve', 'Compra aprobada: OC-%', '%ya la tiene en su lista%') = 1
+  and pg_temp.le_dicen('comprador', 'vuelve', 'Compra aprobada: OC-%', '%Prográmala%') = 1,
+  'y a Logística ya no se le pide programarla otra vez');
+-- Corregida de nuevo y rechazada con una factura anexada: Contabilidad la sigue viendo por registrar.
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.precio('vuelve', 130);
+set constraints all immediate;
+set constraints all deferred;
+reset role;
+do $$
+begin
+  set local session_replication_role = replica;
+  insert into public.documentos_compra_material (id, orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes,
+                                                 subido_por, numero_documento, fecha_emision)
+  values (pg_temp.id('d2'), pg_temp.id('vuelve'), 'FACTURA', 'factura.pdf', pg_temp.id('vuelve') || '/' || pg_temp.id('d2') || '.pdf',
+          'application/pdf', 2048, pg_temp.id('comprador'), 'F001-653', current_setting('prueba.hoy')::date);
+  set local session_replication_role = origin;
+end $$;
+select pg_temp.como('gerente');
+set local role authenticated;
+select pg_temp.rechazar('vuelve');
+reset role;
+select test.afirmar(pg_temp.esta('vuelve') = 'RECHAZADA/-/0'
+  and pg_temp.le_dicen('comprador', 'vuelve', 'Compra rechazada: OC-%', '%Tiene anexada la factura F001-653: anúlala en Adquisiciones%') = 1
+  and pg_temp.le_dicen('comprador', 'lista', 'Compra rechazada: OC-%', '%Tiene anexada%') = 0,
+  'la rechazada con una factura anexada le pide a Logística que la anule; la que no tiene, no');
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.afirmar(public.anular_documento_compra(pg_temp.id('d2'), 'Gerencia rechazó la orden de compra') is not null,
+  'y Logística la puede anular');
+reset role;
+
 rollback;

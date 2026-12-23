@@ -48,6 +48,11 @@
 --      Logística traerlo. Lo observado deja de contar cuando a la línea de la OC
 --      ya no le falta llegar nada; la observación queda en el kardex.
 --
+--   6. EL CONDUCTOR NO SABÍA QUE YA PODÍA. Se le dice que espere a Gerencia y,
+--      aprobada, nadie le avisaba; a Logística se le pedía programar la que ya
+--      estaba en la lista. Y la rechazada con una factura anexada le recuerda a
+--      Logística que la anule, porque Contabilidad la sigue viendo por registrar.
+--
 -- Ninguna función cambia de forma: los tipos de la aplicación no cambian, y los
 -- permisos de cada una quedan como estaban. No borra ni corrige datos: el
 -- 23/12/2026 producción no tenía ninguna compra en estos estados. Idempotente.
@@ -61,8 +66,8 @@ do $$
 declare
   conocidas constant jsonb := '{
     "lineas_por_recibir_sin_entrega()": ["9677ae829b875aa458f6ac27d6dc93e7", "54b017f5b451378dc74528d32afbed39"],
-    "rechazar_compra(uuid,text)": ["9d568e3c2745de959caf968332ee2979", "d629e41ebbaebd4ecac795bf2a3a56d4"],
-    "fn_compra_recojo()": ["8e356aa7725140d32ca0f2b0643d33ba", "3db03ddb41cc75619e442e92b2a2cf4a"],
+    "rechazar_compra(uuid,text)": ["9d568e3c2745de959caf968332ee2979", "c45962b7ff1fbbac9ba5294178e487d3"],
+    "fn_compra_recojo()": ["8e356aa7725140d32ca0f2b0643d33ba", "d10377c700c776af5335ddbbe0a546c5"],
     "en_camino_por_material(uuid)": ["c2f72da5969e1e9bf5395fc23116baf6", "92dcd43ed46da51ed3f02d307e0f535c"]
   }';
   firma text;
@@ -170,7 +175,8 @@ begin
   -- mismo orden de `motivo_para_no_anular_compra`, que no sirve tal cual: a la
   -- que espera aprobación le responde «recházala», y frena por la factura que
   -- Logística le anexó. Aquí ese anexo no frena: la OC recién emitida ya puede
-  -- traerlo, y rechazada no se factura.
+  -- traerlo, y rechazada no se factura. Pero Contabilidad lo sigue viendo por
+  -- registrar: el aviso le dice a Logística que lo anule.
   if v_compra.entregado_almacen_en is not null
      or exists (select 1 from public.ingresos_pendientes_almacen i where i.orden_compra_id = p_compra)
      or exists (select 1 from public.movimientos_materiales m
@@ -233,6 +239,10 @@ begin
     left join public.materiales m on m.id = coalesce(d.material_id, om.material_id)
    where d.orden_compra_id = p_compra;
 
+  select string_agg(coalesce(d.numero_documento, d.nombre_archivo), ', ' order by d.creado_en) into v_doc
+    from public.documentos_compra_material d
+   where d.orden_compra_id = p_compra and d.tipo = 'FACTURA' and d.anulado_en is null;
+
   delete from public.programacion_recojo where orden_compra_id = p_compra;
   delete from public.orden_compra_material_detalles where orden_compra_id = p_compra;
   -- `fn_compra_recojo` reconoce este rechazo y ningún otro. No es la señal de la
@@ -247,7 +257,10 @@ begin
 
   perform public.notificar_a_usuario(v_compra.creado_por, 'Compra rechazada: ' || v_nombre,
     btrim(p_motivo) || case when v_compra.origen = 'DIRECTA' then ' Emite otra orden si todavía hace falta.'
-                            else ' Sus líneas volvieron a quedar pendientes de compra.' end,
+                            else ' Sus líneas volvieron a quedar pendientes de compra.' end
+      || case when v_doc is null then ''
+              when v_compra.area_id is null then ' Tiene anexada la factura ' || v_doc || ': anúlala en Adquisiciones, para que Contabilidad no la registre.'
+              else ' Tiene anexada la factura ' || v_doc || ': pídele a Logística que la anule en Adquisiciones.' end,
     case when v_compra.area_id is not null then '/compras/mi-area' else '/compras/ordenes' end,
     'ordenes_compra_materiales', p_compra, public.usuario_actual());
   if v_compra.recojo = 'EN_RECOJO' or v_en_lista then
@@ -279,6 +292,18 @@ begin
     new.recojo := 'POR_RECOGER';
     new.recojo_pedido_en := now();
     new.recojo_pedido_por := coalesce(new.aprobado_por, public.usuario_actual());
+  end if;
+
+  -- La que Logística corrigió con el conductor de por medio: se le dijo que espere
+  -- a Gerencia, y al aprobarse se le avisa que ya puede. Al que iba en camino nada
+  -- lo detuvo.
+  if new.aprobacion = 'APROBADA' and old.aprobacion = 'POR_APROBAR' and new.recojo is not distinct from old.recojo
+     and (new.recojo = 'RECOGIDO'
+          or (new.recojo = 'POR_RECOGER' and exists (select 1 from public.programacion_recojo p
+                                                      where p.orden_compra_id = new.id and p.posicion is not null))) then
+    perform public.avisar_a_quien_tiene('compras.recojo',
+      case when new.recojo = 'RECOGIDO' then 'Ya puedes dejar la ' else 'Ya puedes recoger la ' end || public.nombre_de_oc(new.numero, new.referencia),
+      new.proveedor || '. Gerencia ya aprobó lo que Logística corrigió.', '/recojos', new.id, null);
   end if;
 
   -- Las señales y el recojo que queda en nulo se comparan con «is not distinct
@@ -421,6 +446,24 @@ begin
   end if;
   if (char_length(v_def) - char_length(replace(v_def, v_vieja, ''))) / char_length(v_vieja) <> 1 then
     raise exception 'avance_de_requerimientos(uuid[]) cambió: no tiene la frase de lo observado que conoce el repositorio. Revisarla a mano antes de seguir.';
+  end if;
+  execute replace(v_def, v_vieja, v_nueva);
+end $$;
+
+-- 6. Al aprobarla, a Logística no se le pide programar la que el conductor ya tiene en su lista ------------
+do $$
+declare
+  v_def   text := replace(pg_get_functiondef('public.aprobar_compra(uuid)'::regprocedure), E'\r', '');
+  v_vieja constant text := $f$v_compra.proveedor || '. Prográmala en Gestión de compras: su peso y su lugar en la lista del conductor.',$f$;
+  v_nueva constant text := $f$v_compra.proveedor || case when exists (select 1 from public.programacion_recojo p where p.orden_compra_id = p_compra and p.posicion is not null)
+                                 then '. El conductor ya la tiene en su lista y se le avisó que puede recogerla.'
+                                 else '. Prográmala en Gestión de compras: su peso y su lugar en la lista del conductor.' end,$f$;
+begin
+  if position(v_nueva in v_def) > 0 then
+    return;
+  end if;
+  if (char_length(v_def) - char_length(replace(v_def, v_vieja, ''))) / char_length(v_vieja) <> 1 then
+    raise exception 'aprobar_compra(uuid) cambió: no tiene la frase que conoce el repositorio. Revisarla a mano antes de seguir.';
   end if;
   execute replace(v_def, v_vieja, v_nueva);
 end $$;
