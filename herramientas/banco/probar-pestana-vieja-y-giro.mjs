@@ -228,6 +228,20 @@
  *   1w-cronograma-entro y 1w-subida-entro. El cronograma (Diseño) y la
  *       cotización (Ventas) cerrados en vuelo que entran con la persona en
  *       otra pestaña o pantalla: al volver se dice, en pasado, que entraron.
+ *   1w-atras-con-su-ventana. La cotización que vuelve rechazada, o que entra,
+ *       después de «Atrás» con su ventana abierta (Ventas a 390): de vuelta en
+ *       Cotización se dice cómo terminó.
+ *   1w-atras-misma-pantalla. La etapa armada desde Planos (Maestranza), que
+ *       lleva a Planos, y que entra después de «Atrás» al Dashboard: la línea de
+ *       arriba lo dice ahí, y se va al llegar a Planos.
+ *   1w-atras-y-adelante. La misma etapa, con «Atrás» y «Adelante» seguidos y el
+ *       Dashboard que tarda: en Planos no queda línea para la pantalla siguiente.
+ *   1w-atras-tributo. La orden de pago de un tributo (Contabilidad), rechazada
+ *       después de «Atrás» con su ventana abierta: de vuelta en Tributos se dice.
+ *   1w-atras-subcontrato. El subcontrato (Administración) que entra con «Atrás» y
+ *       «Adelante» seguidos: su ventana se cierra y no queda para registrarlo doble.
+ *   1w-atras-cliente-adelante. El cliente que entra después de «Atrás» (Ventas):
+ *       con «Adelante», el formulario vacío dice arriba que ya quedó.
  *   1x-la-que-sale-se-lleva-la-linea. La ida que sí sale se lleva la línea de
  *       la que no salió antes (Administración, subcontratos).
  *   1x-trabajo-con-mas y 1x-orden-con-mas. En el teléfono, el trabajo
@@ -2892,6 +2906,7 @@ async function aprobadasSinOt(n) {
   }
   return hay()
 }
+const diaDeLima = (dias = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date(Date.now() + dias * 86400000))
 const anioDeLima = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date())
 const numerosLibres = async (n) =>
   (await consulta(`select n from generate_series(9100, 9999) n
@@ -3877,6 +3892,240 @@ if (corre('1w-subida-entro')) {
   await contexto.close()
 }
 
+// «Atrás» a otra pantalla con la ventana abierta y el envío en camino. Desde
+// Next 16.4 la pantalla se va recién cuando vuelve el envío: la ventana recibía
+// el rechazo y se iba con él, y al volver nada lo decía (auditoría de
+// funcionamiento al pasar a Next 16.5).
+if (corre('1w-atras-con-su-ventana')) {
+  for (const [caso, espera] of [
+    ['rechazada', 'La cotización que se estaba enviando no se registró: Ya hay una cotización con el número'],
+    ['que entra', 'La cotización que se estaba enviando se subió y se envió a Gerencia.'],
+  ]) {
+    const nueva = `QA-ATRAS-COT-${sello}`
+    const numero = caso === 'rechazada' ? (await consulta(`select numero from cotizaciones_pdf order by creado_en limit 1`))[0].numero : nueva
+    const marca = `${nueva}-${caso === 'rechazada' ? 'R' : 'E'}`
+    const filas = async () => Number((await consulta(`select count(*) n from cotizaciones_pdf where numero = $1`, [numero]))[0].n)
+    const { pagina, contexto, errores, corte } = await entrar(CUENTAS.ventas, { width: 390, height: 844 })
+    await ir(pagina, `${BASE}/clientes`)
+    await marcarDocumento(pagina)
+    // El enlace del menú está en «Más»: se pulsa desde la página, para que Atrás sea del enrutador.
+    const aCotizacion = () => pagina.evaluate(() => document.querySelector('a[href="/cotizaciones/pdf"]')?.click())
+    await aCotizacion()
+    await pagina.waitForURL((u) => u.pathname === '/cotizaciones/pdf', { timeout: 20000 })
+    await quieta(pagina)
+    await pagina.getByRole('button', { name: 'Subir cotización' }).first().click()
+    const d = pagina.getByRole('dialog').first()
+    await d.waitFor({ timeout: 20000 })
+    await d.locator('#cot-archivo').setInputFiles({ name: `${marca}.pdf`, mimeType: 'application/pdf', buffer: pdfConTexto([`COTIZACION ${marca}`, 'Semirremolque de banco']) })
+    const subir = d.getByRole('button', { name: 'Subir y mandar a Gerencia' })
+    await pagina.waitForTimeout(1500)
+    await hasta(async () => !/Leyendo/.test(await d.innerText()) && (await subir.isEnabled()), Boolean, 30000)
+    await d.locator('#cot-numero').fill(numero)
+    await d.locator('#cot-monto').fill('1000')
+    await d.locator('#cot-moneda').selectOption('USD')
+    await d.locator('#cot-igv').selectOption('no')
+    await d.locator('#cot-forma-pago').fill('Contado contra entrega')
+    if (await d.locator('#cot-cliente').count()) await d.locator('#cot-cliente').selectOption({ index: 1 })
+    if (await d.locator('#cot-carroceria').count()) await d.locator('#cot-carroceria').selectOption({ index: 1 })
+    corte.marca = numero
+    await subir.click()
+    await hasta(() => corte.retenidas, (n) => n > 0, 30000)
+    await pagina.goBack({ waitUntil: 'commit' }).catch(() => {})
+    await pagina.waitForTimeout(1000)
+    corte.soltar()
+    await hasta(() => pagina.locator('main h1').first().innerText(), (t) => t === 'Clientes', 20000)
+    await pagina.waitForTimeout(500)
+    await aCotizacion()
+    await pagina.waitForURL((u) => u.pathname === '/cotizaciones/pdf', { timeout: 20000 }).catch(() => {})
+    await quieta(pagina)
+    const dice = await hasta(() => pagina.locator('[data-estado-del-encabezado]').innerText().then(limpio).catch(() => ''), (t) => t.includes(espera), 15000)
+    await pagina.screenshot({ path: join(CAPTURAS, `pestana-vieja-1w-atras-con-su-ventana-${caso === 'rechazada' ? 'rechazo' : 'entra'}.png`) })
+    comprobar(dice.includes(espera) && (await mismoDocumento(pagina)) && (await filas()) === 1,
+      `[Ventas 390] 1w-atras-con-su-ventana. la cotización ${caso}, después de «Atrás» con su ventana abierta: de vuelta en Cotización se dice cómo terminó («${dice}», ${await filas()} fila)`)
+    comprobar(errores.length === 0, `[Ventas 390] 1w-atras-con-su-ventana. la ${caso}, sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+    await contexto.close()
+  }
+}
+
+// Las tres que siguen, por lo mismo: con el envío en camino, «Atrás» deja a la
+// vista la pantalla de donde salió hasta que vuelve. Lo que se decide al
+// contestar se decidía mirando esa pantalla, y no la que la persona va a ver.
+if (corre('1w-atras-misma-pantalla') || corre('1w-atras-y-adelante')) {
+  const [{ id: maestranza }] = await consulta(`select id from areas where codigo = 'MTZ'`)
+  // Arma la etapa y toca «Atrás» con ella en camino: queda por soltar.
+  const armarYAtras = async (nombre) => {
+    const [libre] = await consulta(
+      `select u.codigo_interno codigo from unidades u
+        where u.codigo_interno is not null and exists (select 1 from ordenes_trabajo o where o.unidad_id = u.id)
+          and not exists (select 1 from codigo_etapas e where e.codigo_interno = u.codigo_interno and e.area_id = $1 and e.quitada_en is null)
+        order by u.creado_en desc limit 1`, [maestranza])
+    const sesion = await entrar(CUENTAS.mtz, { width: 1280, height: 900 })
+    const { pagina, corte } = sesion
+    await ir(pagina, `${BASE}/`)
+    await marcarDocumento(pagina)
+    await porElMenu(pagina, '/planos')
+    await pagina.getByRole('button', { name: 'Armar la etapa de mi área' }).first().click()
+    const d = pagina.getByRole('dialog', { name: 'Armar la etapa de mi área' })
+    await d.waitFor({ timeout: 20000 })
+    await d.getByLabel('Código interno').fill(libre?.codigo ?? 'SIN-CODIGO')
+    await d.getByLabel('Etapa').fill(nombre)
+    await d.getByLabel('Empieza').fill(diaDeLima(300))
+    await d.getByLabel('Tu área termina').fill(diaDeLima(310))
+    corte.marca = nombre
+    await d.getByRole('button', { name: 'Armar la etapa' }).click()
+    await hasta(() => corte.retenidas, (n) => n > 0, 20000)
+    await pagina.goBack({ waitUntil: 'commit' }).catch(() => {})
+    await pagina.waitForTimeout(800)
+    return sesion
+  }
+  const armadas = (nombre) => consulta(`select id from codigo_etapas where nombre = $1 and quitada_en is null`, [nombre])
+  const quitar = (nombre) => consulta(`update codigo_etapas set quitada_en = now(), quitada_por = creado_por where nombre = $1 and quitada_en is null`, [nombre])
+
+  if (corre('1w-atras-misma-pantalla')) {
+    const nombre = `QA atrás ${sello}`
+    const { pagina, contexto, errores, corte } = await armarYAtras(nombre)
+    corte.soltar()
+    const dice = await hasta(() => idaQueNoSalio(pagina), (t) => t.includes(nombre), 20000)
+    const donde = new URL(pagina.url()).pathname
+    await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1w-atras-misma-pantalla.png') })
+    const etapas = await armadas(nombre)
+    comprobar(donde === '/' && dice.startsWith(`Etapa «${nombre}» armada`) && dice.endsWith('Ver el código') && etapas.length === 1 && (await mismoDocumento(pagina)),
+      `[Maestranza 1280] 1w-atras-misma-pantalla. la etapa armada desde Planos entra después de «Atrás»: en el Dashboard, arriba lo dice con su enlace (${donde}, «${dice}», ${etapas.length} etapa)`)
+    await porElMenu(pagina, '/planos')
+    const enPlanos = await idaQueNoSalio(pagina)
+    await porElMenu(pagina, '/')
+    const deVuelta = await idaQueNoSalio(pagina)
+    comprobar(enPlanos === '' && deVuelta === '', `[Maestranza 1280] 1w-atras-misma-pantalla. al llegar a Planos la línea se va, y no vuelve en el Dashboard («${enPlanos}», «${deVuelta}»)`)
+    comprobar(errores.length === 0, `[Maestranza 1280] 1w-atras-misma-pantalla. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+    await contexto.close()
+    await quitar(nombre)
+  }
+
+  if (corre('1w-atras-y-adelante')) {
+    const nombre = `QA adelante ${sello}`
+    const { pagina, contexto, errores, corte } = await armarYAtras(nombre)
+    // El Dashboard tarda: «Adelante» llega con la respuesta ya puesta y Planos todavía a la vista.
+    corte.lento = { patron: /[?&]_rsc=/, ms: 5000 }
+    const d0 = corte.demorados
+    corte.soltar()
+    await hasta(() => armadas(nombre), (l) => l.length > 0, 20000)
+    await hasta(() => corte.demorados - d0, (n) => n > 0, 5000)
+    await pagina.waitForTimeout(1000)
+    const titulo = limpio(await pagina.locator('main h1').first().innerText())
+    await pagina.goForward({ waitUntil: 'commit' }).catch(() => {})
+    await pagina.waitForTimeout(1500)
+    corte.lento = null
+    await pagina.waitForTimeout(5000)
+    const enPlanos = await idaQueNoSalio(pagina)
+    const donde = new URL(pagina.url()).pathname
+    await porElMenu(pagina, '/')
+    const despues = await idaQueNoSalio(pagina)
+    comprobar(titulo.startsWith('Planos') && donde === '/planos' && enPlanos === '' && despues === '' && (await armadas(nombre)).length === 1 && (await mismoDocumento(pagina)),
+      `[Maestranza 1280] 1w-atras-y-adelante. la etapa entra con «Atrás» y «Adelante» seguidos y la pantalla sin cambiar («${titulo}»): en Planos ya se ve, y arriba no queda nada para la pantalla siguiente (${donde}, «${enPlanos}», «${despues}»)`)
+    comprobar(errores.length === 0, `[Maestranza 1280] 1w-atras-y-adelante. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+    await contexto.close()
+    await quitar(nombre)
+  }
+}
+
+if (corre('1w-atras-tributo')) {
+  const nota = `QA atrás ${sello}`
+  const { pagina, contexto, errores, corte } = await entrar(CUENTAS.contabilidad, { width: 1280, height: 900 })
+  await ir(pagina, `${BASE}/`)
+  await marcarDocumento(pagina)
+  await porElMenu(pagina, '/tributos')
+  await pagina.locator('[data-emitir-orden=""]').click()
+  const d = pagina.getByRole('dialog').first()
+  await d.waitFor({ timeout: 20000 })
+  await d.locator('select[name="tributo"]').selectOption('IGV')
+  await d.locator('input[name="monto"]').fill('150')
+  await d.locator('input[name="vence"]').fill(diaDeLima(20))
+  await d.locator('textarea[name="nota"], input[name="nota"]').first().fill(nota)
+  await d.locator('input[type=file]').first().setInputFiles({ name: 'declaracion.pdf', mimeType: 'application/pdf', buffer: pdfConTexto(['DECLARACION DE BANCO']) })
+  corte.marca = nota
+  // La acción que el servidor ya no conoce: un rechazo sin duda, y no queda nada en la base.
+  corte.despliegue = true
+  await d.locator('button[type="submit"]').click()
+  await hasta(() => corte.retenidas, (n) => n > 0, 30000)
+  await pagina.goBack({ waitUntil: 'commit' }).catch(() => {})
+  await pagina.waitForTimeout(800)
+  corte.soltar()
+  await hasta(() => pagina.locator('main h1').first().innerText().catch(() => ''), (t) => t !== '' && t !== 'Pago de tributos', 20000)
+  await pagina.waitForTimeout(500)
+  corte.despliegue = false
+  await porElMenu(pagina, '/tributos')
+  const espera = 'La orden que se estaba enviando no se registró: '
+  const dice = await hasta(() => pagina.locator('main').getByText(espera).first().innerText({ timeout: 1000 }).then(limpio).catch(() => ''), (t) => t !== '', 10000)
+  await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1w-atras-tributo.png') })
+  const n = Number((await consulta(`select count(*) n from ordenes_tributo where nota = $1`, [nota]))[0].n)
+  comprobar(dice.startsWith(espera) && n === 0 && (await mismoDocumento(pagina)),
+    `[Contabilidad 1280] 1w-atras-tributo. la orden de pago rechazada después de «Atrás» con su ventana abierta: de vuelta en Tributos se dice que no se registró («${dice}», ${n} orden)`)
+  comprobar(errores.length === 0, `[Contabilidad 1280] 1w-atras-tributo. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+  await contexto.close()
+}
+
+if (corre('1w-atras-subcontrato')) {
+  const quien = await subcontratistaActivo()
+  const marca = `QA_ATRAS_SC_${sello}`
+  const { pagina, contexto, errores, corte } = await entrar(CUENTAS.administracion, { width: 1280, height: 900 })
+  await ir(pagina, `${BASE}/`)
+  await marcarDocumento(pagina)
+  await porElMenu(pagina, '/subcontratos')
+  const { registrar } = await llenarElSubcontrato(pagina, quien, marca)
+  corte.marca = marca
+  await registrar.click()
+  await hasta(() => corte.retenidas, (n) => n > 0, 30000)
+  await pagina.goBack({ waitUntil: 'commit' }).catch(() => {})
+  await pagina.waitForTimeout(700)
+  // El Dashboard tarda: «Adelante» vuelve a la lista sin que llegara a cambiar.
+  corte.lento = { patron: /[?&]_rsc=/, ms: 4000 }
+  corte.soltar()
+  await hasta(() => subcontratoDe(marca), (l) => l.length === 1, 30000)
+  await pagina.waitForTimeout(1000)
+  await pagina.goForward({ waitUntil: 'commit' }).catch(() => {})
+  await pagina.waitForTimeout(1500)
+  corte.lento = null
+  await pagina.waitForTimeout(4000)
+  const ventanas = await pagina.getByRole('dialog').count()
+  const dice = await idaQueNoSalio(pagina)
+  await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1w-atras-subcontrato.png') })
+  // Si la ventana sigue ahí, el segundo toque que daría la persona.
+  if (await registrar.count()) await registrar.click().catch(() => {})
+  await pagina.waitForTimeout(3000)
+  const n = (await subcontratoDe(marca)).length
+  comprobar(ventanas === 0 && dice === 'El subcontrato quedó registrado. Ver el subcontrato' && n === 1 && (await mismoDocumento(pagina)),
+    `[Administración 1280] 1w-atras-subcontrato. entra con «Atrás» y «Adelante» seguidos: su ventana se cierra, arriba lo dice y queda uno solo (${ventanas} ventanas, «${dice}», ${n} subcontrato)`)
+  comprobar(errores.length === 0, `[Administración 1280] 1w-atras-subcontrato. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+  await contexto.close()
+}
+
+if (corre('1w-atras-cliente-adelante')) {
+  const razon = `QA ATRAS ADELANTE ${sello} SAC`
+  const { pagina, contexto, errores, corte } = await entrar(CUENTAS.ventas, { width: 1280, height: 900 })
+  await ir(pagina, `${BASE}/`)
+  await marcarDocumento(pagina)
+  const registrar = await clienteLleno(pagina, razon, `20${String(Number(sello) * 11 + 7).padStart(9, '0').slice(-9)}`)
+  corte.marca = razon
+  await registrar.click()
+  await hasta(() => corte.retenidas, (n) => n > 0, 20000)
+  await pagina.goBack({ waitUntil: 'commit' }).catch(() => {})
+  await pagina.waitForTimeout(800)
+  corte.soltar()
+  const enClientes = await hasta(() => idaQueNoSalio(pagina), (t) => t.includes('quedó registrado'), 20000)
+  await hasta(() => pagina.locator('main h1').first().innerText().catch(() => ''), (t) => t === 'Clientes', 10000)
+  await pagina.goForward({ waitUntil: 'commit' }).catch(() => {})
+  await pagina.waitForURL((u) => u.pathname === '/clientes/nuevo', { timeout: 20000 }).catch(() => {})
+  await hasta(() => pagina.locator('main h1').first().innerText().catch(() => ''), (t) => t === 'Nuevo cliente', 10000)
+  const vacio = (await pagina.locator('[name="razon_social"]').inputValue().catch(() => '?')) === ''
+  const enElFormulario = await hasta(() => idaQueNoSalio(pagina), (t) => t.includes('quedó registrado'), 5000)
+  await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1w-atras-cliente-adelante.png') })
+  const n = (await consulta(`select count(*) n from clientes where razon_social = $1`, [razon]))[0].n
+  comprobar(enClientes.startsWith('El cliente quedó registrado') && vacio && enElFormulario.startsWith('El cliente quedó registrado') && Number(n) === 1 && (await mismoDocumento(pagina)),
+    `[Ventas 1280] 1w-atras-cliente-adelante. el cliente entra después de «Atrás»: lo dice en Clientes y, con «Adelante», sobre el formulario vacío («${enClientes}», vacío ${vacio}, «${enElFormulario}», ${n} cliente)`)
+  comprobar(errores.length === 0, `[Ventas 1280] 1w-atras-cliente-adelante. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+  await contexto.close()
+}
+
 // ------------------------------------------- 1x. La ida que no sale, del lado de quien la ve (trigesimonovena pasada)
 // La línea de arriba hablaba de A después de que B sí saliera (H1 de diseño),
 // y seguía al llegar a la orden por la lista, sin «?creada=1» (H2). Un
@@ -4819,7 +5068,6 @@ if (corre('1za-lo-que-enviaste')) {
 }
 
 // ------------------------------------------- 1zb. Lo que la cuadragésima tercera pasada dejó en pie de la ida
-const diaDeLima = (dias = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date(Date.now() + dias * 86400000))
 /** El enlace a `href` que se ve dentro de la ventana, como el que la persona toca. */
 async function enlaceALaVista(pagina, href) {
   const enlaces = pagina.locator(`a[href="${href}"]`)
