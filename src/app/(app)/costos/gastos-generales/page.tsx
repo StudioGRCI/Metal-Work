@@ -3,9 +3,11 @@ import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
+import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { conceptosGastoGeneral, gastosGeneralesDelMes, gastosPagadosEntre, oficinaDelMes, repartoDelMes } from '@/lib/datos/gastos-generales'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { cantidad, fecha, fechaHora, hoyLima, mesLargo, moneda, porcentaje } from '@/lib/format'
@@ -59,6 +61,8 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
   const hoy = hoyLima()
   const mes = MES.test(pedido) ? pedido : hoy.slice(0, 7)
   const puedeRegistrar = puede(perfil, 'tesoreria.gastos_del_mes')
+  // De qué cuenta salió cada gasto lo ve quien lleva la caja: a los demás la base no se la muestra.
+  const llevaLaCaja = puede(perfil, 'tesoreria.caja')
   // Entre qué unidades se reparte es del costeo: lo ven Administración y quien ve los costos, no Tesorería, que paga.
   const veReparto = puede(perfil, ['costos.gastos_generales', 'costos.ver'])
   // El total de la oficina lo ve quien ve los costos: el de cada código ya lo lleva dentro.
@@ -69,11 +73,14 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
   const anio = rangoDelPeriodo('anio', hoy, hoy)
   const tramos = (['anio', 'mes', 'semana', 'dia'] as const).map((p) => rangoDelPeriodo(p, hoy, hoy))
 
-  const [conceptos, gastos, reparto, oficina, delAnio] = await Promise.all([
+  const [conceptos, gastos, reparto, oficina, delAnio, cuentas] = await Promise.all([
     conceptosGastoGeneral(), gastosGeneralesDelMes(`${mes}-01`), veReparto ? repartoDelMes(`${mes}-01`) : Promise.resolve([]),
     veOficina ? oficinaDelMes(`${mes}-01`) : Promise.resolve({ monto: 0, sinPago: 0 }),
     gastosPagadosEntre(anio.primerDia, anio.ultimoDia, { conLosDeAntes: true }),
+    // La cuenta de la que sale cada gasto: la caja diaria se mueve sola (20270104300000).
+    puedeRegistrar && llevaLaCaja ? cuentasParaPagar() : Promise.resolve([]),
   ])
+  const cajas = llevaLaCaja ? await cajaDeLosPagos('GASTO_DEL_MES', gastos.filter((g) => !g.concepto.startsWith('DEPRECIACION_')).map((g) => g.id)) : undefined
   const NOMBRE_DEL_TRAMO = { anio: `En ${hoy.slice(0, 4)}`, mes: `En ${mesLargo(`${hoy.slice(0, 7)}-01`)}`, semana: 'Esta semana', dia: 'Hoy' } as const
   const loGastado = tramos.map((r) => ({
     clave: r.periodo,
@@ -128,9 +135,9 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
     <>
       <EncabezadoPagina
         titulo="Gastos del mes"
-        ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante; Administración y Gerencia los consultan. Cada gasto entra al mes de su consumo (la luz de noviembre pagada en diciembre es de noviembre) y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
+        ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante, y salen solos de la cuenta en Caja diaria (la depreciación no: no es un pago); Administración y Gerencia los consultan. Cada gasto entra al mes de su consumo (la luz de noviembre pagada en diciembre es de noviembre) y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
         acciones={puedeRegistrar && (
-          <NuevoGastoDelMes hoy={hoy} mes={mes}
+          <NuevoGastoDelMes hoy={hoy} mes={mes} cuentas={cuentas}
             conceptos={conceptos.map((c) => ({ codigo: c.codigo, nombre: c.nombre, grupo: c.grupo }))} />
         )}
       />
@@ -211,6 +218,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                     {g.fecha_pago && (
                       <span className="tabular block text-xs text-texto-suave">
                         {g.concepto.startsWith('DEPRECIACION_') ? 'Registrado el' : 'Pagado el'} {fecha(g.fecha_pago)}
+                        {!g.concepto.startsWith('DEPRECIACION_') && <CajaDeLaLinea cajas={cajas} id={g.id} tipo="pago" monedaDocumento={monedaGasto} />}
                       </span>
                     )}
                     {/* En el teléfono la columna Detalle no sale: el motivo de la anulación va aquí. */}

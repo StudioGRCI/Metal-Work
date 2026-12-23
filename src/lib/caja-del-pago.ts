@@ -28,13 +28,19 @@ export function camposDeLaCuenta(tipo: TipoDeLaCaja) {
   }
 }
 
-/** Los dos campos tal como llegan del formulario: el monto, con su coma o su punto. */
+/**
+ * Los dos campos tal como llegan del formulario: el monto, con su coma o su punto.
+ * Con «Es este que ya anoté» (migración 20270104200000), donde va la cuenta va el
+ * movimiento que Tesorería anotó a mano: la base mira cuál de los dos es, toma ese
+ * y no deja otro. Sin cuenta elegida no cuenta: esa respuesta es de una cuenta.
+ */
 export function leerCuenta(formulario: FormData) {
   const valor = (nombre: string) => {
     const v = formulario.get(nombre)
     return typeof v === 'string' ? v.trim() : ''
   }
-  return { caja_id: valor('caja_id'), monto_cuenta: normalizarMonto(valor('monto_cuenta')) }
+  const cuenta = valor('caja_id')
+  return { caja_id: (cuenta && valor('ya_anotado')) || cuenta, monto_cuenta: normalizarMonto(valor('monto_cuenta')) }
 }
 
 /** Lo que se le pasa a la base: el monto de la cuenta solo si se escribió (va cuando la cuenta es de otra moneda). */

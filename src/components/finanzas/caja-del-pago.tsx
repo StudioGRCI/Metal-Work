@@ -12,7 +12,9 @@ import { fecha, moneda, type CodigoMoneda } from '@/lib/format'
  *
  * El cobro y la devolución del proveedor entran a la cuenta; el pago sale. Si la
  * cuenta es de otra moneda que el documento, dice también cuánto salió o entró
- * en ella: es la cifra que se busca en el estado de cuenta. Con `sola`, la frase
+ * en ella: es la cifra que se busca en el estado de cuenta. Lo que Tesorería ya
+ * había anotado a mano no movió otra vez la cuenta: lo dice con su día
+ * (migración 20270104200000). Con `sola`, la frase
  * va en su propio lugar, sin el punto que la une a la anterior.
  */
 export function CajaDeLaLinea({
@@ -34,6 +36,11 @@ export function CajaDeLaLinea({
   if (!mov) return <>{frase('no movió la caja')}</>
   const entra = tipo !== 'pago'
   const enLaCuenta = mov.moneda !== monedaDocumento ? `: ${moneda(mov.monto, mov.moneda)}` : ''
+  // «Es este que ya anoté»: no dejó otro movimiento, y al anularlo el de a mano se queda.
+  if (mov.anotado) {
+    const donde = `en ${mov.cuenta} el ${fecha(mov.anotado)}${enLaCuenta}`
+    return <>{frase(mov.anulado ? `lo anotado a mano ${donde} sigue en la caja` : `ya estaba anotado a mano ${donde}`)}</>
+  }
   if (mov.anulado) return <>{frase(`${entra ? 'su ingreso' : 'su egreso'} en ${mov.cuenta}${enLaCuenta}, anulado`)}</>
   // Anulado con su día ya cerrado: el movimiento se queda en ese día y el extorno entra o sale el día de la anulación.
   if (mov.extornado) {

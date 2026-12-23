@@ -5,11 +5,30 @@ import { useState } from 'react'
 
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
-import { avisoDeYaAnotado, NO_SE_LEYO_LO_ANOTADO, nombreMoneda, yaAnotadoAMano, type CuentaParaPagar, type TipoDeLaCaja } from '@/lib/dominio/caja'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
+import {
+  anotadosQuePuedenSer,
+  detalleDeLoAnotado,
+  ES_OTRO,
+  NO_SE_LEYO_LO_ANOTADO,
+  nombreMoneda,
+  preguntaDeLoAnotado,
+  type AnotadoAMano,
+  type CuentaParaPagar,
+  type TipoDeLaCaja,
+} from '@/lib/dominio/caja'
 import { fecha, type CodigoMoneda } from '@/lib/format'
 
 /** «este pago», «este cobro», «esta devolución». */
 const ESTE: Record<TipoDeLaCaja, string> = { pago: 'este pago', cobro: 'este cobro', devolucion: 'esta devolución' }
+/** «el pago», «el cobro», «la devolución». */
+const EL: Record<TipoDeLaCaja, string> = { pago: 'el pago', cobro: 'el cobro', devolucion: 'la devolución' }
+
+const OPCION =
+  'flex min-h-11 cursor-pointer items-start gap-3 rounded-[var(--radius-base)] border border-borde bg-superficie px-3 py-2 text-sm text-texto has-[:checked]:border-acento has-[:checked]:bg-acento-suave'
+const RADIO = 'mt-0.5 size-4 shrink-0 accent-[var(--acento)]'
+/** Cuántos de los iguales se ven de entrada: el resto se pide, o una comisión que se repite llenaría la ventana. */
+const A_LA_VISTA = 3
 
 /**
  * La cuenta de la caja de la que salió un pago o a la que entró un cobro o la
@@ -22,9 +41,12 @@ const ESTE: Record<TipoDeLaCaja, string> = { pago: 'este pago', cobro: 'este cob
  * Con una sola cuenta activa la deja elegida; con varias no elige ninguna:
  * una cuenta puesta por omisión es la que se queda sin cambiar cuando era otra.
  * Debajo dice solo lo que pasa con el día elegido: si es de antes de que la
- * cuenta lleve la caja, o si ese día ya está cerrado. Y si Tesorería ya anotó a
- * mano un movimiento igual en esa cuenta, lo dice con su día: el consejo de
- * «elige un día posterior» sumaba el mismo dinero dos veces.
+ * cuenta lleve la caja, o si ese día ya está cerrado.
+ *
+ * Y si Tesorería ya anotó a mano ese mismo dinero, lo pregunta (migración
+ * 20270104200000): «Es este que ya anoté» lo toma y la caja no lo suma otra vez,
+ * también con su día cerrado. Con uno igual hay que contestar; con uno más
+ * grande ese día (un solo depósito por varias facturas), se ofrece plegado.
  */
 export function CuentaDeLaCaja({
   cuentas,
@@ -62,12 +84,63 @@ export function CuentaDeLaCaja({
         ? 'De la caja diaria: el ingreso entra solo, el día en que entró la devolución.'
         : 'De la caja diaria: el egreso sale solo, el día del pago.'
   // De antes de su inicio la caja no se mueve: no hay nada que contar dos veces.
-  const ya = cuenta && !antesDelInicio ? yaAnotadoAMano(cuenta, tipo, otraMoneda ? enLaCuenta : monto, dia) : null
-  const aviso = cuenta && ya ? avisoDeYaAnotado(ya, tipo, cuenta, diaCerrado) : null
+  const { iguales, parte } =
+    cuenta && !antesDelInicio ? anotadosQuePuedenSer(cuenta, tipo, otraMoneda ? enLaCuenta : monto, dia) : { iguales: [], parte: [] }
   const sinLeer = !!cuenta && !antesDelInicio && cuenta.a_mano === null
-  const error = diaCerrado
-    ? `La cuenta está cerrada hasta el ${fecha(cuenta.cerrada_hasta!)}${aviso ? '.' : ': elige un día posterior o reabre ese cierre en Caja diaria.'}`
-    : undefined
+  // Qué contestó, y sobre cuáles: «es otro» deja de valer si cambia la cuenta o el importe, y salen otros.
+  const [respuesta, setRespuesta] = useState<{ id: string; sobre: string } | null>(null)
+  const [todos, setTodos] = useState(false)
+  const sobre = [elegida, ...iguales.map((m) => m.id).sort()].join(' ')
+  const esEste = respuesta?.id ? ([...iguales, ...parte].find((m) => m.id === respuesta.id) ?? null) : null
+  const esOtro = respuesta?.id === '' && respuesta.sobre === sobre
+  // El elegido siempre está a la vista: es su casilla la que se envía.
+  const aLaVista = todos || (esEste && iguales.indexOf(esEste) >= A_LA_VISTA) ? iguales : iguales.slice(0, A_LA_VISTA)
+  const contestar = (movimiento: string) => setRespuesta({ id: movimiento, sobre })
+  const error =
+    diaCerrado && !esEste
+      ? `La cuenta está cerrada hasta el ${fecha(cuenta.cerrada_hasta!)}${
+          (iguales.length > 0 && !esOtro) || parte.length > 0
+            ? '. Si ya lo anotaste a mano, elígelo aquí abajo; si no, elige un día posterior.'
+            : ': elige un día posterior o reabre ese cierre en Caja diaria.'
+        }`
+      : undefined
+
+  const opcion = (m: AnotadoAMano, titulo: string, requerida: boolean) => (
+    <label key={m.id} className={OPCION}>
+      <input
+        type="radio"
+        name="ya_anotado"
+        value={m.id}
+        required={requerida}
+        checked={esEste?.id === m.id}
+        onChange={() => contestar(m.id)}
+        className={RADIO}
+      />
+      <span className="min-w-0">
+        <span className="font-medium">{titulo}</span>
+        <span className="tabular block text-xs text-pretty text-texto-suave">{detalleDeLoAnotado(m, cuenta!)}</span>
+      </span>
+    </label>
+  )
+  const queOtro = (
+    <label className={OPCION}>
+      <input
+        type="radio"
+        name="ya_anotado"
+        value=""
+        required={iguales.length > 0}
+        checked={iguales.length > 0 ? esOtro : !esEste}
+        onChange={() => contestar('')}
+        className={RADIO}
+      />
+      <span className="min-w-0">
+        <span className="font-medium">{ES_OTRO[tipo]}</span>
+        <span className="block text-xs text-texto-suave">
+          {entra ? 'Entra' : 'Sale'} aparte en la caja, el día {tipo === 'devolucion' ? 'de la devolución' : `del ${tipo}`}.
+        </span>
+      </span>
+    </label>
+  )
 
   return (
     <>
@@ -76,7 +149,11 @@ export function CuentaDeLaCaja({
         etiqueta={entra ? 'Cuenta a la que entró' : 'Cuenta de la que salió'}
         htmlFor={id('caja')}
         requerido
-        ayuda={ayuda}
+        ayuda={
+          esEste
+            ? `La caja no suma otro ${entra ? 'ingreso' : 'egreso'}: ${EL[tipo]} es ${iguales.includes(esEste) ? 'el' : 'parte del'} que anotaste a mano el ${fecha(esEste.fecha)}.`
+            : ayuda
+        }
         ayudaEnIcono={false}
         error={error}
         className="sm:col-span-2"
@@ -123,31 +200,64 @@ export function CuentaDeLaCaja({
           />
         </Campo>
       )}
-      {/* Siempre montado: el que nace con su texto no se anuncia. */}
       <div
-        role="status"
         data-ya-anotado
-        className={aviso || sinLeer ? 'space-y-1 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto sm:col-span-2' : 'sr-only'}
+        className={iguales.length > 0 || sinLeer ? 'space-y-3 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-3 text-sm text-texto sm:col-span-2' : 'sr-only'}
       >
-        {sinLeer && <p>{NO_SE_LEYO_LO_ANOTADO}</p>}
-        {aviso && cuenta && (
+        {/* Siempre montado: el que nace con su texto no se anuncia. */}
+        <p role="status" id={id('ya-anotado')} className="font-medium text-pretty">
+          {sinLeer ? NO_SE_LEYO_LO_ANOTADO : iguales.length > 0 ? preguntaDeLoAnotado(tipo, iguales.length) : ''}
+        </p>
+        {cuenta && iguales.length > 0 && (
           <>
-            <p className="font-medium">{aviso.que}</p>
-            <p>{aviso.consejo}</p>
-            {/* En otra pestaña: aquí se perdería lo que ya llenó. */}
-            <a
-              href={`/tesoreria/caja-diaria?fecha=${aviso.dia}#cuenta-${cuenta.id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-11 items-center gap-1.5 font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
-            >
-              <ExternalLink aria-hidden className="size-4" />
-              {aviso.enlace}
-              <span className="sr-only"> (se abre en otra pestaña)</span>
-            </a>
+            <fieldset aria-labelledby={id('ya-anotado')} className="space-y-2">
+              {aLaVista.map((m) => opcion(m, 'Es este que ya anoté', true))}
+              {aLaVista.length < iguales.length && (
+                <button
+                  type="button"
+                  onClick={() => setTodos(true)}
+                  className="inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
+                >
+                  {iguales.length - A_LA_VISTA === 1 ? 'Ver el otro igual' : `Ver los otros ${iguales.length - A_LA_VISTA} iguales`}
+                </button>
+              )}
+              {queOtro}
+            </fieldset>
+            <p className="text-xs text-pretty text-texto-suave">
+              Si es el que ya anotaste, la caja no lo suma otra vez y los días cerrados quedan como están.{' '}
+              {/* En otra pestaña: aquí se perdería lo que ya llenó. */}
+              <a
+                href={`/tesoreria/caja-diaria?fecha=${(esEste ?? iguales[0]).fecha}#cuenta-${cuenta.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center gap-1.5 font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
+              >
+                <ExternalLink aria-hidden className="size-4" />
+                Ver el {fecha((esEste ?? iguales[0]).fecha)} en Caja diaria
+                <span className="sr-only"> (se abre en otra pestaña)</span>
+              </a>
+            </p>
           </>
         )}
       </div>
+      {cuenta && parte.length > 0 && (
+        <Pliegue
+          key={diaCerrado ? 'cerrado' : 'abierto'}
+          enCaja
+          abierta={diaCerrado}
+          className="sm:col-span-2"
+          data-parte-de-lo-anotado=""
+          titulo={`¿Es parte de un ${entra ? 'ingreso' : 'egreso'} más grande que ya anotaste ese día?`}
+        >
+          <fieldset className="space-y-2">
+            <legend className="sr-only">
+              Si {ESTE[tipo]} es parte de un {entra ? 'ingreso' : 'egreso'} que ya anotaste a mano
+            </legend>
+            {parte.map((m) => opcion(m, 'Es parte de este', false))}
+            {iguales.length === 0 && queOtro}
+          </fieldset>
+        </Pliegue>
+      )}
     </>
   )
 }

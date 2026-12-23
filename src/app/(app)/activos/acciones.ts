@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
+import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { esDeOtroDespliegue } from '@/lib/compilacion'
+import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { pagadoEnOtraMoneda, pagadoEnSuMoneda, pagoDePoliza, polizaDeLaLista, YA_NO_ESTA_EN_LA_LISTA, type TipoPoliza } from '@/lib/dominio/activos'
 import { cambioDesdeQueAbrio, cambioLoQueFalta, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
 import { hoyLima, moneda } from '@/lib/format'
@@ -17,6 +19,8 @@ import { createClient } from '@/lib/supabase/server'
  * que llama: `activos.gestionar` (Administración) para el activo, sus pólizas,
  * su venta y sus documentos; `activos.pagar` (Tesorería) para los pagos. Las
  * tablas no tienen políticas de escritura: todo pasa por esas funciones.
+ * Cada pago sale de una cuenta de la caja diaria, y el cobro de la venta entra a
+ * una (migración 20270104300000): piden también `tesoreria.caja`.
  */
 
 const SOLO_ADMINISTRACION = 'Los activos los registra Administración.'
@@ -34,6 +38,11 @@ const ruta = z.string().max(300)
 
 function alDia() {
   revalidatePath('/activos', 'layout')
+}
+
+function alDiaConLaCaja() {
+  alDia()
+  revalidatePath('/tesoreria/caja-diaria')
 }
 
 /** Da de alta un activo (con `alta`) o corrige uno en uso. Devuelve su id para ir a su ficha. */
@@ -223,6 +232,7 @@ async function loPagadoDeLaPoliza(db: Awaited<ReturnType<typeof createClient>>, 
 export async function registrarPagoDeActivo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'activos.pagar')) return { ok: false, error: SOLO_TESORERIA }
+  if (!puede(perfil, 'tesoreria.caja')) return { ok: false, error: SIN_CAJA }
   const v = z.object({
     id: z.guid(),
     activo: z.guid(),
@@ -257,6 +267,9 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
   } else {
     return { ok: false, error: 'Elige qué se pagó.' }
   }
+  const tipo = concepto === 'COBRO_DE_VENTA' ? 'cobro' : 'pago'
+  const c = z.object(camposDeLaCuenta(tipo)).safeParse(leerCuenta(formulario))
+  if (!c.success) return { ok: false, error: c.error.issues[0]?.message ?? 'Elige la cuenta de la caja.' }
   const db = await createClient()
   // Desde una pestaña de otro despliegue no se repinta tras un rechazo: Next recargaría el documento entero, con el motivo.
   const deOtroDespliegue = esDeOtroDespliegue(formulario.get('compilacion'))
@@ -288,6 +301,8 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
     p_ruta: d.ruta,
     p_nombre: d.nombre || 'comprobante',
     p_cancela: poliza !== null && d.cancela === 'si',
+    p_caja: c.data.caja_id,
+    p_monto_cuenta: montoDeLaCuenta(c.data.monto_cuenta),
   })
   if (error) {
     if (poliza === null) return { ok: false, error: rechazoConConsejo(error, null), alCerrarSePoneAlDia: !deOtroDespliegue }
@@ -304,8 +319,9 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
     }
   }
   if (data !== d.id) return { ok: false, error: NO_TOCO_NADA }
-  alDia()
-  return { ok: true, mensaje: concepto === 'COBRO_DE_VENTA' ? 'Cobro registrado con su comprobante.' : 'Pago registrado con su comprobante.' }
+  const caja = await cajaTrasElPago(tipo === 'cobro' ? 'COBRO_VENTA_ACTIVO' : 'PAGO_ACTIVO', d.id, c.data.caja_id, d.fecha, tipo)
+  alDiaConLaCaja()
+  return { ok: true, mensaje: `${tipo === 'cobro' ? 'Cobro registrado con su comprobante.' : 'Pago registrado con su comprobante.'} ${caja}`.trim() }
 }
 
 /*
@@ -326,16 +342,26 @@ export async function anularEnActivos(_previo: unknown, formulario: FormData): P
     que: z.enum(['poliza', 'transferencia', 'documento', 'pago', 'baja']),
     id: z.guid(),
     motivo: z.string().min(5).max(300),
-  }).safeParse({ que: dato(formulario, 'que'), id: dato(formulario, 'id'), motivo: dato(formulario, 'motivo') })
-  if (!v.success) return { ok: false, error: 'Escribe el motivo (de 5 a 300 caracteres).' }
+  }).refine((d) => d.que !== 'pago' || d.motivo.length >= 10).safeParse({ que: dato(formulario, 'que'), id: dato(formulario, 'id'), motivo: dato(formulario, 'motivo') })
+  // El del pago anula también su movimiento de caja, que pide un motivo de 10.
+  if (!v.success) return { ok: false, error: `Escribe el motivo (de ${dato(formulario, 'que') === 'pago' ? 10 : 5} a 300 caracteres).` }
   const a = ANULAR[v.data.que]
   if (!puede(perfil, a.permiso)) return { ok: false, error: a.permiso === 'activos.pagar' ? SOLO_TESORERIA : SOLO_ADMINISTRACION }
   const db = await createClient()
   const { data, error } = await db.rpc(a.funcion, { p_id: v.data.id, p_motivo: v.data.motivo })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== v.data.id) return { ok: false, error: NO_TOCO_NADA }
-  alDia()
-  return { ok: true, mensaje: a.listo }
+  if (v.data.que !== 'pago') {
+    alDia()
+    return { ok: true, mensaje: a.listo }
+  }
+  // Un pago o el cobro de la venta: el id es de uno solo de los dos orígenes.
+  const [delPago, delCobro] = await Promise.all([
+    cajaTrasAnular('PAGO_ACTIVO', v.data.id, 'pago'),
+    cajaTrasAnular('COBRO_VENTA_ACTIVO', v.data.id, 'cobro'),
+  ])
+  alDiaConLaCaja()
+  return { ok: true, mensaje: `${a.listo} ${delPago || delCobro}`.trim() }
 }
 
 /** Si la baja fue un error. */

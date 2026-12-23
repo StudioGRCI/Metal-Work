@@ -3,6 +3,7 @@
 import { Ban, Plus } from 'lucide-react'
 import { useState } from 'react'
 
+import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
@@ -11,6 +12,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
+import { monedaDeCuenta, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 
@@ -36,12 +38,22 @@ const esDepreciacion = (concepto: string) => concepto.startsWith('DEPRECIACION_'
  * y después se anota; si la anotación no entra, se quita
  * (`subirArchivoFinanzas`). El id vive fuera de la ventana (`useIdDelEnvio`):
  * un reintento no registra otro, y si aquel entró, la ventana lo dice al
- * volver a abrirse y el siguiente lleva otro.
+ * volver a abrirse y el siguiente lleva otro. El pago sale de la cuenta que se
+ * elige y la caja diaria se mueve sola (migración 20270104300000).
  */
-export function NuevoGastoDelMes({ conceptos, hoy, mes }: { conceptos: ConceptoParaElegir[]; hoy: string; mes: string }) {
+export function NuevoGastoDelMes({ conceptos, cuentas, hoy, mes }: {
+  conceptos: ConceptoParaElegir[]
+  cuentas: CuentaParaPagar[]
+  hoy: string
+  mes: string
+}) {
   const envio = useIdDelEnvio('gasto_del_mes')
   const [abierta, setAbierta] = useState(false)
   const [concepto, setConcepto] = useState('')
+  // Con el día, el importe y la moneda se busca si ese pago ya está anotado a mano en la caja.
+  const [dia, setDia] = useState(hoy)
+  const [importe, setImporte] = useState('')
+  const [moneda, setMoneda] = useState('PEN')
   const pideComprobante = !esDepreciacion(concepto)
 
   async function registrar(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
@@ -77,6 +89,9 @@ export function NuevoGastoDelMes({ conceptos, hoy, mes }: { conceptos: ConceptoP
       <Boton
         onClick={() => {
           setConcepto('')
+          setDia(hoy)
+          setImporte('')
+          setMoneda('PEN')
           envio.abrir()
           setAbierta(true)
         }}
@@ -96,6 +111,7 @@ export function NuevoGastoDelMes({ conceptos, hoy, mes }: { conceptos: ConceptoP
         ancho="lg"
       >
         <EnvioAnterior texto={envio.anterior} />
+        {pideComprobante && <SinCuentasEnLaCaja cuentas={cuentas} tipo="pago" />}
         <form key={envio.id ?? 'nuevo'} onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={envio.id ?? ''} />
 
@@ -115,7 +131,7 @@ export function NuevoGastoDelMes({ conceptos, hoy, mes }: { conceptos: ConceptoP
           <div className="grid gap-4 sm:grid-cols-2">
             {/* La depreciación no es un pago: su fecha es la del registro. */}
             <Campo etiqueta={pideComprobante ? 'Día del pago' : 'Fecha del registro'} htmlFor="gm-fecha" requerido>
-              <Entrada id="gm-fecha" name="fecha_pago" type="date" defaultValue={hoy} max={hoy} required className="tabular" />
+              <Entrada id="gm-fecha" name="fecha_pago" type="date" value={dia} onChange={(e) => setDia(e.target.value)} max={hoy} required className="tabular" />
             </Campo>
             <Campo
               etiqueta="Mes del gasto"
@@ -133,15 +149,22 @@ export function NuevoGastoDelMes({ conceptos, hoy, mes }: { conceptos: ConceptoP
 
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
             <Campo etiqueta="Importe pagado" htmlFor="gm-monto" requerido>
-              <Entrada id="gm-monto" name="monto" type="number" inputMode="decimal" min={0.01} step="0.01" required className="tabular" />
+              <Entrada id="gm-monto" name="monto" type="number" inputMode="decimal" min={0.01} step="0.01" required className="tabular"
+                value={importe} onChange={(e) => setImporte(e.target.value)} />
             </Campo>
             <Campo etiqueta="Moneda" htmlFor="gm-moneda" requerido>
-              <Seleccion id="gm-moneda" name="moneda" defaultValue="PEN" required>
+              <Seleccion id="gm-moneda" name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)} required>
                 <option value="PEN">Soles</option>
                 <option value="USD">Dólares</option>
               </Seleccion>
             </Campo>
           </div>
+
+          {pideComprobante && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={monedaDeCuenta(moneda)} tipo="pago" dia={dia} monto={importe} prefijo="gasto-del-mes" />
+            </div>
+          )}
 
           {pideComprobante ? (
             <Campo etiqueta="Comprobante del pago" htmlFor="gm-archivo" requerido ayuda="El voucher, la constancia de la transferencia o el recibo pagado.">
@@ -149,7 +172,7 @@ export function NuevoGastoDelMes({ conceptos, hoy, mes }: { conceptos: ConceptoP
             </Campo>
           ) : (
             <p className="rounded-[var(--radius-base)] bg-superficie-2 px-3 py-2 text-sm text-texto-suave" data-sin-comprobante>
-              La depreciación no es un pago: va sin comprobante.
+              La depreciación no es un pago: va sin comprobante y no sale de ninguna cuenta.
             </p>
           )}
 
@@ -171,11 +194,11 @@ export function AnularGastoDelMes({ id, nombre }: { id: string; nombre: string }
         <Ban aria-hidden className="size-4" />Anular
       </Boton>
       <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`Anular ${nombre}`}
-        descripcion="Deja de sumar en lo gastado y en el costo de los códigos internos. No se borra: queda a la vista con su comprobante y el motivo." ancho="md">
+        descripcion="Deja de sumar en lo gastado y en el costo de los códigos internos, y su egreso en la caja diaria se anula con él. No se borra: queda a la vista con su comprobante y el motivo." ancho="md">
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={id} />
           <Campo etiqueta="Motivo" htmlFor={`anular-${id}`} requerido>
-            <AreaTexto id={`anular-${id}`} name="motivo" rows={3} required minLength={5} maxLength={300}
+            <AreaTexto id={`anular-${id}`} name="motivo" rows={3} required minLength={10} maxLength={300}
               placeholder="Ej.: se registró dos veces el mismo recibo" />
           </Campo>
           <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Anular gasto" variante="peligro" />

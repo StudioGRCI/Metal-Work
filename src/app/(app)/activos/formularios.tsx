@@ -4,6 +4,7 @@ import { Ban, FilePlus2, HandCoins, Pencil, Plus, RotateCcw, ShieldPlus, Signatu
 import Link from 'next/link'
 import { useRef, useState } from 'react'
 
+import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
@@ -13,6 +14,7 @@ import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { ACEPTA_ARCHIVO_ACTIVO, BUCKET_ACTIVOS, TIPO_ACTIVO, TIPOS_ARCHIVO_ACTIVO } from '@/lib/dominio/activos'
+import { monedaDeCuenta, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MARGEN_DEL_PAGO } from '@/lib/dominio/detraccion'
 import type { ClaveDelEnvio } from '@/lib/dominio/envios'
 import { MAXIMO_MB_FINANZAS } from '@/lib/dominio/finanzas'
@@ -454,13 +456,15 @@ export function AvisoDelPago({ clave, className = '' }: { clave: string; classNa
 
 /**
  * Tesorería registra un pago del activo —el SOAT, el seguro, la notaría, un
- * impuesto— o el cobro de la venta, con su comprobante, obligatorio.
+ * impuesto— o el cobro de la venta, con su comprobante, obligatorio, y la cuenta
+ * de la caja de la que salió o a la que entró (migración 20270104300000).
  */
-export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy, texto = 'Registrar pago', pequeno = false, avisoEn }: {
+export function RegistrarPago({ activoId, activo, destinos, cuentas, inicial, lugar, hoy, texto = 'Registrar pago', pequeno = false, avisoEn }: {
   activoId: string
   /** El nombre del activo («ABC-123 · TOYOTA HILUX»): va en el título, en el nombre del botón y en el verde. */
   activo: string
   destinos: DestinoDePago[]
+  cuentas: CuentaParaPagar[]
   inicial?: string
   /**
    * De qué ventana es el envío: la fila de una póliza, la venta, «Pagos y
@@ -493,6 +497,7 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
   const esCobro = destino.endsWith(':COBRO_DE_VENTA')
   const [moneda, setMoneda] = useState('PEN')
   const [importe, setImporte] = useState('')
+  const [dia, setDia] = useState(hoy)
   // La marca la decide el importe hasta que Tesorería la toca: una cuota no deja la póliza pagada sola.
   const [marca, setMarca] = useState<boolean | null>(null)
   const prima = esPoliza && elegido?.monto ? elegido.monto : null
@@ -528,7 +533,7 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
   const delQue = inicial ? destinos.find((d) => d.valor === inicial)?.etiqueta : undefined
   return (
     <>
-      <Boton variante="secundario" tamano={pequeno ? 'sm' : undefined} onClick={() => { elegir(inicial ?? destinos[0]?.valor ?? ''); a.abrir() }}
+      <Boton variante="secundario" tamano={pequeno ? 'sm' : undefined} onClick={() => { elegir(inicial ?? destinos[0]?.valor ?? ''); setDia(hoy); a.abrir() }}
         aria-label={`${texto}: ${activo}${delQue ? ` · ${delQue}` : ''}`} data-registrar-pago-activo={inicial ?? ''}>
         <HandCoins aria-hidden className="size-4" />{texto}
       </Boton>
@@ -538,6 +543,7 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
           ? 'Con su comprobante: el depósito o la constancia de la transferencia del comprador.'
           : 'Con su comprobante: el voucher, la constancia de la transferencia o el recibo pagado.'} ancho="lg">
         <EnvioAnterior texto={a.envio.anterior} />
+        <SinCuentasEnLaCaja cuentas={cuentas} tipo={esCobro ? 'cobro' : 'pago'} />
         <form key={a.envio.id ?? 'nuevo'} onSubmit={a.alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={a.envio.id ?? ''} />
           <input type="hidden" name="activo" value={activoId} />
@@ -571,7 +577,7 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
           })()}
           <div className="grid gap-4 sm:grid-cols-[1fr_1fr_8rem]">
             <Campo etiqueta={esCobro ? 'Día del cobro' : 'Día del pago'} htmlFor={`${prefijo}-fecha`} requerido>
-              <Entrada id={`${prefijo}-fecha`} name="fecha" type="date" defaultValue={hoy} max={hoy} required className="tabular" />
+              <Entrada id={`${prefijo}-fecha`} name="fecha" type="date" value={dia} onChange={(e) => setDia(e.target.value)} max={hoy} required className="tabular" />
             </Campo>
             <Campo etiqueta="Importe" htmlFor={`${prefijo}-monto`} requerido
               error={tope !== null && Number(importe) > tope ? `Pasa de lo que falta de la prima: ${deLaPrima(saldo ?? 0)}.` : undefined}>
@@ -584,6 +590,9 @@ export function RegistrarPago({ activoId, activo, destinos, inicial, lugar, hoy,
                 <option value="USD">Dólares</option>
               </Seleccion>
             </Campo>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={monedaDeCuenta(moneda)} tipo={esCobro ? 'cobro' : 'pago'} dia={dia} monto={importe} prefijo={prefijo} />
           </div>
           <Campo etiqueta="Detalle" htmlFor={`${prefijo}-descripcion`} requerido={elegido?.pideDetalle}
             ayuda={elegido?.pideDetalle ? 'Qué se pagó: «Impuesto vehicular 2026», «Revisión técnica».' : undefined}>
@@ -653,7 +662,7 @@ export function AnularConMotivo({ que, id, nombre, descripcion, impide }: {
             <input type="hidden" name="que" value={que} />
             <input type="hidden" name="id" value={id} />
             <Campo etiqueta="Motivo" htmlFor={`anular-${que}-${id}`} requerido>
-              <AreaTexto id={`anular-${que}-${id}`} name="motivo" rows={3} required minLength={5} maxLength={300} placeholder={t.placeholder} />
+              <AreaTexto id={`anular-${que}-${id}`} name="motivo" rows={3} required minLength={que === 'pago' ? 10 : 5} maxLength={300} placeholder={t.placeholder} />
             </Campo>
             <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto={t.confirmar} variante="peligro" />
           </form>

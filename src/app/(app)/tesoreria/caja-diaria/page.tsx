@@ -12,7 +12,7 @@ import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { Tabla, TablaCabecera, TD, TH, TR } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cajaDelDia, type CajaDelDia, type CierreReabierto, type CuentaDelDia, type MovimientoDelDia } from '@/lib/datos/caja'
-import { consolidado, detalleDeCuenta, enlaceCaptura, sumaEnLaCaja, esExtorno, estadoDelDia, monedaDeCuenta, ORIGEN_MOVIMIENTO, PANTALLA_DEL_ORIGEN } from '@/lib/dominio/caja'
+import { consolidado, detalleDeCuenta, enlaceCaptura, sumaEnLaCaja, esExtorno, estadoDelDia, monedaDeCuenta, ORIGEN_MOVIMIENTO } from '@/lib/dominio/caja'
 import { fecha, fechaHora, fechaLarga, hoyLima, moneda, numero, sumarDias } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
@@ -71,7 +71,7 @@ export default async function PaginaCajaDiaria({ searchParams }: PageProps<'/tes
     <EnviosDeLaCaja>
       <EncabezadoPagina
         titulo="Caja diaria"
-        ayuda="El saldo de cada cuenta día por día, como el estado de caja: lo que salió, lo que entró y el cierre contra el estado de cuenta del banco. Los pagos y cobros del sistema entran solos."
+        ayuda="El saldo de cada cuenta día por día, como el estado de caja: lo que salió, lo que entró y el cierre contra el estado de cuenta del banco. Los pagos y cobros del sistema entran solos, también los gastos del mes y los de los activos."
         acciones={<SelectorDeDia dia={dia} hoy={hoy} />}
       />
 
@@ -562,7 +562,8 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
 }) {
   const anulado = !!mov.anulado_en
   const transferencia = mov.origen === 'TRANSFERENCIA'
-  const anulable = !anulado && abierta && (mov.origen === 'MANUAL' || transferencia)
+  // Lo anotado a mano que ya es de un documento se suelta anulando ese pago o ese cobro: la base no lo deja suelto.
+  const anulable = !anulado && abierta && (transferencia || (mov.origen === 'MANUAL' && mov.documentos.length === 0))
   const enElTelefono = [mov.codigo_interno, mov.operacion && `Op. ${mov.operacion}`, mov.registrado_por].filter(Boolean).join(' · ')
   const tachado = anulado ? 'line-through' : ''
   return (
@@ -581,21 +582,35 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
               ' · extorno de uno anulado, cuyo día ya estaba cerrado'
             ) : (
               !anulado &&
-              PANTALLA_DEL_ORIGEN[mov.origen] && (
+              mov.pantalla && (
                 // En su propio renglón: con 44 px para tocarlo, metido en la frase la partía en renglones altos.
                 <span className="flex min-h-11 items-center md:block md:min-h-0">
                   {lleva ? 'Se anula en:' : 'Viene de:'}&nbsp;
                   <Link
-                    href={mov.planilla_id ? `/planilla-diaria/${mov.planilla_id}` : PANTALLA_DEL_ORIGEN[mov.origen].ruta}
+                    href={mov.pantalla.ruta}
                     className="text-acento underline underline-offset-2"
                   >
-                    {mov.planilla_id ? 'su planilla' : PANTALLA_DEL_ORIGEN[mov.origen].nombre}
+                    {mov.pantalla.nombre}
                   </Link>
                 </span>
               )
             )}
           </span>
         )}
+        {/* «Es este que ya anoté»: de qué pago o cobro es, y cuánto si es de varios. */}
+        {mov.documentos.map((d) => (
+          <span key={d.id} className="block text-xs text-texto-suave" data-documento-de-lo-anotado>
+            Es «{d.detalle}»{Math.round(d.monto * 100) < Math.round(mov.monto * 100) && <span className="tabular"> · {moneda(d.monto, m)}</span>}
+            {d.pantalla && (
+              <span className="flex min-h-11 items-center md:block md:min-h-0">
+                {lleva ? 'Se anula en:' : 'Viene de:'}&nbsp;
+                <Link href={d.pantalla.ruta} className="text-acento underline underline-offset-2">
+                  {d.pantalla.nombre}
+                </Link>
+              </span>
+            )}
+          </span>
+        ))}
         {mov.tipo_cambio && <span className="block text-xs text-texto-suave">Cambio {numero(mov.tipo_cambio, 4)}</span>}
         {anulado && (
           <span className="block text-xs text-peligro">

@@ -28,6 +28,9 @@ export const ORIGEN_MOVIMIENTO: Record<string, string> = {
   PAGO_RXH_PERSONAL: 'Pago de recibo por honorarios del personal',
   PAGO_PLANILLA_DIARIA: 'Pago de planilla diaria',
   PAGO_TRIBUTO: 'Pago de orden de tributos',
+  GASTO_DEL_MES: 'Pago de gasto del mes',
+  PAGO_ACTIVO: 'Pago de un activo',
+  COBRO_VENTA_ACTIVO: 'Cobro de la venta de un activo',
   COBRO_FACTURA_VENTA: 'Cobro de factura de venta',
   DEVOLUCION_ORDEN_COMPRA: 'Devolución de proveedor (OC con boleta)',
   REEMBOLSO_NOTA_CREDITO: 'Devolución de proveedor (nota de crédito)',
@@ -48,6 +51,11 @@ export const PANTALLA_DEL_ORIGEN: Record<string, { ruta: string; nombre: string 
   PAGO_PLANILLA_DIARIA: { ruta: '/planilla-diaria', nombre: 'Planilla diaria' },
   // La orden pagada, con su botón de anular el pago (migración 20261230601000).
   PAGO_TRIBUTO: { ruta: '/tributos?ver=pagadas', nombre: 'Pago de tributos' },
+  // El gasto se anula en su mes y el pago del activo en la ficha del activo (migración 20270104300000):
+  // `cajaDelDia` lleva a cada uno; esto es adonde se va si no se pudo leer cuál es.
+  GASTO_DEL_MES: { ruta: '/costos/gastos-generales', nombre: 'Gastos del mes' },
+  PAGO_ACTIVO: { ruta: '/activos', nombre: 'Control de activos' },
+  COBRO_VENTA_ACTIVO: { ruta: '/activos', nombre: 'Control de activos' },
   COBRO_FACTURA_VENTA: { ruta: '/tesoreria/por-cobrar', nombre: 'Cuentas por cobrar' },
   // La devolución del proveedor se registra y se anula en la tarjeta de su OC con boleta.
   DEVOLUCION_ORDEN_COMPRA: { ruta: '/tesoreria/por-pagar#compras-con-boleta', nombre: 'Cuentas por pagar' },
@@ -57,6 +65,7 @@ export const PANTALLA_DEL_ORIGEN: Record<string, { ruta: string; nombre: string 
 
 /** Los orígenes que entran a la caja; los demás salen. */
 const TIPO_PROPIO_DEL_ORIGEN: Record<string, 'INGRESO' | 'EGRESO'> = {
+  COBRO_VENTA_ACTIVO: 'INGRESO',
   COBRO_FACTURA_VENTA: 'INGRESO',
   DEVOLUCION_ORDEN_COMPRA: 'INGRESO',
   REEMBOLSO_NOTA_CREDITO: 'INGRESO',
@@ -107,75 +116,90 @@ export type CuentaParaPagar = {
   fecha_inicio: string
   /** El último día cerrado: un pago de ese día o de antes ya no entra. */
   cerrada_hasta: string | null
-  /** Lo que Tesorería anotó a mano en ella y sigue vigente, para reconocer el pago o el cobro que ya está en la caja; `null` si no se pudo leer. */
+  /** Lo que Tesorería anotó a mano en ella, sigue vigente y no es todavía de ningún documento, para reconocer el pago o el cobro que ya está en la caja; `null` si no se pudo leer. */
   a_mano: AnotadoAMano[] | null
 }
 
 /** Un movimiento escrito en Caja diaria, no por un pago del sistema. */
-export type AnotadoAMano = { tipo: 'INGRESO' | 'EGRESO'; monto: number; fecha: string; descripcion: string }
+export type AnotadoAMano = {
+  id: string
+  tipo: 'INGRESO' | 'EGRESO'
+  monto: number
+  /** Lo que todavía no es de ningún documento: un solo depósito puede pagar varias facturas (migración 20270104200000). */
+  queda: number
+  fecha: string
+  descripcion: string
+  operacion: string | null
+}
 
 /** Cuántos días atrás se busca lo anotado a mano: lo que se registra tarde se registra a las semanas, no al año. */
 export const DIAS_DE_LO_ANOTADO = 90
 
 /**
- * Lo que Tesorería ya anotó a mano en esa cuenta por el mismo importe y para el
- * mismo lado que el pago, el cobro o la devolución que está registrando: si es
- * lo mismo, la caja lo contaría dos veces (supervisión del 2026-12-23, punto 04).
- * El importe va en la moneda de la cuenta. Entre varios iguales, el del día más
- * cercano al que se está registrando. La base solo lo reconoce cuando los dos
- * llevan el mismo número de operación (`fn_caja_sin_contar_dos_veces`).
+ * Lo que Tesorería ya anotó a mano en esa cuenta y puede ser el pago, el cobro o
+ * la devolución que está registrando, para que diga «Es este que ya anoté» y la
+ * caja no lo sume otra vez (StudioGRCI, 2026-12-23, punto 04).
+ *
+ * `iguales`: los del mismo lado a los que les queda justo ese importe, en la
+ * moneda de la cuenta; primero el del día más cercano al que se registra.
+ * `parte`: los más grandes de ese mismo día, porque un solo depósito puede ser
+ * de varios documentos. Los de otros días no: cualquier egreso grande serviría
+ * para cualquier pago chico y la lista no diría nada.
+ *
+ * La base vuelve a mirar todo lo que importa (`caja_tomar_lo_anotado`).
  */
-export function yaAnotadoAMano(
-  cuenta: Pick<CuentaParaPagar, 'a_mano' | 'cerrada_hasta'>,
+export function anotadosQuePuedenSer(
+  cuenta: Pick<CuentaParaPagar, 'a_mano'>,
   tipo: TipoDeLaCaja,
   monto: string | number | null | undefined,
   dia: string,
-): { anotado: AnotadoAMano; cuantos: number; cerrado: boolean } | null {
+): { iguales: AnotadoAMano[]; parte: AnotadoAMano[] } {
+  const nada = { iguales: [], parte: [] }
   const texto = typeof monto === 'number' ? monto.toFixed(2) : normalizarMonto(monto ?? '')
-  if (!MONTO.test(texto)) return null
-  const centimos = Math.round(Number(texto) * 100)
+  if (!MONTO.test(texto)) return nada
+  const centimos = (n: number) => Math.round(n * 100)
+  const importe = centimos(Number(texto))
+  if (importe <= 0) return nada
   const lado = tipo === 'pago' ? 'EGRESO' : 'INGRESO'
-  const iguales = centimos > 0 ? (cuenta.a_mano ?? []).filter((m) => m.tipo === lado && Math.round(m.monto * 100) === centimos) : []
-  if (iguales.length === 0) return null
+  const delLado = (cuenta.a_mano ?? []).filter((m) => m.tipo === lado)
   const lejos = (m: AnotadoAMano) => (dia ? Math.abs(Date.parse(m.fecha) - Date.parse(dia)) : 0)
-  const anotado = iguales.reduce((a, b) => (lejos(b) < lejos(a) ? b : a))
-  return { anotado, cuantos: iguales.length, cerrado: !!cuenta.cerrada_hasta && anotado.fecha <= cuenta.cerrada_hasta }
+  return {
+    iguales: delLado.filter((m) => centimos(m.queda) === importe).sort((a, b) => lejos(a) - lejos(b)),
+    parte: delLado.filter((m) => m.fecha === dia && centimos(m.queda) > importe),
+  }
 }
 
 /** Con la lectura caída no se sabe si ya está: callarlo sería decir que no. */
 export const NO_SE_LEYO_LO_ANOTADO = 'No se pudo leer lo que anotaste a mano en la caja. Antes de registrarlo, mira en Caja diaria que no esté ya.'
 
+/** Cómo se dice «no es ninguno de estos» en cada formulario. */
+export const ES_OTRO: Record<TipoDeLaCaja, string> = { pago: 'No, es otro pago', cobro: 'No, es otro cobro', devolucion: 'No, es otra devolución' }
+
+/** Lo que encabeza la pregunta: qué hay ya en la cuenta por ese mismo importe. */
+export function preguntaDeLoAnotado(tipo: TipoDeLaCaja, cuantos: number) {
+  const que = tipo === 'pago' ? 'egreso' : 'ingreso'
+  const este = tipo === 'devolucion' ? 'esta devolución' : `este ${tipo}`
+  return cuantos === 1
+    ? `Ya anotaste a mano un ${que} igual en esta cuenta. ¿Es ${este}?`
+    : `Ya anotaste a mano ${cuantos} ${que}s iguales en esta cuenta. ¿Alguno es ${este}?`
+}
+
 /**
- * Lo mismo, dicho a Tesorería: qué anotó, cómo dejarlo una sola vez, con su
- * fecha, y qué día abrir en Caja diaria. Los cierres se reabren desde el último
- * hacia atrás: con ese día cerrado se la lleva al último, que es donde está el
- * botón. `diaCerrado`: el día que eligió para este pago tampoco está abierto, y
- * si no es el mismo dinero necesita saber cómo seguir.
+ * El movimiento anotado, dicho en una línea: «09/12/2026 · S/ 100.00 · «Depósito
+ * de un cliente» · Op. 123». Si otro documento ya tomó una parte, cuánto queda.
  */
-export function avisoDeYaAnotado(
-  ya: NonNullable<ReturnType<typeof yaAnotadoAMano>>,
-  tipo: TipoDeLaCaja,
-  cuenta: Pick<CuentaParaPagar, 'moneda' | 'cerrada_hasta'>,
-  diaCerrado: boolean,
-): { que: string; consejo: string; dia: string; enlace: string } {
-  const { anotado: m, cuantos } = ya
-  const ultimo = ya.cerrado ? cuenta.cerrada_hasta : null
+export function detalleDeLoAnotado(m: AnotadoAMano, cuenta: Pick<CuentaParaPagar, 'moneda'>) {
   // El importe no se separa de su «S/» al partirse el renglón.
-  const importe = moneda(m.monto, cuenta.moneda).replace(' ', '\u00a0')
-  const otros = cuantos === 1 ? '' : cuantos === 2 ? ' Hay otro igual.' : ` Hay otros ${cuantos - 1} iguales.`
-  const [este, lo] = tipo === 'devolucion' ? ['esta devolución', 'la'] : [`este ${tipo}`, 'lo']
-  return {
-    que: `Ya anotaste a mano un ${tipo === 'pago' ? 'egreso' : 'ingreso'} igual en esta cuenta el ${fecha(m.fecha)}: ${importe}, «${m.descripcion.trim()}».${otros}`,
-    consejo: `Si es ${este}, la caja ${lo} contaría dos veces: ${
-      !ultimo
-        ? 'anula el de a mano en Caja diaria'
-        : ultimo === m.fecha
-          ? 'reabre ese cierre en Caja diaria, anula el de a mano'
-          : `en Caja diaria, reabre los cierres desde el último, el del ${fecha(ultimo)}, hasta ese día, anula el de a mano`
-    } y regístra${lo} aquí con su fecha.${diaCerrado && cuenta.cerrada_hasta ? ` Si es ${tipo === 'devolucion' ? 'otra' : 'otro'}, elige un día posterior al ${fecha(cuenta.cerrada_hasta)}.` : ''}`,
-    dia: ultimo ?? m.fecha,
-    enlace: ultimo && ultimo !== m.fecha ? 'Ver el último cierre en Caja diaria' : 'Ver ese día en Caja diaria',
-  }
+  const importe = (n: number) => moneda(n, cuenta.moneda).replace(' ', '\u00a0')
+  const parcial = Math.round(m.queda * 100) < Math.round(m.monto * 100)
+  return [
+    fecha(m.fecha),
+    parcial ? `quedan ${importe(m.queda)} de ${importe(m.monto)}` : importe(m.monto),
+    `«${m.descripcion.trim()}»`,
+    m.operacion && `Op. ${m.operacion}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** Lo que se repite cada día en el estado de cuenta, para escribirlo igual siempre. */
