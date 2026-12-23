@@ -25,6 +25,7 @@
  * BANCO_CHROMIUM, CAPTURAS, ANCHOS (1440,390).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import pg from 'pg'
@@ -40,7 +41,8 @@ if (!CLAVE) {
   process.exit(1)
 }
 mkdirSync(CAPTURAS, { recursive: true })
-const VOUCHER = join(CAPTURAS, 'voucher-de-prueba.png')
+// En el disco local: leído recién escrito desde una carpeta de red, la subida fallaba.
+const VOUCHER = join(tmpdir(), 'voucher-24b-de-prueba.png')
 writeFileSync(VOUCHER, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'))
 
 const TESORERIA = 'tesoreria.local@metalwork.test'
