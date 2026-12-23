@@ -298,8 +298,8 @@ En la misma migración que la crea, sin excepción:
   toca la cabecera ni el cuerpo de la acción. `/auth/sesion` es un GET que
   refresca solo la sesión de quien llama, con su propio token de refresco, y
   devuelve 204 sin cuerpo; de `getSession` mira solo cuándo vence: quién es lo
-  sigue diciendo `getUser`, en el proxy y en cada acción. Lo que el navegador
-  lee de la cookie (`sesionEnLaCookie`) sirve para decidir cuándo preguntar,
+  sigue diciendo `getUser`, en el proxy antes de cada acción y en la acción
+  misma. Lo que el navegador lee de la cookie (`sesionEnLaCookie`) sirve para decidir cuándo preguntar,
   nunca para decidir permisos. Si esperó a `/auth/sesion` y en ese rato la
   cookie pasó a ser de otra cuenta, la acción no sale (`OtraCuentaEnLaPestana`):
   quien envía miró la cuenta antes de la espera, y saldría a nombre de la otra.
@@ -310,7 +310,9 @@ En la misma migración que la crea, sin excepción:
   pregunta la página con `exigirSesion`/`exigirPermiso`, y la base con el RLS:
   toda página, ruta o acción nueva lo hace por su cuenta. El proxy sigue
   preguntando con `getUser` en las acciones y en `/ingresar` (creerle a la firma
-  ahí manda a la persona del ingreso al inicio y de vuelta, sin fin). Preguntaba
+  ahí manda a la persona del ingreso al inicio y de vuelta, sin fin). Y la firma
+  solo dice que sí: si no se pudo comprobar, se pregunta, o ese ir y venir le
+  pasaba a todos a la vez (`sesion-proxy.test.mjs`). Preguntaba
   también por cada enlace del menú que Next adelanta: treinta veces por
   pantalla, un tercio de todo lo que se le pedía a producción (2026-12-23).
 - **La compilación que manda el navegador decide solo si se revalida.** La

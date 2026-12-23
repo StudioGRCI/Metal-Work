@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { cache } from 'react'
+
 import { createClient } from '@/lib/supabase/server'
 
 export type Notificacion = {
@@ -38,8 +40,8 @@ export async function misNotificaciones(limite = 20, soloSinLeer = false): Promi
   return (data ?? []) as Notificacion[]
 }
 
-/** Cuántas sin leer, para el número de la campana. */
-export async function avisosSinLeer(): Promise<number> {
+/** Cuántas sin leer, para el número de la campana. En «Avisos» lo piden el marco y la pantalla: se cuenta una vez. */
+export const avisosSinLeer = cache(async (): Promise<number> => {
   const supabase = await createClient()
 
   const { count, error } = await supabase
@@ -49,7 +51,7 @@ export async function avisosSinLeer(): Promise<number> {
 
   if (error) throw new Error(`No se pudieron contar los avisos: ${error.message}`)
   return count ?? 0
-}
+})
 
 export type AvisosDeLaCampana = { lista: Notificacion[]; sinLeer: number }
 

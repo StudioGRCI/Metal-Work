@@ -26,7 +26,7 @@ export const DIRECCION_PEDIDA = 'x-direccion-pedida'
  * sesión por su cuenta.
  *
  * Al abrir una pantalla el pase se comprueba por su firma (`haySesion`), sin
- * preguntarle al servicio de cuentas.
+ * preguntarle al servicio de cuentas mientras se pueda comprobar.
  */
 export async function actualizarSesion(request: NextRequest) {
   const ruta = request.nextUrl.pathname
@@ -95,9 +95,9 @@ export async function actualizarSesion(request: NextRequest) {
  * Al abrir una pantalla basta la firma del pase (`getClaims`): se comprueba aquí
  * mismo con la llave pública del servicio, que se guarda diez minutos, y
  * `getClaims` lo renueva igual que `getUser` si está por vencer. Preguntarle al
- * servicio quién es en cada pedido era lo que más se le pedía a producción: un
- * tercio de todo, unos 200 ms cada vez, y uno por cada enlace del menú que Next
- * adelanta (supervisión del 2026-12-23).
+ * servicio quién es en cada pedido, también por cada enlace del menú que Next
+ * adelanta, era un tercio de todo lo que se le pedía a producción (medido en
+ * sus registros el 2026-12-23, al hacer el punto 08 de la supervisión).
  *
  * La firma no sabe si la cuenta se cerró hace un minuto. Eso lo dice la pantalla
  * que se abre, que sí pregunta (`exigirSesion`), y por eso aquí se sigue
@@ -105,18 +105,29 @@ export async function actualizarSesion(request: NextRequest) {
  * - en lo que no es abrir una pantalla (las acciones de servidor), y
  * - en `/ingresar`: con la sesión ya cerrada en el servicio, creerle a la firma
  *   devolvería a la persona al inicio, el inicio a ingresar, y así sin fin.
+ *
+ * La firma solo sirve para decir que sí. Si no se pudo comprobar —la llave no se
+ * encuentra, es de otro tipo, el pase está dañado— se pregunta: decir que no
+ * aquí y que sí en `/ingresar` era el mismo ir y venir sin fin, para todos a la
+ * vez. Sin cookie de sesión ninguna de las dos le pide nada al servicio.
  */
 async function haySesion(supabase: ReturnType<typeof createServerClient>, request: NextRequest) {
   const abre = request.method === 'GET' || request.method === 'HEAD'
+  let sinComprobar: unknown = null
   if (abre && request.nextUrl.pathname !== '/ingresar') {
     try {
       const { data, error } = await supabase.auth.getClaims()
-      return { sesion: Boolean(data?.claims.sub), error }
-    } catch {
-      // Un pase dañado en la cookie: la biblioteca no lo entiende y lanza el error tal cual.
-      return { sesion: false, error: null }
+      if (data?.claims.sub) return { sesion: true, error: null }
+      // El servicio está fallando: preguntarle otra vez es esperarlo dos veces.
+      if (esFallaDelServicio(error)) return { sesion: false, error }
+      sinComprobar = error
+    } catch (e) {
+      // Un pase dañado, o una llave que la biblioteca no conoce: lanza el error tal cual.
+      sinComprobar = e
     }
   }
   const { data, error } = await supabase.auth.getUser()
+  // La sesión vale y la firma no lo pudo decir: todo sigue, pero preguntando en cada pedido.
+  if (data.user && sinComprobar) console.error('Proxy: no se pudo comprobar la firma del pase:', sinComprobar instanceof Error ? sinComprobar.message : sinComprobar)
   return { sesion: data.user !== null, error }
 }
