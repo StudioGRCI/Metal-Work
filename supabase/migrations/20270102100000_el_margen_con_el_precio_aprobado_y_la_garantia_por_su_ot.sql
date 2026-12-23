@@ -69,7 +69,7 @@ do $$
 declare
   conocidas constant jsonb := '{
     "margen_ot(uuid)": ["31a5d97beec1781a0967f69640473dee", "a3875ae517abdda41e79fe6f19ff145e"],
-    "codigo_interno_lineas(text,boolean)": ["0a1ace0146220c80018ec2d41526616e", "f7203f1c2de36e417705e4accd78275b"],
+    "codigo_interno_lineas(text,boolean)": ["0a1ace0146220c80018ec2d41526616e", "cf7d065d5272ee05bbd7d9784dd7c42f"],
     "codigos_internos_costo_calculado(text)": ["bb161aca193fc68361cee063d7d22d72", "aecb7f59c97d7bf9f0ead27b83715d35"],
     "codigo_interno_lo_vendido(text)": ["043e0d1a3af3344c82682960b743b71f", "29d1c91585919dd8a70d992b13158da3"],
     "cotizaciones_para_facturar()": ["324b09d17d3f2e40ccc21a7924fd5791", "240707bfae4bb3555508f3d6d6b0721c"],
@@ -332,7 +332,8 @@ begin
            -- Lo que salió para la OT de una garantía o un mantenimiento es de esa OT y no
            -- de la unidad: el mismo código donde va su merma. Al elegir el vehículo, el
            -- almacén escribe solo el código de la unidad; con otro código o con un RQ,
-           -- manda ese. Anulada la OT, queda en la unidad.
+           -- manda ese. Anulada la OT, queda en la unidad; si la unidad no tiene código,
+           -- sigue con el número de la OT: ya salió del almacén y alguien lo carga.
            public.normalizar_codigo_interno(coalesce(case when ot.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO')
                                                            and ot.estado <> 'ANULADA' and m.requerimiento_linea_id is null
                                                            and (m.codigo_interno is null
@@ -340,7 +341,8 @@ begin
                                                                    = public.normalizar_codigo_interno(uo.codigo_interno))
                                                           then public.codigo_de_costeo_de_la_ot(ot.tipo_trabajo::text, ot.numero, null) end,
                                                      m.codigo_interno, rq.codigo_interno, u.codigo_interno, uo.codigo_interno,
-                                                     case when m.unidad_id is null then m.codigo_unidad end)) as codigo,
+                                                     case when m.unidad_id is null then m.codigo_unidad end,
+                                                     case when ot.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO') then public.codigo_de_la_ot(ot.numero) end)) as codigo,
            greatest(m.cantidad - coalesce((select sum(x.cantidad) from public.movimientos_materiales x
                                             where x.devolucion_de = m.id), 0), 0)::numeric as cantidad,
            date_trunc('month', m.registrado_en at time zone 'America/Lima')::date as periodo

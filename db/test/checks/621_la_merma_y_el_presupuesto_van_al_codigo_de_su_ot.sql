@@ -16,6 +16,8 @@
 --      eligiendo el vehículo: va a la garantía, con su merma. Lo que sale con el
 --      código de otra unidad o por un RQ de la unidad va donde dice. Si esa OT se
 --      anula, el material queda en la unidad.
+--   8. Lo mismo con un vehículo sin código interno: lo que sale para él va a «OT N»
+--      (antes no iba a ningún código), y ahí sigue si la OT se anula.
 --
 -- Cada paso con la cuenta del puesto —nunca ADMIN— y `set local role
 -- authenticated`; el armazón (las OT y el kardex) se pone como dueño. Termina en
@@ -238,6 +240,25 @@ begin
   reset role;
   perform test.afirmar(v_unidad = '0 · 110.00 · sin presupuesto · f' and coalesce(v_ot, '0') not like '%112.00%',
     'anulada la garantía, su material no se pierde: queda en la unidad: ' || v_unidad || ' / ' || coalesce(v_ot, 'nada'));
+
+  -- 8. El vehículo sin código, con su mantenimiento abierto: 4 más, a S/ 10.
+  perform pg_temp.sacar(4, (select id from public.unidades where placa = 'QB1-621'), null, null);
+  perform test.afirmar((select m.codigo_interno is null and m.orden_id = pg_temp.id('man')
+                          from public.movimientos_materiales m where m.material_id = pg_temp.id('material') and m.tipo = 'SALIDA' and m.cantidad = 4),
+    'la salida al vehículo sin código lleva solo su OT');
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  v_ot := pg_temp.de('OT 62103-2027');
+  reset role;
+  perform test.afirmar(v_ot = '14.00 · 154.00 · 500.00 · t', 'y entra al costo del mantenimiento, con su merma: ' || v_ot);
+
+  perform pg_temp.como('admin');
+  update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'El cliente desistió' where id = pg_temp.id('man');
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  v_ot := pg_temp.de('OT 62103-2027');
+  reset role;
+  perform test.afirmar(v_ot = '0 · 140.00 · sin presupuesto · f', 'anulado, su material sigue con el número de la OT: ' || coalesce(v_ot, 'nada'));
 end $$;
 
 -- El plan de las líneas del costeo es uno solo desde la primera llamada. Un
