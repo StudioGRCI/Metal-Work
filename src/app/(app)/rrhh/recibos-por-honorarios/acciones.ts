@@ -39,6 +39,10 @@ function soles(texto: string) {
 
 function refrescar(trabajadorId?: string) {
   revalidatePath('/rrhh/recibos-por-honorarios')
+  // Las horas extras y lo restado de más que un recibo suma dejan de esperar; si se anula, vuelven.
+  revalidatePath('/rrhh/horas-extras')
+  revalidatePath('/rrhh/tardanzas')
+  revalidatePath('/rrhh/permisos')
   revalidatePath('/tesoreria/recibos-por-honorarios')
   revalidatePath('/por-decidir')
   if (trabajadorId) revalidatePath(`/rrhh/personal/${trabajadorId}`)
@@ -113,6 +117,7 @@ export async function registrarRxh(_previo: unknown, formulario: FormData): Prom
       monto: z.coerce.number('Escribe el monto del recibo en soles.').positive('El monto va en soles, mayor que cero.').max(100000, 'El monto pasa de S/ 100 000.'),
       concepto: z.string().max(300, 'El concepto pasa de 300 caracteres.'),
       ruta: z.string().min(1, 'Adjunta el recibo.').max(200),
+      suma: z.array(z.string().min(1).max(200)).max(500),
     })
     .safeParse({
       id: dato(formulario, 'id'),
@@ -124,6 +129,8 @@ export async function registrarRxh(_previo: unknown, formulario: FormData): Prom
       monto: soles(dato(formulario, 'monto')),
       concepto: dato(formulario, 'concepto'),
       ruta: dato(formulario, 'ruta'),
+      // Lo que quien lo cargó marcó que el monto ya suma; la base mira que siga siendo eso.
+      suma: formulario.getAll('suma'),
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el recibo.' }
   const d = analisis.data
@@ -141,6 +148,7 @@ export async function registrarRxh(_previo: unknown, formulario: FormData): Prom
     p_retencion: dato(formulario, 'retencion') === 'si',
     p_concepto: d.concepto || null,
     p_ruta: d.ruta,
+    p_suma: d.suma,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'El recibo no quedó registrado. Recarga la pantalla.' }

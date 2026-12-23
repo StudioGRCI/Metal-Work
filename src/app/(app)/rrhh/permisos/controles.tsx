@@ -265,6 +265,8 @@ export function DescontarPermiso({
   horasReporte,
   valorHora,
   oficina,
+  delTaller,
+  conRecibo,
 }: {
   permisoId: string
   nombre: string
@@ -279,12 +281,18 @@ export function DescontarPermiso({
   /** La hora de su remuneración; `null` para quien no ve el sueldo o sin remuneración. */
   valorHora: number | null
   oficina: boolean
+  /** Ese día cuenta con las horas de su reporte. Lo dice la base: hoy puede ser de la oficina, o haberle pagado ese día la oficina. */
+  delTaller: boolean
+  /** Ese día lo paga un recibo por honorarios: ningún pago se lo resta. */
+  conRecibo: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
-  const descripcion = oficina
-    ? queRestaLaOficina(porJustificar, dia, valorHora)
-    : queRestaElTaller({ horas, porJustificar, justificadas, descontadas, horasReporte, valorHora, dia })
+  const descripcion = conRecibo
+    ? queRestaConRecibo(porJustificar, dia, valorHora)
+    : delTaller
+      ? queRestaElTaller({ horas, porJustificar, justificadas, descontadas, horasReporte, valorHora, dia, pago: oficina ? 'su próximo pago' : 'la próxima planilla diaria' })
+      : queRestaLaOficina(porJustificar, dia, valorHora, oficina ? 'su próximo pago' : 'la próxima planilla diaria')
   return (
     <>
       <Boton
@@ -307,7 +315,7 @@ export function DescontarPermiso({
         descripcion={descripcion}
         ancho="sm"
       >
-        <FormularioDescontar key={vez} permisoId={permisoId} alTerminar={() => setAbierta(false)} />
+        <FormularioDescontar key={vez} permisoId={permisoId} conRecibo={conRecibo} alTerminar={() => setAbierta(false)} />
       </Ventana>
     </>
   )
@@ -319,12 +327,18 @@ function enSoles(horas: number, valorHora: number | null): string {
   return ` ${moneda(Math.round(horas * valorHora * 100) / 100)} (${horasEnTexto(horas)} h a ${moneda(valorHora)} la hora)`
 }
 
-/** En la oficina se le paga el sueldo: lo descontado se resta del próximo pago. */
-function queRestaLaOficina(porJustificar: number, dia: string, valorHora: number | null): string {
+/** Cobra con recibo por honorarios: el permiso queda descontado, pero ningún pago se lo resta solo. */
+function queRestaConRecibo(porJustificar: number, dia: string, valorHora: number | null): string {
+  const valen = valorHora === null ? '' : `, que valen${enSoles(porJustificar, valorHora)}`
+  return `Cobra con recibo por honorarios: ningún pago le resta las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar${valen}. El permiso queda como descontado.`
+}
+
+/** El día que paga la oficina va en el sueldo: lo descontado se resta entero del próximo pago. */
+function queRestaLaOficina(porJustificar: number, dia: string, valorHora: number | null, pago: string): string {
   const cuanto = enSoles(porJustificar, valorHora)
   return cuanto
-    ? `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar se restan de su próximo pago:${cuanto}.`
-    : `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar se restan de su próximo pago, a su remuneración entre 240.`
+    ? `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar se restan de ${pago}:${cuanto}.`
+    : `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar se restan de ${pago}, a su remuneración entre 240.`
 }
 
 /**
@@ -341,6 +355,7 @@ function queRestaElTaller({
   horasReporte,
   valorHora,
   dia,
+  pago,
 }: {
   horas: number
   porJustificar: number
@@ -349,10 +364,12 @@ function queRestaElTaller({
   horasReporte: number | null
   valorHora: number | null
   dia: string
+  /** Quién se lo resta: la planilla diaria, o su pago si ya pasó a la oficina. */
+  pago: string
 }): string {
   const deLasHoras = `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar no se pagan`
   if (horasReporte === null) {
-    return `${deLasHoras}: si el reporte de ese día se las cuenta como trabajadas, la próxima planilla diaria se las resta.`
+    return `${deLasHoras}: si el reporte de ese día se las cuenta como trabajadas, ${pago} se las resta.`
   }
   const solape = Math.max(Math.min(horasReporte, 8) + horas - 8, 0)
   const restable = (d: number) => Math.max(Math.min(d, solape - justificadas), 0)
@@ -360,10 +377,10 @@ function queRestaElTaller({
   if (nuevas <= 0) {
     return `${deLasHoras}. El reporte de ese día no se las cuenta como trabajadas, así que no hay nada que restar.`
   }
-  return `${deLasHoras}. El reporte de ese día le cuenta ${horasEnTexto(nuevas)} h de ellas como trabajadas: la próxima planilla diaria se las resta${enSoles(nuevas, valorHora) ? `,${enSoles(nuevas, valorHora)}` : ''}.`
+  return `${deLasHoras}. El reporte de ese día le cuenta ${horasEnTexto(nuevas)} h de ellas como trabajadas: ${pago} se las resta${enSoles(nuevas, valorHora) ? `,${enSoles(nuevas, valorHora)}` : ''}.`
 }
 
-function FormularioDescontar({ permisoId, alTerminar }: { permisoId: string; alTerminar: () => void }) {
+function FormularioDescontar({ permisoId, conRecibo, alTerminar }: { permisoId: string; conRecibo: boolean; alTerminar: () => void }) {
   const [id] = useState(() => crypto.randomUUID())
   const { alEnviar, enviando, error } = useEnvio(descontarPermiso, alTerminar)
   return (
@@ -371,8 +388,8 @@ function FormularioDescontar({ permisoId, alTerminar }: { permisoId: string; alT
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="permiso_id" value={permisoId} />
       <p className="text-sm text-texto-suave">
-        Ya descontado, no se justifica con horas extras. Si fue un error, se anula el permiso y se vuelve a registrar: lo restado se devuelve en
-        el pago siguiente.
+        Ya descontado, no se justifica con horas extras. Si fue un error, se anula el permiso y se vuelve a registrar
+        {conRecibo ? '.' : ': lo restado se devuelve en el pago siguiente.'}
       </p>
       {error && (
         <p role="alert" className="text-sm text-peligro">
@@ -459,8 +476,8 @@ function FormularioReportar({ permisoId, alTerminar }: { permisoId: string; alTe
   )
 }
 
-/** Anular un permiso con su motivo: lo justificado vuelve a su saldo. */
-export function AnularPermiso({ id, descripcion }: { id: string; descripcion: string }) {
+/** Anular un permiso con su motivo: lo justificado vuelve a su saldo. `emiteRecibos`: lo que se le devuelve va en su próximo recibo. */
+export function AnularPermiso({ id, descripcion, emiteRecibos }: { id: string; descripcion: string; emiteRecibos: boolean }) {
   const [abierta, setAbierta] = useState(false)
   const envio = useEnvio(anularPermiso, () => setAbierta(false))
   return (
@@ -472,7 +489,7 @@ export function AnularPermiso({ id, descripcion }: { id: string; descripcion: st
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Anular este permiso"
-        descripcion={`${descripcion}. No se borra: queda con su motivo; lo que ya se justificó vuelve a su saldo de horas extras, lo descontado se devuelve en su próximo pago y su reporte se anula.`}
+        descripcion={`${descripcion}. No se borra: queda con su motivo; lo que ya se justificó vuelve a su saldo de horas extras, lo descontado ${emiteRecibos ? 'se le suma a su recibo por honorarios' : 'se devuelve en su próximo pago'} y su reporte se anula.`}
         ancho="sm"
       >
         <form onSubmit={envio.alEnviar} className="space-y-4">

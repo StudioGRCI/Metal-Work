@@ -1,8 +1,10 @@
 'use client'
 
 import { FileDown, FileUp, Send } from 'lucide-react'
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { startTransition, useState } from 'react'
 
+import { AvisoYaQuedo } from '@/components/ui/aviso-ya-quedo'
 import { BASE_BOTON, Boton, TAMANOS, VARIANTES } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
@@ -18,8 +20,9 @@ import {
   puntosSinMarcar,
   rutaFichaVehiculo,
 } from '@/lib/dominio/ficha-vehiculo'
+import { yaEntroLaPrimeraVez } from '@/lib/acciones'
 import { fechaHora } from '@/lib/format'
-import { useEnvio } from '@/lib/envio'
+import { refrescarSiEsDeLaPestana, useEnvio } from '@/lib/envio'
 import { subirArchivoPrivado } from '@/lib/subida-privada'
 import { cn } from '@/lib/utils'
 
@@ -297,10 +300,41 @@ export function DescargarFicha({ registro }: { registro: string }) {
 
 /** El pedido a Tesorería: qué tiene que revisar antes de que el vehículo salga. */
 export function PedirRevision({ registro, solicitud }: { registro: string; solicitud: string }) {
-  const [id, setId] = useState(solicitud)
-  const { alEnviar, enviando, error, resultado } = useEnvio(pedirRevisionSalida, () => setId(crypto.randomUUID()), {
-    siSeVa: { que: 'el pedido de revisión', enlace: 'Volver al pedido' },
-  })
+  const router = useRouter()
+  const [vez, setVez] = useState(0)
+  return (
+    <FormularioRevision
+      key={vez}
+      registro={registro}
+      solicitud={vez === 0 ? solicitud : null}
+      // El formulario se rehace junto con la pantalla: si ya no hay pedido esperando, queda listo para otro.
+      alVer={() =>
+        startTransition(() => {
+          setVez((v) => v + 1)
+          refrescarSiEsDeLaPestana(router)
+        })
+      }
+    />
+  )
+}
+
+/**
+ * Si el pedido ya había quedado la primera vez, lo dice en lugar del botón y la
+ * pantalla se pone al día cuando se pide (`AvisoYaQuedo`): sola, se llevaba el
+ * aviso antes de que se pudiera leer que lo corregido no llegó a Tesorería.
+ */
+function FormularioRevision({ registro, solicitud, alVer }: { registro: string; solicitud: string | null; alVer: () => void }) {
+  const router = useRouter()
+  const [id, setId] = useState(() => solicitud ?? crypto.randomUUID())
+  const { alEnviar, enviando, error, resultado } = useEnvio(
+    pedirRevisionSalida,
+    () => {
+      setId(crypto.randomUUID())
+      refrescarSiEsDeLaPestana(router)
+    },
+    { refrescar: false, siSeVa: { que: 'el pedido de revisión', enlace: 'Volver al pedido' } },
+  )
+  if (error && yaEntroLaPrimeraVez(error)) return <AvisoYaQuedo error={error} alVer={alVer} />
   return (
     <form onSubmit={alEnviar} className="grid gap-3">
       <input type="hidden" name="id" value={id} />

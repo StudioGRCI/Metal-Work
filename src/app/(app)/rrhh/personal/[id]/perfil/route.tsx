@@ -83,7 +83,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const tardanzas = marcas.flatMap((m) => m.tardanzas)
   const diasConIngreso = marcas.reduce((n, m) => n + m.diasConIngreso, 0)
   const vigentes = {
-    tardanzas: tardanzas.filter((t) => !t.anulado_en),
+    tardanzas: tardanzas.filter((t) => !t.anulado_en && t.justificada === null),
     permisos: permisos.filter((x) => !x.anulado_en),
     observaciones: observaciones.filter((o) => !o.anulado_en),
     pagos: pagosUnicos.filter((x) => !x.anulado_en),
@@ -168,7 +168,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         seccion: 'Tardanza',
         fecha: t.fecha,
         dato: `Ingreso a las ${horaCorta(t.hora)}`,
-        detalle: [`${minutosLargos(t.minutos)} tarde`, anulado(t.anulado_en, t.motivo_anulacion)].filter(Boolean).join(' · '),
+        detalle: [`${minutosLargos(t.minutos)} tarde`, t.justificada !== null && `justificada: ${t.justificada}`, anulado(t.anulado_en, t.motivo_anulacion)]
+          .filter(Boolean)
+          .join(' · '),
       })),
       ...permisos.map((x) => ({
         seccion: 'Permiso',

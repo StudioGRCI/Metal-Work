@@ -94,16 +94,20 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }) {
 }
 const VENTANA = '[role="dialog"]:not([data-nextjs-dialog])'
 
-// La persona: activa, con cuenta de pago y sin ficha de recibo por honorarios.
+// La persona: activa, con cuenta de pago, sin ficha de recibo por honorarios y sin días en una
+// planilla diaria: el recibo no paga los días que esa planilla ya paga.
 const [persona] = await consulta(
   `select t.id, upper(t.apellidos || ', ' || t.nombres) as nombre
      from trabajadores t
     where t.activo
       and exists (select 1 from trabajador_cuentas c where c.trabajador_id = t.id)
       and not exists (select 1 from trabajador_rxh x where x.trabajador_id = t.id)
+      and not exists (select 1 from planilla_diaria_personas pp
+                        join planillas_diarias p on p.id = pp.planilla_id
+                       where pp.trabajador_id = t.id and p.anulado_en is null)
     order by t.apellidos limit 1`,
 )
-if (!persona) throw new Error('No queda una persona activa con cuenta y sin ficha de recibo por honorarios.')
+if (!persona) throw new Error('No queda una persona activa con cuenta, sin ficha de recibo por honorarios y sin días en una planilla diaria.')
 const sufijo = String(Date.now()).slice(-6)
 /** Un RUC de persona natural con su dígito de control de SUNAT (como `public.ruc_es_valido`). */
 function rucDePrueba(cuerpo) {
