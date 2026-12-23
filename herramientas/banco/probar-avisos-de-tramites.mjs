@@ -69,7 +69,7 @@ begin
     perform * from public.tramites_registrar(gen_random_uuid(), v_licencia, null, null,
       'AVT-2 Licencia del local del banco', 'Municipalidad', null, v_dia - 9, v_dia + 1, null);
   end if;
-  -- Las fechas de esta corrida, por debajo: la ficha no deja poner una fecha límite pasada.
+  -- Las fechas de esta corrida, por debajo: los dos se reusan y ya tienen sus avisos anotados.
   set local session_replication_role = replica;
   update public.tramites set fecha_limite = v_dia + 3, estado = 'EN_TRAMITE' where asunto = 'AVT-1 Tarjeta de la unidad del banco';
   update public.tramites set fecha_limite = v_dia - 2, estado = 'EN_TRAMITE' where asunto = 'AVT-2 Licencia del local del banco';

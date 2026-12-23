@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-de-accesorios'
 import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
@@ -16,8 +17,8 @@ import { cotizacionAprobadaDelCodigo } from '@/lib/datos/cotizaciones-pdf'
 import { fichaTecnicaDeUnidad, puedeVerFichaTecnica } from '@/lib/datos/ficha-tecnica'
 import { archivosDelTramite, cargarTramite, gestionesDelTramite, type ArchivoDelTramite, type GestionDelTramite, type Tramite } from '@/lib/datos/tramites'
 import { loQueFaltaDeLaFicha } from '@/lib/dominio/ficha-tecnica'
-import { AMBITO_TRAMITE, CLASE_DE_ARCHIVO, nombreDeLaUnidad, ORIGEN_TRAMITE, PERMISOS_TRAMITES, plazoDelTramite, SITUACION_TRAMITE } from '@/lib/dominio/tramites'
-import { fecha, fechaHora, hoyLima, tamanoArchivo } from '@/lib/format'
+import { AMBITO_TRAMITE, CLASE_DE_ARCHIVO, faltaRenovar, nombreDeLaUnidad, ORIGEN_TRAMITE, PERMISOS_TRAMITES, plazoDelTramite, SITUACION_TRAMITE, vigenciaDelDocumento } from '@/lib/dominio/tramites'
+import { diaLima, fecha, fechaHora, hoyLima, tamanoArchivo } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 
 import { ActualizarTramite, AprobarAnulacion, AvisoDelTramite, NoAprobarAnulacion, PedirAnulacion, RenovarTramite } from './controles'
@@ -92,6 +93,7 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
   const veOt = puede(perfil, ['ordenes.ver', 'ordenes.listar'])
   const s = SITUACION_TRAMITE[t.situacion]
   const plazo = plazoDelTramite(t.dias_para_limite, t.por_vencer)
+  const vigencia = vigenciaDelDocumento(t, hoy)
   const deQuien = t.ambito === 'UNIDAD' ? nombreDeLaUnidad(t) : 'De la empresa'
 
   const acciones = (
@@ -103,7 +105,7 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
       {t.puede_resolver_anulacion && t.anulacion_pedida_en && <NoAprobarAnulacion id={t.id} numero={t.numero} pedido={t.anulacion_pedida_en} />}
       {t.puede_actualizar && <ActualizarTramite tramite={t} hoy={hoy} />}
       {t.puede_concluir && <CerrarTramite tramite={t} hoy={hoy} />}
-      {t.puede_renovar && <RenovarTramite id={t.id} numero={t.numero} vigenteHasta={t.vigente_hasta} />}
+      {t.puede_renovar && <RenovarTramite id={t.id} numero={t.numero} vigenteHasta={t.vigente_hasta} vencido={vigencia === 'vencido'} leToca={faltaRenovar(t, hoy)} />}
       {t.puede_pedir_anulacion && <PedirAnulacion id={t.id} numero={t.numero} />}
     </>
   )
@@ -147,7 +149,12 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
                   {t.estado === 'ANULADO' ? 'Estaba concluido: el ' : 'El '}
                   documento final es del {fecha(t.fecha_conclusion)}
                 </p>
-                {t.vigente_hasta && <p className="mt-1 text-texto">Vale hasta el {fecha(t.vigente_hasta)}.</p>}
+                {vigencia && (
+                  // En rojo solo lo que falta renovar: del anulado, y del que tuvo su renovación y se anuló, no se espera nada.
+                  <p className={faltaRenovar(t, hoy) ? 'mt-1 font-medium text-peligro' : 'mt-1 text-texto'} data-vigencia={vigencia}>
+                    {vigencia === 'vigente' ? 'Vale hasta el' : 'Venció el'} {fecha(t.vigente_hasta)}.
+                  </p>
+                )}
                 <p className="mt-1 text-xs text-texto-suave">
                   Lo cerró {t.concluyo ?? 'quien lo lleva'}, {fechaHora(t.concluido_en)}
                 </p>
@@ -409,6 +416,7 @@ export default async function PaginaTramite({ params }: PageProps<'/tramites/[id
 /** Qué sigue y quién lo hace, en una línea: lo que le toca a quien mira, o a quién espera. */
 function QueSigue({ tramite: t }: { tramite: Tramite }) {
   let texto: string | null = null
+  let enlace: ReactNode = null
   if (t.puede_resolver_anulacion) {
     texto = 'Te toca: aprueba la anulación o di por qué no. Mientras tanto el trámite no se cambia.'
   } else if (t.situacion === 'POR_ANULAR') {
@@ -423,9 +431,45 @@ function QueSigue({ tramite: t }: { tramite: Tramite }) {
     // Con la renovación anulada no se abre otra sola: lo dice el bloque de la renovación.
     // Solo a quien la puede abrir (su tipo sigue en uso y no tiene otra) y si su
     // documento todavía vale: la revisión no abre la de uno ya vencido.
-    if (t.puede_renovar && !t.renovado_con && t.vigente_hasta && t.vigente_hasta >= hoyLima()) {
+    // La de uno vencido se abre a mano, y eso va primero. Pudo renovarse con un
+    // trámite aparte, que la base no enlaza: por eso «si todavía no lo renuevas».
+    if (vigenciaDelDocumento(t, hoyLima()) === 'vencido') {
+      // Con la renovación anulada ya se decidió algo: no le toca, solo puede.
+      const anulada = Boolean(t.renovado_con)
+      if (t.puede_renovar) {
+        texto = anulada
+          ? 'Su documento ya venció y su renovación se anuló. Si todavía hace falta, abre otra con «Renovar ahora».'
+          : 'Te toca: su documento ya venció. Si todavía no lo renuevas, ábrele su renovación con «Renovar ahora».'
+      } else if (t.puede_llevar_expediente) {
+        // Quien lo lleva no la puede abrir solo por esto: su tipo está fuera de uso.
+        texto = `Su documento ya venció${anulada ? ' y su renovación se anuló' : ''}. Su tipo está fuera de uso: para renovarlo, actívalo primero en `
+        enlace = (
+          <Link href={`/tramites?tipos=ver#tipo-${t.tipo_id}`} className="font-medium text-acento hover:underline" data-ir-al-tipo>
+            «Tipos de trámite»
+          </Link>
+        )
+      } else {
+        texto = anulada
+          ? 'Su documento ya venció y su renovación se anuló.'
+          : 'Su documento ya venció y no tiene una renovación abierta: la abre quien lleva los trámites.'
+      }
+    } else if (t.puede_renovar && !t.renovado_con && t.vigente_hasta) {
       texto += ' Al llegar el primer día de aviso de su tipo, el sistema abre su renovación.'
     }
+  } else if (t.puede_actualizar && t.vencido) {
+    // Pasada la fecha límite se sigue igual: se presenta, se subsana y se cierra. Solo se dice cómo.
+    // La de una renovación es el día en que venció su documento: no se corre, o dejaría de salir vencido.
+    // Lo mismo la registrada a mano con ese día ya pasado: es la del documento que el sistema no tenía.
+    const renovacion = t.origen === 'RENOVACION'
+    const yaHabiaVencido = Boolean(t.fecha_limite && t.creado_en && t.fecha_limite < diaLima(t.creado_en))
+    const porQue = renovacion ? 'el documento que renueva ya venció' : 'ya pasó su fecha límite'
+    const otroPlazo = renovacion || yaHabiaVencido ? '' : ' Si te dieron más plazo, cambia la fecha con «Actualizar».'
+    texto =
+      t.estado === 'POR_INICIAR'
+        ? `${t.origen === 'OT' ? 'Lo abrió el sistema al terminar la unidad de la OT. ' : ''}Te toca: ${porQue}, y se tramita igual. Cuando lo presentes ante la entidad, anota la fecha y su número de expediente con «Actualizar», y sube el cargo.`
+        : t.estado === 'OBSERVADO'
+          ? `Te toca: ${porQue}. Subsana lo que observó la entidad y vuelve a ponerlo «En trámite».${otroPlazo}`
+          : `En la entidad, y ${porQue}. Anota cada gestión y, cuando te entreguen el documento, ciérralo subiéndolo.${otroPlazo}`
   } else if (t.puede_actualizar) {
     texto =
       t.estado === 'POR_INICIAR'
@@ -436,11 +480,14 @@ function QueSigue({ tramite: t }: { tramite: Tramite }) {
           : 'En la entidad. Anota cada gestión y, cuando te entreguen el documento, ciérralo subiéndolo.'
   } else {
     texto = SITUACION_TRAMITE[t.situacion]?.descripcion ?? null
+    if (texto && t.vencido && t.origen === 'RENOVACION') texto += ' El documento que renueva ya venció.'
   }
   if (!texto) return null
   return (
     <p className="max-w-3xl text-sm text-texto" data-que-sigue>
       {texto}
+      {enlace}
+      {enlace && '.'}
     </p>
   )
 }

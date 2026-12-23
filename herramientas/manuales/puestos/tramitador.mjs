@@ -1,9 +1,12 @@
 // Tramitador (TRAMITADOR). Desde el 28/11 ve la ficha técnica de la unidad en el trámite (PR 334 y 335).
 const puesto = {
+  // Van en la ficha de un trámite, y el armador recorre solo las pantallas del menú.
+  botonesSinVer: ['Renovar ahora', 'Actualizar'],
   archivo: 'Manual-del-Tramitador',
   cuenta: 'tramitador',
   titulo: 'Tramitador',
   subtitulo: 'Los trámites de las unidades y de la empresa: expediente, cierre, avisos y renovaciones',
+  version: '23 de diciembre de 2026',
   ficha: [
     ['Cuenta', 'tramitador@\nmetalworkperusac.com'],
     ['Área', 'Administración'],
@@ -14,7 +17,7 @@ const puesto = {
     'El Tramitador guarda cada trámite con su número, su entidad, su expediente y su fecha límite, sube sus archivos y lo cierra con el documento final. El sistema le avisa lo que vence, abre solo la tarjeta y las placas de cada unidad terminada y propone las renovaciones.',
   columnas: {
     ves: [
-      '**Trámites**, en siete vistas: En curso, Por vencer, Vencidos, Observados, Concluidos, Por anular y Anulados.',
+      '**Trámites**, en ocho vistas: En curso, Por vencer, Vencidos, Por renovar, Observados, Concluidos, Por anular y Anulados.',
       'De cada uno: su número TR, de quién es, la entidad, el expediente, la fecha límite y cuántos días le quedan.',
       'La **ficha técnica** de la unidad (medidas generales y vistas), en el trámite de una unidad.',
     ],
@@ -30,7 +33,10 @@ const puesto = {
       'Abrir la tarjeta y las placas de una OT de fabricación: las abre el sistema solo.',
     ],
   },
-  nuevo: ['En el trámite de una unidad ves su **ficha técnica**, en dos partes (medidas generales y vistas), cuando Diseño ya la adjuntó en la OT.'],
+  nuevo: [
+    'Un **documento que ya venció** también se renueva: se registra, se presenta y se cierra igual, con el día en que venció como fecha límite. Los que falta renovar salen en la vista **Por renovar**.',
+    'En el trámite de una unidad ves su **ficha técnica**, en dos partes (medidas generales y vistas), cuando Diseño ya la adjuntó en la OT.',
+  ],
   tareas: [
     {
       titulo: 'Registrar un trámite',
@@ -40,6 +46,7 @@ const puesto = {
         'Elige el tipo. Si es de una unidad, elige la unidad y su OT: el cliente sale solo.',
         'Escribe qué se tramita, revisa la entidad y anota el N.º de expediente, si ya lo tienes.',
         'Si ya se presentó, pon la fecha: queda En trámite; si no, Por iniciar. Pon la fecha límite y regístralo: sale con su número TR.',
+        'Si renuevas un documento que el sistema no tiene, la fecha límite es el día en que vence. Si ya venció, pon el día en que venció: la ventana te avisa que sale en Vencidos hasta que lo cierres.',
         'La tarjeta y las placas de una OT de fabricación las abre el sistema cuando la unidad llega al 100 %, «Por iniciar» y con su fecha límite.',
       ],
       captura: {
@@ -71,10 +78,21 @@ const puesto = {
       ],
     },
     {
+      titulo: 'Renovar un documento que ya venció',
+      cuando: 'Cuando venció un documento que se renueva (el SOAT, el ITSE, la revisión técnica, un permiso del MTC) y todavía no tiene su renovación.',
+      pasos: [
+        'Búscalo en **Trámites**, vista **Por renovar**. Si no está ahí, regístralo con el día en que venció como fecha límite.',
+        'Abre el trámite y toca [[Renovar ahora]]. Se abre otro, enlazado a este, con el día en que venció como fecha límite.',
+        'Cuando lo presentes, toca [[Actualizar]], ponlo En trámite y anota la fecha. Sale en Vencidos, y Gerencia lo ve, hasta que lo cierres.',
+        'Ciérralo con el documento nuevo y pon hasta cuándo vale.',
+        'Si ya lo habías renovado con un trámite aparte, no abras otro: el viejo sigue en Por renovar, porque el sistema no sabe que es el mismo.',
+      ],
+    },
+    {
       titulo: 'Atender los avisos, renovar y pedir una anulación',
       cuando: 'Todos los días: la campana te avisa sola.',
       pasos: [
-        'Cada mañana el sistema te avisa: Por vencer, Vencido (también a Gerencia) y Por renovar. Cada aviso abre su trámite.',
+        'Cada mañana el sistema te avisa lo que está por vencer, lo que venció (también a Gerencia) y la renovación que abrió. Cada aviso abre su trámite. Lo de la vista **Por renovar** no avisa: se mira en la lista.',
         'En un trámite concluido que se renueva, «Renovar ahora» abre otro del mismo tipo, enlazado al anterior.',
         'Para anular uno, pide la anulación con su motivo: espera el visto de Gerencia y mientras tanto no se puede tocar.',
       ],

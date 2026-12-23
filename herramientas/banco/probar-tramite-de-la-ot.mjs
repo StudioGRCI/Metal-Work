@@ -216,7 +216,7 @@ const placas = deLaOt['Placas']
     await pagina.screenshot({ path: `${CAPTURAS}/tramite-de-la-ot-renovar-1440.png` })
     await confirmar.getByRole('button', { name: 'Abrir la renovación' }).click()
     await pagina.getByText(/Renovación TR-\S+ abierta/).first().waitFor({ timeout: 60000 }).catch(() => {})
-    comprobar(await pagina.getByText(/Renovación TR-\S+ abierta: está en «En curso», por iniciar\./).first().isVisible().catch(() => false),
+    comprobar(await pagina.getByText(/Renovación TR-\S+ abierta, por iniciar\./).first().isVisible().catch(() => false),
       '«Renovar ahora» dice qué renovación abrió')
   } else {
     console.log(`     (el SOAT ya tenía su renovación ${yaRenovado}: no se vuelve a tocar «Renovar ahora»)`)

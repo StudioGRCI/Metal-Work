@@ -185,9 +185,8 @@ begin
   perform test.debe_fallar(format($q$select * from public.tramites_registrar(%L, %L, null, null, 'SOAT de la camioneta', null, null, %L, null, null)$q$,
       gen_random_uuid(), current_setting('prueba.tipo_soat'), pg_temp.hoy() + 1),
     'la fecha en que se presentó no es futura', 'no puede ser futura');
-  perform test.debe_fallar(format($q$select * from public.tramites_registrar(%L, %L, null, null, 'SOAT de la camioneta', null, null, %L, %L, null)$q$,
-      gen_random_uuid(), current_setting('prueba.tipo_soat'), pg_temp.hoy(), pg_temp.hoy() - 1),
-    'la fecha límite no es anterior al inicio', 'no puede ser anterior');
+  -- La fecha límite sí puede ser anterior al día en que se presentó: el documento
+  -- que ya venció se renueva igual (migración 20261230700000, check 593).
 
   -- El de una unidad, con su OT, ya presentado.
   select * into r from public.tramites_registrar(pg_temp.id('tr1'), pg_temp.id('tipo_tarjeta'), pg_temp.id('unidad_a'), pg_temp.id('ot_a'),

@@ -101,6 +101,58 @@ export function plazoDelTramite(dias: number | null, porVencer?: boolean): { tex
   return { texto: `Vence en ${dias} días`, tono: enAviso ? 'aviso' : 'neutro' }
 }
 
+/**
+ * La fecha límite más vieja que admite la base (migración 20261230700000): la de
+ * hace diez años justos. El 29 de febrero, el 28, como lo cuenta Postgres.
+ */
+export function primeraFechaLimite(hoy: string): string {
+  const dia = `${Number(hoy.slice(0, 4)) - 10}${hoy.slice(4)}`
+  return dia.endsWith('-02-29') ? `${dia.slice(0, 8)}28` : dia
+}
+
+/**
+ * Si la fecha límite que se escribe ya pasó y la base la admite: la de una
+ * renovación es el día en que vence su documento, y el que ya venció también se
+ * renueva. La pantalla lo dice junto al campo. De la que no admite calla, y
+ * también de un año a medio escribir (el navegador da «0202-12-10»).
+ */
+export function fechaLimitePasada(valor: string, hoy: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(valor) && valor >= primeraFechaLimite(hoy) && valor < hoy
+}
+
+/** Cuántos días pasaron desde una fecha «AAAA-MM-DD» hasta hoy. */
+export function diasDesde(valor: string, hoy: string): number {
+  return Math.round((Date.parse(`${hoy}T00:00:00Z`) - Date.parse(`${valor}T00:00:00Z`)) / 86_400_000)
+}
+
+/**
+ * Cómo está la vigencia del documento de un trámite concluido: `vigente`,
+ * `vencido` si ya pasó y nadie lo está renovando, o `renovado` si pasó y su
+ * renovación sigue en pie. `null` si el trámite no lleva vigencia.
+ */
+export function vigenciaDelDocumento(
+  t: { vigente_hasta: string | null; renovado_con: string | null; renovado_estado: string | null },
+  hoy: string,
+): 'vigente' | 'vencido' | 'renovado' | null {
+  if (!t.vigente_hasta) return null
+  if (t.vigente_hasta >= hoy) return 'vigente'
+  return t.renovado_con && t.renovado_estado !== 'ANULADO' ? 'renovado' : 'vencido'
+}
+
+/**
+ * Si a un trámite concluido le falta su renovación: su documento ya venció y
+ * nadie decidió nada. El que tuvo su renovación y se anuló no falta: Gerencia ya
+ * dijo que esa no iba, y se puede abrir otra desde su ficha. Es la misma cuenta
+ * que `listarTramites` le pide a la base. No ve la renovación que se registró
+ * aparte, sin «Renovar ahora»: la base no guarda de cuál es.
+ */
+export function faltaRenovar(
+  t: { situacion: string; vigente_hasta: string | null; renovado_con: string | null; renovado_estado: string | null },
+  hoy: string,
+): boolean {
+  return t.situacion === 'CONCLUIDO' && vigenciaDelDocumento(t, hoy) === 'vencido' && !t.renovado_con
+}
+
 /** «ABC-123 · M-0045 · Furgón». */
 export function nombreDeLaUnidad(u: { placa: string | null; codigo_interno: string | null; carroceria: string | null }): string {
   return [u.placa ?? 'Sin placa', u.codigo_interno, u.carroceria].filter(Boolean).join(' · ')

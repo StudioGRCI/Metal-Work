@@ -304,7 +304,7 @@ export async function renovarTramite(_previo: unknown, formulario: FormData): Pr
   if (data?.tramite !== d.nuevo || !data.numero_tramite) return { ok: false, error: 'La renovación no se abrió. Recarga la pantalla.' }
 
   revalidatePath('/tramites', 'layout')
-  return { ok: true, mensaje: `Renovación ${data.numero_tramite} abierta: está en «En curso», por iniciar.` }
+  return { ok: true, mensaje: `Renovación ${data.numero_tramite} abierta, por iniciar.` }
 }
 
 /*
