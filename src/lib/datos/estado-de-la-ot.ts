@@ -7,6 +7,7 @@ import {
   TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO,
   elEstadoSaleDeLoRegistrado,
   reglasDeLaOtDesde,
+  type ComoTerminaLaOt,
   type ReglasDeLaOt,
 } from '@/lib/dominio/estado-de-la-ot'
 import { createClient } from '@/lib/supabase/server'
@@ -61,6 +62,35 @@ export const laOtEstaLiberada = cache(async (ordenId: string): Promise<boolean |
   return (data ?? []).length > 0
 })
 
+/**
+ * Cómo termina la OT que va por el código de su unidad: si tiene etapas, qué
+ * falta cerrar, y si la dio por terminada Administración (`ot_como_termina`,
+ * migración 20270101100000). La ve quien ve la orden. `null` en las demás OT.
+ * `SIN_LEER` si no se pudo leer: entonces la cabecera dice la regla y que no se
+ * sabe qué falta, porque callado parecería que la OT no espera a nadie.
+ */
+export const comoTerminaLaOt = cache(async (ordenId: string): Promise<ComoTerminaLaOt | 'SIN_LEER' | null> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ot_como_termina', { p_orden: ordenId })
+  // Mientras producción no tenga la migración rige la regla de antes, y la cabecera dice esa.
+  if (error?.code === 'PGRST202' || error?.code === '42883') return null
+  if (error) {
+    console.error(`No se pudo leer cómo termina la OT: ${error.message}`)
+    return 'SIN_LEER'
+  }
+  const f = data?.[0]
+  if (!f?.codigo) return null
+  return {
+    codigo: f.codigo,
+    conEtapas: Boolean(f.con_etapas),
+    avance: f.avance ?? 0,
+    falta: f.falta,
+    porAdministracion: f.terminada_en
+      ? { en: f.terminada_en, puesto: f.terminada_por_puesto, avance: f.terminada_avance ?? 0, nota: f.terminada_nota }
+      : null,
+  }
+})
+
 /** Lo que la cabecera de la OT necesita, además de la orden, para decir cómo avanza. */
 export type ComoAvanzaLaOt = {
   reglas: ReglasDeLaOt | null
@@ -68,17 +98,31 @@ export type ComoAvanzaLaOt = {
   tieneActa: boolean | null
   /** `false`: Tesorería todavía no libera su salida, y sin eso el acta no entra. `null`: no se pudo leer. */
   liberada: boolean | null
+  /** Cómo termina la que va por su código. `null`: no va por un código, o no se pudo leer (`terminoSinLeer`). */
+  termino: ComoTerminaLaOt | null
+  terminoSinLeer: boolean
 }
 
 /**
- * Las reglas, el acta y la liberación de Tesorería, juntas y a la vez, para
- * pedirlas con la orden: la cabecera es la misma en todas las pestañas y en
- * Planos. La liberación hace falta para decir, en la OT entregada sin acta, qué
- * paso va primero.
+ * Las reglas, el acta, la liberación de Tesorería y cómo termina, juntas y a la
+ * vez, para pedirlas con la orden: la cabecera es la misma en todas las pestañas
+ * y en Planos. La liberación hace falta para decir, en la OT entregada sin acta,
+ * qué paso va primero.
  */
 export async function comoAvanzaLaOt(ordenId: string): Promise<ComoAvanzaLaOt> {
-  const [reglas, tieneActa, liberada] = await Promise.all([reglasDeLaOt(), laOtTieneActa(ordenId), laOtEstaLiberada(ordenId)])
-  return { reglas, tieneActa, liberada }
+  const [reglas, tieneActa, liberada, termino] = await Promise.all([
+    reglasDeLaOt(),
+    laOtTieneActa(ordenId),
+    laOtEstaLiberada(ordenId),
+    comoTerminaLaOt(ordenId),
+  ])
+  return {
+    reglas,
+    tieneActa,
+    liberada,
+    termino: termino === 'SIN_LEER' ? null : termino,
+    terminoSinLeer: termino === 'SIN_LEER',
+  }
 }
 
 /** Una OT que espera su acta de conformidad. */
