@@ -20082,6 +20082,16 @@ export type Database = {
           origen: string | null
         }[]
       }
+      codigo_interno_compra_por_insumo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          pedido_id: string | null
+          puesto_id: string | null
+          cantidad: number | null
+        }[]
+      }
       codigo_interno_compras: {
         Args: {
           p_codigo: string | null
@@ -20552,6 +20562,16 @@ export type Database = {
           ordenes: number | null
           cotizacion_unidad: number | null
           cotizacion_unidades: number | null
+        }[]
+      }
+      codigo_interno_reemplazos_de_material: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          pedido_id: string | null
+          puesto_id: string | null
+          cantidad: number | null
         }[]
       }
       codigo_interno_reparto_a_todos: {
@@ -23525,7 +23545,8 @@ export type Database = {
         Args: {
           p_orden_id: string | null
           p_config: Json | null
-          p_etapa_actividad?: string | null
+          p_vistas: Json | null
+          p_etapa_actividad: string | null
         }
         Returns: number
       }
@@ -24381,6 +24402,10 @@ export type Database = {
           sustento_id: string | null
           estado: string | null
         }[]
+      }
+      mi_cuenta_esta_de_baja: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       mi_rol: {
         Args: Record<PropertyKey, never>

@@ -77,11 +77,29 @@ export function CerrarCosto({ ordenId }: { ordenId: string }) {
   )
 }
 
+const DONDE_SE_VE = {
+  ARRIBA: 'Arriba ya se ve el presupuesto nuevo.',
+  CON_COSTO: 'Se verá arriba con el primer costo del código.',
+  CON_COTIZACION: 'Se verá arriba cuando haya una cotización aprobada, con su precio y su IGV confirmado.',
+}
+
 /**
  * Fija a mano lo que se puede gastar en la unidad, con su motivo, o la devuelve
  * al presupuesto de la cotización. El botón tocado viaja como `accion`.
  */
-export function FijarPresupuesto({ ordenId, manual }: { ordenId: string; manual: boolean }) {
+export function FijarPresupuesto({
+  ordenId,
+  manual,
+  seVe = 'ARRIBA',
+}: {
+  ordenId: string
+  manual: boolean
+  /**
+   * Si la tarjeta de arriba ya muestra el presupuesto que quedó. El del código sale recién con su primer
+   * costo, y devuelto a la cotización sin una aprobada con precio, no hay ninguno que mostrar.
+   */
+  seVe?: keyof typeof DONDE_SE_VE
+}) {
   // Al guardar, la tarjeta de arriba cambia sola; el mensaje dice que ya pasó
   // (el auditor de funcionalidad halló el 27/10/2026 que no se veía nada).
   const [mensaje, setMensaje] = useState<string | null>(null)
@@ -122,7 +140,7 @@ export function FijarPresupuesto({ ordenId, manual }: { ordenId: string; manual:
         )}
         {mensaje && (
           <p role="status" className="text-sm text-exito">
-            {mensaje} Arriba ya se ve el presupuesto nuevo.
+            {mensaje} {DONDE_SE_VE[seVe]}
           </p>
         )}
         <div className="flex flex-wrap gap-2">

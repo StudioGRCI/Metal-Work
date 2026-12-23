@@ -58,12 +58,21 @@ export function tramos(texto: string, sigue = false) {
   // de la tarjeta en vez de salirse por la derecha. El «·» viaja con el tramo que abre.
   // Con `sigue`, también el primero lo lleva: va detrás de algo que no es texto (el enlace
   // del código interno), y suelto se quedaba colgado al final del renglón en el teléfono.
+  // Dentro del tramo largo, cada monto va entero: «la unidad suma S/» y «92,350.00» debajo no se lee.
   return partes.map((p, i) => (
     <React.Fragment key={i}>
       {(i > 0 || sigue) && ' '}
       <span className="inline-block">
         {(i > 0 || sigue) && '· '}
-        {p}
+        {p.split(/((?:S\/|US\$) -?[\d,]+\.\d{2})/).map((trozo, j) =>
+          j % 2 === 1 ? (
+            <span key={j} className="whitespace-nowrap">
+              {trozo}
+            </span>
+          ) : (
+            trozo
+          ),
+        )}
       </span>
     </React.Fragment>
   ))

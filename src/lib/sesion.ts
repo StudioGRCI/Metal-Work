@@ -112,6 +112,20 @@ async function ingresarYVolver() {
   return pedida ? `/ingresar?redirigir=${encodeURIComponent(pedida)}` : '/ingresar'
 }
 
+/**
+ * Por qué la cuenta de la sesión no lee su perfil. A la dada de baja el RLS le
+ * esconde su propia fila, así que llega igual que la que nunca lo tuvo, y se le
+ * pregunta a la base (migración 20270112110000).
+ */
+async function motivoSinPerfil(): Promise<'inactivo' | 'sin-perfil'> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('mi_cuenta_esta_de_baja')
+  // La base todavía no conoce la función: se dice lo de antes, que trae su «Cerrar sesión».
+  if (error?.code === 'PGRST202' || error?.code === '42883') return 'sin-perfil'
+  if (error) throw new Error(`No se pudo comprobar tu cuenta: ${error.message}`)
+  return data ? 'inactivo' : 'sin-perfil'
+}
+
 /** Igual que obtenerSesion, pero corta la petición si no hay sesión válida. */
 export async function exigirSesion(): Promise<PerfilSesion> {
   const perfil = await obtenerSesion()
@@ -122,7 +136,7 @@ export async function exigirSesion(): Promise<PerfilSesion> {
   // usuario dando vueltas sin poder hacer nada, ni siquiera cerrar sesión.
   // Sin sesión no hay bucle, y decirle que le falta el perfil sería falso: pasa
   // cuando el proxy no pudo comprobarla y la pantalla sí, y ya no valía.
-  if (!perfil) redirect((await cuentaDeLaSesion()) ? '/ingresar?motivo=sin-perfil' : await ingresarYVolver())
+  if (!perfil) redirect((await cuentaDeLaSesion()) ? `/ingresar?motivo=${await motivoSinPerfil()}` : await ingresarYVolver())
   if (!perfil.activo) redirect('/ingresar?motivo=inactivo')
 
   return perfil
