@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils'
 export type SeccionDeDocumento = {
   clave: string
   titulo: string
+  /** Cuánto hay en esa sección («2», «1 de 3»), al lado del nombre y sin color: no espera por nadie. */
+  cuenta?: string
   href: string
   /** Lo que espera en esa sección por esta persona: el globo al lado del nombre. */
   pendientes?: number
@@ -90,6 +92,7 @@ export function SeccionesDelDocumento({
                 )}
               >
                 {s.titulo}
+                {s.cuenta && <span className={cn('text-xs tabular', !esActiva && 'text-texto-suave')}>{s.cuenta}</span>}
                 {n > 0 && (
                   <span
                     aria-hidden

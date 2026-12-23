@@ -1,6 +1,6 @@
 'use client'
 
-import { Download, ExternalLink, File as IconoArchivo, FileSpreadsheet, FileText, Image as IconoImagen, Maximize2, Receipt, ReceiptText, Truck } from 'lucide-react'
+import { Download, DraftingCompass, ExternalLink, File as IconoArchivo, FileSpreadsheet, FileText, Image as IconoImagen, Maximize2, Receipt, ReceiptText, Stamp, Truck } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
@@ -20,10 +20,10 @@ export type DocumentoDelVisor = {
   /** El enlace que lo guarda en el equipo, si no es el mismo `url` (el de Storage marcado como descarga). */
   descarga?: string | null
   como: 'pdf' | 'imagen' | 'otro'
-  icono: 'ot' | 'oc' | 'cotizacion' | 'ficha' | 'cronograma' | 'factura' | 'guia' | 'otro'
+  icono: 'ot' | 'oc' | 'cotizacion' | 'ficha' | 'cronograma' | 'factura' | 'guia' | 'plano' | 'tramite' | 'otro'
 }
 
-const ICONOS = { ot: FileText, oc: ReceiptText, cotizacion: FileText, ficha: Truck, cronograma: FileSpreadsheet, factura: Receipt, guia: Truck, otro: IconoArchivo }
+const ICONOS = { ot: FileText, oc: ReceiptText, cotizacion: FileText, ficha: Truck, cronograma: FileSpreadsheet, factura: Receipt, guia: Truck, plano: DraftingCompass, tramite: Stamp, otro: IconoArchivo }
 
 type Carga = { de: string; archivo: File } | { de: string; error: string }
 
@@ -98,11 +98,14 @@ export function VisorDeDocumentos({
   documentos,
   planos = null,
   de = 'la OT',
+  aparte = '',
 }: {
   documentos: DocumentoDelVisor[]
   planos?: string | null
   /** De qué son: «la OT», «la OC». */
   de?: string
+  /** Qué no está aquí y quién lo abre, para la «i». */
+  aparte?: string
 }) {
   const [elegido, setElegido] = useState<string | null>(null)
   const cabe = useCabeLaVistaPrevia()
@@ -124,7 +127,7 @@ export function VisorDeDocumentos({
       <TarjetaCabecera
         titulo={`Documentos de ${de}`}
         descripcion={`${documentos.length} ${documentos.length === 1 ? 'documento' : 'documentos'}`}
-        ayuda="Elige un documento para verlo aquí. Solo aparecen los que tu puesto puede abrir."
+        ayuda={`Elige un documento para verlo aquí. Solo aparecen los que tu puesto puede abrir.${aparte && ` ${aparte}`}`}
       />
       <TarjetaCuerpo className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <nav ref={lista} aria-label={`Documentos de ${de}`} className="space-y-4" data-visor-grupo="">

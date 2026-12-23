@@ -68,7 +68,11 @@ const puesto = {
     {
       titulo: 'Armar la planilla diaria',
       cuando: 'Cuando hay horas validadas por Gerencia y RR. HH.',
-      pasos: ['En **Planilla diaria**, ármala: hasta 8 horas por día son ordinarias, y las extras, las que decidiste pagar.', 'Mándala a Tesorería, que paga y adjunta comprobante y boleta.'],
+      pasos: [
+        'En **Planilla diaria**, ármala: hasta 8 horas por día son ordinarias, y las extras, las que decidiste pagar. Los domingos y feriados entran solos: quien no falta cobra su remuneración entera.',
+        'Quien cobra con recibo por honorarios no entra: la pantalla dice a quién deja fuera, y sus horas las paga su recibo.',
+        'Mándala a Tesorería, que paga y adjunta comprobante y boleta.',
+      ],
     },
     {
       titulo: 'Repartir las etapas de un código y ampliar un plazo',
@@ -120,10 +124,11 @@ const puesto = {
       ],
     },
     {
-      titulo: 'Permisos, observaciones, planillas y costeo',
+      titulo: 'Permisos, tardanzas, observaciones, planillas y costeo',
       cuando: 'Cuando hace falta, y cada mes.',
       pasos: [
         'En **Permisos**, [[Registrar permiso]]: se justifica con horas extras reservadas; lo que no, se descuenta.',
+        'En **Tardanzas**, [[Justificar]] la de quien llegó tarde con permiso, con su motivo: la marca queda y deja de contar para el descuento.',
         'En **Observaciones**, [[Registrar observación]]. No se borran: se anulan con su motivo.',
         'En **Planillas**, [[Importar del Excel]] la planilla del mes y [[Cerrar planilla]]. En **Costeo por código**, [[Cargar horas]] las que no vienen del reporte diario. En **Pagos de la oficina**, [[Registrar pago]].',
       ],

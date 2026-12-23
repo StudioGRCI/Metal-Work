@@ -522,7 +522,8 @@ try {
       yaRestado.includes(soles(140)) && yaRestado.includes(`tardanzas ${soles(120)}`) && yaRestado.includes(`permisos ${soles(20)}`),
       `la fila dice lo que el sistema ya le restó en el mes: «${yaRestado}»`,
     )
-    const filaSinFicha = tarjeta.locator('details', { hasText: `Pedro Sinficha ${sello}` })
+    // La fila, no el pliegue «N personas sin ficha en Personal», que también lo nombra.
+    const filaSinFicha = tarjeta.locator('details').filter({ has: pagina.locator('> summary', { hasText: `Pedro Sinficha ${sello}` }) })
     comprobar((await texto(filaSinFicha.locator('summary'))).includes('sin ficha en Personal'), 'quien no tiene ficha lo dice')
 
     // Se quita al de sin ficha (iría por las horas de todo el banco) y se cierra.
@@ -531,7 +532,7 @@ try {
     await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Quitar de la planilla' }).click()
     const errorQuitar = await esperarVentana(pagina)
     comprobar(errorQuitar === '', `quitar a quien no tiene ficha no dio error${errorQuitar ? `: ${errorQuitar}` : ''}`)
-    await tarjeta.locator('details', { hasText: `Pedro Sinficha ${sello}` }).waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+    await filaSinFicha.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
     await tarjeta.getByRole('button', { name: 'Cerrar planilla' }).click()
     // No se cierra de un toque: la ventana dice cuánto entra a los códigos.
     const ventana = pagina.locator('[role="dialog"]')

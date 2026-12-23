@@ -71,10 +71,14 @@ export function parsearSeleccion(texto) {
         espacios()
       }
 
+      // `!llave`, `!inner` o las dos: `tramites!tramite_archivos_tramite_id_fkey!inner(…)`.
       let pista = null
-      if (s[i] === '!') {
+      let interno = false
+      while (s[i] === '!') {
         i += 1
-        pista = identificador()
+        const dice = identificador()
+        if (dice === 'inner') interno = true
+        else pista = dice
         espacios()
       }
 
@@ -89,8 +93,8 @@ export function parsearSeleccion(texto) {
           tipo: 'incrustacion',
           alias: alias ?? nombre,
           nombre,
-          interno: pista === 'inner',
-          pista: pista && pista !== 'inner' ? pista : null,
+          interno,
+          pista,
           conteo: soloConteo,
           hijos: soloConteo ? [] : hijos,
         })

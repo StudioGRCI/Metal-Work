@@ -234,6 +234,8 @@ const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--n
 const errores = []
 const LARGO_DEL_ERROR = Number(process.env.LARGO_DEL_ERROR ?? 400)
 const abiertas = new Map()
+/** Mientras la prueba corta una respuesta a propósito, el navegador dice que la red falló: ese error no cuenta. */
+let cortando = false
 
 /** La sesión de un puesto en este ancho: se abre una vez y se reusa. */
 async function sesion(puesto, ancho) {
@@ -259,6 +261,7 @@ async function sesion(puesto, ancho) {
     errores.push(`${puesto} (${ancho}) en ${donde}: ${limpio(texto).slice(0, LARGO_DEL_ERROR)}`)
   }
   pagina.on('console', (m) => {
+    if (cortando && /net::ERR_FAILED|Failed to fetch/.test(m.text())) return
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) anotar(m.text())
   })
   pagina.on('pageerror', (e) => anotar(String(e)))
@@ -672,9 +675,33 @@ async function elCaminoNuevo(ancho) {
   await req.getByRole('link', { name: PLACA }).locator('visible=true').first().click()
   await req.waitForURL(/vehiculos\/[0-9a-f-]{36}/, { timeout: 30000 })
   await conReact(req)
-  await req.locator('textarea[name=concepto]').fill('Sale la plataforma entregada: revisar que la factura esté cobrada.')
+  const PEDIDO = 'Sale la plataforma entregada: revisar que la factura esté cobrada.'
+  await req.locator('textarea[name=concepto]').fill(PEDIDO)
+  // La respuesta del primero no llega al navegador; se cambia el texto y se vuelve a pulsar.
+  let cortes = 1
+  cortando = true
+  await req.route('**/*', async (r) => {
+    const q = r.request()
+    if (q.method() !== 'POST' || !q.headers()['next-action'] || !(q.postData() ?? '').includes(PEDIDO) || cortes <= 0) return r.continue()
+    cortes--
+    await r.fetch().catch(() => {})
+    return r.abort('failed')
+  })
   await boton(req, 'Pedir revisión a Tesorería').click()
+  await req.getByRole('alert').filter({ hasText: 'No llegó la respuesta' }).waitFor({ timeout: 30000 }).catch(() => {})
+  cortando = false
+  await req.locator('textarea[name=concepto]').fill('Revisar además si pagó el flete.')
+  await boton(req, 'Pedir revisión a Tesorería').click()
+  await req.locator('[data-ya-entro]').waitFor({ timeout: 30000 }).catch(() => {})
+  const yaQuedo = limpio(await req.locator('[data-ya-entro]').innerText().catch(() => ''))
+  comprobar(yaQuedo.includes('ya quedó registrado la primera vez') && (await boton(req, 'Pedir revisión a Tesorería').count()) === 0,
+    `reenviado con otro texto, dice que el primero ya quedó y no ofrece enviarlo otra vez («${yaQuedo}»)`)
+  await capturar(req, `ot-avanza-${ancho}-11-pedido-ya-quedo.png`, req.locator('#revision-salida'))
+  await req.waitForTimeout(1500)
+  comprobar((await req.locator('[data-ya-entro]').count()) === 1, 'y el aviso se queda hasta que se pide ver cómo quedó')
+  await boton(req, 'Ver cómo quedó').click()
   await req.getByText('Pedido enviado').first().waitFor({ timeout: 30000 }).catch(() => {})
+  comprobar((await req.getByText(PEDIDO).count()) >= 1 && (await req.locator('[data-ya-entro]').count()) === 0, 'la pantalla queda al día, con lo que se escribió la primera vez')
   const pedida = await hasta(
     async () => (await consulta(`select id::text, estado from public.registro_vehiculo_revisiones where registro_id = $1 order by creado_en desc limit 1`, [entregada.registro]))[0],
     (r) => r?.estado === 'PENDIENTE',

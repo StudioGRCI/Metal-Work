@@ -15,8 +15,8 @@ test('las rutas que entregan un archivo son las que hay en src/app', () => {
     .filter((r) => /(^|\/)route\.tsx?$/.test(r))
     .map((r) => `/${r.replace(/\/route\.tsx?$/, '')}`.replace(/\/\([^)]+\)/g, ''))
   // Lo que no es un archivo de un documento: los reportes que se descargan (Excel y PDF del mes, de todos), lo que
-  // solo lleva a otra pantalla, y la miniatura del diseño de un código (llega con el PR 420), que se pinta en su
-  // cuadro y no se enlaza.
+  // solo lleva a otra pantalla, y la miniatura del diseño de un código, que se pinta en su cuadro y no se
+  // enlaza.
   const aparte = (r) => /^\/auth\//.test(r) || r === '/avisos/abrir/[id]' || r === '/codigos-internos/imagen/[id]' || r === '/rrhh/personal/[id]/perfil' || !r.includes('[')
   const comoSePide = (r) => r.replace(/\[[^\]]+\]/g, 'a1-b2')
   const sinVisor = rutas.filter((r) => !aparte(r) && !RUTAS_DE_ARCHIVO.some((x) => x.test(comoSePide(r))))
@@ -30,6 +30,8 @@ test('qué enlaces abre el visor', () => {
   assert.equal(abre('https://x.supabase.co/storage/v1/object/sign/ot/1/plano.pdf?token=a'), true)
   assert.equal(abre('https://x.supabase.co/storage/v1/object/sign/ot/1/foto.jpg?token=a'), true)
   assert.equal(abre('/planos/dxf/0f1a'), true)
+  assert.equal(abre('/codigos-internos/imagen/0f1a/pdf'), true)
+  assert.equal(abre('/codigos-internos/imagen/0f1a'), false)
   assert.equal(abre('/ordenes/1/documento?formato=pdf&ver=1'), true)
   // Lo que se pide para bajar, o el navegador no muestra, sigue como siempre.
   assert.equal(abre('https://x.supabase.co/storage/v1/object/sign/ot/1/plano.pdf?token=a&download=plano.pdf'), false)

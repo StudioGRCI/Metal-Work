@@ -5,6 +5,7 @@ import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { notFound } from 'next/navigation'
 
 import { Download, FileText } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 import { ImagenDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { LineaDeDiseno } from '@/components/codigo-interno/linea-diseno'
@@ -16,6 +17,7 @@ import { FacturaDeVenta } from '@/components/finanzas/factura-de-venta'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { Progreso } from '@/components/ui/progreso'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
@@ -86,6 +88,7 @@ import { exigirPermiso, puede, type PerfilSesion } from '@/lib/sesion'
 import { CerrarCosteo, ReabrirCosteo } from './cierre-costeo'
 import { VistaEtapas, VistaMateriales, VistaPlanos } from './vistas-diseno'
 import { RecorridoDelCodigo } from './recorrido-del-codigo'
+import { VistaArchivos } from './vista-archivos'
 import { VistaFicha } from './vista-ficha'
 
 export const metadata = { title: 'Código interno' }
@@ -178,8 +181,8 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
           <TarjetaCuerpo>
             <p className="text-sm font-medium text-texto">Este código no aparece en el sistema</p>
             <p className="text-sm text-texto-suave">
-              Ningún reporte diario, salida del almacén, requerimiento, compra, unidad ni carga de horas lo lleva, Diseño no le cargó planos ni
-              materiales, y Recursos Humanos no le repartió etapas.
+              Ningún reporte diario, salida del almacén, requerimiento, compra, unidad ni carga de horas lo lleva, Diseño no le cargó planos, DXF
+              ni materiales, y Recursos Humanos no le repartió etapas.
             </p>
             {sugeridos.length > 0 && (
               <p className="mt-2 text-sm text-texto">
@@ -232,18 +235,19 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
               etiqueta={`Secciones del código ${codigo}`}
               activa={vista}
               pegada
-              className="-mb-1"
+              className="mb-4"
               secciones={vistas.map((v) => ({
                 clave: v.valor,
                 titulo: aTodos && v.valor === 'avance' ? 'Reparto' : v.etiqueta,
-                href: `${enlaceCodigo(codigo, v.valor)}#seccion-elegida`,
+                // Con las cifras enteras arriba, baja a la sección; con ellas plegadas, la sección ya está a la vista.
+                href: `${enlaceCodigo(codigo, v.valor)}${!aTodos && conCifras(v.valor) ? '#seccion-elegida' : ''}`,
               }))}
             />
 
             {aTodos ? (
               <CifrasDelReparto filas={reparto} />
             ) : (
-              <>
+              <CifrasDeLaUnidad enteras={conCifras(vista)} avance={avance} c={resumen} codigo={codigo}>
                 {/* De la cotización al cobro, en una fila: cada paso lleva a donde se ve entero (plan 12, entrega 12.3). */}
                 {/* PLANTA, OFICINA y el código de una OT no se cotizan ni se facturan: no tienen recorrido. */}
                 {tieneRecorrido && (
@@ -274,7 +278,7 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
                     <LineaLoQueDebeDiseno d={debe} />
                   </div>
                 )}
-              </>
+              </CifrasDeLaUnidad>
             )}
 
             <div id="seccion-elegida" className="space-y-5">
@@ -288,6 +292,53 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
         </DelDocumento>
       )}
     </>
+  )
+}
+
+/** Las secciones que se leen con las cifras de la unidad delante; en las demás van plegadas. */
+const conCifras = (vista: VistaCodigo) => vista === 'avance' || vista === 'costeo'
+
+/**
+ * El recorrido y las cifras de la unidad. Van enteras en «Avance» y «Costeo»; en
+ * las demás secciones, en una línea que se abre: eran unos 850 px entre la fila
+ * de secciones y lo que se había pedido, en el teléfono casi dos pantallas.
+ */
+function CifrasDeLaUnidad({
+  enteras,
+  avance,
+  c,
+  codigo,
+  children,
+}: {
+  enteras: boolean
+  avance: AvanceDeCodigo | undefined
+  c: ResumenCodigo
+  codigo: string
+  children: ReactNode
+}) {
+  if (enteras) return children
+  const esUnidad = esUnidadDeDiseno(codigo)
+  const costo = costoDelCodigo(c)
+  // Lo mismo que dicen la lista y la cifra entera: sin precio no es lo mismo que sin costo.
+  const sinPrecio = faltaElPrecio(costo.pen + costo.usd, c.materiales_sin_precio + c.horas_sin_costo) !== null
+  const enCorto = [
+    esUnidad && `Avance ${porcentaje(avance?.avance ?? 0)}`,
+    // PLANTA, OFICINA y «todos los activos» solo llevan su costo: el título ya dice de qué es la cifra.
+    sinPrecio ? `${esUnidad ? 'costo hasta hoy ' : ''}sin precio` : `${esUnidad ? 'costo hasta hoy ' : ''}${montoMixto(costo.pen, costo.usd)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <Pliegue
+      data-como-va=""
+      titulo={
+        <>
+          {esUnidad ? 'Cómo va la unidad' : 'Costo hasta hoy'} <span className="tabular block font-normal text-texto-suave sm:inline">{enCorto}</span>
+        </>
+      }
+    >
+      <div className="space-y-5">{children}</div>
+    </Pliegue>
   )
 }
 
@@ -872,6 +923,7 @@ async function Vista({
   perfil: PerfilSesion
   avance: AvanceDeCodigo | undefined
 }) {
+  if (vista === 'archivos') return <VistaArchivos codigo={codigo} perfil={perfil} />
   if (vista === 'etapas') return <VistaEtapas codigo={codigo} />
   if (vista === 'ficha') return <VistaFicha codigo={codigo} perfil={perfil} />
   if (vista === 'planos') return <VistaPlanos codigo={codigo} />

@@ -1405,7 +1405,8 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
       contar: async () => {
         const { data, error } = await unaVez('horas_extras_por_decidir')
         if (error) throw new Error('No se pudo consultar el pendiente.')
-        return (data ?? []).filter((f) => Number(f.por_decidir ?? 0) > 0).length
+        // Las de quien cobra con recibo por honorarios van en su recibo: no esperan una decisión.
+        return (data ?? []).filter((f) => Number(f.por_decidir ?? 0) > 0 && !f.cobra_con_recibo).length
       },
     })
     tareas.push({
