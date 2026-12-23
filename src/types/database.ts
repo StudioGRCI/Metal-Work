@@ -19194,6 +19194,7 @@ export type Database = {
         Args: {
           p_orden: string | null
           p_factura_anulada: string | null
+          p_codigo_de_antes: string | null
         }
         Returns: null
       }
@@ -29743,6 +29744,12 @@ export type Database = {
           p_orden: string | null
         }
         Returns: string
+      }
+      vehiculo_espera_otra_garantia: {
+        Args: {
+          p_registro: string | null
+        }
+        Returns: boolean
       }
       vehiculo_lo_que_falta_para_salir: {
         Args: {

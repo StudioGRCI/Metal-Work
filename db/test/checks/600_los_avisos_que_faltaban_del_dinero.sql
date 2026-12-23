@@ -152,6 +152,14 @@ select pg_temp.le_llega('conta', 'Cobro anulado: E001-600', '/contabilidad/factu
   'QA CLIENTE 600 · US$ 1,000.00. La factura vuelve a estar por cobrar. Motivo: El cheque salió sin fondos.');
 select test.afirmar(pg_temp.sin_leer('conta', pg_temp.txt('t_cobrada')) = 0, 'y el que decía que estaba cobrada se da por leído');
 select pg_temp.no_le_llega('tes', 'Cobro anulado%', 'lo anuló Tesorería');
+-- Si en vez de cobrarla se anula la factura, ya no hay nada por cobrar; y lo mismo abajo con cada documento.
+savepoint anulado;
+select pg_temp.como('conta');
+set local role authenticated;
+select public.anular_factura_venta(pg_temp.id('fv'), 'Salió con el RUC equivocado');
+reset role;
+select test.afirmar(pg_temp.sin_leer(q, 'Cobro anulado: E001-600') = 0, 'anulada la factura, a ' || q || ' se le da por leído «Cobro anulado»') from unnest(array['conta', 'conta2']) q;
+rollback to savepoint anulado;
 -- Se vuelve a cobrar o a pagar: el que decía que volvía a estar pendiente se da por leído.
 select pg_temp.como('tes');
 set local role authenticated;
@@ -198,6 +206,13 @@ select pg_temp.le_llega(q, 'Pago anulado: ' || pg_temp.txt('num_oc'), '/compras/
   'PROVEEDOR 600 S.A.C. · S/ 300.00. Vuelve a estar por pagar. Motivo: El banco devolvió la transferencia.') from unnest(array['log', 'log2']) q;
 select test.afirmar(pg_temp.sin_leer('log', 'OC pagada: ' || pg_temp.txt('num_oc')) = 0, 'y «OC pagada» se da por leída');
 select pg_temp.no_le_llega('ofi', 'Pago anulado: ' || pg_temp.txt('num_oc'), 'Administración no lleva las compras');
+savepoint anulado;
+select pg_temp.como('ger');
+set local role authenticated;
+select public.anular_orden_compra(pg_temp.id('oc'), 'El proveedor ya no la entrega');
+reset role;
+select test.afirmar(pg_temp.sin_leer(q, 'Pago anulado: ' || pg_temp.txt('num_oc')) = 0, 'anulada la OC, a ' || q || ' se le da por leído «Pago anulado»') from unnest(array['log', 'log2']) q;
+rollback to savepoint anulado;
 -- Se paga otra vez, en dos partes; anulada la primera, la OC sigue pagada con la que la canceló.
 select set_config('prueba.pago_b', gen_random_uuid()::text, true);
 select pg_temp.como('tes');
@@ -236,8 +251,15 @@ select public.registrar_pago_parte_con_boleta(pg_temp.id('pago_parte'), pg_temp.
 select public.anular_pago_parte_con_boleta(pg_temp.id('pago_parte'), 'Se pagó a otra cuenta');
 reset role;
 select pg_temp.le_llega('log', 'Pago anulado de la boleta de una parte: ' || pg_temp.txt('num_oc_parte'), '/compras/ordenes#oc-' || pg_temp.txt('oc_parte'),
-  'PROVEEDOR 600 S.A.C. · S/ 118.00. Vuelve a estar por pagar. Motivo: Se pagó a otra cuenta.');
+  'PROVEEDOR 600 S.A.C. · B001-6001 · S/ 118.00. Vuelve a estar por pagar. Motivo: Se pagó a otra cuenta.');
 select test.afirmar(pg_temp.sin_leer('log', 'Boleta de una parte pagada: ' || pg_temp.txt('num_oc_parte')) = 0, 'y la boleta pagada se da por leída');
+savepoint anulado;
+select pg_temp.como('log');
+set local role authenticated;
+select public.anular_documento_compra(pg_temp.id('boleta'), 'Se subió la de otra compra');
+reset role;
+select test.afirmar(pg_temp.sin_leer(q, 'Pago anulado de la boleta de una parte: ' || pg_temp.txt('num_oc_parte')) = 0, 'anulada la boleta, a ' || q || ' se le da por leído') from unnest(array['log', 'log2']) q;
+rollback to savepoint anulado;
 select pg_temp.como('tes');
 set local role authenticated;
 select public.registrar_pago_parte_con_boleta(gen_random_uuid(), pg_temp.id('boleta'), pg_temp.hoy(), 118, 'OP-600Q', pg_temp.subir('pagos-compras', 'oc_parte'), pg_temp.id('caja'), null);
@@ -255,12 +277,51 @@ reset role;
 select pg_temp.le_llega('rrhh', 'Pago anulado: ' || pg_temp.txt('num_oc_area'), '/compras/mi-area#oc-' || pg_temp.txt('oc_area'), '%S/ 300.00. Vuelve a estar por pagar.%');
 select test.afirmar(pg_temp.sin_leer('rrhh', 'OC pagada: ' || pg_temp.txt('num_oc_area')) = 0, 'y su «OC pagada» se da por leída');
 select pg_temp.no_le_llega('log', 'Pago anulado: ' || pg_temp.txt('num_oc_area'), 'la OC es de Recursos Humanos');
+savepoint anulado;
+select pg_temp.como('ger');
+set local role authenticated;
+select public.anular_orden_compra(pg_temp.id('oc_area'), 'Ya no hace falta');
+reset role;
+select test.afirmar(pg_temp.sin_leer(q, 'Pago anulado: ' || pg_temp.txt('num_oc_area')) = 0, 'anulada la OC del área, a ' || q || ' se le da por leído') from unnest(array['rrhh', 'rrhh2']) q;
+rollback to savepoint anulado;
 select pg_temp.como('tes');
 set local role authenticated;
 select public.registrar_pago_compra(gen_random_uuid(), pg_temp.id('oc_area'), pg_temp.hoy(), 300, true, 'OP-600E', 'B001-601', pg_temp.subir('pagos-compras', 'oc_area'), pg_temp.id('caja'), null);
 reset role;
 select test.afirmar(pg_temp.sin_leer('rrhh', 'Pago anulado: ' || pg_temp.txt('num_oc_area')) = 0
     and pg_temp.sin_leer('rrhh', 'OC pagada: ' || pg_temp.txt('num_oc_area')) = 1, 'pagada otra vez, al área le queda solo que está pagada');
+
+-- Y la boleta de una parte de la OC de un área, que cuelga de la OC: la anula Logística y al área se le cierra.
+select set_config('prueba.oc_area3', gen_random_uuid()::text, true), set_config('prueba.boleta3', gen_random_uuid()::text, true),
+       set_config('prueba.pago_parte3', gen_random_uuid()::text, true);
+select pg_temp.comprar('oc_area3', 'rrhh', true);
+select pg_temp.aprobar('oc_area3');
+select pg_temp.como('rrhh');
+set local role authenticated;
+do $$
+declare v_ruta text := 'compra/' || pg_temp.txt('oc_area3') || '/' || pg_temp.txt('boleta3') || '.pdf';
+begin
+  insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+  values ('documentos-compras', v_ruta, auth.uid(), auth.uid()::text, '{"mimetype": "application/pdf", "size": 2048}');
+  insert into public.documentos_compra_material (id, orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes,
+                                                 subido_por, numero_documento, fecha_emision, monto_de_la_parte, parte_trae_igv)
+  values (pg_temp.id('boleta3'), pg_temp.id('oc_area3'), 'COMPROBANTE', 'boleta.pdf', v_ruta, 'application/pdf', 2048,
+          public.usuario_actual(), 'B001-6003', pg_temp.hoy(), 118, true);
+end $$;
+reset role;
+select pg_temp.como('tes');
+set local role authenticated;
+select public.registrar_pago_parte_con_boleta(pg_temp.id('pago_parte3'), pg_temp.id('boleta3'), pg_temp.hoy(), 118, 'OP-600R', pg_temp.subir('pagos-compras', 'oc_area3'), pg_temp.id('caja'), null);
+select public.anular_pago_parte_con_boleta(pg_temp.id('pago_parte3'), 'Se pagó a otra cuenta');
+reset role;
+select pg_temp.le_llega('rrhh', 'Pago anulado de la boleta de una parte: ' || pg_temp.txt('num_oc_area3'), '/compras/mi-area#oc-' || pg_temp.txt('oc_area3'),
+  'PROVEEDOR 600 S.A.C. · B001-6003 · S/ 118.00. Vuelve a estar por pagar. %');
+select pg_temp.como('log');
+set local role authenticated;
+select public.anular_documento_compra(pg_temp.id('boleta3'), 'Se subió la de otra compra');
+reset role;
+select test.afirmar(pg_temp.sin_leer(q, 'Pago anulado de la boleta de una parte: ' || pg_temp.txt('num_oc_area3')) = 0, 'anulada la boleta, a ' || q || ' se le da por leído')
+  from unnest(array['rrhh', 'rrhh2']) q;
 
 -- La orden de servicio.
 select pg_temp.como('tes');
@@ -272,6 +333,13 @@ select pg_temp.le_llega('log', 'Pago anulado: QA-OS-600', '/compras/servicios#os
   'PROVEEDOR 600 S.A.C. · S/ 500.00. Vuelve a estar por pagar. Motivo: Se pagó a otra cuenta del proveedor.');
 select test.afirmar(not exists (select 1 from public.notificaciones where usuario_id = pg_temp.id('log') and origen_id = pg_temp.id('pago_os')
                                    and leida_en is null and titulo not like 'Pago anulado%'), 'y el que decía que estaba pagada se da por leído');
+savepoint anulado;
+select pg_temp.como('log');
+set local role authenticated;
+select public.avanzar_orden_servicio(pg_temp.id('os'), 'ANULADA', 'El servicio ya no se hace');
+reset role;
+select test.afirmar(pg_temp.sin_leer(q, 'Pago anulado: QA-OS-600') = 0, 'anulado el servicio, a ' || q || ' se le da por leído') from unnest(array['log', 'log2']) q;
+rollback to savepoint anulado;
 select pg_temp.como('tes');
 set local role authenticated;
 select public.registrar_pago_servicio(gen_random_uuid(), pg_temp.id('os'), pg_temp.hoy(), 500, true, 'OP-600T', null, pg_temp.subir('pagos-servicio', 'os'), pg_temp.id('caja'), null);
@@ -302,7 +370,7 @@ set local role authenticated;
 select public.anular_pago_planilla_diaria(pg_temp.id('pago_pd2'), 'El banco rechazó la transferencia');
 reset role;
 select pg_temp.le_llega('rrhh', 'Pago anulado de la planilla QA-PD-600', '/planilla-diaria/' || pg_temp.txt('pd'),
-  'Una persona quedó sin pago: no entregues su boleta hasta que Tesorería vuelva a pagar. Motivo: El banco rechazó la transferencia.');
+  'Una persona quedó sin pago: no entregues su boleta hasta que Tesorería le vuelva a pagar. Motivo: El banco rechazó la transferencia.');
 select test.afirmar(pg_temp.sin_leer('rrhh', 'Planilla diaria pagada: QA-PD-600') = 0, 'y «Planilla diaria pagada» se da por leída');
 -- Se anula también el de la otra persona: el último vale por el anterior, y los dos se cierran
 -- cuando nadie queda sin pago, no con el primero que se vuelve a pagar.
@@ -338,13 +406,23 @@ select pg_temp.pagar_soat('pago_soat', 'soat', 100, false);
 select pg_temp.le_llega('ofi', 'Pago a cuenta del SOAT: ' || pg_temp.txt('t_activo'), '/activos/' || pg_temp.txt('activo'),
   'Tesorería pagó S/ 100.00 y adjuntó su comprobante. Faltan S/ 80.00. El SOAT vence el ' || to_char(pg_temp.hoy() + 365, 'DD/MM/YYYY') || '.');
 select pg_temp.pagar_soat('pago_soat2', 'soat', 80, true);
+select test.afirmar(pg_temp.sin_leer('ofi', 'Pago a cuenta del SOAT: ' || pg_temp.txt('t_activo')) = 0, 'cancelado, el que decía cuánto faltaba se da por leído');
 select pg_temp.le_llega('ofi', 'SOAT pagado: ' || pg_temp.txt('t_activo'), '/activos/' || pg_temp.txt('activo'),
   'Tesorería pagó S/ 80.00 y adjuntó su comprobante. El SOAT vence el ' || to_char(pg_temp.hoy() + 365, 'DD/MM/YYYY') || '.');
 select pg_temp.como('tes');
 set local role authenticated;
-select public.activos_anular_pago(p, 'Era de otro vehículo') from unnest(array[pg_temp.id('pago_soat2'), pg_temp.id('pago_soat')]) p;
+select public.activos_anular_pago(pg_temp.id('pago_soat'), 'Era de otro vehículo');
 reset role;
-select test.afirmar(pg_temp.sin_leer('ofi', 'Pago anulado del SOAT: ' || pg_temp.txt('t_activo')) >= 1
+-- El que lo canceló sigue: la ficha dice «Pagado», y el aviso también.
+select pg_temp.le_llega('ofi', 'Pago anulado del SOAT: ' || pg_temp.txt('t_activo'), '/activos/' || pg_temp.txt('activo'),
+  'S/ 100.00. Sigue pagado con sus otros pagos. Motivo: Era de otro vehículo.');
+select pg_temp.como('tes');
+set local role authenticated;
+select public.activos_anular_pago(pg_temp.id('pago_soat2'), 'También era de otro');
+reset role;
+select pg_temp.le_llega('ofi', 'Pago anulado del SOAT: ' || pg_temp.txt('t_activo'), '/activos/' || pg_temp.txt('activo'),
+  'S/ 80.00. Tesorería lo tiene otra vez por pagar. Motivo: También era de otro.');
+select test.afirmar(pg_temp.sin_leer('ofi', 'Pago anulado del SOAT: ' || pg_temp.txt('t_activo')) = 1
     and pg_temp.sin_leer('ofi', 'SOAT pagado: ' || pg_temp.txt('t_activo')) = 0
     and pg_temp.sin_leer('ofi', 'Pago a cuenta del SOAT: ' || pg_temp.txt('t_activo')) = 0,
   'anulados los pagos, Administración lo sabe y los que decían «pagado» se dan por leídos');
@@ -360,6 +438,7 @@ select public.activos_anular_poliza(pg_temp.id('soat'), 'Se cargó mal la fecha'
 reset role;
 select pg_temp.le_llega('tes', 'SOAT anulado: ' || pg_temp.txt('t_activo'), '/activos/' || pg_temp.txt('activo'),
   'Es el de RIMAC que estaba por pagar: ya no lo pagues. Motivo: Se cargó mal la fecha.');
+select test.afirmar(pg_temp.sin_leer('ofi', 'Pago anulado del SOAT: ' || pg_temp.txt('t_activo')) = 0, 'anulado el SOAT, ya no espera su pago');
 
 -- 5. El recibo del subcontratista ----------------------------------------------------------------------------
 select pg_temp.como('ofi');
@@ -368,7 +447,7 @@ select public.registrar_recibo_honorarios(pg_temp.id('rec'), pg_temp.id('sc'), '
 select public.anular_recibo_honorarios(pg_temp.id('rec'), 'El recibo vino con el monto equivocado');
 reset role;
 select pg_temp.le_llega('tes', 'Recibo anulado: E001-600', '/tesoreria/recibos-por-honorarios',
-  'SUBCONTRATISTA 600 · QA-SC-600. Ya no lo pagues. Motivo: El recibo vino con el monto equivocado.');
+  'SUBCONTRATISTA 600 · QA-SC-600 · neto S/ 736.00. Ya no lo pagues. Motivo: El recibo vino con el monto equivocado.');
 select pg_temp.no_le_llega('ofi', 'Recibo anulado%', 'lo anuló Administración');
 -- El que espera que Gerencia apruebe el costo no se le pidió a Tesorería: tampoco se le dice que no lo pague.
 do $$ begin
@@ -383,6 +462,22 @@ select public.registrar_recibo_honorarios(pg_temp.id('rec2'), pg_temp.id('sc'), 
 select public.anular_recibo_honorarios(pg_temp.id('rec2'), 'El recibo vino con el monto equivocado');
 reset role;
 select pg_temp.no_le_llega('tes', '%E001-601%', 'su costo todavía espera a Gerencia');
+-- El que se registró esperando a Gerencia y se pidió pagar cuando aprobó el costo: Tesorería sí lo sabe.
+select set_config('prueba.rec3', gen_random_uuid()::text, true);
+select pg_temp.como('rrhh');
+set local role authenticated;
+select public.registrar_recibo_honorarios(pg_temp.id('rec3'), pg_temp.id('sc'), 'E001-602', pg_temp.hoy(), null, 800, true, pg_temp.subir('subcontratos', 'sc'));
+reset role;
+select pg_temp.como('ger');
+set local role authenticated;
+select public.subcontratos_decidir_costo(pg_temp.id('sc'), true, 1000, null);
+reset role;
+select test.afirmar(pg_temp.sin_leer('tes', 'Recibos por pagar: QA-SC-600') = 1, 'aprobado el costo, a Tesorería se le pide pagarlo');
+select pg_temp.como('rrhh');
+set local role authenticated;
+select public.anular_recibo_honorarios(pg_temp.id('rec3'), 'El recibo vino con el monto equivocado');
+reset role;
+select pg_temp.le_llega('tes', 'Recibo anulado: E001-602', '/tesoreria/recibos-por-honorarios', 'SUBCONTRATISTA 600 · QA-SC-600 · neto S/ 736.00. Ya no lo pagues. %');
 
 -- 6. Gerencia rechaza o anula una OC ----------------------------------------------------------------------------
 select pg_temp.comprar('oc_mala', 'log', false);

@@ -117,13 +117,25 @@ reset role;
 select set_config('prueba.num_sc', (select numero from public.subcontratos where id = pg_temp.id('sc')), true),
        set_config('prueba.num_sc2', (select numero from public.subcontratos where id = pg_temp.id('sc2')), true);
 select pg_temp.le_llega('acb', 'Subcontrato que pasó a otra área: ' || pg_temp.txt('num_sc2'), '/subcontratos/area',
-  'Pintor de prueba 601 · PLANTA. Ahora lo lleva ' || (select nombre from public.areas where codigo = 'MTZ') || ': ya no tienes que seguirlo.');
+  'Pintor de prueba 601 · «Pintura de la cabina» en PLANTA. Ahora lo lleva ' || (select nombre from public.areas where codigo = 'MTZ') || ': ya no tienes que seguirlo.');
 select pg_temp.no_le_llega('mtz', 'Subcontrato que pasó a otra área%', 'es el área nueva, y ya le llega el suyo');
 select test.afirmar((select count(*) from public.notificaciones where usuario_id = pg_temp.id('mtz') and origen_id = pg_temp.id('sc2')) = 1,
   'a Maestranza le llega el subcontrato que ahora lleva');
 select test.afirmar(pg_temp.sin_leer('acb', 'Subcontrato para tu área: ' || pg_temp.txt('num_sc2')) = 0
     and pg_temp.sin_leer('mtz', 'Subcontrato para tu área: ' || pg_temp.txt('num_sc2')) = 1,
   'y el que le decía a Acabados «para tu área» se da por leído, no el de Maestranza');
+-- Vuelve a Acabados: le queda solo que lo tiene que seguir, y a Maestranza, que ya no.
+savepoint vuelve;
+select pg_temp.como('ofi');
+set local role authenticated;
+select public.corregir_subcontrato(pg_temp.id('sc2'), 'PLANTA', 'Pintura de la cabina', 1200, null, null, 'ACB');
+reset role;
+select test.afirmar(pg_temp.sin_leer('acb', 'Subcontrato que pasó a otra área: ' || pg_temp.txt('num_sc2')) = 0
+    and pg_temp.sin_leer('acb', 'Subcontrato para tu área: ' || pg_temp.txt('num_sc2')) = 1
+    and pg_temp.sin_leer('mtz', 'Subcontrato que pasó a otra área: ' || pg_temp.txt('num_sc2')) = 1
+    and pg_temp.sin_leer('mtz', 'Subcontrato para tu área: ' || pg_temp.txt('num_sc2')) = 0,
+  'el subcontrato volvió a su área: a cada una le queda sin leer solo el que es cierto');
+rollback to savepoint vuelve;
 select pg_temp.como('ofi');
 set local role authenticated;
 select public.anular_subcontrato(pg_temp.id('sc'), 'Se registró dos veces por error');
