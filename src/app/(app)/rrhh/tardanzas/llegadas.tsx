@@ -86,7 +86,7 @@ export function LlegadasDelMes({ llegadas, mes, justifica }: { llegadas: Llegada
                 .filter(Boolean)
                 .join(' · ')
         }
-        ayuda="La marca de portería cuenta la tardanza sola, aunque la persona tuviera permiso. Recursos Humanos la justifica con su motivo: la hora queda como se marcó, deja de contar para el descuento y, si ya se le había restado, su próximo pago lo devuelve."
+        ayuda="La marca de portería cuenta la tardanza sola, aunque la persona tuviera permiso. Recursos Humanos la justifica con su motivo: la hora queda como se marcó, deja de contar para el descuento y, si ya se le había restado, su próximo pago lo devuelve. A quien ahora cobra con recibo por honorarios se le suma a su recibo: el cuadro de arriba dice cuánto."
       />
       {aviso && (
         <AvisoEnfocado key={aviso.vez} className="border-b border-borde px-4 py-3">

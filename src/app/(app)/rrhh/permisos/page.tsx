@@ -32,6 +32,14 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
   const horasPendientes = pendientes.reduce((n, p) => n + p.por_justificar, 0)
   const vigentesDelMes = delMes.filter((p) => !p.anulado_en)
   const horasDelMes = vigentesDelMes.reduce((n, p) => n + p.horas, 0)
+  // Lo restado es del día, no del permiso: si otro permiso vigente de ese día lo descuenta, no hay nada que devolver.
+  const porDevolverEnSuRecibo = (p: Permiso) =>
+    p.anulado_en !== null &&
+    p.por_restar === 0 &&
+    conRecibo.cubre(p.trabajador_id, p.fecha) &&
+    !delMes.some((o) => o.trabajador_id === p.trabajador_id && o.fecha === p.fecha && (o.anulado_en === null ? o.descontadas > 0 : o.creado_en > p.creado_en))
+      ? Math.max(0, p.descontado ?? 0)
+      : 0
 
   return (
     <>
@@ -168,7 +176,16 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
             {delMes.length === 0 ? (
               <li className="px-4 py-6 text-center text-sm text-texto-suave">No hay permisos registrados este mes.</li>
             ) : (
-              delMes.map((p) => <Registro key={p.id} permiso={p} gestiona={gestiona} hoy={hoy} conRecibo={conRecibo.cubre(p.trabajador_id, p.fecha)} />)
+              delMes.map((p) => (
+                <Registro
+                  key={p.id}
+                  permiso={p}
+                  gestiona={gestiona}
+                  hoy={hoy}
+                  conRecibo={conRecibo.cubre(p.trabajador_id, p.fecha)}
+                  porDevolver={porDevolverEnSuRecibo(p)}
+                />
+              ))
             )}
           </ul>
         </Tarjeta>
@@ -177,10 +194,23 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
   )
 }
 
-function Registro({ permiso: p, gestiona, hoy, conRecibo }: { permiso: Permiso; gestiona: boolean; hoy: string; conRecibo: boolean }) {
+function Registro({
+  permiso: p,
+  gestiona,
+  hoy,
+  conRecibo,
+  porDevolver,
+}: {
+  permiso: Permiso
+  gestiona: boolean
+  hoy: string
+  conRecibo: boolean
+  /** Lo que la planilla restó por un permiso anulado de quien ahora cobra con recibo: no se le devuelve solo. */
+  porDevolver: number
+}) {
   const anulado = p.anulado_en !== null
   return (
-    <li className={`flex items-start justify-between gap-3 px-4 py-3 ${anulado ? 'opacity-60' : ''}`} data-registro-permiso={p.nombre}>
+    <li className={`flex items-start justify-between gap-3 px-4 py-3 ${anulado && porDevolver === 0 ? 'opacity-60' : ''}`} data-registro-permiso={p.nombre}>
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           {anulado ? (
@@ -201,7 +231,14 @@ function Registro({ permiso: p, gestiona, hoy, conRecibo }: { permiso: Permiso; 
         <p className={`text-sm font-semibold text-texto ${anulado ? 'line-through' : ''}`}>{p.nombre}</p>
         <p className={`text-sm text-texto ${anulado ? 'line-through' : ''}`}>{p.motivo}</p>
         {anulado ? (
-          <p className="text-xs text-texto-suave">Anulado: {p.motivo_anulacion}</p>
+          <>
+            <p className="text-xs text-texto-suave">Anulado: {p.motivo_anulacion}</p>
+            {porDevolver > 0 && (
+              <p className="text-xs text-texto" data-en-su-recibo>
+                Por devolver <span className="tabular whitespace-nowrap">{moneda(porDevolver)}</span>: súmalo a su recibo, la planilla ya no le paga.
+              </p>
+            )}
+          </>
         ) : (
           <>
             {p.justificadas > 0 && (
@@ -220,7 +257,7 @@ function Registro({ permiso: p, gestiona, hoy, conRecibo }: { permiso: Permiso; 
         )}
         <Porteria permiso={p} hoy={hoy} />
       </div>
-      {gestiona && !anulado && <AnularPermiso id={p.id} descripcion={`El permiso de ${p.nombre} del ${fecha(p.fecha)}`} />}
+      {gestiona && !anulado && <AnularPermiso id={p.id} descripcion={`El permiso de ${p.nombre} del ${fecha(p.fecha)}`} conRecibo={conRecibo} />}
     </li>
   )
 }

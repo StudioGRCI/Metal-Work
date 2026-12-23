@@ -57,7 +57,7 @@ export function DiasLaborables({
     <Tarjeta>
       <TarjetaCabecera
         titulo="Días de taller"
-        ayuda="Los plazos en días hábiles saltan los días apagados y los feriados."
+        ayuda="Los plazos en días hábiles saltan los días apagados y los feriados, y la planilla diaria los paga como descanso a quien trabajó esa semana. El cambio rige desde el día en que lo guardas: los días anteriores quedan como estaban."
       />
       <TarjetaCuerpo>
         <form onSubmit={alEnviar} className="space-y-3">

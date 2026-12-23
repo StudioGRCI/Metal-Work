@@ -5,11 +5,12 @@ import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
+import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { FRECUENCIAS, type Frecuencia, diasEntre, tramoSugerido } from '@/lib/dominio/pagos-oficina'
 import { aplicarDescuentos } from '@/lib/dominio/planilla-diaria'
 import { useEnvio } from '@/lib/envio'
-import { moneda } from '@/lib/format'
+import { fecha, moneda } from '@/lib/format'
 
 import { anularPagoOficina, registrarPagoOficina } from './acciones'
 
@@ -17,13 +18,17 @@ import { anularPagoOficina, registrarPagoOficina } from './acciones'
  * `inicio`: su primer día sin pago en el mes, con el que se llena «Desde» al
  * elegirla. `descuentos`: lo que tiene por restar (o devolver, en negativo)
  * hasta hoy, en el orden en que la base lo aplica; `fecha` es el mes de las
- * tardanzas (su día 1) o el día del permiso.
+ * tardanzas (su día 1) o el día del permiso. `planillaHasta`: el último día que le
+ * paga la planilla diaria este mes, si antes era del taller. `conRecibo`: cobra con
+ * recibo por honorarios, y aquí se registra solo para el costeo.
  */
 export type PersonaOficina = {
   id: string
   nombre: string
   cargo: string | null
   inicio: string
+  planillaHasta: string | null
+  conRecibo: boolean
   descuentos: { fecha: string; monto: number; detalle: string }[]
 }
 
@@ -70,6 +75,7 @@ export function RegistrarPago({ personal, inicio }: { personal: PersonaOficina[]
           key={vez}
           personal={personal}
           inicio={inicio}
+          alCancelar={() => setAbierta(false)}
           alTerminar={(mensaje) => {
             setAbierta(false)
             setAviso(mensaje)
@@ -83,10 +89,12 @@ export function RegistrarPago({ personal, inicio }: { personal: PersonaOficina[]
 function FormularioPago({
   personal,
   inicio,
+  alCancelar,
   alTerminar,
 }: {
   personal: PersonaOficina[]
   inicio: string
+  alCancelar: () => void
   alTerminar: (mensaje: string) => void
 }) {
   // Decidido aquí: un reintento manda el mismo id y la base no lo duplica.
@@ -99,7 +107,8 @@ function FormularioPago({
   const { alEnviar, enviando, error } = useEnvio(registrarPagoOficina, (r) => alTerminar(r.mensaje ?? 'Pago registrado.'))
   const dias = desde && hasta ? diasEntre(desde, hasta) : 0
   // Lo mismo que va a restar la base: lo que hay hasta el último día que paga.
-  const descuentos = (personal.find((p) => p.id === personaId)?.descuentos ?? []).filter((d) => hasta && d.fecha <= hasta)
+  const elegida = personal.find((p) => p.id === personaId)
+  const descuentos = (elegida?.descuentos ?? []).filter((d) => hasta && d.fecha <= hasta)
   const sueldo = Number(monto.replace(/[\s,]/g, ''))
   const vista = descuentos.length > 0 && sueldo > 0 ? aplicarDescuentos(sueldo, descuentos) : null
 
@@ -136,6 +145,18 @@ function FormularioPago({
           ))}
         </Seleccion>
       </Campo>
+      {(elegida?.conRecibo || elegida?.planillaHasta) && (
+        <div className="space-y-1 rounded-lg border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto" data-como-cobra>
+          {elegida.conRecibo && (
+            <p>Cobra con recibo por honorarios: Tesorería le paga su recibo. Este registro es solo para el costeo de las unidades.</p>
+          )}
+          {elegida.planillaHasta && (
+            <p>
+              Hasta el {fecha(elegida.planillaHasta)} le paga la planilla diaria, de cuando era del taller. El pago de la oficina empieza después.
+            </p>
+          )}
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-3">
         <Campo etiqueta="Cada cuánto se le paga" htmlFor={`pago-frecuencia-${id}`} ayuda="Llena el último día; puedes cambiarlo.">
           <Seleccion
@@ -244,16 +265,7 @@ function FormularioPago({
       <Campo etiqueta="Nota" htmlFor={`pago-nota-${id}`}>
         <Entrada id={`pago-nota-${id}`} name="nota" maxLength={200} placeholder="Por ejemplo: incluye un bono por cierre de mes." />
       </Campo>
-      {error && (
-        <p role="alert" className="text-sm text-peligro">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end">
-        <Boton type="submit" cargando={enviando}>
-          Registrar
-        </Boton>
-      </div>
+      <PieDeVentana error={error} enviando={enviando} alCancelar={alCancelar} texto="Registrar" />
     </form>
   )
 }

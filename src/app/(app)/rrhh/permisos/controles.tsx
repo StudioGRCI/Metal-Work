@@ -470,8 +470,8 @@ function FormularioReportar({ permisoId, alTerminar }: { permisoId: string; alTe
   )
 }
 
-/** Anular un permiso con su motivo: lo justificado vuelve a su saldo. */
-export function AnularPermiso({ id, descripcion }: { id: string; descripcion: string }) {
+/** Anular un permiso con su motivo: lo justificado vuelve a su saldo. `conRecibo`: ese día ya no lo paga la planilla. */
+export function AnularPermiso({ id, descripcion, conRecibo }: { id: string; descripcion: string; conRecibo: boolean }) {
   const [abierta, setAbierta] = useState(false)
   const envio = useEnvio(anularPermiso, () => setAbierta(false))
   return (
@@ -483,7 +483,7 @@ export function AnularPermiso({ id, descripcion }: { id: string; descripcion: st
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Anular este permiso"
-        descripcion={`${descripcion}. No se borra: queda con su motivo; lo que ya se justificó vuelve a su saldo de horas extras, lo descontado se devuelve en su próximo pago y su reporte se anula.`}
+        descripcion={`${descripcion}. No se borra: queda con su motivo; lo que ya se justificó vuelve a su saldo de horas extras, lo descontado ${conRecibo ? 'se le suma a su recibo por honorarios' : 'se devuelve en su próximo pago'} y su reporte se anula.`}
         ancho="sm"
       >
         <form onSubmit={envio.alEnviar} className="space-y-4">

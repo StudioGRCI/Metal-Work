@@ -27,6 +27,7 @@ do $$
 declare
   conocidas constant jsonb := '{
     "rrhh_registrar_pago_oficina(uuid,uuid,date,date,numeric,numeric,text)": ["f2efbe4ac388861918710dc10c11d73e", "7b2e73cdc57253caec70309c66630464"],
+    "sueldos_oficina_del_mes(date)": ["5a6213c199628fa14f33635d182c9998", "26485481637a2cb78a9042a1bab121b8"],
     "solicitar_revision_salida(uuid,uuid,text)": ["1d60bde514eab7a968037e6c22b285f9", "e43628a73cdcd728b366f87594cabf80"]
   }';
   firma text;
@@ -262,3 +263,137 @@ begin
   return p_id;
 end;
 $function$;
+
+-- 3. Los días que ya pagó la planilla diaria no le faltan a la oficina -------------------------------
+create or replace function public.dias_en_planilla_diaria()
+returns table (trabajador_id uuid, desde date, hasta date)
+language plpgsql
+stable
+set search_path to 'public'
+as $$
+#variable_conflict use_column
+begin
+  -- Desde el 1 de su primer mes en planilla: los días que faltó al taller no los paga nadie,
+  -- y tampoco le faltan a la oficina.
+  return query
+  select d.trabajador_id, date_trunc('month', min(d.fecha))::date, max(d.fecha)
+    from public.planilla_diaria_detalle d
+    join public.planilla_diaria_personas pp on pp.id = d.persona_id
+    join public.planillas_diarias p on p.id = pp.planilla_id
+   where p.anulado_en is null and d.concepto <> 'EXTRAS'
+   group by d.trabajador_id;
+end;
+$$;
+revoke all on function public.dias_en_planilla_diaria() from public, anon, authenticated;
+comment on function public.dias_en_planilla_diaria() is
+  'De qué día a qué día pagó la planilla diaria a cada persona. A quien pasó del taller a la oficina, esos días no se le pagan por la oficina ni cuentan como días sin pago.';
+
+create or replace function public.rrhh_dias_en_planilla_diaria()
+returns table (trabajador_id uuid, desde date, hasta date, por_enviar boolean)
+language plpgsql
+stable security definer
+set search_path to 'public'
+as $$
+#variable_conflict use_column
+begin
+  perform public.exigir_permiso('rrhh.personal');
+  -- También lo que todavía espera en la planilla: Recursos Humanos empieza el pago de la
+  -- oficina el día siguiente aunque esa planilla no haya salido.
+  return query
+  with tramo as (
+    select y.trabajador_id, y.desde, y.hasta, false as por_enviar from public.dias_en_planilla_diaria() y
+    union all
+    select v.trabajador_id, date_trunc('month', min(v.fecha))::date, max(v.fecha), true
+      from public.planilla_diaria_pendiente() v where v.concepto <> 'EXTRAS' group by v.trabajador_id
+  )
+  select t.trabajador_id, min(t.desde), max(t.hasta), bool_or(t.por_enviar)
+    from tramo t
+    join public.trabajadores w on w.id = t.trabajador_id and w.planilla = 'ADMINISTRATIVA'
+   group by t.trabajador_id;
+end;
+$$;
+revoke all on function public.rrhh_dias_en_planilla_diaria() from public, anon;
+grant execute on function public.rrhh_dias_en_planilla_diaria() to authenticated;
+comment on function public.rrhh_dias_en_planilla_diaria() is
+  'Los días que la planilla diaria le pagó, o tiene por pagarle, a cada persona de planilla administrativa: la pantalla de Pagos de la oficina no los pide y propone empezar después. Exige rrhh.personal.';
+
+CREATE OR REPLACE FUNCTION public.sueldos_oficina_del_mes(p_periodo date DEFAULT NULL::date)
+ RETURNS TABLE(periodo date, personas integer, monto numeric, sin_pago integer)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+begin
+  return query
+  with mes as (
+    select date_trunc('month', p_periodo)::date as periodo where p_periodo is not null
+    union
+    select distinct h.periodo from public.horas_por_codigo_del_mes(null) h where p_periodo is null
+  ), pago as (
+    -- Los días que el pago cubre dentro del mes: de ahí se restan las horas.
+    select m.periodo, p.trabajador_id,
+           greatest(p.desde, m.periodo) as desde,
+           least(p.hasta, (m.periodo + interval '1 month' - interval '1 day')::date) as hasta,
+           round((p.monto + p.aportes) * (least(p.hasta, (m.periodo + interval '1 month' - interval '1 day')::date) - p.desde + 1) / (p.hasta - p.desde + 1), 2)
+           - round((p.monto + p.aportes) * greatest(0, least(p.hasta, m.periodo - 1) - p.desde + 1) / (p.hasta - p.desde + 1), 2) as parte
+      from mes m
+      join public.oficina_pagos p on p.anulado_en is null
+                                 and p.desde < (m.periodo + interval '1 month')::date and p.hasta >= m.periodo
+     where not exists (select 1 from public.pruebas_filas f where f.tabla = 'oficina_pagos' and f.fila_id = p.id)
+  ), neto as (
+    -- A lo pagado a cada persona en el mes se le resta lo que cargó en horas,
+    -- a una unidad o a PLANTA, OFICINA o TODOS LOS ACTIVOS, en los días que sus
+    -- pagos cubren, y solo en esos: si pasó a planilla de taller a mitad de mes,
+    -- sus horas de después no se comen lo que se le pagó antes. Esas horas ya
+    -- van en la mano de obra del código al que se cargaron (20261128110000).
+    select g.periodo, g.trabajador_id,
+           greatest(sum(g.parte) - coalesce((select sum(t.costo) from public.tareos t
+                                               where t.trabajador_id = g.trabajador_id and t.anulado_en is null
+                                                 and exists (select 1 from pago c
+                                                              where c.periodo = g.periodo and c.trabajador_id = g.trabajador_id
+                                                                and t.fecha between c.desde and c.hasta)), 0), 0) as monto
+      from pago g
+     group by g.periodo, g.trabajador_id
+  ), horas as (
+    -- El primer mes con horas por código: desde ahí también faltan los pagos.
+    select min(h.periodo) as desde from public.horas_por_codigo_del_mes(null) h
+  ), planilla as materialized (
+    select y.trabajador_id, y.desde, y.hasta from public.dias_en_planilla_diaria() y
+  ), falta as (
+    -- Los días que trabajó en el mes hasta hoy (en el periodo de ahora o en uno
+    -- anterior, si volvió a entrar) y que ningún pago cubre.
+    select m.periodo, w.id
+      from mes m
+      cross join horas hh
+      join public.trabajadores w on (w.activo or w.fecha_baja is not null) and w.planilla = 'ADMINISTRATIVA'
+     where not exists (select 1 from public.pruebas_filas f where f.tabla = 'trabajadores' and f.fila_id = w.id)
+       and exists (select 1
+                     from generate_series(greatest(m.periodo, least(public.inicio_registro_pagos_oficina(w.id), hh.desde)),
+                                          least((m.periodo + interval '1 month' - interval '1 day')::date,
+                                                (now() at time zone 'America/Lima')::date),
+                                          interval '1 day') d(dia)
+                    where ((w.fecha_ingreso is null or d.dia::date >= w.fecha_ingreso)
+                           and (w.fecha_baja is null or d.dia::date <= w.fecha_baja)
+                           or exists (select 1 from public.trabajador_periodos q
+                                       where q.trabajador_id = w.id and (q.ingreso is null or d.dia::date >= q.ingreso)
+                                         and d.dia::date <= q.baja))
+                      and not exists (select 1 from public.oficina_pagos p
+                                       where p.trabajador_id = w.id and p.anulado_en is null
+                                         and d.dia::date between p.desde and p.hasta
+                                         and not exists (select 1 from public.pruebas_filas f
+                                                          where f.tabla = 'oficina_pagos' and f.fila_id = p.id))
+                      -- Ni los de cuando era del taller, que pagó la planilla diaria.
+                      and not exists (select 1 from planilla y
+                                       where y.trabajador_id = w.id and d.dia::date between y.desde and y.hasta))
+  )
+  select m.periodo,
+         (select count(*) from neto n where n.periodo = m.periodo)::integer,
+         coalesce((select round(sum(n.monto), 2) from neto n where n.periodo = m.periodo), 0),
+         (select count(*) from falta f where f.periodo = m.periodo)::integer
+    from mes m;
+end;
+$function$;
+revoke all on function public.sueldos_oficina_del_mes(date) from public, anon, authenticated;
+comment on function public.sueldos_oficina_del_mes(date) is
+  'El sueldo de la oficina de cada mes (o del mes de p_periodo): la parte, por días, de cada pago de oficina_pagos que cae en el mes (con aportes), menos lo que esa persona cargó en horas, a cualquier código (una unidad, PLANTA, OFICINA o TODOS LOS ACTIVOS), en los días que ese pago cubre (20261128110000); y cuántas personas de planilla administrativa tienen días trabajados del mes, desde inicio_registro_pagos_oficina(persona) y hasta hoy, sin pago de la oficina ni de la planilla diaria. No pide permiso: la llaman el costeo y gastos_del_mes_oficina.';

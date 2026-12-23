@@ -20,14 +20,24 @@ export function claseDeDescanso(dia: string): 'domingo' | 'feriado' {
   return new Date(`${dia}T00:00:00Z`).getUTCDay() === 0 ? 'domingo' : 'feriado'
 }
 
+/** Las horas que le faltan a un febrero para los 30 días de 8 horas: van en su último día. Cualquier otro día, 0. */
+function loQueCompletaFebrero(dia: string): number {
+  const [anio, mes, d] = dia.split('-').map(Number)
+  const ultimo = new Date(Date.UTC(anio, 2, 0)).getUTCDate()
+  return mes === 2 && d === ultimo ? (30 - ultimo) * JORNADA_HORAS : 0
+}
+
 /**
- * Por qué se pagan las horas de un domingo o feriado. El último del mes lleva lo
- * que falta (o quita lo que sobra) para los 30 días de 8 horas: «24 h por domingo»
- * a secas parecía un error.
+ * Por qué se pagan las horas del renglón DESCANSO: 8 por el domingo o el feriado.
+ * El último día de febrero lleva además lo que falta para los 30 días del mes,
+ * aunque ese día haya taller: «16 h por feriado» a secas parecía un error.
  */
 export function porElDescanso(dia: string, horas: number): string {
   const clase = claseDeDescanso(dia)
-  return horas === JORNADA_HORAS ? `por ${clase}` : `por ${clase}, el que completa los 30 días del mes`
+  const completa = loQueCompletaFebrero(dia)
+  // Quien no estuvo todo el mes cobra ese domingo con sus 8 horas, como cualquier otro.
+  if (completa === 0 || (horas === JORNADA_HORAS && (completa !== JORNADA_HORAS || clase === 'domingo'))) return `por ${clase}`
+  return horas > completa ? `por ${clase} y para completar los 30 días de febrero` : 'para completar los 30 días de febrero'
 }
 
 /** El bucket privado de los comprobantes y las boletas: la ruta es `{planilla}/{archivo}`. */

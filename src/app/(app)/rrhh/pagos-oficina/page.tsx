@@ -5,7 +5,15 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { descuentosPorAplicar, inicioDelRegistroDePagos, listarTrabajadores, pagosOficinaDelMes, periodosAnteriores } from '@/lib/datos/rrhh'
+import {
+  cobranConRecibo,
+  descuentosPorAplicar,
+  diasEnPlanillaDiaria,
+  inicioDelRegistroDePagos,
+  listarTrabajadores,
+  pagosOficinaDelMes,
+  periodosAnteriores,
+} from '@/lib/datos/rrhh'
 import { diasEntre, diasSinPago, finDeMes, parteDelMes } from '@/lib/dominio/pagos-oficina'
 import { mesDeLima, mesValido, mesVecino } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, mesLargo, moneda, sumarDias } from '@/lib/format'
@@ -33,11 +41,15 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
   const inicio = `${mes}-01`
   const fin = finDeMes(mes)
 
-  const [pagos, personal, registro, periodos, descuentos] = await Promise.all([
+  const [pagos, personal, registro, periodos, enPlanilla, conRecibo, descuentos] = await Promise.all([
     pagosOficinaDelMes(mes, fin),
     listarTrabajadores('todos'),
     inicioDelRegistroDePagos(),
     periodosAnteriores(),
+    // A quien pasó del taller a la oficina, sus días de taller se los paga la planilla diaria (migración 20270107120000).
+    diasEnPlanillaDiaria(),
+    // A quien cobra con recibo se le paga por su recibo: aquí se registra solo para el costeo (migración 20261214200000).
+    cobranConRecibo(),
     // Lo que el próximo pago de cada uno le va a restar o devolver (migración 20261026200000).
     edita ? descuentosPorAplicar() : Promise.resolve([]),
   ])
@@ -53,14 +65,19 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
       (enElMes(t.fecha_ingreso, t.fecha_baja) || (periodos.get(t.id) ?? []).some((q) => enElMes(q.ingreso, q.baja))),
   )
   const pagosDe = (id: string) => vigentes.filter((p) => p.trabajador_id === id)
-  const faltan = deOficina.map((t) => ({ t, ...diasSinPago(t, pagosDe(t.id), mes, hoy, registro.get(t.id) ?? inicio, periodos.get(t.id)) })).filter((f) => f.dias > 0)
+  const faltan = deOficina.map((t) => ({ t, ...diasSinPago(t, pagosDe(t.id), mes, hoy, registro.get(t.id) ?? inicio, periodos.get(t.id), enPlanilla.get(t.id)) })).filter((f) => f.dias > 0)
   const nombre = (t: { nombres: string; apellidos: string }) => `${t.nombres} ${t.apellidos}`
+  // Hasta qué día de este mes le paga la planilla diaria a quien antes era del taller.
+  const planillaHasta = (id: string) => {
+    const tramo = enPlanilla.get(id)
+    return tramo && tramo.desde <= fin && tramo.hasta >= inicio ? tramo.hasta : null
+  }
   // Al elegir a la persona, «Desde» se llena con su primer día sin pago, o con el día
-  // siguiente a su último pago del mes, o con el 1.
+  // siguiente a lo último que ya se le pagó del mes, o con el 1.
   const primerDiaLibre = (id: string) => {
     const hueco = faltan.find((f) => f.t.id === id)?.desde
     if (hueco) return hueco
-    const ultimo = pagosDe(id).reduce<string | null>((u, p) => (u === null || p.hasta > u ? p.hasta : u), null)
+    const ultimo = [...pagosDe(id).map((p) => p.hasta), planillaHasta(id)].reduce((u, d) => (d !== null && (u === null || d > u) ? d : u), null)
     return ultimo ? sumarDias(ultimo, 1) : inicio
   }
   // Los vigentes primero; los anulados quedan al final, como evidencia.
@@ -70,7 +87,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
     <>
       <EncabezadoPagina
         titulo="Pagos de la oficina"
-        ayuda="Lo que se le paga a cada persona de planilla administrativa (la planilla se elige en su ficha de Personal, no depende del área), como se le paga: por semana, por quincena o por mes. Se escribe su sueldo de esos días, antes de descuentos, y el sistema le resta solo lo que tiene por tardanzas y por permisos descontados; queda lo que se le pagó. Cada pago entra al sueldo de la oficina de cada mes por los días que caen en él, con sus aportes, y ese sueldo se reparte por horas entre las unidades que trabajaron el mes. Lo que esa persona cargó en horas a cualquier código (una unidad, PLANTA u OFICINA) ya va en la mano de obra de ese código y se descuenta. Solo lo ve Recursos Humanos; Administración y Gerencia ven el total que se reparte, ya sin esas horas."
+        ayuda="Lo que se le paga a cada persona de planilla administrativa (la planilla se elige en su ficha de Personal, no depende del área), como se le paga: por semana, por quincena o por mes. Se escribe su sueldo de esos días, antes de descuentos, y el sistema le resta solo lo que tiene por tardanzas y por permisos descontados; queda lo que se le pagó. Cada pago entra al sueldo de la oficina de cada mes por los días que caen en él, con sus aportes, y ese sueldo se reparte por horas entre las unidades que trabajaron el mes. A quien cobra con recibo por honorarios se le paga por su recibo: aquí se registra igual, solo para el costeo. Lo que esa persona cargó en horas a cualquier código (una unidad, PLANTA u OFICINA) ya va en la mano de obra de ese código y se descuenta. Solo lo ve Recursos Humanos; Administración y Gerencia ven el total que se reparte, ya sin esas horas."
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Pagos de la oficina' }]}
         acciones={
           edita && (
@@ -87,6 +104,8 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                 nombre: nombre(t),
                 cargo: t.cargo,
                 inicio: primerDiaLibre(t.id),
+                planillaHasta: planillaHasta(t.id),
+                conRecibo: conRecibo.personas.has(t.id),
                 descuentos: descuentos
                   .filter((d) => d.trabajador_id === t.id)
                   .map((d) => ({ fecha: d.fecha, monto: d.monto, detalle: d.detalle })),
@@ -129,7 +148,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
             <TarjetaCabecera
               titulo="Les faltan días pagados"
               descripcion={`${faltan.length} ${faltan.length === 1 ? 'persona' : 'personas'} de planilla administrativa con días de este mes sin pago registrado.`}
-              ayuda="Cuenta los días entre su ingreso y su baja, hasta hoy, que ningún pago cubre. Cuenta desde octubre de 2026, cuando RR. HH. empieza a registrar los pagos, o desde antes si hay pagos u horas de meses anteriores. Mientras falten, el sueldo de la oficina del mes sale incompleto en el costeo de cada unidad. Si alguien ya no trabaja, dalo de baja en Personal con su último día."
+              ayuda="Cuenta los días entre su ingreso y su baja, hasta hoy, que no cubre ningún pago ni la planilla diaria, si antes era del taller. Cuenta desde octubre de 2026, cuando RR. HH. empieza a registrar los pagos, o desde antes si hay pagos u horas de meses anteriores. Mientras falten, el sueldo de la oficina del mes sale incompleto en el costeo de cada unidad. Si alguien ya no trabaja, dalo de baja en Personal con su último día."
             />
             <TarjetaCuerpo>
               <ul className="max-w-2xl space-y-2 text-sm">
@@ -138,6 +157,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                     <span className="text-texto">{nombre(f.t)}</span>
                     <span className="text-xs text-texto-suave">
                       <span className="tabular">{f.dias}</span> {f.dias === 1 ? 'día' : 'días'} sin pago, desde el {fecha(f.desde)}
+                      {conRecibo.personas.has(f.t.id) && ' · cobra con recibo: se registra solo para el costeo'}
                       {f.t.fecha_ingreso === null && (
                         <>
                           {' · '}

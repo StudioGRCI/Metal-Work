@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { cobranConRecibo, listarPermisos, llegadasTardeDelMes, reglaTardanza, resumenTardanzas, tardanzasRestadas } from '@/lib/datos/rrhh'
+import { cobranConRecibo, listarPermisos, llegadasTardeDelMes, reglaTardanza, resumenTardanzas, tardanzasRestadas, type TardanzasRestadas } from '@/lib/datos/rrhh'
 import { DESCUENTOS_DESDE, mesDeLima, mesValido, mesVecino, minutosLargos, porcentajeCorto } from '@/lib/dominio/rrhh'
 import { hoyLima, mesLargo, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -57,7 +57,7 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
       <EncabezadoPagina
         titulo="Tardanzas"
         descripcion={`Cada ${cada} tardanzas del mes se descuenta el ${porcentajeCorto(pct)} de la remuneración mensual`}
-        ayuda="Por cada persona, cuántas veces llegó después de su hora y su tolerancia en el mes. El mes siguiente empieza de cero. El descuento se resta solo del pago: a la gente de taller, en la planilla diaria; a la de la oficina, en su pago. A la gente de taller que cobra con recibo por honorarios no se le resta: no está en la planilla. Si se anula o se justifica una tardanza después, la siguiente planilla o el siguiente pago devuelve lo restado de más."
+        ayuda="Por cada persona, cuántas veces llegó después de su hora y su tolerancia en el mes. El mes siguiente empieza de cero. El descuento se resta solo del pago: a la gente de taller, en la planilla diaria; a la de la oficina, en su pago. A la gente de taller que cobra con recibo por honorarios no se le resta: no está en la planilla. Si se anula o se justifica una tardanza después, la siguiente planilla o el siguiente pago devuelve lo restado de más; a quien ahora cobra con recibo se le suma a su recibo, y su fila dice cuánto."
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Tardanzas' }]}
       />
 
@@ -121,6 +121,8 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
               ) : (
                 resumen.map((r) => {
                   const faltan = cada - (r.tardanzas % cada)
+                  const restada = restadas?.get(r.trabajador.id)
+                  const emiteRecibo = conRecibo.personas.has(r.trabajador.id)
                   return (
                     <TR key={r.trabajador.id} className={r.trabajador.activo ? undefined : 'opacity-60'} data-tardanzas={r.trabajador.id}>
                       <TD>
@@ -149,7 +151,7 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                         {r.porcentaje > 0 ? (
                           <>
                             <p className="tabular font-semibold text-texto">{porcentajeCorto(r.porcentaje)}</p>
-                            {conRecibo.personas.has(r.trabajador.id) ? (
+                            {emiteRecibo ? (
                               <p className="text-xs text-texto-suave" data-con-recibo>
                                 Cobra con recibo: no se le resta
                               </p>
@@ -158,12 +160,12 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                                 {r.descuento === null ? 'Falta su remuneración' : <span className="tabular">{moneda(r.descuento)}</span>}
                               </p>
                             )}
-                            <Restado r={restadas?.get(r.trabajador.id)} activo={r.trabajador.activo} />
+                            <Restado r={restada} activo={r.trabajador.activo} enSuRecibo={emiteRecibo ? deMas(restada, r) : 0} />
                           </>
                         ) : (
                           <>
                             —
-                            <Restado r={restadas?.get(r.trabajador.id)} activo={r.trabajador.activo} />
+                            <Restado r={restada} activo={r.trabajador.activo} enSuRecibo={emiteRecibo ? deMas(restada, r) : 0} />
                           </>
                         )}
                       </TD>
@@ -198,14 +200,28 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
   )
 }
 
+/**
+ * Lo que la planilla le restó de más a quien después pasó a cobrar con recibo: la
+ * base ya no se lo devuelve, porque ninguna planilla le paga. Sin su remuneración
+ * no se sabe cuánto le toca, y no se dice nada.
+ */
+function deMas(restada: TardanzasRestadas | undefined, r: { porcentaje: number; descuento: number | null }): number {
+  const toca = r.porcentaje === 0 ? 0 : r.descuento
+  if (!restada || toca === null) return 0
+  return Math.max(0, Math.round((restada.descontado - toca) * 100) / 100)
+}
+
 /** Lo que ya se restó del pago por las tardanzas del mes, y lo que falta restar o devolver. */
 function Restado({
   r,
   activo,
+  enSuRecibo,
 }: {
-  r: { descontado: number; por_descontar: number; documentos: string | null } | undefined
+  r: TardanzasRestadas | undefined
   /** De baja ya no tiene próximo pago: lo que falta no se va a restar solo. */
   activo: boolean
+  /** Cobra con recibo y se le restó de más cuando cobraba por la planilla. */
+  enSuRecibo: number
 }) {
   if (!r || (r.descontado === 0 && r.por_descontar === 0)) return null
   const cuando = activo ? ' en su próximo pago' : ': está de baja, ya no tiene próximo pago'
@@ -227,6 +243,11 @@ function Restado({
         <p className="text-exito">
           {activo ? 'Se le devuelven' : 'Por devolver'} <span className="tabular whitespace-nowrap">{moneda(-r.por_descontar)}</span>
           {cuando}
+        </p>
+      )}
+      {enSuRecibo > 0 && (
+        <p className="text-aviso" data-en-su-recibo>
+          Por devolver <span className="tabular whitespace-nowrap">{moneda(enSuRecibo)}</span>: súmalo a su recibo, la planilla ya no le paga
         </p>
       )}
     </div>

@@ -70,8 +70,9 @@ export function parteDelMes(pago: { desde: string; hasta: string; monto: number;
  * Los días del mes que la persona trabajó hasta `hoy` (en su periodo de ahora, entre
  * su ingreso y su baja, o en uno anterior si volvió a entrar) y que ningún pago
  * cubre, y el primero de ellos. Un día que todavía no llega no falta, y uno anterior
- * a `registro` (`inicio_registro_pagos_oficina` de esa persona) tampoco: así lo
- * cuenta también `sueldos_oficina_del_mes`.
+ * a `registro` (`inicio_registro_pagos_oficina` de esa persona) tampoco, ni los que
+ * le paga la planilla diaria porque era del taller (`enPlanilla`): así lo cuenta
+ * también `sueldos_oficina_del_mes`.
  */
 export function diasSinPago(
   persona: { fecha_ingreso: string | null; fecha_baja: string | null },
@@ -80,6 +81,7 @@ export function diasSinPago(
   hoy: string,
   registro: string,
   periodos: { ingreso: string | null; baja: string }[] = [],
+  enPlanilla?: { desde: string; hasta: string },
 ): { dias: number; desde: string | null } {
   const ultimo = [finDeMes(mes), hoy].sort()[0]
   const trabajo = (d: string) =>
@@ -89,6 +91,7 @@ export function diasSinPago(
   let desde: string | null = null
   for (let d = [`${mes}-01`, registro].sort()[1]; d <= ultimo; d = sumarDias(d, 1)) {
     if (!trabajo(d) || pagos.some((p) => p.desde <= d && d <= p.hasta)) continue
+    if (enPlanilla && enPlanilla.desde <= d && d <= enPlanilla.hasta) continue
     dias += 1
     desde ??= d
   }

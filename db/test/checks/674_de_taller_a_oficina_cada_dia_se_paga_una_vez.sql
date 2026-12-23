@@ -66,12 +66,20 @@ begin
   perform test.afirmar(pg_temp.pendiente('julia') = '2-18 ORDINARIAS 120 · 8-22 DESCANSO 24', format('Julia fue esa semana: también el domingo 22 (da %s)', pg_temp.pendiente('julia')));
   perform public.rrhh_decidir_horas_extras(gen_random_uuid(), pg_temp.id('kike'), date '2026-11-13', 'PAGAR');
 
+  -- A cuántos de la oficina les faltan días de noviembre, antes de que lleguen ellos.
+  reset role;
+  perform set_config('prueba.sin_pago', (select o.sin_pago::text from public.sueldos_oficina_del_mes(date '2026-11-01') o), true);
+  set local role authenticated;
+
   -- 1. Pasan a la oficina antes de enviar la planilla.
   perform public.rrhh_guardar_planilla_trabajador(pg_temp.id(k), 'ADMINISTRATIVA') from unnest(array['ivan', 'julia', 'kike']) k;
   perform test.afirmar(pg_temp.pendiente('ivan') = '2-14 ORDINARIAS 96 · 8-15 DESCANSO 16',
     format('pasar a la oficina no le quita los domingos de sus semanas de taller (da %s)', pg_temp.pendiente('ivan')));
   perform test.afirmar(pg_temp.pendiente('julia') = '2-18 ORDINARIAS 120 · 8-15 DESCANSO 16',
     format('quien se fue un miércoles cobra hasta ese miércoles: el domingo 22 ya es de la oficina (da %s)', pg_temp.pendiente('julia')));
+
+  perform test.afirmar((select format('%s al %s, %s', y.desde, y.hasta, y.por_enviar) from public.rrhh_dias_en_planilla_diaria() y where y.trabajador_id = pg_temp.id('julia'))
+                       = '2026-11-01 al 2026-11-18, t', 'Pagos de la oficina sabe hasta qué día le paga la planilla que todavía no sale');
 
   -- 2. El pago de la oficina de Kike cubre el mes entero: la planilla solo le paga las extras.
   execute pg_temp.pagar('kike', 'of1', '2026-11-01', '2026-11-30');
@@ -85,10 +93,18 @@ begin
   execute pg_temp.pagar('julia', 'of3', '2026-11-19', '2026-11-30');
   perform test.afirmar((select count(*) from public.oficina_pagos o where o.id in (pg_temp.id('of2'), pg_temp.id('of3'))) = 2, 'desde el día siguiente a su último día de taller, el pago entra');
   perform test.afirmar(pg_temp.pendiente('ivan') = 'nada' and pg_temp.pendiente('julia') = 'nada', 'y a la planilla no le queda nada suyo');
+  reset role;
+  perform test.afirmar((select o.sin_pago from public.sueldos_oficina_del_mes(date '2026-11-01') o) = current_setting('prueba.sin_pago')::int,
+    'los días que pagó la planilla no le faltan a la oficina: el sueldo de noviembre está completo');
+  set local role authenticated;
 
   -- Anulada la planilla, esos días vuelven a esperar y la oficina puede cubrirlos.
   perform public.anular_planilla_diaria(pg_temp.id('pd1'), 'Se armó antes de tiempo, para la prueba.');
   perform test.afirmar(pg_temp.pendiente('ivan') = '2-14 ORDINARIAS 96 · 8-15 DESCANSO 16', format('anulada, vuelve lo de Iván (da %s)', pg_temp.pendiente('ivan')));
+  reset role;
+  perform test.afirmar((select o.sin_pago from public.sueldos_oficina_del_mes(date '2026-11-01') o) = current_setting('prueba.sin_pago')::int + 2,
+    'y sin planilla a Iván y a Julia les faltan esos días otra vez');
+  set local role authenticated;
   execute format('select public.rrhh_registrar_pago_oficina(%L, %L, %L, %L, 1200, 0, null)', gen_random_uuid(), pg_temp.id('ivan'), '2026-11-01', '2026-11-15');
   perform test.afirmar(pg_temp.pendiente('ivan') = 'nada', 'y si la oficina paga esos días, la planilla ya no');
   reset role;

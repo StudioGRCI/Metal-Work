@@ -3785,6 +3785,24 @@ export type Database = {
           }
         ]
       }
+      dias_de_taller_anteriores: {
+        Row: {
+          hasta: string
+          dias: number[]
+          cambiado_en: string
+        }
+        Insert: {
+          hasta: string
+          dias: number[]
+          cambiado_en?: string
+        }
+        Update: {
+          hasta?: string
+          dias?: number[]
+          cambiado_en?: string
+        }
+        Relationships: []
+      }
       diseno_entregas_planos: {
         Row: {
           id: string
@@ -21718,6 +21736,14 @@ export type Database = {
           dias: number | null
         }[]
       }
+      dias_en_planilla_diaria: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          desde: string | null
+          hasta: string | null
+        }[]
+      }
       dias_habiles_en_espera_de: {
         Args: {
           p_desde: string[] | null
@@ -26884,6 +26910,15 @@ export type Database = {
           horas: number | null
           monto: number | null
           detalle: string | null
+        }[]
+      }
+      rrhh_dias_en_planilla_diaria: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          desde: string | null
+          hasta: string | null
+          por_enviar: boolean | null
         }[]
       }
       rrhh_dni_de_trabajadores: {

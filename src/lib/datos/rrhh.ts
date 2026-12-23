@@ -846,6 +846,21 @@ export async function inicioDelRegistroDePagos(): Promise<Map<string, string>> {
   return new Map((data ?? []).flatMap((f) => (f.trabajador_id && f.desde ? [[f.trabajador_id, f.desde] as const] : [])))
 }
 
+/** De qué día a qué día le paga la planilla diaria a alguien de la oficina, que antes era del taller. */
+export type DiasEnPlanilla = { desde: string; hasta: string; por_enviar: boolean }
+
+/** Los días que la planilla diaria le pagó, o tiene por pagarle, a cada persona de planilla administrativa. Exige `rrhh.personal`. */
+export async function diasEnPlanillaDiaria(): Promise<Map<string, DiasEnPlanilla>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('rrhh_dias_en_planilla_diaria')
+  if (error) throw new Error(`No se pudo leer qué días paga la planilla diaria: ${error.message}`)
+  return new Map(
+    (data ?? []).flatMap((f) =>
+      f.trabajador_id && f.desde && f.hasta ? [[f.trabajador_id, { desde: f.desde, hasta: f.hasta, por_enviar: f.por_enviar === true }] as const] : [],
+    ),
+  )
+}
+
 /** Los periodos que cada persona ya trabajó antes de volver a entrar, por persona. Solo RR. HH. */
 export async function periodosAnteriores(): Promise<Map<string, { ingreso: string | null; baja: string }[]>> {
   const supabase = await createClient()
