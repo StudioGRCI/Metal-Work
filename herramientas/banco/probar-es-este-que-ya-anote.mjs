@@ -242,6 +242,8 @@ try {
     await tresToques(v.getByRole('button', { name: 'Registrar gasto' }))
     await cerrada(pagina)
     v = await abrirGasto(pagina, { concepto: 'ELECTRICIDAD', detalle: LUZ, monto: '200' })
+    // Abierta enseguida, la pantalla todavía se está poniendo al día con el gasto anterior.
+    await v.locator('[data-ya-anotado]').getByText('quedan').first().waitFor({ timeout: 10000 }).catch(() => {})
     const ya = limpio(await v.locator('[data-ya-anotado]').innerText())
     comprobar(ya.includes(`${corta(hoy)} · quedan S/ 200.00 de S/ 500.00 · «${JUNTOS}»`), `al de la luz le ofrece justo lo que queda: «${ya.slice(0, 200)}»`)
     await elegida(v, juntos).check()
