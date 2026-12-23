@@ -3,12 +3,10 @@
  * 20270116100000, supervisión del 2026-12-23, informe 04).
  *
  * Tesorería paga S/ 100 a cuenta de una OC con boleta y después el resto
- * menos S/ 12 con «Sí, queda pagada» (un descuento del proveedor). El pago de
- * S/ 100 ya no ofrece «Anular»: dice que antes se anula el que dio la OC por
- * pagada contando con él (la base lo rechaza igual: check 421). Se anula el que
- * la dio por pagada: la OC vuelve a deber lo que falta y el de S/ 100 vuelve a
- * ofrecer «Anular». Se anula después el de S/ 100: la OC vuelve a pedir su pago
- * entero.
+ * menos S/ 12 con «Sí, queda pagada» (un descuento del proveedor). Anular el de
+ * S/ 100 dice que la OC vuelve a deber lo que falta, porque el «queda pagada»
+ * contaba con él y deja de valer. Se anula: la OC vuelve a deberlo, la tarjeta
+ * ofrece pagarla y el pago de lo que falta entra (antes, «ya está pagada»).
  *
  * Todo con la cuenta de Tesorería, en el monitor (1440) y lo que dice la fila
  * también en el teléfono (390). Siembra sus datos en la base del banco con un sufijo
@@ -195,8 +193,8 @@ async function esperarVentana(pagina) {
   await pagina.waitForLoadState('networkidle')
   return error
 }
-/** Abre «Anular el pago» de ese pago, dice que no salió y lo envía. */
-async function anular(pagina, pago, motivo) {
+/** Abre «Anular el pago» de ese pago y dice que no salió. */
+async function abrirAnular(pagina, pago) {
   await pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
   const boton = pagina.locator(`[data-anular-pago-compra="${pago}"]`)
   const plegada = pagina.locator('details', { has: boton })
@@ -207,63 +205,54 @@ async function anular(pagina, pago, motivo) {
   await v.waitFor()
   const noSalio = v.locator('input[name="que_paso"][value="no_salio"]')
   if ((await noSalio.count()) > 0) await noSalio.check()
-  await v.locator('textarea[name="motivo"]').fill(motivo)
-  await v.getByRole('button', { name: 'Anular' }).click()
-  return esperarVentana(pagina)
+  return v
+}
+const debe = Math.round((total - resto) * 100) / 100
+const enSoles = debe.toFixed(2)
+/** Lo que la ventana del pago de S/ 100 dice que va a pasar. */
+async function loQueDice(v) {
+  const texto = limpio(await v.innerText())
+  comprobar(texto.includes(`La OC vuelve a deber S/ ${enSoles}`) && texto.includes('deja de valer') && texto.includes('«Sí, queda pagada»'),
+    `la ventana dice que la OC vuelve a deber S/ ${enSoles} y que la marca deja de valer: «${texto.slice(0, 400)}»`)
 }
 
-/** La fila del pago de S/ 100: sin «Anular» y con lo que hay que anular antes. */
-async function filaBloqueada(pagina) {
-  await pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
-  const motivo = pagina.locator(`[data-anular-antes="${conMenos}"]`)
-  const plegada = pagina.locator('details', { has: motivo })
-  if ((await plegada.count()) > 0 && !(await plegada.first().evaluate((d) => d.open))) await plegada.first().locator('summary').first().click()
-  const texto = limpio(await motivo.first().innerText().catch(() => ''))
-  const boton = await pagina.locator(`[data-anular-pago-compra="${aCuenta}"]`).count()
-  // El aviso lleva a la fila del pago que se anula antes.
-  const href = await motivo.first().locator('a').getAttribute('href').catch(() => null)
-  const destino = await pagina.locator(`li#pago-compra-${conMenos} [data-anular-pago-compra="${conMenos}"]`).count()
-  comprobar(href === `#pago-compra-${conMenos}` && destino === 1, `el aviso enlaza la fila del pago que se anula antes (${href})`)
-  return { texto, boton }
-}
-const esperado = `Para anularlo, anula antes el pago del`
-
-// 1. En el teléfono: el pago de S/ 100 no ofrece «Anular» y dice qué anular antes.
+// 1. En el teléfono: «Anular» del pago de S/ 100 dice lo que va a pasar.
 {
   const { pagina, contexto } = await entrar({ width: 390, height: 844 })
-  const { texto, boton } = await filaBloqueada(pagina)
-  comprobar(boton === 0 && texto.startsWith(esperado) && texto.includes(String(resto)),
-    `en el teléfono, el pago de S/ 100 no ofrece «Anular» y dice qué anular antes: «${texto}»`)
-  await pagina.locator(`[data-anular-antes="${conMenos}"]`).first().scrollIntoViewIfNeeded()
+  const v = await abrirAnular(pagina, aCuenta)
+  await loQueDice(v)
   await pagina.screenshot({ path: join(CAPTURAS, 'boleta-con-menos-390.png'), fullPage: false })
   const ancho = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   comprobar(ancho <= 0, `la pantalla no se ensancha en el teléfono (${ancho} px de más)`)
   await contexto.close()
 }
 
-// 2. En el monitor: lo mismo; se anula el que la dio por pagada y después el de S/ 100.
+// 2. En el monitor: lo mismo, y se anula. La OC vuelve a deber lo que falta y se le puede pagar.
 {
   const { pagina, contexto } = await entrar({ width: 1440, height: 900 })
-  const { texto, boton } = await filaBloqueada(pagina)
-  comprobar(boton === 0 && texto.startsWith(esperado), `en el monitor, lo mismo: «${texto}»`)
-  await pagina.locator(`[data-anular-antes="${conMenos}"]`).first().scrollIntoViewIfNeeded()
+  const v = await abrirAnular(pagina, aCuenta)
+  await loQueDice(v)
   await pagina.screenshot({ path: join(CAPTURAS, 'boleta-con-menos-1440.png'), fullPage: false })
-
-  const errorMarca = await anular(pagina, conMenos, 'Se registró contando un voucher de otra compra')
-  comprobar(!errorMarca, `se anula primero el que la dio por pagada${errorMarca ? ` (dijo «${errorMarca}»)` : ''}`)
+  await v.locator('textarea[name="motivo"]').fill('El voucher era de otra compra')
+  await v.getByRole('button', { name: 'Anular' }).click()
+  const error = await esperarVentana(pagina)
+  comprobar(!error, `se anula el de S/ 100${error ? ` (dijo «${error}»)` : ''}`)
   const tras = await hasta(situacion, (s) => !s.cancelada)
-  comprobar(!tras.cancelada && tras.saldo === Math.round((total - 100) * 100) / 100 && tras.pagos_vigentes === 1,
-    `la OC vuelve a deber lo que falta (S/ ${tras.saldo})`)
+  comprobar(!tras.cancelada && tras.saldo === debe && tras.pagos_vigentes === 1,
+    `la OC vuelve a deber lo que falta (S/ ${tras.saldo} de S/ ${debe}), con un pago vigente (${tras.pagos_vigentes})`)
   await pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
   comprobar((await pagina.locator(`article#compra-${oc} [data-pagar-compra]`).count()) === 1, 'la tarjeta vuelve a ofrecer pagarla')
-  comprobar((await pagina.locator(`[data-anular-pago-compra="${aCuenta}"]`).count()) === 1
-            && (await pagina.locator(`[data-anular-antes="${conMenos}"]`).count()) === 0, 'y el de S/ 100 vuelve a ofrecer «Anular»')
-
-  const errorCuenta = await anular(pagina, aCuenta, 'El voucher era de otra compra')
-  comprobar(!errorCuenta, `después se anula el de S/ 100${errorCuenta ? ` (dijo «${errorCuenta}»)` : ''}`)
-  const final = await hasta(situacion, (s) => s.pagos_vigentes === 0)
-  comprobar(final.pagos_vigentes === 0 && !final.cancelada && final.saldo === total, `y la OC vuelve a deberse entera (S/ ${final.saldo})`)
+  await pagina.locator(`article#compra-${oc}`).scrollIntoViewIfNeeded()
+  await pagina.screenshot({ path: join(CAPTURAS, 'boleta-con-menos-1440-despues.png'), fullPage: false })
   await contexto.close()
+}
+
+// 3. Y lo que falta se le paga: la base ya no dice «ya está pagada».
+{
+  let error = ''
+  await pagar(debe, false).catch((e) => { error = e.message })
+  const final = await situacion()
+  comprobar(!error && final.cancelada && final.saldo <= 0, `se le paga lo que falta y queda pagada${error ? ` (dijo «${error}»)` : ''}`)
 }
 
 await navegador.close()

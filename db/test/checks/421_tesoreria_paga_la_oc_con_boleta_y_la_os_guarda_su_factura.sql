@@ -451,75 +451,33 @@ select test.afirmar((select cancelada from public.compras_con_boleta_por_pagar()
   'y la OC queda pagada con S/ 50 por debajo de su total');
 select test.debe_fallar($$ select pg_temp.pagar('p3', 'oc4', 1, false, pg_temp.subir('pagos-compras', 'oc4')) $$,
   'ya no se le paga más', 'ya está pagada');
--- El pago que la dio por pagada con menos se registró contando el anterior: si
--- se anulaba ese anterior, la OC seguía pagada debiéndolo y la base rechazaba
--- pagar lo que faltaba (supervisión del 2026-12-23, informe 04). Primero se
--- anula el que la dio por pagada (migración 20270116100000).
-select test.debe_fallar($$ select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo') $$,
-  'el pago anterior al que la dio por pagada con menos no se anula antes que ese', 'anula primero ese');
--- Con su factura anexada, la OC ya no se paga por la boleta: «vuelve a
--- registrarlo» no se podría, y el aviso dice por dónde se paga lo que falte.
-savepoint con_su_factura;
-reset role;
-select set_config('prueba.d4x', gen_random_uuid()::text, true);
-insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
-values ('documentos-compras', 'compra/' || pg_temp.id('oc4') || '/' || pg_temp.id('d4x') || '.pdf', pg_temp.id('comprador'),
-        pg_temp.id('comprador')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048));
-select pg_temp.como('comprador');
-set local role authenticated;
-insert into public.documentos_compra_material (id, orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por,
-                                               numero_documento, fecha_emision)
-values (pg_temp.id('d4x'), pg_temp.id('oc4'), 'FACTURA', 'factura.pdf', 'compra/' || pg_temp.id('oc4') || '/' || pg_temp.id('d4x') || '.pdf',
-        'application/pdf', 2048, pg_temp.id('comprador'), 'F004-4216', current_setting('prueba.hoy')::date);
-reset role;
-select pg_temp.como('tesoreria');
-set local role authenticated;
-select test.debe_fallar($$ select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo') $$,
-  'con su factura anexada, tampoco: lo que falte se paga por ella cuando Contabilidad la registre',
-  'se paga por su comprobante F004-4216 en Cuentas por pagar cuando Contabilidad lo registre');
-rollback to savepoint con_su_factura;
--- Con una factura registrada que la cubre entera, la marca ya no cuenta para la
--- OC: anular el anterior no la deja pagada sin deberlo, y no se traba.
-savepoint con_su_factura_entera;
-reset role;
-select pg_temp.como('contabilidad');
-select set_config('prueba.f4x', gen_random_uuid()::text, true);
-insert into public.adquisiciones (id, tipo, proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
-values (pg_temp.id('f4x'), 'FACTURA_COMPRA', 'Proveedor de prueba 421', 'F004-4217', current_setting('prueba.hoy')::date,
-        current_setting('prueba.hoy')::date, 'PEN', public.total_orden_compra(pg_temp.id('oc4')), 'CONTADO');
-insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id) values (pg_temp.id('f4x'), pg_temp.id('oc4'));
-insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
-values ('comprobantes-financieros', 'adquisiciones/' || pg_temp.id('f4x') || '/comprobante.pdf', pg_temp.id('contabilidad'),
-        pg_temp.id('contabilidad')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048));
-update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = 'adquisiciones/' || id || '/comprobante.pdf' where id = pg_temp.id('f4x');
-select pg_temp.como('tesoreria');
-set local role authenticated;
+-- El pago que la dio por pagada con menos se registró contando el anterior.
+-- Si se anula ese anterior, la marca deja de valer: antes la OC seguía pagada
+-- debiéndolo y la base rechazaba pagar lo que faltaba (supervisión del
+-- 2026-12-23, informe 04; migración 20270116100000).
 select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo');
-select test.afirmar((select anulado_en is not null from public.pagos_orden_compra where id = pg_temp.id('p4b'))
-                    and (select not cancelada and factura_saldo = current_setting('prueba.total1')::numeric - 50
-                           from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4'))
-                    and pg_temp.pago('oc4') = 'PAGO_PARCIAL',
-  'con su factura registrada entera, el anterior se anula y la factura debe lo que no se pagó');
-rollback to savepoint con_su_factura_entera;
-select test.afirmar((select count(*) = 2 from public.pagos_orden_compra
-                      where id in (pg_temp.id('p4b'), pg_temp.id('p4c')) and anulado_en is null)
-                    and (select cancelada from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
-  'y los dos siguen vigentes: la OC sigue pagada como la dejó Tesorería');
-select public.anular_pago_compra(pg_temp.id('p4c'), 'Se registró en la OC que no era');
-select test.afirmar((select pagos_vigentes = 1 and not cancelada and saldo = 100
+select test.afirmar((select pagos_vigentes = 1 and not cancelada and saldo = current_setting('prueba.total1')::numeric - 50
                        from public.situacion_de_pago_de_compra(pg_temp.id('oc4')))
+                    and (select not cancelada and not sin_completar from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4'))
                     and pg_temp.pago('oc4') = 'PAGO_PARCIAL',
-  'anulado primero el que la dio por pagada, vuelve a deber lo que falta');
+  'anulado el anterior, la marca que contaba con él deja de valer: la OC vuelve a deber lo que falta');
 savepoint se_le_paga;
 select set_config('prueba.p4x', gen_random_uuid()::text, true);
-select pg_temp.pagar('p4x', 'oc4', 100, false, pg_temp.subir('pagos-compras', 'oc4'));
-select test.afirmar((select cancelada from public.situacion_de_pago_de_compra(pg_temp.id('oc4'))),
+select pg_temp.pagar('p4x', 'oc4', current_setting('prueba.total1')::numeric - 50, false, pg_temp.subir('pagos-compras', 'oc4'));
+select test.afirmar((select cancelada and not sin_completar from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
   'y se le paga lo que falta: la base ya no dice «ya está pagada»');
 rollback to savepoint se_le_paga;
-select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo');
+savepoint otra_vez_con_menos;
+select set_config('prueba.p4y', gen_random_uuid()::text, true);
+select pg_temp.pagar('p4y', 'oc4', 10, true, pg_temp.subir('pagos-compras', 'oc4'));
+select test.afirmar((select cancelada and sin_completar and pago_que_cancela = pg_temp.id('p4y')
+                      from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
+  'o, si el descuento sigue en pie, Tesorería lo vuelve a decir con el pago siguiente');
+rollback to savepoint otra_vez_con_menos;
+select public.anular_pago_compra(pg_temp.id('p4c'), 'Se registró en la OC que no era');
 select test.afirmar((select pagos_vigentes = 0 and not cancelada and saldo = current_setting('prueba.total1')::numeric
                        from public.situacion_de_pago_de_compra(pg_temp.id('oc4'))),
-  'y anulado después el anterior, vuelve a deberse entera');
+  'anulado ese también, vuelve a deberse entera');
 -- Dada por cancelada con menos y devuelto todo lo pagado, la OC vuelve a deberse
 -- y se paga: la lista la cobraba y la base decía «ya está pagada», sin salida
 -- (lo cobró la undécima auditoría). Se deshace al final.

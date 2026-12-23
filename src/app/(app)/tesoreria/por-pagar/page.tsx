@@ -1016,8 +1016,9 @@ function avisoDelPago(b: CompraConBoleta, vigentes: number, paga: boolean, m: Co
  * salió: lo que la base va a hacer. Si su factura había tomado los pagos por la
  * boleta, los vuelve a repartir sin este; lo que una factura tomaba a mano de
  * él (al cambio, o descontado) se deshace y esa factura vuelve a deberlo. Sin
- * factura, la OC sigue pagada si otro pago la dio por cancelada o los otros
- * llegan al total.
+ * factura, la OC sigue pagada si un pago anterior a este la dio por cancelada
+ * o los otros llegan al total; si la dio por cancelada uno posterior, contaba
+ * con este y deja de valer.
  */
 function queQuedaAlAnular(b: CompraConBoleta, pagoId: string, m: CodigoMoneda): string {
   const pago = b.pagos.find((p) => p.id === pagoId)
@@ -1042,30 +1043,29 @@ function queQuedaAlAnular(b: CompraConBoleta, pagoId: string, m: CodigoMoneda): 
       otros.length > 0 ? ': tomará lo que quede pagado por la boleta' : ''
     }.`
   }
-  // Un pago anterior a este la dio por cancelada: anular este no la cambia. Si la marca es posterior, la fila no ofrece «Anular».
-  if (otros.some((p) => p.cancela_sin_completar)) return 'La OC sigue pagada: otro de sus pagos la dio por cancelada.'
   const total = Number(b.total ?? 0)
   const neto = redondear(Number(b.pagado ?? 0) - este)
+  // El pago que la dio por pagada con menos (el que la base cuenta hoy). Si se registró después de
+  // este, contaba con él: anulado este, deja de valer (migración 20270116100000).
+  const marca = b.sin_completar ? b.pagos.find((p) => p.id === b.pago_que_cancela && p.id !== pagoId && p.cancela_sin_completar) : undefined
+  if (marca && pago) {
+    // Si la dio por pagada uno registrado antes que este, no contaba con este y sigue valiendo.
+    if (!registradoDespues(marca, pago)) return 'La OC sigue pagada: otro de sus pagos la dio por cancelada.'
+    return `La OC vuelve a deber ${moneda(Math.max(total - neto, 0), m)}: el pago del ${fecha(marca.fecha_pago)} la dio por pagada contando este, y eso deja de valer. Si el proveedor mantiene el descuento, vuelve a elegir «Sí, queda pagada» en el pago siguiente.`
+  }
   if (otros.length > 0 && neto >= total) return 'La OC sigue pagada: sus otros pagos cubren el total.'
   return `La OC vuelve a deber ${moneda(Math.max(total - neto, 0), m)}.`
 }
 
-/**
- * El pago vigente que dio la OC por pagada con menos de su total y se registró
- * después de este: contó con este al decidirlo, así que la base no deja anular
- * este antes que ese (migración 20270116100000). En el orden de la base: por
- * cuándo se registró, el mayor primero y por id.
- */
-function laDioPorPagadaDespues(b: CompraConBoleta, pago: CompraConBoleta['pagos'][number]) {
+/** Si `x` se registró después de `y`, en el orden de la base: por la hora, a la misma hora el de más monto primero, y por id. */
+function registradoDespues(x: CompraConBoleta['pagos'][number], y: CompraConBoleta['pagos'][number]) {
   // La hora llega con microsegundos: el milisegundo decide, y el texto entero si empatan.
-  const cuando = (x: typeof pago) => Date.parse(x.creado_en)
-  const despues = (x: typeof pago) =>
-    cuando(x) > cuando(pago) ||
-    (cuando(x) === cuando(pago) && x.creado_en > pago.creado_en) ||
-    (x.creado_en === pago.creado_en && (Number(x.monto) < Number(pago.monto) || (Number(x.monto) === Number(pago.monto) && x.id > pago.id)))
-  // Una factura registrada que la cubre entera ya no mira la marca: ahí la base no traba nada.
-  if (b.factura && b.entera) return null
-  return b.pagos.find((x) => x.id !== pago.id && !x.anulado_en && x.cancela_sin_completar && despues(x)) ?? null
+  const cx = Date.parse(x.creado_en)
+  const cy = Date.parse(y.creado_en)
+  if (cx !== cy) return cx > cy
+  if (x.creado_en !== y.creado_en) return x.creado_en > y.creado_en
+  if (Number(x.monto) !== Number(y.monto)) return Number(x.monto) < Number(y.monto)
+  return x.id > y.id
 }
 
 const redondear = (n: number) => Math.round(n * 100) / 100
@@ -1589,8 +1589,6 @@ function CompraConBoletaFila({
   const conFactura = Boolean(b.factura)
   const vigentes = b.pagos.filter((p) => !p.anulado_en)
   const devolucionesVigentes = b.devoluciones.filter((d) => !d.anulado_en).length
-  // El pago que dio la OC por pagada con menos contando cada uno: ese se anula antes.
-  const anularAntes = new Map(b.pagos.map((p) => [p.id, laDioPorPagadaDespues(b, p)]))
   const aviso = avisoDelPago(b, vigentes.length, paga, m)
   const cobra = saldo > 0 && !enCamino && !conFactura
   const deMas = Number(b.de_mas ?? 0)
@@ -1841,9 +1839,9 @@ function CompraConBoletaFila({
         ) : null}
       </div>
       {(b.pagos.length > 0 || b.devoluciones.length > 0) && (
-        <ol className="mt-2 divide-y divide-borde border-t border-borde">
+        <ol className="mt-2 space-y-1.5 border-t border-borde pt-2">
           {b.pagos.map((p) => (
-            <li key={p.id} id={`pago-compra-${p.id}`} className="flex scroll-mt-24 flex-col gap-1 py-2 text-xs sm:flex-row sm:items-center sm:justify-between">
+            <li key={p.id} className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:justify-between">
               <span className="text-texto-suave">
                 <span className={p.anulado_en ? 'line-through' : undefined}>
                   Pago del {fecha(p.fecha_pago)} · <span className="tabular text-texto">{moneda(p.monto, m)}</span>
@@ -1869,17 +1867,7 @@ function CompraConBoletaFila({
                 )}
                 {/* Con una devolución vigente, la base no deja anular el pago: lo que salió y volvió se anula en ese orden. */}
                 {paga && !p.anulado_en && devolucionesVigentes > 0 && <span>Para anularlo, anula antes la devolución.</span>}
-                {/* Lo mismo con el pago que dio la OC por pagada con menos contando este: la base lo exige (migración 20270116100000). */}
-                {paga && !p.anulado_en && devolucionesVigentes === 0 && anularAntes.get(p.id) && (
-                  <span data-anular-antes={anularAntes.get(p.id)!.id}>
-                    Para anularlo, anula antes{' '}
-                    <a href={`#pago-compra-${anularAntes.get(p.id)!.id}`} className="font-medium text-acento underline-offset-2 hover:underline">
-                      el pago del {fecha(anularAntes.get(p.id)!.fecha_pago)} por {moneda(anularAntes.get(p.id)!.monto, m)}
-                    </a>
-                    : dio la OC por pagada contando este.
-                  </span>
-                )}
-                {paga && !p.anulado_en && devolucionesVigentes === 0 && !anularAntes.get(p.id) && (
+                {paga && !p.anulado_en && devolucionesVigentes === 0 && (
                   <AnularPagoCompra
                     pagoId={p.id}
                     compraId={b.id!}
@@ -1894,7 +1882,7 @@ function CompraConBoletaFila({
             </li>
           ))}
           {b.devoluciones.map((d) => (
-            <li key={d.id} className="flex flex-col gap-1 py-2 text-xs sm:flex-row sm:items-center sm:justify-between" data-devolucion={d.id}>
+            <li key={d.id} className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:justify-between" data-devolucion={d.id}>
               <span className="text-texto-suave">
                 <span className={d.anulado_en ? 'line-through' : undefined}>
                   Devolución del {fecha(d.fecha)} · <span className="tabular text-texto">{moneda(d.monto, m)}</span>
