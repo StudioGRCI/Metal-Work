@@ -403,7 +403,7 @@ begin
   perform pg_temp.como('tes');
   set local role authenticated;
   perform public.activos_registrar_pago(pg_temp.id(p_pago), pg_temp.id('activo'), pg_temp.id(p_poliza), null, 'SOAT', pg_temp.hoy(), p_monto, 'PEN', null,
-    pg_temp.subir('activos', p_pago), 'comprobante.pdf', p_cancela);
+    pg_temp.subir('activos', p_pago), 'comprobante.pdf', p_cancela, pg_temp.id('caja'), null);
   reset role;
 end $$;
 select pg_temp.pagar_soat('pago_soat', 'soat', 100, false);

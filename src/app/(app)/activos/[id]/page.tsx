@@ -3,10 +3,13 @@ import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
+import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { fichaDeActivo, type Archivo, type FichaDeActivo } from '@/lib/datos/activos'
+import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import {
   CONCEPTO_PAGO_ACTIVO,
   ESTADO_ACTIVO,
@@ -22,6 +25,7 @@ import {
   polizaVigente,
   vigenciaDePoliza,
 } from '@/lib/dominio/activos'
+import { laCajaAlAnular } from '@/lib/dominio/caja'
 import { elQueCerroContandoEste } from '@/lib/dominio/finanzas'
 import { fecha, fechaHora, hoyLima, moneda, puesto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -94,7 +98,16 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
   const { activo: a } = f
   const hoy = hoyLima()
   const gestiona = puede(perfil, 'activos.gestionar')
-  const paga = puede(perfil, 'activos.pagar')
+  const llevaLaCaja = puede(perfil, 'tesoreria.caja')
+  // Paga quien además lleva la caja: el pago sale de una de sus cuentas (la base pide los dos permisos).
+  const paga = puede(perfil, 'activos.pagar') && llevaLaCaja
+  const [cuentas, dePagos, deCobros] = await Promise.all([
+    // La cuenta de la que sale cada pago: la caja diaria se mueve sola (20270104300000).
+    paga ? cuentasParaPagar() : Promise.resolve([]),
+    // Para quien lleva la caja, de qué cuenta salió cada pago y a cuál entró el cobro de la venta.
+    llevaLaCaja ? cajaDeLosPagos('PAGO_ACTIVO', f.pagos.filter((g) => g.concepto !== 'COBRO_DE_VENTA').map((g) => g.id)) : undefined,
+    llevaLaCaja ? cajaDeLosPagos('COBRO_VENTA_ACTIVO', f.pagos.filter((g) => g.concepto === 'COBRO_DE_VENTA').map((g) => g.id)) : undefined,
+  ])
   const enUso = a.estado === 'EN_USO'
   const nombre = nombreDelActivo(a)
   const estado = ESTADO_ACTIVO[a.estado] ?? { etiqueta: a.estado, tono: 'neutro' as const }
@@ -163,7 +176,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                 <AccionesDeFila>
                   {gestiona && <AdjuntarDocumento activoId={a.id} transferenciaId={transferencia.id} />}
                   {paga && (
-                    <RegistrarPago activoId={a.id} activo={nombre} lugar={`venta:${transferencia.id}`} hoy={hoy} pequeno destinos={destinosDeTransferencia(transferencia)}
+                    <RegistrarPago activoId={a.id} activo={nombre} lugar={`venta:${transferencia.id}`} hoy={hoy} cuentas={cuentas} pequeno destinos={destinosDeTransferencia(transferencia)}
                       texto={transferencia.tipo === 'VENTA' ? 'Registrar cobro o pago' : 'Registrar pago'} />
                   )}
                   {gestiona && (
@@ -209,7 +222,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
         ) : null
 
   return (
-    <>
+    <AvisoDeLaCaja>
       <EncabezadoPagina
         migas={[{ titulo: 'Control de activos', ruta: '/activos' }, { titulo: a.placa ?? a.descripcion }]}
         titulo={nombre}
@@ -334,7 +347,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                         {!anulada && (
                           <AccionesDeFila>
                             {paga && pago.etiqueta !== 'Pagado' && (
-                              <RegistrarPago activoId={a.id} activo={nombre} lugar={`poliza:${p.id}`} hoy={hoy} pequeno
+                              <RegistrarPago activoId={a.id} activo={nombre} lugar={`poliza:${p.id}`} hoy={hoy} cuentas={cuentas} pequeno
                                 destinos={destinos.filter((d) => d.valor === `poliza:${p.id}:${p.tipo}`)} inicial={`poliza:${p.id}:${p.tipo}`} />
                             )}
                             {gestiona && !p.documento && <AdjuntarPoliza polizaId={p.id} nombre={`${tipo} ${p.aseguradora} hasta ${fecha(p.vigente_hasta)}`} />}
@@ -361,7 +374,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
             descripcion={pagosVivos.length === 0 ? null : `${pagosVivos.length} ${pagosVivos.length === 1 ? 'registrado' : 'registrados'}`}
             ayuda="Los registra Tesorería, cada uno con su comprobante: el SOAT, el seguro, la notaría, un impuesto o el cobro de la venta. Un pago anulado deja de contar y queda a la vista."
             acciones={paga ? (
-              <RegistrarPago activoId={a.id} activo={nombre} lugar="pagos" hoy={hoy} pequeno destinos={destinosGenerales}
+              <RegistrarPago activoId={a.id} activo={nombre} lugar="pagos" hoy={hoy} cuentas={cuentas} pequeno destinos={destinosGenerales}
                 texto={transferencia?.tipo === 'VENTA' ? 'Registrar cobro o pago' : 'Registrar pago'} />
             ) : undefined}
           />
@@ -387,6 +400,12 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                     <TD className="md:max-w-80">
                       <span className={`block font-medium ${anulado ? 'text-texto-suave line-through' : 'text-texto'}`}>{aQueVa(g, f)}</span>
                       {g.descripcion && <span className="block text-xs text-texto-suave">{g.descripcion}</span>}
+                      {llevaLaCaja && (
+                        <span className="tabular block text-xs text-texto-suave" data-caja-del-pago>
+                          <CajaDeLaLinea sola id={g.id} cajas={g.concepto === 'COBRO_DE_VENTA' ? deCobros : dePagos}
+                            tipo={g.concepto === 'COBRO_DE_VENTA' ? 'cobro' : 'pago'} monedaDocumento={monedaDe(g.moneda)} />
+                        </span>
+                      )}
                       <span className="block text-xs text-texto-suave lg:hidden">{puesto(g.registro)} · {fechaHora(g.creado_en)}</span>
                       <Anulado que="Anulado" en={g.anulado_en} por={g.anulador} motivo={g.motivo_anulacion} />
                     </TD>
@@ -400,8 +419,9 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                       <TD>
                         {!anulado && (
                           <AccionesDeFila>
-                            <AnularConMotivo que="pago" id={g.id} nombre={`el pago del ${fecha(g.fecha)}`}
-                              descripcion="Deja de contar y queda a la vista con su motivo y su comprobante."
+                            <AnularConMotivo que="pago" id={g.id} nombre={`${g.concepto === 'COBRO_DE_VENTA' ? 'el cobro' : 'el pago'} del ${fecha(g.fecha)}`}
+                              descripcion={`Deja de contar. ${g.concepto === 'COBRO_DE_VENTA' ? laCajaAlAnular(deCobros?.get(g.id), 'cobro') : laCajaAlAnular(dePagos?.get(g.id))} Queda a la vista con su motivo y su comprobante.`}
+                              confirmar={g.concepto === 'COBRO_DE_VENTA' ? 'Anular cobro' : undefined}
                               impide={porQueNoSeAnula(g, f.pagos)} />
                           </AccionesDeFila>
                         )}
@@ -426,7 +446,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
           </TarjetaCuerpo>
         </Tarjeta>
       </div>
-    </>
+    </AvisoDeLaCaja>
   )
 }
 

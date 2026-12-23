@@ -3,10 +3,14 @@ import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
+import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
+import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { conceptosGastoGeneral, gastosGeneralesDelMes, gastosPagadosEntre, oficinaDelMes, repartoDelMes } from '@/lib/datos/gastos-generales'
+import { laCajaAlAnular } from '@/lib/dominio/caja'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { cantidad, fecha, fechaHora, hoyLima, mesLargo, moneda, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -59,6 +63,8 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
   const hoy = hoyLima()
   const mes = MES.test(pedido) ? pedido : hoy.slice(0, 7)
   const puedeRegistrar = puede(perfil, 'tesoreria.gastos_del_mes')
+  // De qué cuenta salió cada gasto lo ve quien lleva la caja: a los demás la base no se la muestra.
+  const llevaLaCaja = puede(perfil, 'tesoreria.caja')
   // Entre qué unidades se reparte es del costeo: lo ven Administración y quien ve los costos, no Tesorería, que paga.
   const veReparto = puede(perfil, ['costos.gastos_generales', 'costos.ver'])
   // El total de la oficina lo ve quien ve los costos: el de cada código ya lo lleva dentro.
@@ -69,11 +75,14 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
   const anio = rangoDelPeriodo('anio', hoy, hoy)
   const tramos = (['anio', 'mes', 'semana', 'dia'] as const).map((p) => rangoDelPeriodo(p, hoy, hoy))
 
-  const [conceptos, gastos, reparto, oficina, delAnio] = await Promise.all([
+  const [conceptos, gastos, reparto, oficina, delAnio, cuentas] = await Promise.all([
     conceptosGastoGeneral(), gastosGeneralesDelMes(`${mes}-01`), veReparto ? repartoDelMes(`${mes}-01`) : Promise.resolve([]),
     veOficina ? oficinaDelMes(`${mes}-01`) : Promise.resolve({ monto: 0, sinPago: 0 }),
     gastosPagadosEntre(anio.primerDia, anio.ultimoDia, { conLosDeAntes: true }),
+    // La cuenta de la que sale cada gasto: la caja diaria se mueve sola (20270104300000).
+    puedeRegistrar && llevaLaCaja ? cuentasParaPagar() : Promise.resolve([]),
   ])
+  const cajas = llevaLaCaja ? await cajaDeLosPagos('GASTO_DEL_MES', gastos.filter((g) => !g.concepto.startsWith('DEPRECIACION_')).map((g) => g.id)) : undefined
   const NOMBRE_DEL_TRAMO = { anio: `En ${hoy.slice(0, 4)}`, mes: `En ${mesLargo(`${hoy.slice(0, 7)}-01`)}`, semana: 'Esta semana', dia: 'Hoy' } as const
   const loGastado = tramos.map((r) => ({
     clave: r.periodo,
@@ -125,12 +134,12 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
   const cargaUsd = cargaDe(aRepartirUsd)
 
   return (
-    <>
+    <AvisoDeLaCaja>
       <EncabezadoPagina
         titulo="Gastos del mes"
-        ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante; Administración y Gerencia los consultan. Cada gasto entra al mes de su consumo (la luz de noviembre pagada en diciembre es de noviembre) y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
+        ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante, y salen solos de la cuenta en Caja diaria (la depreciación no: no es un pago); Administración y Gerencia los consultan. Cada gasto entra al mes de su consumo (la luz de noviembre pagada en diciembre es de noviembre) y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
         acciones={puedeRegistrar && (
-          <NuevoGastoDelMes hoy={hoy} mes={mes}
+          <NuevoGastoDelMes hoy={hoy} mes={mes} cuentas={cuentas}
             conceptos={conceptos.map((c) => ({ codigo: c.codigo, nombre: c.nombre, grupo: c.grupo }))} />
         )}
       />
@@ -177,15 +186,17 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
           titulo={`Gastos de ${mesLargo(`${mes}-01`)}`}
           ayuda="Cada gasto se reparte por horas entre las unidades del cuadro «Cómo se reparte». Los registrados antes del 20/10/2026 con tasa o en partes iguales se siguen repartiendo así. Un gasto anulado deja de sumar y queda a la vista."
         />
-        <Tabla>
+        {/* Apilada: con la cuenta de la que salió, en el teléfono la primera columna se partía en siete renglones. */}
+        <Tabla apilada>
           <TablaCabecera>
             <tr>
-              <TH>Concepto</TH>
+              {/* Un tercio: con la cuenta de la que salió, a 1024 px le quedaban 122 px y cada gasto crecía a siete renglones. */}
+              <TH className="md:w-1/3">Concepto</TH>
               <TH className="hidden md:table-cell">Detalle</TH>
-              <TH className="hidden sm:table-cell">Comprobante</TH>
+              <TH>Comprobante</TH>
               {conRepartoViejo && <TH>Reparto</TH>}
               <TH className="text-right">Importe</TH>
-              <TH className="hidden lg:table-cell">Registro</TH>
+              <TH className="hidden xl:table-cell">Registro</TH>
               {puedeRegistrar && <TH><span className="sr-only">Acción</span></TH>}
             </tr>
           </TablaCabecera>
@@ -204,13 +215,14 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
               const monedaGasto = g.moneda === 'USD' ? 'USD' : 'PEN'
               return (
                 <TR key={g.id}>
-                  <TD className="max-w-60">
+                  <TD className="md:max-w-60">
                     <span className={`block text-sm font-medium ${anulado ? 'text-texto-suave line-through' : 'text-texto'}`}>{concepto?.nombre ?? g.concepto}</span>
                     <span className="block text-xs text-texto-suave">{GRUPO[concepto?.grupo ?? ''] ?? ''}</span>
                     <span className="block text-xs text-texto-suave md:hidden">{g.descripcion}</span>
                     {g.fecha_pago && (
                       <span className="tabular block text-xs text-texto-suave">
                         {g.concepto.startsWith('DEPRECIACION_') ? 'Registrado el' : 'Pagado el'} {fecha(g.fecha_pago)}
+                        {!g.concepto.startsWith('DEPRECIACION_') && <CajaDeLaLinea cajas={cajas} id={g.id} tipo="pago" monedaDocumento={monedaGasto} />}
                       </span>
                     )}
                     {/* En el teléfono la columna Detalle no sale: el motivo de la anulación va aquí. */}
@@ -219,19 +231,18 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                         Anulado{nombreDe(g.anulador) ? ` por ${nombreDe(g.anulador)}` : ''} el {fechaHora(g.anulado_en)}: {g.motivo_anulacion}
                       </span>
                     )}
-                    <span className="block sm:hidden"><Comprobante g={g} /></span>
                   </TD>
                   <TD className="hidden max-w-72 md:table-cell">
-                    <span className="line-clamp-2 text-sm">{g.descripcion}</span>
+                    <span className="block text-sm break-words">{g.descripcion}</span>
                     {anulado && (
                       <span className="mt-1 block text-xs text-peligro">
                         Anulado{nombreDe(g.anulador) ? ` por ${nombreDe(g.anulador)}` : ''} el {fechaHora(g.anulado_en)}: {g.motivo_anulacion}
                       </span>
                     )}
                   </TD>
-                  <TD className="hidden sm:table-cell"><Comprobante g={g} /></TD>
+                  <TD><Comprobante g={g} /></TD>
                   {conRepartoViejo && (
-                    <TD>
+                    <TD data-rotulo="Reparto">
                       {g.reparto === 'TASA'
                         ? <span className="tabular block text-sm">{cantidad(g.tasa)} % por código</span>
                         : g.reparto === 'HORAS'
@@ -239,17 +250,20 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                           : <span className="block text-sm">Partes iguales</span>}
                     </TD>
                   )}
-                  <TD className="tabular text-right whitespace-nowrap">
+                  <TD data-rotulo="Importe" className="tabular whitespace-nowrap md:text-right">
                     <span className={anulado ? 'text-texto-suave line-through' : ''}>{moneda(g.monto, monedaGasto)}</span>
-                    {anulado && <Insignia tono="peligro" className="mt-1 ml-auto flex w-fit md:hidden">Anulado</Insignia>}
+                    {anulado && <Insignia tono="peligro" className="ml-2 md:hidden">Anulado</Insignia>}
                   </TD>
-                  <TD className="hidden text-xs text-texto-suave lg:table-cell">
+                  <TD className="hidden text-xs text-texto-suave xl:table-cell">
                     {nombreDe(g.registrador) ?? '—'}
                     <span className="block">{fechaHora(g.creado_en)}</span>
                   </TD>
                   {puedeRegistrar && (
-                    <TD className="text-right">
-                      {!anulado && <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'} />}
+                    <TD className="md:text-right">
+                      {!anulado && (
+                        <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'}
+                          caja={g.concepto.startsWith('DEPRECIACION_') ? '' : laCajaAlAnular(cajas?.get(g.id))} />
+                      )}
                     </TD>
                   )}
                 </TR>
@@ -324,7 +338,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
           detalle="sin los anulados ni la depreciación"
         />
       </div>
-    </>
+    </AvisoDeLaCaja>
   )
 }
 

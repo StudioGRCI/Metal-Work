@@ -35,6 +35,8 @@ const puesto = {
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     '**Control de activos**: cuando Administración carga el SOAT o el seguro de un vehículo, te llega el aviso y sale en «SOAT y seguro por pagar»; registras el pago con su comprobante. También el cobro de una venta y los pagos de la notaría.',
     '**Gastos del mes**: ahora los registras tú al pagarlos, con su comprobante; antes los registraba Administración. Pones el día del pago y el mes del consumo: la luz de noviembre pagada en diciembre es de noviembre.',
+    '**Gastos del mes** y **Control de activos** ya mueven la caja solos: al registrar el pago (o el cobro de una venta) eliges la cuenta y su movimiento sale en la **Caja diaria**. No lo anotes a mano. La depreciación no pide cuenta.',
+    '**«Es este que ya anoté»**: si ya habías escrito a mano ese ingreso o egreso, la ventana del cobro o del pago te pregunta si es el mismo. Al decir que sí, la caja no lo suma otra vez y los días cerrados quedan como están. Un solo movimiento puede ser de varios: un depósito que paga tres facturas.',
     'Pagas también la **OC de cada área administrativa** (Administración, RR. HH. y Contabilidad): te llega cuando Gerencia la aprueba, y tu pago le avisa a toda el área. Si falta su boleta, dice «Lo tiene» y el área.',
     'Los **recibos de los subcontratos de mano de obra** ahora los carga RR. HH.; los pagas igual en Recibos por honorarios y RR. HH. ve tu voucher.',
     'El recibo de mano de obra se paga cuando **Gerencia aprobó el costo** de su subcontrato: mientras tanto dice «Espera la aprobación de Gerencia», no cuenta en lo que tienes por pagar y te llega el aviso cuando lo aprueba.',
@@ -49,7 +51,7 @@ const puesto = {
       pasos: [
         'En **Cuentas por cobrar**, toca [[Registrar cobro]] en la factura.',
         'Pon el día del cobro, el importe, si con este cobro queda cancelada, el N.º de operación, la cuenta a la que entró y el voucher.',
-        'Entra solo a la caja diaria.',
+        'Entra solo a la caja diaria. Si ya lo habías anotado a mano, elige [[Es este que ya anoté]] y no se suma otra vez.',
       ],
     },
     {
@@ -66,7 +68,8 @@ const puesto = {
       cuando: 'Cuando pagas un servicio del local o un gasto de operación.',
       pasos: [
         'Entra a **Gastos del mes** y toca [[Registrar gasto]].',
-        'Elige el concepto, el día del pago y el mes del consumo; escribe el detalle, el importe y la moneda, y adjunta el comprobante.',
+        'Elige el concepto, el día del pago y el mes del consumo; escribe el detalle, el importe y la moneda, elige la cuenta de la que salió y adjunta el comprobante.',
+        'Su egreso sale solo en la **Caja diaria**. La depreciación no pide cuenta: no es un pago.',
         'Se reparte solo por horas entre las unidades que trabajaron ese mes. Uno mal registrado se anula con su motivo.',
       ],
     },
@@ -75,7 +78,7 @@ const puesto = {
       cuando: 'Cuando te llega el aviso de Administración.',
       pasos: [
         'En **Control de activos**, en «SOAT y seguro por pagar», toca [[Registrar pago]].',
-        'Pon el día del pago, el importe y la moneda, y adjunta el comprobante. Sale de la lista y queda «Pagado» para todos.',
+        'Pon el día del pago, el importe, la moneda y la cuenta de la que salió, y adjunta el comprobante. Sale de la lista, queda «Pagado» para todos y su egreso entra solo a la **Caja diaria**.',
         'El cobro de una venta y la notaría, desde la ficha del activo, en «Venta».',
       ],
     },
@@ -89,7 +92,7 @@ const puesto = {
       cuando: 'Cada día.',
       pasos: [
         'En **Caja diaria**, los pagos y cobros del sistema entran solos.',
-        'Lo demás, como ingreso o egreso; entre cuentas, como transferencia.',
+        'Lo demás, como ingreso o egreso; entre cuentas, como transferencia. Lo que anotaste a mano y después reconociste como un pago o un cobro dice de cuál es, y se anula desde ahí.',
         'Cierra el día de cada cuenta contra el estado de cuenta del banco. Los días cerrados quedan con su captura.',
       ],
       captura: { ruta: '/tesoreria/caja-diaria', pie: 'La caja diaria de cada cuenta.' },

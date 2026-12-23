@@ -1480,6 +1480,76 @@ export type Database = {
           }
         ]
       }
+      caja_movimientos_reconocidos: {
+        Row: {
+          id: string
+          movimiento_id: string
+          origen: string
+          origen_id: string
+          monto: number
+          detalle: string
+          operacion: string | null
+          registrado_por: string
+          anulado_por: string | null
+          anulado_en: string | null
+          motivo_anulacion: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          movimiento_id: string
+          origen: string
+          origen_id: string
+          monto: number
+          detalle: string
+          operacion?: string | null
+          registrado_por?: string
+          anulado_por?: string | null
+          anulado_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          movimiento_id?: string
+          origen?: string
+          origen_id?: string
+          monto?: number
+          detalle?: string
+          operacion?: string | null
+          registrado_por?: string
+          anulado_por?: string | null
+          anulado_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "caja_movimientos_reconocidos_anulado_por_fkey"
+            columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "caja_movimientos_reconocidos_movimiento_id_fkey"
+            columns: ["movimiento_id"]
+            isOneToOne: false
+            referencedRelation: "movimientos_caja"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "caja_movimientos_reconocidos_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       cajas: {
         Row: {
           id: string
@@ -18357,6 +18427,8 @@ export type Database = {
           p_ruta: string | null
           p_nombre: string | null
           p_cancela: boolean | null
+          p_caja: string | null
+          p_monto_cuenta: number | null
         }
         Returns: string
       }
@@ -19546,6 +19618,30 @@ export type Database = {
         }
         Returns: string
       }
+      caja_es_la_misma: {
+        Args: {
+          p_origen: string | null
+          p_origen_id: string | null
+          p_caja: string | null
+          p_monto: number | null
+          p_moneda: string | null
+          p_monto_cuenta: number | null
+        }
+        Returns: boolean
+      }
+      caja_monto_en_la_cuenta: {
+        Args: {
+          p_caja: string | null
+          p_monto: number | null
+          p_moneda: string | null
+          p_monto_cuenta: number | null
+          p_entra: boolean | null
+        }
+        Returns: {
+          monto: number | null
+          cambio: number | null
+        }
+      }
       caja_mover_por_pago: {
         Args: {
           p_origen: string | null
@@ -19562,12 +19658,37 @@ export type Database = {
         }
         Returns: string
       }
+      caja_origen_en_palabras: {
+        Args: {
+          p_origen: string | null
+        }
+        Returns: string
+      }
+      caja_origen_entra: {
+        Args: {
+          p_origen: string | null
+        }
+        Returns: boolean
+      }
+      caja_origen_nombre: {
+        Args: {
+          p_origen: string | null
+        }
+        Returns: string
+      }
       caja_saldo_al_empezar: {
         Args: {
           p_caja: string | null
           p_fecha: string | null
         }
         Returns: number
+      }
+      caja_su_documento_suma_al_costeo: {
+        Args: {
+          p_origen: string | null
+          p_origen_id: string | null
+        }
+        Returns: boolean
       }
       caja_texto_fecha: {
         Args: {
@@ -19579,6 +19700,20 @@ export type Database = {
         Args: {
           p_monto: number | null
           p_moneda: string | null
+        }
+        Returns: string
+      }
+      caja_tomar_lo_anotado: {
+        Args: {
+          p_origen: string | null
+          p_origen_id: string | null
+          p_tipo: string | null
+          p_movimiento: string | null
+          p_monto: number | null
+          p_moneda: string | null
+          p_monto_cuenta: number | null
+          p_descripcion: string | null
+          p_operacion: string | null
         }
         Returns: string
       }
@@ -26695,6 +26830,8 @@ export type Database = {
           p_moneda: string | null
           p_comprobante_ruta: string | null
           p_comprobante_nombre: string | null
+          p_caja: string | null
+          p_monto_cuenta: number | null
         }
         Returns: string
       }

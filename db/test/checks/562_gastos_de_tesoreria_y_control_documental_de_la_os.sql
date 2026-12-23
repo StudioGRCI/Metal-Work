@@ -28,6 +28,8 @@ select test.crear_usuario('QA562', 'Compras', 'qa-562-log@demo.pe', 'COMPRADOR',
 select test.crear_usuario('QA562', 'Personal', 'qa-562-rrhh@demo.pe', 'RECURSOS_HUMANOS', :'sede_id') as rrhh_id \gset
 select test.crear_usuario('QA562', 'Almacen', 'qa-562-alm@demo.pe', 'ALMACENERO', :'sede_id') as alm_id \gset
 select set_config('prueba.teso', :'teso_id', true);
+-- La cuenta de la caja de la que sale cada gasto (migración 20270104300000; el detalle, en el check 644).
+select set_config('prueba.caja', test.crear_caja('PEN')::text, true);
 select set_config('prueba.adm', :'adm_id', true);
 select set_config('prueba.ger', :'ger_id', true);
 select set_config('prueba.log', :'log_id', true);
@@ -72,28 +74,28 @@ set local session_replication_role = origin;
 -- 1. Gastos del mes ----------------------------------------------------------------------
 select pg_temp.como('teso');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', null, null)$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', null, null, current_setting('prueba.caja')::uuid, null)$q$,
   'Sin comprobante, el pago no entra', 'Falta el comprobante');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto2')::uuid, null, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', current_setting('prueba.ajeno'), 'ajeno.pdf')$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto2')::uuid, null, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', current_setting('prueba.ajeno'), 'ajeno.pdf', current_setting('prueba.caja')::uuid, null)$q$,
   'Con un comprobante que subió otra cuenta, no entra', 'no terminó de subir');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto2')::uuid, null, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', current_setting('prueba.vacio'), 'vacio.pdf')$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto2')::uuid, null, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', current_setting('prueba.vacio'), 'vacio.pdf', current_setting('prueba.caja')::uuid, null)$q$,
   'Con un comprobante vacío, no entra', 'no terminó de subir');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), (current_date - interval '14 months')::date, current_date, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null)$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), (current_date - interval '14 months')::date, current_date, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null, null, null)$q$,
   'El mes del gasto no va a más de un año antes del pago', 'El mes del gasto va de un año antes');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date + 1, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null)$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date + 1, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null, null, null)$q$,
   'El día del pago no es después de hoy', 'no puede ser después de hoy');
 -- El mes del consumo es el anterior al del pago (la luz de noviembre se paga en diciembre).
 select set_config('prueba.mes', (date_trunc('month', current_date) - interval '1 month')::date::text, true);
 set local role authenticated;
 select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_setting('prueba.mes')::date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN',
-  current_setting('prueba.voucher'), 'voucher.pdf') as gasto \gset
+  current_setting('prueba.voucher'), 'voucher.pdf', current_setting('prueba.caja')::uuid, null) as gasto \gset
 select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_setting('prueba.mes')::date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN',
-  current_setting('prueba.voucher'), 'voucher.pdf') as otra_vez \gset
-select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null) as depreciacion \gset
+  current_setting('prueba.voucher'), 'voucher.pdf', current_setting('prueba.caja')::uuid, null) as otra_vez \gset
+select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date, 'DEPRECIACION_MAQUINARIA', 'Depreciación de prueba 562', 80, 'PEN', null, null, null, null) as depreciacion \gset
 reset role;
 select test.afirmar(:'gasto' = current_setting('prueba.gasto') and :'otra_vez' = :'gasto', 'Tesorería registra el gasto con su comprobante, y el mismo envío no lo repite');
 select test.afirmar((select periodo = current_setting('prueba.mes')::date and fecha_pago = current_date
@@ -107,15 +109,15 @@ select test.afirmar((select periodo = date_trunc('month', current_date)::date fr
 select test.afirmar((select comprobante_ruta is null from public.gastos_generales_mes where id = :'depreciacion'::uuid),
   'La depreciación no es un pago: entra sin comprobante');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_setting('prueba.mes')::date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 999, 'PEN', current_setting('prueba.voucher'), 'voucher.pdf')$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_setting('prueba.mes')::date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 999, 'PEN', current_setting('prueba.voucher'), 'voucher.pdf', current_setting('prueba.caja')::uuid, null)$q$,
   'El mismo envío con otro importe lo dice', 'la primera vez que lo enviaste');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', current_setting('prueba.voucher'), 'voucher.pdf')$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(current_setting('prueba.gasto')::uuid, current_date, current_date, 'ELECTRICIDAD', 'Luz de prueba 562', 120.50, 'PEN', current_setting('prueba.voucher'), 'voucher.pdf', current_setting('prueba.caja')::uuid, null)$q$,
   'El mismo envío con otro mes lo dice', 'la primera vez que lo enviaste');
 
 select pg_temp.como('adm');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date, 'AGUA', 'Agua de prueba 562', 50, 'PEN', null, null)$q$,
+  $q$set local role authenticated; select public.registrar_gasto_del_mes(gen_random_uuid(), null, current_date, 'AGUA', 'Agua de prueba 562', 50, 'PEN', null, null, current_setting('prueba.caja')::uuid, null)$q$,
   'Administración ya no registra gastos del mes', 'tesoreria.gastos_del_mes');
 select test.debe_fallar(
   $q$set local role authenticated; select public.registrar_gasto_general(gen_random_uuid(), current_date, 'AGUA', 'Agua de prueba 562', 50, 'PEN', 'HORAS', null)$q$,
