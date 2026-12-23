@@ -54,12 +54,16 @@ end $$;
 select pg_temp.cambiar('reparto_de_la_linea_de_compra(uuid,numeric,boolean,timestamptz)', 'f39b8cdd8ef047741ea8026e42196968', array[
   -- Quien recibe: lo que le prestaron no es de esta compra, ni lo espera ya de ella.
   array[$t$           greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0)::numeric as falta,
-$t$, $t$           greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0)::numeric as pedido,
-           greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0) - coalesce(v.recibido, 0), 0)::numeric as falta,
+$t$, $t$           g.pedido, greatest(g.pedido - coalesce(v.recibido, 0), least(g.pedido, g.gastado))::numeric as falta,
 $t$],
   array[$t$           least(greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0),
-                 -- Si se compró otro$t$, $t$           least(greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0) - coalesce(v.recibido, 0), 0),
-                 -- Si se compró otro$t$],
+                 -- Si se compró otro material, lo prestado de él no gasta lo que Almacén puso del pedido.
+                 case when p.material <> l.material_id
+                      then coalesce(p.fuera, 0) + greatest(coalesce(v.salio, 0) - coalesce(l.cantidad_en_stock, 0), 0)
+                      else greatest(coalesce(v.salio, 0) + coalesce(p.fuera, 0)
+                                    - greatest(coalesce(l.cantidad_en_stock, 0) - coalesce(p.fuera_antes, 0), 0), 0) end)::numeric as entregado,
+$t$, $t$           least(g.pedido, g.gastado)::numeric as entregado, greatest(g.gastado - g.pedido, 0)::numeric as de_mas,
+$t$],
   array[$t$coalesce(v.vuelto, 0) as vuelto, l.devuelto_sin_reponer$t$, $t$coalesce(v.vuelto, 0) as vuelto, coalesce(v.ajeno, 0) as ajeno, l.devuelto_sin_reponer$t$],
   array[$t$      -- Lo que salió para el insumo sin lo que volvió, y si volvió algo.
       cross join lateral (
@@ -76,6 +80,19 @@ $t$],
                                 from (select coalesce(sum(e.cantidad), 0) as n from public.prestamos_entre_codigos e
                                        where e.movimiento_id = m.id and e.estado <> 'ANULADO') y) o
          where m.requerimiento_linea_id = l.id$t$],
+  array[$t$ and (p_hasta is null or m.registrado_en <= p_hasta)) v
+     where l.orden_compra_detalle_id$t$, $t$ and (p_hasta is null or m.registrado_en <= p_hasta)) v
+      -- `gastado`: lo que ya salió de esta compra por el insumo, recogido o prestado.
+      cross join lateral (
+        select greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0) as pedido,
+                 -- Si se compró otro material, lo prestado de él no gasta lo que Almacén puso del pedido.
+                 case when p.material <> l.material_id
+                      then coalesce(p.fuera, 0) + greatest(coalesce(v.salio, 0) - coalesce(l.cantidad_en_stock, 0), 0)
+                      else greatest(coalesce(v.salio, 0) + coalesce(p.fuera, 0)
+                                    - greatest(coalesce(l.cantidad_en_stock, 0) - coalesce(p.fuera_antes, 0), 0), 0) end as gastado) g
+     where l.orden_compra_detalle_id$t$],
+  -- El dueño que después recoge lo suyo lo saca de lo que dejó libre quien recibió su préstamo: también salió.
+  array[$t$(select sum(y.entregado) from l y)$t$, $t$(select sum(y.entregado) + least(sum(y.de_mas), sum(y.pedido - y.falta)) from l y)$t$],
   array[$t$      cross join lateral (select least(l.falta - l.entregado - q.repuesto, coalesce(v.regreso, 0)) as regreso,
                                  least(l.falta - l.entregado - q.repuesto, coalesce(v.regreso, 0), coalesce(v.se_fue, 0)) as se_fue) y
 $t$, $t$      cross join lateral (select least(l.falta - l.entregado - q.repuesto, greatest(coalesce(v.regreso, 0) - l.ajeno, 0)) as regreso,
@@ -102,7 +119,11 @@ $t$, $t$        -- Lo que le prestó otro código se cuenta en el dueño, contan
                                                       where e.movimiento_id = m.id and e.estado <> 'ANULADO')) as neta
           from (select greatest(m.cantidad::numeric - coalesce((select sum(d.cantidad::numeric) from public.movimientos_materiales d
                                                                   where d.devolucion_de = m.id and d.tipo = 'INGRESO'), 0), 0) as neta) q) n on true
-$t$]]);
+$t$],
+  -- Quien prestó lo suyo y después recoge se lleva más de lo que pidió de esta compra: todo eso salió. El
+  -- tope de lo pedido lo ofrecía para devolver al proveedor, y lo que quedaba ya era de otro.
+  array[$t$select sum(least(s.falta, s.de_otro + greatest(s.despues - greatest(s.en_stock - s.antes, 0), 0))) from s$t$,
+        $t$select sum(s.de_otro + greatest(s.despues - greatest(s.en_stock - s.antes, 0), 0)) from s$t$]]);
 
 select pg_temp.cambiar('registrar_prestamo_entre_codigos(uuid,uuid,numeric,uuid,text,text,text,text,uuid,jsonb,text)',
   'bd425b4317fbedc53ee13c479f193fae', array[
@@ -180,7 +201,8 @@ $t$, $t$    for v_dueno in
       select r.* from public.requerimientos r
        where r.estado = 'LISTO_EN_ALMACEN'
          and r.id in (select l.requerimiento_id from jsonb_array_elements(v_p.lineas) x
-                        join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid)
+                        join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid
+                        join public.v_rq_lineas_para_salida v on v.linea_id = l.id and v.pendiente > 0)
     loop
       perform public.fn_rq_avisar(v_dueno, 'Listo en almacén: ' || v_dueno.numero,
         format('Volvió lo que Almacén había prestado a otro código: %s ya puede recogerlo · %s',
@@ -273,7 +295,8 @@ select pg_temp.cambiar('recorrido_de_requerimientos(uuid[])', '7a26570ea5e77d70a
       from (
         select distinct on (y.rq) y.*
           from prestadas y
-         where not exists (select 1 from public.v_rq_lineas_para_salida v
+         where exists (select 1 from public.v_rq_lineas_para_salida v where v.requerimiento_id = y.rq and v.pendiente > 0)
+           and not exists (select 1 from public.v_rq_lineas_para_salida v
                             where v.requerimiento_id = y.rq
                               and v.pendiente > (select coalesce(sum(o.cantidad), 0) from prestadas o where o.linea = v.linea_id))
          order by y.rq, y.falta_pedir desc, y.desde, y.prestamo) u

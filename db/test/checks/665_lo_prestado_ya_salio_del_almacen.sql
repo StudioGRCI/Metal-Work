@@ -439,6 +439,39 @@ rollback to dos;
 select pg_temp.presta('x', 2, p_de => 'b:2', p_rq => 'c');
 select pg_temp.igual(pg_temp.almacen(), 'hay 3, separado 3 (A 3)', 'Si todo es de B, a A no se le quita nada de la compra');
 
+-- B ya prestó lo suyo y después se lleva con su requerimiento lo de A: sus dos cuentas valen, y C, que
+-- espera en la misma compra, no recibe lo que no hay.
+rollback to nada;
+select pg_temp.pide('a', 5), pg_temp.pide('b', 5), pg_temp.pide('c', 5);
+select pg_temp.compra('oc1', 15);
+select pg_temp.llegan('oc1', 10);
+select pg_temp.presta('b', 5);
+select pg_temp.presta('a', 5, p_rq => 'b');
+select pg_temp.igual(pg_temp.almacen() || ' · ' || pg_temp.esta('c'), 'hay 0, separado 0 · EN_ATENCION 5/0', 'Quien ya prestó lo suyo y recibe de otro no hace aparecer nada para C');
+
+-- A prestó a C lo suyo y después recoge de lo que llegó y C ya no necesita: de la compra no queda nada, y
+-- lo que hay es de B.
+rollback to nada;
+select pg_temp.pide('a', 5), pg_temp.pide('c', 5);
+select pg_temp.compra('oc1', 10);
+select pg_temp.llegan('oc1', 5);
+select pg_temp.presta('a', 5, p_rq => 'c');
+select pg_temp.entra('almacenero');
+select public.registrar_recepcion_material(pg_temp.id('el resto'), (select d.id from public.orden_compra_material_detalles d where d.orden_compra_id = pg_temp.id('oc1')), 5, 'T001-666');
+set constraints all immediate;
+set constraints all deferred;
+select public.registrar_ingreso_almacen(pg_temp.id('stock b'), pg_temp.id('m1'), 5, 'SALDO_INICIAL', 'Saldo 665', null, 'PEN', null);
+reset role;
+select pg_temp.pide('b', 5, 5);
+select pg_temp.recoge('a', 5);
+select pg_temp.igual(pg_temp.almacen(), 'hay 5, separado 5 (B 5)', 'A se llevó lo que C dejó libre, y quedan los 5 de B');
+select pg_temp.entra('almacenero');
+select pg_temp.igual(coalesce((select trim_scale(i.se_puede)::text from public.ingresos_para_devolver() i where i.ingreso_id = pg_temp.id('llegada oc1')), '0'), '0',
+  'De esa compra ya no hay nada que devolver al proveedor');
+select pg_temp.entra('requerimientos');
+select pg_temp.igual(pg_temp.espera('a'), 'Almacén YA_LLEGO_TODO', 'Y A, que ya se llevó todo, no espera ninguna reposición');
+reset role;
+
 -- ================================ 8. Lo prestado era del stock de Almacén, no de la compra
 rollback to nada;
 select pg_temp.entra('almacenero');
