@@ -420,7 +420,8 @@ export function FilaDePersona({
             etiqueta="Contraseña nueva"
             htmlFor={`clave-${persona.id}`}
             requerido
-            ayuda="Anótala y entrégasela: no se vuelve a mostrar"
+            ayuda="Anótala y entrégasela: no se vuelve a mostrar. Al cambiarla, la persona sale de todos sus aparatos y entra con la nueva."
+            ayudaEnIcono={false}
           >
             <Entrada
               id={`clave-${persona.id}`}
