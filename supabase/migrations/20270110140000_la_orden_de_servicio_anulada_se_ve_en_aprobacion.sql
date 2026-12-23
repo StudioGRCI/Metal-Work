@@ -14,6 +14,9 @@
 -- que la orden de compra (20261022150000). La rechazada que además se anula sigue como
 -- rechazada: eso es lo que Gerencia decidió.
 --
+-- Y las decididas van por la fecha en que se decidieron o anularon, la última primero, no
+-- por la de su pedido: la función da trescientas, y así ninguna de hoy se queda fuera.
+--
 -- Lo demás no cambia: ni quién puede leerla, ni qué espera, ni la parte de las OC. En
 -- producción, al 2026-12-23, no hay ninguna orden de servicio anulada.
 --
@@ -29,7 +32,7 @@ begin
   if huella is null then
     raise exception 'Falta la función documentos_por_aprobar: esta base no tiene las migraciones anteriores.';
   end if;
-  if huella not in ('e594bfc861c0ff0b920ca94c11ce57c5', '05b9bd8f42ec6a056093e3cd4dffe1ad') then
+  if huella not in ('e594bfc861c0ff0b920ca94c11ce57c5', '58586217e14fa585493bb99e75929239') then
     raise exception 'La función documentos_por_aprobar no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
   end if;
 end $$;
@@ -54,7 +57,7 @@ begin
                                 from jsonb_array_elements(coalesce(c.lineas_rechazadas, c.lineas_anuladas)) x), 0),
            c.monto_pen, c.condicion_pago, c.dias_credito, public.fecha_prometida_de_compra(c.id, null), c.aprobacion as x_aprobacion,
            coalesce(c.aprobacion_pedida_en, c.creado_en) as x_pedida,
-           public.puesto(uc), public.puesto(coalesce(un, ua, ur)), coalesce(c.anulada_en, c.aprobado_en, c.rechazado_en),
+           public.puesto(uc), public.puesto(coalesce(un, ua, ur)), coalesce(c.anulada_en, c.aprobado_en, c.rechazado_en) as x_decidida,
            coalesce(c.motivo_anulacion, c.motivo_rechazo), c.motivo,
            coalesce(nullif(l.ordenes, array[]::text[]),
                     array(select distinct x->>'orden' from jsonb_array_elements(coalesce(c.lineas_rechazadas, c.lineas_anuladas)) x
@@ -118,7 +121,10 @@ begin
         or (a.anulada and s.anulado_en > now() - interval '30 days')
         or (not a.anulada and s.aprobacion in ('APROBADA', 'RECHAZADA') and coalesce(s.aprobado_en, s.rechazado_en) > now() - interval '30 days')
   ) t
-  order by t.x_aprobacion = 'POR_APROBAR' desc, t.x_pedida desc
+  -- Lo que espera, y después lo último que se decidió o anuló: con más de trescientas en
+  -- el mes, la que se pidió hace tiempo y se decide hoy no entraba, y nada decía cómo quedó.
+  order by t.x_aprobacion = 'POR_APROBAR' desc,
+           case when t.x_aprobacion = 'POR_APROBAR' then t.x_pedida else t.x_decidida end desc
   limit 300;
 end;
 $$;

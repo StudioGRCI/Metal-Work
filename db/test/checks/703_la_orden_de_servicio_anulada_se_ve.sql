@@ -84,6 +84,29 @@ select test.afirmar((select count(*) from public.documentos_por_aprobar() d wher
 select test.debe_fallar($$ select public.aprobar_orden_servicio(pg_temp.id('espera_anulada')) $$, 'la anulada no se aprueba');
 reset role;
 
+-- ------------------------------------------------ con más de trescientas en el mes, la que se decide hoy sale
+savepoint muchas;
+set local session_replication_role = replica;
+do $$
+declare v_columnas text := (select string_agg(quote_ident(column_name), ', ') from information_schema.columns
+                             where table_schema = 'public' and table_name = 'ordenes_servicio' and is_generated = 'NEVER');
+begin
+  execute format($sql$
+    insert into public.ordenes_servicio (%1$s)
+    select %1$s from (
+      select (jsonb_populate_record(s, jsonb_build_object('id', gen_random_uuid(), 'numero', 'OS-CHK703-' || n,
+                                                          'creado_en', now() - interval '2 days', 'aprobado_en', now() - interval '1 day'))).*
+        from public.ordenes_servicio s, generate_series(1, 320) n where s.id = pg_temp.id('aprobada')) x $sql$, v_columnas);
+end $$;
+update public.ordenes_servicio set creado_en = now() - interval '50 days' where id in (pg_temp.id('aprobada_anulada'), pg_temp.id('espera'));
+set local session_replication_role = origin;
+select pg_temp.como('gerente'); set local role authenticated;
+select test.afirmar((select count(*) from public.documentos_por_aprobar()) = 300, 'son más de trescientas');
+select pg_temp.es('aprobada_anulada', 'ANULADA · ' || current_setting('prueba.logistica') || ' · El cliente retiró la unidad', 'la que se pidió hace cincuenta días y se anuló hoy sale');
+select pg_temp.es('espera', 'POR_APROBAR · nadie · sin motivo', 'y la que espera desde entonces, también');
+reset role;
+rollback to savepoint muchas;
+
 -- ------------------------------------------------ quién puede leerla no cambia
 select pg_temp.como('comprador'); set local role authenticated;
 select pg_temp.es('espera_anulada', 'ANULADA · ' || current_setting('prueba.logistica') || ' · El cliente retiró la unidad', 'Logística, que ve las compras, lee lo mismo');

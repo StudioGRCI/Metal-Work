@@ -521,6 +521,9 @@ function CompraPorAprobar({
 
         {aprueba ? (
           <DecisionCompra
+            // Con otro pedido nace de nuevo: la ventana de «Rechazar» que quedó a medias, su
+            // motivo o el rojo de antes no son de lo que ahora espera.
+            key={c.pedida_en}
             id={c.id}
             numero={c.nombre}
             tipo={c.tipo}

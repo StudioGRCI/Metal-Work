@@ -38,6 +38,7 @@
  *  13. Logística le sube el precio a una que todavía espera y la aprueba otra persona:
  *      la tarjeta, que muestra lo de antes, no lo da por aprobado en verde. Lo que otra
  *      persona decidió no le quita el cursor a lo que se acaba de decidir con el teclado.
+ *      La que vuelve a esperar no trae la ventana de «Rechazar» que quedó a medias.
  *      Al volver tras un rato en otra aplicación, lo decidido ya no está arriba.
  *
  * Solo en el banco. Prende la regla de aprobación y la deja como estaba; aparta
@@ -556,9 +557,12 @@ try {
   // ---------------------------------------------- 13. Lo que hace otra persona mientras se decide, y volver después de un rato
   {
     const c = []
-    for (let i = 0; i < 5; i += 1) c.push(await compra(`OTRA${i}`, materiales[i].id))
+    for (let i = 0; i < 7; i += 1) c.push(await compra(`OTRA${i}`, materiales[i].id))
+    const suya = await servicio(conCuenta, `QTM_${SUFIJO}_26/21`)
     await abrir()
     await precio(c[1], 900)
+    await comoPuesto('logistica', [`select public.corregir_orden_servicio($1, 'OFICINA', null, null)`, [suya.id]])
+    await comoPuesto('gerencia', [`select public.aprobar_orden_servicio($1)`, [suya.id]])
     await comoPuesto('gerencia', [`select public.aprobar_compra($1)`, [c[1].id]])
     await comoPuesto('gerencia', [`select public.rechazar_compra($1, 'Se compra a otro proveedor')`, [c[3].id]])
     comprobar((await estado(c[1])) === 'APROBADA' && (await estado(c[3])) === 'RECHAZADA', 'otra persona aprueba una que subió de precio y rechaza otra; esta pantalla no lo sabe')
@@ -569,6 +573,8 @@ try {
     const dice = limpio(await tarjeta(c[1]).innerText())
     comprobar(/\b50[.,]00\b/.test(dice) && dice.includes(`${c[1].numero}: cambió y ahora está aprobada. Mira cómo quedó en «Decididas».`),
       'la que subió de precio antes de aprobarse muestra el monto de antes, y dice que cambió')
+    const servicioAjeno = limpio(await tarjeta(suya).innerText())
+    comprobar(servicioAjeno.includes(`QTM_${SUFIJO}_26/21`) && servicioAjeno.includes(`${suya.numero}: cambió y ahora está aprobada.`), 'y la de servicio que pasó a otro código, también')
     const verdes = await Promise.all([c[0], c[1]].map((o) => loQueQuedo(o).locator('[role="status"]').evaluate((e) => getComputedStyle(e).color).catch(() => null)))
     comprobar(verdes[0] !== null && verdes[1] !== null && verdes[0] !== verdes[1], `y no lo dice en verde (${verdes.join(' y ')})`)
     comprobar(limpio(await loQueQuedo(c[3]).innerText().catch(() => '')) === `${c[3].numero}: ahora está rechazada.`, 'la que rechazó otra persona dice que está rechazada')
@@ -577,6 +583,31 @@ try {
     comprobar(await aprobar(c[2]).evaluate((e) => e === document.activeElement), 'y Tab llega a «Aprobar» de la siguiente que espera')
     await tarjeta(c[1]).evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }))
     await pagina.screenshot({ path: `${CAPTURAS}/toque-cambio-antes-${ANCHO}.png` })
+
+    // «Rechazar» a medio escribir en una que entretanto aprueba otra persona y Logística cambia: vuelve sin la ventana.
+    let soltar = () => {}
+    let retener = true
+    await pagina.route('**/compras/aprobacion*', async (ruta) => {
+      if (retener && ruta.request().method() === 'POST' && ruta.request().headers()['next-action']) {
+        retener = false
+        await new Promise((listo) => (soltar = listo))
+      }
+      await ruta.continue().catch(() => {})
+    })
+    await punto(...(await centro(c[5])))
+    await hasta(() => !retener, (v) => v, 5000)
+    await tarjeta(c[4]).getByRole('button', { name: 'Rechazar', exact: true }).click()
+    await ventana.locator('textarea[name="motivo"]').fill('Está cara frente a la última compra')
+    await comoPuesto('gerencia', [`select public.aprobar_compra($1)`, [c[4].id]])
+    soltar()
+    await loQueQuedo(c[4]).waitFor({ timeout: 15000 }).catch(() => {})
+    comprobar((await ventana.count()) === 0 && (await loQueQuedo(c[4]).count()) === 1, 'la que se estaba rechazando y aprobó otra persona dice cómo quedó')
+    await precio(c[4], 70)
+    await punto(...(await centro(c[6])))
+    await aprobar(c[4]).waitFor({ timeout: 15000 }).catch(() => {})
+    await esperar(2500)
+    comprobar((await aprobar(c[4]).count()) === 1 && (await ventana.count()) === 0, 'y al volver a esperar no se abre sola la ventana de «Rechazar» que quedó a medias')
+    await pagina.unroute('**/compras/aprobacion*')
 
     // Pasar a otra aplicación y volver, como lo ve la página.
     const fuera = (ms) =>
@@ -595,8 +626,8 @@ try {
     const habia = await arriba()
     await fuera(5000)
     await esperar(1500)
-    comprobar(habia === 3 && (await arriba()) === 3, `al volver a los pocos segundos, lo decidido sigue en su sitio (${habia} y ${await arriba()})`)
-    const nueva = await compra('NUEVA', materiales[5].id)
+    comprobar(habia === 6 && (await arriba()) === 6, `al volver a los pocos segundos, lo decidido sigue en su sitio (${habia} y ${await arriba()})`)
+    const nueva = await compra('NUEVA', materiales[7].id)
     await fuera(60 * 60 * 1000)
     await aprobar(nueva).waitFor({ timeout: 15000 }).catch(() => {})
     const quedan = [c[2], c[4], nueva].map((o) => o.fila).join(' ')
