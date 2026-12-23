@@ -17,6 +17,8 @@ export const CLAVES_DEL_ENVIO = [
   // El recibo por honorarios del personal y su pago (20261214200000).
   'rxh_personal',
   'pago_rxh_personal',
+  // El depósito de un sueldo de la oficina (20270124100000).
+  'pago_oficina',
   // La orden de pago de un tributo y su pago (20261230601000).
   'orden_tributo',
   'pago_tributo',

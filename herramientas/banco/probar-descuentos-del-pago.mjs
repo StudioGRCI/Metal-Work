@@ -371,6 +371,8 @@ try {
     await v.getByLabel('Cada cuánto se le paga').selectOption('MES')
     await v.locator('input[name="desde"]').fill(`${mes}-01`)
     await v.locator('input[name="monto"]').fill('2600')
+    // De un mes que ya pasó, el formulario pide elegirlo; de este, ya sale así.
+    await v.locator('select[name="deposito"]').selectOption('falta')
     const vista = await texto(v.locator('[data-vista-descuentos]'))
     comprobar(
       vista.includes(`− ${soles(150)}`) && vista.includes(`− ${soles(50)}`) && vista.includes(`Se le paga ${soles(2400)}`),

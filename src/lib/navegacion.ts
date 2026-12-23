@@ -852,6 +852,9 @@ export const NAVEGACION = [
       { titulo: 'Pagos de servicio', ruta: '/tesoreria/pagos-de-servicio', icono: BanknoteArrowUp, permiso: ['tesoreria.pagar_servicios', 'tesoreria.ver_documentos'], descripcion: 'Las órdenes de servicio aprobadas, pagadas al proveedor con su voucher', disponible: true },
       // La paga Tesorería; la arma RR. HH. (está también en su grupo, con su permiso).
       { titulo: 'Planilla diaria', ruta: '/planilla-diaria', icono: Banknote, permiso: 'planilla_diaria.pagar', descripcion: 'Pagar a cada persona a su cuenta, con comprobante y boleta', disponible: true },
+      // Los registra RR. HH. en «Pagos de la oficina» y los deposita Tesorería: cuánto gana cada
+      // persona lo leen solo ellos dos, y Gerencia no la abre (migración 20270124100000).
+      { titulo: 'Sueldos de la oficina', ruta: '/tesoreria/sueldos-oficina', icono: Coins, permiso: 'tesoreria.registrar_pagos', descripcion: 'Depositar el sueldo de cada persona de la oficina a su cuenta', disponible: true },
       // Los sube Administración contra cada subcontrato; Contabilidad los consulta por la retención.
       {
         titulo: 'Recibos por honorarios',
@@ -1378,6 +1381,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           // El SOAT, el seguro y la notaría de los activos, con su comprobante (pedido 18).
           '/activos',
           '/planilla-diaria',
+          '/tesoreria/sueldos-oficina',
         ],
       },
       { titulo: 'Consultas', rutas: ['/cotizaciones/pdf', '/almacen/compras'] },
@@ -1948,6 +1952,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/subcontratos/area', corto: 'Subcontratos' },
   { ruta: '/rrhh/subcontratos', corto: 'Mano de obra' },
   { ruta: '/tesoreria/recibos-por-honorarios', corto: 'Honorarios' },
+  { ruta: '/tesoreria/sueldos-oficina', corto: 'Sueldos' },
   { ruta: '/tesoreria/caja-diaria', corto: 'Caja' },
   // Al final: así no le quita la pestaña a nadie que no tenga menú propio.
   { ruta: '/almacen/stock', corto: 'Stock' },

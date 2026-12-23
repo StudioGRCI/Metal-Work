@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { ComposicionDelCosto } from '@/components/expediente/composicion-costo'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
+import { ConRotulo } from '@/components/ui/con-rotulo'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
@@ -45,17 +46,24 @@ export function CostosYControles({ ordenId, datos, puedeRegistrarGasto, puedeRev
   </div>
 }
 
-export function ControlDeSalida({ ordenId, datos, puedeControlar, puedeVerCosteo, puedeSolicitar, ordenCerrada }: {
+/** El ingreso del vehículo de la OT, donde va hoy su ficha: `enlace` nulo si quien mira no ve los vehículos o no hay ingreso. */
+/** El ingreso donde va la ficha: `null` si la OT no tiene ninguno enlazado; `'sin-leer'` si la base no contestó; `'no-lo-ve'` a quien no abre Vehículos. */
+export type FichaEnElVehiculo = { id: string; ingreso_en: string } | null | 'sin-leer' | 'no-lo-ve'
+
+export function ControlDeSalida({ ordenId, datos, puedeControlar, puedeVerCosteo, puedeSolicitar, ordenCerrada, enElVehiculo }: {
   ordenId: string
   datos: Datos
   puedeControlar: boolean
   puedeVerCosteo: boolean
   puedeSolicitar: boolean
   ordenCerrada: boolean
+  enElVehiculo: FichaEnElVehiculo
 }) {
   const salidaCompleta = Boolean(datos.control?.salida_cerrada_en && datos.control.escaneo_ruta)
   return <div className="space-y-4">
-    {(puedeControlar || puedeVerCosteo) && <FichaVehicular ordenId={ordenId} datos={datos} editable={puedeControlar && !ordenCerrada} />}
+    {puedeControlar && !ordenCerrada
+      ? <FichaVehicular ordenId={ordenId} datos={datos} />
+      : (puedeControlar || puedeVerCosteo) && <FichaEnLectura ordenId={ordenId} datos={datos} enElVehiculo={enElVehiculo} />}
     <RevisionDeSalida ordenId={ordenId} datos={datos}
       puedeSolicitar={puedeSolicitar && !ordenCerrada} salidaCompleta={salidaCompleta} />
   </div>
@@ -140,8 +148,14 @@ function ResumenCosteo({ ordenId, lineas, delCodigo }: { ordenId: string; lineas
             No se pudo leer el costo del código {delCodigo.codigo}. Recarga la pantalla; si sigue igual, avisa a Sistemas.
           </p>}
       <SeccionDesplegable titulo="Lo cargado solo a esta OT"
-        descripcion="Como se costeaba la OT antes del código. No es el costo de la unidad: los gastos aprobados y la merma de esta OT ya están en el del código, y la planilla repartida no, porque el código cuenta las horas de cada persona.">
-        <div className="space-y-4">{deLaOt}{enlaceDetalle}</div>
+        descripcion="No es el costo de la unidad: ese es el de su código.">
+        <div className="space-y-4">
+          <p className="text-sm text-texto-suave">
+            Como se costeaba la OT antes del código. Los gastos aprobados y la merma de esta OT ya están en el costo del código; la planilla
+            repartida no, porque el código cuenta las horas de cada persona.
+          </p>
+          {deLaOt}{enlaceDetalle}
+        </div>
       </SeccionDesplegable>
     </TarjetaCuerpo>
   </Tarjeta>
@@ -220,7 +234,72 @@ function estadoDeItem(valor: unknown, fase: 'ingreso' | 'salida'): string {
   return typeof dato === 'string' ? dato : ''
 }
 
-function FichaVehicular({ ordenId, datos, editable }: { ordenId: string; datos: Datos; editable: boolean }) {
+const CATEGORIAS_DE_LA_FICHA: [string, string][] = [
+  ['CABINA_EXTERIOR', 'Cabina exterior'], ['ACCESORIOS', 'Accesorios'], ['CABINA_INTERIOR', 'Cabina interior'], ['HERRAMIENTAS', 'Herramientas'],
+]
+const ESTADO_DE_ITEM: Record<string, string> = { CONFORME: 'Conforme', NO_TIENE: 'No tiene', OBSERVADO: 'Observado' }
+
+/**
+ * La ficha para quien solo la consulta. Salía como un formulario apagado y
+ * vacío, sin botón de guardar, y parecía que faltaba llenarlo: desde el
+ * 2026-10-15 la ficha va en el ingreso de cada vehículo. La que sí se llenó en
+ * la OT se lee aquí con lo que tiene.
+ */
+function FichaEnLectura({ ordenId, datos, enElVehiculo }: { ordenId: string; datos: Datos; enElVehiculo: FichaEnElVehiculo }) {
+  const c = datos.control
+  if (!c) {
+    const ingreso = typeof enElVehiculo === 'string' ? null : enElVehiculo
+    return <Tarjeta data-ficha-en-el-vehiculo>
+      <TarjetaCabecera titulo="Ficha única de ingreso y salida" />
+      <TarjetaCuerpo>
+        <SinDatos compacto titulo="Se llena en el ingreso del vehículo, no en la OT"
+          descripcion={ingreso
+            ? `El vehículo de esta OT entró a la planta el ${fecha(ingreso.ingreso_en)}.`
+            : `${enElVehiculo === 'sin-leer' ? 'No se pudo leer su ingreso: vuelve a cargar la pantalla. ' : enElVehiculo === null ? 'Esta OT todavía no tiene enlazado el ingreso de su vehículo. ' : ''}Requerimientos la lleva en «Vehículos», con las fotos de cómo entró y cómo salió la unidad.`}
+          accion={ingreso && <Link href={`/vehiculos/${ingreso.id}`} className="inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0">Ver su ficha en Vehículos</Link>} />
+      </TarjetaCuerpo>
+    </Tarjeta>
+  }
+  const partes: [string, string | null][] = [
+    ['Placa', c.placa], ['Marca', c.marca],
+    ['Ingreso', [c.fecha_ingreso && fecha(c.fecha_ingreso), c.conductor_ingreso, c.dni_ingreso && `DNI ${c.dni_ingreso}`].filter(Boolean).join(' · ')],
+    ['Combustible al ingreso', c.combustible_ingreso],
+    ['Salida', [c.fecha_salida && fecha(c.fecha_salida), c.conductor_salida, c.dni_salida && `DNI ${c.dni_salida}`].filter(Boolean).join(' · ')],
+    ['Combustible a la salida', c.combustible_salida],
+    ['Accesorios adicionales', c.adicionales], ['Trabajos realizados', c.trabajos],
+    ['Observación de ingreso', c.observacion_ingreso], ['Observación de salida', c.observacion_salida],
+  ]
+  const items = c.items && typeof c.items === 'object' && !Array.isArray(c.items) ? c.items : {}
+  return <Tarjeta>
+    <TarjetaCabecera titulo="Ficha única de ingreso y salida"
+      descripcion={`Ingreso: ${c.ingreso_cerrado_en ? `cerrado el ${fechaHora(c.ingreso_cerrado_en)}` : 'sin cerrar'} · Salida: ${c.salida_cerrada_en ? `cerrada el ${fechaHora(c.salida_cerrada_en)}` : 'sin cerrar'}`}
+      acciones={<span className="flex flex-wrap items-center gap-x-4 text-sm">
+        <a className="inline-flex min-h-11 items-center text-acento hover:underline sm:min-h-0" href={`/ordenes/${ordenId}/control-vehicular/pdf`} target="_blank" rel="noopener noreferrer">Descargar ficha PDF</a>
+        {datos.escaneoUrl && <a className="inline-flex min-h-11 items-center text-acento hover:underline sm:min-h-0" href={datos.escaneoUrl} target="_blank" rel="noopener noreferrer">Ver escaneo firmado</a>}
+      </span>} />
+    <TarjetaCuerpo className="space-y-4">
+      <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        {partes.filter(([, valor]) => valor?.trim()).map(([rotulo, valor]) => <ConRotulo key={rotulo} rotulo={rotulo}><span className="whitespace-pre-wrap">{valor}</span></ConRotulo>)}
+      </dl>
+      {CATEGORIAS_DE_LA_FICHA.map(([clave, titulo]) => {
+        const marcados = datos.items.filter((i) => i.categoria === clave)
+          .map((i) => ({ ...i, ingreso: estadoDeItem(Reflect.get(items, i.codigo), 'ingreso'), salida: estadoDeItem(Reflect.get(items, i.codigo), 'salida') }))
+          .filter((i) => i.ingreso || i.salida)
+        return marcados.length > 0 && <Pliegue key={clave} enCaja titulo={`${titulo} (${marcados.length})`}>
+          <ul className="divide-y divide-borde text-sm">
+            {marcados.map((i) => <li key={i.codigo} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+              <span>{i.nombre}</span>
+              <span className="text-xs text-texto-suave">Ingreso: {ESTADO_DE_ITEM[i.ingreso] ?? 'pendiente'} · Salida: {ESTADO_DE_ITEM[i.salida] ?? 'pendiente'}</span>
+            </li>)}
+          </ul>
+        </Pliegue>
+      })}
+    </TarjetaCuerpo>
+  </Tarjeta>
+}
+
+/** El formulario, solo para quien la llena: a quien consulta, `FichaEnLectura`. */
+function FichaVehicular({ ordenId, datos }: { ordenId: string; datos: Datos }) {
   const c = datos.control
   const ingresoCerrado = Boolean(c?.ingreso_cerrado_en)
   const salidaCerrada = Boolean(c?.salida_cerrada_en)
@@ -245,7 +324,7 @@ function FichaVehicular({ ordenId, datos, editable }: { ordenId: string; datos: 
       </div>
       <form onSubmit={enviar} className="space-y-5">
         <input type="hidden" name="orden_id" value={ordenId} />
-        <fieldset disabled={!editable || enviando || salidaCerrada} className="space-y-4">
+        <fieldset disabled={enviando || salidaCerrada} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Campo etiqueta="Placa" htmlFor="cv-placa"><Entrada id="cv-placa" name="placa" maxLength={30} defaultValue={c?.placa ?? ''} readOnly={ingresoCerrado} /></Campo>
             <Campo etiqueta="Marca" htmlFor="cv-marca"><Entrada id="cv-marca" name="marca" maxLength={80} defaultValue={c?.marca ?? ''} readOnly={ingresoCerrado} /></Campo>
@@ -264,7 +343,7 @@ function FichaVehicular({ ordenId, datos, editable }: { ordenId: string; datos: 
             <Campo etiqueta="Observación de ingreso" htmlFor="cv-oi"><AreaTexto id="cv-oi" name="observacion_ingreso" rows={2} defaultValue={c?.observacion_ingreso ?? ''} readOnly={ingresoCerrado} /></Campo>
             <Campo etiqueta="Observación de salida" htmlFor="cv-os"><AreaTexto id="cv-os" name="observacion_salida" rows={2} defaultValue={c?.observacion_salida ?? ''} /></Campo>
           </div>
-          {['CABINA_EXTERIOR','ACCESORIOS','CABINA_INTERIOR','HERRAMIENTAS'].map(cat => <Pliegue key={cat} enCaja titulo={({ CABINA_EXTERIOR: 'Cabina exterior', ACCESORIOS: 'Accesorios', CABINA_INTERIOR: 'Cabina interior', HERRAMIENTAS: 'Herramientas' } as Record<string,string>)[cat]}>
+          {CATEGORIAS_DE_LA_FICHA.map(([cat, titulo]) => <Pliegue key={cat} enCaja titulo={titulo}>
             <div className="space-y-3">{datos.items.filter(i => i.categoria === cat).map(i => {
               const estados = c?.items && typeof c.items === 'object' && !Array.isArray(c.items) ? Reflect.get(c.items, i.codigo) : null
               return <div key={i.codigo} className="grid gap-2 border-b border-borde pb-3 sm:grid-cols-[1fr_10rem_10rem]">
@@ -280,13 +359,13 @@ function FichaVehicular({ ordenId, datos, editable }: { ordenId: string; datos: 
         </fieldset>
         {error && <p role="alert" className="text-sm text-peligro">{error}</p>}
         {resultado?.ok && <p role="status" className="text-sm text-exito">{resultado.mensaje}</p>}
-        {editable && !salidaCerrada && <div className="flex flex-wrap gap-2">
+        {!salidaCerrada && <div className="flex flex-wrap gap-2">
           <Boton type="submit" value="GUARDAR" cargando={enviando} variante="secundario">Guardar avance</Boton>
           {!ingresoCerrado && <Boton type="submit" value="CERRAR_INGRESO" cargando={enviando}>Cerrar ingreso</Boton>}
           {ingresoCerrado && <Boton type="submit" value="CERRAR_SALIDA" cargando={enviando}>Cerrar salida</Boton>}
         </div>}
       </form>
-      {editable && salidaCerrada && !c?.escaneo_ruta && <form onSubmit={escaneo.alEnviar} className="space-y-2 rounded-[var(--radius-base)] border border-borde p-3">
+      {salidaCerrada && !c?.escaneo_ruta && <form onSubmit={escaneo.alEnviar} className="space-y-2 rounded-[var(--radius-base)] border border-borde p-3">
         <input type="hidden" name="orden_id" value={ordenId} />
         <Campo etiqueta="Escaneo firmado en PDF" htmlFor="cv-scan" requerido><ElegirArchivo id="cv-scan" name="pdf" accept="application/pdf,.pdf" hastaMb={15} required /></Campo>
         {escaneo.error && <p role="alert" className="text-peligro">{escaneo.error}</p>}

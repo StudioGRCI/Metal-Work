@@ -10,6 +10,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { Pliegue, SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { fichaTecnicaDeLaOt, otEmitidaEnSistema, porQueYaNoSeCorrige, versionesDeLosPdf } from '@/lib/datos/crear-ot'
+import { enlaceDelCodigoPara, tallerDelCodigoPara } from '@/lib/dominio/enlace-del-codigo'
 import { ESTADO_ETAPA, TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 import { fecha, fechaHora, hoyLima, numero as fmtNumero, puesto, porcentaje } from '@/lib/format'
 import { nombreDeUnidad } from '@/lib/dominio/unidades'
@@ -48,6 +49,7 @@ import {
 import { observacionesDeOrden } from '@/lib/datos/observaciones'
 import { pendientesDeOrden } from '@/lib/datos/pendientes-ot'
 import { terminoDelCodigoDeLaOt } from '@/lib/datos/tiempos-entrega'
+import { ultimoIngresoDeLaOt } from '@/lib/datos/vehiculos'
 import {
   areasDeSuMano,
   areasParaArmar,
@@ -80,6 +82,8 @@ import { MaterialesDeOrden } from './materiales'
 import { AtencionMaterialesDeOrden } from './atencion-materiales'
 import { MermaDeOrden } from './merma'
 import { CostosYControles, ControlDeSalida, type CostoDelCodigoEnOt } from './costos-y-controles'
+import { EnSuCodigo, EtapasPorSuCodigo } from './en-su-codigo'
+import { TareasSoloDeLaOt } from './tareas-solo-de-la-ot'
 import { Etapas } from './etapas'
 import { FichaTaller } from './ficha-taller'
 import { VistaEtapas } from '../../codigos-internos/detalle/vistas-diseno'
@@ -310,11 +314,15 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const codigoDeLaUnidad =
     codigoDeCosteoDeLaOt(orden, (orden.unidad as unknown as { codigo_interno: string | null } | null)?.codigo_interno) || null
   const conCodigo = codigoDeLaUnidad !== null && codigoDeLaUnidad !== CODIGO_SIN_AVANCE
-  const [datosCostos, costoDelCodigo] = await Promise.all([
+  // La ficha de ingreso y salida va en el ingreso del vehículo: a quien ve los
+  // vehículos, la pestaña Entrega le da el de esta OT si aquí no hay ficha.
+  const veVehiculos = puede(perfil, ['vehiculos.ver', 'vehiculos.registrar'])
+  const [datosCostos, costoDelCodigo, ingresoDelVehiculo] = await Promise.all([
     vista === 'costos' || (vista === 'entrega' && puedeVerControlEntrega)
       ? controlesYSolicitudesDeOrden(id, puede(perfil, 'costos.ver')) : null,
     vista === 'costos' && puede(perfil, 'costos.ver') && conCodigo && codigoDeLaUnidad
       ? costoDeOrdenes([{ id, codigo_interno: codigoDeLaUnidad }]).then((m) => m.get(id) ?? null) : undefined,
+    vista === 'entrega' && puedeVerControlEntrega && veVehiculos ? ultimoIngresoDeLaOt(id) : 'no-lo-ve' as const,
   ])
   const areaPropiaMaterial =
     vista === 'materiales' && perfil.area_id && !puede(perfil, 'diseno.planos')
@@ -326,6 +334,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     vista === 'actividades'
       ? await Promise.all([actividadesDeOrden(id), areasDelTaller()])
       : null
+  const proponeMaterial = puede(perfil, 'requerimientos.crear') && !puede(perfil, 'diseno.planos') && ['MTZ', 'PRD', 'ACB'].includes(areaPropiaMaterial ?? '')
   // Diseño las arma todas (106); el jefe y el supervisor, las de su mano.
   const areasArmables = hojaAreas ? areasParaArmar(perfil, hojaAreas[1]) : []
   // Y las que ve: las que arma más las de su mano. Sin estas, el operario —que
@@ -501,6 +510,85 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const faltaContemplar = Math.max(0, 100 - etapas.reduce((suma, e) => suma + Number(e.peso_pct ?? 0), 0))
   // Las etapas del código las ve quien ve lo que Diseño carga por código (`puede_ver_codigos_de_diseno`).
   const veEtapasDelCodigo = puede(perfil, ['diseno.codigos', 'codigos_internos.ver', 'codigos_internos.area', 'codigos_internos.seguimiento'])
+  // Las etapas de la unidad con código, en el Resumen y en su pestaña: las del
+  // código. A quien no abre ninguna pantalla del código se le dice dónde van.
+  const etapasDelCodigo = !orden.avance_del_codigo ? null : veEtapasDelCodigo ? (
+    <VistaEtapas codigo={orden.avance_del_codigo} />
+  ) : (
+    <Tarjeta>
+      <TarjetaCabecera titulo="Etapas de producción" />
+      <TarjetaCuerpo>
+        <EtapasPorSuCodigo codigo={orden.avance_del_codigo} abreTiempos={puede(perfil, 'rrhh.tiempos_entrega')} />
+      </TarjetaCuerpo>
+    </Tarjeta>
+  )
+  // En la OT cerrada ya nada vence.
+  const hoyDeLasEtapas = ESTADOS_CERRADOS.includes(orden.estado) ? null : hoyLima()
+  const queHaceConLasEtapas = {
+    cuenta: perfil.id,
+    ordenId: orden.id,
+    etapas,
+    areas: areasEtapas,
+    actividadesPorVincular,
+    esNueva: orden.plan_etapas_manual,
+    puedeDefinir: (orden.plan_etapas_manual || orden.id === '78c95158-bddc-4398-b7b5-afa45cd0d8d0')
+      && puede(perfil, 'diseno.planos') && !ESTADOS_CERRADOS.includes(orden.estado),
+    puedeProgramar: perfil.rol.codigo === 'ADMINISTRACION' && !ESTADOS_CERRADOS.includes(orden.estado),
+  }
+  // Los materiales y el trabajo del taller de la unidad con código van por él: la
+  // pestaña dice dónde están, y lo propio de esta OT queda debajo, plegado.
+  const porCodigo = Boolean(orden.avance_del_codigo)
+  const tallerDelCodigo = orden.avance_del_codigo ? tallerDelCodigoPara(perfil, orden.avance_del_codigo) : null
+  const materialesDeLaOt = listaMateriales && (
+    <MaterialesDeOrden
+      ordenId={orden.id}
+      materiales={listaMateriales.materiales}
+      catalogo={listaMateriales.catalogo}
+      puedeDisenar={puede(perfil, 'diseno.planos')}
+      puedeSolicitar={proponeMaterial}
+      areaPropia={areaPropiaMaterial}
+      ordenViva={motivoInactiva === null}
+      motivoInactiva={motivoInactiva}
+    />
+  )
+  const tareasDeLaOt = actividadesVisibles.length
+  const tallerDeLaOt = hojaAreas && (
+    <ActividadesDeOrden
+      ordenId={orden.id}
+      esNueva={orden.plan_etapas_manual}
+      despachos={despachosTaller}
+      etapas={etapas.filter((e) => e.etapa_id).map((e) => ({ id: e.etapa_id!, nombre: e.etapa ?? 'Etapa', area_id: e.area_id }))}
+      actividades={actividadesVisibles}
+      areas={avancesVisibles}
+      diario={diarioVisible}
+      /* Las áreas de la lista son las que esta persona puede escribir: la
+         suya, o todas si responde por el taller entero o es Diseño.
+         Ofrecerle las que el RLS le va a rechazar es prometerle un botón
+         que no hace nada. */
+      areasDisponibles={areasParaCrearTarea}
+      areasVisibles={areasVisibles}
+      puedeArmar={orden.plan_etapas_manual ? areasParaCrearTarea.length > 0 : areasArmables.length > 0}
+      puedeCrear={areasParaCrearTarea.length > 0}
+      puedeCargarCronograma={!orden.plan_etapas_manual && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)}
+      puedeReportar={puede(perfil, orden.plan_etapas_manual ? 'produccion.reportar_tarea' : 'produccion.registrar')}
+      areaPropia={perfil.area_id}
+      aprueba={puede(perfil, 'produccion.aprobar_reportes')}
+      /* Quién corrige qué lo decide el gemelo de las políticas, acá en el
+         servidor: la hoja es un componente de cliente y el perfil no viaja. */
+      corregibles={diarioVisible
+        .filter((r) =>
+          puedeCorregirReporte(
+            perfil,
+            { clase: 'hoja', revision: r.revision, autor: r.reportado_por, fecha: r.fecha, areaId: r.area_id },
+            hoyLima(),
+          ),
+        )
+        .map((r) => r.id)}
+      eliminables={diarioVisible
+        .filter((r) => puedeEliminarReporte(perfil, { revision: r.revision, autor: r.reportado_por }))
+        .map((r) => r.id)}
+    />
+  )
   // En la OT emitida en el sistema los accesorios salen de su ficha: la ficha de
   // taller no los arma. Si no se pudo saber, tampoco: la base lo rechazaría igual.
   const accesoriosDeLaFicha = vista === 'ficha' ? (emitidaLeida ?? true) : false
@@ -609,30 +697,15 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
             </div>
 
             {orden.avance_del_codigo ? (
-              // Desde el 2026-10-15 las etapas son del código interno: Diseño las
-              // marca y Supervisión reporta por código. Las de la OT ya no las
-              // mueve nadie, y mostrarlas en 0 % contradecía el avance de arriba.
-              <div className="lg:col-span-2 lg:col-start-1 lg:row-start-1">
-                {veEtapasDelCodigo ? (
-                  <VistaEtapas codigo={orden.avance_del_codigo} />
-                ) : (
-                  <Tarjeta>
-                    <TarjetaCabecera titulo="Etapas de producción" />
-                    <TarjetaCuerpo>
-                      <p className="text-sm text-texto-suave">
-                        Se llevan por el código interno <span className="font-mono">{orden.avance_del_codigo}</span>: Recursos Humanos las
-                        reparte por área, y cada supervisor las marca y reporta por código.
-                      </p>
-                    </TarjetaCuerpo>
-                  </Tarjeta>
-                )}
-              </div>
+              // Desde el 2026-10-15 las etapas son del código interno. Las de la OT
+              // ya no las mueve nadie, y mostrarlas en 0 % contradecía el avance de arriba.
+              <div className="lg:col-span-2 lg:col-start-1 lg:row-start-1">{etapasDelCodigo}</div>
             ) : (
               <Tarjeta className="lg:col-span-2 lg:col-start-1 lg:row-start-1">
                 <TarjetaCabecera
                   titulo="Etapas de producción"
                   descripcion={etapas.length > 0 ? `${etapas.filter((e) => e.estado === 'TERMINADA').length} de ${etapas.length} terminadas`
-                    + (orden.plan_etapas_manual && faltaContemplar > 0 ? ` · falta contemplar ${porcentaje(faltaContemplar)}` : '') : undefined}
+                    + (orden.plan_etapas_manual && hoyDeLasEtapas !== null && faltaContemplar > 0 ? ` · falta contemplar ${porcentaje(faltaContemplar)}` : '') : undefined}
                   acciones={
                     etapas.length > 0 && (
                       <EnlaceBoton href={`/ordenes/${orden.id}?vista=etapas`} variante="fantasma" tamano="sm">
@@ -660,7 +733,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                     <ol className="divide-y divide-borde">
                       {etapas.map((etapa) => {
                         const estadoEtapa = definir(ESTADO_ETAPA, etapa.estado)
-                        const programa = programaDeEtapa(etapa, hoyLima())
+                        const programa = programaDeEtapa(etapa, hoyDeLasEtapas)
                         return (
                           <li key={etapa.etapa_id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                             <span className="tabular grid size-6 shrink-0 place-items-center rounded-full bg-superficie-2 text-xs font-semibold text-texto-suave">
@@ -917,51 +990,50 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
         />
       )}
 
-      {vista === 'etapas' && orden.avance_del_codigo && etapas.length === 0 && (
-        // La OT de una cotización no lleva etapas propias: son las de su código
-        // interno (2026-10-15). Ofrecer «Agregar etapa» aquí las duplicaba.
-        veEtapasDelCodigo ? (
-          <VistaEtapas codigo={orden.avance_del_codigo} />
-        ) : (
-          <Tarjeta>
-            <TarjetaCabecera titulo="Etapas de producción" />
-            <TarjetaCuerpo>
-              <p className="text-sm text-texto-suave">
-                Se llevan por el código interno <span className="font-mono">{orden.avance_del_codigo}</span>: Recursos Humanos las
-                reparte por área, y cada supervisor las marca y reporta por código.
-              </p>
-            </TarjetaCuerpo>
-          </Tarjeta>
-        )
+      {/* La OT de una cotización lleva las etapas de su código interno (2026-10-15):
+          ofrecer «Agregar etapa» aquí las duplicaba. La que ya tenía las suyas
+          las guarda plegadas al final: a la vista decían «vencida» y 0 % de lo
+          que su código ya terminó. */}
+      {vista === 'etapas' && orden.avance_del_codigo && (
+        <div className="space-y-5">
+          {etapasDelCodigo}
+          {etapas.length > 0 && (
+            <SeccionDesplegable
+              titulo="Etapas de antes del código"
+              descripcion={`${etapas.length === 1 ? '1 etapa que esta OT traía' : `${etapas.length} etapas que esta OT traía`} de antes. Ya no mueven su avance: lo lleva el código.`}
+            >
+              <Etapas {...queHaceConLasEtapas} hoy={null} deAntes />
+            </SeccionDesplegable>
+          )}
+        </div>
       )}
 
-      {vista === 'etapas' && !(orden.avance_del_codigo && etapas.length === 0) && (
-        <Etapas
-          cuenta={perfil.id}
-          ordenId={orden.id}
-          etapas={etapas}
-          areas={areasEtapas}
-          actividadesPorVincular={actividadesPorVincular}
-          hoy={hoyLima()}
-          esNueva={orden.plan_etapas_manual}
-          puedeDefinir={(orden.plan_etapas_manual || orden.id === '78c95158-bddc-4398-b7b5-afa45cd0d8d0')
-            && puede(perfil, 'diseno.planos') && !ESTADOS_CERRADOS.includes(orden.estado)}
-          puedeProgramar={perfil.rol.codigo === 'ADMINISTRACION' && !ESTADOS_CERRADOS.includes(orden.estado)}
-        />
+      {vista === 'etapas' && !orden.avance_del_codigo && (
+        <Etapas {...queHaceConLasEtapas} hoy={hoyDeLasEtapas} />
       )}
 
       {vista === 'materiales' && listaMateriales && (
-        <div className="space-y-5"><MaterialesDeOrden
-          ordenId={orden.id}
-          materiales={listaMateriales.materiales}
-          catalogo={listaMateriales.catalogo}
-          puedeDisenar={puede(perfil, 'diseno.planos')}
-          puedeSolicitar={puede(perfil, 'requerimientos.crear') && !puede(perfil, 'diseno.planos') && ['MTZ', 'PRD', 'ACB'].includes(areaPropiaMaterial ?? '')}
-          areaPropia={areaPropiaMaterial}
-          ordenViva={motivoInactiva === null}
-          motivoInactiva={motivoInactiva}
-        />
-        <AtencionMaterialesDeOrden ordenId={orden.id} perfil={perfil} />
+        <div className="space-y-5">{porCodigo ? (
+          <>
+            <EnSuCodigo
+              titulo="Los materiales de esta unidad están en su código interno"
+              descripcion="Diseño arma su lista por código, y por código los piden las áreas y los entrega el almacén."
+              enlace={enlaceDelCodigoPara(perfil, orden.avance_del_codigo, 'materiales')}
+              abrir={`Abrir los materiales de ${orden.avance_del_codigo}`}
+            />
+            {(listaMateriales.materiales.length > 0 || (motivoInactiva === null && (puede(perfil, 'diseno.planos') || proponeMaterial))) && (
+              <SeccionDesplegable
+                titulo="Materiales solo de esta OT"
+                descripcion={listaMateriales.materiales.length === 0
+                  ? 'Ninguno. Aquí va solo lo que pida esta orden aparte de su código.'
+                  : `${listaMateriales.materiales.length === 1 ? '1 material puesto' : `${listaMateriales.materiales.length} materiales puestos`} en la orden, aparte de la lista de su código.`}
+              >
+                {materialesDeLaOt}
+              </SeccionDesplegable>
+            )}
+          </>
+        ) : materialesDeLaOt}
+        <AtencionMaterialesDeOrden ordenId={orden.id} perfil={perfil} porCodigo={porCodigo} />
         {/* La merma es un dato del costeo, no del trabajo de la lista: al final. */}
         {verMerma && (
           <MermaDeOrden ordenId={orden.id}
@@ -1015,48 +1087,28 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
               puedeControlar={puede(perfil, 'costos.controlar_ot')}
               puedeVerCosteo={puede(perfil, 'costos.ver')}
               puedeSolicitar={puede(perfil, 'costos.solicitar_pago')}
-              ordenCerrada={ESTADOS_CERRADOS.includes(orden.estado)} />
+              ordenCerrada={ESTADOS_CERRADOS.includes(orden.estado)}
+              enElVehiculo={ingresoDelVehiculo} />
           )}
         </div>
       )}
 
-      {vista === 'actividades' && hojaAreas && (
-        <ActividadesDeOrden
-          ordenId={orden.id}
-          esNueva={orden.plan_etapas_manual}
-          despachos={despachosTaller}
-          etapas={etapas.filter((e) => e.etapa_id).map((e) => ({ id: e.etapa_id!, nombre: e.etapa ?? 'Etapa', area_id: e.area_id }))}
-          actividades={actividadesVisibles}
-          areas={avancesVisibles}
-          diario={diarioVisible}
-          /* Las áreas de la lista son las que esta persona puede escribir: la
-             suya, o todas si responde por el taller entero o es Diseño.
-             Ofrecerle las que el RLS le va a rechazar es prometerle un botón
-             que no hace nada. */
-          areasDisponibles={areasParaCrearTarea}
-          areasVisibles={areasVisibles}
-          puedeArmar={orden.plan_etapas_manual ? areasParaCrearTarea.length > 0 : areasArmables.length > 0}
-          puedeCrear={areasParaCrearTarea.length > 0}
-          puedeCargarCronograma={!orden.plan_etapas_manual && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)}
-          puedeReportar={puede(perfil, orden.plan_etapas_manual ? 'produccion.reportar_tarea' : 'produccion.registrar')}
-          areaPropia={perfil.area_id}
-          aprueba={puede(perfil, 'produccion.aprobar_reportes')}
-          /* Quién corrige qué lo decide el gemelo de las políticas, acá en el
-             servidor: la hoja es un componente de cliente y el perfil no viaja. */
-          corregibles={diarioVisible
-            .filter((r) =>
-              puedeCorregirReporte(
-                perfil,
-                { clase: 'hoja', revision: r.revision, autor: r.reportado_por, fecha: r.fecha, areaId: r.area_id },
-                hoyLima(),
-              ),
-            )
-            .map((r) => r.id)}
-          eliminables={diarioVisible
-            .filter((r) => puedeEliminarReporte(perfil, { revision: r.revision, autor: r.reportado_por }))
-            .map((r) => r.id)}
-        />
-      )}
+      {vista === 'actividades' && hojaAreas && (porCodigo ? (
+        <div className="space-y-5">
+          <EnSuCodigo
+            titulo="El taller reporta esta unidad por su código interno"
+            descripcion="Cada supervisor marca sus etapas y anota el avance en el reporte diario de su área."
+            enlace={tallerDelCodigo?.enlace ?? null}
+            abrir={tallerDelCodigo?.abrir ?? ''}
+            fotos={tallerDelCodigo?.fotos ?? null}
+          />
+          {(tareasDeLaOt > 0 || diarioVisible.length > 0 || areasParaCrearTarea.length > 0) && (
+            <TareasSoloDeLaOt tareas={tareasDeLaOt} algoEspera={(toca.contadores.actividades ?? 0) > 0}>
+              {tallerDeLaOt}
+            </TareasSoloDeLaOt>
+          )}
+        </div>
+      ) : tallerDeLaOt)}
 
       {vista === 'avance' && (
         <AvanceDeOrden ordenId={orden.id} perfil={perfil} conCabecera />

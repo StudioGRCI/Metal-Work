@@ -53,10 +53,10 @@ export function cumplimientoDeEtapa(etapa: EtapaParaCumplir, hoy: string): { eti
       ? { etiqueta: 'A tiempo', tono: 'exito' }
       : { etiqueta: `${dias(retraso)} tarde`, tono: 'peligro' }
   }
-  if (plan && plan < hoy) return { etiqueta: `Vencida hace ${dias(diasEntre(plan, hoy))}`, tono: 'peligro' }
+  if (plan && plan < hoy) return { etiqueta: `Vencida hace ${dias(diasEntre(plan, hoy))} de calendario`, tono: 'peligro' }
   if (etapa.fecha_inicio_real || etapa.estado === 'EN_PROCESO') {
     return plan
-      ? { etiqueta: `En curso · quedan ${dias(diasEntre(hoy, plan))}`, tono: 'acento' }
+      ? { etiqueta: `En curso · quedan ${dias(diasEntre(hoy, plan))} de calendario`, tono: 'acento' }
       : { etiqueta: 'En curso', tono: 'acento' }
   }
   return { etiqueta: plan ? 'Por empezar' : 'Sin programar', tono: 'neutro' }
@@ -77,7 +77,7 @@ export function situacionDeEntrega(
   }
   if (!comprometida) return { pie: 'Todavía sin fecha comprometida', tono: 'neutro' }
   const faltan = diasEntre(hoy, comprometida)
-  if (faltan < 0) return { pie: `Vencida hace ${dias(-faltan)}`, tono: 'peligro' }
+  if (faltan < 0) return { pie: `Vencida hace ${dias(-faltan)} de calendario`, tono: 'peligro' }
   if (faltan === 0) return { pie: 'Se entrega hoy', tono: 'aviso' }
   // De calendario: la lista de OT cuenta los hábiles de taller, y los dos lo dicen para no leerse como dos plazos.
   return { pie: `Faltan ${dias(faltan)} de calendario`, tono: faltan <= 7 ? 'aviso' : 'neutro' }

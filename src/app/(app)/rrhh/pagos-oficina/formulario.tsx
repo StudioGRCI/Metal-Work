@@ -8,10 +8,10 @@ import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
-import { FRECUENCIAS, type Frecuencia, type Tramo, diasEntre, hastaLoYaCubierto, loQueCruza, tramoSugerido } from '@/lib/dominio/pagos-oficina'
+import { FRECUENCIAS, type Frecuencia, type Tramo, cubreTodo, diasDe, diasEntre, hastaLoYaCubierto, loQueCruza, tramosEnTexto, tramosSin, tramoSugerido } from '@/lib/dominio/pagos-oficina'
 import { aplicarDescuentos } from '@/lib/dominio/planilla-diaria'
 import { useEnvio } from '@/lib/envio'
-import { fecha, moneda } from '@/lib/format'
+import { moneda } from '@/lib/format'
 
 import { anularPagoOficina, registrarPagoOficina } from './acciones'
 
@@ -24,7 +24,8 @@ import { anularPagoOficina, registrarPagoOficina } from './acciones'
  * estuvo en la oficina y falta registrarlo. `enElTaller`: sus días de taller de cualquier
  * mes, sin esos, y `pagados`, los de otro pago del mes: el tramo sugerido no los cruza.
  * `conRecibo`: cobra con recibo por honorarios: aquí se registra solo para el costeo y no
- * se le resta nada.
+ * se le resta nada. `recibos`: los días que ya paga cada recibo suyo, también si dejó de
+ * emitirlos: esos van igual, solo para el costeo.
  */
 type TramoDelTaller = Tramo & { por_enviar: boolean; con_recibo: boolean }
 export type PersonaOficina = {
@@ -37,11 +38,12 @@ export type PersonaOficina = {
   enElTaller: TramoDelTaller[]
   pagados: Tramo[]
   conRecibo: boolean
+  recibos: Tramo[]
   descuentos: { fecha: string; monto: number; detalle: string }[]
 }
 
-/** «Registrar pago»: lo que se le pagó a una persona de la oficina y qué días paga. */
-export function RegistrarPago({ personal, inicio }: { personal: PersonaOficina[]; inicio: string }) {
+/** «Registrar pago»: el sueldo de una persona de la oficina y qué días paga; lo deposita Tesorería. */
+export function RegistrarPago({ personal, inicio, hoy }: { personal: PersonaOficina[]; inicio: string; hoy: string }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -76,7 +78,7 @@ export function RegistrarPago({ personal, inicio }: { personal: PersonaOficina[]
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Pago a una persona de la oficina"
-        descripcion="Su sueldo de esos días, con sueldo, asignación y bonos, antes de descuentos. Entra al costeo de cada mes por los días que caen en él."
+        descripcion="Su sueldo de esos días, con sueldo, asignación y bonos. Entra al costeo de cada mes por los días que caen en él."
         ancho="lg"
       >
         <FormularioPago
@@ -84,6 +86,7 @@ export function RegistrarPago({ personal, inicio }: { personal: PersonaOficina[]
           personal={personal}
           inicio={inicio}
           alCancelar={() => setAbierta(false)}
+          hoy={hoy}
           alTerminar={(mensaje) => {
             setAbierta(false)
             setAviso(mensaje)
@@ -92,12 +95,6 @@ export function RegistrarPago({ personal, inicio }: { personal: PersonaOficina[]
       </Ventana>
     </>
   )
-}
-
-/** «del 02/11/2026 al 15/11/2026 y el 22/11/2026». */
-function tramosEnTexto(tramos: Tramo[]): string {
-  const textos = tramos.map((x) => (x.desde === x.hasta ? `el ${fecha(x.desde)}` : `del ${fecha(x.desde)} al ${fecha(x.hasta)}`))
-  return textos.length > 1 ? `${textos.slice(0, -1).join(', ')} y ${textos.at(-1)}` : (textos[0] ?? '')
 }
 
 const cuantosDias = (tramos: Tramo[]) => tramos.reduce((n, x) => n + diasEntre(x.desde, x.hasta), 0)
@@ -122,11 +119,14 @@ function FormularioPago({
   personal,
   inicio,
   alCancelar,
+  hoy,
   alTerminar,
 }: {
   personal: PersonaOficina[]
   inicio: string
   alCancelar: () => void
+  /** El sueldo de unos días que ya pasaron pudo depositarse antes de registrarlo: se pregunta. */
+  hoy: string
   alTerminar: (mensaje: string) => void
 }) {
   // Decidido aquí: un reintento manda el mismo id y la base no lo duplica.
@@ -138,9 +138,24 @@ function FormularioPago({
   const [monto, setMonto] = useState('')
   const { alEnviar, enviando, error } = useEnvio(registrarPagoOficina, (r) => alTerminar(r.mensaje ?? 'Pago registrado.'))
   const dias = desde && hasta ? diasEntre(desde, hasta) : 0
-  // Lo mismo que va a restar la base: lo que hay hasta el último día que paga.
+  // Lo que todavía no termina lo paga Tesorería; lo de unos días que ya pasaron se pregunta, porque dos veces por
+  // pagar son dos depósitos. La respuesta es de esa persona y de esos días: con otros, se pregunta de nuevo.
+  const yaPasaron = hasta !== '' && hasta < hoy
+  const deQuien = `${personaId}|${desde}|${hasta}`
+  const [elegido, setElegido] = useState({ deQuien: '', valor: '' })
   const elegida = personal.find((p) => p.id === personaId)
-  const descuentos = (elegida?.descuentos ?? []).filter((d) => hasta && d.fecha <= hasta)
+  const emite = elegida?.conRecibo === true
+  // Los días de un recibo ya cargado van solo para el costeo: no hay qué preguntar. Con la ficha marcada y sin ese
+  // recibo, los que ya pasaron se preguntan igual: el sueldo de antes de sus recibos pudo depositarse, y si no se
+  // dice, el recibo que llegue después paga esos días otra vez.
+  const yaTieneRecibo = Boolean(elegida && dias > 0 && cubreTodo(desde, hasta, elegida.recibos))
+  const sePregunta = !yaTieneRecibo && (!emite || yaPasaron)
+  const deposito = !sePregunta ? 'falta' : elegido.deQuien === deQuien ? elegido.valor : yaPasaron ? '' : 'falta'
+  const soloParaElCosteo = yaTieneRecibo || (emite && deposito === 'falta')
+  // Lo mismo que va a restar la base: lo que hay hasta el último día que paga, y nada si va solo para el costeo o si
+  // cobra con recibo, aunque esos días ya se le hayan depositado como sueldo.
+  const nadaSeResta = yaTieneRecibo || emite
+  const descuentos = nadaSeResta ? [] : (elegida?.descuentos ?? []).filter((d) => hasta && d.fecha <= hasta)
   const sueldo = Number(monto.replace(/[\s,]/g, ''))
   const vista = descuentos.length > 0 && sueldo > 0 ? aplicarDescuentos(sueldo, descuentos) : null
 
@@ -153,6 +168,15 @@ function FormularioPago({
   const pisaElTaller = avisoDelTaller(
     elegida && dias > 0 ? elegida.enElTaller.flatMap((x) => loQueCruza(desde, hasta, [x]).map((t) => ({ ...x, ...t }))) : [],
   )
+  // Un recibo que paga solo una parte: si los demás días se depositan o ya se depositaron, la base lo rechaza junto,
+  // y aquí se dice antes de enviar. Si los demás esperan su recibo, van todos juntos, solo para el costeo.
+  const deSuRecibo = elegida && dias > 0 && !yaTieneRecibo ? loQueCruza(desde, hasta, elegida.recibos) : []
+  const delRecibo = !emite || deposito === 'hecho' ? deSuRecibo : []
+  const losDemas = tramosSin([{ desde, hasta }], diasDe(delRecibo))
+  const pisaUnRecibo =
+    delRecibo.length > 0
+      ? `Su recibo por honorarios ya le paga ${tramosEnTexto(delRecibo)}: ${cuantosDias(delRecibo) === 1 ? 'ese día va' : 'esos días van'} en otro pago, solo para el costeo. Los demás van aparte${losDemas.length > 1 ? `, en ${losDemas.length} pagos` : ''}: ${tramosEnTexto(losDemas)}.`
+      : null
   // El tramo que un recibo pagó en parte y del que algo espera envío va con la planilla: es lo que hay que hacer.
   const porLaPlanilla = (elegida?.deTaller ?? []).filter((x) => !x.con_recibo || x.por_enviar)
   const porSuRecibo = (elegida?.deTaller ?? []).filter((x) => x.con_recibo && !x.por_enviar)
@@ -173,7 +197,7 @@ function FormularioPago({
           }}
         >
           <option value="" disabled>
-            Elige a quién se le pagó
+            Elige a quién se le paga
           </option>
           {personal.map((p) => (
             <option key={p.id} value={p.id}>
@@ -183,12 +207,12 @@ function FormularioPago({
           ))}
         </Seleccion>
       </Campo>
-      {elegida && (elegida.conRecibo || elegida.deTaller.length > 0) && (
+      {elegida && (yaTieneRecibo || emite || elegida.deTaller.length > 0) && (
         <div className="space-y-1 rounded-lg border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto" data-como-cobra>
-          {elegida.conRecibo && (
+          {(yaTieneRecibo || emite) && (
             <p>
-              Cobra con recibo por honorarios: Tesorería le paga su recibo. Este registro es solo para el costeo de las unidades: no se le resta ni se le
-              devuelve nada.
+              {yaTieneRecibo ? 'Esos días los paga su recibo por honorarios.' : `Cobra con recibo por honorarios${deposito === 'hecho' ? '.' : ': Tesorería le paga su recibo.'}`}
+              {soloParaElCosteo && ' Este registro es solo para el costeo de las unidades: no se le resta ni se le devuelve nada.'}
             </p>
           )}
           {porSuRecibo.length > 0 && (
@@ -267,12 +291,25 @@ function FormularioPago({
       >
         {pisaElTaller}
       </p>
+      <p
+        role="status"
+        className={pisaUnRecibo ? 'rounded-lg border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto' : 'sr-only'}
+        data-pisa-un-recibo
+      >
+        {pisaUnRecibo}
+      </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo
-          etiqueta="Su sueldo de esos días, antes de descuentos (S/)"
+          etiqueta={nadaSeResta ? 'Su sueldo de esos días (S/)' : 'Su sueldo de esos días, antes de descuentos (S/)'}
           htmlFor={`pago-monto-${id}`}
           requerido
-          ayuda={elegida?.conRecibo ? 'Lo que cuesta su trabajo de esos días.' : 'Las tardanzas y los permisos se restan solos.'}
+          ayuda={
+            soloParaElCosteo
+              ? 'Lo que cuesta su trabajo de esos días.'
+              : nadaSeResta
+                ? 'A quien cobra con recibo no se le resta nada aquí. Si de este sueldo se le descontó una tardanza o un permiso, marca antes en su hoja que ya no emite, regístralo y vuelve a marcarlo: así queda anotado lo que se le restó.'
+                : 'Las tardanzas y los permisos se restan solos.'
+          }
           ayudaEnIcono={false}
         >
           <Entrada
@@ -333,6 +370,37 @@ function FormularioPago({
           )}
         </div>
       )}
+      {!sePregunta ? (
+        <input type="hidden" name="deposito" value="falta" />
+      ) : (
+        <Campo
+          etiqueta="El depósito"
+          htmlFor={`pago-deposito-${id}`}
+          requerido
+          ayuda={
+            emite
+              ? deposito === 'hecho'
+                ? 'Entra al costeo, a Tesorería no le llega y ningún recibo podrá pagar esos días.'
+                : deposito === ''
+                  ? `${deSuRecibo.length > 0 ? `Su recibo ya le paga ${tramosEnTexto(deSuRecibo)}; los demás días todavía no tienen recibo` : 'Esos días ya pasaron y todavía no tienen recibo'}. Si se le depositaron como sueldo, dilo aquí: si no, el recibo los pagaría otra vez.`
+                  : `Tesorería le paga cuando cargues el recibo de ${deSuRecibo.length > 0 ? 'los demás días' : 'esos días'}. Si se le deben como sueldo, sin recibo, marca antes en su hoja que ya no emite.`
+              : deposito === 'hecho'
+                ? 'Entra al costeo, y a Tesorería no le llega para pagar.'
+                : deposito === ''
+                  ? 'Esos días ya pasaron. Si su sueldo ya se depositó, dilo aquí: si no, a Tesorería le llega para pagarlo.'
+                  : 'A Tesorería le llega el aviso para depositarlo.'
+          }
+          ayudaEnIcono={false}
+        >
+          <Seleccion id={`pago-deposito-${id}`} name="deposito" required value={deposito} onChange={(e) => setElegido({ deQuien, valor: e.target.value })}>
+            <option value="" disabled>
+              Elige si ya se depositó
+            </option>
+            <option value="falta">{emite ? 'Todavía no: lo paga su recibo' : 'Todavía no: lo paga Tesorería'}</option>
+            <option value="hecho">Ya se depositó</option>
+          </Seleccion>
+        </Campo>
+      )}
       <Campo etiqueta="Nota" htmlFor={`pago-nota-${id}`}>
         <Entrada id={`pago-nota-${id}`} name="nota" maxLength={200} placeholder="Por ejemplo: incluye un bono por cierre de mes." />
       </Campo>
@@ -342,19 +410,21 @@ function FormularioPago({
 }
 
 /** Anular un pago mal registrado: queda tachado, con su motivo, y sale del costeo. */
-export function AnularPago({ id, descripcion }: { id: string; descripcion: string }) {
+export function AnularPago({ id, descripcion, porPagar }: { id: string; descripcion: string; /** Tesorería lo tiene por pagar: al anularlo, le avisa que ya no. */ porPagar: boolean }) {
   const [abierta, setAbierta] = useState(false)
   const envio = useEnvio(anularPagoOficina, () => setAbierta(false))
   return (
     <>
-      <Boton type="button" variante="fantasma" tamano="icono" aria-label={`Anular ${descripcion}`} onClick={() => setAbierta(true)}>
+      {/* En el teléfono la fila es una ficha y el ícono suelto no decía qué hace. */}
+      <Boton type="button" variante="fantasma" tamano="sm" className="-ml-3 md:ml-0 md:size-9 md:justify-center md:p-0" aria-label={`Anular ${descripcion}`} onClick={() => setAbierta(true)}>
         <Ban aria-hidden className="size-4" />
+        <span className="md:hidden">Anular</span>
       </Boton>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Anular este pago"
-        descripcion={`${descripcion}. No se borra: queda con su motivo y deja de sumar al costeo.`}
+        descripcion={`${descripcion}. No se borra: queda con su motivo${porPagar ? ', deja de sumar al costeo y Tesorería recibe el aviso de que ya no se paga' : ' y deja de sumar al costeo'}.`}
         ancho="sm"
       >
         <form onSubmit={envio.alEnviar} className="space-y-4">
