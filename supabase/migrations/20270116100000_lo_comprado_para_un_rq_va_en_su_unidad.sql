@@ -17,6 +17,9 @@
 --   · Si el material está en la lista de una unidad en trabajo, Diseño recibe el
 --     mismo aviso que cuando la cambia Almacén.
 --   · Con la unidad ya confirmada no cambia nada: se compra en ella.
+--   · La pantalla manda, en cada línea, la unidad en que se leía la cantidad. Si
+--     cambió con la ventana abierta (Almacén lo contó, otra compra la puso), la
+--     orden no sale: 110 KG no se emiten como 110 UND. Sin ese dato, como antes.
 --
 -- Nada se corrige hacia atrás: en producción no hay ninguna compra de un
 -- material con la unidad por confirmar. Idempotente. Los permisos no cambian.
@@ -32,6 +35,30 @@ begin
     raise exception 'poner_unidad_del_material no es la que se esperaba (%): alguien la cambió después. Revisar antes de aplicar.', huella;
   end if;
 end $$;
+
+-- Corregir una función por su trozo (la misma ayuda de 20270115520000, por su firma).
+create or replace function pg_temp.corregir(p_firma text, p_viejo text, p_nuevo text)
+returns void
+language plpgsql
+as $$
+declare
+  v_def   text := replace(pg_get_functiondef(to_regprocedure(p_firma)), E'\r', '');
+  v_veces integer;
+begin
+  if v_def is null then
+    raise exception 'A la base le falta la función %: revísala antes de aplicar esta migración.', p_firma;
+  end if;
+  if position(p_nuevo in v_def) > 0 then
+    return;
+  end if;
+  v_veces := (length(v_def) - length(replace(v_def, p_viejo, ''))) / length(p_viejo);
+  if v_veces <> 1 then
+    raise exception 'La función % de la base no es la que conoce el repositorio (el trozo «%…» está % veces): revísala antes de aplicar esta migración.',
+      p_firma, left(p_viejo, 60), v_veces;
+  end if;
+  execute replace(v_def, p_viejo, p_nuevo);
+end;
+$$;
 
 -- 1. El aviso a Diseño, aparte: ahora lo dan Almacén y la compra ---------------
 -- Si el material está en la lista de un código con una OT abierta o sin OT
@@ -110,30 +137,39 @@ declare
   v_m      public.materiales%rowtype;
   v_rq     text;
   v_unidad text;
+  v_esta   text;
+  v_salida boolean;
   v_porque text;
 begin
+  -- `no key`: dos compras a la vez del mismo material ya lo tienen tomado por su
+  -- llave al guardar la línea; con `for update` se esperarían una a la otra.
   select m.* into v_m
     from public.orden_compra_material_detalles d join public.materiales m on m.id = d.material_id
    where d.id = new.orden_compra_detalle_id
-     for update of m;
+     for no key update of m;
   if not found or not v_m.unidad_pendiente or v_m.unidad_medida_id = new.unidad_medida_id then
     return null;
   end if;
+  select codigo into v_esta from public.unidades_medida where id = v_m.unidad_medida_id;
   -- Dos RQ del mismo material en una línea: 4 KG y 2 UND no son 6 de nada.
-  select string_agg(distinct u.codigo, ' y en ' order by u.codigo) into v_unidad
+  select string_agg(distinct u.codigo, ' y en ' order by u.codigo), bool_or(u.id = v_m.unidad_medida_id) into v_unidad, v_salida
     from public.requerimiento_lineas l join public.unidades_medida u on u.id = l.unidad_medida_id
    where l.orden_compra_detalle_id = new.orden_compra_detalle_id having count(distinct u.id) > 1;
   if v_unidad is not null then
-    raise exception 'En esta orden «%» (%) se pidió en %, y su unidad está por confirmar: pide a Almacén que confirme en qué se cuenta.',
-      v_m.descripcion, v_m.codigo, v_unidad using errcode = 'check_violation';
+    raise exception 'En esta orden «%» (%) se pidió en %, y su unidad está por confirmar: pide a Almacén que confirme en qué se cuenta%.',
+      v_m.descripcion, v_m.codigo, v_unidad, case when v_salida then ', o deja en la orden solo lo pedido en ' || v_esta else '' end
+      using errcode = 'check_violation';
   end if;
   select numero into v_rq from public.requerimientos where id = new.requerimiento_id;
   v_porque := public.lo_que_ata_la_unidad(v_m.id, new.unidad_medida_id);
   if v_porque is not null then
     select codigo into v_unidad from public.unidades_medida where id = new.unidad_medida_id;
-    raise exception 'El insumo % del % se pidió en % y «%» (%) sigue en %: %. Elige otro material o pide a Almacén que confirme en qué se cuenta.',
-      new.item, v_rq, v_unidad, v_m.descripcion, v_m.codigo,
-      (select codigo from public.unidades_medida where id = v_m.unidad_medida_id), v_porque
+    raise exception 'El insumo % del % se pidió en % y «%» (%) sigue en %: %. %',
+      new.item, v_rq, v_unidad, v_m.descripcion, v_m.codigo, v_esta, v_porque,
+      -- Lo pedido en la otra la confirma al atenderse; lo contado, al volver a contarlo.
+      case when v_porque like 'está pedido%'
+           then 'Elige otro material o espera a que Almacén atienda ese pedido: ahí queda en qué se cuenta. Si ya no va, pide que lo anulen.'
+           else 'Elige otro material o pide a Almacén que confirme en qué se cuenta.' end
       using errcode = 'check_violation';
   end if;
   update public.materiales set unidad_medida_id = new.unidad_medida_id where id = v_m.id;
@@ -150,3 +186,55 @@ create or replace trigger trg_rq_linea_unidad_al_comprar
   for each row
   when (new.orden_compra_detalle_id is not null and new.orden_compra_detalle_id is distinct from old.orden_compra_detalle_id)
   execute function public.fn_rq_linea_unidad_al_comprar();
+
+-- 3. La cantidad vale en la unidad en que se escribió --------------------------
+-- La ventana de la orden puede llevar abierta desde antes de que la unidad
+-- cambiara. Cada línea trae `unidad`, el código que se leía al lado de la
+-- cantidad; la que no lo trae (lo que no pasa por la pantalla) no se revisa.
+create or replace function public.exigir_la_unidad_de_la_pantalla(p_lineas jsonb)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  v_l record;
+begin
+  -- Primero se toman, en orden, y después se leen: quien la esté cambiando termina antes.
+  perform 1 from public.materiales m
+    where m.id in (select (x->>'material_id')::uuid from jsonb_array_elements(p_lineas) x where x ? 'unidad')
+    order by m.id for share;
+  select m.descripcion, m.codigo, u.codigo as unidad, x->>'unidad' as leida into v_l
+    from jsonb_array_elements(p_lineas) x
+    join public.materiales m on m.id = (x->>'material_id')::uuid
+    join public.unidades_medida u on u.id = m.unidad_medida_id
+   where x ? 'unidad' and u.codigo is distinct from x->>'unidad'
+   order by m.descripcion limit 1;
+  if found then
+    raise exception '«%» (%) se cuenta en %: la orden no salió. Escribe la cantidad en %.', v_l.descripcion, v_l.codigo,
+      v_l.unidad || coalesce(' y aquí la cantidad estaba en ' || v_l.leida, ''), v_l.unidad using errcode = 'check_violation';
+  end if;
+end;
+$function$;
+comment on function public.exigir_la_unidad_de_la_pantalla(jsonb) is
+  'La orden no sale si el material ya no se cuenta en la unidad que la pantalla mostraba al lado de la cantidad (`unidad` en cada línea). Interna: la llaman las que emiten.';
+revoke all on function public.exigir_la_unidad_de_la_pantalla(jsonb) from public, anon, authenticated;
+
+-- La directa y la del área pasan por esta; la de los RQ le quita `unidad` a las
+-- líneas y la revisa al final, cuando el insumo ya puso la suya.
+select pg_temp.corregir('public.emitir_compra_directa(uuid,uuid,text,text,jsonb,date,text,integer,text)',
+$v$   order by x.material_id;
+  return p_id;
+$v$,
+$n$   order by x.material_id;
+  perform public.exigir_la_unidad_de_la_pantalla(p_detalles);
+  return p_id;
+$n$);
+select pg_temp.corregir('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)',
+$v$
+  -- Cada RQ que esperaba su compra pasa a «En compra» (avisa a Almacén).
+$v$,
+$n$  perform public.exigir_la_unidad_de_la_pantalla(p_lineas);
+
+  -- Cada RQ que esperaba su compra pasa a «En compra» (avisa a Almacén).
+$n$);

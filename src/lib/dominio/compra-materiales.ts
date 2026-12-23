@@ -178,23 +178,25 @@ export function igvCompra(subtotal: number) {
   return Math.round(subtotal * 18) / 100
 }
 
+/** En qué unidad va una línea de la orden, lo que hay que decir de ella y si no es la que se pidió. */
+export type UnidadDeCompra = { unidad: string | null; nota: string | null; choca: boolean }
+
 /**
  * En qué unidad se compra una línea que junta insumos de RQ, y lo que hay que
  * decir de ella. El material con la unidad por confirmar va en la que se pidió:
  * la base la pone al enlazar el insumo (`fn_rq_linea_unidad_al_comprar`). La
  * confirmada no cambia, así que lo pedido en otra se vuelve a escribir en ella.
  */
-export function unidadDeCompra(
-  material: { unidad: string | null; unidad_pendiente?: boolean } | undefined,
-  pedidas: string[],
-): { unidad: string | null; nota: string | null; choca: boolean } {
-  if (!material) return { unidad: null, nota: null, choca: false }
+export function unidadDeCompra(material: { unidad: string | null; unidad_pendiente?: boolean } | undefined, pedidas: string[]): UnidadDeCompra {
   const distintas = [...new Set(pedidas)].sort()
+  // Sin material elegido todavía, lo que falta está en la unidad en que se pidió.
+  if (!material) return { unidad: distintas.length === 1 ? distintas[0] : null, nota: null, choca: false }
   if (material.unidad_pendiente) {
     if (distintas.length > 1) {
+      const sola = material.unidad && distintas.includes(material.unidad) ? `, o deja en la orden solo lo pedido en ${material.unidad}` : ''
       return {
         unidad: null,
-        nota: `Se pidió en ${distintas.join(' y en ')}, y su unidad está por confirmar: pide a Almacén que confirme en qué se cuenta.`,
+        nota: `Se pidió en ${distintas.join(' y en ')}, y su unidad está por confirmar: pide a Almacén que confirme en qué se cuenta${sola}.`,
         choca: true,
       }
     }
@@ -212,4 +214,31 @@ export function unidadDeCompra(
     nota: `Se pidió en ${otras.join(' y en ')} y este material se cuenta en ${material.unidad}: escribe la cantidad en ${material.unidad}.`,
     choca: true,
   }
+}
+
+/** Lo que se escribió en la cantidad y la unidad que se leía al lado; `null` en la unidad, ninguna todavía. */
+export type CantidadEscrita = { valor: string; unidad: string | null }
+
+// Lo escrito mientras se pedía en dos unidades no vale después para ninguna.
+const seLeia = (va: UnidadDeCompra) => va.unidad ?? (va.choca ? 'dos unidades' : null)
+
+/** Lo que se acaba de escribir, con la unidad en que se está leyendo. */
+export function escribirCantidad(valor: string, va: UnidadDeCompra): CantidadEscrita {
+  return { valor, unidad: seLeia(va) }
+}
+
+/**
+ * La cantidad de la línea. Una cifra vale en la unidad en que se escribió: si el
+ * material se cuenta en otra (se eligió otro, o Almacén la cambió con la ventana
+ * abierta) hay que escribirla de nuevo, porque 110 KG no son 110 UND. Sin nada
+ * escrito, lo que se pidió, salvo que esté en otra unidad.
+ */
+export function cantidadDeLaLinea(escrita: CantidadEscrita | null, va: UnidadDeCompra, pedido: string): string {
+  if (escrita) return escrita.unidad === null || escrita.unidad === seLeia(va) ? escrita.valor : ''
+  return va.choca ? '' : pedido
+}
+
+/** La base no dejó salir la orden porque el material se cuenta en otra unidad que la de la pantalla: la pantalla se pone al día. */
+export function esRechazoDeLaUnidad(error: string | null | undefined): boolean {
+  return /: la orden no salió\. Escribe la cantidad en /.test(error ?? '')
 }

@@ -22816,6 +22816,12 @@ export type Database = {
         }
         Returns: null
       }
+      exigir_la_unidad_de_la_pantalla: {
+        Args: {
+          p_lineas: Json | null
+        }
+        Returns: null
+      }
       exigir_mano_sobre_rxh_personal: {
         Args: {
           p_id: string | null

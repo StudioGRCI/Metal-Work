@@ -21,7 +21,17 @@ import type { MaterialParaConteo } from '@/lib/datos/atencion-materiales'
 import type { ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
-import { importeDeLinea, montosCompra, precioSinIgv, precioValido, unidadDeCompra } from '@/lib/dominio/compra-materiales'
+import {
+  type CantidadEscrita,
+  cantidadDeLaLinea,
+  escribirCantidad,
+  esRechazoDeLaUnidad,
+  importeDeLinea,
+  montosCompra,
+  precioSinIgv,
+  precioValido,
+  unidadDeCompra,
+} from '@/lib/dominio/compra-materiales'
 import { deDondeSaleElProveedor, type ProveedorDelMaterial } from '@/lib/dominio/proveedor-de-material'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
 import { esRechazoDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
@@ -38,8 +48,9 @@ import { AvisoFacturaDeLaOrden, CamposDeLaFactura, faltaEnLaFactura, useDatosDeF
 /**
  * Una línea de la orden: un material, su precio como lo da el proveedor (con
  * IGV o sin IGV) y los insumos de RQ que compra (vacío en la directa).
+ * `escrita` es la cantidad que se escribió; null, lo que falta de sus insumos.
  */
-type Linea = { clave: string; material_id: string; cantidad: string; precio: string; conIgv: boolean; insumos: InsumoParaCompra[] }
+type Linea = { clave: string; material_id: string; escrita: CantidadEscrita | null; precio: string; conIgv: boolean; insumos: InsumoParaCompra[] }
 
 /** Lo que se dice al emitir; `aRevisar` si la orden salió pero su comprobante no quedó, o no se sabe. */
 export type Emitida = { texto: string; aRevisar: boolean }
@@ -72,10 +83,13 @@ export type InsumoParaCompra = {
 }
 
 function lineaVacia(conIgv = false): Linea {
-  return { clave: crypto.randomUUID(), material_id: '', cantidad: '', precio: '', conIgv, insumos: [] }
+  return { clave: crypto.randomUUID(), material_id: '', escrita: null, precio: '', conIgv, insumos: [] }
 }
 
 const redondeo = (n: number) => Math.round(n * 1000) / 1000
+
+/** Lo que falta de los insumos de la línea, sumado: la cantidad que viene puesta. */
+const loPedido = (insumos: InsumoParaCompra[]) => (insumos.length > 0 ? String(redondeo(insumos.reduce((suma, x) => suma + x.falta, 0))) : '')
 
 /**
  * Las líneas de la orden que junta insumos: una por material, con lo que falta
@@ -89,7 +103,6 @@ function lineasDeInsumos(insumos: InsumoParaCompra[], delCatalogo: Set<string>):
     const clave = material || `sin-material-${i.id}`
     const linea = porMaterial.get(clave) ?? { ...lineaVacia(), material_id: material }
     linea.insumos = [...linea.insumos, i]
-    linea.cantidad = String(redondeo(linea.insumos.reduce((suma, x) => suma + x.falta, 0)))
     porMaterial.set(clave, linea)
   }
   return [...porMaterial.values()]
@@ -373,7 +386,7 @@ function FormularioCompraDirecta({
   const [conFactura, setConFactura] = useState(true)
   // La orden de insumos trae puestos los materiales que faltan, con lo que
   // falta de cada uno: solo queda el precio.
-  const [lineas, setLineas] = useState<Linea[]>(() =>
+  const [llenadas, setLineas] = useState<Linea[]>(() =>
     insumos && insumos.length > 0 ? lineasDeInsumos(insumos, new Set(materiales.map((m) => m.id))) : [lineaVacia()],
   )
   const deInsumos = Boolean(insumos)
@@ -408,8 +421,16 @@ function FormularioCompraDirecta({
     [catalogo],
   )
   const porId = useMemo(() => new Map(catalogo.map((m) => [m.id, m])), [catalogo])
-  // Los de unidad por confirmar (regla 20): se compran, y Almacén la confirma al recibirlos.
-  const unidadDe = (l: Linea) => unidadDeCompra(porId.get(l.material_id), l.insumos.map((x) => x.unidad))
+  // En qué unidad va cada línea: la de unidad por confirmar (regla 20) se compra
+  // en la que se pidió, y Almacén la confirma al recibirla.
+  const vaEn = (l: Linea, material: Pick<MaterialParaConteo, 'unidad' | 'unidad_pendiente'> | undefined) =>
+    unidadDeCompra(material, l.insumos.map((x) => x.unidad))
+  // La cantidad sale de lo escrito y de la unidad de ahora: si el material pasó a
+  // contarse en otra, queda por escribir.
+  const lineas = llenadas.map((l) => {
+    const va = vaEn(l, porId.get(l.material_id))
+    return { ...l, va, cantidad: cantidadDeLaLinea(l.escrita, va, loPedido(l.insumos)) }
+  })
   const proveedorDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.proveedor ?? null])), [catalogo])
   const sinSuProveedor = useMemo(() => new Set(catalogo.filter((m) => m.proveedorSinLeer).map((m) => m.id)), [catalogo])
   function pedirAlta(clave: string, texto: string) {
@@ -423,7 +444,7 @@ function FormularioCompraDirecta({
     // Queda elegido en la línea que lo pidió, salvo que otra ya lo lleve.
     const clave = altaPara
     const quedoElegido = Boolean(clave) && !lineas.some((x) => x.material_id === m.id)
-    if (clave && quedoElegido) setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, material_id: m.id } : l)))
+    if (clave && quedoElegido) setLineas((ls) => ls.map((l) => (l.clave === clave ? conMaterial(l, porId.get(m.id) ?? m) : l)))
     setAltaPara(null)
     setAvisoAlta(fraseDeLaOrden(m, quedoElegido))
   }
@@ -445,8 +466,13 @@ function FormularioCompraDirecta({
       setDias(p.dias_credito)
     }
   }
-  function cambiar(clave: string, campo: 'material_id' | 'cantidad' | 'precio', valor: string) {
-    setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, [campo]: valor } : l)))
+  // Lo escrito antes de elegir el material vale en la unidad del que se elige.
+  function conMaterial(l: Linea, material: Pick<MaterialParaConteo, 'id' | 'unidad' | 'unidad_pendiente'> | undefined): Linea {
+    const escrita = l.escrita?.unidad === null ? escribirCantidad(l.escrita.valor, vaEn(l, material)) : l.escrita
+    return { ...l, material_id: material?.id ?? '', escrita }
+  }
+  function cambiar(clave: string, cambio: Partial<Pick<Linea, 'escrita' | 'precio'>>) {
+    setLineas((ls) => ls.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)))
   }
   // Una cotización viene toda con IGV o toda sin IGV: lo que se elige en una
   // línea vale también para las que todavía no tienen precio.
@@ -484,6 +510,7 @@ function FormularioCompraDirecta({
             // Como texto: con diez decimales, un número ya no es exacto.
             precio: l.precio.trim(),
             con_igv: conFactura && l.conIgv,
+            unidad: l.va.unidad,
             ...(deInsumos ? { insumos: l.insumos.map((i) => i.id) } : {}),
           })),
         ),
@@ -547,9 +574,18 @@ function FormularioCompraDirecta({
   // Al volver de un rechazo por el archivo, el cursor va a él; si no, al aviso (`PieDeVentana`).
   const campoFactura = useRef<HTMLInputElement>(null)
   const delMotivo = esRechazoDelMotivo(error)
-  useCursorAlRechazo(enviando, error, () =>
-    delMotivo ? document.getElementById('ocd-motivo-para-seguir') : / está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null,
-  )
+  const laNombra = (l: Linea) => Boolean(error?.includes(`(${porId.get(l.material_id)?.codigo})`))
+  // La línea que pasó a otra unidad con la ventana abierta quedó con la cantidad
+  // por escribir: el rechazo va junto a ella, no al pie, y se va al escribirla.
+  const cambioDeUnidad = esRechazoDeLaUnidad(error) ? lineas.find((l) => laNombra(l) && l.cantidad === '') : undefined
+  useCursorAlRechazo(enviando, error, () => {
+    if (delMotivo) return document.getElementById('ocd-motivo-para-seguir')
+    if (cambioDeUnidad) return document.getElementById(`ocd-cant-${cambioDeUnidad.clave}`)
+    return / está vací|debe ser un PDF/.test(error ?? '') ? campoFactura.current : null
+  })
+  // Y «se compra en KG» no se queda al lado del rechazo que dice que no: manda el rechazo.
+  const notaDe = (l: (typeof lineas)[number]) =>
+    l === cambioDeUnidad ? error : !l.va.choca && laNombra(l) ? null : l.va.nota
 
   return (
     <>
@@ -668,14 +704,14 @@ function FormularioCompraDirecta({
                   id={`ocd-mat-${l.clave}`}
                   requerido
                   valor={l.material_id}
-                  onChange={(v) => cambiar(l.clave, 'material_id', v)}
+                  onChange={(v) => setLineas((ls) => ls.map((x) => (x.clave === l.clave ? conMaterial(x, porId.get(v)) : x)))}
                   marcador="Elige del catálogo…"
                   marcadorBusqueda="Nombre o código…"
                   opciones={opcionesMaterial.filter((o) => o.valor === l.material_id || !lineas.some((x) => x.material_id === o.valor))}
                   alNoEncontrar={altaDeMaterial ? { etiqueta: 'Darlo de alta', alElegir: (texto) => pedirAlta(l.clave, texto) } : undefined}
                 />
               </Campo>
-              <Campo etiqueta={`Cantidad${unidadDe(l).unidad ? ` (${unidadDe(l).unidad})` : ''}`} htmlFor={`ocd-cant-${l.clave}`}>
+              <Campo etiqueta={`Cantidad${l.va.unidad ? ` (${l.va.unidad})` : ''}`} htmlFor={`ocd-cant-${l.clave}`}>
                 <Entrada
                   id={`ocd-cant-${l.clave}`}
                   type="number"
@@ -684,9 +720,25 @@ function FormularioCompraDirecta({
                   step="0.001"
                   required
                   value={l.cantidad}
-                  onChange={(e) => cambiar(l.clave, 'cantidad', e.target.value)}
+                  aria-describedby={notaDe(l) ? `ocd-unidad-${l.clave}` : undefined}
+                  aria-invalid={l === cambioDeUnidad || undefined}
+                  onChange={(e) => {
+                    if (l === cambioDeUnidad) limpiar()
+                    cambiar(l.clave, { escrita: escribirCantidad(e.target.value, l.va) })
+                  }}
                 />
               </Campo>
+              {/* En el teléfono, debajo de la cantidad; en el monitor, debajo de la fila. */}
+              {notaDe(l) && (
+                <p
+                  id={`ocd-unidad-${l.clave}`}
+                  role={l === cambioDeUnidad ? 'alert' : undefined}
+                  className={`text-xs sm:order-1 sm:col-span-4 ${l === cambioDeUnidad ? 'text-peligro' : l.va.choca ? 'text-aviso' : 'text-texto-suave'}`}
+                  data-unidad-por-confirmar
+                >
+                  {notaDe(l)}
+                </p>
+              )}
               <PrecioConOSinIgv
                 id={`ocd-precio-${l.clave}`}
                 de={`el material ${i + 1}`}
@@ -696,7 +748,7 @@ function FormularioCompraDirecta({
                 moneda={divisa}
                 requerido
                 sinEquivalencia
-                alCambiar={(v) => cambiar(l.clave, 'precio', v)}
+                alCambiar={(v) => cambiar(l.clave, { precio: v })}
                 alCambiarIgv={(v) => cambiarIgv(l.clave, v)}
               />
               <Boton
@@ -718,13 +770,8 @@ function FormularioCompraDirecta({
                 enElPadron={proveedores.find((p) => p.id === proveedorDe.get(l.material_id)?.proveedorId)}
                 alElegir={elegirProveedor}
               />
-              {unidadDe(l).nota && (
-                <p className={`text-xs sm:col-span-4 ${unidadDe(l).choca ? 'text-aviso' : 'text-texto-suave'}`} data-unidad-por-confirmar>
-                  {unidadDe(l).nota}
-                </p>
-              )}
               {altaDeMaterial && !l.material_id && (
-                <div className="sm:col-span-4">
+                <div className="sm:order-2 sm:col-span-4">
                   <button
                     type="button"
                     onClick={() => pedirAlta(l.clave, '')}
@@ -736,7 +783,7 @@ function FormularioCompraDirecta({
                 </div>
               )}
               {l.insumos.length > 0 && (
-                <ul className="space-y-0.5 text-xs text-texto-suave sm:col-span-4">
+                <ul className="space-y-0.5 text-xs text-texto-suave sm:order-2 sm:col-span-4">
                   {l.insumos.map((x) => (
                     <li key={x.id}>
                       <span className="tabular font-medium text-texto">
@@ -877,7 +924,7 @@ function FormularioCompraDirecta({
             />
           </>
         )}
-        <PieDeVentana error={delMotivo ? null : error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
+        <PieDeVentana error={delMotivo || cambioDeUnidad ? null : error} enviando={enviando} alCancelar={alCancelar} texto="Emitir orden de compra" disabled={!proveedorId || !listas} />
       </form>
       {altaDeMaterial && (
         <VentanaMaterialNuevo
@@ -898,7 +945,7 @@ function FormularioCompraDirecta({
  * su importe sin IGV y, si el precio se escribió con IGV, lo que cobra el
  * proveedor y el precio sin IGV que sacó el sistema.
  */
-function ImporteDeLaLinea({ linea, conFactura, divisa }: { linea: Linea; conFactura: boolean; divisa: 'PEN' | 'USD' }) {
+function ImporteDeLaLinea({ linea, conFactura, divisa }: { linea: { cantidad: string; precio: string; conIgv: boolean }; conFactura: boolean; divisa: 'PEN' | 'USD' }) {
   if (!(Number(linea.cantidad) > 0) || !precioValido(linea.precio)) return null
   const cuenta = { cantidad: linea.cantidad, precio: linea.precio, conIgv: linea.conIgv }
   const importe = formatoMoneda(importeDeLinea(cuenta, conFactura), divisa)
