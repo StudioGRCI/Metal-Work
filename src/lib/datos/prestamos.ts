@@ -13,6 +13,8 @@ export type EstadoPrestamo = 'PENDIENTE' | 'REPOSICION_PEDIDA' | 'REPUESTO' | 'A
 
 export type Prestamo = {
   id: string
+  /** La salida del kardex que lo prestó: el aviso del préstamo la nombra. */
+  movimiento_id: string
   material_id: string
   material: string
   material_codigo: string | null
@@ -62,7 +64,7 @@ export async function prestamosEntreCodigos(estado: EstadoPrestamo): Promise<Pre
   const { data, error } = await supabase
     .from('prestamos_entre_codigos')
     .select(
-      'id, material_id, cantidad, codigo_dueno, codigo_destino, motivo, estado, registrado_en, repuesto_en, anulado_en, anulado_motivo, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo)), rq:requerimientos!prestamos_entre_codigos_requerimiento_reposicion_id_fkey(id, numero, estado), registro:usuarios!prestamos_entre_codigos_registrado_por_fkey(nombres, apellidos)',
+      'id, movimiento_id, material_id, cantidad, codigo_dueno, codigo_destino, motivo, estado, registrado_en, repuesto_en, anulado_en, anulado_motivo, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo)), rq:requerimientos!prestamos_entre_codigos_requerimiento_reposicion_id_fkey(id, numero, estado), registro:usuarios!prestamos_entre_codigos_registrado_por_fkey(nombres, apellidos)',
     )
     .eq('estado', estado)
     .order('registrado_en', { ascending: false })
@@ -70,6 +72,7 @@ export async function prestamosEntreCodigos(estado: EstadoPrestamo): Promise<Pre
   if (error) throw new Error(`No se pudieron leer los préstamos entre códigos: ${error.message}`)
   return (data ?? []).map((p) => ({
     id: p.id,
+    movimiento_id: p.movimiento_id,
     material_id: p.material_id,
     material: p.material?.descripcion ?? 'Material',
     material_codigo: p.material?.codigo ?? null,

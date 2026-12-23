@@ -2,6 +2,7 @@ import { CalendarRange, ClipboardPen } from 'lucide-react'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
@@ -89,6 +90,7 @@ export default async function PaginaSubcontratosDelArea({ searchParams }: PagePr
         ayuda={`Los trabajos que Administración o Recursos Humanos le encargaron a gente de fuera para ${deQuien}, por código interno: quién lo hace, su inicio y su fin según el contrato, y en cuánto va. El avance lo reportas en el reporte diario, eligiendo el subcontrato en «Sobre qué». Cuándo empezó y terminó de verdad lo marcas tú: queda de referencia, sin cambiar las fechas del contrato. Los montos los llevan ellos.`}
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Subcontratos' }]}
       />
+      <IrALaTarjetaDelAviso siNoEsta="El subcontrato del aviso no está en lo que se ve aquí: puede haber terminado. Míralo en «Todos»." />
 
       <div className="mb-5 space-y-3">
         <BuscadorSimple ruta="/subcontratos/area" clave="codigo" etiqueta="Buscar por código interno" marcador="Código interno, por ejemplo SR_04" />
@@ -156,7 +158,7 @@ function Subcontrato({ s, hoy, conArea, reporta }: { s: SubcontratoDelArea; hoy:
   const def = ESTADO_SUBCONTRATO[estadoDeSubcontrato(s.estado)]
   const p = plazo(s, hoy)
   return (
-    <li className="space-y-3 px-4 py-3" data-subcontrato={s.numero}>
+    <li className="space-y-3 px-4 py-3" data-subcontrato={s.numero} data-fila-de={s.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm text-texto">

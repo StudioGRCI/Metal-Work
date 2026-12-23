@@ -791,8 +791,8 @@ begin
   -- de su código). La demostración no tiene esa jefatura: el reporte va con la
   -- sesión del administrador. La hoja de la plataforma quedó completa; el
   -- último avance de pintura es del día en que se corrigió lo que observó
-  -- Calidad. La OT no se termina por la hoja: se termina sola cuando su código
-  -- llega al 100 %.
+  -- Calidad. La OT no se termina por la hoja: termina sola cuando Maestranza,
+  -- Producción y Acabados cierran la etapa de su código.
   for v_c in
     select * from (values
       (4, 'MTZ', 'Habilitado de la plataforma y las barandas', array[30, 25], array[50, 50]),
@@ -3041,8 +3041,8 @@ end $$;
 -- ------------------------------------------------------ taller y documentos
 -- Lo que el taller hace hasta que la unidad sale, y lo que sigue después:
 -- Calidad inspecciona las etapas (una observación se corrige y se levanta, otra
--- sigue abierta); Acabados cierra la pintura de la plataforma y con eso su
--- código llega al 100 % y la OT queda terminada sola; Tesorería la libera
+-- sigue abierta); Acabados cierra la pintura de la plataforma, la última etapa
+-- de sus tres áreas, y con eso la OT queda terminada sola; Tesorería la libera
 -- porque el cliente pagó, Administración registra su acta de conformidad y la
 -- salida, y Requerimientos registra la salida del vehículo. Al terminar se
 -- abre su trámite de la tarjeta de propiedad, que la tramitadora presenta; el
@@ -3186,8 +3186,8 @@ begin
     'El inspector pide los extintores recargados y la señalización de las salidas.');
 
   -- ------------------------------------------------- la plataforma sale
-  -- Levantada la observación, Acabados da por terminada su etapa: el código
-  -- llega al 100 % y la OT pasa sola a «Terminada» (nadie le cambia el estado).
+  -- Levantada la observación, Acabados da por terminada su etapa: era la última
+  -- de las tres áreas, y la OT pasa sola a «Terminada» (nadie le cambia el estado).
   -- Tesorería la libera porque el cliente ya pagó su factura, y Administración
   -- registra su acta de conformidad (con quién la recibe y su garantía),
   -- confirma la salida y anota la salida física.
@@ -3199,7 +3199,7 @@ begin
     'FIN', pg_temp.demo_habil(4), 'Se corrigió el escurrido de la baranda que observó Calidad.');
   if not exists (select 1 from public.ordenes_trabajo
                   where id = v_ot4 and estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO') then
-    raise exception 'Taller y documentos: la plataforma no quedó terminada sola al llegar su código al 100 %% (está %).',
+    raise exception 'Taller y documentos: la plataforma no quedó terminada sola al cerrar sus áreas las etapas (está %).',
       (select estado || ' · ' || coalesce(estado_segun, 'sin origen') from public.ordenes_trabajo where id = v_ot4);
   end if;
   perform pg_temp.demo_como(v_tes);

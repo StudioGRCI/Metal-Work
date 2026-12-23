@@ -496,6 +496,7 @@ async function fichasDeOrdenes(ids: string[]): Promise<Map<string, FichaDeOrden[
 
 /** La OT con que se nombra un código en las listas de Diseño. */
 export type OtDeCodigo = {
+  id: string | null
   numero: string
   estado: string
   abierta: boolean
@@ -528,6 +529,7 @@ export async function otPorCodigo(): Promise<Map<string, OtDeCodigo>> {
     if (!o.numero || !o.codigo_interno || !o.estado) continue
     const codigo = normalizarCodigo(o.codigo_interno)
     const ot: OtDeCodigo = {
+      id: o.id,
       numero: o.numero,
       estado: o.estado,
       abierta: abiertos.includes(o.estado),

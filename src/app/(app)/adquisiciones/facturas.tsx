@@ -1,5 +1,6 @@
 import Link from 'next/link'
 
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { HistorialDeCorrecciones } from '@/components/correcciones/historial'
 import { Vistas } from '@/components/estructura/vistas'
 import { ConRotulo } from '@/components/ui/con-rotulo'
@@ -155,6 +156,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
 
   return (
     <>
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso no está en lo que se ve aquí: ya se confirmó, se registró o está en otra vista." />
       {registra && (
         <Tarjeta id="nuevo-comprobante" className="mb-5 scroll-mt-20">
           <TarjetaCabecera
@@ -262,7 +264,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
                     </th>
                   </tr>
                   {esperan.map(({ compra, orden }) => (
-                    <TR key={orden.id}>
+                    <TR key={orden.id} data-fila-de={orden.id}>
                       <CeldaRq orden={orden} acceso={acceso} />
                       <CeldaOc orden={orden} acceso={acceso} />
                       <TD className="align-top">
@@ -433,7 +435,7 @@ function ComprasEnTelefono({
             {facturas.map(({ factura: f, ordenes }) => {
               const m = codigo(f.moneda)
               return (
-                <li key={f.id} className="space-y-1.5 px-4 py-3" data-factura-telefono={f.numero_documento}>
+                <li key={f.id} className="space-y-1.5 px-4 py-3" data-factura-telefono={f.numero_documento} data-fila-de={[f.id, ...ordenes.map((o) => o.id)].join(' ')}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <NumeroDeFactura factura={f} />
@@ -483,7 +485,7 @@ function ComprasEnTelefono({
           </h2>
           <ul className="divide-y divide-borde">
             {esperan.map(({ compra, orden }) => (
-              <li key={orden.id} className="space-y-1 px-4 py-3">
+              <li key={orden.id} className="space-y-1 px-4 py-3" data-fila-de={orden.id}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <ul className="text-sm">
@@ -652,7 +654,7 @@ function GrupoFactura({
   const alto = filas.length
   const m = codigo(f.moneda)
   return (
-    <tbody className="border-b border-borde hover:bg-superficie-2">
+    <tbody className="border-b border-borde hover:bg-superficie-2" data-fila-de={[f.id, ...ordenes.map((o) => o.id)].join(' ')}>
       {filas.map((orden, i) => (
         <TR key={orden?.id ?? 'sin-oc'} className="hover:bg-transparent">
           {orden ? (

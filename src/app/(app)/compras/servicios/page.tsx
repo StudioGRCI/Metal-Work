@@ -3,6 +3,7 @@ import Link from 'next/link'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { ConAvisos } from '@/app/(app)/requerimientos/atencion/avisos'
@@ -101,6 +102,7 @@ export default async function PaginaOrdenesServicio({ searchParams }: { searchPa
           )
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="El servicio del aviso no está en lo que se ve aquí: búscalo por su código interno o quita el filtro." />
 
       {/* 20 px entre el buscador y la lista, como entre bloques (la escala de la skill diseno). */}
       <div className="space-y-5">
@@ -205,7 +207,7 @@ function FilaServicio({
   const vigente = s.estado !== 'ANULADA' && s.aprobacion !== 'RECHAZADA'
   return (
     // Arriba cada celda: con el control documental abierto, la fila crece y lo demás quedaba al medio.
-    <TR id={`os-${s.id}`} data-servicio={s.numero} className="scroll-mt-20 target:bg-acento-suave [&>td]:align-top">
+    <TR id={`os-${s.id}`} data-fila-de={s.id} data-servicio={s.numero} className="scroll-mt-20 target:bg-acento-suave [&>td]:align-top">
       <TD>
         <p className="tabular font-semibold whitespace-nowrap text-texto">{s.numero}</p>
         <p className="text-xs text-texto">{s.proveedor}</p>
@@ -302,10 +304,12 @@ function FilaServicio({
               tipos={tipos}
               codigos={codigos}
               cambiaCodigo={emite && abierta}
+              detraccionFija={s.detraccion_fija}
+              pagada={s.pagada === 'TODA'}
             />
           )}
           {emite && s.aprobacion !== 'RECHAZADA' && abierta && (
-            <AvanceServicio id={s.id} numero={s.numero} iniciar={false} conformar={false} anular />
+            <AvanceServicio id={s.id} numero={s.numero} iniciar={false} conformar={false} anular pagada={s.pagada} />
           )}
         </AccionesDeFila>
       </TD>
