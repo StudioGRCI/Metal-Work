@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { comoTermino, describirRecorridoDeLaAveria, describirRecorridoDeLaCotizacion, describirRecorridoDeLaOrdenDeCompra, describirRecorridoDeLaOrdenDeServicio, describirRecorridoDelReporte, describirRecorridoDelRequerimiento, enQueTermino, enumerar, haceDias, insumos, porCadaVistoDelReporte, quienLoTiene, quienTieneLaCorreccion, recorridoDeLaUnidad, tardo, tramosDelRecorrido } from './recorrido.ts'
+import { comoTermino, cuandoSeFactura, describirRecorridoDeLaAveria, describirRecorridoDeLaCotizacion, describirRecorridoDeLaOrdenDeCompra, describirRecorridoDeLaOrdenDeServicio, describirRecorridoDelReporte, describirRecorridoDelRequerimiento, enQueTermino, enumerar, haceDias, insumos, porCadaVistoDelReporte, quienLoTiene, quienRegistraLaFactura, quienTieneLaCorreccion, recorridoDeLaUnidad, tardo, tramosDelRecorrido } from './recorrido.ts'
 
 const paso = (orden, paso, situacion, mas = {}) => ({
   orden, paso, situacion, puesto: null, en: null, dias: null, espera: null, detalle: null, ...mas,
@@ -387,4 +387,36 @@ test('la corrección abierta de una cotización la tiene Ventas o Gerencia, y si
   // Una revisión ya hecha no espera a nadie.
   assert.equal(quienTieneLaCorreccion([paso(2, 'REVISION', 'HECHO'), paso(3, 'FACTURA', 'AHORA')]), null)
   assert.equal(quienTieneLaCorreccion([]), null)
+})
+
+test('con una corrección abierta la factura espera a Gerencia o a Ventas; aprobada, no espera', () => {
+  assert.equal(cuandoSeFactura('POR_REVISAR', true), 'cuando Gerencia apruebe la corrección')
+  assert.equal(cuandoSeFactura('POR_REVISAR', false), 'cuando Gerencia apruebe la cotización')
+  assert.equal(cuandoSeFactura('RECHAZADA', true), 'cuando Ventas suba otra versión y Gerencia la apruebe')
+  assert.equal(cuandoSeFactura('APROBADA', true), null)
+  assert.equal(cuandoSeFactura(null, false), null)
+})
+
+test('la factura que falta de un código se dice cotización por cotización', () => {
+  const c = (numero, estado = 'POR_REVISAR', fueAprobada = true) => ({ numero, estado, fueAprobada })
+  const dice = (esperan, listas, sola = false) => quienRegistraLaFactura({ esperan, listas, sola })
+  // Ninguna espera: la registra Contabilidad si queda alguna por facturar.
+  assert.equal(dice([], 1, true), 'la registra Contabilidad')
+  assert.equal(dice([], 0, true), null)
+  // La única del código no hace falta nombrarla.
+  assert.equal(dice([c('1-2026')], 0, true), 'Contabilidad la registra cuando Gerencia apruebe la corrección')
+  assert.equal(dice([c('1-2026', 'POR_REVISAR', false)], 0, true), 'Contabilidad la registra cuando Gerencia apruebe la cotización')
+  // Con varias, cuál espera, sea la que sea; la otra ya se puede facturar solo si está aprobada.
+  assert.equal(dice([c('1-2026')], 1), 'la registra Contabilidad; la 1-2026, cuando Gerencia apruebe la corrección')
+  assert.equal(dice([c('1-2026')], 0), 'la 1-2026 se factura cuando Gerencia apruebe la corrección')
+  // Las que esperan lo mismo van juntas, y las que no, cada una con lo suyo.
+  assert.equal(dice([c('1-2026'), c('2-2026')], 0), 'la 1-2026 y la 2-2026 se facturan cuando Gerencia apruebe la corrección de cada una')
+  assert.equal(
+    dice([c('1-2026'), c('2-2026', 'RECHAZADA')], 0),
+    'la 1-2026 se factura cuando Gerencia apruebe la corrección · la 2-2026 se factura cuando Ventas suba otra versión y Gerencia la apruebe',
+  )
+  assert.equal(
+    dice([c('1-2026', 'RECHAZADA'), c('2-2026', 'RECHAZADA')], 1),
+    'la registra Contabilidad; la 1-2026 y la 2-2026, cuando Ventas suba otra versión de cada una y Gerencia la apruebe',
+  )
 })

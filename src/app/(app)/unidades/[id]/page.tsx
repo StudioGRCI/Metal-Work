@@ -13,7 +13,7 @@ import { TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
 import { dias, diasEntre } from '@/lib/dominio/expediente'
 import { CODIGO_SIN_AVANCE, codigoDeCosteoDeLaOt, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { nombreDeUnidad, tipoDeVehiculo } from '@/lib/dominio/unidades'
-import { fecha, hoyLima, moneda, numero, porcentaje, porcentajeYMonto } from '@/lib/format'
+import { fecha, hoyLima, moneda, numero, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
 import { esUuid } from '@/lib/utils'
@@ -226,7 +226,7 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                   <tr>
                     <TH>OT</TH>
                     <TH>Trabajo</TH>
-                    <TH className="hidden sm:table-cell">Entrega</TH>
+                    <TH className="hidden sm:table-cell lg:hidden xl:table-cell">Entrega</TH>
                     <TH className="text-right">Avance</TH>
                     {conColumnaDeCosto && <TH className="hidden text-right xl:table-cell">Costo</TH>}
                   </tr>
@@ -244,13 +244,23 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                       const trabajo = definir(TIPO_TRABAJO, o.tipo_trabajo)
                       const costo = costos?.get(o.id) ?? null
                       const enElCodigo = porCodigo && codigoDe(o) === codigo
-                      // Hasta 1279 px la columna no entra: el costo va bajo el trabajo.
+                      // El costo es columna desde 1280 px. La entrega, donde cabe: no en el teléfono ni entre 1024
+                      // y 1279 px, con la ficha en dos columnas. Donde no son columna van bajo el trabajo.
+                      // Cada monto va entero y la línea del margen se parte entre los dos: sin partirse, la tabla se salía a 1280.
                       const elCosto = costo ? (
                         <>
-                          <span className={costo.pen > 0 ? 'text-texto' : 'text-texto-tenue'}>{moneda(costo.pen)}</span>
+                          <span className={cn('whitespace-nowrap', costo.pen > 0 ? 'text-texto' : 'text-texto-tenue')}>{moneda(costo.pen)}</span>
                           {costo.margenPct !== null && (
                             <span className={cn('block text-xs', costo.margenPct < 0 ? 'text-peligro' : 'text-texto-suave')}>
-                              {costo.cierre ? 'Margen al cierre' : 'Margen a hoy'} {porcentajeYMonto(costo.margenPct, costo.margenPen, 'PEN', 1)}
+                              <span className="whitespace-nowrap">
+                                {costo.cierre ? 'Margen al cierre' : 'Margen a hoy'} {porcentaje(costo.margenPct, 1)}
+                              </span>
+                              {costo.margenPen !== null && (
+                                <>
+                                  {' '}
+                                  <span className="whitespace-nowrap">· {moneda(costo.margenPen)}</span>
+                                </>
+                              )}
                             </span>
                           )}
                         </>
@@ -273,13 +283,22 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                               <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
                             </span>
                             {o.descripcion && <span className="mt-1 line-clamp-2 text-xs text-texto-suave">{o.descripcion}</span>}
-                            {conColumnaDeCosto && (
-                              <DetalleEnTelefono className="tabular text-xs text-texto-suave sm:block xl:hidden">
-                                {enElCodigo ? 'Costo en el código' : <>Costo {elCosto}</>}
-                              </DetalleEnTelefono>
-                            )}
+                            <DetalleEnTelefono className={cn('tabular text-xs text-texto-suave xl:hidden', conColumnaDeCosto ? 'sm:block' : 'lg:block')}>
+                              <p className="sm:hidden lg:block">
+                                {o.acta ? (
+                                  <>
+                                    Entregada el {fecha(o.acta.fecha_entrega)} <span className="whitespace-nowrap">· Acta {o.acta.numero}</span>
+                                  </>
+                                ) : o.fecha_entrega_comprometida ? (
+                                  `Entrega prometida ${fecha(o.fecha_entrega_comprometida)}`
+                                ) : (
+                                  'Sin fecha de entrega'
+                                )}
+                              </p>
+                              {conColumnaDeCosto && <div>{enElCodigo ? 'Costo en el código' : <>Costo {elCosto}</>}</div>}
+                            </DetalleEnTelefono>
                           </TD>
-                          <TD className="tabular hidden whitespace-nowrap sm:table-cell">
+                          <TD className="tabular hidden whitespace-nowrap sm:table-cell lg:hidden xl:table-cell">
                             {o.acta ? (
                               <>
                                 {fecha(o.acta.fecha_entrega)}
@@ -293,8 +312,8 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                           </TD>
                           <TD className="tabular text-right whitespace-nowrap">{porcentaje(o.avance_porcentaje ?? 0, 0)}</TD>
                           {conColumnaDeCosto && (
-                            <TD className="tabular hidden whitespace-nowrap text-right xl:table-cell">
-                              {enElCodigo ? <span className="text-xs text-texto-suave">En el código</span> : elCosto}
+                            <TD className="tabular hidden text-right xl:table-cell">
+                              {enElCodigo ? <span className="text-xs whitespace-nowrap text-texto-suave">En el código</span> : elCosto}
                             </TD>
                           )}
                         </TR>
