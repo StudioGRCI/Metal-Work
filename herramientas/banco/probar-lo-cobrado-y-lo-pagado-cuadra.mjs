@@ -289,7 +289,8 @@ async function llenarCobro(pagina, { monto, cancela, dia }) {
   }
   comprobar(arribas.every((y) => y >= 0 && y < 200), `seis de seis veces abre con esa cuenta a la vista (a ${arribas.join(', ')} px del borde)`)
   await v.locator('input[name="monto"]').fill('999.99')
-  comprobar(limpio(await ya.innerText()) === '', 'un céntimo menos y ya no es el mismo')
+  // El texto que queda es solo para el lector de pantalla: dice que más abajo se puede decir de cuál es parte.
+  comprobar(!limpio(await ya.innerText()).includes('Ya anotaste a mano') && (await ya.locator('input[type="radio"]').count()) === 0, 'un céntimo menos y ya no es el mismo')
   comprobar(limpio(await v.locator('[data-parte-de-lo-anotado]').innerText()).startsWith('¿Es parte de un ingreso más grande que ya anotaste ese día?'), 'pero puede ser parte de él, y también lo pregunta')
   await v.locator('input[name="fecha"]').fill(menos(5))
   t = limpio(await v.locator('[role="alert"]').allInnerTexts().then((x) => x.join(' ')))
