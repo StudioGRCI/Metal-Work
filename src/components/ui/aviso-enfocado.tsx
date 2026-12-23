@@ -19,6 +19,7 @@ export function AvisoEnfocado({
   rol = 'status',
   aviso = false,
   sinQuitarloAQuienEscribe = false,
+  sinMoverLaPagina = false,
   className,
 }: {
   children: React.ReactNode
@@ -33,6 +34,8 @@ export function AvisoEnfocado({
    * lo que siguiera tecleando a ningún lado.
    */
   sinQuitarloAQuienEscribe?: boolean
+  /** Para el que reemplaza solo al botón que tenía el cursor: lo recibe donde está, aunque la persona ya mire otra cosa. */
+  sinMoverLaPagina?: boolean
   className?: string
 }) {
   const elemento = useRef<HTMLParagraphElement>(null)
@@ -42,7 +45,7 @@ export function AvisoEnfocado({
       elemento.current?.scrollIntoView({ block: 'nearest' })
       return
     }
-    elemento.current?.focus()
+    elemento.current?.focus({ preventScroll: sinMoverLaPagina })
     // Solo al aparecer: lo que cambie después no vuelve a mover el cursor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

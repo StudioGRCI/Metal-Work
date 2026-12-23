@@ -5,6 +5,7 @@ import { DocumentoCompraMateriales, type LineaCompraPdf } from '@/lib/documentos
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { archivoDelProveedor } from '@/lib/documentos/nombre-de-archivo'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { verOBajar } from '@/lib/dominio/archivos'
 import { CODIGO_FIJO_OFICINA, CODIGO_SIN_AVANCE, noEsUnidad } from '@/lib/dominio/codigos-internos'
 import { APROBACION_COMPRA, compraConPdf, cuentaParaCompra } from '@/lib/dominio/proveedores'
 import { exigirPermiso } from '@/lib/sesion'
@@ -45,7 +46,7 @@ function lineasAnuladas(guardadas: unknown, codigo: string | null): LineaCompraP
   })
 }
 
-export async function GET(_request: Request, context: RouteContext<'/compras/[id]/pdf'>) {
+export async function GET(request: Request, context: RouteContext<'/compras/[id]/pdf'>) {
   await exigirPermiso(['compras.ver', 'almacen.recibir', 'compras.directa_area'])
   const { id } = await context.params
   const db = await createClient()
@@ -232,7 +233,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/[id
     headers: {
       'Content-Type': 'application/pdf',
       // «MW-PROVEEDOR-OC-0001.pdf»; la de antes de la serie, con la referencia del proveedor.
-      'Content-Disposition': `attachment; filename="${archivoDelProveedor(
+      'Content-Disposition': `${verOBajar(request.url)}; filename="${archivoDelProveedor(
         c.proveedor,
         c.numero ?? `OC-SIN-NUMERO-REF-${c.referencia}`,
         c.aprobacion === 'POR_APROBAR' ? 'POR-APROBAR' : null,

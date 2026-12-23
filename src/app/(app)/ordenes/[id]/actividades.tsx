@@ -428,7 +428,7 @@ export function ActividadesDeOrden({
                       </span>
                     </div>
                     <NotaRevision r={r} />
-                    {r.foto_url && <a href={r.foto_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-6 items-center text-xs font-medium text-acento hover:underline">
+                    {r.foto_url && <a href={r.foto_url} target="_blank" rel="noopener noreferrer" data-visor-nombre={r.actividad} data-visor-detalle={`Foto del reporte del ${fmtFecha(r.fecha)}`} className="inline-flex min-h-6 items-center text-xs font-medium text-acento hover:underline">
                       Ver foto del reporte
                     </a>}
                     {r.materiales_usados.length > 0 && <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-texto-suave" aria-label="Materiales usados">

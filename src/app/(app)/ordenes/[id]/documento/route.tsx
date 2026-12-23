@@ -6,6 +6,7 @@ import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoOrdenDeTrabajo } from '@/lib/documentos/orden-de-trabajo'
 import { ordenDeTrabajoEnExcel, ordenDeTrabajoEnWord } from '@/lib/documentos/orden-de-trabajo-archivos'
 import { soloVeLaOrdenEnPapel, trabajaPorCodigo } from '@/lib/dominio/acceso-orden'
+import { verOBajar } from '@/lib/dominio/archivos'
 import { fechaHora } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
@@ -54,7 +55,7 @@ export async function GET(request: NextRequest, context: RouteContext<'/ordenes/
       'Content-Type': TIPO[formato].contenido,
       // `?ver=1` la abre en el navegador («Abrir aparte» del visor): sin él, la
       // pestaña nueva quedaba en blanco y el archivo caía en descargas. Solo el PDF.
-      'Content-Disposition': `${formato === 'pdf' && request.nextUrl.searchParams.get('ver') === '1' ? 'inline' : 'attachment'}; filename="${nombre}"`,
+      'Content-Disposition': `${formato === 'pdf' ? verOBajar(request.url) : 'attachment'}; filename="${nombre}"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

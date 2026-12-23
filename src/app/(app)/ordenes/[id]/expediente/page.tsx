@@ -369,7 +369,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
                   <dt className="shrink-0 text-texto-suave">Cotización</dt>
                   <dd className="min-w-0 text-right font-medium text-texto">
                     {cotizacion.url ? (
-                      <a href={cotizacion.url} target="_blank" rel="noreferrer" className="text-acento hover:underline">
+                      <a href={cotizacion.url} target="_blank" rel="noreferrer" data-visor-nombre={`Cotización ${cotizacion.numero}`} className="text-acento hover:underline">
                         {cotizacion.numero}
                       </a>
                     ) : (
@@ -777,7 +777,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
           <Tarjeta id="fotos" className="scroll-mt-2">
             <TarjetaCabecera titulo="Evidencia fotográfica" descripcion={`${conFoto.length} fotos de los reportes del taller, de la más antigua a la más reciente`} />
             <TarjetaCuerpo>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-4">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-4" data-visor-grupo="Evidencia fotográfica">
                 {conFoto.map((r) => (
                   <li key={r.id} className="no-partir">
                     <a href={r.foto_url!} target="_blank" rel="noreferrer" className="group block">
@@ -968,7 +968,7 @@ function Proceso({ expediente, eventos }: { expediente: Expediente; eventos: Eve
       {expediente.reportesAlTope && (
         <p className="mb-3 text-xs text-texto-tenue">Se muestran los primeros 500 reportes del taller.</p>
       )}
-      <ol className="space-y-5">
+      <ol className="space-y-5" data-visor-grupo="Fotos de los reportes">
         {[...porDia.entries()].map(([dia, del_dia]) => (
           <li key={dia} className="no-partir">
             <p className="mb-2 text-xs font-semibold text-texto-suave">{fechaLarga(dia)}</p>

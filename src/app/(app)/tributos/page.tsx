@@ -252,11 +252,11 @@ function Fila({
               <Vencimiento dia={o.vence} saldo={o.monto} />
             </span>
           )}
-          <EnlaceArchivo enlace={enlaces[o.declaracion_ruta] ?? null} texto={sinDeclaracion(o.tributo) ? 'Documento' : 'Declaración'} className={PARA_EL_DEDO} />
+          <EnlaceArchivo enlace={enlaces[o.declaracion_ruta] ?? null} texto={sinDeclaracion(o.tributo) ? 'Documento' : 'Declaración'} de={`${texto} · ${o.numero}`} className={PARA_EL_DEDO} />
           {/* También en la anulada: es lo que se había dado por compensado. */}
           {o.compensacion_ruta && (
             <>
-              <EnlaceArchivo enlace={enlaces[o.compensacion_ruta] ?? null} texto="Comprobante" className={PARA_EL_DEDO} />
+              <EnlaceArchivo enlace={enlaces[o.compensacion_ruta] ?? null} texto="Comprobante" de={`${texto} · ${o.numero}`} className={PARA_EL_DEDO} />
               <span data-compensada>
                 Se compensó el {fecha(o.compensada_el)} · N.º <span className="tabular">{o.compensacion_numero}</span>
               </span>
@@ -264,7 +264,7 @@ function Fila({
           )}
           {o.pago && (
             <>
-              <EnlaceArchivo enlace={enlaces[o.pago.constancia_ruta] ?? null} texto="Constancia" className={PARA_EL_DEDO} />
+              <EnlaceArchivo enlace={enlaces[o.pago.constancia_ruta] ?? null} texto="Constancia" de={`${texto} · ${o.numero}`} className={PARA_EL_DEDO} />
               <span data-pago>
                 El {fecha(o.pago.fecha_pago)} · Op. <span className="tabular">{o.pago.operacion}</span>
                 {cajas && <CajaDeLaLinea cajas={cajas} id={o.pago.id} tipo="pago" monedaDocumento="PEN" />}
@@ -312,7 +312,7 @@ function Fila({
               Pago del {fecha(p.fecha_pago)} · Op. <span className="tabular">{p.operacion}</span>, anulado el {fechaHora(p.anulado_en)}: {p.motivo_anulacion}
               <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento="PEN" />
             </p>
-            <EnlaceArchivo enlace={enlaces[p.constancia_ruta] ?? null} texto="Constancia del pago anulado" className={PARA_EL_DEDO} />
+            <EnlaceArchivo enlace={enlaces[p.constancia_ruta] ?? null} texto="Constancia del pago anulado" de={`${texto} · ${o.numero}`} className={PARA_EL_DEDO} />
           </div>
         ))}
     </li>
