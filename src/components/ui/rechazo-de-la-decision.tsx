@@ -22,17 +22,20 @@ const elDocumento = (error: string) => error.slice(0, error.search(CAMBIO)).trim
  * quedaba rechazada con la observación de la 1. Tampoco lo cambia cerrar y volver
  * a abrir si lo escrito sigue ahí (`empezar(true)`). Cuando el rechazo ya dijo que
  * cambió, se manda lo primero que la pantalla mostró después (`avisado`): si
- * vuelve a cambiar, la base lo dice otra vez. Si la corrección se deshizo, la
- * pantalla muestra otra vez lo que se vio, y va eso.
+ * vuelve a cambiar, la base lo dice otra vez. `nacio` es lo que mostraba al llegar
+ * el rechazo: si ya no era lo que se mandó, vale solo mientras siga ahí, porque la
+ * base pudo hablar de una versión más nueva que esa. Si la corrección se deshizo,
+ * la pantalla muestra otra vez lo que se vio, y va eso.
  *
  * `fijar` va al enviar y al cerrar: lo que ya se avisó no se repite, y un rechazo
  * que llegue con el formulario cerrado, que nadie leyó, no cuenta como avisado.
  */
 export function useLoQueSeVio(visto: string, error: string | null) {
   const [vio, setVio] = useState(visto)
-  const [avisado, setAvisado] = useState<{ error: string; visto: string } | null>(null)
+  const [avisado, setAvisado] = useState<{ error: string; nacio: string; visto: string } | null>(null)
   const cambio = error !== null && CAMBIO.test(error)
-  if (cambio && visto !== vio && avisado?.error !== error) setAvisado({ error, visto })
+  if (cambio && avisado?.error !== error) setAvisado({ error, nacio: visto, visto })
+  else if (cambio && avisado && avisado.visto === avisado.nacio && visto !== avisado.nacio) setAvisado({ ...avisado, visto })
   const manda = cambio && visto !== vio && avisado?.error === error ? avisado.visto : vio
   const mirar = (loVisto: string) => {
     setVio(loVisto)
@@ -54,7 +57,8 @@ export function useLoQueSeVio(visto: string, error: string | null) {
  * El ámbar se lleva el cursor solo si se pidió con el botón de este aviso. Si la
  * pantalla se puso al día sola, cambia en su sitio: con el cursor, un rojo sin
  * atender hacía saltar la página a su tarjeta mientras se miraba otra, y el dedo
- * caía en un «Aprobar» que no era.
+ * caía en un «Aprobar» que no era. Si el cursor estaba en ese botón, que se va con
+ * el rojo, pasa al aviso sin mover la página: caía detrás de la ventana.
  */
 export function RechazoDeLaDecision({
   error,
@@ -76,9 +80,14 @@ export function RechazoDeLaDecision({
   const [alNacer] = useState({ mandado: vio, visto })
   const [alCorriente, setAlCorriente] = useState(false)
   const [pedida, setPedida] = useState(false)
+  const [enElBoton, setEnElBoton] = useState(false)
+  const [seFueElBoton, setSeFueElBoton] = useState(false)
   const [sinRespuesta, setSinRespuesta] = useState(false)
   const cambio = CAMBIO.test(error)
-  if (cambio && visto !== alNacer.visto && !alCorriente) setAlCorriente(true)
+  if (cambio && visto !== alNacer.visto && !alCorriente) {
+    setAlCorriente(true)
+    setSeFueElBoton(enElBoton)
+  }
   const enAmbar = cambio && alCorriente
 
   function verLoDeAhora() {
@@ -101,10 +110,11 @@ export function RechazoDeLaDecision({
     <div className="order-last w-full space-y-2">
       {/* La `key` lo vuelve a montar, y con eso toma el cursor. Sin ella, el mismo párrafo cambia en su sitio. */}
       <AvisoEnfocado
-        key={pedida ? 'pedida' : 'respuesta'}
+        key={pedida ? 'pedida' : seFueElBoton ? 'sin-su-boton' : 'respuesta'}
         rol={enAmbar ? 'status' : 'alert'}
         aviso={enAmbar}
         sinQuitarloAQuienEscribe={pedida}
+        sinMoverLaPagina={seFueElBoton && !pedida}
         className={cn(
           'rounded-[var(--radius-base)] px-3 py-2',
           enAmbar ? 'bg-aviso-suave text-texto' : 'bg-peligro-suave',
@@ -119,7 +129,15 @@ export function RechazoDeLaDecision({
             : `${elDocumento(error)} cambió mientras la mirabas. ${alDia}`}
       </AvisoEnfocado>
       {cambio && !enAmbar && (
-        <Boton type="button" variante="contorno" tamano="sm" ocupado={poniendo} onClick={verLoDeAhora}>
+        <Boton
+          type="button"
+          variante="contorno"
+          tamano="sm"
+          ocupado={poniendo}
+          onClick={verLoDeAhora}
+          onFocus={() => setEnElBoton(true)}
+          onBlur={() => setEnElBoton(false)}
+        >
           Ver lo de ahora
         </Boton>
       )}

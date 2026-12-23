@@ -10,8 +10,9 @@
  *      al día sin recargar, el rojo pasa a ámbar, y entonces sí se aprueba. Si la
  *      corrigen otra vez, vuelve a decirlo; si deshacen la corrección, también. La
  *      que compra un requerimiento dice además si su unidad pasó a otra, y la del
- *      material nuevo, si Almacén le cambió el nombre o la unidad. Un rojo sin
- *      atender pasa a ámbar en su sitio: no se lleva el cursor ni mueve la página.
+ *      material nuevo, si Almacén le cambió el código, el nombre o la unidad. Un
+ *      rojo sin atender pasa a ámbar en su sitio: no se lleva el cursor ni mueve la
+ *      página, y si el cursor estaba en su botón, que se va, pasa al aviso.
  *   2. «Rechazar» sigue la misma regla, y el motivo escrito no se pierde, tampoco
  *      al cerrar la ventana para mirar la tarjeta. Cerrada y vuelta a abrir, el
  *      motivo escrito sobre lo de antes no rechaza lo de ahora sin decirlo.
@@ -144,6 +145,7 @@ const oc = {
   lineas: await compra('LINEAS'),
   rechazo: await compra('RECHAZO'),
   quieta: await compra('QUIETA'),
+  otra: await compra('OTRA'),
   vuelve: await compra('VUELVE'),
 }
 // La de un requerimiento: su unidad la dice el RQ, y Requerimientos puede pasarlo a otra.
@@ -359,8 +361,8 @@ try {
 
   const cajas = await uno(`select id, codigo from public.unidades_medida where activo and codigo <> 'UND' order by codigo limit 1`)
   await comoPuesto('almacen', [
-    `select public.almacen_revisar_material(m.id, $2, m.categoria_id, $3, m.codigo, null) from public.materiales m where m.id = $1`,
-    [nuevo, `Perno de lo que se ve ${SUFIJO}`, cajas.id],
+    `select public.almacen_revisar_material(m.id, $2, m.categoria_id, $3, $4, null) from public.materiales m where m.id = $1`,
+    [nuevo, `Perno de lo que se ve ${SUFIJO}`, cajas.id, `PER-${SUFIJO}`],
   ])
 
   const cambios = [
@@ -370,7 +372,7 @@ try {
     ['el pago', oc.pago, 'el pago pasó de contado a crédito a 60 días.'],
     ['las cantidades, por el mismo monto', oc.lineas, 'cambiaron sus insumos, sus cantidades o sus precios, por el mismo monto.'],
     ['la unidad de su requerimiento', oc.unidad, `el código interno pasó de ${unidad.antes} a ${unidad.ahora}.`],
-    ['el nombre y la unidad de su insumo', oc.insumo, `cambió el nombre o la unidad de un insumo, que ahora dice «Perno de lo que se ve ${SUFIJO}» (${cajas.codigo}).`],
+    ['el código, el nombre y la unidad de su insumo', oc.insumo, `cambió un insumo, que ahora dice «Perno de lo que se ve ${SUFIJO}» (${cajas.codigo}, código PER-${SUFIJO}).`],
   ]
   for (const [que, o, dice] of cambios) {
     const dijo = await noEntra(tarjetaOc(o), ger.locator(`[data-aprobar="${o.numero}"]`))
@@ -444,6 +446,25 @@ try {
     comprobar(
       (await aviso.count()) === 1 && (await aviso.evaluate((e) => e !== document.activeElement)),
       'el rojo sin atender de otra tarjeta pasa a ámbar solo, sin llevarse el cursor',
+    )
+  }
+  // Con el cursor en «Ver lo de ahora» (el tabulador), la pantalla se pone al día por otra: el botón se va
+  // y el cursor pasa al aviso, no a la página. El toque va por código, que no mueve el cursor.
+  await comoPuesto('logistica', [`select public.fijar_condicion_pago_compra($1, 'CREDITO', 12, 'PEN')`, [oc.precio.id]])
+  await noEntra(tarjetaOc(oc.precio), ger.locator(`[data-aprobar="${oc.precio.numero}"]`))
+  {
+    const boton = tarjetaOc(oc.precio).getByRole('button', { name: 'Ver lo de ahora' })
+    await boton.focus()
+    await ger.locator(`[data-aprobar="${oc.otra.numero}"]`).evaluate((e) => e.click())
+    await boton.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+    comprobar(
+      (await estadoOc(oc.otra)) === 'APROBADA' &&
+        (await hasta(
+          () => ger.evaluate(() => document.activeElement?.getAttribute('role') === 'status' && /cambió mientras la mirabas/.test(document.activeElement.textContent ?? '')),
+          (v) => v,
+          4000,
+        )),
+      'con el cursor en su botón, al ponerse al día sola el cursor pasa al aviso',
     )
   }
 
@@ -571,15 +592,19 @@ try {
     comprobar((await t.locator('textarea[name="observacion"]').inputValue()) === 'El precio está por debajo del costo', 'también al cancelar y volver')
 
     // Con el rechazo a medio escribir, la pantalla se acaba de poner al día sola: la tarjeta ya va en la
-    // versión 2 y lo escrito habla de la 1. No entra a la primera, y lo dice.
+    // versión 2 y lo escrito habla de la 1. No entra a la primera, y lo dice. Ventas la corrigió otra vez
+    // entretanto: lo de ahora es la 3, y dicho y mirado, el toque siguiente entra.
     const s = tarjetaCot(cot.sola)
     comprobar(/30[.,]000/.test(await s.innerText()), 'la otra tarjeta se puso al día con su rechazo abierto')
+    await corregirCotizacion(cot.sola, 3, 35000)
     const dice = await noEntra(s, s.getByRole('button', { name: 'Rechazar la cotización' }))
     comprobar(
-      dice.includes('el total de venta pasó de S/ 10,000.00 a S/ 30,000.00. Mira lo de ahora') && (await enDb(cot.sola)).estado === 'POR_REVISAR',
-      `y lo escrito sobre la versión 1 no rechaza la 2: lo dice primero, con lo que cambió («${dice}»)`,
+      dice.includes('ya va en la versión 3 y el total de venta pasó de S/ 10,000.00 a S/ 35,000.00. Mira lo de ahora') && (await enDb(cot.sola)).estado === 'POR_REVISAR',
+      `y lo escrito sobre la versión 1 no rechaza la 3: lo dice primero, con lo que cambió («${dice}»)`,
     )
-    comprobar(await botonALaVista(s), 'con «Ver lo de ahora», por si la corrigieron otra vez')
+    comprobar(await botonALaVista(s), 'con «Ver lo de ahora» entero debajo')
+    await verLoDeAhora(s)
+    comprobar(/35[.,]000/.test(await s.innerText()), 'que la pone en la 3')
     await s.getByRole('button', { name: 'Rechazar la cotización' }).click()
     comprobar((await hasta(() => enDb(cot.sola), (e) => e.estado === 'RECHAZADA')).estado === 'RECHAZADA', 'dicho, el segundo toque sí la rechaza')
 

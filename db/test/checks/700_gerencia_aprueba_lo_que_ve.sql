@@ -5,7 +5,7 @@
 --      pago o la fecha mientras Gerencia mira; con lo que vio no se aprueba ni se
 --      rechaza, y se dice qué cambió; con lo de ahora, sí. Lo mismo si
 --      Requerimientos pasa el requerimiento de la OC a otra unidad, o si Almacén
---      revisa el material nuevo y le cambia el nombre o la unidad.
+--      revisa el material nuevo y le cambia el código, el nombre o la unidad.
 --   2. OS: igual con su código interno, su detracción y su fecha.
 --   3. Lo que no se manda no se compara, y el mismo envío repetido no molesta.
 --   4. Cotización: la decisión lleva su versión, y Gerencia recibe el aviso de
@@ -301,35 +301,47 @@ select test.afirmar(public.decidir_compra_segun_lo_visto(pg_temp.id('oc9'), true
 reset role;
 
 -- El material que Logística da de alta en la compra lo revisa Almacén: 100 UND de un remache
--- pasan a ser 100 CJA de un perno, con el mismo código, la misma cantidad y el mismo precio.
+-- pasan a ser 100 CJA de un perno, con la misma cantidad y el mismo precio. El código también
+-- cambia: el que nace con el alta es provisional, y Almacén le pone el suyo.
 select pg_temp.como('comprador');
 set local role authenticated;
 select public.logistica_alta_material(pg_temp.id('remache'), 'Remache de prueba 700',
   (select categoria_id from public.materiales where id = pg_temp.id('disco')),
   (select id from public.unidades_medida where codigo = 'UND'), null);
 select public.emitir_compra_directa(pg_temp.id('oc10'), pg_temp.id('proveedor'), 'COT-CHK700-10', 'Remaches para el almacén',
-  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('remache'), 'cantidad', 100, 'precio', 60, 'con_igv', false)),
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('remache'), 'cantidad', 100, 'precio', 60, 'con_igv', false),
+                    jsonb_build_object('material_id', pg_temp.id('disco'), 'cantidad', 2, 'precio', 50, 'con_igv', false)),
   pg_temp.hoy() + 3, 'CONTADO', 0, 'PEN', true, 'PLANTA');
 reset role;
 select set_config('prueba.otra_unidad', (select codigo from public.unidades_medida where activo and codigo <> 'UND' order by codigo limit 1), true);
 select pg_temp.como('gerente');
 set local role authenticated;
 select pg_temp.mirar('oc10');
-select test.afirmar(pg_temp.vista('oc10') #>> '{lineas,0,4}' = 'Remache de prueba 700' and pg_temp.vista('oc10') #>> '{lineas,0,5}' = 'UND',
-  'Gerencia ve el nombre y la unidad del insumo');
+select test.afirmar(exists (select 1 from jsonb_array_elements(pg_temp.vista('oc10')->'lineas') l
+                             where l->>0 like 'PROV-%' and l->>4 = 'Remache de prueba 700' and l->>5 = 'UND'),
+  'Gerencia ve el código provisional, el nombre y la unidad del insumo');
 reset role;
 select pg_temp.como('almacenero');
 set local role authenticated;
 select public.almacen_revisar_material(m.id, 'Perno de prueba 700', m.categoria_id,
-  (select id from public.unidades_medida where codigo = current_setting('prueba.otra_unidad')), m.codigo, null)
+  (select id from public.unidades_medida where codigo = current_setting('prueba.otra_unidad')), 'CHK700-PER', null)
   from public.materiales m where m.id = pg_temp.id('remache');
 reset role;
 select pg_temp.como('gerente');
 set local role authenticated;
 select test.debe_fallar($$ select public.decidir_compra_segun_lo_visto(pg_temp.id('oc10'), true, null, pg_temp.vista('oc10')) $$,
   'la OC cuyo insumo ya es otro no se aprueba con lo de antes',
-  'mientras la mirabas: cambió el nombre o la unidad de un insumo, que ahora dice «Perno de prueba 700» (' || current_setting('prueba.otra_unidad') || '). Mira');
+  'mientras la mirabas: cambió un insumo, que ahora dice «Perno de prueba 700» (' || current_setting('prueba.otra_unidad') || ', código CHK700-PER). Mira');
+-- El céntimo de la suma de la pantalla tampoco se lee como un cambio de monto cuando lo que cambió es el insumo.
+select test.debe_fallar($$ select public.decidir_compra_segun_lo_visto(pg_temp.id('oc10'), true, null, pg_temp.vista('oc10') || '{"monto": 6100.01}') $$,
+  'con las mismas cantidades y precios, el monto no cambió', 'mientras la mirabas: cambió un insumo, que ahora dice «Perno de prueba 700»');
 select pg_temp.mirar('oc10');
+-- Si Almacén le cambió solo el código, o a dos insumos a la vez, tampoco habla de cantidades ni de precios.
+select test.debe_fallar($$ select public.decidir_compra_segun_lo_visto(pg_temp.id('oc10'), true, null, jsonb_set(pg_temp.vista('oc10'), '{lineas,0,0}', '"PROV-700"')) $$,
+  'con solo el código distinto, dice qué insumo es', 'mientras la mirabas: cambió un insumo, que ahora dice «');
+select test.debe_fallar($$ select public.decidir_compra_segun_lo_visto(pg_temp.id('oc10'), true, null,
+    jsonb_set(jsonb_set(pg_temp.vista('oc10'), '{lineas,0,0}', '"PROV-700"'), '{lineas,1,0}', '"PROV-701"')) $$,
+  'con dos, los nombra a los dos', 'mientras la mirabas: cambiaron 2 insumos, que ahora dicen «');
 select test.afirmar(public.decidir_compra_segun_lo_visto(pg_temp.id('oc10'), true, null, pg_temp.vista('oc10')) = pg_temp.id('oc10'), 'con lo de ahora, sí');
 reset role;
 

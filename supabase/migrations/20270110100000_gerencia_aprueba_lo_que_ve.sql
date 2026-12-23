@@ -52,6 +52,7 @@ declare
   v_vistas jsonb;
   v_mismas boolean := false;
   v_ahora  text;
+  v_nuevos integer;
   v_vieron text;
   v_codigo text;
   v_cambio text[] := array[]::text[];
@@ -74,9 +75,9 @@ begin
       from (select jsonb_build_array(coalesce(e->>0, ''), (e->>1)::float8, (e->>2)::float8, (e->>3)::float8,
                                      coalesce(e->>4, ''), coalesce(e->>5, '')) as l
               from jsonb_array_elements(p_visto->'lineas') e) x;
-    -- Sin el nombre ni la unidad, que no mueven la cuenta.
-    v_mismas := (select jsonb_agg(l - 5 - 4 order by l - 5 - 4) from jsonb_array_elements(v_lineas) l)
-                is not distinct from (select jsonb_agg(l - 5 - 4 order by l - 5 - 4) from jsonb_array_elements(v_vistas) l);
+    -- Solo las cantidades y los precios, que hacen la cuenta: el código, el nombre y la unidad no la mueven.
+    v_mismas := (select jsonb_agg(l - 5 - 4 - 0 order by l - 5 - 4 - 0) from jsonb_array_elements(v_lineas) l)
+                is not distinct from (select jsonb_agg(l - 5 - 4 - 0 order by l - 5 - 4 - 0) from jsonb_array_elements(v_vistas) l);
   end if;
 
   -- Con las mismas líneas y la misma moneda, el monto es el mismo aunque la pantalla
@@ -86,12 +87,18 @@ begin
     v_cambio := v_cambio || format('el monto sin IGV pasó de %s a %s',
       public.subcontrato_monto_en_texto((p_visto->>'monto')::numeric, p_visto->>'moneda'),
       public.subcontrato_monto_en_texto(v_monto, v_oc.moneda));
-  elsif p_visto ? 'lineas' and not v_mismas then
-    v_cambio := v_cambio || 'cambiaron sus insumos, sus cantidades o sus precios, por el mismo monto'::text;
-  elsif v_mismas and v_lineas <> v_vistas then
-    select string_agg(format('«%s» (%s)', x.l->>4, x.l->>5), ', ' order by x.l->>4) into v_ahora
-      from (select l from jsonb_array_elements(v_lineas) l except select l from jsonb_array_elements(v_vistas) l) x;
-    v_cambio := v_cambio || format('cambió el nombre o la unidad de un insumo, que ahora dice %s', v_ahora);
+  elsif p_visto ? 'lineas' and v_lineas <> v_vistas then
+    -- El material nuevo que Almacén revisa cambia de código, de nombre o de unidad. Si todos los
+    -- insumos son los que se vieron, lo que cambió es cuánto va de cada uno.
+    select count(*), string_agg(format('«%s» (%s, código %s)', x.i->>1, x.i->>2, x.i->>0), ', ' order by x.i->>1, x.i->>0)
+      into v_nuevos, v_ahora
+      from (select l - 3 - 2 - 1 as i from jsonb_array_elements(v_lineas) l
+            except select l - 3 - 2 - 1 from jsonb_array_elements(v_vistas) l) x;
+    v_cambio := v_cambio || case
+      when not v_mismas or v_nuevos = 0 then 'cambiaron sus insumos, sus cantidades o sus precios, por el mismo monto'
+      when v_nuevos = 1 then 'cambió un insumo, que ahora dice ' || v_ahora
+      else format('cambiaron %s insumos, que ahora dicen %s', v_nuevos, v_ahora)
+    end;
   end if;
 
   if p_visto ? 'con_factura' and (p_visto->>'con_factura')::boolean is distinct from v_oc.con_factura then
