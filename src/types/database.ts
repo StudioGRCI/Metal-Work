@@ -21219,6 +21219,7 @@ export type Database = {
           incluye_igv: boolean | null
           unidades: number | null
           aprobada_en: string | null
+          ultimo_igv: boolean | null
         }[]
       }
       cotizaciones_con_factura: {

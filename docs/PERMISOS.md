@@ -1774,8 +1774,11 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
   aprobada: su total, su moneda, su IGV, sus unidades y la fecha en que se
   aprobó. Lo de la corrección entra recién cuando Gerencia la aprueba, y la
   bandeja de Facturación la sigue marcando «en corrección», sin dejar facturar.
-  Lo resuelve `cotizacion_lo_aprobado`, que no se llama de afuera: la leen solo
-  las funciones que ya exigen su permiso. Comprobado con el check `620`.
+  Si el IGV de la versión aprobada quedó sin confirmar, el margen sale vacío y
+  lo que se confirme durante la corrección es de la corrección: se completa al
+  aprobarla. Lo resuelve `cotizacion_lo_aprobado`, que no se llama de afuera: la
+  leen solo las funciones que ya exigen su permiso. Comprobado con el check
+  `620`.
 - La misma migración carga la merma y el presupuesto de cada OT al código con
   que se costea: los de una garantía o un mantenimiento van a «OT N», no a la
   unidad fabricada, y el estado de cuenta de los contratistas nombra la OT de

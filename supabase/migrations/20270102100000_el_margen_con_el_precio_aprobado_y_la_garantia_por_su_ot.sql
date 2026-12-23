@@ -22,6 +22,12 @@
 --    además la fecha y la carrocería de lo aprobado: con la corrección rechazada
 --    ponía «Aprobada el» y el día del rechazo.
 --
+--    Lo que no resuelve: si el IGV de la versión aprobada quedó sin confirmar
+--    (el formulario lo exige, pero anotarlo puede fallar), el margen sale vacío
+--    como antes, y confirmarlo durante la corrección contesta por la corrección,
+--    no por la aprobada. Se completa al aprobarla. En producción, el 23/12/2026,
+--    todas las aprobadas lo tienen.
+--
 -- 2. La garantía y el mantenimiento se costean por el número de su OT
 --    (20261120500000), pero la merma que Diseño evalúa y el presupuesto que se
 --    fija en esas OT iban al código de la unidad: la merma de la garantía
@@ -50,10 +56,10 @@ declare
     "margen_ot(uuid)": ["31a5d97beec1781a0967f69640473dee", "a3875ae517abdda41e79fe6f19ff145e"],
     "codigo_interno_lineas(text,boolean)": ["0a1ace0146220c80018ec2d41526616e", "eceb6c0dfe32307ed918b633c6162340"],
     "codigos_internos_costo_calculado(text)": ["bb161aca193fc68361cee063d7d22d72", "aecb7f59c97d7bf9f0ead27b83715d35"],
-    "codigo_interno_lo_vendido(text)": ["043e0d1a3af3344c82682960b743b71f", "f2e748e846dc4ebad2fd50e4d79f2a62"],
-    "cotizaciones_para_facturar()": ["324b09d17d3f2e40ccc21a7924fd5791", "03f849b7150f2f693de6eb590b930e24"],
-    "facturacion_por_unidad(uuid[])": ["2799a895d429a8b8c32672c3c819ede0", "6d8701de6611676a6d5975a253982f26"],
-    "estado_de_cuenta_contratistas(date)": ["c11d4303ea1b8d1daaf0383aedc9d613", "a472f79663b337c188671e0de30837fa"]
+    "codigo_interno_lo_vendido(text)": ["043e0d1a3af3344c82682960b743b71f", "29d1c91585919dd8a70d992b13158da3"],
+    "cotizaciones_para_facturar()": ["324b09d17d3f2e40ccc21a7924fd5791", "240707bfae4bb3555508f3d6d6b0721c"],
+    "facturacion_por_unidad(uuid[])": ["2799a895d429a8b8c32672c3c819ede0", "bf1ea38c1601d90bb5f410046c53961b"],
+    "estado_de_cuenta_contratistas(date)": ["c11d4303ea1b8d1daaf0383aedc9d613", "16b9fbb5022d68ea24797cee1195e738"]
   }';
   firma text;
   huella text;
@@ -80,7 +86,7 @@ end $$;
 -- Cálculo interno, sin permiso: lo llaman funciones que exigen el suyo. En plpgsql y con `rows 1`,
 -- porque el costeo la pide una vez por cotización (skill `datos` › Rendimiento).
 create or replace function public.cotizacion_lo_aprobado(p_cotizacion uuid)
-returns table (monto numeric, moneda text, incluye_igv boolean, unidades integer, aprobada_en timestamptz)
+returns table (monto numeric, moneda text, incluye_igv boolean, unidades integer, aprobada_en timestamptz, ultimo_igv boolean)
 language plpgsql
 stable
 rows 1
@@ -89,10 +95,13 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  -- El IGV confirmado para esta versión: el de una versión anterior no vale.
-  select c.monto_venta::numeric, c.moneda::text, i.incluye_igv, c.cantidad_unidades::integer, c.revisado_en
+  -- `incluye_igv` es el confirmado para esta versión: para el margen, el de una versión anterior no
+  -- vale. `ultimo_igv` es el último que se confirmó, sea de la versión que sea: con ese muestra el
+  -- total Facturación, y al abrir una corrección tiene que seguir en el mismo.
+  select c.monto_venta::numeric, c.moneda::text, case when i.version = c.version then i.incluye_igv end,
+         c.cantidad_unidades::integer, c.revisado_en, i.incluye_igv
     from public.cotizaciones_pdf c
-    left join public.cotizaciones_pdf_igv i on i.cotizacion_id = c.id and i.version = c.version
+    left join public.cotizaciones_pdf_igv i on i.cotizacion_id = c.id
    where c.id = p_cotizacion and c.estado = 'APROBADA';
   if found then
     return;
@@ -102,7 +111,10 @@ begin
   -- se archivan desde la 20261223100000; en una versión de antes, las de la fila.
   return query
   select v.monto_venta::numeric, v.moneda::text, v.incluye_igv,
-         coalesce(v.cantidad_unidades, c.cantidad_unidades)::integer, v.rechazado_en
+         coalesce(v.cantidad_unidades, c.cantidad_unidades)::integer, v.rechazado_en,
+         (select x.incluye_igv from public.cotizaciones_pdf_versiones x
+           where x.cotizacion_id = c.id and x.version <= v.version and x.incluye_igv is not null
+           order by x.version desc limit 1)
     from public.cotizaciones_pdf c
     join public.cotizaciones_pdf_versiones v on v.cotizacion_id = c.id
    where c.id = p_cotizacion and c.estado <> 'ANULADA' and v.estado_al_archivar = 'APROBADA'
@@ -111,7 +123,7 @@ begin
 end;
 $$;
 comment on function public.cotizacion_lo_aprobado(uuid) is
-  'Lo que Gerencia aprobó de una cotización: el total, la moneda, si trae IGV (vacío si no se confirmó para esa versión), las unidades y cuándo. La fila si está aprobada; con una corrección por revisar o rechazada, la última versión que se archivó aprobada. Una fila, o ninguna si nunca se aprobó o está anulada. Sin pedir permiso: la llaman el costeo, el margen y Facturación, que exigen el suyo. Migración 20270102100000.';
+  'Lo que Gerencia aprobó de una cotización: el total, la moneda, si trae IGV (vacío si no se confirmó para esa versión), las unidades, cuándo, y el último IGV confirmado hasta esa versión, que es el que usa Facturación. La fila si está aprobada; con una corrección por revisar o rechazada, la última versión que se archivó aprobada. Una fila, o ninguna si nunca se aprobó o está anulada. Sin pedir permiso: la llaman el costeo, el margen y Facturación, que exigen el suyo. Migración 20270102100000.';
 revoke all on function public.cotizacion_lo_aprobado(uuid) from public, anon, authenticated;
 
 -- 2. El margen de la OT: su parte del precio que Gerencia aprobó ---------------------------------------
@@ -637,8 +649,8 @@ comment on function public.codigos_internos_costo_calculado(text) is
   'El costo completo de cada código interno (o de uno) en soles, con lo que falta para que esté completo, el precio que Gerencia aprobó en su cotización, sin IGV (no el de una corrección por revisar o rechazada), el margen (solo con costo), el presupuesto (el fijado a mano en las OT que se costean con el código o el de la hoja) con su semáforo, la fecha del acta de entrega más reciente de las OT que van por el código (no las de garantía ni mantenimiento, que van por el número de su OT) y el cierre vigente. Sin pedir permiso: la llaman codigos_internos_costo y cerrar_costeo_codigo.';
 
 -- 5. Facturación lee el mismo precio aprobado ---------------------------------------------------------
--- El IGV de la aprobada sigue saliendo como lo leen `facturacion_pendientes` y el recorrido, para que
--- la bandeja y su cuenta digan lo mismo; el de la que está en corrección, de la versión aprobada.
+-- El IGV es el último que se confirmó hasta la versión aprobada (`ultimo_igv`), como lo leen
+-- `facturacion_pendientes` y el recorrido: así la bandeja y su cuenta dicen lo mismo.
 CREATE OR REPLACE FUNCTION public.codigo_interno_lo_vendido(p_codigo text)
  RETURNS TABLE(cotizacion_id uuid, numero text, moneda text, monto_venta numeric, incluye_igv boolean, facturas integer, facturado_en_su_moneda numeric, en_otra_moneda boolean)
  LANGUAGE plpgsql
@@ -660,17 +672,13 @@ begin
   select c.id, c.numero::text, a.moneda,
          case when a.unidades = 1 or a.monto is null then a.monto
               else public.parte_de_unidad(
-                     case when a.incluye_igv = false then round(a.monto * 1.18, 2) else a.monto end,
+                     case when a.ultimo_igv = false then round(a.monto * 1.18, 2) else a.monto end,
                      a.unidades, ot.unidad) end,
-         case when a.unidades > 1 and a.incluye_igv = false then true else a.incluye_igv end,
+         case when a.unidades > 1 and a.ultimo_igv = false then true else a.ultimo_igv end,
          coalesce(fx.facturas, 0), coalesce(fx.en_su_moneda, 0), coalesce(fx.otra, false)
     from public.cotizaciones_pdf c
-    left join public.cotizaciones_pdf_igv ig on ig.cotizacion_id = c.id
     -- Lo que Gerencia aprobó: el precio de una corrección no vale hasta que la apruebe.
-    cross join lateral (
-      select x.monto, x.moneda, x.unidades,
-             case when c.estado = 'APROBADA' then ig.incluye_igv else x.incluye_igv end as incluye_igv
-        from public.cotizacion_lo_aprobado(c.id) x) a
+    cross join lateral public.cotizacion_lo_aprobado(c.id) a
     -- La unidad de la cotización que lleva este código: la de su OT vigente.
     join lateral (
       select coalesce(o.numero_de_unidad, 1) as unidad
@@ -711,8 +719,7 @@ begin
            case when cl.id is null then null else cl.tipo_documento::text || ' ' || cl.numero_documento end,
            nullif(concat_ws(', ', nullif(btrim(cl.direccion_fiscal), ''), nullif(btrim(cl.distrito), ''),
                             nullif(btrim(cl.provincia), ''), nullif(btrim(cl.departamento), '')), ''),
-           tc.nombre, a.moneda, a.monto,
-           case when c.estado = 'APROBADA' then ig.incluye_igv else a.incluye_igv end,
+           tc.nombre, a.moneda, a.monto, a.ultimo_igv,
            c.estado::text <> 'APROBADA', a.aprobada_en,
            coalesce(case when c.estado::text = 'APROBADA' then c.ruta_storage end, va.ruta_storage),
            coalesce(case when c.estado::text = 'APROBADA' then c.mime_type end, va.mime_type),
@@ -723,7 +730,6 @@ begin
       -- Lo que Gerencia aprobó: el precio de una corrección no vale hasta que la apruebe.
       cross join lateral public.cotizacion_lo_aprobado(c.id) a
       left join public.clientes cl on cl.id = c.cliente_id
-      left join public.cotizaciones_pdf_igv ig on ig.cotizacion_id = c.id
       left join lateral (
         select v.ruta_storage, v.mime_type, v.nombre_archivo, v.tipo_carroceria_id from public.cotizaciones_pdf_versiones v
          where v.cotizacion_id = c.id and v.estado_al_archivar = 'APROBADA'
@@ -780,11 +786,10 @@ begin
     -- Lo que Gerencia aprobó: el precio de una corrección no vale hasta que la apruebe.
     select c.id, a.unidades, coalesce(a.moneda, 'PEN') as moneda,
            case when a.monto is null then null
-                when (case when c.estado = 'APROBADA' then ig.incluye_igv else a.incluye_igv end) = false then round(a.monto * 1.18, 2)
+                when a.ultimo_igv = false then round(a.monto * 1.18, 2)
                 else a.monto end as total
       from public.cotizaciones_pdf c
       cross join lateral public.cotizacion_lo_aprobado(c.id) a
-      left join public.cotizaciones_pdf_igv ig on ig.cotizacion_id = c.id
      where c.id = any(p_ids)
        and c.estado::text <> 'ANULADA'
   ),
@@ -952,7 +957,11 @@ begin
     left join av_antes aa on aa.subcontrato_id = s.id
     left join ot on ot.codigo = s.codigo
     left join public.ordenes_trabajo o on o.id = ot.id
-    left join public.clientes cl on cl.id = o.cliente_id
+    -- Sin una OT que se costee con el código (la unidad solo tiene su garantía o su
+    -- mantenimiento), el cliente es el de la unidad.
+    left join public.unidades un on o.id is null and un.codigo_interno is not null
+                                and public.normalizar_codigo_interno(un.codigo_interno) = s.codigo
+    left join public.clientes cl on cl.id = coalesce(o.cliente_id, un.cliente_id)
    where s.terminado is null or s.terminado > v_antes
       or coalesce(pp.semana, 0) > 0
       or k.monto > coalesce(pp.antes, 0) + coalesce(pp.semana, 0)
@@ -960,4 +969,4 @@ begin
 end;
 $function$;
 comment on function public.estado_de_cuenta_contratistas(date) is
-  'El estado de cuenta de los contratistas de mano de obra a una fecha de corte (el Excel de Subcontratos): el costo total (lo pactado, o lo facturado si lo pasa; terminado, lo facturado), el avance del reporte diario en el corte y siete días antes, y lo pagado en bruto antes y en la semana del corte. La OT es la que se costea con el código del subcontrato: la de fabricación, por el de su unidad; la garantía y el mantenimiento, por su número (20270102100000).';
+  'El estado de cuenta de los contratistas de mano de obra a una fecha de corte (el Excel de Subcontratos): el costo total (lo pactado, o lo facturado si lo pasa; terminado, lo facturado), el avance del reporte diario en el corte y siete días antes, y lo pagado en bruto antes y en la semana del corte. La OT es la que se costea con el código del subcontrato: la de fabricación, por el de su unidad; la garantía y el mantenimiento, por su número; sin una OT así, va vacía y el cliente es el de la unidad (20270102100000).';

@@ -197,6 +197,18 @@ begin
   perform test.afirmar(r.ot = '55999-2027' and r.cliente = 'TRANSPORTES DE PRUEBA 559 S.A.C.',
     'y el de la garantía, cargado al número de su OT, dice esa y su cliente: ' || coalesce(r.ot, '—') || ' · ' || coalesce(r.cliente, '—'));
   reset role;
+
+  -- La unidad que solo entró por mantenimiento no tiene una OT que se costee con
+  -- su código: el trabajo sale sin OT, pero con el cliente de la unidad.
+  set local session_replication_role = replica;
+  update public.ordenes_trabajo set tipo_trabajo = 'MANTENIMIENTO' where numero = current_setting('prueba.ot');
+  set local session_replication_role = origin;
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  select * into r from public.estado_de_cuenta_contratistas(pg_temp.hoy()) e where e.subcontrato_id = pg_temp.id('sc_a');
+  perform test.afirmar(r.ot is null and r.cliente = 'TRANSPORTES DE PRUEBA 559 S.A.C.',
+    'sin una OT que se costee con el código, el cliente es el de la unidad: ' || coalesce(r.ot, '—') || ' · ' || coalesce(r.cliente, '—'));
+  reset role;
 end $$;
 rollback to savepoint la_garantia_de_la_unidad;
 

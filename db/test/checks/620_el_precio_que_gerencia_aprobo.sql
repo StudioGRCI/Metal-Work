@@ -10,7 +10,10 @@
 --   4. Gerencia cierra el costeo con la corrección rechazada: congela el precio
 --      aprobado.
 --   5. Aprobada la siguiente corrección, vale esa.
---   6. `cotizacion_lo_aprobado`: nada si nunca se aprobó o está anulada, y nadie
+--   6. Si el IGV de la versión aprobada quedó sin confirmar, abrir una corrección
+--      no le cambia el total a Facturación; el margen sigue vacío, como antes, y
+--      lo que se confirme en ese rato es de la corrección.
+--   7. `cotizacion_lo_aprobado`: nada si nunca se aprobó o está anulada, y nadie
 --      la llama de afuera.
 --
 -- Cada paso con la cuenta del puesto —nunca ADMIN— y `set local role
@@ -260,7 +263,54 @@ begin
     'y Facturación también: ' || c::text);
 end $$;
 
--- ============================================ 6. La función de lo aprobado
+-- ============================================ 6. El IGV de la aprobada, sin confirmar
+savepoint sin_confirmar;
+do $$
+declare antes jsonb; x jsonb; m record;
+begin
+  -- La versión 3 va sin IGV y confirmada. Ventas sube la 4, no se llega a anotar
+  -- su IGV, y Gerencia la aprueba.
+  perform pg_temp.como('vendedor');
+  set local role authenticated;
+  update public.cotizaciones_pdf
+     set monto_venta = 300000, motivo_correccion = 'Sube el precio', ruta_storage = 'cot/' || id || '/v4.pdf', nombre_archivo = 'v4.pdf', estado = 'POR_REVISAR'
+   where id = pg_temp.id('cot');
+  reset role;
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  update public.cotizaciones_pdf set estado = 'APROBADA' where id = pg_temp.id('cot');
+  reset role;
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  antes := pg_temp.lo_de_contabilidad();
+  reset role;
+  -- 300 000 sin IGV, por el último confirmado, son 354 000: 177 000 por unidad.
+  perform test.afirmar(antes->'vendido' = '["PEN", 177000.00, true]'::jsonb and antes->'unidades'->0->3 = '177000.00'::jsonb,
+    'aprobada sin confirmar su IGV, Facturación usa el último confirmado: ' || antes::text);
+
+  -- Se abre la versión 5, que sí trae su IGV confirmado, y es otro.
+  perform pg_temp.como('vendedor');
+  set local role authenticated;
+  update public.cotizaciones_pdf
+     set monto_venta = 99000, motivo_correccion = 'Baja el precio', ruta_storage = 'cot/' || id || '/v5.pdf', nombre_archivo = 'v5.pdf', estado = 'POR_REVISAR'
+   where id = pg_temp.id('cot');
+  perform public.confirmar_igv_cotizacion(pg_temp.id('cot'), true);
+  reset role;
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  x := pg_temp.lo_de_contabilidad();
+  reset role;
+  perform test.afirmar(x = antes, 'y abrir una corrección no le cambia el total ni el IGV: ' || x::text);
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  select * into m from public.margen_ot(pg_temp.id('ot1'));
+  perform test.afirmar(m.precio_venta = 150000 and m.incluye_igv is null and m.precio_neto_pen is null and m.margen_pct is null,
+    'el margen no toma el IGV de otra versión: sale vacío hasta que se apruebe una con el suyo');
+  reset role;
+end $$;
+rollback to savepoint sin_confirmar;
+
+-- ============================================ 7. La función de lo aprobado
 do $$
 declare a record;
 begin
