@@ -998,7 +998,7 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   pantalla: con una por lista, la de abajo corría la página y el segundo toque
   validaba la compra que acababa de entrar en la de arriba. Sujetar una corre las
   demás: la que cambió de sitio, la que entra y la que recupera sus botones no
-  toman toques por 0,7 s (`frenarElToque`), porque quien iba con el dedo a otra
+  toman toques por un segundo (`frenarElToque`), porque quien iba con el dedo a otra
   validaba esa. Y dentro de una fila con casillas, lo que llega con la pantalla
   abierta entra sin marcar (Insumos por autorizar); el botón que envía cambia
   su ícono por la rueda, o a 360 px empuja a los demás a otro renglón y la fila

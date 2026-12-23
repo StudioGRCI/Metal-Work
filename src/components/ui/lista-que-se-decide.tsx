@@ -203,7 +203,7 @@ let estaban: ReadonlyMap<HTMLElement, number> | null = null
 const recienCorridas = new Map<HTMLElement, number>()
 
 /** Milisegundos. Lo que tarda en frenar un dedo que ya iba: el toque era para lo que había ahí. */
-const DEDO_EN_CAMINO = 700
+const DEDO_EN_CAMINO = 1000
 
 /** Menos que la separación entre dos botones: el toque cae en el mismo, o en ninguno. */
 const CASI_NADA = 8

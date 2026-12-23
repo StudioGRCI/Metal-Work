@@ -187,6 +187,8 @@ async function dosToquesMientrasVuelve(pagina, fila, boton, vuelve, alPie) {
   return Math.abs((await arriba()) - antes)
 }
 const seLee = (cuando) => (typeof cuando === 'number' ? `el segundo a los ${cuando} ms` : 'el segundo al ponerse al día')
+/** La fila recién llegada, corrida o devuelta no toma toques por un segundo: quien la lee antes de tocarla tarda más. */
+const leerla = () => esperar(1100)
 const conCursor = (pagina, texto) => pagina.evaluate((t) => document.activeElement?.getAttribute('role') === 'status' && document.activeElement.textContent.includes(t), texto)
 const foto = (pagina, nombre) => pagina.screenshot({ path: `${CAPTURAS}/toque-${nombre}-${ANCHO}.png` })
 
@@ -318,6 +320,7 @@ if (corre('extras')) {
   await boton(b, 'PAGAR').waitFor({ timeout: 15000 })
   comprobar(limpio(await fila(b).textContent()).includes('trabajó 13 h') && limpio(await fila(b).textContent()).includes('3 h al 35 %'), `con otras 3 h validadas vuelve a esperar por esas (${limpio(await fila(b).textContent())})`)
   await foto(pagina, 'extras-vuelven')
+  await leerla()
   await boton(a, 'RESERVAR').click()
   await hasta(() => dice(a), Boolean)
   await boton(b, 'PAGAR').click()
@@ -395,6 +398,7 @@ if (corre('extras')) {
   errores.splice(deAntes)
 
   // 3g. Decidida aquí, anulada en otro equipo y su reporte retirado: no sigue diciendo «Se pagan»
+  await leerla()
   await boton(n, 'PAGAR').click()
   await hasta(() => dice(n), Boolean)
   await anular(n)
@@ -416,7 +420,7 @@ if (corre('extras')) {
     },
     fila(i).locator('td').first(),
   )
-  comprobar((await vigentes(m)).map((x) => x.decision).join() === 'RESERVAR' && (await vigentes(tarde)).length === 0 && (await vigentes(i)).length === 0, 'con otra jornada que entra abajo y la tarjeta de recibos tocada antes, los dos toques deciden solo la que se tocó')
+  comprobar((await vigentes(m)).map((x) => x.decision).join() === 'RESERVAR' && (await vigentes(tarde)).length === 0 && (await vigentes(i)).length === 0, `con otra jornada que entra abajo y la tarjeta de recibos tocada antes, los dos toques deciden solo la que se tocó (${await Promise.all([m, tarde, i].map(async (x) => (await vigentes(x)).length))})`)
   comprobar(conDosTarjetas < 1, `y su fila sigue debajo del dedo (${conDosTarjetas.toFixed(2)} px)`)
 
   // 4. La tarjeta de quien cobra con recibo: la última no se la lleva
@@ -586,6 +590,7 @@ if (corre('metrado')) {
   await boton(f).waitFor({ timeout: 15000 })
   comprobar((await tarjeta(f).locator('[data-vuelve-a-esperar]').count()) === 1 && (await tarjeta(f).locator('input:checked').count()) === 0 && (await boton(f).isDisabled()), 'sustentado otra vez, vuelve con sus botones, sin marcar, y lo dice')
   await foto(pagina, 'metrado-vuelve')
+  await leerla()
 
   // Otra persona decide la de arriba mientras se toca la siguiente
   await boton(g).scrollIntoViewIfNeeded()
@@ -634,6 +639,7 @@ if (corre('metrado')) {
   comprobar(vuelveUna === 'El ítem 1 vuelve a esperar tu visto: mira el sustento de ahora.', `y sustentado otra vez, lo dice («${vuelveUna}»)`)
   comprobar((await tarjeta(j).locator('input:checked').count()) === 0, 'sin marcar, como el que se había apartado')
   await foto(pagina, 'metrado-parte-vuelve')
+  await leerla()
 
   // En dos partes, y vuelve la primera: lo dice aunque la última siga valiendo, y también al cancelar un «No autorizar»
   for (const item of [2, 3]) await insumo(l, item).locator('input[type="checkbox"]').uncheck()
@@ -648,11 +654,13 @@ if (corre('metrado')) {
   await alVolver(pagina)
   const laPrimera = await hasta(() => deParte(l), (t) => t.includes('vuelve'))
   comprobar(laPrimera === 'Ítem 2 autorizado. El ítem 1 vuelve a esperar tu visto: mira el sustento de ahora.', `si vuelve el que se autorizó antes, lo dice («${laPrimera}»)`)
+  await leerla()
+  await insumo(l, 1).locator('input[type="checkbox"]').check()
   await boton(l, 'No autorizar').click()
   await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Cancelar' }).click()
   const trasCancelar = limpio(await tarjeta(l).locator('[data-vuelve-a-esperar]').textContent({ timeout: 2000 }).catch(() => ''))
   comprobar(trasCancelar === 'El ítem 1 vuelve a esperar tu visto: mira el sustento de ahora.', `y lo sigue diciendo si se cancela «No autorizar» («${trasCancelar}»)`)
-  for (const item of [1, 3]) await insumo(l, item).locator('input[type="checkbox"]').check()
+  await insumo(l, 3).locator('input[type="checkbox"]').check()
   await boton(l).click()
   comprobar((await hasta(() => dice(l), Boolean)).includes('autorizados') && (await estados(l)) === 'AUTORIZADO,AUTORIZADO,AUTORIZADO', `y se autoriza lo que faltaba (${await estados(l)})`)
 
