@@ -93,7 +93,7 @@ export default async function PaginaAvanceDeUnidad({ params }: PageProps<'/avanc
                 <span className={restantes < 0 ? 'ml-2 text-peligro' : 'ml-2 text-texto-suave'}>
                   {restantes < 0
                     ? `${Math.abs(restantes)} días de atraso`
-                    : `quedan ${restantes} días de taller`}
+                    : `quedan ${restantes} días ${orden.estado === 'TERMINADA' ? 'para entregarla' : 'de taller'}`}
                 </span>
               )}
             </p>

@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { CodigoInternoConLista } from '@/components/codigo-interno/elegir-codigo'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo } from '@/components/ui/campos'
+import { PieDeVentana, SoloCerrar } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
@@ -13,7 +14,7 @@ import { NO_SUJETA, type DetraccionDeServicio, type TipoDetraccion } from '@/lib
 import { useAccion, useEnvio } from '@/lib/envio'
 
 import { avanzarOrdenServicio, corregirOrdenServicio } from './acciones'
-import { SelectorDetraccion } from './selector-detraccion'
+import { DetraccionFija, porQueNoCambia, SelectorDetraccion } from './selector-detraccion'
 
 type Paso = 'CONFORME' | 'ANULADA'
 
@@ -24,16 +25,20 @@ export function AvanceServicio({
   iniciar,
   conformar,
   anular,
+  pagada = 'NADA',
 }: {
   id: string
   numero: string
   iniciar: boolean
   conformar: boolean
   anular: boolean
+  /** Con algo pagado no se anula todavía: la ventana dice quién tiene que hacer qué antes. */
+  pagada?: 'NADA' | 'PARTE' | 'TODA'
 }) {
   const [paso, setPaso] = useState<Paso | null>(null)
   const inicio = useAccion(avanzarOrdenServicio, undefined, { documento: id })
   const cierre = useEnvio(avanzarOrdenServicio, () => setPaso(null))
+  const conPagos = paso === 'ANULADA' && pagada !== 'NADA'
 
   // `contents`: sus botones entran al renglón de la fila (`AccionesDeFila`)
   // como los demás, y «Anular» va en su propio llamado, al final.
@@ -79,12 +84,15 @@ export function AvanceServicio({
         alCerrar={() => setPaso(null)}
         titulo={paso === 'ANULADA' ? `Anular la orden de servicio ${numero}` : `Conformidad de la orden de servicio ${numero}`}
         descripcion={
-          paso === 'ANULADA'
+          conPagos
+            ? `Tesorería ya pagó ${pagada === 'TODA' ? 'toda la orden' : 'una parte de la orden'}, y todavía no se puede anular. Cuando el proveedor devuelva el dinero, Tesorería anula sus pagos en «Pagos de servicio»; después se anula la orden aquí.`
+            : paso === 'ANULADA'
             ? 'No se borra: queda con su número, el motivo, quién y cuándo.'
             : 'El trabajo volvió bien. Con la conformidad, Tesorería puede pagarla.'
         }
         ancho="md"
       >
+        {conPagos ? <SoloCerrar alCerrar={() => setPaso(null)} /> : (
         <form onSubmit={cierre.alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="paso" value={paso ?? ''} />
@@ -116,6 +124,7 @@ export function AvanceServicio({
             </Boton>
           </div>
         </form>
+        )}
       </Ventana>
     </div>
   )
@@ -123,7 +132,8 @@ export function AvanceServicio({
 
 /**
  * Corregir el código interno (Logística, antes de la conformidad) o la
- * detracción (Logística o Contabilidad). La base decide qué puede cada uno.
+ * detracción (Logística o Contabilidad, hasta que Tesorería la deposita o paga
+ * la orden). La base decide qué puede cada uno.
  */
 export function CorregirServicio({
   id,
@@ -135,6 +145,8 @@ export function CorregirServicio({
   tipos,
   codigos,
   cambiaCodigo,
+  detraccionFija,
+  pagada,
 }: {
   id: string
   numero: string
@@ -146,11 +158,16 @@ export function CorregirServicio({
   /** Para el buscador de código interno; `null` si no se pudo leer o no se cambia el código. */
   codigos: CodigoParaElegir[] | null
   cambiaCodigo: boolean
+  /** Ya depositada o pagada: se dice cuál es, y no se cambia. */
+  detraccionFija: boolean
+  pagada: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   // Corrige lo que la OS muestra: se cierra con la OS ya al día (`corrige`).
   const envio = useEnvio(corregirOrdenServicio, () => setAbierta(false), { corrige: true })
+  // Con la detracción fija y sin nada más que corregir, la ventana solo lo explica.
+  const soloDice = detraccionFija && !cambiaCodigo && detraccion.afecta !== false
   const inicial = detraccion.afecta === null ? '' : detraccion.afecta ? (detraccion.codigo ?? '') : NO_SUJETA
 
   return (
@@ -171,7 +188,7 @@ export function CorregirServicio({
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`${cambiaCodigo ? 'Código y detracción' : 'Detracción'} de la orden de servicio ${numero}`}
-        descripcion="Si eliges otra vez el mismo tipo, la orden conserva el porcentaje con que se emitió."
+        descripcion={soloDice ? porQueNoCambia(pagada) : detraccionFija ? undefined : 'Si eliges otra vez el mismo tipo, la orden conserva el porcentaje con que se emitió.'}
         ancho="md"
       >
         {/* La clave rehace el formulario cada vez que se abre, con lo que la orden tiene ahora. */}
@@ -189,27 +206,23 @@ export function CorregirServicio({
               />
             </Campo>
           )}
-          <SelectorDetraccion
-            id={`os-detraccion-${id}`}
-            tipos={tipos}
-            inicial={inicial}
-            motivoInicial={detraccion.motivo ?? ''}
-            montoSinIgvPen={montoSinIgvPen}
-            enDolares={enDolares}
-          />
-          {envio.error && (
-            <p role="alert" className="text-sm text-peligro">
-              {envio.error}
-            </p>
+          {detraccionFija ? (
+            <DetraccionFija id={`os-detraccion-${id}`} detraccion={detraccion} pagada={pagada} sinPorque={soloDice} />
+          ) : (
+            <SelectorDetraccion
+              id={`os-detraccion-${id}`}
+              tipos={tipos}
+              inicial={inicial}
+              motivoInicial={detraccion.motivo ?? ''}
+              montoSinIgvPen={montoSinIgvPen}
+              enDolares={enDolares}
+            />
           )}
-          <div className="flex justify-end gap-2">
-            <Boton type="button" variante="contorno" disabled={envio.enviando} onClick={() => setAbierta(false)}>
-              Cancelar
-            </Boton>
-            <Boton type="submit" cargando={envio.enviando}>
-              Guardar
-            </Boton>
-          </div>
+          {soloDice ? (
+            <SoloCerrar alCerrar={() => setAbierta(false)} />
+          ) : (
+            <PieDeVentana error={envio.error} enviando={envio.enviando} alCancelar={() => setAbierta(false)} texto="Guardar" />
+          )}
         </form>
       </Ventana>
     </>

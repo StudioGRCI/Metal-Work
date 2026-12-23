@@ -76,10 +76,10 @@ declarar terminado lo que no se probó es el fallo más caro que se puede comete
 aquí, porque la base tiene datos reales de la empresa.
 
 El código se comprueba con una sola orden, que resuelve `node` sola aunque no
-esté en el PATH y da los tres pasos en el orden correcto:
+esté en el PATH y da los pasos en el orden correcto:
 
 ```bash
-./scripts/verificar.sh    # tipos de Next, TypeScript, ESLint
+./scripts/verificar.sh    # tipos de Next, TypeScript, ESLint, números de migración
 ```
 
 Su veredicto es su código de salida: no se lee por `| tail` encadenado con `&&`

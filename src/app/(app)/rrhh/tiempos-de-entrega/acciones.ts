@@ -4,8 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
-import { etapasConTiempos, etapasEntreAreas } from '@/lib/datos/tiempos-entrega'
-import { RUTA_TIEMPOS } from '@/lib/dominio/tiempos-entrega'
+import { areasDeLaUnidad, etapasConTiempos, etapasEntreAreas, lasQueReabreLaEtapa, lasQueVolvieronAAbrirse } from '@/lib/datos/tiempos-entrega'
+import { RUTA_TIEMPOS, loQueSeReabrio } from '@/lib/dominio/tiempos-entrega'
 import { editaComoRrhh, exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -116,7 +116,13 @@ export async function guardarEtapa(_previo: unknown, formulario: FormData): Prom
   if (inicio_plan && fin_plan && fin_plan < inicio_plan) {
     return { ok: false, error: 'La fecha comprometida no puede ser anterior al inicio de la etapa.' }
   }
+  // «Darle su etapa» es para el área que no tiene ninguna: desde una pantalla vieja le daba otra, y la OT esperaba las dos.
+  if (!datos.data.id && datos.data.codigo && formulario.get('solo_si_falta')) {
+    const suya = (await areasDeLaUnidad(datos.data.codigo)).find((a) => a.area_id === datos.data.area)
+    if (suya?.con_etapa) return { ok: false, error: `${suya.area} ya tiene su etapa en este código. Vuelve a cargar la pantalla.` }
+  }
   const supabase = await createClient()
+  const primera = !datos.data.id && datos.data.codigo ? await lasQueReabreLaEtapa(datos.data.codigo) : []
   const { error } = await supabase.rpc('guardar_etapa_codigo', {
     p_id: datos.data.id as string,
     p_codigo: datos.data.codigo ?? '',
@@ -127,10 +133,13 @@ export async function guardarEtapa(_previo: unknown, formulario: FormData): Prom
     p_motivo: datos.data.motivo as string,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
+  const reabiertas = await lasQueVolvieronAAbrirse(primera)
   repintar()
   return {
     ok: true,
-    mensaje: datos.data.id ? 'Etapa guardada. Si cambió la fecha o el área, al área le llegó el aviso.' : 'Etapa agregada al final. Al área le llegó el aviso.',
+    mensaje: datos.data.id
+      ? 'Etapa guardada. Si cambió la fecha o el área, al área le llegó el aviso.'
+      : `Etapa agregada al final. Al área le llegó el aviso.${loQueSeReabrio(reabiertas)}`,
   }
 }
 
@@ -226,6 +235,47 @@ export async function noAmpliarElPlazo(_previo: unknown, formulario: FormData): 
   if (error) return { ok: false, error: mensajeDeError(error) }
   repintar()
   return { ok: true, mensaje: 'Plazo sin ampliar. Al área le llegó el aviso con tu motivo para que ajuste sus actividades.' }
+}
+
+/**
+ * El área que la unidad no lleva: la OT termina sin esperar su etapa (decisión
+ * de DKS del 2026-12-23, migración 20270101100000). La marca puede terminar la
+ * OT en el acto y quitarla puede devolverla a «En proceso», así que se ponen al
+ * día también sus pantallas.
+ */
+function repintarConLaOt() {
+  repintar()
+  for (const ruta of ['/ordenes', '/avance', '/vehiculos']) revalidatePath(ruta)
+  revalidatePath('/ordenes/[id]', 'page')
+}
+
+export async function marcarAreaQueNoLleva(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!editaComoRrhh(perfil, 'rrhh.tiempos_entrega_asignar')) return { ok: false, error: SOLO_RRHH }
+  const area = z.guid().safeParse(formulario.get('area'))
+  const codigo = z.string().trim().min(2).max(60).safeParse(formulario.get('codigo'))
+  if (!area.success || !codigo.success) return { ok: false, error: 'No se reconoce el área. Recarga la pantalla.' }
+  const motivo = z.string().trim().min(5).max(300).safeParse(formulario.get('motivo'))
+  if (!motivo.success) return { ok: false, error: 'Escribe por qué la unidad no la lleva (de 5 a 300 caracteres).' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('marcar_area_que_no_lleva', { p_codigo: codigo.data, p_area: area.data, p_motivo: motivo.data })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (!data) return { ok: false, error: 'No quedó marcada. Recarga la pantalla.' }
+  repintarConLaOt()
+  return { ok: true, mensaje: 'Marcada: la OT ya no espera a esa área para terminar.' }
+}
+
+export async function quitarAreaQueNoLleva(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!editaComoRrhh(perfil, 'rrhh.tiempos_entrega_asignar')) return { ok: false, error: SOLO_RRHH }
+  const id = z.guid().safeParse(formulario.get('id'))
+  if (!id.success) return { ok: false, error: 'No se reconoce la marca. Recarga la pantalla.' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('quitar_area_que_no_lleva', { p_id: id.data })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (!data) return { ok: false, error: 'No se quitó la marca. Recarga la pantalla.' }
+  repintarConLaOt()
+  return { ok: true, mensaje: 'Marca quitada: la OT vuelve a esperar la etapa de esa área.' }
 }
 
 /** Una etapa en la vista previa de «Ampliar plazo», como la devuelve `ampliar_plazo_de_etapa`. */
