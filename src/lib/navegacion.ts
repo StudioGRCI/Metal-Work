@@ -131,7 +131,8 @@ export type ItemNavegacion = {
   /**
    * Solo con el permiso, también para el administrador: lo que es de una
    * persona y no de un puesto («Mi informe mensual», del jefe de cada área).
-   * Al administrador que no es jefe de ningún área le saldría una pantalla vacía.
+   * Al administrador que no es jefe de ningún área le saldría una pantalla vacía,
+   * y en «Mis órdenes de compra» la base no lo deja entrar: no tiene área.
    */
   soloConElPermiso?: boolean
 }
@@ -521,6 +522,7 @@ export const NAVEGACION = [
         ruta: '/compras/mi-area',
         icono: ShoppingBag,
         permiso: 'compras.directa_area',
+        soloConElPermiso: true,
         descripcion: 'Lo que tu área compra para su oficina: Gerencia la aprueba, Tesorería la paga y tú la recibes',
         disponible: true,
       },

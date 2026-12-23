@@ -90,10 +90,10 @@ function leerFormularioDeCompra(
   const cabecera = z
     .object({
       operacion_id: z.guid(),
-      // RR. HH. y Administración no dan de alta proveedores: el padrón lo llevan Logística y Contabilidad.
+      // Quien compra para su área elige de la base de oficina, que lleva Administración.
       proveedor_id: z.guid(
         !registraProveedores
-          ? 'Elige el proveedor del padrón. Si no está, pídele a Logística o a Contabilidad que lo registre.'
+          ? 'Elige el proveedor. Si no está en la base de Administración, pídele a Administración que lo registre o lo sume.'
           : 'Elige el proveedor del padrón. Si es nuevo, regístralo con «Nuevo».',
       ),
       referencia: z.string().trim().max(100, 'La referencia del proveedor pasa de 100 caracteres.'),

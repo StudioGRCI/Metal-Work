@@ -109,6 +109,8 @@ Humanos y Contabilidad emiten la OC directa de su área con
 `compras.directa_area`, en «Mis órdenes de compra» (`/compras/mi-area`).
 Tesorería no la tiene: paga lo que se compra, y comprar y pagar no van en la
 misma mano.
+El administrador tampoco: no es de ningún área y la base no le da esa lista; si
+abre el enlace, va a «Órdenes de compra» (`/compras/ordenes?de=oficina`).
 
 | Paso | Quién | Cómo |
 | --- | --- | --- |
