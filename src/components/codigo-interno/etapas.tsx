@@ -14,12 +14,14 @@ const AREAS_QUE_REPORTAN: readonly string[] = AREAS_DE_PLANOS
 
 /**
  * «2 de 6 terminadas · 1 vencida»: lo que Gerencia lee primero. Cuentan las
- * etapas de arriba, como el avance; vencidas, también las subetapas.
+ * etapas de arriba, como el avance. La vencida cuenta una vez, ella y las
+ * actividades que lleva dentro, igual que en las listas y en Tiempos de entrega
+ * (migración 20270111100000): si no, arriba decía «1 vencida» y aquí «5».
  */
 export function resumenEtapas(etapas: EtapaDeCodigo[], hoy: string): string {
   const arriba = etapas.filter((e) => !e.padre_id)
   const terminadas = arriba.filter((e) => e.fin_real).length
-  const vencidas = etapas.filter((e) => plazoEtapa(e, hoy).tono === 'peligro').length
+  const vencidas = new Set(etapas.filter((e) => plazoEtapa(e, hoy).tono === 'peligro').map((e) => e.padre_id ?? e.id)).size
   return [`${terminadas} de ${arriba.length} ${arriba.length === 1 ? 'terminada' : 'terminadas'}`, vencidas > 0 && `${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'}`]
     .filter(Boolean)
     .join(' · ')
