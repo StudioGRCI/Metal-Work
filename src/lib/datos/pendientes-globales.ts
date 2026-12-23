@@ -236,7 +236,7 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
 
   // La OC de un área administrativa ya aprobada: le toca adjuntar su comprobante
   // y marcarla «Recibido» cuando llega (migración 20261204420000).
-  if (puede(perfil, 'compras.directa_area')) tareas.push({
+  if (puede(perfil, 'compras.directa_area') && perfil.rol.codigo !== 'ADMIN') tareas.push({
     clave: 'compras_de_mi_area', ruta: '/compras/mi-area', tono: 'aviso',
     texto: n => plural(n, 'OC de tu área por recibir o sin su comprobante', 'OC de tu área por recibir o sin su comprobante'),
     contar: async () => {
