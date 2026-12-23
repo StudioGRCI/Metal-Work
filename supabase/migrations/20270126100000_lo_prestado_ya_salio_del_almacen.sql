@@ -21,6 +21,12 @@
 --   3. Lo que Almacén puede devolver de una compra tampoco cuenta lo prestado, y el
 --      aviso que lo impide lo dice.
 --
+-- Lo que esta cuenta no puede saber, porque la base no guarda de qué compra salió lo que estaba libre:
+-- si la compra trajo de más, o el otro código regresa una parte, y eso libre vuelve a salir, lo que
+-- después vuelve al proveedor puede dejar separado ese tanto de más. Y si Almacén completó un
+-- requerimiento con su stock sin anotarlo, lo que se le preste cuenta como de la compra, igual que
+-- cuando lo recoge.
+--
 -- No borra ni corrige datos: son cuentas que se hacen al leer. Idempotente.
 -- =============================================================================
 
@@ -28,7 +34,7 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "reparto_de_la_linea_de_compra(uuid,numeric,boolean,timestamptz)": ["594519861d4b1a2462d65868e18cedac", "eb7fbdc5f310d12ca03f3f43e2c2c284"],
+    "reparto_de_la_linea_de_compra(uuid,numeric,boolean,timestamptz)": ["594519861d4b1a2462d65868e18cedac", "5b6a99afc1a4ef81fcade422dee1923c"],
     "en_mano_de_la_linea_de_compra(uuid)": ["a3238f587dbe3b8258b8514b4244e4f5", "308db4d4ef1293d40df8a0a66d8cbf42"],
     "devolver_al_proveedor(uuid,uuid,numeric,text,text,boolean)": ["24d9185438b744188524940ad513aa49", "0455928a0495f0e424a1deb805bfcf31"]
   }';
@@ -59,12 +65,16 @@ as $function$
 begin
   return query
   with x as (
-    -- Fuera, solo lo que el otro no regresó: si regresa entero, no hay nada prestado. Repuesto, si la
+    -- `cuanto`: lo que el otro no ha regresado; si regresa entero, no hay nada prestado. `al_reponer`:
+    -- lo mismo, mirado cuando se le repuso (lo que regrese después ya no cuenta). Repuesto, si la
     -- reposición volvió a ser suya: con su requerimiento ya cerrado, sale con el de reposición.
-    select p.id, y.linea, y.cantidad, least(y.cantidad, s.fuera) as cuanto, p.registrado_en, p.repuesto_en, k.llego,
-           coalesce(l.cantidad_en_stock, 0)::numeric as en_stock,
+    select p.id, y.linea, p.registrado_en, p.registrado_en < k.llego as antes_de_llegar,
+           least(y.cantidad, greatest(s.fuera - y.antes, 0)) as cuanto,
+           least(y.cantidad, greatest(s.al_reponer - y.antes, 0)) as al_reponer,
+           case when p.repuesto_en <= coalesce(p_hasta, p.repuesto_en) then p.repuesto_en end as repuesto_en,
            coalesce(p.repuesto_en <= coalesce(p_hasta, p.repuesto_en)
-                    and (r.estado <> 'ENTREGADO' or r.entregado_en >= p.repuesto_en), false) as repuesto
+                    and (r.estado <> 'ENTREGADO' or r.entregado_en >= p.repuesto_en), false) as repuesto,
+           coalesce(l.cantidad_en_stock, 0)::numeric as en_stock
       from public.orden_compra_material_detalles d
      cross join lateral (select min(m.registrado_en) as llego from public.movimientos_materiales m
                           where m.orden_compra_detalle_id = d.id and m.tipo = 'INGRESO') k
@@ -72,39 +82,52 @@ begin
                                            and (p_hasta is null or p.registrado_en <= p_hasta)
       join public.movimientos_materiales m on m.id = p.movimiento_id
      cross join lateral (
-       select greatest(m.cantidad::numeric - coalesce(sum(v.cantidad::numeric), 0), 0) as fuera
+       select greatest(m.cantidad::numeric - coalesce(sum(v.cantidad::numeric), 0), 0) as fuera,
+              greatest(m.cantidad::numeric - coalesce(sum(v.cantidad::numeric)
+                       filter (where p.repuesto_en is null or v.registrado_en <= p.repuesto_en), 0), 0) as al_reponer
          from public.movimientos_materiales v
         where v.devolucion_de = m.id and v.tipo = 'INGRESO' and (p_hasta is null or v.registrado_en <= p_hasta)) s
-     cross join lateral jsonb_to_recordset(p.lineas) as y(linea uuid, cantidad numeric)
-      join public.requerimiento_lineas l on l.id = y.linea and l.orden_compra_detalle_id = d.id
+     -- Lo que sigue fuera de esa salida se reparte entre todo lo que prestó, de uno o de varios códigos.
+     cross join lateral (
+       select w.id, w.linea, w.cantidad,
+              coalesce(sum(w.cantidad) over (order by w.codigo_dueno, w.n rows between unbounded preceding and 1 preceding), 0) as antes
+         from (select e.id, e.codigo_dueno, j.n, (j.v ->> 'linea')::uuid as linea, (j.v ->> 'cantidad')::numeric as cantidad
+                 from public.prestamos_entre_codigos e
+                cross join lateral jsonb_array_elements(e.lineas) with ordinality j(v, n)
+                where e.movimiento_id = p.movimiento_id and e.estado <> 'ANULADO') w) y
+      join public.requerimiento_lineas l on y.id = p.id and l.id = y.linea and l.orden_compra_detalle_id = d.id
       join public.requerimientos r on r.id = l.requerimiento_id
      where d.id = p_detalle
+       -- Si salió con un requerimiento de esta misma compra, ya se cuenta como entregado a ese.
+       and not exists (select 1 from public.requerimiento_lineas o
+                        where o.id = m.requerimiento_linea_id and o.orden_compra_detalle_id = d.id)
   ), z as (
-    -- Al prestar lo que ya se repuso, cuánto de esta compra había salido por ese insumo: lo entregado
-    -- y lo prestado hasta ahí, menos lo que Almacén le puso de su stock. Eso no vuelve a esta compra:
-    -- lo repuesto llegó por otro lado. Se mira en ese momento, porque lo que recoge después puede ser
-    -- de lo repuesto.
-    select x.id, x.linea,
+    -- Al reponerle, cuánto de esta compra había salido por ese insumo: lo entregado y lo prestado
+    -- hasta ahí, menos lo que Almacén le puso de su stock. Eso no vuelve a esta compra: lo repuesto
+    -- llegó por otro lado. Se mira en ese momento, porque lo que recoge después puede ser de lo
+    -- repuesto. Lo que se prestó antes de que esta compra llegara no era de ella.
+    select x.linea,
            greatest(coalesce((select sum(greatest(m.cantidad::numeric - coalesce((select sum(v.cantidad::numeric) from public.movimientos_materiales v
                                                                                    where v.devolucion_de = m.id and v.tipo = 'INGRESO'
                                                                                      and (p_hasta is null or v.registrado_en <= p_hasta)), 0), 0))
                                 from public.movimientos_materiales m
-                               where m.requerimiento_linea_id = x.linea and m.tipo = 'SALIDA' and m.registrado_en < x.registrado_en), 0)
-                    + (select sum(o.cantidad) from x o
-                        where o.linea = x.linea and o.registrado_en <= x.registrado_en and (o.repuesto_en is null or o.repuesto_en > x.registrado_en))
-                    - x.en_stock, 0) as salio
-      from x where x.repuesto
+                               where m.requerimiento_linea_id = x.linea and m.tipo = 'SALIDA' and m.registrado_en < x.repuesto_en), 0)
+                    + (select sum(o.al_reponer) from x o
+                        where o.linea = x.linea and not o.antes_de_llegar and o.registrado_en < x.repuesto_en
+                          and (o.repuesto_en is null or o.repuesto_en >= x.repuesto_en))
+                    - greatest(x.en_stock - (select coalesce(sum(o.al_reponer), 0) from x o where o.linea = x.linea and o.antes_de_llegar), 0), 0) as salio
+      from x where x.repuesto and not x.antes_de_llegar
   )
   select x.linea,
          coalesce(sum(x.cuanto) filter (where not x.repuesto), 0),
-         coalesce(sum(x.cuanto) filter (where not x.repuesto and x.registrado_en < x.llego), 0),
-         coalesce(max(z.salio), 0)
-    from x left join z on z.id = x.id and z.linea = x.linea
+         coalesce(sum(x.cuanto) filter (where not x.repuesto and x.antes_de_llegar), 0),
+         coalesce((select max(z.salio) from z where z.linea = x.linea), 0)
+    from x
    group by x.linea;
 end;
 $function$;
 comment on function public.prestado_de_la_linea_de_compra(uuid, timestamptz) is
-  'De cada insumo de esa línea de OC, lo que se le prestó a otro código: cuánto sigue fuera del almacén, cuánto de eso salió antes de que llegara la compra, y, si ya se le repuso, cuánto de esta compra había salido por él al prestarlo. Con `p_hasta`, como estaba en ese momento. La usan `reparto_de_la_linea_de_compra` y `en_mano_de_la_linea_de_compra` (migración 20270126100000).';
+  'De cada insumo de esa línea de OC, lo que se le prestó a otro código: cuánto sigue fuera del almacén, cuánto de eso salió antes de que llegara la compra, y, si ya se le repuso, cuánto de esta compra había salido por él hasta ese momento. Con `p_hasta`, como estaba en ese momento. La usan `reparto_de_la_linea_de_compra` y `en_mano_de_la_linea_de_compra` (migración 20270126100000).';
 revoke all on function public.prestado_de_la_linea_de_compra(uuid, timestamptz) from public, anon, authenticated;
 
 -- 2. El reparto y lo que queda en la mano ----------------------------------------------------------
@@ -120,7 +143,7 @@ begin
   with p as (
     -- Casi nunca hay nada prestado de ese material, y entonces no se llama: esta cuenta se hace por
     -- cada línea de OC al pintar «Stock en almacén».
-    select x.linea_id, x.fuera, x.ya_repuesto
+    select x.linea_id, x.fuera - x.fuera_antes as fuera, x.fuera_antes, x.ya_repuesto
       from (select d.id from public.orden_compra_material_detalles d
              where d.id = p_detalle
                and exists (select 1 from public.prestamos_entre_codigos e where e.material_id = d.material_id and e.estado <> 'ANULADO')) q
@@ -130,9 +153,11 @@ begin
            r.estado = 'LISTO_EN_ALMACEN' as listo, r.creado_en, r.numero, l.item,
            greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0)::numeric as falta,
            -- Lo que Almacén le prestó a otro código de lo suyo también salió ya: lo que vuelve al
-           -- proveedor sale de lo que sigue en el almacén, que es de los demás.
+           -- proveedor sale de lo que sigue en el almacén, que es de los demás. Lo prestado antes de que
+           -- la compra llegara no era de ella: solo gasta lo que Almacén le puso de su stock.
            least(greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0),
-                 greatest(coalesce(v.salio, 0) + coalesce(p.fuera, 0) - coalesce(l.cantidad_en_stock, 0), 0))::numeric as entregado,
+                 greatest(coalesce(v.salio, 0) + coalesce(p.fuera, 0)
+                          - greatest(coalesce(l.cantidad_en_stock, 0) - coalesce(p.fuera_antes, 0), 0), 0))::numeric as entregado,
            coalesce(p.ya_repuesto, 0) as ya_repuesto, coalesce(v.vuelto, 0) as vuelto, l.devuelto_sin_reponer, l.sin_llegar
       from public.requerimiento_lineas l
       join public.requerimientos r on r.id = l.requerimiento_id
@@ -152,11 +177,11 @@ begin
      cross join lateral public.lo_que_regreso_y_se_fue(q.detalle, case when p_antes then p_neto end, p_hasta) x
   ), partes as (
     -- Lo que a cada insumo le falta recoger. Primero, lo que se le prestó a otro código y ya se le
-    -- repuso: de esta compra le llegó. Lo demás, en cuatro: lo que regresó y sigue en el almacén (si
-    -- su requerimiento está listo, lo espera), lo que nunca recogió, lo que regresó y se fue al
-    -- proveedor, y lo que ya se le dijo que no tendrá. Los ya entregados, en el mismo orden, después
-    -- de todos los que esperan.
-    select l.id, l.creado_en, l.numero, l.item, x.turno + case when l.cerrado and x.turno > 0 then 4 else 0 end as turno,
+    -- repuso: de esta compra le llegó (si su requerimiento ya se cerró, no se le guarda). Lo demás, en
+    -- cuatro: lo que regresó y sigue en el almacén (si su requerimiento está listo, lo espera), lo que
+    -- nunca recogió, lo que regresó y se fue al proveedor, y lo que ya se le dijo que no tendrá. Los
+    -- ya entregados, en el mismo orden, después de todos los que esperan.
+    select l.id, l.creado_en, l.numero, l.item, x.turno + case when l.cerrado then 4 else 0 end as turno,
            case x.turno when 0 then q.repuesto
                         when 1 then case when l.listo or l.cerrado then y.regreso - y.se_fue - z.de_lo_que_sigue else 0 end
                         when 3 then y.se_fue - z.de_lo_que_se_fue
@@ -165,7 +190,7 @@ begin
                              - case when l.listo or l.cerrado then y.regreso - y.se_fue else 0 end end as cuanto
       from l
       left join v on v.linea_id = l.id
-      cross join lateral (select greatest(least(l.falta, l.ya_repuesto) - l.entregado, 0) as repuesto) q
+      cross join lateral (select case when l.cerrado then 0 else greatest(least(l.falta, l.ya_repuesto) - l.entregado, 0) end as repuesto) q
       cross join lateral (select least(l.falta - l.entregado - q.repuesto, coalesce(v.regreso, 0)) as regreso,
                                  least(l.falta - l.entregado - q.repuesto, coalesce(v.regreso, 0), coalesce(v.se_fue, 0)) as se_fue) y
       cross join lateral public.de_donde_se_quedo_sin(l.devuelto_sin_reponer, l.sin_llegar, y.se_fue, l.falta - l.entregado - q.repuesto - y.regreso, y.regreso - y.se_fue) z
