@@ -517,7 +517,10 @@ end $$;
 -- ============================================ 4. El cierre
 -- Con horas en el mes en curso no se cierra: los gastos del mes y la oficina se
 -- reparten por las horas de todo el mes (migración 20261020110000). Para cerrar,
--- sus horas pasan al mes anterior, como si ese mes ya hubiera terminado.
+-- sus horas pasan al mes anterior, como si ese mes ya hubiera terminado; y ese
+-- mes lleva cerrada su planilla de taller, que el cierre pide (migración
+-- 20261026210000) desde noviembre de 2026 (20261026230000). Va sin personas: no
+-- mueve el costo.
 do $$
 begin
   if exists (select 1 from public.horas_por_codigo_del_mes((now() at time zone 'America/Lima')::date) h where h.codigo = 'CHK397_A_26/01') then
@@ -535,6 +538,10 @@ begin
     from public.reportes_diarios r
    where r.id = l.reporte_id and public.normalizar_codigo_interno(r.codigo_interno) = 'CHK397_A_26/01'
      and date_trunc('month', l.fecha) = date_trunc('month', now() at time zone 'America/Lima');
+  insert into public.planillas (tipo, periodo, moneda, estado, registrado_por, cerrado_por, cerrado_en)
+  values ('TALLER', (date_trunc('month', now() at time zone 'America/Lima') - interval '1 month')::date, 'PEN', 'CERRADA',
+          current_setting('prueba.rrhh')::uuid, current_setting('prueba.rrhh')::uuid, now())
+  on conflict (tipo, periodo) do nothing;
   set local session_replication_role = origin;
 end $$;
 
