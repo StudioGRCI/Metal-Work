@@ -2,9 +2,15 @@
 
 import { useEffect, useState } from 'react'
 
-/** El id que nombra la dirección; un `#` mal escrito no tumba la pantalla. */
+/**
+ * El id que nombra la dirección; un `#` mal escrito no tumba la pantalla. Vale
+ * lo que sigue al último `#`: al abrir un segundo aviso de la misma pantalla,
+ * Next junta la ida con la puesta al día de haberlo marcado leído y la dirección
+ * queda «#A#B»; leída entera no nombraba a nadie, y la tarjeta del segundo no se
+ * marcaba.
+ */
 function idDeLaDireccion(): string {
-  const crudo = window.location.hash.slice(1)
+  const crudo = window.location.hash.split('#').at(-1) ?? ''
   try {
     return decodeURIComponent(crudo)
   } catch {
