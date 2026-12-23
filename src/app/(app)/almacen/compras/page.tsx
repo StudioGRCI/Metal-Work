@@ -53,13 +53,18 @@ const MATERIAL: Record<MaterialDeLaCompra, { texto: string; tono: 'exito' | 'avi
  * Lo que dice «Almacén recibió» cuando todavía no se anotó ni la factura ni la
  * guía, según cómo va el material. Antes decía «El material ya entró» también de
  * la entrega que Almacén observó con cantidad 0, de la que no entró nada.
+ *
+ * El estado sale de lo que quedó (lo que entró menos lo devuelto), y cada frase
+ * tiene que ser cierta también tras devolver la compra entera: por eso lo
+ * observado habla de lo que hay y no de si entró, y lo que está por verificar no
+ * dice nada del material, que ya lo dice su insignia.
  */
 const FALTAN_LOS_PAPELES = 'Falta anotar la factura y la guía.'
-const SIN_PAPELES: Partial<Record<MaterialDeLaCompra, { material: string; falta: string }>> = {
+const SIN_PAPELES: Partial<Record<MaterialDeLaCompra, { material?: string; falta: string }>> = {
   LLEGO: { material: 'El material ya entró.', falta: FALTAN_LOS_PAPELES },
   PARCIAL: { material: 'Entró una parte.', falta: FALTAN_LOS_PAPELES },
-  POR_VALIDAR: { material: 'El material está por verificar.', falta: FALTAN_LOS_PAPELES },
-  OBSERVADO: { material: 'Nada recibido: Almacén observó la entrega.', falta: 'Si dejaron la factura o la guía, falta anotarlas.' },
+  POR_VALIDAR: { falta: FALTAN_LOS_PAPELES },
+  OBSERVADO: { material: 'Nada quedó en almacén: la entrega está observada.', falta: 'Si dejaron la factura o la guía, falta anotarlas.' },
 }
 
 const esDia = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
@@ -308,7 +313,8 @@ function Fila({
             </p>
           ) : sinPapeles ? (
             <p className="text-sm text-texto-suave">
-              {sinPapeles.material} <span className="text-texto-tenue">{sinPapeles.falta}</span>
+              {sinPapeles.material && `${sinPapeles.material} `}
+              <span className="text-texto-tenue">{sinPapeles.falta}</span>
             </p>
           ) : (
             <p className="text-sm text-texto-tenue">Nada todavía</p>

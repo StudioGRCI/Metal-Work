@@ -249,7 +249,10 @@ export function Ventana({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center overflow-y-auto bg-black/50 p-0 sm:items-start sm:p-4 sm:py-10"
+      // En el monitor, el margen de arriba y el de abajo no pasan del 4 % del
+      // alto: con el 92 % de la ventana más larga suman justo la pantalla. Con 40 px
+      // fijos, a 900 de alto sobraban 8 y el fondo se rodaba.
+      className="fixed inset-0 z-[60] flex items-end justify-center overflow-y-auto bg-black/50 p-0 sm:items-start sm:p-4 sm:py-[min(2.5rem,4dvh)]"
       // El envío de un formulario de la ventana es solo suyo: React lo deja
       // subir por el portal hasta el formulario de la pantalla que la abre, y
       // «Registrar unidad» en la orden nueva registraba también la orden, sin
@@ -274,9 +277,7 @@ export function Ventana({
           // En el teléfono sube desde abajo y ocupa lo que necesita, con el
           // contenido rodando adentro; en el monitor es el cuadro de siempre.
           'flex max-h-[92dvh] w-full flex-col rounded-t-[calc(var(--radius-base)*2)] border border-borde bg-superficie shadow-alta',
-          // Menos los 40 px de arriba y de abajo: a 900 px de alto pasaba por 8 y
-          // el fondo se rodaba.
-          'sm:max-h-[min(92dvh,calc(100dvh-5rem))] sm:rounded-[calc(var(--radius-base)*1.5)]',
+          'sm:rounded-[calc(var(--radius-base)*1.5)]',
           ANCHOS[ancho],
         )}
       >

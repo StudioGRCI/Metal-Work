@@ -1,6 +1,6 @@
 /**
- * Una ventana larga se queda en su sitio al rodarla, en el teléfono (390) y en
- * el monitor (1440).
+ * Una ventana larga se queda en su sitio al rodarla, en el teléfono (390, y
+ * acostado) y en el monitor (1440, y 1366 con poco alto).
  *
  * Los textos que solo lee el lector de pantalla van en absoluto; si el contenido
  * de la ventana no los contiene, miden desde el fondo gris, que crece lo que mide
@@ -31,7 +31,7 @@ const VENTANAS = [
   ['logistica', '/compras/ordenes', 'Nueva OC directa'],
   ['logistica', '/compras/servicios', 'Nueva orden de servicio'],
   ['rrhh', '/compras/mi-area', 'Nueva OC de tu área'],
-  ['almacen', '/almacen/compras', 'Anotar'],
+  ['almacen', '/almacen/compras?vista=pendientes', 'Anotar'],
   ['almacen', '/almacen/inventario?vista=repetidos', 'Son el mismo'],
 ]
 
@@ -54,7 +54,7 @@ async function mirar(cuenta, viewport) {
     pagina.click('button[type="submit"]'),
   ])
   for (const [, ruta, boton] of VENTANAS.filter(([c]) => c === cuenta)) {
-    const donde = `${viewport.width} · ${ruta} · «${boton}»`
+    const donde = `${viewport.width}×${viewport.height} · ${ruta} · «${boton}»`
     await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
     await pagina.locator('main button:visible', { hasText: boton }).first().click()
     const ventana = pagina.locator('[role="dialog"][aria-modal="true"]').last()
@@ -94,7 +94,7 @@ async function mirar(cuenta, viewport) {
 
 try {
   const cuentas = [...new Set(VENTANAS.map(([c]) => c))]
-  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1440, height: 900 }, { width: 1366, height: 650 }]) {
     await Promise.all(cuentas.map((c) => mirar(c, viewport)))
   }
 } finally {

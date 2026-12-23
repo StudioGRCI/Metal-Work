@@ -16,7 +16,8 @@
  *   5. En el teléfono (390) y en el monitor (1440) entra sin desbordarse.
  *   6. Contabilidad y Tesorería lo leen sin el botón de anotar; Ventas no entra.
  *
- * Necesita en el banco al menos una OC u OS de hoy. Variables: BANCO_CLAVE,
+ * Deja en el banco la factura anotada y una entrega observada con cantidad 0.
+ * Necesita al menos una OC u OS de hoy. Variables: BANCO_CLAVE,
  * BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
 import { mkdirSync } from 'node:fs'
@@ -204,18 +205,18 @@ try {
   const DICE = {
     LLEGO: 'El material ya entró.',
     PARCIAL: 'Entró una parte.',
-    POR_VALIDAR: 'El material está por verificar.',
-    OBSERVADO: 'Nada recibido: Almacén observó la entrega.',
+    OBSERVADO: 'Nada quedó en almacén: la entrega está observada.',
   }
   const sinPapeles = await consulta(
     `select numero, material from public.control_de_compras_almacen(null, null)
-      where tipo = 'OC' and numero is not null and factura_numero is null and guia_numero is null and material = any($1)`, [Object.keys(DICE)])
+      where tipo = 'OC' and numero is not null and factura_numero is null and guia_numero is null and material = any($1)`, [[...Object.keys(DICE), 'POR_VALIDAR']])
   comprobar(sinPapeles.some((c) => c.material === 'OBSERVADO'), '4. Hay una entrega observada con cantidad 0 y sin sus papeles')
   for (const c of sinPapeles) {
     const dice = limpio(await pagina.locator(`tbody tr[data-compra="${c.numero}"] td[data-rotulo="Almacén recibió"]`).textContent())
+    const suya = DICE[c.material]
     comprobar(
-      dice.includes(DICE[c.material]) && Object.values(DICE).filter((d) => dice.includes(d)).length === 1,
-      `4. ${c.numero} (${c.material}) dice «${DICE[c.material]}»`)
+      Object.values(DICE).every((d) => dice.includes(d) === (d === suya)) && /falta anotar/i.test(dice),
+      `4. ${c.numero} (${c.material}) dice ${suya ? `«${suya}»` : 'solo que falta anotar sus papeles'}`)
   }
   await pagina.screenshot({ path: join(CAPTURAS, 'control-pendientes-1440.png'), fullPage: true })
   const [descarga] = await Promise.all([pagina.waitForEvent('download'), pagina.getByRole('link', { name: 'Descargar pendientes' }).click()])
