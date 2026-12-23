@@ -113,7 +113,7 @@ export async function descontarPermiso(_previo: unknown, formulario: FormData): 
   if (data !== d.id) return { ok: false, error: 'No quedó descontado. Recarga la pantalla.' }
 
   repintar()
-  return { ok: true, mensaje: 'Descontado: se resta en su próximo pago.' }
+  return { ok: true, mensaje: 'El permiso quedó descontado.' }
 }
 
 /**
@@ -172,5 +172,5 @@ export async function anularPermiso(_previo: unknown, formulario: FormData): Pro
   if (data !== analisis.data.id) return { ok: false, error: 'No se anuló. Recarga la pantalla.' }
 
   repintar()
-  return { ok: true, mensaje: 'Permiso anulado. Lo justificado volvió a su saldo de horas y, si ya se restó algo por él, se devuelve en su próximo pago.' }
+  return { ok: true, mensaje: 'Permiso anulado. Lo justificado volvió a su saldo de horas y, si ya se restó algo por él, se devuelve en su próximo pago; a quien ahora cobra con recibo, súmaselo a su recibo.' }
 }

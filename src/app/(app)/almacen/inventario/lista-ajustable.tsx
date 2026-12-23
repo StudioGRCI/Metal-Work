@@ -597,7 +597,6 @@ export function ListaAjustable({
                 sinCompras
                 materiales={cambios.map((c) => c.material.id)}
                 nombres={Object.fromEntries(cambios.map((c) => [c.material.id, c.material.descripcion]))}
-                unidades={Object.fromEntries(cambios.map((c) => [c.material.id, c.material.unidad]))}
               />
             )}
 

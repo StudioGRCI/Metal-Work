@@ -935,19 +935,19 @@ function resumenVacio(codigo: string, ultima: string | null, completo: CostoComp
 }
 
 /**
- * Suma a la lista los códigos que solo tiene Diseño: los planos, la lista de
- * materiales o las etapas se pueden cargar antes del primer requerimiento de
- * la unidad, y Gerencia tiene que verlos igual. Entran en cero, con la fecha
- * del último cambio de Diseño como su última actividad.
+ * Suma a la lista los códigos que solo tiene Diseño: los planos, los DXF, la
+ * lista de materiales o las etapas se pueden cargar antes del primer
+ * requerimiento de la unidad, y Gerencia tiene que verlos igual. Entran en
+ * cero, con la fecha del último cambio de Diseño como su última actividad.
+ * Esa fecha sale solo de lo vigente: lo anulado y lo quitado no la dan.
  */
 export function sumarCodigosDeDiseno(
   todos: ResumenCodigo[],
-  deDiseno: { codigo: string; planos: number; materiales: number; etapas: number; ultimo_cambio: string | null }[],
+  deDiseno: { codigo: string; ultimo_cambio: string | null }[],
 ): ResumenCodigo[] {
   const conocidos = new Set(todos.map((c) => c.codigo))
   const nuevos = deDiseno
-    .filter((d) => !conocidos.has(d.codigo) && d.planos + d.materiales + d.etapas > 0)
-    .map((d) => resumenVacio(d.codigo, d.ultimo_cambio ? diaDeLima(d.ultimo_cambio) : null))
+    .flatMap((d) => (d.ultimo_cambio && !conocidos.has(d.codigo) ? [resumenVacio(d.codigo, diaDeLima(d.ultimo_cambio))] : []))
   if (nuevos.length === 0) return todos
   // El mismo orden que `codigos_internos_resumen`: la actividad más reciente primero, sin fecha al final.
   return [...todos, ...nuevos].sort(

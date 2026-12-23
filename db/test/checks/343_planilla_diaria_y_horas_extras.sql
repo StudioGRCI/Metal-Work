@@ -21,6 +21,9 @@ select test.crear_usuario('Alba', 'Acabados', 'sup.acb343@demo.pe', 'SUPERVISOR'
 select test.crear_usuario('Pedro', 'Portón', 'porteria343@demo.pe', 'PORTERO', (select id from public.sedes limit 1)) as portero_id \gset
 select test.crear_usuario('Ada', 'Admin', 'admin343@demo.pe', 'ADMIN', (select id from public.sedes limit 1)) as admin_id \gset
 
+-- Los domingos y feriados que paga la planilla desde la 20270107140000 los prueba el check 673.
+select test.sin_descansos();
+
 select test.como_usuario(:'admin_id');
 update public.usuarios set area_id = (select id from public.areas where codigo = 'MTZ') where id = :'sup1_id';
 update public.usuarios set area_id = (select id from public.areas where codigo = 'ACB') where id = :'sup2_id';

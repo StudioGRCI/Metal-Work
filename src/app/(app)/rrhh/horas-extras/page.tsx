@@ -10,28 +10,74 @@ import {
   reglaHorasExtras,
   saldoDeHoras,
   usosDelSaldo,
+  type ExtrasPorDecidir,
 } from '@/lib/datos/planilla-diaria'
-import { DECISION_EXTRAS, JORNADA_HORAS, montoExtras, valorHora } from '@/lib/dominio/planilla-diaria'
+import { cobranConRecibo } from '@/lib/datos/rrhh'
+import { DECISION_EXTRAS, JORNADA_HORAS, montoExtras, valorHora, type ReglaHorasExtras } from '@/lib/dominio/planilla-diaria'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
-import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
+import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
 import { AnularExtras, DecidirExtras, FormularioReglaExtras, UsarSaldo } from './controles'
 
 export const metadata = { title: 'Horas extras' }
+
+/** Una jornada con horas extras por decidir: quién, cuántas, lo que valen y sus botones. */
+function FilaDeExtras({ e, regla, decide }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; decide: boolean }) {
+  const pago = e.remuneracion === null ? null : montoExtras(valorHora(e.remuneracion), e.tramo1, e.tramo2, regla)
+  // El recargo solo: lo que se paga de más que la hora normal.
+  const recargo = e.remuneracion === null || pago === null ? null : Math.round((pago - valorHora(e.remuneracion) * (e.tramo1 + e.tramo2)) * 100) / 100
+  return (
+    <TR data-extras={e.nombre}>
+      <TD>
+        <p className="font-medium text-texto">{e.nombre}</p>
+        <p className="text-xs text-texto-suave">
+          <span className="tabular">{fecha(e.fecha)}</span> · trabajó <span className="tabular">{horasCortas(e.horas_del_dia)}</span>
+          {e.cargo && ` · ${e.cargo}`}
+        </p>
+      </TD>
+      <TD className="text-right">
+        <p className="tabular font-semibold text-acento">{horasCortas(e.por_decidir)}</p>
+        <p className="text-xs text-texto-suave">
+          {[
+            e.tramo1 > 0 && `${horasCortas(e.tramo1)} al ${porcentajeCorto(regla.recargo_tramo1)}`,
+            e.tramo2 > 0 && `${horasCortas(e.tramo2)} al ${porcentajeCorto(regla.recargo_tramo2)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {decide && (
+          <p className="text-xs text-texto-suave">
+            {pago === null
+              ? 'Sin remuneración'
+              : `${e.cobra_con_recibo ? 'Para sumar a su recibo' : 'Pagarlas'}: ${moneda(pago)}${recargo !== null && recargo > 0 ? ` (recargo ${moneda(recargo)})` : ''}`}
+          </p>
+        )}
+      </TD>
+      {decide && (
+        <TD className="text-right">
+          <DecidirExtras id={crypto.randomUUID()} trabajadorId={e.trabajador_id} fecha={e.fecha} conRecibo={e.cobra_con_recibo} />
+        </TD>
+      )}
+    </TR>
+  )
+}
 
 export default async function PaginaHorasExtras() {
   const perfil = await exigirPermiso(['planilla_diaria.preparar', 'planilla_diaria.ver'])
   const decide = editaComoRrhh(perfil, 'planilla_diaria.preparar')
   const hoy = hoyLima()
 
-  const [porDecidir, saldos, decisiones, usos, regla] = await Promise.all([
+  const [extras, saldos, decisiones, usos, regla, conReciboDe] = await Promise.all([
     horasExtrasPorDecidir(),
     saldoDeHoras(),
     decisionesHorasExtras(),
     usosDelSaldo(),
     reglaHorasExtras(),
+    cobranConRecibo(),
   ])
+  const porDecidir = extras.filter((e) => !e.cobra_con_recibo)
+  const conRecibo = extras.filter((e) => e.cobra_con_recibo)
   const horasPorDecidir = porDecidir.reduce((n, e) => n + e.por_decidir, 0)
   const conSaldo = saldos.filter((s) => s.saldo > 0)
 
@@ -73,47 +119,35 @@ export default async function PaginaHorasExtras() {
                   descripcion={`Aparecen cuando alguien pasa de ${JORNADA_HORAS} horas en un día en reportes ya validados por las dos áreas.`}
                 />
               ) : (
-                porDecidir.map((e) => {
-                  const pago = e.remuneracion === null ? null : montoExtras(valorHora(e.remuneracion), e.tramo1, e.tramo2, regla)
-                  // El recargo solo: lo que se paga de más que la hora normal.
-                  const recargo = e.remuneracion === null || pago === null ? null : Math.round((pago - valorHora(e.remuneracion) * (e.tramo1 + e.tramo2)) * 100) / 100
-                  return (
-                    <TR key={`${e.trabajador_id}-${e.fecha}`} data-extras={e.nombre}>
-                      <TD>
-                        <p className="font-medium text-texto">{e.nombre}</p>
-                        <p className="text-xs text-texto-suave">
-                          <span className="tabular">{fecha(e.fecha)}</span> · trabajó <span className="tabular">{horasCortas(e.horas_del_dia)}</span>
-                          {e.cargo && ` · ${e.cargo}`}
-                        </p>
-                      </TD>
-                      <TD className="text-right">
-                        <p className="tabular font-semibold text-acento">{horasCortas(e.por_decidir)}</p>
-                        <p className="text-xs text-texto-suave">
-                          {[
-                            e.tramo1 > 0 && `${horasCortas(e.tramo1)} al ${porcentajeCorto(regla.recargo_tramo1)}`,
-                            e.tramo2 > 0 && `${horasCortas(e.tramo2)} al ${porcentajeCorto(regla.recargo_tramo2)}`,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                        {decide && (
-                          <p className="text-xs text-texto-suave">
-                            {pago === null ? 'Sin remuneración' : `Pagarlas: ${moneda(pago)}${recargo !== null && recargo > 0 ? ` (recargo ${moneda(recargo)})` : ''}`}
-                          </p>
-                        )}
-                      </TD>
-                      {decide && (
-                        <TD className="text-right">
-                          <DecidirExtras id={crypto.randomUUID()} trabajadorId={e.trabajador_id} fecha={e.fecha} />
-                        </TD>
-                      )}
-                    </TR>
-                  )
-                })
+                porDecidir.map((e) => <FilaDeExtras key={`${e.trabajador_id}-${e.fecha}`} e={e} regla={regla} decide={decide} />)
               )}
             </tbody>
           </Tabla>
         </Tarjeta>
+
+        {conRecibo.length > 0 && (
+          <Tarjeta className="overflow-hidden" data-extras-con-recibo>
+            <TarjetaCabecera
+              titulo="De quien cobra con recibo por honorarios"
+              descripcion={`${horasCortas(conRecibo.reduce((n, e) => n + e.por_decidir, 0))} en ${conRecibo.length} ${conRecibo.length === 1 ? 'jornada' : 'jornadas'}. No van en la planilla: esperan al recibo que las sume.`}
+              ayuda="Al cargar su recibo por honorarios se marca que el monto ya las suma, y dejan de esperar aquí. Si ese recibo no las lleva, siguen esperando al siguiente. También se pueden reservar para un permiso o un descanso."
+            />
+            <Tabla>
+              <TablaCabecera>
+                <tr>
+                  <TH>Persona y día</TH>
+                  <TH className="text-right">Extras</TH>
+                  {decide && <TH className="text-right">Acción</TH>}
+                </tr>
+              </TablaCabecera>
+              <tbody>
+                {conRecibo.map((e) => (
+                  <FilaDeExtras key={`${e.trabajador_id}-${e.fecha}`} e={e} regla={regla} decide={decide} />
+                ))}
+              </tbody>
+            </Tabla>
+          </Tarjeta>
+        )}
 
         <Tarjeta className="overflow-hidden">
           <TarjetaCabecera
@@ -161,7 +195,7 @@ export default async function PaginaHorasExtras() {
         </Tarjeta>
 
         <Tarjeta className="overflow-hidden">
-          <TarjetaCabecera titulo="Lo decidido" ayuda="Una decisión equivocada se anula y sus horas vuelven a esperar, mientras no estén en una planilla." />
+          <TarjetaCabecera titulo="Lo decidido" ayuda="Una decisión equivocada se anula y sus horas vuelven a esperar, mientras no estén en una planilla ni en un recibo por honorarios." />
           {decisiones.length === 0 ? (
             <TarjetaCuerpo>
               <SinDatos compacto titulo="Todavía no se decidió ninguna hora extra" />
@@ -170,6 +204,7 @@ export default async function PaginaHorasExtras() {
             <ul className="divide-y divide-borde">
               {decisiones.map((d) => {
                 const def = DECISION_EXTRAS[d.decision]
+                const enSuRecibo = d.recibo && !d.recibo.anulado ? d.recibo.numero : null
                 return (
                   <li key={d.id} className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${d.anulado_en ? 'opacity-60' : ''}`}>
                     <div className="min-w-0 text-sm">
@@ -188,6 +223,19 @@ export default async function PaginaHorasExtras() {
                                   {d.planilla.numero}
                                 </Link>
                               </>
+                            ) : enSuRecibo ? (
+                              <>
+                                {' · va en su recibo '}
+                                <Link href={`/rrhh/personal/${d.trabajador_id}#recibo-por-honorarios`} className="font-mono text-acento underline">
+                                  {enSuRecibo}
+                                </Link>
+                              </>
+                            ) : conReciboDe.personas.has(d.trabajador_id) ? (
+                              d.recibo ? (
+                                ` · el recibo ${d.recibo.numero} se anuló: espera al que la sume`
+                              ) : (
+                                ' · cobra con recibo por honorarios: espera al que la sume'
+                              )
                             ) : (
                               ' · espera la próxima planilla'
                             ))}
@@ -195,7 +243,7 @@ export default async function PaginaHorasExtras() {
                     </div>
                     <div className="flex items-center gap-2">
                       {d.anulado_en ? <Insignia tono="neutro">Anulada</Insignia> : <Insignia tono={def.tono}>{def.etiqueta}</Insignia>}
-                      {decide && !d.anulado_en && !d.planilla && (
+                      {decide && !d.anulado_en && !d.planilla && !enSuRecibo && (
                         <AnularExtras
                           tipo="decision"
                           id={d.id}

@@ -385,9 +385,10 @@ try {
     const lineas = await leerLineas(pagina)
     const vacias = lineas.filter((l) => l.puntos.length === 4 && l.puntos.every((p) => !p.hecho))
     comprobar(vacias.length > 0 && vacias.every((l) => l.sinNada && l.insignias === 0), `Códigos internos ${ancho}: el código sin nada de Diseño lo dice en una línea, sin casillas (${vacias.length})`)
-    comprobar(vacias.every((l) => /^Diseño todavía no carga: ficha técnica, planos, materiales, DXF\.$/.test(l.texto)), `Códigos internos ${ancho}: la línea nombra los cuatro puntos («${vacias[0]?.texto}»)`)
+    // En el teléfono la línea espera a «Más»: escondida, `innerText` la da sin los espacios.
+    comprobar(vacias.every((l) => /^Diseño todavía no carga: ?ficha técnica, ?planos, ?materiales, ?DXF\.$/.test(l.texto)), `Códigos internos ${ancho}: la línea nombra los cuatro puntos («${vacias[0]?.texto}»)`)
     comprobar(lineas.filter((l) => l.puntos.some((p) => p.hecho)).every((l) => !l.sinNada && l.puntos.length === 4), `Códigos internos ${ancho}: el que tiene algo cargado conserva sus cuatro casillas`)
-    comprobar((await separacion(pagina, 'main ul:has(> li > a[data-codigo])')) === 20, `Códigos internos ${ancho}: 20 px entre los filtros y la lista`)
+    comprobar((await separacion(pagina, 'main ul:has(> li > article[data-codigo])')) === 20, `Códigos internos ${ancho}: 20 px entre los filtros y la lista`)
     const t = await leerTabla(pagina)
     comprobarCaja(t, errores, `Códigos internos ${ancho}`)
     if (ancho === 1440) {
@@ -397,7 +398,7 @@ try {
       await Promise.all([pagina.waitForURL(/ver=sin-diseno/), pastilla.click()])
       await pagina.waitForLoadState('networkidle')
       const filtradas = await leerLineas(pagina)
-      const filas = await pagina.locator('main a[data-codigo]').count()
+      const filas = await pagina.locator('main article[data-codigo]').count()
       comprobar(filas > 0 && filtradas.length === filas, `el filtro deja códigos de unidad, cada uno con lo que Diseño entrega (${filtradas.length} de ${filas})`)
       comprobar(filtradas.every((l) => l.puntos.filter((p) => ['planos', 'materiales'].includes(p.clave)).every((p) => !p.hecho)), 'ninguno de los filtrados tiene planos, materiales ni etapas')
       const total = Number(((await pagina.locator('main p', { hasText: /^\d[\d,]* códigos? ·/ }).first().textContent()) ?? '').match(/^([\d,]+)/)?.[1].replace(/,/g, '') ?? -2)
@@ -484,7 +485,7 @@ try {
     // El detalle del código también lleva la línea: ahí no hay casillas repetidas, pero dice lo mismo.
     const { pagina, contexto, errores } = await entrar('gerencia', 1440)
     await ir(pagina, '/codigos-internos?ver=sin-diseno')
-    const enlace = await pagina.locator('main a[data-codigo]').first().getAttribute('href')
+    const enlace = await pagina.locator('main article[data-codigo] a').first().getAttribute('href')
     await ir(pagina, enlace)
     const linea = await leerLineas(pagina)
     comprobar(linea.length >= 1 && linea.every((l) => l.puntos.length === 4), `el detalle del código nombra los cuatro puntos (${linea[0]?.texto})`)

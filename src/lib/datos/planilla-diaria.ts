@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { BUCKET_PLANILLA_DIARIA, REGLA_DE_LEY, type ConceptoPlanilla, type ReglaHorasExtras } from '@/lib/dominio/planilla-diaria'
+import { BUCKET_PLANILLA_DIARIA, REGLA_DE_LEY, porQueSinTaller, type ConceptoPlanilla, type ReglaHorasExtras, type SinTaller } from '@/lib/dominio/planilla-diaria'
 import { createClient } from '@/lib/supabase/server'
 
 type Uno<T> = T | T[] | null
@@ -29,9 +29,18 @@ export async function reglaHorasExtras(): Promise<ReglaHorasExtras & { actualiza
 /**
  * Un día de una persona que va a entrar a la próxima planilla. `PERMISO`: las
  * horas de un permiso que se justificó con extras reservadas, que se pagan a la
- * hora ordinaria (migración 20261026200000).
+ * hora ordinaria (migración 20261026200000). `DESCANSO`: un domingo o feriado,
+ * que completa el mes de quien fue esa semana (migración 20270107140000).
  */
-export type DiaPorEnviar = { fecha: string; concepto: ConceptoPlanilla; horas: number; tramo1: number; tramo2: number }
+export type DiaPorEnviar = {
+  fecha: string
+  concepto: ConceptoPlanilla
+  horas: number
+  tramo1: number
+  tramo2: number
+  /** Por qué ese día no hubo taller: si son horas trabajadas, van sin recargo hasta que lo confirme el contador. */
+  sin_taller: SinTaller | null
+}
 
 /** Lo que va a entrar a la próxima planilla, por persona. Sin remuneración, la persona espera. */
 export type PersonaPorEnviar = {
@@ -48,6 +57,7 @@ export async function planillaPorEnviar(): Promise<PersonaPorEnviar[]> {
   const { data, error } = await supabase.rpc('planilla_diaria_por_enviar')
   if (error) throw new Error(`No se pudo leer lo que falta pagar: ${error.message}`)
   const porPersona = new Map<string, PersonaPorEnviar>()
+  const sinTaller = await diasSinTaller((data ?? []).flatMap((f) => (f.fecha && f.dia_de_descanso ? [f.fecha] : [])))
   for (const f of data ?? []) {
     if (!f.trabajador_id || !f.fecha) continue
     const persona = porPersona.get(f.trabajador_id) ?? {
@@ -63,14 +73,34 @@ export async function planillaPorEnviar(): Promise<PersonaPorEnviar[]> {
       horas: Number(f.horas),
       tramo1: Number(f.horas_tramo1 ?? 0),
       tramo2: Number(f.horas_tramo2 ?? 0),
+      sin_taller: sinTaller(f.fecha),
     })
     porPersona.set(f.trabajador_id, persona)
   }
   return [...porPersona.values()]
 }
 
+/** Quien cobra con recibo por honorarios y tiene horas validadas, o domingos y feriados, que ningún recibo cubre todavía. */
+export type FueraPorRecibo = { trabajador_id: string; nombre: string; horas: number; desde: string; hasta: string }
+
+/**
+ * A quién deja fuera la planilla porque cobra con recibo por honorarios, sin
+ * contar sus horas extras: esas las suma el recibo que se cargue (migración
+ * 20270107140000). Solo RR. HH. (`planilla_diaria.preparar`).
+ */
+export async function fueraDeLaPlanillaPorRecibo(): Promise<FueraPorRecibo[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('planilla_diaria_fuera_por_recibo')
+  if (error) throw new Error(`No se pudo leer quién queda fuera de la planilla: ${error.message}`)
+  return (data ?? []).flatMap((f) =>
+    f.trabajador_id && f.desde && f.hasta
+      ? [{ trabajador_id: f.trabajador_id, nombre: f.nombre ?? 'Persona', horas: Number(f.horas), desde: f.desde, hasta: f.hasta }]
+      : [],
+  )
+}
+
 function conceptoDe(valor: string | null): ConceptoPlanilla {
-  return valor === 'EXTRAS' || valor === 'PERMISO' ? valor : 'ORDINARIAS'
+  return valor === 'EXTRAS' || valor === 'PERMISO' || valor === 'DESCANSO' ? valor : 'ORDINARIAS'
 }
 
 /** Una planilla en la lista, con lo justo para saber en qué va. */
@@ -118,6 +148,8 @@ export type DetallePlanilla = {
   recargo_tramo1: number
   recargo_tramo2: number
   monto: number
+  /** Por qué ese día no hubo taller: si son horas trabajadas, van a la hora ordinaria, sin recargo. */
+  sin_taller: SinTaller | null
 }
 
 /** La cuenta donde se le paga a la persona: solo para Tesorería y RR. HH. */
@@ -131,9 +163,12 @@ export type PersonaPlanilla = {
   horas_ordinarias: number
   horas_extras: number
   horas_permiso: number
+  /** Los domingos y feriados que completan el mes: no son horas trabajadas. */
+  horas_descanso: number
   monto_ordinarias: number
   monto_extras: number
   monto_permiso: number
+  monto_descanso: number
   /** Lo restado por tardanzas y permisos (negativo si se devolvió): `total` ya va sin ello. */
   monto_descuentos: number
   total: number
@@ -181,7 +216,8 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
     .select(
       'id, numero, fecha, personas, total, creado_en, anulado_en, motivo_anulacion,' +
         ' gente:planilla_diaria_personas!planilla_diaria_personas_planilla_id_fkey(id, trabajador_id, nombre, cargo, horas_ordinarias,' +
-        ' horas_extras, horas_permiso, monto_ordinarias, monto_extras, monto_permiso, monto_descuentos, total, pago_id, boleta_ruta,' +
+        ' horas_extras, horas_permiso, horas_descanso, monto_ordinarias, monto_extras, monto_permiso, monto_descanso, monto_descuentos,' +
+        ' total, pago_id, boleta_ruta,' +
         ' boleta_subida_en, boleta_entregada_en,' +
         ' descuentos:descuentos_del_pago!descuentos_del_pago_planilla_persona_id_fkey(concepto, fecha, horas, monto, detalle),' +
         ' detalle:planilla_diaria_detalle!planilla_diaria_detalle_persona_id_fkey(fecha, concepto, horas, horas_tramo1, horas_tramo2,' +
@@ -195,8 +231,18 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
   if (!data) return null
 
   type Num = number | string
-  type FilaDetalle = { [K in keyof DetallePlanilla]: K extends 'fecha' | 'concepto' ? DetallePlanilla[K] : Num }
-  type Montos = 'horas_ordinarias' | 'horas_extras' | 'horas_permiso' | 'monto_ordinarias' | 'monto_extras' | 'monto_permiso' | 'monto_descuentos' | 'total'
+  type FilaDetalle = { [K in Exclude<keyof DetallePlanilla, 'sin_taller'>]: K extends 'fecha' | 'concepto' ? DetallePlanilla[K] : Num }
+  type Montos =
+    | 'horas_ordinarias'
+    | 'horas_extras'
+    | 'horas_permiso'
+    | 'horas_descanso'
+    | 'monto_ordinarias'
+    | 'monto_extras'
+    | 'monto_permiso'
+    | 'monto_descanso'
+    | 'monto_descuentos'
+    | 'total'
   type FilaPersona = Omit<PersonaPlanilla, Montos | 'detalle' | 'descuentos' | 'cuenta' | 'boleta_enlace'> & { [K in Montos]: Num } & {
     detalle: FilaDetalle[] | null
     descuentos: { concepto: string; fecha: string; horas: Num | null; monto: Num; detalle: string }[] | null
@@ -209,7 +255,11 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
 
   const pagos = [...(fila.pagos ?? [])].sort((a, b) => a.creado_en.localeCompare(b.creado_en))
   const rutas = [...pagos.map((p) => p.comprobante_ruta), ...(fila.gente ?? []).flatMap((p) => (p.boleta_ruta ? [p.boleta_ruta] : []))]
-  const [enlaces, cuentas] = await Promise.all([enlacesDeArchivos(rutas), conCuentas && !fila.anulado_en ? cuentasDePlanilla(id) : Promise.resolve(null)])
+  const [enlaces, cuentas, sinTaller] = await Promise.all([
+    enlacesDeArchivos(rutas),
+    conCuentas && !fila.anulado_en ? cuentasDePlanilla(id) : Promise.resolve(null),
+    diasSinTaller((fila.gente ?? []).flatMap((p) => (p.detalle ?? []).map((d) => d.fecha))),
+  ])
 
   return {
     ...fila,
@@ -222,9 +272,11 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
         horas_ordinarias: Number(p.horas_ordinarias),
         horas_extras: Number(p.horas_extras),
         horas_permiso: Number(p.horas_permiso),
+        horas_descanso: Number(p.horas_descanso),
         monto_ordinarias: Number(p.monto_ordinarias),
         monto_extras: Number(p.monto_extras),
         monto_permiso: Number(p.monto_permiso),
+        monto_descanso: Number(p.monto_descanso),
         monto_descuentos: Number(p.monto_descuentos),
         total: Number(p.total),
         descuentos: [...(p.descuentos ?? [])]
@@ -248,12 +300,24 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
             recargo_tramo1: Number(d.recargo_tramo1),
             recargo_tramo2: Number(d.recargo_tramo2),
             monto: Number(d.monto),
+            sin_taller: sinTaller(d.fecha),
           }))
           .sort((a, b) => a.fecha.localeCompare(b.fecha) || b.concepto.localeCompare(a.concepto)),
         cuenta: cuentas?.get(p.id) ?? null,
       })),
     pagos: pagos.map((p) => ({ ...p, enlace: enlaces[p.comprobante_ruta] ?? null })),
   }
+}
+
+/** Por qué un día de la planilla no hubo taller, o `null` si lo hubo, para decirlo junto a las horas de ese día. */
+async function diasSinTaller(fechas: string[]): Promise<(dia: string) => SinTaller | null> {
+  if (fechas.length === 0) return () => null
+  const enOrden = [...fechas].sort()
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('dias_sin_taller', { p_desde: enOrden[0], p_hasta: enOrden[enOrden.length - 1] })
+  if (error) throw new Error(`No se pudieron leer los días sin taller: ${error.message}`)
+  const clases = new Map((data ?? []).flatMap((f) => (f.fecha ? [[f.fecha, porQueSinTaller(f.fecha, f.feriado === true)] as const] : [])))
+  return (dia) => clases.get(dia) ?? null
 }
 
 /**
@@ -300,6 +364,8 @@ export type ExtrasPorDecidir = {
   tramo2: number
   /** Solo para RR. HH.; para Gerencia llega `null`. */
   remuneracion: number | null
+  /** Cobra con recibo por honorarios: sus extras no se pagan en la planilla (migración 20270107100000). */
+  cobra_con_recibo: boolean
 }
 
 export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
@@ -320,6 +386,7 @@ export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
             tramo1: Number(f.horas_tramo1),
             tramo2: Number(f.horas_tramo2),
             remuneracion: f.remuneracion_mensual === null ? null : Number(f.remuneracion_mensual),
+            cobra_con_recibo: f.cobra_con_recibo === true,
           },
         ]
       : [],
@@ -352,6 +419,7 @@ export async function saldoDeHoras(): Promise<SaldoDeHoras[]> {
 /** Lo que RR. HH. decidió con las extras de un día, y en qué planilla entraron las pagadas. */
 export type DecisionExtras = {
   id: string
+  trabajador_id: string
   fecha: string
   horas: number
   horas_tramo1: number
@@ -362,6 +430,8 @@ export type DecisionExtras = {
   motivo_anulacion: string | null
   nombre: string
   planilla: { id: string; numero: string } | null
+  /** El recibo por honorarios que dice que las suma. Si se anuló, esas horas volvieron a esperar. */
+  recibo: { numero: string; anulado: boolean } | null
 }
 
 /** Las últimas decisiones, de la más reciente a la más vieja. */
@@ -370,8 +440,9 @@ export async function decisionesHorasExtras(): Promise<DecisionExtras[]> {
   const { data, error } = await supabase
     .from('horas_extras_decisiones')
     .select(
-      'id, fecha, horas, horas_tramo1, horas_tramo2, decision, creado_en, anulado_en, motivo_anulacion,' +
+      'id, trabajador_id, fecha, horas, horas_tramo1, horas_tramo2, decision, creado_en, anulado_en, motivo_anulacion,' +
         ' trabajador:trabajadores(nombres, apellidos),' +
+        ' recibo:rxh_personal!horas_extras_decisiones_rxh_personal_id_fkey(numero, anulado_en),' +
         ' detalle:planilla_diaria_detalle!planilla_diaria_detalle_decision_id_fkey(persona:planilla_diaria_personas!planilla_diaria_detalle_persona_id_fkey(' +
         'planilla:planillas_diarias!planilla_diaria_personas_planilla_id_fkey(id, numero, anulado_en)))',
     )
@@ -380,15 +451,17 @@ export async function decisionesHorasExtras(): Promise<DecisionExtras[]> {
     .limit(150)
   if (error) throw new Error(`No se pudieron leer las decisiones de horas extras: ${error.message}`)
   type Planilla = { id: string; numero: string; anulado_en: string | null }
-  type Fila = Omit<DecisionExtras, 'horas' | 'horas_tramo1' | 'horas_tramo2' | 'nombre' | 'planilla'> & {
+  type Fila = Omit<DecisionExtras, 'horas' | 'horas_tramo1' | 'horas_tramo2' | 'nombre' | 'planilla' | 'recibo'> & {
     horas: number | string
     horas_tramo1: number | string
     horas_tramo2: number | string
     trabajador: Uno<{ nombres: string; apellidos: string }>
+    recibo: Uno<{ numero: string; anulado_en: string | null }>
     detalle: { persona: Uno<{ planilla: Uno<Planilla> }> }[] | null
   }
-  return ((data ?? []) as unknown as Fila[]).map(({ trabajador, detalle, ...f }) => {
+  return ((data ?? []) as unknown as Fila[]).map(({ trabajador, detalle, recibo, ...f }) => {
     const t = unico(trabajador)
+    const r = unico(recibo)
     const vigente = (detalle ?? []).map((d) => unico(unico(d.persona)?.planilla ?? null)).find((p) => p && !p.anulado_en) ?? null
     return {
       ...f,
@@ -397,6 +470,7 @@ export async function decisionesHorasExtras(): Promise<DecisionExtras[]> {
       horas_tramo2: Number(f.horas_tramo2),
       nombre: t ? `${t.apellidos}, ${t.nombres}` : 'Persona',
       planilla: vigente ? { id: vigente.id, numero: vigente.numero } : null,
+      recibo: r ? { numero: r.numero, anulado: r.anulado_en !== null } : null,
     }
   })
 }
