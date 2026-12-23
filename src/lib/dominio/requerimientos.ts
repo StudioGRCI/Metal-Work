@@ -338,10 +338,13 @@ export function esperaReposicion(partes: readonly (PartesDelInsumo | null)[]): b
 export const todoPrestado = (rq: { estado: string; lineas: LineaConPartes[] }) => esperaReposicion(rq.lineas.map((l) => partesDelInsumo(l, rq.estado)))
 
 /**
- * El préstamo de un código, para enlazarlo: la vista `abierto` cae en «Por
- * reponer» o en «Reposición pedida», la que lo tenga.
+ * El préstamo de un código (y de un material, si se sabe), para enlazarlo: la
+ * vista `abierto` cae en «Por reponer» o en «Reposición pedida», la que tenga
+ * el que ese código prestó. `de` lo compara entero: en lo buscado, el código
+ * también sale como el que recibió, y «/4» está dentro de «/41».
  */
-export const enlaceAlPrestamo = (codigo: string) => `/almacen/prestamos?vista=abierto&q=${encodeURIComponent(codigo)}`
+export const enlaceAlPrestamo = (codigo: string, material?: string | null) =>
+  `/almacen/prestamos?${new URLSearchParams({ vista: 'abierto', de: codigo, q: material ? `${codigo} ${material}` : codigo })}`
 
 /**
  * Ya llegó todo lo que faltaba, aunque Almacén todavía no marque el RQ listo:

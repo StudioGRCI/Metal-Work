@@ -763,7 +763,7 @@ function InsumoConPartes({
                 {autoriza && (
                   <>
                     {' '}
-                    <Link href={enlaceAlPrestamo(rq.codigo_interno)} className="inline-flex min-h-6 items-center font-medium text-acento hover:underline pointer-coarse:min-h-11">
+                    <Link href={enlaceAlPrestamo(rq.codigo_interno, l.material_codigo)} className="py-1.5 font-medium text-acento hover:underline pointer-coarse:py-4">
                       Ver el préstamo
                     </Link>
                   </>

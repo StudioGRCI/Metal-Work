@@ -60,7 +60,9 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
   const buscados = (lista: Prestamo[]) =>
     lista.filter((p) => coincide(palabras, [p.material, p.material_codigo, p.codigo_dueno, p.codigo_destino, p.motivo, p.rq?.numero, p.registrado_por]))
   // «Ver el préstamo» de un requerimiento (`enlaceAlPrestamo`) no dice en qué va: si ya no está por reponer, está pedido.
-  const elAbierto = params.vista === 'abierto' && buscados(await prestamosEntreCodigos('PENDIENTE')).length === 0 ? 'pedida' : params.vista
+  // Cuenta el que prestó ese código (`de`), no el que recibió de otro.
+  const elAbierto =
+    params.vista === 'abierto' && !buscados(await prestamosEntreCodigos('PENDIENTE')).some((p) => p.codigo_dueno === params.de) ? 'pedida' : params.vista
   const vista = VISTAS.find((v) => v.valor === elAbierto) ?? VISTAS[0]
   const conReposicion = repone && vista.estado === 'PENDIENTE'
 

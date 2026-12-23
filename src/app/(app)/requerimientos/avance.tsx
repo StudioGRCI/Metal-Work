@@ -87,7 +87,8 @@ export function CompraDelInsumo({ linea: l, estadoRq }: { linea: LineaRequerimie
         <>
           {' · '}
           <span className="text-texto">
-            Almacén tiene {cantidad(l.en_stock ?? 0)} {l.unidad}, se compran {cantidad(l.por_comprar ?? 0)}
+            {/* Lo que ya prestó a otro código no lo tiene. */}
+            Almacén {(l.prestado ?? 0) > 0 ? 'tenía' : 'tiene'} {cantidad(l.en_stock ?? 0)} {l.unidad}, se compran {cantidad(l.por_comprar ?? 0)}
           </span>
         </>
       )}
