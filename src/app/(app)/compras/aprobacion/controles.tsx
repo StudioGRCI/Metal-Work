@@ -83,8 +83,9 @@ const YA_NO_ESPERA = { etiqueta: 'Ya no espera', tono: 'neutro' } as const
 export function EstadoDeLaCompra({ fila }: { fila: string }) {
   const { dice } = useLoDecidido(fila)
   const estado = APROBACION_COMPRA[dice ? (dice.estado ?? '') : 'POR_APROBAR'] ?? YA_NO_ESPERA
+  // Sin el verde si cambió: el monto que está a su lado no es el que se aprobó.
   return (
-    <Insignia tono={estado.tono} data-nombra-la-fila>
+    <Insignia tono={dice?.cambio ? 'neutro' : estado.tono} data-nombra-la-fila>
       {estado.etiqueta}
     </Insignia>
   )
@@ -93,9 +94,19 @@ export function EstadoDeLaCompra({ fila }: { fila: string }) {
 /** Cómo quedó la que no se decidió aquí: la anularon, la decidió otra persona, o las dos cosas tras cambiar. */
 function comoLoDiceLaBase(numero: string, { estado, cambio }: { estado: string | null; cambio: boolean }) {
   const etiqueta = APROBACION_COMPRA[estado ?? '']?.etiqueta.toLowerCase()
-  if (!etiqueta) return `${numero}: ya no espera tu aprobación.`
+  if (!etiqueta) return `${numero}: ya no espera aprobación.`
   // Dos renglones en el teléfono: lo que medían los botones. Con tres, la de abajo se corría.
   return cambio ? `${numero}: cambió y ahora está ${etiqueta}. Mira cómo quedó en «Decididas».` : `${numero}: ahora está ${etiqueta}.`
+}
+
+/** Lo que lee quien no decide (Logística) donde van los botones: quién la decide y, después, cómo quedó. */
+export function SinDecidirla({ fila, numero }: { fila: string; numero: string }) {
+  const { dice } = useLoDecidido(fila)
+  return (
+    <p className="text-xs text-texto-suave" data-sin-decidirla={numero}>
+      {dice ? comoLoDiceLaBase(numero, dice) : 'La decide quien aprueba las compras; te avisa el sistema cuando lo haga.'}
+    </p>
+  )
 }
 
 /**

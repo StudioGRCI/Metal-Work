@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, createContext, createRef, useContext, useEffect, useRef, useState } from 'react'
+import { Component, createContext, createRef, useContext, useState } from 'react'
 
 /**
  * `pedido` dice cuál de sus pedidos es (en una compra, la hora en que se pidió): la
@@ -16,14 +16,12 @@ type Dicho = { pedido: string; estado: string; texto: string }
  */
 type ComoQuedo = { estado: string | null; texto: string | null; cambio: boolean }
 
-/** Lo que tiene que estar fuera quien mira para que nadie esté por tocar: lo mismo que espera `RefrescoAlVolver`. */
-const FUERA_UN_RATO_MS = 30_000
-
 /**
  * Una lista donde cada fila se decide con un toque (aprobar una compra). La que
  * se decide se queda en su sitio y dice ahí cómo quedó, hasta salir de la pantalla o
- * volver a ella después de un rato en otra aplicación: ya no hay un segundo toque que
- * cuidar, y la compra nueva quedaba debajo de todo lo decidido.
+ * volver a cargarla. Quitar lo decidido al volver de otra aplicación también movía la
+ * lista: la siguiente quedaba con «Aprobar» donde se había tocado, y otra pasaba de
+ * largo sin que nadie la mirara.
  *
  * Antes se iba a los pocos segundos, sin decir nada, y la siguiente subía a su
  * lugar con «Aprobar» debajo del dedo: el segundo toque aprobaba otra compra
@@ -66,25 +64,6 @@ export function ListaQueSeDecide({
     setVistas(enSuSitio(vistas, filas))
   }
   const [quedo] = useState(() => (id: string, dicho: Dicho) => setDichos((d) => new Map(d).set(id, dicho)))
-
-  const fueraDesde = useRef<number | null>(null)
-  useEffect(() => {
-    const alCambiar = () => {
-      if (document.visibilityState === 'hidden') {
-        fueraDesde.current = Date.now()
-        return
-      }
-      const desde = fueraDesde.current
-      fueraDesde.current = null
-      if (desde === null || Date.now() - desde < FUERA_UN_RATO_MS) return
-      // Solo las que ya no esperan. La decidida aquí que la lista todavía trae conserva
-      // lo que se dijo de ella: sin eso volvía con sus botones hasta ponerse al día.
-      const esperan = new Set(filas.map((f) => f.id))
-      setVistas((v) => v.filter((f) => esperan.has(f.id)))
-    }
-    document.addEventListener('visibilitychange', alCambiar)
-    return () => document.removeEventListener('visibilitychange', alCambiar)
-  }, [filas])
 
   const esperan = new Set(filas.map((f) => f.id))
   const pedidos = new Map(vistas.map((f) => [f.id, f.pedido]))

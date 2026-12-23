@@ -39,7 +39,8 @@
  *      la tarjeta, que muestra lo de antes, no lo da por aprobado en verde. Lo que otra
  *      persona decidió no le quita el cursor a lo que se acaba de decidir con el teclado.
  *      La que vuelve a esperar no trae la ventana de «Rechazar» que quedó a medias.
- *      Al volver tras un rato en otra aplicación, lo decidido ya no está arriba.
+ *      Al volver tras un rato en otra aplicación, la lista no se mueve. Logística, que
+ *      la mira sin decidir, lee lo mismo.
  *
  * Solo en el banco. Prende la regla de aprobación y la deja como estaba; aparta
  * las compras que otras pruebas dejaron esperando y las devuelve al final.
@@ -196,18 +197,29 @@ console.log(`Sembradas de la ${oc[0].numero} a la ${ultima.numero}, y la ${os.nu
 
 // ------------------------------------------------ navegador
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
-const contexto = await navegador.newContext({
-  viewport: { width: ANCHO, height: TELEFONO ? 844 : 900 },
-  deviceScaleFactor: 2,
-  hasTouch: TELEFONO,
-  isMobile: TELEFONO,
-  timezoneId: 'America/Lima',
-})
-const pagina = await contexto.newPage()
-pagina.on('console', (m) => {
-  if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
-})
-pagina.on('pageerror', (e) => errores.push(String(e).slice(0, 300)))
+async function abrirNavegador() {
+  const contexto = await navegador.newContext({
+    viewport: { width: ANCHO, height: TELEFONO ? 844 : 900 },
+    deviceScaleFactor: 2,
+    hasTouch: TELEFONO,
+    isMobile: TELEFONO,
+    timezoneId: 'America/Lima',
+  })
+  const nueva = await contexto.newPage()
+  nueva.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
+  })
+  nueva.on('pageerror', (e) => errores.push(String(e).slice(0, 300)))
+  return nueva
+}
+const pagina = await abrirNavegador()
+async function entrar(enQue, puesto) {
+  await enQue.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await enQue.fill('input[type="email"]', correoDe(puesto))
+  await enQue.fill('input[type="password"]', CLAVE)
+  await Promise.all([enQue.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}), enQue.click('button[type="submit"]')])
+  if (enQue.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${puesto}`)
+}
 
 async function abrir() {
   await pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
@@ -221,6 +233,19 @@ async function hasta(leer, listo, ms = 15000) {
     await new Promise((r) => setTimeout(r, 100))
   }
 }
+/** Pasar a otra aplicación y volver a los `ms`, como lo ve la página. */
+const fuera = (enQue, ms) =>
+  enQue.evaluate((rato) => {
+    const poner = (v) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v })
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    poner('hidden')
+    const deVerdad = Date.now
+    Date.now = () => deVerdad() + rato
+    poner('visible')
+  }, ms)
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms))
 /** Logística le cambia el precio, con su sesión. */
 async function precio(o, nuevo) {
@@ -281,11 +306,7 @@ const porAprobar = async () => Number((await pagina.locator('h2', { hasText: 'Po
 
 try {
   await apartarLasAjenas([...oc, os, ultima].map((o) => o.id))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
-  await pagina.fill('input[type="email"]', correoDe('gerencia'))
-  await pagina.fill('input[type="password"]', CLAVE)
-  await Promise.all([pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}), pagina.click('button[type="submit"]')])
-  if (pagina.url().includes('/ingresar')) throw new Error('No se pudo entrar como gerencia')
+  await entrar(pagina, 'gerencia')
 
   // ---------------------------------------------- 1 y 2. Dos toques en el mismo punto
   await abrir()
@@ -609,31 +630,45 @@ try {
     comprobar((await aprobar(c[4]).count()) === 1 && (await ventana.count()) === 0, 'y al volver a esperar no se abre sola la ventana de «Rechazar» que quedó a medias')
     await pagina.unroute('**/compras/aprobacion*')
 
-    // Pasar a otra aplicación y volver, como lo ve la página.
-    const fuera = (ms) =>
-      pagina.evaluate((rato) => {
-        const poner = (v) => {
-          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v })
-          Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' })
-          document.dispatchEvent(new Event('visibilitychange'))
-        }
-        poner('hidden')
-        const deVerdad = Date.now
-        Date.now = () => deVerdad() + rato
-        poner('visible')
-      }, ms)
-    const arriba = () => pagina.locator('[data-decidida]').count()
-    const habia = await arriba()
-    await fuera(5000)
+    // Pasar a otra aplicación y volver tras un rato: la pantalla se pone al día sola y nada se mueve.
+    const habia = await pagina.locator('[data-decidida]').count()
+    const [x, y] = await centro(c[2])
+    await punto(x, y)
+    await decidida(c[2], 'APROBADA')
+    await loQueQuedo(c[2]).waitFor({ timeout: 15000 }).catch(() => {})
     await esperar(1500)
-    comprobar(habia === 6 && (await arriba()) === 6, `al volver a los pocos segundos, lo decidido sigue en su sitio (${habia} y ${await arriba()})`)
+    const sitio = await arribaDe(c[2])
     const nueva = await compra('NUEVA', materiales[7].id)
-    await fuera(60 * 60 * 1000)
+    await fuera(pagina, 60 * 60 * 1000)
     await aprobar(nueva).waitFor({ timeout: 15000 }).catch(() => {})
-    const quedan = [c[2], c[4], nueva].map((o) => o.fila).join(' ')
-    const seLee = await hasta(enPantalla, (t) => t === quedan, 5000)
-    comprobar((await arriba()) === 0 && seLee === quedan, 'al volver tras un rato, lo decidido ya no está arriba: quedan las que esperan, y la nueva')
-    for (const o of [c[2], c[4], nueva]) await comoPuesto('gerencia', [`select public.aprobar_compra($1)`, [o.id]])
+    await esperar(1000)
+    const alVolver = await arribaDe(c[2])
+    comprobar(habia === 6 && (await pagina.locator('[data-decidida]').count()) === 7 && !seMovio(sitio, alVolver) && (await enPantalla()).endsWith(nueva.fila),
+      `al volver tras un rato, lo decidido sigue en su sitio (${sitio} y ${alVolver} px) y la nueva entra al final`)
+    await punto(x, y)
+    await esperar(2500)
+    comprobar((await estado(c[4])) === 'POR_APROBAR' && (await estado(nueva)) === 'POR_APROBAR', 'y un toque donde se aprobó la última no decide otra')
+
+    // Logística mira la misma pantalla sin decidir: también se entera de que la suya cambió antes de aprobarse.
+    const suPagina = await abrirNavegador()
+    await entrar(suPagina, 'logistica')
+    await suPagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
+    await conReact(suPagina)
+    const enLaSuya = suPagina.locator(`[id="${c[4].fila}"]`)
+    const mirando = limpio(await enLaSuya.innerText().catch(() => ''))
+    await precio(c[4], 900)
+    await comoPuesto('gerencia', [`select public.aprobar_compra($1)`, [c[4].id]])
+    await fuera(suPagina, 60 * 60 * 1000)
+    await suPagina.locator(`[data-sin-decidirla="${c[4].numero}"]`, { hasText: 'ahora está' }).waitFor({ timeout: 15000 }).catch(() => {})
+    const leLogistica = limpio(await enLaSuya.innerText().catch(() => ''))
+    comprobar(mirando.includes('La decide quien aprueba las compras') && /\b140[.,]00\b/.test(leLogistica) && leLogistica.includes(`${c[4].numero}: cambió y ahora está aprobada. Mira cómo quedó en «Decididas».`),
+      'Logística, que la mira sin decidirla, lee que cambió y ahora está aprobada')
+    const tonos = await Promise.all([[pagina, c[0]], [suPagina, c[4]]].map(([p, o]) =>
+      p.locator(`[id="${o.fila}"] [data-nombra-la-fila]`).first().evaluate((e) => getComputedStyle(e).color).catch(() => null)))
+    comprobar(tonos[0] !== null && tonos[1] !== null && tonos[0] !== tonos[1], `y su «Aprobada» no va en verde junto al monto de antes (${tonos.join(' y ')})`)
+    await enLaSuya.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })).catch(() => {})
+    await suPagina.screenshot({ path: `${CAPTURAS}/toque-logistica-${ANCHO}.png` })
+    await comoPuesto('gerencia', [`select public.aprobar_compra($1)`, [nueva.id]])
   }
 
   const distintos = [...new Set(errores)]

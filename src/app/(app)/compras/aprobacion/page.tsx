@@ -24,7 +24,7 @@ import { comprasSinRevisionDeStock, dejaSeguir, reglasDeCompras, type CompraSinR
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { exigirSesion, puede } from '@/lib/sesion'
 
-import { AnularCompra, DecisionCompra, EstadoDeLaCompra, FormularioRegla } from './controles'
+import { AnularCompra, DecisionCompra, EstadoDeLaCompra, FormularioRegla, SinDecidirla } from './controles'
 
 export const metadata = { title: 'Aprobación de compras' }
 
@@ -533,9 +533,7 @@ function CompraPorAprobar({
             sinEsperarCuenta={sinEsperarCuenta && c.proveedor ? { proveedor: c.proveedor } : null}
           />
         ) : (
-          <MientrasEspera id={fila}>
-            <p className="text-xs text-texto-suave">La decide quien aprueba las compras; te avisa el sistema cuando lo haga.</p>
-          </MientrasEspera>
+          <SinDecidirla fila={fila} numero={c.nombre} />
         )}
       </TarjetaCuerpo>
     </Tarjeta>
