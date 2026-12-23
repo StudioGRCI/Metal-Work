@@ -42,12 +42,13 @@
 --    al abrir una garantía, el trabajo de fabricación pasaba a mostrar esa OT.
 --
 -- 3. Lo que vuelve al proveedor sin reposición seguía contando como comprado, y
---    en la OC de dos códigos lo cargaba uno solo: al volver a la lista de lo que
---    falta comprar, su insumo se separa de la línea, y la línea entera quedaba
---    para el código que seguía en ella. Las compras del código van desde aquí sin
---    lo devuelto. No suman al costo; el IGV de la boleta de una parte, sí: ese
---    IGV ya se pagó y no se recupera, y se reparte entero entre lo que quedó de
---    la OC. El descuento de una nota de crédito no cambia.
+--    en la OC de dos códigos lo cargaba el que no era: al volver a la lista de lo
+--    que falta comprar, su insumo se separa de la línea, y la línea entera
+--    quedaba para el código que seguía en ella. Las compras de cada código van
+--    desde aquí sin lo devuelto, por lo que le quedó a cada uno. No suman al
+--    costo, pero sí dos cosas que se reparten con la misma cuenta, enteras y
+--    entre lo que quedó de la OC: el IGV de la boleta de una parte, que se pagó y
+--    no se recupera, y el descuento de una nota de crédito.
 --
 -- 4. `codigo_interno_lineas` guarda un solo plan (`plan_cache_mode`): en una
 --    conexión nueva, Postgres la planificaba otra vez en cada una de las
@@ -55,8 +56,8 @@
 --
 -- Nadie gana ni pierde un permiso, ninguna columna cambia y no se toca ninguna
 -- fila. Con todas las cotizaciones aprobadas y sin OT de garantía ni de
--- mantenimiento (así está producción el 23/12/2026) solo cambian las compras y
--- el IGV de las OC con algo devuelto que no se repone; ese día no hay ninguna.
+-- mantenimiento (así está producción el 23/12/2026) solo cambian esas tres
+-- cuentas en las OC con algo devuelto que no se repone; ese día no hay ninguna.
 -- =============================================================================
 
 -- 0. La guarda: se reescriben enteras, así que tienen que ser las que conoce el repositorio ----------
@@ -67,7 +68,7 @@ do $$
 declare
   conocidas constant jsonb := '{
     "margen_ot(uuid)": ["31a5d97beec1781a0967f69640473dee", "a3875ae517abdda41e79fe6f19ff145e"],
-    "codigo_interno_lineas(text,boolean)": ["0a1ace0146220c80018ec2d41526616e", "9009bc25620f82a8a3ec6c6f3104bfd0"],
+    "codigo_interno_lineas(text,boolean)": ["0a1ace0146220c80018ec2d41526616e", "a24e259f1b4b7c15cad898be0e73d374"],
     "codigos_internos_costo_calculado(text)": ["bb161aca193fc68361cee063d7d22d72", "aecb7f59c97d7bf9f0ead27b83715d35"],
     "codigo_interno_lo_vendido(text)": ["043e0d1a3af3344c82682960b743b71f", "29d1c91585919dd8a70d992b13158da3"],
     "cotizaciones_para_facturar()": ["324b09d17d3f2e40ccc21a7924fd5791", "240707bfae4bb3555508f3d6d6b0721c"],
@@ -75,7 +76,8 @@ declare
     "estado_de_cuenta_contratistas(date)": ["c11d4303ea1b8d1daaf0383aedc9d613", "16b9fbb5022d68ea24797cee1195e738"],
     "confirmar_igv_cotizacion(uuid,boolean)": ["4d09f22eef99e4bf8e84b471d1779bfb", "242bc5aa1593b5fe24976d72e5306d0a"],
     "codigo_interno_recorrido(text)": ["3560c133732a6ff3ee8b64e044814868", "33055cded4c6f2b278fc607d87b0c572"],
-    "codigo_interno_lineas_igv_de_parte(text)": ["d2d5e275f22c29843d4057051224c551", "42895f1f84f350449bb3a4c3e1f17ec6"]
+    "codigo_interno_lineas_igv_de_parte(text)": ["d2d5e275f22c29843d4057051224c551", "3cbff4f457f2b5a3ecaae25acae4d613"],
+    "codigo_interno_lineas_nota_credito(text)": ["25a35c410808f07e54707dfda8b35d9b", "d2d4f29cd8fa62aa78f2f1934daa0a4f"]
   }';
   firma text;
   huella text;
@@ -168,6 +170,30 @@ $$;
 comment on function public.compras_devueltas_sin_reponer() is
   'Cuánto de cada línea de OC volvió al proveedor y no se repone. Sin pedir permiso: la llaman las líneas del costeo, que solo leen funciones con el suyo. Migración 20270102100000.';
 revoke all on function public.compras_devueltas_sin_reponer() from public, anon, authenticated;
+
+-- De esas líneas, cuánto le quedó a cada insumo de los RQ. El RQ que ya se entregó no se separa
+-- para comprar otra vez: sigue con todo lo que pidió, y sin esto lo devuelto por un código se le
+-- descontaba también al otro. El reparto es el de la compra (`llegado_de_la_linea_de_compra`):
+-- primero lo que tiene entregado cada uno y lo demás en el orden de los RQ.
+create or replace function public.insumos_que_quedan_tras_devolver()
+returns table (linea_id uuid, quedo numeric)
+language plpgsql
+stable
+rows 50
+set search_path to 'public'
+as $$
+#variable_conflict use_column
+begin
+  return query
+  select q.linea_id, q.llegado::numeric
+    from public.compras_devueltas_sin_reponer() v
+    join public.orden_compra_material_detalles d on d.id = v.detalle_id
+    cross join lateral public.llegado_de_la_linea_de_compra(d.id, d.cantidad - v.cantidad) q;
+end;
+$$;
+comment on function public.insumos_que_quedan_tras_devolver() is
+  'En las líneas de OC con algo devuelto al proveedor que no se repone, cuánto le quedó a cada insumo de los RQ. Las demás líneas no salen: valen por lo que pidieron. Sin pedir permiso: la llaman las líneas del costeo. Migración 20270102100000.';
+revoke all on function public.insumos_que_quedan_tras_devolver() from public, anon, authenticated;
 
 -- 2. El margen de la OT: su parte del precio que Gerencia aprobó ---------------------------------------
 CREATE OR REPLACE FUNCTION public.margen_ot(p_orden uuid)
@@ -358,15 +384,19 @@ begin
   ), porcion as (
     -- Lo que faltaba de los insumos que cubre cada línea de OC, por el código de su RQ.
     select rl.orden_compra_detalle_id as detalle_id, public.normalizar_codigo_interno(rq.codigo_interno) as codigo,
-           sum(greatest(rl.cantidad - coalesce(rl.cantidad_en_stock, 0), 0))::numeric as falta
+           sum(greatest(rl.cantidad - coalesce(rl.cantidad_en_stock, 0), 0))::numeric as falta,
+           -- Si algo volvió al proveedor y no se repone, lo que le quedó a cada insumo (20270102100000).
+           sum(coalesce(q.quedo, greatest(rl.cantidad - coalesce(rl.cantidad_en_stock, 0), 0)))::numeric as quedo
       from public.requerimiento_lineas rl
       join public.requerimientos rq on rq.id = rl.requerimiento_id
+      left join public.insumos_que_quedan_tras_devolver() q on q.linea_id = rl.id
      where rl.orden_compra_detalle_id is not null
      group by 1, 2
   ), reparto as (
     -- La parte de la línea que va a cada código; si nada faltaba, a partes iguales.
     select p.detalle_id, p.codigo,
-           coalesce(p.falta / nullif(sum(p.falta) over (partition by p.detalle_id), 0),
+           coalesce(p.quedo / nullif(sum(p.quedo) over (partition by p.detalle_id), 0),
+                    p.falta / nullif(sum(p.falta) over (partition by p.detalle_id), 0),
                     1.0 / count(*) over (partition by p.detalle_id))::numeric as parte
       from porcion p
   ), compra_linea as (
@@ -1194,14 +1224,18 @@ begin
        and c.con_factura and c.aprobacion not in ('RECHAZADA', 'ANULADA')
   ), porcion as (
     select rl.orden_compra_detalle_id as detalle_id, public.normalizar_codigo_interno(rq.codigo_interno) as codigo,
-           sum(greatest(rl.cantidad - coalesce(rl.cantidad_en_stock, 0), 0))::numeric as falta
+           sum(greatest(rl.cantidad - coalesce(rl.cantidad_en_stock, 0), 0))::numeric as falta,
+           -- Si algo volvió al proveedor y no se repone, lo que le quedó a cada insumo (20270102100000).
+           sum(coalesce(q.quedo, greatest(rl.cantidad - coalesce(rl.cantidad_en_stock, 0), 0)))::numeric as quedo
       from public.requerimiento_lineas rl
       join public.requerimientos rq on rq.id = rl.requerimiento_id
+      left join public.insumos_que_quedan_tras_devolver() q on q.linea_id = rl.id
      where rl.orden_compra_detalle_id is not null
      group by 1, 2
   ), reparto as (
     select p.detalle_id, p.codigo,
-           coalesce(p.falta / nullif(sum(p.falta) over (partition by p.detalle_id), 0),
+           coalesce(p.quedo / nullif(sum(p.quedo) over (partition by p.detalle_id), 0),
+                    p.falta / nullif(sum(p.falta) over (partition by p.detalle_id), 0),
                     1.0 / count(*) over (partition by p.detalle_id))::numeric as parte
       from porcion p
   ), linea as (
@@ -1224,7 +1258,7 @@ begin
               coalesce(r.codigo, public.normalizar_codigo_interno(c.codigo_interno))
   ), repartido as (
     -- El IGV ya se pagó y no se recupera: se reparte entero entre lo que quedó de la OC,
-    -- sin lo devuelto que no se repone (20270102100000). Si volvió todo, como se pidió.
+    -- sin lo devuelto que no se repone. Si volvió todo, como se pidió.
     select l.*, case when l.quedo_en_todo > 0 then l.quedo else l.pedido end as importe,
            case when l.quedo_en_todo > 0 then l.quedo_en_todo else l.pedido_en_todo end as base,
            l.quedo_en_todo > 0 and l.quedo_en_todo < l.pedido_en_todo as con_devuelto
@@ -1247,3 +1281,80 @@ end;
 $function$;
 comment on function public.codigo_interno_lineas_igv_de_parte(text) is
   'El IGV de la boleta de una parte de la OC, repartido entero entre los códigos según lo que les quedó de la OC, sin contar lo devuelto al proveedor que no se repone (20270102100000). La llama codigo_interno_lineas, no la gente.';
+
+-- 12. Y en el descuento de una nota de crédito --------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.codigo_interno_lineas_nota_credito(p_codigo text)
+ RETURNS TABLE(codigo text, fuente text, fecha date, concepto text, detalle text, cantidad numeric, unidad text, horas numeric, precio_unitario numeric, moneda text, monto numeric, sin_precio integer, documento text, referencia_id uuid)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+begin
+  return query
+  with nota as (
+    select n.id, n.numero, n.fecha_emision, n.monto, a.numero_documento, a.moneda, a.total,
+           public.compras_de_la_factura(a) as compras,
+           -- Con las OC en otra moneda no se comparan: va sobre el total de la factura.
+           greatest(a.total, coalesce((select case when bool_and(c.moneda = a.moneda) then sum(public.total_orden_compra(c.id)) end
+                                         from public.ordenes_compra_materiales c
+                                        where c.id = any (public.compras_de_la_factura(a))
+                                          and c.aprobacion not in ('RECHAZADA', 'ANULADA')), 0)) as base
+      from public.notas_credito_compra n
+      join public.adquisiciones a on a.id = n.adquisicion_id
+     where n.tipo = 'DESCUENTO' and n.anulado_en is null and a.estado = 'REGISTRADA' and a.total > 0
+  ), porcion as (
+    select rl.orden_compra_detalle_id as detalle_id, public.normalizar_codigo_interno(rq.codigo_interno) as codigo,
+           sum(greatest(rl.cantidad - coalesce(rl.cantidad_en_stock, 0), 0))::numeric as falta,
+           -- Si algo volvió al proveedor y no se repone, lo que le quedó a cada insumo (20270102100000).
+           sum(coalesce(q.quedo, greatest(rl.cantidad - coalesce(rl.cantidad_en_stock, 0), 0)))::numeric as quedo
+      from public.requerimiento_lineas rl
+      join public.requerimientos rq on rq.id = rl.requerimiento_id
+      left join public.insumos_que_quedan_tras_devolver() q on q.linea_id = rl.id
+     where rl.orden_compra_detalle_id is not null
+     group by 1, 2
+  ), reparto as (
+    select p.detalle_id, p.codigo,
+           coalesce(p.quedo / nullif(sum(p.quedo) over (partition by p.detalle_id), 0),
+                    p.falta / nullif(sum(p.falta) over (partition by p.detalle_id), 0),
+                    1.0 / count(*) over (partition by p.detalle_id))::numeric as parte
+      from porcion p
+  ), linea as (
+    select x.id, x.numero, x.fecha_emision, x.monto, x.numero_documento, x.base, c.moneda, public.nombre_de_oc(c.numero, c.referencia) as nombre_oc,
+           coalesce(c.numero, c.referencia) as compra,
+           coalesce(r.codigo, public.normalizar_codigo_interno(c.codigo_interno)) as codigo,
+           sum(d.cantidad * d.precio_unitario * coalesce(r.parte, 1))::numeric as pedido,
+           sum(sum(d.cantidad * d.precio_unitario * coalesce(r.parte, 1))) over (partition by x.id, c.id)::numeric as pedido_en_todo,
+           sum((d.cantidad - coalesce(v.cantidad, 0)) * d.precio_unitario * coalesce(r.parte, 1))::numeric as quedo,
+           sum(sum((d.cantidad - coalesce(v.cantidad, 0)) * d.precio_unitario * coalesce(r.parte, 1)))
+             over (partition by x.id, c.id)::numeric as quedo_en_todo
+      from nota x
+      cross join lateral unnest(x.compras) o(id)
+      join public.ordenes_compra_materiales c on c.id = o.id and c.aprobacion not in ('RECHAZADA', 'ANULADA')
+      join public.orden_compra_material_detalles d on d.orden_compra_id = c.id and d.precio_unitario is not null
+      left join reparto r on r.detalle_id = d.id
+      left join public.compras_devueltas_sin_reponer() v on v.detalle_id = d.id
+     group by x.id, x.numero, x.fecha_emision, x.monto, x.numero_documento, x.base, c.moneda, c.id, c.numero, c.referencia,
+              coalesce(r.codigo, public.normalizar_codigo_interno(c.codigo_interno))
+  ), repartido as (
+    -- Con algo devuelto que no se repone, lo de toda la OC se reparte entre lo que quedó de
+    -- ella: el descuento es dinero que se dejó de pagar y no se pierde con la línea devuelta.
+    select l.*, case when l.quedo_en_todo > 0 and l.quedo_en_todo < l.pedido_en_todo
+                     then l.pedido_en_todo * l.quedo / l.quedo_en_todo else l.pedido end as importe
+      from linea l
+  )
+  select l.codigo, 'MATERIALES'::text, l.fecha_emision,
+         ('Nota de crédito ' || l.numero || ' (descuento)')::text,
+         ('Contra la factura ' || l.numero_documento || ': baja '
+          || trim(trailing '.' from to_char(round(l.monto / l.base * 100, 2), 'FM990.99')) || ' % de lo de la '
+          || l.nombre_oc || ' que va a este código')::text,
+         1::numeric, null::text, null::numeric,
+         -round(l.importe * l.monto / l.base, 2), l.moneda::text, -round(l.importe * l.monto / l.base, 2),
+         0, l.nombre_oc::text, l.id
+    from repartido l
+   where l.codigo is not null and l.importe > 0
+     and (public.normalizar_codigo_interno(p_codigo) is null or l.codigo = public.normalizar_codigo_interno(p_codigo));
+end;
+$function$;
+comment on function public.codigo_interno_lineas_nota_credito(text) is
+  'El descuento de una nota de crédito en los códigos de sus OC: lo de cada OC se reparte entero según lo que le quedó a cada código, sin contar lo devuelto al proveedor que no se repone (20270102100000). La llama codigo_interno_lineas, no la gente.';

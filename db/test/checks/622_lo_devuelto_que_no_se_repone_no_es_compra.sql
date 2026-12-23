@@ -16,7 +16,11 @@
 --   6. Una OC de un solo código, con parte devuelta antes de que llegue su boleta:
 --      el IGV va entero al código. Si vuelve todo, la OC sigue a la vista, en cero,
 --      y su IGV también, porque se pagó.
---   7. La cuenta es la de cada línea (`cuenta_de_la_linea_de_compra`) y nadie la
+--   7. Con los RQ ya entregados, que no se separan para comprar otra vez: D devuelve
+--      sus 4 discos y se le quitan a D, no a E. Y el descuento de S/ 5 de una nota
+--      de crédito se reparte entero entre lo que quedó (antes, la parte de una línea
+--      devuelta entera se perdía).
+--   8. La cuenta es la de cada línea (`cuenta_de_la_linea_de_compra`) y nadie la
 --      pide de afuera.
 --
 -- Cada paso con la cuenta del puesto —nunca ADMIN— y `set local role
@@ -30,7 +34,7 @@ grant select, insert, delete on storage.objects to authenticated;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['REQUERIMIENTOS:REQ', 'ALMACENERO:ALM', 'COMPRADOR:LOG', 'GERENTE:GGE', 'CONDUCTOR:LOG'] loop
+  foreach v in array array['REQUERIMIENTOS:REQ', 'ALMACENERO:ALM', 'COMPRADOR:LOG', 'GERENTE:GGE', 'CONDUCTOR:LOG', 'CONTABILIDAD:CON'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.622@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -39,8 +43,9 @@ begin
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
-  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 622') = 5, 'los cinco usuarios del check, uno por puesto');
-  foreach v in array array['rq_a', 'rq_b', 'rq_c', 'oc', 'oc2', 'oc3', 'boleta', 'boleta3', 'dev1', 'dev2', 'dev3', 'dev4'] loop
+  perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 622') = 6, 'los seis usuarios del check, uno por puesto');
+  foreach v in array array['rq_a', 'rq_b', 'rq_c', 'rq_d', 'rq_e', 'rq_e2', 'oc', 'oc2', 'oc3', 'oc4', 'boleta', 'boleta3', 'factura', 'nota',
+                           'dev1', 'dev2', 'dev3', 'dev4', 'dev5', 'dev6', 'sal_d', 'sal_e'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.area', (select id::text from public.areas where codigo = 'MTZ'), true);
@@ -53,7 +58,7 @@ begin
     perform set_config('prueba.' || v, v_id::text, true);
   end loop;
   insert into public.unidades (placa, tipo_vehiculo, marca, codigo_interno, activo)
-  select 'CK' || x || '-622', 'CAMION', 'Volvo', 'CHK622_' || x, true from unnest(array['A', 'B', 'C']) x;
+  select 'CK' || x || '-622', 'CAMION', 'Volvo', 'CHK622_' || x, true from unnest(array['A', 'B', 'C', 'D', 'E']) x;
   insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
   select '2060000622' || d, 'Proveedor de prueba 622', 'Av. Argentina 622, Lima', '999 622 622' from generate_series(0, 9) d
    where public.ruc_es_valido('2060000622' || d) limit 1
@@ -165,6 +170,29 @@ begin
   reset role;
   return v;
 end $$;
+create or replace function pg_temp.descuento(p_codigo text) returns numeric language plpgsql as $$
+declare v numeric;
+begin
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  select coalesce(sum(c.monto), 0) into v from public.codigo_interno_costeo(p_codigo) c where c.concepto = 'Nota de crédito FC01-622 (descuento)';
+  reset role;
+  return v;
+end $$;
+-- Almacén entrega todo lo de un RQ de discos y lo cierra.
+create or replace function pg_temp.entregar(p_sal text, p_rq text, p_cantidad numeric) returns void language plpgsql as $$
+declare v_foto text; v_linea uuid := (select l.id from public.requerimiento_lineas l where l.requerimiento_id = pg_temp.id(p_rq));
+begin
+  perform pg_temp.como('almacenero');
+  set local role authenticated;
+  v_foto := auth.uid()::text || '/' || pg_temp.id(p_sal) || '.jpg';
+  insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+  values ('evidencias-almacen', v_foto, auth.uid(), auth.uid()::text, '{"mimetype": "image/jpeg", "size": 2048}');
+  perform public.registrar_salida_material(pg_temp.id(p_sal), pg_temp.id('disco'), p_cantidad, null, null, 'Para el taller', 'Operario de prueba', v_foto, v_linea);
+  perform public.rq_marcar_listo_en_almacen(pg_temp.id(p_rq), null);
+  perform public.rq_marcar_entregado(pg_temp.id(p_rq), 'Lo recogió el operario');
+  reset role;
+end $$;
 create or replace function pg_temp.dice(p_codigo text, p_fuente text) returns text language plpgsql as $$
 declare v text;
 begin
@@ -253,11 +281,65 @@ begin
     'devueltos todos, la OC sigue a la vista, en cero y con su nota: ' || pg_temp.ve('CHK622_C'));
 end $$;
 
--- ============================================ 7. La cuenta
+-- ============================================ 7. Con los RQ ya entregados
+do $$
+declare v_ruta text;
+begin
+  perform pg_temp.pedir('rq_d', 'CHK622_D', jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('disco'), 'cantidad', 4)));
+  perform pg_temp.pedir('rq_e', 'CHK622_E', jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('disco'), 'cantidad', 3)));
+  perform pg_temp.pedir('rq_e2', 'CHK622_E', jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('perno'), 'cantidad', 2)));
+  perform pg_temp.comprar('oc4', jsonb_build_array(pg_temp.linea('disco', 5, array['rq_d', 'rq_e']), pg_temp.linea('perno', 10, array['rq_e2'])));
+  perform pg_temp.recibir('oc4');
+  perform pg_temp.entregar('sal_d', 'rq_d', 4);
+  perform pg_temp.entregar('sal_e', 'rq_e', 3);
+
+  -- La factura de la OC, por S/ 64.90, y una nota de crédito que descuenta S/ 5.90 (S/ 5 sin IGV).
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  insert into public.adquisiciones (id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago, orden_compra_id)
+  select pg_temp.id('factura'), 'FACTURA_COMPRA', p.razon_social, p.numero_documento, 'F001-622', current_setting('prueba.hoy')::date,
+         current_setting('prueba.hoy')::date, 'PEN', 64.90, 'CONTADO', pg_temp.id('oc4')
+    from public.proveedores p where p.id = pg_temp.id('proveedor');
+  v_ruta := 'adquisiciones/' || pg_temp.id('factura') || '/comprobante.pdf';
+  insert into storage.objects (bucket_id, name, owner_id, metadata)
+  values ('comprobantes-financieros', v_ruta, auth.uid()::text, '{"mimetype": "application/pdf", "size": 2048}');
+  update public.adquisiciones set ruta_storage = v_ruta, estado = 'REGISTRADA' where id = pg_temp.id('factura');
+  v_ruta := pg_temp.id('factura') || '/' || pg_temp.id('nota') || '.pdf';
+  insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+  values ('notas-credito', v_ruta, auth.uid(), auth.uid()::text, '{"mimetype": "application/pdf", "size": 2048}');
+  perform public.registrar_nota_credito(pg_temp.id('nota'), pg_temp.id('factura'), 'FC01-622', current_setting('prueba.hoy')::date, 5.90,
+    'DESCUENTO', null, 'Descuento por volumen acordado', v_ruta);
+  reset role;
+  perform test.afirmar(pg_temp.ve('CHK622_D') = '20.00 · 1 · 0' and pg_temp.ve('CHK622_E') = '35.00 · 2 · 0',
+    'D, 4 discos; E, 3 discos y 2 pernos: ' || pg_temp.ve('CHK622_D') || ' / ' || pg_temp.ve('CHK622_E'));
+  perform test.afirmar(pg_temp.descuento('CHK622_D') = -1.82 and pg_temp.descuento('CHK622_E') = -3.18,
+    'el descuento de S/ 5, como la compra: ' || pg_temp.descuento('CHK622_D') || ' / ' || pg_temp.descuento('CHK622_E'));
+
+  -- El taller devuelve los 4 discos de D, y Almacén los manda de vuelta al proveedor.
+  perform pg_temp.como('almacenero');
+  set local role authenticated;
+  perform public.registrar_ingreso_almacen(gen_random_uuid(), pg_temp.id('disco'), 4, 'DEVOLUCION', 'Vuelven del taller', null, 'PEN', pg_temp.id('sal_d'));
+  reset role;
+  perform pg_temp.devolver('dev5', 'oc4', 'disco', 4, false);
+  perform test.afirmar((select r.estado = 'ENTREGADO' and l.cantidad = 4 and l.orden_compra_detalle_id is not null
+                          from public.requerimientos r join public.requerimiento_lineas l on l.requerimiento_id = r.id where r.id = pg_temp.id('rq_d')),
+    'el RQ entregado sigue en la línea de la OC con todo lo que pidió');
+  perform test.afirmar(pg_temp.ve('CHK622_D') = '0.00 · 1 · 0' and pg_temp.ve('CHK622_E') = '35.00 · 2 · 0',
+    'lo devuelto se le quita a D, no a E: ' || pg_temp.ve('CHK622_D') || ' / ' || pg_temp.ve('CHK622_E'));
+  perform test.afirmar(pg_temp.descuento('CHK622_D') = 0 and pg_temp.descuento('CHK622_E') = -5,
+    'y el descuento va entero a lo que quedó: ' || pg_temp.descuento('CHK622_D') || ' / ' || pg_temp.descuento('CHK622_E'));
+
+  -- Vuelven también los 2 pernos, la línea entera, de un RQ que sigue abierto.
+  perform pg_temp.devolver('dev6', 'oc4', 'perno', 2, false);
+  perform test.afirmar(pg_temp.ve('CHK622_E') = '15.00 · 1 · 0' and pg_temp.descuento('CHK622_E') = -5,
+    'sin los pernos, el descuento no se pierde: ' || pg_temp.ve('CHK622_E') || ' / ' || pg_temp.descuento('CHK622_E'));
+end $$;
+
+-- ============================================ 8. La cuenta
 select test.afirmar(
   (select count(*) from public.compras_devueltas_sin_reponer() v
      join public.orden_compra_material_detalles d on d.id = v.detalle_id
-    where d.orden_compra_id in (pg_temp.id('oc'), pg_temp.id('oc2'), pg_temp.id('oc3'))) = 3
+    where d.orden_compra_id in (pg_temp.id('oc'), pg_temp.id('oc2'), pg_temp.id('oc3'), pg_temp.id('oc4'))) = 5
   and not exists (
     select 1 from public.orden_compra_material_detalles d
       cross join lateral public.cuenta_de_la_linea_de_compra(d.id) k
@@ -265,7 +347,9 @@ select test.afirmar(
      where coalesce(v.cantidad, 0) <> k.sin_reponer),
   'lo devuelto que no se repone es, línea por línea, lo mismo que cuenta la compra');
 select test.afirmar(not has_function_privilege('authenticated', 'public.compras_devueltas_sin_reponer()', 'execute')
-                    and not has_function_privilege('anon', 'public.compras_devueltas_sin_reponer()', 'execute'),
+                    and not has_function_privilege('anon', 'public.compras_devueltas_sin_reponer()', 'execute')
+                    and not has_function_privilege('authenticated', 'public.insumos_que_quedan_tras_devolver()', 'execute')
+                    and not has_function_privilege('anon', 'public.insumos_que_quedan_tras_devolver()', 'execute'),
   'esa cuenta es interna: se lee por el costeo, con su permiso');
 
 rollback;

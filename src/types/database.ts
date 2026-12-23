@@ -23442,6 +23442,13 @@ export type Database = {
         }
         Returns: string
       }
+      insumos_que_quedan_tras_devolver: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          linea_id: string | null
+          quedo: number | null
+        }[]
+      }
       intercambiar_unidades_de_dos_ot: {
         Args: {
           p_orden: string | null

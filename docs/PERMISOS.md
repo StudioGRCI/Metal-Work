@@ -1790,8 +1790,9 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
 - Y lo que vuelve al proveedor sin reposición deja de contar como comprado en
   el Costeo, en el gasto y en las compras del código: en la OC de dos códigos lo
   cargaba entero el que seguía en la línea. El IGV de la boleta de una parte,
-  que no se recupera, se reparte entero entre lo que quedó de la OC. Lo cuenta
-  `compras_devueltas_sin_reponer`, interna. Nadie gana ni pierde un permiso.
+  que no se recupera, y el descuento de una nota de crédito se reparten enteros
+  entre lo que quedó de la OC. Lo cuentan `compras_devueltas_sin_reponer` y
+  `insumos_que_quedan_tras_devolver`, internas. Nadie gana ni pierde un permiso.
   Comprobado con el check `622`.
 - `ordenes_trabajo` no guarda un monto de cotización. Lo que Tesorería cobra
   sale de la factura de venta (`facturas_venta`), no de la cotización.
