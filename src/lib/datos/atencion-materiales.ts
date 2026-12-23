@@ -42,15 +42,17 @@ export type MaterialParaConteo = {
   descripcion: string
   codigo: string
   unidad: string | null
-  /** Su unidad está por confirmar: solo viene en el catálogo para comprar con la regla 20 avisando (entrega 4). */
+  /** Su unidad está por confirmar: solo viene donde se pide (`conUnidadPorConfirmar`), para comprar, ingresar y contar. */
   unidad_pendiente?: boolean
+  /** La unidad provisional, solo si está por confirmar: Almacén la confirma o la cambia al ingresar o al contar. */
+  unidad_id?: string
   /** A quién se le compra (`conSuProveedor`): solo donde se compra. */
   proveedor?: ProveedorDelMaterial | null
   /** No se pudo leer a quién se le compra: la pantalla lo dice en vez de callarlo. */
   proveedorSinLeer?: boolean
 }
 
-/** Para comprar: con la regla 20 avisando, también los materiales con la unidad por confirmar. */
+/** Con los materiales que tienen la unidad por confirmar: para comprar (regla 20 avisando) y para lo que registra Almacén, que la confirma. */
 export type OpcionesDelCatalogo = { conUnidadPorConfirmar?: boolean }
 export type ResponsableMaterial = Pick<Tablas<'usuarios'>, 'id' | 'nombres' | 'apellidos' | 'area_id'>
 export type AreaMaterial = Pick<Tablas<'areas'>, 'id' | 'codigo' | 'nombre'>
@@ -59,14 +61,14 @@ async function catalogoCompleto(db: Awaited<ReturnType<typeof createClient>>, so
   const materiales: MaterialParaConteo[]=[]
   let ultimo: string|undefined
   for (;;) {
-    let consulta=db.from('materiales').select('id,descripcion,codigo,unidad_pendiente,unidad:unidades_medida(codigo),categoria:categorias_material(codigo)')
+    let consulta=db.from('materiales').select('id,descripcion,codigo,unidad_medida_id,unidad_pendiente,unidad:unidades_medida(codigo),categoria:categorias_material(codigo)')
       .eq('activo',true).order('id').limit(1000)
     if(!opciones.conUnidadPorConfirmar)consulta=consulta.eq('unidad_pendiente',false)
     if(soloDeOficina)consulta=consulta.eq('de_oficina',true)
     if(ultimo)consulta=consulta.gt('id',ultimo)
     const {data,error}=await consulta
     if(error)throw new Error(`No se pudo cargar el catálogo de Almacén: ${error.message}`)
-    materiales.push(...(data??[]).filter(m=>!sinOficina||!esCategoriaDeOficina(m.categoria?.codigo)).map(m=>({id:m.id,descripcion:m.descripcion,codigo:m.codigo,unidad:m.unidad?.codigo??null,...(m.unidad_pendiente?{unidad_pendiente:true}:{})})))
+    materiales.push(...(data??[]).filter(m=>!sinOficina||!esCategoriaDeOficina(m.categoria?.codigo)).map(m=>({id:m.id,descripcion:m.descripcion,codigo:m.codigo,unidad:m.unidad?.codigo??null,...(m.unidad_pendiente?{unidad_pendiente:true,unidad_id:m.unidad_medida_id}:{})})))
     if(!data?.length||data.length<1000)break
     ultimo=data[data.length-1].id
   }

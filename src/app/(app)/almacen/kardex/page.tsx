@@ -14,12 +14,12 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { cargarAtencionMateriales } from '@/lib/datos/atencion-materiales'
+import { catalogoDeAlmacen } from '@/lib/datos/atencion-materiales'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { CONTEOS_POR_PAGINA, conteosFisicos, type ConteoFisico } from '@/lib/datos/conteos'
 import { ingresosPorValidar } from '@/lib/datos/ingresos-por-validar'
 import { catalogosDeMateriales } from '@/lib/datos/materiales'
-import { materialesPorRevisar, type MaterialPorRevisar } from '@/lib/datos/materiales-por-revisar'
+import { materialesPorRevisar } from '@/lib/datos/materiales-por-revisar'
 import { cargarKardex, devolucionesPorReponer, FILAS_POR_PAGINA, filtrosDeKardex, ingresosParaDevolver, lineasDeRequerimientoParaSalida, materialesDelKardex, minimosDeStock, requerimientosConSalidaCargada, salidasPorCerrar, unidadesParaSalida } from '@/lib/datos/kardex'
 import { separadoEnAlmacen, stockEnAlmacen } from '@/lib/datos/stock-almacen'
 import { ALMACENES, MOVIMIENTO_KARDEX, ORDEN_ALMACENES, ORIGEN_KARDEX, almacenEnFrase, exigeFormato, topeDeCantidad } from '@/lib/dominio/almacen'
@@ -53,6 +53,14 @@ const TIPOS = [
   { valor: 'AJUSTE', etiqueta: 'Ajustes' },
 ]
 
+/** Lo que no se pudo leer es `null`: esa parte del kardex lo dice y el resto sigue. */
+function siSePuede<T>(que: string, lectura: PromiseLike<T>): Promise<T | null> {
+  return Promise.resolve(lectura).catch((e: unknown) => {
+    console.error(`Kardex: no se pudo leer ${que}.`, e instanceof Error ? e.message : e)
+    return null
+  })
+}
+
 /**
  * El kardex del almacenero: cada ingreso, cada egreso y cada ajuste de conteo,
  * con el saldo que queda después. Elegido un material se lee como la ficha de
@@ -73,29 +81,29 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
   const abreOt = seccionesDeOrden(perfil).includes('materiales')
   const db = await createClient()
 
-  const [kardex, materiales, unidades, catalogo, entregas, minimos, unidadesMedida, { entregas: porValidar, sinLeer: porValidarSinLeer }, porCerrar, lineasRq, codigos, stock, paraDevolver, porReponer, conteos, porRevisar, catalogoDeRevision] = await Promise.all([
+  // Los movimientos y los saldos son la pantalla: sin ellos no hay kardex. Lo
+  // demás no puede tumbarla: antes, una sola lista que fallaba dejaba a Almacén
+  // sin nada. Lo que no se lee llega `null` y se dice donde iba, nunca vacío.
+  const [kardex, materiales, unidadesLeidas, catalogo, minimosLeidos, unidadesMedida, porValidarLeido, porCerrarLeidas, lineasRqLeidas, codigos, stock, paraDevolver, porReponerLeidas, conteos, porRevisar, catalogoDeRevision] = await Promise.all([
     cargarKardex(filtros),
     materialesDelKardex(),
-    puedeSalida ? unidadesParaSalida() : Promise.resolve([]),
-    puedeIngreso
-      ? cargarAtencionMateriales({ verRequerimientos: false, verExistencias: true, verCompras: false, crearCompra: false, recibir: false, despachar: false })
-      : Promise.resolve(null),
-    // Lo que se puede devolver: las últimas entregas, de OT o por unidad.
-    puedeIngreso
-      ? db.from('v_kardex_almacen').select('id,material,unidad_medida,salida,codigo_unidad,fecha')
-          .in('movimiento', ['DESPACHO', 'SALIDA']).order('fecha', { ascending: false }).limit(100)
-      : Promise.resolve({ data: [], error: null }),
-    minimosDeStock(),
+    puedeSalida ? siSePuede('las unidades para la salida', unidadesParaSalida()) : Promise.resolve([]),
+    // También lo que tiene la unidad por confirmar: Almacén la confirma al ingresarlo o al contarlo.
+    puedeIngreso ? siSePuede('el catálogo de materiales', catalogoDeAlmacen({ conUnidadPorConfirmar: true })) : Promise.resolve([]),
+    siSePuede('el stock mínimo', minimosDeStock()),
     // Un material escrito a mano entra con la unidad que se elija.
     puedeIngreso
-      ? db.from('unidades_medida').select('id,codigo,nombre').eq('activo', true).order('nombre')
-      : Promise.resolve({ data: [], error: null }),
+      ? db.from('unidades_medida').select('id,codigo,nombre').eq('activo', true).order('nombre').then((r) => {
+          if (r.error) console.error('Kardex: no se pudieron leer las unidades de medida.', r.error.message)
+          return r.data
+        })
+      : Promise.resolve([]),
     // Lo que el conductor de Logística dejó y falta validar.
-    ingresosPorValidar(),
+    siSePuede('los ingresos por validar', ingresosPorValidar()),
     // Salidas de materia prima y EPP que esperan su formato firmado.
-    salidasPorCerrar(),
+    siSePuede('las salidas por cerrar', salidasPorCerrar()),
     // Lo que piden los requerimientos vivos, para atenderlo desde la salida.
-    puedeSalida ? lineasDeRequerimientoParaSalida() : Promise.resolve([]),
+    puedeSalida ? siSePuede('los requerimientos por atender', lineasDeRequerimientoParaSalida()) : Promise.resolve([]),
     // La lista de códigos internos para la salida sin RQ, la misma del RQ.
     puedeSalida ? codigosParaElegir(db) : Promise.resolve(null),
     // Lo que ya es de cada código, con la cuenta de «Stock en almacén»: la
@@ -103,35 +111,34 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
     // para un pedido de OT; la ficha de quien solo mira, del elegido. Un
     // material que no viene no tiene nada de nadie. Si no se puede leer, la
     // pantalla lo dice y muestra lo del kardex.
-    (puedeSalida ? separadoEnAlmacen() : filtros.material ? stockEnAlmacen([filtros.material]) : Promise.resolve(null))
-      .catch((e: unknown) => {
-        console.error('No se pudo leer lo separado del stock:', e instanceof Error ? e.message : e)
-        return null
-      }),
+    siSePuede('lo separado del stock', puedeSalida ? separadoEnAlmacen() : filtros.material ? stockEnAlmacen([filtros.material]) : Promise.resolve(null)),
     // Lo que llegó de una compra y se puede devolver al proveedor, y lo devuelto que espera reposición.
-    puedeIngreso ? ingresosParaDevolver() : Promise.resolve([]),
-    devolucionesPorReponer(),
+    puedeIngreso ? siSePuede('los ingresos que se pueden devolver', ingresosParaDevolver()) : Promise.resolve([]),
+    siSePuede('lo que espera reposición', devolucionesPorReponer()),
     // Los últimos conteos físicos, con su diferencia, quién contó y cuándo (plan 2,
     // entrega 2.3); elegido un material, los suyos. Sin ellos el kardex sigue y lo dice.
-    conteosFisicos({ material: filtros.material }).catch((e: unknown): ConteoFisico[] | null => {
-      console.error('Kardex: no se pudieron leer los conteos físicos.', e instanceof Error ? e.message : e)
-      return null
-    }),
+    siSePuede('los conteos físicos', conteosFisicos({ material: filtros.material })),
     // Lo que Logística dio de alta y Almacén todavía tiene que revisar. Sin leerlo, el kardex sigue y lo dice.
-    puedeIngreso
-      ? materialesPorRevisar().catch((e: unknown): MaterialPorRevisar[] | null => {
-          console.error('Kardex: no se pudieron leer los materiales por revisar.', e instanceof Error ? e.message : e)
-          return null
-        })
-      : Promise.resolve([] as MaterialPorRevisar[]),
+    puedeIngreso ? siSePuede('los materiales por revisar', materialesPorRevisar()) : Promise.resolve([]),
     // Las categorías y unidades para corregirlos. Si no se leen, la pantalla lo dice aparte.
-    puedeIngreso
-      ? catalogosDeMateriales().catch((e: unknown) => {
-          console.error('Kardex: no se pudieron leer las categorías y unidades para revisar materiales.', e instanceof Error ? e.message : e)
-          return null
-        })
-      : Promise.resolve(null),
+    puedeIngreso ? siSePuede('las categorías y unidades para revisar materiales', catalogosDeMateriales()) : Promise.resolve(null),
   ])
+  const unidades = unidadesLeidas ?? []
+  const lineasRq = lineasRqLeidas ?? []
+  const minimos = minimosLeidos ?? new Map<string, number>()
+  const porCerrar = porCerrarLeidas ?? []
+  const porReponer = porReponerLeidas ?? []
+  const porValidar = porValidarLeido?.entregas ?? []
+  const porValidarSinLeer = porValidarLeido?.sinLeer ?? ['No se pudieron leer los ingresos por validar.']
+  // Un formulario al que le falta una de sus listas no se ofrece: sin los RQ, la
+  // salida se registraba suelta, y sin el catálogo el material entraba repetido.
+  const saleCompleto = unidadesLeidas !== null && lineasRqLeidas !== null
+  const entraCompleto = catalogo !== null && unidadesMedida !== null
+  const sinSusListas = [
+    puedeSalida && !saleCompleto && '«Registrar salida»',
+    puedeIngreso && !entraCompleto && '«Registrar ingreso» y «Conteo físico»',
+    puedeIngreso && paraDevolver === null && '«Devolver al proveedor»',
+  ].filter((x): x is string => Boolean(x))
   // Un RQ cuyo código es la placa de un vehículo que tiene otro código: la
   // salida avisa que el gasto no va al de él y, si todavía se puede, que
   // Requerimientos corrija el RQ a ese código. Con una salida cargada a otro ya
@@ -207,7 +214,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
           empujaba «Registrar ingreso» al cuarto lugar). */}
       {(puedeSalida || puedeIngreso) && (
         <div className="-mt-3 mb-5 flex flex-wrap items-start gap-2">
-          {puedeSalida && (
+          {puedeSalida && saleCompleto && (
             <NuevaSalida
               materiales={materiales.map((m) => {
                 const s = stockPorMaterial.get(m.material_id)
@@ -236,19 +243,10 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
               }))}
             />
           )}
-          {puedeIngreso && catalogo && (
-            <NuevoIngreso
-              materiales={catalogo.catalogoAlmacen}
-              unidades={unidadesMedida.data ?? []}
-              despachos={(entregas.data ?? []).filter((e) => e.id).map((e) => ({
-                id: e.id as string,
-                etiqueta: `${e.material ?? 'Material'} · ${e.codigo_unidad ?? 'sin unidad'} · ${cantidad(e.salida)} ${e.unidad_medida ?? ''} · ${fechaHora(e.fecha)}`,
-              }))}
-            />
-          )}
-          {puedeIngreso && <DevolverAlProveedor ingresos={paraDevolver} />}
-          {puedeIngreso && catalogo && (
-            <RegistrarConteo materiales={catalogo.catalogoAlmacen.map((m) => ({
+          {puedeIngreso && catalogo && unidadesMedida && <NuevoIngreso materiales={catalogo} unidades={unidadesMedida} />}
+          {puedeIngreso && paraDevolver && <DevolverAlProveedor ingresos={paraDevolver} />}
+          {puedeIngreso && catalogo && unidadesMedida && (
+            <RegistrarConteo unidades={unidadesMedida} materiales={catalogo.map((m) => ({
               ...m, saldo: saldoPorMaterial.get(m.id) ?? 0,
             }))} />
           )}
@@ -257,13 +255,18 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
           <div className="ml-auto">
             <SinInternet />
           </div>
+          {sinSusListas.length > 0 && (
+            <p role="alert" className="basis-full rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-acciones-sin-leer>
+              No se pudo leer lo que necesita {new Intl.ListFormat('es').format(sinSusListas)}. Vuelve a cargar la pantalla en un momento.
+            </p>
+          )}
         </div>
       )}
 
       {/* Primero lo que espera al almacenero, después lo que se consulta. El
           tablero y los filtros iban arriba: en el teléfono lo pendiente empezaba
           a 1 230 px, tres pantallas más abajo (revisión de diseño del 2026-11-25). */}
-      {!elegido && (porValidar.length > 0 || puedeIngreso) && (
+      {!elegido && (porValidar.length > 0 || puedeIngreso || !porValidarLeido) && (
         <Tarjeta id="por-validar" className="mb-5">
           <TarjetaCabecera
             titulo={porValidar.length === 0 ? 'Ingresos por validar' : `Ingresos por validar · ${porValidar.length === 1 ? '1 compra' : `${porValidar.length} compras`}`}
@@ -272,11 +275,11 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
           />
           <TarjetaCuerpo>
             {porValidarSinLeer.length > 0 && (
-              <p role="status" className="mb-3 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-por-validar-sin-leer>
-                {porValidarSinLeer.join(' ')} La bandeja sigue sin eso. Vuelve a cargar la pantalla en un momento.
+              <p role="status" className={cn('rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto', porValidarLeido && 'mb-3')} data-por-validar-sin-leer>
+                {porValidarSinLeer.join(' ')}{porValidarLeido && ' La bandeja sigue sin eso.'} Vuelve a cargar la pantalla en un momento.
               </p>
             )}
-            <BandejaPorValidar entregas={porValidar} puedeValidar={puedeIngreso} abreOt={abreOt} />
+            {porValidarLeido && <BandejaPorValidar entregas={porValidar} puedeValidar={puedeIngreso} abreOt={abreOt} />}
           </TarjetaCuerpo>
         </Tarjeta>
       )}
@@ -309,7 +312,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
         </Tarjeta>
       )}
 
-      {!elegido && (porReponer.length > 0 || puedeIngreso) && (
+      {!elegido && (porReponer.length > 0 || puedeIngreso || !porReponerLeidas) && (
         <Tarjeta id="por-reponer" className="mb-5">
           <TarjetaCabecera
             titulo={porReponer.length === 0 ? 'Esperan reposición' : `Esperan reposición · ${porReponer.length === 1 ? '1 devolución' : `${porReponer.length} devoluciones`}`}
@@ -317,7 +320,8 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
             acciones={porReponer.length > 0 ? <Insignia tono="aviso">Por reponer</Insignia> : undefined}
           />
           <TarjetaCuerpo>
-            {porReponer.length === 0 && (
+            {!porReponerLeidas && <SinLeer>No se pudo leer lo que espera reposición.</SinLeer>}
+            {porReponerLeidas?.length === 0 && (
               <SinDatos compacto titulo="Nada devuelto espera reposición" descripcion="Cuando devuelvas algo que el proveedor repone, aparece aquí para recibirlo." />
             )}
             <EsperanReposicion devoluciones={porReponer} puedeRecibir={puedeIngreso} puedeDejar={puedeIngreso} />
@@ -325,7 +329,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
         </Tarjeta>
       )}
 
-      {!elegido && (porCerrar.length > 0 || puedeSalida) && (
+      {!elegido && (porCerrar.length > 0 || puedeSalida || !porCerrarLeidas) && (
         <Tarjeta id="por-cerrar" className="mb-5">
           {/* El título y el cuerpo cuentan lo mismo: lo del almacén elegido (decía «2 salidas» y abajo «ninguna»). */}
           <TarjetaCabecera
@@ -334,11 +338,14 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
             acciones={porCerrarDelAlmacen.length > 0 ? <Insignia tono="aviso">Formato pendiente</Insignia> : undefined}
           />
           <TarjetaCuerpo>
-            <SalidasPorCerrar puedeCerrar={puedeSalida} salidas={porCerrarDelAlmacen} almacen={filtros.almacen ?? null} />
+            {porCerrarLeidas
+              ? <SalidasPorCerrar puedeCerrar={puedeSalida} salidas={porCerrarDelAlmacen} almacen={filtros.almacen ?? null} />
+              : <SinLeer>No se pudieron leer las salidas por cerrar.</SinLeer>}
           </TarjetaCuerpo>
         </Tarjeta>
       )}
 
+      {!minimosLeidos && <div className="mb-5"><SinLeer>No se pudo leer el stock mínimo: no se sabe qué está por debajo.</SinLeer></div>}
       {!elegido && bajoMinimo.length > 0 && (
         <Tarjeta className="mb-5">
           <TarjetaCabecera
@@ -403,7 +410,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
                         {t.bajoMinimo > 0 && <span className="font-medium text-peligro">{t.bajoMinimo} bajo mínimo</span>}
                         {t.bajoMinimo > 0 && t.porCerrar > 0 && <span className="text-texto-tenue"> · </span>}
                         {t.porCerrar > 0 && <span className="font-medium text-aviso">{t.porCerrar === 1 ? '1 salida por cerrar' : `${t.porCerrar} salidas por cerrar`}</span>}
-                        {t.bajoMinimo === 0 && t.porCerrar === 0 && <span className="text-texto-tenue">Sin pendientes</span>}
+                        {t.bajoMinimo === 0 && t.porCerrar === 0 && minimosLeidos && porCerrarLeidas && <span className="text-texto-tenue">Sin pendientes</span>}
                       </span>
                     </p>
                   }
@@ -498,7 +505,8 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
           {!stockLeido && (
             <p className="-mt-1 mb-4 text-xs text-aviso">No se pudo leer lo separado para cada código: «Libre para salidas» incluye lo que ya es de algún RQ.</p>
           )}
-          {puedeIngreso ? (
+          {/* Sin leer el mínimo no se ofrece cambiarlo: el campo saldría vacío y guardarlo lo borraría. */}
+          {!minimosLeidos ? null : puedeIngreso ? (
             <div className="mb-4">
               <FijarStockMinimo key={`${elegido.material_id}-${minimoElegido}`} materialId={elegido.material_id} minimo={minimoElegido} unidad={elegido.unidad} />
             </div>
@@ -706,6 +714,15 @@ function resumenDeConteos(conteos: ConteoFisico[] | null, almacen: string | unde
     // Los conteos son de todos los almacenes aunque se haya elegido uno arriba.
     almacen ? 'de todos los almacenes' : null,
   ].filter(Boolean).join(' · ')
+}
+
+/** Donde iba una lista que no se pudo leer: decir que está vacía sería mentir. */
+function SinLeer({ children }: { children: string }) {
+  return (
+    <p role="status" className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-sin-leer>
+      {children} Vuelve a cargar la pantalla en un momento.
+    </p>
+  )
 }
 
 function Cifra({ etiqueta, valor, acento, alerta }: { etiqueta: string; valor: string; acento?: boolean; alerta?: string }) {

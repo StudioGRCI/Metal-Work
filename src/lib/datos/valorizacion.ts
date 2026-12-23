@@ -6,8 +6,8 @@ import type { Database } from '@/types/database'
 export type MaterialParaValorizar = Database['public']['Functions']['materiales_para_valorizar']['Returns'][number]
 
 /**
- * Lo que hay en almacén con su último precio de compra y el precio que fijó
- * Logística. La función exige `almacen.valorizar`, `almacen.ver` o `costos.ver`:
+ * Lo que hay en almacén con su último precio de compra (y si fue con OC), el que
+ * fijó Logística y el que usa el costeo. La función exige `almacen.valorizar`, `almacen.ver` o `costos.ver`:
  * Logística no lee los movimientos del almacén, recibe solo esto.
  */
 export async function materialesParaValorizar(): Promise<MaterialParaValorizar[]> {
@@ -18,17 +18,13 @@ export async function materialesParaValorizar(): Promise<MaterialParaValorizar[]
 }
 
 /**
- * El precio con el que el costeo valoriza una salida de hoy: el de la última
- * compra y, si el material nunca se compró por el sistema, el que fijó
- * Logística. Es el orden de `precio_de_salida` en la base (migración
- * 20261027110000), que usan el costeo del código, el de la OT y esta pantalla.
+ * El precio con el que el costeo valoriza una salida de hoy, tal como lo da la
+ * base (`precio_de_salida`, migración 20270106120000), que usan el costeo del
+ * código, el de la OT y esta pantalla: el de la última compra; si esa se anotó a
+ * mano y Logística fijó un precio después, el de Logística; y si nunca se
+ * compró, el que fijó Logística. No se vuelve a decidir aquí.
  */
 export function precioDeCosteo(m: MaterialParaValorizar): { precio: number; moneda: 'PEN' | 'USD'; origen: 'COMPRA' | 'LOGISTICA' } | null {
-  if (m.ultima_compra !== null && (m.moneda_compra === 'PEN' || m.moneda_compra === 'USD')) {
-    return { precio: Number(m.ultima_compra), moneda: m.moneda_compra, origen: 'COMPRA' }
-  }
-  if (m.precio !== null && (m.moneda === 'PEN' || m.moneda === 'USD')) {
-    return { precio: Number(m.precio), moneda: m.moneda, origen: 'LOGISTICA' }
-  }
-  return null
+  if (m.precio_costeo === null || (m.moneda_costeo !== 'PEN' && m.moneda_costeo !== 'USD')) return null
+  return { precio: Number(m.precio_costeo), moneda: m.moneda_costeo, origen: m.origen_costeo === 'COMPRA' ? 'COMPRA' : 'LOGISTICA' }
 }

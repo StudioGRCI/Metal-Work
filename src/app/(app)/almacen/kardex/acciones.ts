@@ -9,6 +9,8 @@ import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
 import { catalogoDeAlmacen } from '@/lib/datos/atencion-materiales'
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
+import { tieneHastaTresDecimales } from '@/lib/dominio/almacen'
 import { esDeOtroDespliegue } from '@/lib/compilacion'
 import { materialesDelKardex, materialesParaPlanilla, type MaterialParaPlanilla } from '@/lib/datos/kardex'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
@@ -419,8 +421,12 @@ export async function leerPlanillaAlmacen(_previo: unknown, datos: FormData): Pr
     if (material && unidadId && unidadId !== material.unidad_id && !material.unidad_pendiente) {
       errores.push(`${material.codigo} se cuenta en ${material.unidad ?? 'otra unidad'}: corrige la unidad o déjala vacía.`)
     } else if (material?.unidad_pendiente && f.hoja === 'Ingresos') {
-      const queda = unidadId ? (medidas.data ?? []).find((u) => u.id === unidadId)?.codigo : material.unidad
-      avisos.push(`Su unidad seguía provisional en el catálogo: al registrarlo queda en ${queda ?? 'UND'} y ya aparece en salidas.`)
+      const queda = (unidadId ? (medidas.data ?? []).find((u) => u.id === unidadId)?.codigo : material.unidad) ?? 'UND'
+      const hay = saldo.get(material.id) ?? 0
+      // Lo contado en una unidad no pasa a otra: 20 UND no son 20 KG (`lo_que_ata_la_unidad`).
+      if (unidadId && unidadId !== material.unidad_id && hay !== 0) {
+        errores.push(`Hay ${cantidad(hay)} ${material.unidad ?? ''} de este material en el almacén: mientras haya saldo, no entra en ${queda}. Corrige la unidad o déjala vacía.`)
+      } else avisos.push(`Su unidad seguía provisional en el catálogo: al registrarlo queda en ${queda} y ya aparece en salidas.`)
     }
     return { errores, avisos, material, unidadId, nuevo, sugerencias }
   })
@@ -597,6 +603,8 @@ export type FilaConteo = {
   materialId: string | null
   descripcion: string | null
   unidadMedida: string | null
+  /** La unidad que el conteo confirma, si seguía por confirmar en el catálogo. */
+  unidadPorConfirmar: string | null
   contado: number | null
   /** Lo que el sistema tenía al revisar el archivo. */
   saldo: number
@@ -657,7 +665,7 @@ export async function leerConteoInicial(_previo: unknown, datos: FormData): Prom
   if (leidas.length > MAX_FILAS_CONTEO) return { ok: false, error: `El conteo tiene ${leidas.length} filas; carga hasta ${MAX_FILAS_CONTEO} por vez.` }
 
   const db = await createClient()
-  const [catalogo, existencias] = await Promise.all([catalogoDeAlmacen(), materialesDelKardex()])
+  const [catalogo, existencias] = await Promise.all([catalogoDeAlmacen({ conUnidadPorConfirmar: true }), materialesDelKardex()])
   const materialPorCodigo = new Map(catalogo.map((m) => [m.codigo.trim().toUpperCase(), m]))
   const saldoDe = new Map(existencias.map((m) => [m.material_id, m.existencia]))
   const ids = leidas.map((f) => uuidDe([perfil.id, 'CONTEO_INICIAL', fecha.data, f.codigo.toUpperCase(), f.contado ?? '', f.precio ?? '', f.moneda].join('|')))
@@ -683,13 +691,17 @@ export async function leerConteoInicial(_previo: unknown, datos: FormData): Prom
     let estado: FilaConteo['estado'] = errores.length ? 'ERROR' : 'LISTA'
     if (cargadas.has(ids[i])) estado = 'CARGADA'
     else if (estado === 'LISTA' && via === 'SALDO_INICIAL' && f.contado === 0) estado = 'SIN_CAMBIO'
+    // Contar 0 no confirma la unidad: no hay nada que se haya contado en ella.
+    const confirma = material?.unidad_pendiente && f.contado !== null && f.contado > 0 ? material.unidad_id ?? null : null
     return {
       id: ids[i], fila: f.fila, codigo: f.codigo,
       materialId: material?.id ?? null, descripcion: material?.descripcion ?? null, unidadMedida: material?.unidad ?? null,
+      unidadPorConfirmar: confirma,
       contado: f.contado, saldo, precio: f.precio, moneda: f.moneda, via, estado, errores,
-      aviso: via === 'AJUSTE' && f.precio !== null && estado === 'LISTA'
-        ? 'Ya tiene saldo: entra como ajuste y el precio no se usa. Si hace falta, Logística lo fija en Valorización.'
-        : null,
+      aviso: estado !== 'LISTA' ? null : [
+        confirma && `Su unidad seguía por confirmar: al registrarlo queda en ${material?.unidad ?? 'UND'}. Si se cuenta en otra, déjalo en blanco en el archivo y usa «Conteo físico».`,
+        via === 'AJUSTE' && f.precio !== null && 'Ya tiene saldo: entra como ajuste y el precio no se usa. Si hace falta, Logística lo fija en Valorización.',
+      ].filter(Boolean).join(' ') || null,
     }
   })
   return { ok: true, datos: { filas } }
@@ -717,6 +729,7 @@ export async function registrarConteoInicial(
   const filas = z.array(z.object({
     id: z.guid(),
     material_id: z.guid(),
+    unidad_id: z.guid().nullable().optional(),
     contado: z.number().min(0).multipleOf(0.001),
     precio: z.number().min(0).multipleOf(0.0001).nullable(),
     moneda: z.enum(['PEN', 'USD']),
@@ -748,12 +761,19 @@ export async function registrarConteoInicial(
       resultados.push({ id: f.id, error: 'El material recibió movimientos desde que revisaste el archivo. Vuelve a cargarlo: entrará como ajuste.' })
       continue
     }
+    const ingreso = {
+      p_id: f.id, p_material: f.material_id, p_cantidad: f.contado, p_origen: 'SALDO_INICIAL',
+      p_documento: motivo, p_precio: f.precio, p_moneda: f.moneda,
+    }
+    const conteo = { p_id: f.id, p_material: f.material_id, p_cantidad_fisica: f.contado, p_motivo: motivo }
+    // Con la unidad por confirmar, el mismo registro la confirma.
     const { data, error } = f.via === 'SALDO_INICIAL'
-      ? await db.rpc('registrar_ingreso_almacen', {
-          p_id: f.id, p_material: f.material_id, p_cantidad: f.contado, p_origen: 'SALDO_INICIAL',
-          p_documento: motivo, p_precio: f.precio, p_moneda: f.moneda,
-        })
-      : await db.rpc('registrar_conteo_almacen', { p_id: f.id, p_material: f.material_id, p_cantidad_fisica: f.contado, p_motivo: motivo })
+      ? f.unidad_id
+        ? await db.rpc('registrar_ingreso_con_unidad', { ...ingreso, p_unidad: f.unidad_id })
+        : await db.rpc('registrar_ingreso_almacen', ingreso)
+      : f.unidad_id
+        ? await db.rpc('registrar_conteo_con_unidad', { ...conteo, p_unidad: f.unidad_id })
+        : await db.rpc('registrar_conteo_almacen', conteo)
     if (error) resultados.push({ id: f.id, error: mensajeDeError(error) })
     else if (data !== f.id) resultados.push({ id: f.id, error: NO_TOCO_NADA })
     else resultados.push({ id: f.id, error: null })
@@ -810,9 +830,10 @@ export async function validarIngresosCompra(_previo: unknown, formulario: FormDa
   for (const id of ids) {
     const texto = dato(formulario, `cantidad_${id}`).trim()
     const llego = Number(texto)
-    if (texto === '' || !Number.isFinite(llego) || llego < 0 || Math.round(llego * 1000) !== llego * 1000) {
+    if (texto === '' || !Number.isFinite(llego) || llego < 0) {
       return { ok: false, error: 'Escribe cuánto llegó de cada material (cero si no llegó nada).' }
     }
+    if (!tieneHastaTresDecimales(llego)) return { ok: false, error: `La cantidad que llegó lleva hasta tres decimales: revisa ${texto}.` }
     const observacion = dato(formulario, `observacion_${id}`).trim()
     if (observacion.length > 500) return { ok: false, error: 'La observación puede tener hasta 500 letras.' }
     lineas.push({ id, movimiento_id: llego > 0 ? crypto.randomUUID() : null, cantidad: llego, observacion: observacion || null })
@@ -844,7 +865,7 @@ const DEVOLVER = z.object({
   id: z.guid(),
   ingreso: z.guid('Elige el ingreso de la compra que se devuelve.'),
   cantidad: z.coerce.number('Escribe cuánto vuelve al proveedor.').positive('Escribe cuánto vuelve al proveedor.')
-    .refine((n) => Math.round(n * 1000) === n * 1000, 'La cantidad lleva hasta tres decimales.'),
+    .refine(tieneHastaTresDecimales, 'La cantidad lleva hasta tres decimales.'),
   documento: z.string().trim().min(2, 'Escribe la guía o el documento con que sale lo devuelto.').max(100),
   motivo: z.string().trim().min(10, 'Cuenta por qué se devuelve (de 10 a 500 letras).').max(500, 'El motivo puede tener hasta 500 letras.'),
   se_repone: z.enum(['si', 'no'], 'Di si el proveedor lo repone.'),
@@ -886,7 +907,7 @@ const REPOSICION = z.object({
   id: z.guid(),
   devolucion: z.guid(),
   cantidad: z.coerce.number('Escribe cuánto llegó.').positive('Escribe cuánto llegó.')
-    .refine((n) => Math.round(n * 1000) === n * 1000, 'La cantidad lleva hasta tres decimales.'),
+    .refine(tieneHastaTresDecimales, 'La cantidad lleva hasta tres decimales.'),
   documento: z.string().trim().min(2, 'Escribe la guía o el documento con que llegó.').max(100),
 })
 
@@ -929,4 +950,41 @@ export async function dejarDeEsperarReposicion(_previo: unknown, formulario: For
   revalidatePath('/compras')
   revalidatePath('/requerimientos')
   return { ok: true, mensaje: 'Ya no se espera: lo que falte vuelve a la lista de Logística y, si la OC tiene factura, Contabilidad espera la nota de crédito; si va con boleta sin factura, Tesorería pide el reembolso.' }
+}
+
+// ------------------------------------------------- lo que vuelve del taller
+
+/** Una entrega o salida que todavía puede volver al almacén, con lo que ya volvió de ella. */
+export type EntregaQueVuelve = {
+  id: string
+  fecha: string
+  /** El código con que salió: distinto del elegido si ese código se unió a este. */
+  codigo: string
+  destino: string | null
+  recibio: string | null
+  documento: string | null
+  entregado: number
+  devuelto: number
+}
+
+/**
+ * Las entregas del material elegido que todavía pueden volver, la última primero
+ * (`entregas_para_devolver`, migración 20270106110000): también las de los
+ * códigos que se unieron a él. Antes la pantalla traía las últimas cien salidas
+ * de todo el almacén, y la que se buscaba podía no estar.
+ */
+export async function entregasDelMaterial(material: string): Promise<ResultadoAccion<EntregaQueVuelve[]>> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'almacen.recibir')) return { ok: false, error: 'No tienes permiso para registrar devoluciones.' }
+  const id = z.guid().safeParse(material)
+  if (!id.success) return { ok: false, error: 'Elige el material de la lista.' }
+  const db = await createClient()
+  const { data, error } = await todasLasFilas(() => db.rpc('entregas_para_devolver', { p_material: id.data }), ['fecha.desc', 'id'])
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  return {
+    ok: true,
+    datos: data.flatMap((e) => (e.id && e.fecha
+      ? [{ id: e.id, fecha: e.fecha, codigo: e.codigo ?? '', destino: e.destino, recibio: e.recibio, documento: e.documento, entregado: Number(e.entregado ?? 0), devuelto: Number(e.devuelto ?? 0) }]
+      : [])),
+  }
 }
