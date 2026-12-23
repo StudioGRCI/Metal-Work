@@ -35,7 +35,11 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
       .filter((p) => !p.anulado_en && p.trabajador_id === l.trabajador_id && p.fecha === l.fecha)
       .map((p) => ({ horas: p.horas, motivo: p.motivo })),
   }))
-  const conPermiso = llegadas.filter((l) => !l.justificada && l.permisos.length > 0).length
+  // Las de los días que paga un recibo no restan nada, salvo que se le restara antes de cobrar con él: justificada, se le devuelve.
+  const leRestaron = new Set(personas.filter((r) => (r.restada?.descontado ?? 0) > 0).map((r) => r.trabajador.id))
+  const conPermiso = tarde.filter(
+    (l) => !l.justificada && (!l.del_recibo || leRestaron.has(l.trabajador_id)) && llegadas.some((x) => x.id === l.id && x.permisos.length > 0),
+  ).length
   const cada = regla?.tardanzas_por_descuento ?? 3
   const pct = regla?.porcentaje_descuento ?? 5
   const seLeResta = personas.filter((r) => r.porcentaje > 0 || (r.le_resta ?? 0) > 0)
@@ -154,9 +158,10 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                         {r.del_recibo > 0 && (
                           <p className="text-xs text-texto-suave" data-con-recibo>
                             {r.cobra_con_recibo
-                              ? r.restada?.descontado
-                                ? 'Ahora cobra con recibo: no se le resta más'
-                                : 'Cobra con recibo: no se le resta'
+                              ? // Quien no ve los montos tampoco sabe si algo se le restó antes: «más» vale en los dos casos.
+                                veSueldo && !r.restada?.descontado
+                                ? 'Cobra con recibo: no se le resta'
+                                : 'Ahora cobra con recibo: no se le resta más'
                               : `${r.del_recibo === 1 ? '1 es de un día que pagó' : `${r.del_recibo} son de días que pagó`} su recibo: no ${r.del_recibo === 1 ? 'resta' : 'restan'}`}
                           </p>
                         )}

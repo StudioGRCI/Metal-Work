@@ -12,7 +12,8 @@ import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoRxhPersonal } from '@/lib/archivos-rxh-personal'
-import { CADA_CUANTO_RXH, FRECUENCIA_RXH, loQueSuma, periodoSiguiente, type PorSumar } from '@/lib/dominio/rxh-personal'
+import { horasCortas } from '@/lib/dominio/rrhh'
+import { avisoDeLoQueSuma, CADA_CUANTO_RXH, FRECUENCIA_RXH, loQueSuma, periodoSiguiente, type PorSumar } from '@/lib/dominio/rxh-personal'
 import { AYUDA_RETENCION, MAXIMO_MB_SUBCONTRATOS, RETENCION_PORCENTAJE, UMBRAL_RETENCION_PEN, retencionYNeto } from '@/lib/dominio/subcontratos'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
@@ -255,7 +256,7 @@ function LoQueSumaElRecibo({
   marcada,
   alMarcar,
   veMontos,
-  falta,
+  aviso,
 }: {
   id: string
   suma: ReturnType<typeof loQueSuma>
@@ -263,15 +264,16 @@ function LoQueSumaElRecibo({
   alMarcar: (si: boolean) => void
   /** Contabilidad ve qué hay por sumar, no cuánto vale: sale de la remuneración. */
   veMontos: boolean
-  /** Marcada, y el monto no llega a su fijo más lo que suma. */
-  falta: boolean
+  /** El monto escrito y la marca no dicen lo mismo: en qué. */
+  aviso: string | null
 }) {
   const hay = suma.items.length > 0
   const renglones = (
     <ul className="space-y-1 text-xs text-texto">
       {suma.items.map((x) => (
         <li key={x.clave}>
-          {x.detalle}
+          {/* Las horas, como en el resto de la pantalla; lo devuelto lo cuenta la base. */}
+          {x.concepto === 'EXTRAS' && x.horas !== null ? `${horasCortas(x.horas)} extras del ${fecha(x.fecha)}` : x.detalle}
           {x.monto !== null && (
             <>
               {' '}
@@ -304,12 +306,9 @@ function LoQueSumaElRecibo({
             />
             <span className="text-sm text-texto">El monto de este recibo ya lo suma</span>
           </label>
-          <p id={`${id}-ayuda`} className={`text-xs ${falta ? 'text-aviso' : 'text-texto-suave'}`} role="status">
-            {falta
-              ? 'El monto no llega a su fijo más lo que suma: revísalo con el recibo antes de cargarlo.'
-              : marcada
-                ? 'Queda anotado con este recibo y deja de esperar.'
-                : 'Sin marcar, este recibo no lo lleva y sigue esperando al siguiente.'}
+          <p id={`${id}-ayuda`} className={`text-xs ${aviso ? 'text-aviso' : 'text-texto-suave'}`} role="status">
+            {aviso ??
+              (marcada ? 'Queda anotado con este recibo y deja de esperar.' : 'Sin marcar, este recibo no lo lleva y sigue esperando al siguiente.')}
             {suma.monto === null &&
               (veMontos
                 ? ' Falta su remuneración en la ficha: por eso no se sabe cuánto vale todo.'
@@ -363,6 +362,7 @@ function FormularioRxh({
 
   // Marcado que las suma, pasar el fijo por eso mismo no es algo que revisar.
   const loQueSeEspera = lleva && aparta === suma.monto
+  const avisoDeLaSuma = avisoDeLoQueSuma({ marcada: lleva, aparta: persona && monto > 0 ? aparta : null, suma: suma.monto })
 
   async function subir(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
     const archivo = sacarArchivo(datos)
@@ -437,7 +437,18 @@ function FormularioRxh({
           <Entrada id={`${prefijo}-desde`} name="desde" type="date" required value={desde} onChange={(e) => setDesde(e.target.value)} />
         </Campo>
         <Campo etiqueta="Hasta" htmlFor={`${prefijo}-hasta`} requerido ayuda={persona ? `Emite ${CADA_CUANTO_RXH[persona.frecuencia] ?? ''}.` : undefined}>
-          <Entrada id={`${prefijo}-hasta`} name="hasta" type="date" required value={hasta} onChange={(e) => setHasta(e.target.value)} />
+          <Entrada
+            id={`${prefijo}-hasta`}
+            name="hasta"
+            type="date"
+            required
+            value={hasta}
+            onChange={(e) => {
+              setHasta(e.target.value)
+              // Con otro día, lo que hay por sumar puede ser otra cosa: lo marcado era de la lista de antes.
+              if (loQueSuma(persona?.porSumar ?? [], e.target.value).items.length !== suma.items.length) setSumado(false)
+            }}
+          />
         </Campo>
       </div>
       <LoQueSumaElRecibo
@@ -446,7 +457,7 @@ function FormularioRxh({
         marcada={sumado}
         alMarcar={setSumado}
         veMontos={veMontos}
-        falta={lleva && suma.monto !== null && aparta < suma.monto}
+        aviso={avisoDeLaSuma}
       />
       <Campo
         etiqueta="Total de honorarios (bruto)"

@@ -132,6 +132,8 @@ AS $function$
       or (d.rxh_personal_id is not null
           and exists (select 1 from public.rxh_personal x where x.id = d.rxh_personal_id and x.anulado_en is null))
 $function$;
+comment on function public.descuentos_vigentes() is
+  'Lo que la planilla diaria o los pagos de la oficina restaron o devolvieron, y lo que devolvió el recibo por honorarios que lo sumó, sin lo de una planilla, un pago o un recibo anulado. No pide permiso: la llaman los cálculos de abajo.';
 revoke all on function public.descuentos_vigentes() from public, anon, authenticated;
 
 -- Lo anotado en un recibo vigente se suelta anulando el recibo, no la decisión.
@@ -454,6 +456,11 @@ begin
 end;
 $function$;
 
+comment on function public.descuentos_pendientes(date) is
+  'Lo que falta restar (o devolver, en negativo) a cada persona hasta p_hasta por las tardanzas de cada mes y los permisos descontados: lo aplican la planilla diaria y los pagos de la oficina. Sin quien cobra con recibo por honorarios: lo que se le devuelve va en su recibo (rxh_personal_por_sumar). No pide permiso.';
+comment on function public.rrhh_descuentos_de_tardanzas(date) is
+  'Lo que ya se le restó a cada persona por las tardanzas de un mes, neto de lo devuelto, y lo que falta restar o devolver, con en qué planilla diaria, pago de la oficina o recibo por honorarios. Exige rrhh.personal o planilla_diaria.preparar.';
+
 -- 5. Lo que su recibo tiene que sumar ----------------------------------------------------------------
 -- Las horas extras que nadie reservó ni pagó, y lo que la planilla (o un pago de la
 -- oficina) le restó de más antes de que cobrara con recibo.
@@ -492,7 +499,7 @@ begin
       join public.trabajador_rxh f on f.trabajador_id = e.trabajador_id and f.activo
       left join public.trabajador_remuneraciones w on w.trabajador_id = e.trabajador_id
     union all
-    select d.trabajador_id, d.concepto, d.fecha, null::numeric, null::numeric, null::numeric, null::uuid, -d.monto, d.base,
+    select d.trabajador_id, d.concepto, d.fecha, d.horas, null::numeric, null::numeric, null::uuid, -d.monto, d.base,
            d.detalle, d.regla_cada, d.regla_porcentaje
       from public.descuentos_sin_aplicar(null) d
      where d.en_su_recibo;
@@ -502,7 +509,8 @@ revoke all on function public.lo_que_suma_el_recibo() from public, anon, authent
 
 -- Para la ventana que carga el recibo. Contabilidad, que carga el que falta, ve qué hay
 -- por sumar; cuánto vale sale de la remuneración y solo lo ve quien prepara la
--- planilla. `clave` es lo que la ventana manda de vuelta: dice qué vio quien lo cargó.
+-- planilla. `clave` es lo que la ventana manda de vuelta: dice qué vio quien lo cargó,
+-- también cuántas tardanzas quedaban.
 create or replace function public.rxh_personal_por_sumar()
 returns table (trabajador_id uuid, concepto text, fecha date, horas numeric, monto numeric, detalle text, clave text)
 language plpgsql
@@ -517,8 +525,9 @@ begin
     raise exception 'No tienes permiso para cargar recibos por honorarios del personal.' using errcode = 'insufficient_privilege';
   end if;
   return query
-    select s.trabajador_id, s.concepto, s.fecha, s.horas, case when v_ve_sueldo then s.monto end, s.detalle,
-           concat_ws(' ', s.concepto, s.fecha, trim_scale(s.horas), s.decision_id, case when v_ve_sueldo then trim_scale(s.monto) end)
+    select s.trabajador_id, s.concepto, s.fecha, case when s.concepto = 'EXTRAS' then s.horas end, case when v_ve_sueldo then s.monto end, s.detalle,
+           concat_ws(' ', s.concepto, s.fecha, trim_scale(s.horas), s.decision_id, case when v_ve_sueldo then trim_scale(s.monto) end,
+                     case when s.concepto = 'TARDANZAS' then s.detalle end)
       from public.lo_que_suma_el_recibo() s
      order by s.fecha, s.concepto;
 end;
@@ -549,6 +558,8 @@ declare
   v_nombre  text;
   v_planilla record;
   v_suma    boolean := cardinality(coalesce(p_suma, '{}')) > 0;
+  v_lo      jsonb;
+  v_oficina record;
   v_s       record;
 begin
   perform public.exigir_carga_de_rxh_personal();
@@ -603,6 +614,11 @@ begin
   if p_monto_bruto is null or p_monto_bruto <= 0 or p_monto_bruto > 100000 or p_monto_bruto <> round(p_monto_bruto, 2) then
     raise exception 'Escribe el monto del recibo, en soles y mayor que cero, como dice el recibo.' using errcode = 'check_violation';
   end if;
+  -- Con el fijo tal cual, lo marcado quedaba como pagado y nadie lo cobraba.
+  if v_suma and p_monto_bruto = v_ficha.monto_fijo then
+    raise exception 'El monto es solo su fijo: no lleva lo que marcaste que suma. Escribe el monto que dice el recibo o quita la marca.'
+      using errcode = 'check_violation';
+  end if;
   if char_length(coalesce(v_conc, '')) > 300 then
     raise exception 'El concepto pasa de 300 caracteres.' using errcode = 'check_violation';
   end if;
@@ -619,14 +635,15 @@ begin
       v_nombre, v_choca.numero, to_char(v_choca.periodo_desde, 'DD/MM/YYYY'), to_char(v_choca.periodo_hasta, 'DD/MM/YYYY')
       using errcode = 'check_violation';
   end if;
-  -- Ni lo que ya le paga la planilla diaria, pagada o por pagar. Con su misma
-  -- llave: una planilla que se está enviando a la vez se espera y se ve.
+  -- Ni lo que ya le paga la planilla diaria, pagada o por pagar (las extras no: van
+  -- aparte de su día). Con su misma llave: una planilla que se está enviando a la vez se
+  -- espera y se ve.
   perform pg_advisory_xact_lock(hashtextextended('planilla_diaria', 0));
   select p.numero, min(d.fecha) as desde, max(d.fecha) as hasta into v_planilla
     from public.planilla_diaria_detalle d
     join public.planilla_diaria_personas pp on pp.id = d.persona_id
     join public.planillas_diarias p on p.id = pp.planilla_id
-   where d.trabajador_id = p_trabajador_id and p.anulado_en is null
+   where d.trabajador_id = p_trabajador_id and p.anulado_en is null and d.concepto <> 'EXTRAS'
      and d.fecha between p_periodo_desde and p_periodo_hasta
    group by p.id, p.numero order by max(d.fecha) desc limit 1;
   if found then
@@ -645,6 +662,9 @@ begin
     raise exception 'Lo que hay por sumar al recibo de % cambió mientras lo llenabas: recarga la pantalla y revisa el monto.', v_nombre
       using errcode = 'check_violation';
   end if;
+  -- Se lee antes de guardar el recibo, que cambia la cuenta: se anota lo que se vio.
+  select coalesce(jsonb_agg(to_jsonb(s) order by s.fecha, s.concepto), '[]'::jsonb) into v_lo
+    from public.lo_que_suma_el_recibo() s where s.trabajador_id = p_trabajador_id;
   v_obj := public.rxh_personal_archivo(p_trabajador_id, p_ruta);
 
   insert into public.rxh_personal (id, trabajador_id, nombre, ruc, numero, fecha_emision, periodo_desde, periodo_hasta, concepto,
@@ -654,8 +674,10 @@ begin
           v_obj.metadata->>'mimetype', (v_obj.metadata->>'size')::integer, v_yo);
 
   if v_suma then
-    for v_s in select s.* from public.lo_que_suma_el_recibo() s
-                where s.trabajador_id = p_trabajador_id and s.fecha <= p_periodo_hasta loop
+    for v_s in select s.* from jsonb_to_recordset(v_lo) as s(concepto text, fecha date, horas numeric, horas_tramo1 numeric, horas_tramo2 numeric,
+                                                             decision_id uuid, monto numeric, base numeric, detalle text,
+                                                             regla_cada integer, regla_porcentaje numeric)
+                where s.fecha <= p_periodo_hasta loop
       if v_s.concepto = 'EXTRAS' then
         -- La que se había mandado a pagar en la planilla se cambia por la del recibo.
         update public.horas_extras_decisiones
@@ -664,10 +686,24 @@ begin
         insert into public.horas_extras_decisiones (trabajador_id, fecha, horas, horas_tramo1, horas_tramo2, decision, rxh_personal_id)
         values (p_trabajador_id, v_s.fecha, v_s.horas, v_s.horas_tramo1, v_s.horas_tramo2, 'PAGAR', p_id);
       else
-        insert into public.descuentos_del_pago (trabajador_id, concepto, fecha, base, monto, detalle, rxh_personal_id, regla_cada, regla_porcentaje)
-        values (p_trabajador_id, v_s.concepto, v_s.fecha, v_s.base, -v_s.monto, left(v_s.detalle, 300), p_id, v_s.regla_cada, v_s.regla_porcentaje);
+        insert into public.descuentos_del_pago (trabajador_id, concepto, fecha, horas, base, monto, detalle, rxh_personal_id, regla_cada, regla_porcentaje)
+        values (p_trabajador_id, v_s.concepto, v_s.fecha, v_s.horas, v_s.base, -v_s.monto, left(v_s.detalle, 300), p_id, v_s.regla_cada, v_s.regla_porcentaje);
       end if;
     end loop;
+  end if;
+  -- Los días de un recibo no restan tardanzas ni permisos. Si un pago de la oficina ya los
+  -- restó de esos mismos días, bien restados, el recibo los haría devolver.
+  select o.desde, o.hasta into v_oficina from public.oficina_pagos o
+   where o.trabajador_id = p_trabajador_id and o.anulado_en is null and o.desde <= p_periodo_hasta and o.hasta >= p_periodo_desde
+   order by o.hasta desc limit 1;
+  if found and exists (
+      select 1 from public.lo_que_suma_el_recibo() s
+       where s.trabajador_id = p_trabajador_id and s.concepto <> 'EXTRAS'
+         and not exists (select 1 from jsonb_to_recordset(v_lo) as a(concepto text, fecha date, monto numeric)
+                          where a.concepto = s.concepto and a.fecha = s.fecha and a.monto = s.monto)) then
+    raise exception '% ya cobró del % al % en un pago de la oficina, que le restó tardanzas o permisos de esos días: el recibo no paga los mismos. Pon un periodo que no los incluya o, si ese pago está mal, que se anule antes.',
+      v_nombre, to_char(v_oficina.desde, 'DD/MM/YYYY'), to_char(v_oficina.hasta, 'DD/MM/YYYY')
+      using errcode = 'check_violation';
   end if;
 
   perform public.notificar_a_permiso('rrhh.aprobar_rxh', 'Recibo por honorarios por aprobar: ' || v_nombre,

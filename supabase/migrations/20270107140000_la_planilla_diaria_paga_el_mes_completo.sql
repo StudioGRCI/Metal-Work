@@ -121,7 +121,7 @@ begin
       join public.trabajadores w on w.id = u.trabajador_id
   ), meses as materialized (
     select distinct f.trabajador_id, date_trunc('month', x.d)::date as mes
-      from fue f cross join lateral (values (f.lunes - 1), (f.lunes), (f.lunes + 6), (f.lunes + 7)) x(d)
+      from fue f cross join lateral (values (f.lunes - 7), (f.lunes - 1), (f.lunes), (f.lunes + 6), (f.lunes + 7), (f.lunes + 13)) x(d)
   ), de_alta as materialized (
     -- Sus días entre el ingreso y la baja (o en un periodo anterior). Los que cubre un pago
     -- de la oficina o un recibo cuentan para saber si estuvo todo el mes, y no se pagan.
@@ -433,6 +433,9 @@ begin
      where not exists (select 1 from public.rxh_personal x
                         where x.trabajador_id = v.trabajador_id and x.anulado_en is null
                           and v.fecha between x.periodo_desde and x.periodo_hasta)
+       -- Ni lo que ya le pagó la oficina.
+       and not exists (select 1 from public.oficina_pagos o
+                        where o.trabajador_id = v.trabajador_id and o.anulado_en is null and v.fecha between o.desde and o.hasta)
      group by v.trabajador_id, t.nombres, t.apellidos
      order by t.apellidos, t.nombres;
 end;

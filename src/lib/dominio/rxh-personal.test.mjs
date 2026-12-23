@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { loQueSuma } from './rxh-personal.ts'
+import { avisoDeLoQueSuma, loQueSuma } from './rxh-personal.ts'
 
 const extras = (fecha, monto) => ({ concepto: 'EXTRAS', fecha, horas: 2, monto, detalle: `2 h extras del ${fecha}`, clave: `EXTRAS|${fecha}` })
 const devuelto = { concepto: 'TARDANZAS', fecha: '2026-12-01', horas: null, monto: 90.1, detalle: 'Se devuelve', clave: 'TARDANZAS|2026-12-01' }
@@ -23,4 +23,22 @@ test('sin la remuneración de alguno no se inventa el total', () => {
 test('sin fecha hasta, o sin nada por sumar, no hay nada', () => {
   assert.deepEqual(loQueSuma([devuelto], ''), { items: [], monto: 0 })
   assert.deepEqual(loQueSuma([], '2026-12-31'), { items: [], monto: 0 })
+})
+
+test('la marca y el monto dicen lo mismo, o se avisa', () => {
+  const aviso = (marcada, aparta, suma) => avisoDeLoQueSuma({ marcada, aparta, suma })
+  // Marcado: el fijo tal cual no lo lleva, se sepa o no cuánto es (Contabilidad no lo ve).
+  assert.match(aviso(true, 0, 152.6), /es solo su fijo/)
+  assert.match(aviso(true, 0, null), /es solo su fijo/)
+  assert.match(aviso(true, 100, 152.6), /no llega a su fijo más lo que suma/)
+  assert.match(aviso(true, -100, null), /no llega/)
+  assert.equal(aviso(true, 152.6, 152.6), null)
+  assert.equal(aviso(true, 100, null), null)
+  // Sin marcar: si el monto ya lo lleva, se le sumaría dos veces.
+  assert.match(aviso(false, 152.6, 152.6), /ya pasa su fijo/)
+  assert.equal(aviso(false, 100, 152.6), null)
+  assert.equal(aviso(false, 200, null), null)
+  assert.equal(aviso(false, 0, 0), null)
+  // Sin monto escrito, todavía nada.
+  assert.equal(aviso(true, null, 152.6), null)
 })

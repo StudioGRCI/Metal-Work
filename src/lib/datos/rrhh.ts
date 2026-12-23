@@ -796,7 +796,7 @@ export type TardanzaDelMes = ResumenTardanza & {
 export async function tardanzasDelMes(
   mes: string,
   ve: { sueldo: boolean; recibos: boolean },
-): Promise<{ personas: TardanzaDelMes[]; llegadas: LlegadaTarde[]; regla: Awaited<ReturnType<typeof reglaTardanza>> }> {
+): Promise<{ personas: TardanzaDelMes[]; llegadas: (LlegadaTarde & { del_recibo: boolean })[]; regla: Awaited<ReturnType<typeof reglaTardanza>> }> {
   // Desde octubre de 2026 el descuento se resta solo del pago (migración 20261026200000).
   const seResta = mes >= DESCUENTOS_DESDE
   const [resumen, llegadas, conRecibo, regla, restadas, porSumar] = await Promise.all([
@@ -807,12 +807,14 @@ export async function tardanzasDelMes(
     ve.sueldo && seResta ? tardanzasRestadas(mes) : Promise.resolve(null),
     ve.recibos && seResta ? porSumarAlRecibo() : Promise.resolve(null),
   ])
+  // Cada llegada con si su día lo paga un recibo, que no la resta.
+  const conSuDia = llegadas.map((l) => ({ ...l, del_recibo: conRecibo.cubre(l.trabajador_id, l.fecha) }))
   const delRecibo = new Map<string, number>()
-  for (const l of llegadas) {
-    if (!l.justificada && conRecibo.cubre(l.trabajador_id, l.fecha)) delRecibo.set(l.trabajador_id, (delRecibo.get(l.trabajador_id) ?? 0) + 1)
+  for (const l of conSuDia) {
+    if (!l.justificada && l.del_recibo) delRecibo.set(l.trabajador_id, (delRecibo.get(l.trabajador_id) ?? 0) + 1)
   }
   return {
-    llegadas,
+    llegadas: conSuDia,
     regla,
     personas: resumen.map((r) => {
       const suyas = delRecibo.get(r.trabajador.id) ?? 0
@@ -906,7 +908,7 @@ export async function inicioDelRegistroDePagos(): Promise<Map<string, string>> {
 }
 
 /** De qué día a qué día fue del taller alguien de la oficina. `por_enviar`: algo de esos días espera en la planilla diaria. */
-export type TramoDeTaller = { desde: string; hasta: string; por_enviar: boolean }
+export type TramoDeTaller = { desde: string; hasta: string; por_enviar: boolean; sin_horas: string[] }
 
 /**
  * Los días en que fue del taller cada persona de planilla administrativa, que le paga
@@ -920,7 +922,10 @@ export async function diasDeTallerDeLaOficina(): Promise<Map<string, TramoDeTall
   const porPersona = new Map<string, TramoDeTaller[]>()
   for (const f of data ?? []) {
     if (!f.trabajador_id || !f.desde || !f.hasta) continue
-    porPersona.set(f.trabajador_id, [...(porPersona.get(f.trabajador_id) ?? []), { desde: f.desde, hasta: f.hasta, por_enviar: f.por_enviar === true }])
+    porPersona.set(f.trabajador_id, [
+      ...(porPersona.get(f.trabajador_id) ?? []),
+      { desde: f.desde, hasta: f.hasta, por_enviar: f.por_enviar === true, sin_horas: f.sin_horas ?? [] },
+    ])
   }
   return porPersona
 }

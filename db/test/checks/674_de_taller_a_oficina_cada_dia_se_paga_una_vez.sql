@@ -9,7 +9,10 @@
 --   4. Sus días de taller no le faltan a la oficina, esté enviada o no la planilla:
 --      los que estuvo en la oficina entre dos temporadas de taller, sí.
 --   5. El permiso de un día de taller lo cierra la planilla diaria aunque ya sea de
---      la oficina; el de un día de oficina, la regla de la oficina.
+--      la oficina; el de un día de oficina, la regla de la oficina. Lo reste quien lo
+--      reste, una sola vez.
+--   6. Quien fue y volvió no es del taller en medio, tampoco el primer mes del sistema; y
+--      de los días sin horas dentro de un tramo se avisa.
 -- Los reportes se ponen a mano, ya validados, como en el 673. Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -21,7 +24,7 @@ select test.crear_usuario('Rosa', 'Humanos', 'rrhh674@demo.pe', 'RECURSOS_HUMANO
 select test.crear_usuario('Mario', 'Maestranza', 'sup.mtz674@demo.pe', 'SUPERVISOR', (select id from public.sedes where codigo = 'QA674')) as sup_id \gset
 select set_config('prueba.rrhh', :'rrhh_id', true);
 select set_config('prueba.sup', :'sup_id', true);
-select set_config('prueba.' || k, gen_random_uuid()::text, true) from unnest(array['ivan', 'julia', 'kike', 'lila', 'memo', 'pepe', 'pd1', 'pd2', 'of1', 'of2', 'of3', 'of4', 'of5', 'of6', 'x1', 'x2', 'pm1', 'pm2']) k;
+select set_config('prueba.' || k, gen_random_uuid()::text, true) from unnest(array['ivan', 'julia', 'kike', 'lila', 'memo', 'pepe', 'pd1', 'pd2', 'of1', 'of2', 'of3', 'of4', 'of5', 'of6', 'x1', 'x2', 'pm1', 'pm2', 'rita', 'nina', 'otto', 'sara', 'tito', 'of7', 'of8', 'of9', 'pm3', 'pm4', 'pm5', 'pd3']) k;
 update public.empresa set dias_laborables = '{1,2,3,4,5,6}';
 delete from public.dias_de_taller_anteriores;
 update public.feriados set laborable = true where fecha between date '2026-09-28' and date '2026-12-22';
@@ -38,26 +41,29 @@ create or replace function pg_temp.pagar(p text, p_clave text, p_desde date, p_h
 create or replace function pg_temp.tramos(p text) returns text language sql as $$
   select coalesce(string_agg(to_char(t.desde, 'DD/MM') || '-' || to_char(t.hasta, 'DD/MM') || case when t.por_enviar then ' por enviar' else '' end, ' · ' order by t.desde), 'ninguno')
     from public.rrhh_dias_de_taller_de_la_oficina() t where t.trabajador_id = pg_temp.id(p) $$;
+-- Lo que falta restarle: «2026-11-17 20.00».
+create or replace function pg_temp.por_restar(p text) returns text language sql as $$
+  select coalesce(string_agg(d.fecha || ' ' || d.monto, ', ' order by d.fecha), 'nada') from public.rrhh_descuentos_por_aplicar(null) d where d.trabajador_id = pg_temp.id(p) $$;
 -- A cuántos de la oficina les faltan días de ese mes, además de los que ya estaban.
 create or replace function pg_temp.sin_pago(p_mes date) returns integer language sql security definer set search_path to 'public' as $$
   select o.sin_pago - coalesce(nullif(current_setting('prueba.sin_pago_' || to_char(p_mes, 'MM'), true), '')::int, 0) from public.sueldos_oficina_del_mes(p_mes) o $$;
 
--- ------------------------------------------------- Seis personas del taller
+-- ------------------------------------------------- Once personas del taller
 do $$
 declare v uuid; k text; n integer := 0;
 begin
   perform test.como_usuario(pg_temp.id('rrhh'));
   set local role authenticated;
-  foreach k in array array['ivan', 'julia', 'kike', 'lila', 'memo', 'pepe'] loop
+  foreach k in array array['ivan', 'julia', 'kike', 'lila', 'memo', 'pepe', 'rita', 'nina', 'otto', 'sara', 'tito'] loop
     n := n + 1;
-    v := public.rrhh_guardar_trabajador(pg_temp.id(k), initcap(k), 'Prueba 674', '7067400' || n, 'Soldador',
+    v := public.rrhh_guardar_trabajador(pg_temp.id(k), initcap(k), 'Prueba 674', '706740' || lpad(n::text, 2, '0'), 'Soldador',
            (select id from public.areas where codigo = 'MTZ'), '08:00', '17:00', 'Banco de Pruebas', 'AHORROS', '191-0000674-0-0' || n, null);
     v := public.rrhh_guardar_remuneracion_trabajador(pg_temp.id(k), 2400);
   end loop;
   reset role;
 end $$;
 -- Entraron el lunes 2 de noviembre.
-update public.trabajadores set fecha_ingreso = date '2026-11-02' where id = any(array[pg_temp.id('ivan'), pg_temp.id('julia'), pg_temp.id('kike'), pg_temp.id('lila'), pg_temp.id('memo'), pg_temp.id('pepe')]);
+update public.trabajadores set fecha_ingreso = date '2026-11-02' where id = any(array[pg_temp.id('ivan'), pg_temp.id('julia'), pg_temp.id('kike'), pg_temp.id('lila'), pg_temp.id('memo'), pg_temp.id('pepe'), pg_temp.id('rita'), pg_temp.id('otto'), pg_temp.id('sara'), pg_temp.id('tito')]);
 set local session_replication_role = replica;
 insert into public.reportes_diarios (id, fecha, codigo_interno, asunto, descripcion, registrado_por, visto_gerencia_por, visto_gerencia_en, visto_rrhh_por, visto_rrhh_en)
 select md5('674' || d::date)::uuid, d::date, 'PLANTA', 'Trabajo de la prueba 674', 'Trabajo del día, para la prueba.', pg_temp.id('sup'),
@@ -65,12 +71,15 @@ select md5('674' || d::date)::uuid, d::date, 'PLANTA', 'Trabajo de la prueba 674
   from generate_series(date '2026-10-01', date '2026-12-19', interval '1 day') d;
 -- Iván, hasta el sábado 14; Julia, hasta el miércoles 18; Kike, hasta el sábado 14, con dos horas extras el viernes 13.
 insert into public.reporte_diario_personal (reporte_id, trabajador_id, nombre, fecha, horas)
-select md5('674' || d::date)::uuid, pg_temp.id(q.k), initcap(q.k), d::date, case when q.k in ('kike', 'pepe') and d::date = '2026-11-13' then 10 else 8 end
+select md5('674' || d::date)::uuid, pg_temp.id(q.k), initcap(q.k), d::date, case when q.k in ('kike', 'pepe') and d::date = '2026-11-13' then 10 when q.k = 'rita' and d::date = '2026-11-17' then 6 else 8 end
   -- Lila, hasta el miércoles 18. Memo, hasta el sábado 14 y otra vez del lunes 7 al miércoles 16 de diciembre.
   -- Pepe, hasta el miércoles 18, menos el martes 10, que tuvo permiso; el viernes 13 dejó dos horas extras.
+  -- Rita, hasta el miércoles 18, con seis horas el martes 17; Sara, igual, con sus ocho. Nina, una semana de octubre, el primer mes con reportes, y dos semanas después
+  -- otra. Otto, hasta el miércoles 18, sin los días 9 al 11.
   from (values ('ivan', date '2026-11-02', date '2026-11-14'), ('julia', date '2026-11-02', date '2026-11-18'), ('kike', date '2026-11-02', date '2026-11-14'),
                ('lila', date '2026-11-02', date '2026-11-18'), ('memo', date '2026-11-02', date '2026-11-14'), ('memo', date '2026-12-07', date '2026-12-16'),
-               ('pepe', date '2026-11-02', date '2026-11-18')) q(k, desde, hasta),
+               ('pepe', date '2026-11-02', date '2026-11-18'), ('rita', date '2026-11-02', date '2026-11-18'), ('sara', date '2026-11-02', date '2026-11-18'), ('nina', date '2026-10-12', date '2026-10-17'),
+               ('nina', date '2026-10-26', date '2026-10-31'), ('otto', date '2026-11-02', date '2026-11-07'), ('otto', date '2026-11-12', date '2026-11-18')) q(k, desde, hasta),
        generate_series(q.desde, q.hasta, interval '1 day') d
  where public.es_laborable(d::date) and not (q.k = 'pepe' and d::date = '2026-11-10');
 set local session_replication_role = origin;
@@ -175,6 +184,52 @@ begin
   perform test.afirmar((select array_agg(d.fecha || ' ' || d.monto) from public.rrhh_descuentos_por_aplicar(null) d where d.trabajador_id = pg_temp.id('pepe')) = array['2026-11-25 40.00'],
     'y el de la oficina se resta de su sueldo');
   perform test.afirmar(pg_temp.tramos('pepe') = '02/11-18/11 por enviar', format('un permiso de la semana siguiente no alarga su tramo de taller (da %s)', pg_temp.tramos('pepe')));
+  reset role;
+end $$;
+
+-- El que el reporte contó como trabajado se resta una vez, aunque lo reste la oficina y la planilla salga después.
+do $$
+begin
+  perform test.como_usuario(pg_temp.id('rrhh'));
+  set local role authenticated;
+  -- Rita tuvo permiso de 4 h el martes 17, un día con 6 h en su reporte: se le restan las 2 h que cuenta de más, a S/ 10.
+  perform public.rrhh_registrar_permiso(pg_temp.id('pm3'), pg_temp.id('rita'), date '2026-11-17', 4, 'Trámite personal por la tarde.');
+  perform public.rrhh_descontar_permiso(gen_random_uuid(), pg_temp.id('pm3'));
+  perform public.rrhh_guardar_planilla_trabajador(pg_temp.id(k), 'ADMINISTRATIVA') from unnest(array['rita', 'nina', 'otto', 'sara', 'tito']) k;
+  execute pg_temp.pagar('rita', 'of7', '2026-11-19', '2026-11-30');
+  perform test.afirmar((select array_agg(d.fecha || ' ' || d.monto) from public.descuentos_del_pago d where d.oficina_pago_id = pg_temp.id('of7')) = array['2026-11-17 20.00'],
+    'el primer pago de la oficina le resta el permiso que quedaba de cuando era del taller');
+  perform test.afirmar(pg_temp.por_restar('rita') = 'nada', format('restado, no espera nada (da %s)', pg_temp.por_restar('rita')));
+  execute pg_temp.pagar('rita', 'of8', '2026-12-01', '2026-12-05');
+  perform test.afirmar(not exists (select 1 from public.descuentos_del_pago d where d.oficina_pago_id = pg_temp.id('of8')), 'y el pago siguiente no se lo resta otra vez');
+  -- Al revés: el permiso de Sara es de cuando ya era de la oficina, y lo toma la planilla de sus días de taller.
+  perform public.rrhh_registrar_permiso(pg_temp.id('pm4'), pg_temp.id('sara'), date '2026-11-25', 4, 'Trámite personal por la mañana.');
+  perform public.rrhh_descontar_permiso(gen_random_uuid(), pg_temp.id('pm4'));
+  perform public.enviar_planilla_diaria(pg_temp.id('pd3'));
+  execute pg_temp.pagar('sara', 'of9', '2026-11-19', '2026-11-30');
+  perform test.afirmar((select sum(d.monto) from public.descuentos_del_pago d where d.trabajador_id = pg_temp.id('sara')) = 40 and pg_temp.por_restar('sara') = 'nada',
+    format('el pago de la oficina no le devuelve lo que la planilla le restó bien (da %s)', pg_temp.por_restar('sara')));
+  perform test.afirmar(exists (select 1 from public.planilla_diaria_personas p where p.planilla_id = pg_temp.id('pd3') and p.trabajador_id = pg_temp.id('rita'))
+                       and not exists (select 1 from public.descuentos_del_pago d join public.planilla_diaria_personas p on p.id = d.planilla_persona_id
+                                        where p.planilla_id = pg_temp.id('pd3') and p.trabajador_id = pg_temp.id('rita'))
+                       and pg_temp.por_restar('rita') = 'nada', format('ni la planilla que le paga sus días de taller después (da %s)', pg_temp.por_restar('rita')));
+  -- Tito, de la oficina, faltó 4 h un día que ese pago ya cubría; vuelve al taller y se le resta igual.
+  execute format('select public.rrhh_registrar_pago_oficina(%L, %L, %L, %L, 1200, 0, null)', gen_random_uuid(), pg_temp.id('tito'), '2026-11-02', '2026-11-15');
+  perform public.rrhh_registrar_permiso(pg_temp.id('pm5'), pg_temp.id('tito'), date '2026-11-10', 4, 'Trámite personal por la mañana.');
+  perform public.rrhh_descontar_permiso(gen_random_uuid(), pg_temp.id('pm5'));
+  perform test.afirmar(pg_temp.por_restar('tito') = '2026-11-10 40.00', format('el permiso de un día de oficina se resta de su sueldo (da %s)', pg_temp.por_restar('tito')));
+  perform public.rrhh_guardar_planilla_trabajador(pg_temp.id('tito'), 'TALLER');
+  perform test.afirmar(pg_temp.por_restar('tito') = '2026-11-10 40.00', format('también si vuelve al taller (da %s)', pg_temp.por_restar('tito')));
+  -- 6. Nina fue dos semanas de octubre, con una en la oficina en medio.
+  perform test.afirmar(pg_temp.tramos('nina') = '01/10-18/10 · 26/10-01/11',
+    format('el primer mes con reportes es suyo entero solo hasta su primera salida (da %s)', pg_temp.tramos('nina')));
+  perform test.afirmar((select bool_and(cardinality(t.sin_horas) = 0) from public.rrhh_dias_de_taller_de_la_oficina() t where t.trabajador_id = pg_temp.id('nina')),
+    'y ahí no le falta ningún día');
+  perform test.afirmar((select t.sin_horas from public.rrhh_dias_de_taller_de_la_oficina() t where t.trabajador_id = pg_temp.id('otto')) = array['2026-11-09', '2026-11-10', '2026-11-11']::date[],
+    'de Otto se dice qué días de su tramo no tienen horas');
+  execute format('select public.rrhh_registrar_pago_oficina(%L, %L, %L, %L, 300, 0, null)', gen_random_uuid(), pg_temp.id('otto'), '2026-11-09', '2026-11-11');
+  perform test.afirmar((select bool_and(cardinality(t.sin_horas) = 0) from public.rrhh_dias_de_taller_de_la_oficina() t where t.trabajador_id = pg_temp.id('otto')),
+    'y pagados por la oficina, ya no');
   reset role;
 end $$;
 

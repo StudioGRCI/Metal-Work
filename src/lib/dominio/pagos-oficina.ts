@@ -34,6 +34,17 @@ function mesSiguiente(mes: string): string {
 /** De qué día a qué día, los dos incluidos. */
 export type Tramo = { desde: string; hasta: string }
 
+/** Los días sueltos (en orden) como tramos de días seguidos. */
+export function enTramos(dias: string[]): Tramo[] {
+  const tramos: Tramo[] = []
+  for (const d of dias) {
+    const ultimo = tramos.at(-1)
+    if (ultimo && sumarDias(ultimo.hasta, 1) === d) ultimo.hasta = d
+    else tramos.push({ desde: d, hasta: d })
+  }
+  return tramos
+}
+
 /**
  * El último día de un pago que empieza en `desde`, sin pasar la víspera del siguiente
  * día que ya está cubierto (otro pago, o la planilla diaria de cuando era del taller):

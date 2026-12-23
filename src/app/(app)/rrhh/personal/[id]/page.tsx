@@ -12,8 +12,9 @@ import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { fichaRxh, porSumarAlRecibo, recibosRxh, type FichaRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
 import { pagosDeLaPersona, tardanzasDeLaPersona, type PagoDeLaHoja, type TardanzaDeLaHoja } from '@/lib/datos/hoja-personal'
-import { listarObservaciones, listarPermisos, reglaTardanza, resumenTardanzas, trabajadorPorId, type Observacion, type Permiso } from '@/lib/datos/rrhh'
+import { listarObservaciones, listarPermisos, reglaTardanza, resumenTardanzas, tardanzasRestadas, trabajadorPorId, type Observacion, type Permiso } from '@/lib/datos/rrhh'
 import {
+  DESCUENTOS_DESDE,
   HORAS_DEL_MES,
   MOTIVO_OBSERVACION,
   TIPO_OBSERVACION,
@@ -142,6 +143,8 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
     (t) => rxh?.activo || recibosDeRxh.some((r) => !r.anulado_en && r.periodo_desde <= t.fecha && t.fecha <= r.periodo_hasta),
   ).length
   const descuento = resumen && descuentoSinElRecibo(resumen, delRecibo, regla)
+  // Quien ahora cobra con recibo: lo que un pago le restó antes, para quien ve los montos.
+  const restada = rxh?.activo && veSueldo && mes >= DESCUENTOS_DESDE ? ((await tardanzasRestadas(mes)).get(id) ?? null) : null
   const partesVisibles = (Object.keys(PARTES) as Parte[]).filter((p) => ve[p])
   const nombre = `${persona.apellidos}, ${persona.nombres}`
 
@@ -192,7 +195,7 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
             icono={Clock}
             valor={<span className="tabular">{vigentes.tardanzas.length}</span>}
             tono={descuento && descuento.porcentaje > 0 ? 'aviso' : 'neutro'}
-            pie={pieDeTardanzas(minutos, justificadas, marcas.diasConIngreso, descuento, veSueldo, delRecibo)}
+            pie={pieDeTardanzas(minutos, justificadas, marcas.diasConIngreso, descuento, veSueldo, delRecibo, rxh?.activo === true, restada)}
             href={`/rrhh/tardanzas?mes=${mes}`}
           />
           {ve.permisos && (
@@ -330,6 +333,8 @@ function pieDeTardanzas(
   descuento: { porcentaje: number; descuento: number | null } | null,
   veSueldo: boolean,
   delRecibo: number,
+  cobraConRecibo: boolean,
+  restada: { descontado: number; documentos: string | null } | null,
 ): string {
   const partes = [
     minutos > 0
@@ -340,7 +345,16 @@ function pieDeTardanzas(
   ]
   // Sin decirlo, la cifra y la cuenta de la pestaña «Tardanzas», que las muestra a todas, no calzan.
   if (justificadas > 0) partes.push(`${justificadas} ${justificadas === 1 ? 'justificada, que no cuenta' : 'justificadas, que no cuentan'}`)
-  if (delRecibo > 0) partes.push(`${delRecibo} en días que paga su recibo: no ${delRecibo === 1 ? 'resta' : 'restan'}`)
+  if (cobraConRecibo && delRecibo > 0) {
+    // Quien no ve los montos tampoco sabe si algo se le restó antes: «más» vale en los dos casos.
+    const antes = restada !== null && restada.descontado > 0
+    partes.push(veSueldo && !antes ? 'cobra con recibo: no se le resta' : 'ahora cobra con recibo: no se le resta más')
+    if (antes) {
+      partes.push(`ya se le restó ${moneda(restada.descontado)}${restada.documentos ? ` en ${restada.documentos}` : ''}`)
+    }
+  } else if (delRecibo > 0) {
+    partes.push(`${delRecibo} en días que pagó su recibo: no ${delRecibo === 1 ? 'resta' : 'restan'}`)
+  }
   if (descuento && descuento.porcentaje > 0) {
     partes.push(
       veSueldo && descuento.descuento !== null

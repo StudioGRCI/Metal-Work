@@ -90,6 +90,22 @@ export function loQueSuma(porSumar: PorSumar[], hasta: string): { items: PorSuma
 }
 
 /**
+ * Lo que hay que mirar entre el monto escrito y la marca «ya lo suma»: marcado y el
+ * monto no lo lleva, o el monto lo lleva y no se marcó. `aparta` es cuánto pasa el monto
+ * de su fijo (`null` sin monto escrito) y `suma`, cuánto vale lo que hay por sumar
+ * (`null` si no se sabe). El monto igual al fijo con la marca lo rechaza la base.
+ */
+export function avisoDeLoQueSuma({ marcada, aparta, suma }: { marcada: boolean; aparta: number | null; suma: number | null }): string | null {
+  if (aparta === null) return null
+  if (marcada && aparta === 0) return 'El monto es solo su fijo: no lleva lo que marcaste. Escribe el que dice el recibo o quita la marca.'
+  if (marcada && aparta < (suma ?? 0)) return 'El monto no llega a su fijo más lo que suma: revísalo con el recibo antes de cargarlo.'
+  if (!marcada && suma !== null && suma > 0 && aparta >= suma) {
+    return 'El monto ya pasa su fijo en lo que tiene por sumar. Si el recibo lo lleva, márcalo: sin la marca se le suma otra vez en el siguiente.'
+  }
+  return null
+}
+
+/**
  * El periodo que sigue al último recibo, para sugerirlo al cargar el
  * siguiente: el día después de su fin y, según la frecuencia, una semana, una
  * quincena (hasta el 15 o hasta fin de mes) o el mes. Sin recibo, el mes en curso.

@@ -312,7 +312,7 @@ export function DescontarPermiso({
         descripcion={descripcion}
         ancho="sm"
       >
-        <FormularioDescontar key={vez} permisoId={permisoId} alTerminar={() => setAbierta(false)} />
+        <FormularioDescontar key={vez} permisoId={permisoId} conRecibo={conRecibo} alTerminar={() => setAbierta(false)} />
       </Ventana>
     </>
   )
@@ -327,7 +327,7 @@ function enSoles(horas: number, valorHora: number | null): string {
 /** Cobra con recibo por honorarios: el permiso queda descontado, pero ningún pago se lo resta solo. */
 function queRestaConRecibo(porJustificar: number, dia: string, valorHora: number | null): string {
   const valen = valorHora === null ? '' : `, que valen${enSoles(porJustificar, valorHora)}`
-  return `Cobra con recibo por honorarios: ningún pago le resta las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar${valen}. El permiso queda como descontado y, si corresponde, su recibo va por menos.`
+  return `Cobra con recibo por honorarios: ningún pago le resta las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar${valen}. El permiso queda como descontado.`
 }
 
 /** En la oficina se le paga el sueldo: lo descontado se resta del próximo pago. */
@@ -374,7 +374,7 @@ function queRestaElTaller({
   return `${deLasHoras}. El reporte de ese día le cuenta ${horasEnTexto(nuevas)} h de ellas como trabajadas: la próxima planilla diaria se las resta${enSoles(nuevas, valorHora) ? `,${enSoles(nuevas, valorHora)}` : ''}.`
 }
 
-function FormularioDescontar({ permisoId, alTerminar }: { permisoId: string; alTerminar: () => void }) {
+function FormularioDescontar({ permisoId, conRecibo, alTerminar }: { permisoId: string; conRecibo: boolean; alTerminar: () => void }) {
   const [id] = useState(() => crypto.randomUUID())
   const { alEnviar, enviando, error } = useEnvio(descontarPermiso, alTerminar)
   return (
@@ -382,8 +382,8 @@ function FormularioDescontar({ permisoId, alTerminar }: { permisoId: string; alT
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="permiso_id" value={permisoId} />
       <p className="text-sm text-texto-suave">
-        Ya descontado, no se justifica con horas extras. Si fue un error, se anula el permiso y se vuelve a registrar: lo restado se devuelve en
-        el pago siguiente.
+        Ya descontado, no se justifica con horas extras. Si fue un error, se anula el permiso y se vuelve a registrar
+        {conRecibo ? '.' : ': lo restado se devuelve en el pago siguiente.'}
       </p>
       {error && (
         <p role="alert" className="text-sm text-peligro">

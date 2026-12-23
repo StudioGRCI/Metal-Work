@@ -5,8 +5,9 @@
  *
  *   1. Julia era del taller y pasó a la oficina a mitad del mes pasado. Pagos de
  *      la oficina no le cuenta los días que le paga la planilla diaria, «Desde»
- *      empieza el día siguiente y la ventana lo dice. El mes entero cruza la
- *      planilla: no entra y se dice con sus días.
+ *      empieza el día siguiente y la ventana lo dice, con el día de en medio en que
+ *      no tiene horas ni nadie le paga. El mes entero cruza la planilla: no entra y
+ *      se dice con sus días.
  *   2. El pago desde ese día entra. Si la respuesta no llega y se reenvía con
  *      otro monto, la ventana dice sin rojo que el primero ya quedó y solo deja
  *      cerrar.
@@ -115,7 +116,8 @@ const reportes = await consulta(
   [desde, corte, rrhhId],
 )
 for (const r of reportes)
-  for (const p of [julia, dora])
+  // Julia no fue el segundo día: ni horas ni permiso.
+  for (const p of r === reportes[1] ? [dora] : [julia, dora])
     await base.query(`insert into public.reporte_diario_personal (reporte_id, trabajador_id, nombre, fecha, horas) values ($1, $2, $3, $4, 8)`, [r.id, p.id, p.nombres, r.fecha])
 await base.query('commit')
 // Dora: tres llegadas tarde, que dan 5 % de descuento, y un permiso de dos horas.
@@ -203,7 +205,8 @@ try {
   comprobar(/Tesorería le paga su recibo/.test(await texto(v.locator('[data-como-cobra]'))), `y la ventana también (${await texto(v.locator('[data-como-cobra]'))})`)
   await elegir(julia)
   const nota = await texto(v.locator('[data-como-cobra]'))
-  comprobar(nota.includes(`al ${ddmm(corte)}: esos días se los paga la planilla diaria`) && !/recibo/.test(nota), `la de Julia dice qué días le paga la planilla (${nota})`)
+  comprobar(/La planilla diaria le paga del/.test(nota) && nota.includes(`al ${ddmm(corte)}, de cuando era del taller: este pago no los incluye`) && !/recibo/.test(nota), `la de Julia dice qué días le paga la planilla (${nota})`)
+  comprobar((await texto(v.locator('[data-sin-horas]'))).startsWith(`No tiene horas en el taller el ${ddmm(reportes[1].fecha)}, y nadie se lo paga`), 'y qué día de en medio no se lo paga nadie')
   comprobar(/esperan que los envíes/.test(nota), 'y que todavía esperan que se envíen')
   comprobar((await v.locator('input[name="desde"]').inputValue()) === sumar(corte, 1), `y «Desde» empieza el día siguiente (${await v.locator('input[name="desde"]').inputValue()})`)
   await captura(pagina, 'pago-oficina-1440', {})

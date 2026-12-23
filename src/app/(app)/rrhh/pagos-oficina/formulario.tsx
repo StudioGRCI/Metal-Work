@@ -20,7 +20,8 @@ import { anularPagoOficina, registrarPagoOficina } from './acciones'
  * elegirla. `descuentos`: lo que tiene por restar (o devolver, en negativo)
  * hasta hoy, en el orden en que la base lo aplica; `fecha` es el mes de las
  * tardanzas (su día 1) o el día del permiso. `deTaller`: los días de este mes que le
- * paga la planilla diaria, de cuando era del taller. `cubiertos`: los que ya paga eso u
+ * paga la planilla diaria, de cuando era del taller. `sinHoras`: los de en medio en que
+ * nadie le paga nada: faltó, o estuvo en la oficina y falta registrarlo. `cubiertos`: los que ya paga eso u
  * otro pago, para que el tramo sugerido no los cruce. `conRecibo`: cobra con recibo por
  * honorarios: aquí se registra solo para el costeo y no se le resta nada.
  */
@@ -30,6 +31,7 @@ export type PersonaOficina = {
   cargo: string | null
   inicio: string
   deTaller: (Tramo & { por_enviar: boolean })[]
+  sinHoras: Tramo[]
   cubiertos: Tramo[]
   conRecibo: boolean
   descuentos: { fecha: string; monto: number; detalle: string }[]
@@ -87,6 +89,12 @@ export function RegistrarPago({ personal, inicio }: { personal: PersonaOficina[]
       </Ventana>
     </>
   )
+}
+
+/** «del 02/11/2026 al 15/11/2026 y el 22/11/2026». */
+function tramosEnTexto(tramos: Tramo[]): string {
+  const textos = tramos.map((x) => (x.desde === x.hasta ? `el ${fecha(x.desde)}` : `del ${fecha(x.desde)} al ${fecha(x.hasta)}`))
+  return textos.length > 1 ? `${textos.slice(0, -1).join(', ')} y ${textos.at(-1)}` : (textos[0] ?? '')
 }
 
 function FormularioPago({
@@ -158,8 +166,7 @@ function FormularioPago({
           )}
           {elegida.deTaller.length > 0 && (
             <p>
-              Fue del taller {elegida.deTaller.map((x) => `del ${fecha(x.desde)} al ${fecha(x.hasta)}`).join(' y ')}: esos días se los paga la planilla
-              diaria, no este pago.
+              La planilla diaria le paga {tramosEnTexto(elegida.deTaller)}, de cuando era del taller: este pago no los incluye.
               {elegida.deTaller.some((x) => x.por_enviar) && (
                 <>
                   {' '}
@@ -170,6 +177,11 @@ function FormularioPago({
                   .
                 </>
               )}
+            </p>
+          )}
+          {elegida.sinHoras.length > 0 && (
+            <p data-sin-horas>
+              No tiene horas en el taller {tramosEnTexto(elegida.sinHoras)}, y nadie se lo paga: si estuvo en la oficina, regístralo en otro pago.
             </p>
           )}
         </div>

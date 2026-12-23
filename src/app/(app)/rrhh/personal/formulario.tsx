@@ -250,7 +250,7 @@ function FormularioTrabajador({
             etiqueta="Planilla"
             htmlFor={`tr-planilla-${id}`}
             requerido
-            ayuda="De taller: la que el supervisor pone en su reporte diario; su costo entra a cada unidad por sus horas. Administrativa: su sueldo lo registras en Pagos de la oficina y se reparte entre las unidades del mes. Manda la planilla, no el área."
+            ayuda="De taller: la que el supervisor pone en su reporte diario; su costo entra a cada unidad por sus horas. Administrativa: su sueldo lo registras en Pagos de la oficina y se reparte entre las unidades del mes. Manda la planilla, no el área. Si pasa de la oficina al taller, registra primero su pago de la oficina hasta su último día: después de cambiarla ya no sale en esa pantalla."
           >
             <Seleccion id={`tr-planilla-${id}`} name="planilla" required defaultValue={t?.planilla ?? ''}>
               <option value="" disabled>

@@ -14,7 +14,7 @@ import {
   pagosOficinaDelMes,
   periodosAnteriores,
 } from '@/lib/datos/rrhh'
-import { diasEntre, diasSinPago, finDeMes, parteDelMes, type Tramo } from '@/lib/dominio/pagos-oficina'
+import { diasEntre, diasSinPago, enTramos, finDeMes, parteDelMes, type Tramo } from '@/lib/dominio/pagos-oficina'
 import { mesDeLima, mesValido, mesVecino } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, mesLargo, moneda, sumarDias } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
@@ -69,6 +69,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
   const nombre = (t: { nombres: string; apellidos: string }) => `${t.nombres} ${t.apellidos}`
   // Los días de este mes en que era del taller: se los paga la planilla diaria.
   const tallerDelMes = (id: string) => (deTaller.get(id) ?? []).filter((x) => x.desde <= fin && x.hasta >= inicio)
+  const sinHoras = (id: string) => enTramos(tallerDelMes(id).flatMap((x) => x.sin_horas).filter((d) => d >= inicio && d <= fin))
   // Lo que el pago nuevo no puede volver a pagar.
   const cubiertos = (id: string): Tramo[] => [...pagosDe(id), ...(deTaller.get(id) ?? [])].map(({ desde, hasta }) => ({ desde, hasta }))
   // Al elegir a la persona, «Desde» se llena con su primer día sin pago, o con el día
@@ -104,6 +105,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                 cargo: t.cargo,
                 inicio: primerDiaLibre(t.id),
                 deTaller: tallerDelMes(t.id),
+                sinHoras: sinHoras(t.id),
                 cubiertos: cubiertos(t.id),
                 conRecibo: conRecibo.personas.has(t.id),
                 descuentos: descuentos

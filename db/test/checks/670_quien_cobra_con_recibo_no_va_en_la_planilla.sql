@@ -14,6 +14,8 @@
 --      Contabilidad solo las horas. Lo que el recibo dice que suma queda anotado con
 --      él y no se paga otra vez; lo que no dice, sigue esperando; anulado, vuelve.
 --   7. Lo que la planilla le restó de más antes de que emitiera recibo, también.
+--   8. Lo que se marca que suma tiene que estar en el monto, y un recibo no hace devolver
+--      lo que un pago de la oficina restó bien.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -38,7 +40,7 @@ select set_config('prueba.sup', :'sup_id', true);
 select set_config('prueba.tesoreria', :'tesoreria_id', true);
 select set_config('prueba.contabilidad', :'contabilidad_id', true);
 select set_config('prueba.' || k, gen_random_uuid()::text, true)
-  from unnest(array['carla', 'juan', 'olga', 'pd1', 'pd2', 'rec1', 'rec2', 'rec3', 'rec4', 'rec5', 'x1', 'x2', 'x3', 'pd3']) k;
+  from unnest(array['carla', 'juan', 'olga', 'pd1', 'pd2', 'rec1', 'rec2', 'rec3', 'rec4', 'rec5', 'of1', 'x1', 'x2', 'x3', 'pd3']) k;
 select set_config('prueba.ruc', (select '1070000670' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000670' || d) limit 1), true);
 select set_config('prueba.ruc3', (select '1070000672' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000672' || d) limit 1), true);
 select set_config('prueba.ruc2', (select '1070000671' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000671' || d) limit 1), true);
@@ -74,8 +76,8 @@ create or replace function pg_temp.sin_sumar(p text) returns text language sql a
 -- Lo que la ventana manda de vuelta.
 create or replace function pg_temp.claves(p text, p_hasta date) returns text[] language sql as $$
   select array_agg(x.clave) from public.rxh_personal_por_sumar() x where x.trabajador_id = pg_temp.id(p) and x.fecha <= p_hasta $$;
-create or replace function pg_temp.registrar(p_clave text, p text, p_numero text, p_desde date, p_hasta date, p_ruta text, p_suma text[]) returns uuid language sql as $$
-  select public.rrhh_registrar_rxh_personal(pg_temp.id(p_clave), pg_temp.id(p), p_numero, pg_temp.dia(1), p_desde, p_hasta, 1200, false, null, p_ruta, p_suma) $$;
+create or replace function pg_temp.registrar(p_clave text, p text, p_numero text, p_desde date, p_hasta date, p_ruta text, p_suma text[], p_monto numeric default 1225) returns uuid language sql as $$
+  select public.rrhh_registrar_rxh_personal(pg_temp.id(p_clave), pg_temp.id(p), p_numero, pg_temp.dia(1), p_desde, p_hasta, p_monto, false, null, p_ruta, p_suma) $$;
 
 -- ------------------------------------------------- RR. HH.: Carla y Juan (taller), Olga (oficina)
 do $$
@@ -230,6 +232,8 @@ begin
   perform public.anular_planilla_diaria(pg_temp.id('pd2'), 'Se le paga con su recibo, no por la planilla.');
   perform test.debe_fallar(format('select pg_temp.registrar(''rec2'', ''carla'', ''E001-671'', %L, %L, %L, array[''EXTRAS de otro día''])', pg_temp.dia(2), pg_temp.dia(1), v_ruta),
     'si lo que hay por sumar cambió, no entra', 'cambió mientras lo llenabas');
+  perform test.debe_fallar(format('select pg_temp.registrar(''rec2'', ''carla'', ''E001-671'', %L, %L, %L, pg_temp.claves(''carla'', %L), 1200)', pg_temp.dia(2), pg_temp.dia(1), v_ruta, pg_temp.dia(1)),
+    'ni con su monto fijo tal cual, que no lleva las extras', 'El monto es solo su fijo');
   perform pg_temp.registrar('rec2', 'carla', 'E001-671', pg_temp.dia(2), pg_temp.dia(1), v_ruta, pg_temp.claves('carla', pg_temp.dia(1)));
   perform test.afirmar(pg_temp.fuera('carla') = 0 and pg_temp.por_enviar('carla') = 0, 'todo queda pagado por un solo camino');
   perform test.afirmar(pg_temp.sin_sumar('carla') = 'nada' and not exists (select 1 from public.horas_extras_por_decidir() x where x.trabajador_id = pg_temp.id('carla')),
@@ -298,6 +302,26 @@ begin
   perform public.rrhh_anular_rxh_personal(pg_temp.id('rec4'), 'Se cargó con el número de otro recibo.');
   perform test.afirmar(pg_temp.por_enviar('juan') = 2 and pg_temp.descuento('juan') = -120,
     format('anulado el recibo, la planilla le paga las extras y le devuelve los S/ 120: da %s y %s', pg_temp.por_enviar('juan'), pg_temp.descuento('juan')));
+  reset role;
+end $$;
+
+-- ------------------------------------------------- 8. El recibo y un pago de la oficina de los mismos días
+do $$
+declare v_ruta text;
+begin
+  perform pg_temp.como('rrhh');
+  set local role authenticated;
+  -- A Olga, de la oficina, el pago del mes le restó su tardanza; después se anota que cobra con recibo.
+  perform public.rrhh_guardar_rxh_trabajador(pg_temp.id('olga'), null, null, null, null, false);
+  perform public.rrhh_registrar_pago_oficina(pg_temp.id('of1'), pg_temp.id('olga'), pg_temp.dia(4), pg_temp.dia(3), 2280, 0, null);
+  perform test.afirmar((select sum(d.monto) from public.descuentos_del_pago d where d.oficina_pago_id = pg_temp.id('of1')) = 120, 'el pago de la oficina le restó su tardanza');
+  perform public.rrhh_guardar_rxh_trabajador(pg_temp.id('olga'), current_setting('prueba.ruc2'), 1500, 'MENSUAL', false, true);
+  perform test.afirmar(pg_temp.sin_sumar('olga') = 'nada', format('lo restado con razón no se devuelve (da %s)', pg_temp.sin_sumar('olga')));
+  v_ruta := pg_temp.recibo('olga');
+  perform test.debe_fallar(format('select pg_temp.registrar(''rec5'', ''olga'', ''E001-675'', %L, %L, %L, null, 1500)', pg_temp.dia(4), pg_temp.dia(1), v_ruta),
+    'el recibo de esos mismos días lo haría devolver: no entra', 'en un pago de la oficina, que le restó tardanzas o permisos');
+  perform pg_temp.registrar('rec5', 'olga', 'E001-675', pg_temp.dia(2), pg_temp.dia(1), v_ruta, null, 1500);
+  perform test.afirmar(pg_temp.sin_sumar('olga') = 'nada', 'desde el día siguiente a ese pago sí, y no hay nada que devolver');
   reset role;
 end $$;
 

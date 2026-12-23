@@ -27297,6 +27297,7 @@ export type Database = {
           desde: string | null
           hasta: string | null
           por_enviar: boolean | null
+          sin_horas: string[] | null
         }[]
       }
       rrhh_dni_de_trabajadores: {

@@ -28,7 +28,7 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "permisos_por_dia()": ["ac7d2327edd16a4e36edb719247d36a4", "782939e8165bba15ba1d16b0d9b31980"],
+    "permisos_por_dia()": ["ac7d2327edd16a4e36edb719247d36a4", "8af7813981759b7232ccc0685d9087ab"],
     "sueldos_oficina_del_mes(date)": ["5a6213c199628fa14f33635d182c9998", "938df2a29a12814a6ac522a0d40949de"]
   }';
   firma text;
@@ -87,7 +87,9 @@ begin
     select a.trabajador_id,
            case
              -- Antes del primer reporte del sistema no hay cómo saberlo: ese mes es suyo entero.
-             when date_trunc('month', a.primero) = (select date_trunc('month', min(r.fecha)) from public.reportes_diarios r where r.anulado_en is null)
+             -- Solo su primer tramo: si fue y volvió, lo de en medio lo estuvo en la oficina.
+             when a.primero = min(a.primero) over (partition by a.trabajador_id)
+                  and date_trunc('month', a.primero) = (select date_trunc('month', min(r.fecha)) from public.reportes_diarios r where r.anulado_en is null)
                then date_trunc('month', a.primero)::date
              -- Entró esa semana y faltó sus primeros días: también eran del taller.
              when o.fecha_ingreso between date_trunc('week', a.primero)::date and a.primero then o.fecha_ingreso
@@ -118,7 +120,7 @@ comment on function public.dias_de_taller_de_la_oficina() is
 
 -- 2. Lo que lee la pantalla --------------------------------------------------------------------------
 create or replace function public.rrhh_dias_de_taller_de_la_oficina()
-returns table (trabajador_id uuid, desde date, hasta date, por_enviar boolean)
+returns table (trabajador_id uuid, desde date, hasta date, por_enviar boolean, sin_horas date[])
 language plpgsql
 stable security definer
 set search_path to 'public'
@@ -129,9 +131,25 @@ begin
   return query
   with espera as materialized (
     select v.trabajador_id, v.fecha from public.planilla_diaria_pendiente() v where v.concepto <> 'EXTRAS'
+  ), reporte as materialized (
+    select distinct l.trabajador_id, l.fecha
+      from public.reporte_diario_personal l
+      join public.reportes_diarios r on r.id = l.reporte_id and r.anulado_en is null
   )
   select t.trabajador_id, t.desde, t.hasta,
-         exists (select 1 from espera e where e.trabajador_id = t.trabajador_id and e.fecha between t.desde and t.hasta)
+         exists (select 1 from espera e where e.trabajador_id = t.trabajador_id and e.fecha between t.desde and t.hasta),
+         -- Entre su primer y su último reporte del tramo, los días de taller en que no hay nada
+         -- suyo: o faltó, o estuvo en la oficina y ese pago no está registrado.
+         coalesce((select array_agg(g.d::date order by g.d)
+                     from (select min(x.fecha) as de, max(x.fecha) as a from reporte x
+                            where x.trabajador_id = t.trabajador_id and x.fecha between t.desde and t.hasta) b
+                     cross join lateral generate_series(b.de, b.a, interval '1 day') g(d)
+                    where public.es_laborable(g.d::date)
+                      and not exists (select 1 from reporte x where x.trabajador_id = t.trabajador_id and x.fecha = g.d::date)
+                      and not exists (select 1 from public.permisos_personal q
+                                       where q.trabajador_id = t.trabajador_id and q.anulado_en is null and q.fecha = g.d::date)
+                      and not exists (select 1 from public.oficina_pagos o
+                                       where o.trabajador_id = t.trabajador_id and o.anulado_en is null and g.d::date between o.desde and o.hasta)), '{}')
     from public.dias_de_taller_de_la_oficina() t
    order by t.trabajador_id, t.desde;
 end;
@@ -139,7 +157,7 @@ $$;
 revoke all on function public.rrhh_dias_de_taller_de_la_oficina() from public, anon;
 grant execute on function public.rrhh_dias_de_taller_de_la_oficina() to authenticated;
 comment on function public.rrhh_dias_de_taller_de_la_oficina() is
-  'Los tramos en que fue del taller cada persona de planilla administrativa, y si algo de ellos espera en la planilla diaria: Pagos de la oficina no los pide. Exige rrhh.personal.';
+  'Los tramos en que fue del taller cada persona de planilla administrativa, y si algo de ellos espera en la planilla diaria: Pagos de la oficina no los pide. sin_horas: los días de taller de ese tramo sin horas, permiso ni pago, que nadie le paga. Exige rrhh.personal.';
 
 -- 3. Los permisos de esos días los cierra la planilla diaria ----------------------------------------
 CREATE OR REPLACE FUNCTION public.permisos_por_dia()
@@ -178,7 +196,7 @@ AS $function$
       from public.jornadas_validadas() j
      where exists (select 1 from dia d where d.trabajador_id = j.trabajador_id and d.fecha = j.fecha)
   ), donde as (
-    -- Dónde se restó ya ese día: en la planilla diaria (taller) o en un pago de la oficina.
+    -- Dónde se restó ya: en la planilla diaria (taller) o en un pago de la oficina.
     select v.trabajador_id, v.fecha, bool_or(v.planilla_persona_id is not null) as taller
       from public.descuentos_vigentes() v
      where v.concepto = 'PERMISO'
@@ -186,16 +204,15 @@ AS $function$
   ), tramo as materialized (
     select y.trabajador_id, y.desde, y.hasta from public.dias_de_taller_de_la_oficina() y
   ), base as (
-    -- Un día ya restado o pagado se sigue contando con la planilla de entonces:
-    -- pasar a alguien de taller a la oficina (o al revés) no recalcula lo ya pagado.
-    -- Y el que todavía no, con la de ese día: el permiso de cuando era del taller lo
-    -- cierra la planilla diaria, aunque ella salga después del pase.
+    -- Cada día se cuenta con la regla de lo que fue ese día, y no con la de hoy ni con la
+    -- del pago que lo restó: si lo restó la oficina, el permiso de un día de taller sigue
+    -- siendo del taller, o el pago siguiente lo restaba otra vez.
     select d.trabajador_id, d.fecha,
-           coalesce(o.taller, case when g.horas > 0 then true end,
-                    w.planilla = 'TALLER'
-                    or exists (select 1 from tramo y where y.trabajador_id = d.trabajador_id and d.fecha between y.desde and y.hasta)
-                       and not exists (select 1 from public.oficina_pagos c
-                                        where c.trabajador_id = d.trabajador_id and c.anulado_en is null and d.fecha between c.desde and c.hasta)) as taller,
+           case when g.horas > 0 then true
+                when exists (select 1 from public.oficina_pagos c
+                              where c.trabajador_id = d.trabajador_id and c.anulado_en is null and d.fecha between c.desde and c.hasta) then false
+                when w.planilla = 'TALLER' then coalesce(o.taller, true)
+                else exists (select 1 from tramo y where y.trabajador_id = d.trabajador_id and d.fecha between y.desde and y.hasta) end as taller,
            coalesce(x.horas, 0) as horas_permiso, coalesce(x.justificadas, 0) as justificadas,
            coalesce(x.descontadas, 0) as descontadas, coalesce(j.ordinarias, 0) as ordinarias,
            coalesce(g.horas, 0) as pagadas

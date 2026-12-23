@@ -27,7 +27,7 @@ select test.crear_usuario('Mario', 'Maestranza', 'sup.mtz673@demo.pe', 'SUPERVIS
 select set_config('prueba.rrhh', :'rrhh_id', true);
 select set_config('prueba.sup', :'sup_id', true);
 select set_config('prueba.' || k, gen_random_uuid()::text, true)
-  from unnest(array['ana', 'beto', 'caro', 'dora', 'elsa', 'fito', 'hugo', 'pd1', 'pd2']) k;
+  from unnest(array['ana', 'beto', 'caro', 'dora', 'elsa', 'fito', 'hugo', 'ivo', 'gina', 'pd1', 'pd2']) k;
 -- El calendario de la prueba no depende del de la empresa: de lunes a sábado, con
 -- un feriado entre semana y otro en domingo.
 update public.empresa set dias_laborables = '{1,2,3,4,5,6}';
@@ -67,7 +67,7 @@ declare v uuid; k text; n integer := 0;
 begin
   perform pg_temp.como('rrhh');
   set local role authenticated;
-  foreach k in array array['ana', 'beto', 'caro', 'dora', 'elsa', 'fito', 'hugo'] loop
+  foreach k in array array['ana', 'beto', 'caro', 'dora', 'elsa', 'fito', 'hugo', 'ivo', 'gina'] loop
     n := n + 1;
     v := public.rrhh_guardar_trabajador(pg_temp.id(k), initcap(k), 'Prueba 673', '7067300' || n, 'Soldador',
            (select id from public.areas where codigo = 'MTZ'), '08:00', '17:00', 'Banco de Pruebas', 'AHORROS', '191-0000673-0-0' || n, null);
@@ -238,6 +238,33 @@ begin
   reset role;
 end $$;
 rollback to savepoint cierre;
+
+-- El cierre de fin de año cae en dos meses: el que no tiene ningún día trabajado también se paga.
+savepoint fin_de_ano;
+insert into public.feriados (fecha, nombre, laborable)
+select d::date, 'Cierre de la prueba', false from generate_series(date '2025-12-29', date '2026-01-03', interval '1 day') d
+union all
+select d::date, 'Cierre de la prueba', false from generate_series(date '2026-11-30', date '2026-12-05', interval '1 day') d
+on conflict (fecha) do update set laborable = false;
+set local session_replication_role = replica;
+-- Ivo fue del taller hasta el cierre; el lunes 5 de enero empezó en la oficina.
+select pg_temp.trabajo_de('ivo', date '2025-11-24', date '2025-12-27');
+update public.trabajadores set planilla = 'ADMINISTRATIVA' where id = pg_temp.id('ivo');
+-- Gina entró el lunes 30 de noviembre, el primer día de otro cierre, y fue desde el lunes 7.
+update public.trabajadores set fecha_ingreso = date '2026-11-30' where id = pg_temp.id('gina');
+select pg_temp.trabajo_de('gina', date '2026-12-07', date '2026-12-12');
+set local session_replication_role = origin;
+do $$
+begin
+  perform pg_temp.como('rrhh');
+  set local role authenticated;
+  perform test.afirmar(pg_temp.horas('ivo', '2025-12-01') = 240, format('diciembre, completo (da %s)', pg_temp.horas('ivo', '2025-12-01')));
+  perform test.afirmar(pg_temp.horas('ivo', '2026-01-01') = 32,
+    format('y del cierre, sus cuatro días de enero, hasta la víspera de empezar en la oficina (da %s)', pg_temp.horas('ivo', '2026-01-01')));
+  perform test.afirmar(pg_temp.horas('gina', '2026-11-01') = 8, format('quien entra con el taller cerrado cobra desde ese día (da %s)', pg_temp.horas('gina', '2026-11-01')));
+  reset role;
+end $$;
+rollback to savepoint fin_de_ano;
 
 -- ------------------------------------------------- 6. La planilla
 do $$
