@@ -277,6 +277,8 @@ const rrhh = await entrar(CUENTAS.rrhh)
   await casilla.check()
   await recibo.locator('input[name="hasta"]').fill(desde)
   comprobar(conExtras > desde && (await texto(extras)) === '' && (await casilla.count()) === 0, `un recibo que termina antes no las ofrece (son del ${conExtras})`)
+  await recibo.locator('input[name="hasta"]').fill(hasta)
+  comprobar((await casilla.count()) === 1 && !(await casilla.isChecked()), 'y al volver al día de antes, las ofrece sin marcar: hay que marcarlas otra vez')
   await recibo.getByRole('button', { name: 'Cancelar' }).click()
   await cerrada(pagina)
 
