@@ -37,7 +37,8 @@ export type MaterialParaContar = {
  * (`/almacen/kardex?contar=`); la ventana nace abierta con él.
  */
 export function ConteoFisico({ materiales, unidades, inicial }: { materiales: MaterialParaContar[]; unidades: UnidadDeMedida[]; inicial?: string }) {
-  const deInicio = inicial ? materiales.find((m) => m.id === inicial) : undefined
+  // Ya confirmada, la dirección que queda en la barra no la vuelve a abrir.
+  const deInicio = inicial ? materiales.find((m) => m.id === inicial && m.unidad_pendiente) : undefined
   const [abierta, setAbierta] = useState(Boolean(deInicio))
   const [id, setId] = useState(() => crypto.randomUUID())
   const [materialId, setMaterialId] = useState(deInicio?.id ?? '')

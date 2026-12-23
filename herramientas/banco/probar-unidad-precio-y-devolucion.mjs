@@ -14,11 +14,14 @@
  *      dice que no hay cuando no hay, y si no se pueden leer deja reintentar.
  *   4. Lo que dejó el conductor: 2.01 M entran.
  *   5. El conteo inicial en Excel: trae «UND por confirmar», lee 4.02 y lo confirma.
- *   6. Diseño: no retira un material con saldo y la fila dice por qué.
- *   7. Logística: corrige el precio que Almacén anotó a mano y el costeo lo usa;
+ *   6. La revisión de un RQ dice, antes de enviar, que lo contado en UND no se
+ *      revisa en KG, también con el material que se elige para un insumo nuevo.
+ *   7. Diseño: no retira un material con saldo y la fila dice por qué; y le llegó
+ *      el aviso de que Almacén cambió la unidad de lo que está en su lista.
+ *   8. Logística: corrige el precio que Almacén anotó a mano y el costeo lo usa;
  *      con una compra con OC, la ventana dice que esa manda.
- *   8. Si una lista no se puede leer, el kardex abre y lo dice, en vez de caerse.
- *   9. Lo mismo en el teléfono (390 px), sin que nada se salga.
+ *   9. Si una lista no se puede leer, el kardex abre y lo dice, en vez de caerse.
+ *  10. Lo mismo en el teléfono (390 px), sin que nada se salga.
  *
  * Siembra materiales propios (`PRB-U06-…`). La compra que valida queda recibida.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_CHROMIUM.
@@ -40,6 +43,7 @@ const CUENTAS = {
   gerencia: 'gerencia.local@metalwork.test',
   conductor: 'conductor.local@metalwork.test',
   diseno: 'diseno.local@metalwork.test',
+  requerimientos: 'requerimientos.local@metalwork.test',
 }
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
@@ -89,6 +93,8 @@ for (const [clave, nombre, unidad, pendiente] of [
   ['ingreso', 'Soldadura de prueba', 'UND', true],
   ['ingreso390', 'Alambre de prueba', 'UND', true],
   ['atado', 'Pintura contada en unidades', 'UND', true],
+  ['atado390', 'Esmalte contado en unidades', 'UND', true],
+  ['contado', 'Barniz contado en unidades', 'UND', true],
   ['conteo', 'Thinner de prueba', 'UND', true],
   ['conteo390', 'Lija de prueba', 'UND', true],
   ['inicial', 'Perno de prueba', 'UND', true],
@@ -101,7 +107,7 @@ for (const [clave, nombre, unidad, pendiente] of [
   const [m] = await consulta(
     `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente)
      values ($1, $2, (select id from public.categorias_material where activo and almacen = 'CONSUMIBLES' order by codigo limit 1),
-             (select id from public.unidades_medida where codigo = $3), $4) returning id::text, codigo, descripcion`,
+             (select id from public.unidades_medida where codigo = $3), $4) returning id::text, codigo, descripcion, categoria_id::text`,
     [`PRB-U06-${clave.toUpperCase()}-${sufijo}`, `${nombre} ${sufijo}`, unidad, pendiente],
   )
   mat[clave] = m
@@ -111,8 +117,13 @@ const unidadDe = async (id) => (await consulta(
 const saldoDe = async (id) => Number((await consulta('select existencia from public.v_existencias_materiales where material_id = $1', [id]))[0]?.existencia ?? 0)
 const [{ id: usuarioAlmacen }] = await consulta('select id::text from public.usuarios where correo = $1', [CUENTAS.almacen])
 
+// `ingreso` y `conteo390` están en la lista de Diseño de un código sin OT todavía.
+const CODIGO = `BANCO-U06-${sufijo}`
+await consulta(`insert into public.codigo_materiales (codigo_interno, material_id, cantidad, creado_por)
+  select $1, x::uuid, 20, (select id from public.usuarios where correo = $3) from unnest($2::text[]) x`, [CODIGO, [mat.ingreso.id, mat.conteo390.id], CUENTAS.diseno])
+
 // `viejo` salió hace 50 días y después se unió a `queda`; encima, 120 salidas de otro.
-for (const m of [mat.queda, mat.viejo, mat.sinsalidas, mat.atado]) {
+for (const m of [mat.queda, mat.viejo, mat.sinsalidas, mat.atado, mat.atado390]) {
   await consulta(`insert into public.movimientos_materiales (id, tipo, material_id, cantidad, origen, documento_referencia, registrado_por, precio_unitario, moneda, registrado_en)
     values (gen_random_uuid(), 'INGRESO', $1, 200, 'INGRESO_GENERAL', 'GR U06', $2, 7, 'PEN', now() - interval '60 days')`, [m.id, usuarioAlmacen])
 }
@@ -176,6 +187,19 @@ async function abrirIngreso(pagina, m) {
   await pagina.fill('#ing-material', m.descripcion.toLowerCase())
 }
 const kg = (await consulta(`select id::text from public.unidades_medida where codigo = 'KG'`))[0].id
+// Contado en UND, sin movimientos, y con su precio por UND.
+await como(CUENTAS.almacen, `select public.registrar_ajustes_de_inventario(gen_random_uuid(), 'CONTEO', 'Conteo del banco', $1::jsonb)`,
+  [JSON.stringify([{ id: crypto.randomUUID(), material: mat.contado.id, saldo_visto: 0, cantidad: 20 }])])
+await como(CUENTAS.logistica, `select public.valorizar_material(gen_random_uuid(), $1, 5, 'PEN', 'Precio por UND del banco')`, [mat.contado.id])
+
+// Un RQ en KG: lo que ya se contó en UND, y un insumo nuevo que Almacén buscará en el catálogo.
+const rq = crypto.randomUUID()
+await como(CUENTAS.requerimientos, `select public.emitir_requerimiento($1, 'OPERACION', (select id from public.areas where codigo = 'MTZ'), $2, 'Prueba de la unidad por confirmar', null, $3::jsonb)`,
+  [rq, CODIGO, JSON.stringify([
+    { material_id: mat.atado.id, cantidad: 3, unidad_medida_id: kg },
+    { nuevo: true, descripcion: `Pintura nueva ${sufijo}`, cantidad: 2, unidad_medida_id: kg, categoria_id: mat.atado.categoria_id },
+  ])])
+const [{ numero: numeroRq }] = await consulta('select numero from public.requerimientos where id = $1', [rq])
 const noSeSale = async (pagina, que) => {
   const ancho = await pagina.evaluate(() => document.documentElement.scrollWidth)
   const v = await ventana(pagina).evaluate((d) => ({ de: d.scrollWidth, en: d.clientWidth })).catch(() => ({ de: 0, en: 0 }))
@@ -218,7 +242,7 @@ async function cuentaEnKilos(pagina, m, ancho) {
   comprobar((await texto(ventana(pagina))).includes('Unidad en que se cuenta'), `${ancho}: el conteo pregunta en qué se cuenta`)
   await pagina.selectOption('#conteo-unidad', kg)
   await pagina.fill('#conteo-cantidad', '0')
-  comprobar((await texto(ventana(pagina))).includes('Contar 0 no confirma la unidad'), `${ancho}: contar 0 no la confirma, y lo dice`)
+  comprobar((await texto(ventana(pagina))).includes('Contar 0 no confirma la unidad') && !(await texto(ventana(pagina))).includes('queda la que elijas'), `${ancho}: contar 0 no la confirma, y lo dice`)
   await pagina.fill('#conteo-cantidad', '2.01')
   await pagina.fill('#conteo-motivo', 'Conteo del banco, punto 06')
   await noSeSale(pagina, `${ancho}: el conteo`)
@@ -237,7 +261,7 @@ async function cuentaEnKilos(pagina, m, ancho) {
   await abrirIngreso(pagina, mat.atado)
   comprobar((await pagina.locator('#ing-unidad-confirmada').inputValue()) !== '', 'con saldo propone la unidad en que ya se contó')
   await pagina.selectOption('#ing-unidad-confirmada', kg)
-  comprobar(/Hay 200 UND en el almacén: mientras haya saldo, no pasa a KG\. Regístralo en UND/.test(await texto(ventana(pagina))), 'el ingreso avisa antes de enviar que hay 200 UND')
+  comprobar(/Hay 200 UND en el almacén: mientras haya saldo, no pasa a KG\. Regístralo en UND o, si de verdad va en KG, haz antes un «Conteo físico» de 0/.test(await texto(ventana(pagina))), 'el ingreso avisa antes de enviar que hay 200 UND')
   await pagina.fill('#ing-cantidad', '5')
   await pagina.fill('#ing-doc', 'Factura U06')
   await pagina.getByRole('button', { name: 'Confirmar ingreso' }).click()
@@ -263,6 +287,36 @@ async function cuentaEnKilos(pagina, m, ancho) {
   await foto(pagina, 'inventario-1440')
   await porConfirmar.getByRole('link').click()
   comprobar((await espera(pagina.locator('#conteo-unidad'))) && (await texto(ventana(pagina))).includes('Saldo registrado: 200 UND'), 'y el enlace abre el conteo de ese material')
+  // Lo contado en la que no era tiene salida: 0 y otra vez, y el precio por UND no pasa a KG.
+  const cuenta = async (cuanto) => {
+    await ir(pagina, `/almacen/kardex?contar=${mat.contado.id}`)
+    await pagina.selectOption('#conteo-unidad', kg)
+    await pagina.fill('#conteo-cantidad', cuanto)
+    await pagina.fill('#conteo-motivo', 'Estaba en la unidad que no era')
+    await pagina.getByRole('button', { name: 'Guardar conteo' }).click()
+    await espera(pagina.locator('#conteo-cantidad'), 'detached')
+  }
+  await cuenta('0')
+  comprobar((await saldoDe(mat.contado.id)) === 0 && (await unidadDe(mat.contado.id)) === 'UND por confirmar', 'contar 0 lo deja en 0 y sin confirmar')
+  await cuenta('7.5')
+  comprobar((await saldoDe(mat.contado.id)) === 7.5 && (await unidadDe(mat.contado.id)) === 'KG', `y el siguiente conteo lo confirma en KG (${await saldoDe(mat.contado.id)} ${await unidadDe(mat.contado.id)})`)
+  const [porUnd] = await consulta('select precio::float8 as p from public.precio_de_salida($1, now())', [mat.contado.id])
+  comprobar((porUnd?.p ?? null) === null, `los S/ 5 por UND ya no valen por KG (${JSON.stringify(porUnd)})`)
+  await ir(pagina, `/almacen/kardex?contar=${mat.contado.id}`)
+  comprobar((await pagina.locator('#conteo-unidad').count()) === 0 && (await pagina.locator('[role="dialog"]').count()) === 0, 'confirmada, la dirección ya no abre el conteo')
+
+  // La revisión de un RQ que lo pide en KG.
+  await ir(pagina, '/requerimientos/atencion')
+  await pagina.locator('tr', { hasText: numeroRq }).getByRole('button', { name: 'Revisar stock' }).click()
+  await espera(ventana(pagina))
+  comprobar(/Ya se contó en UND: así no se puede revisar en KG\. Pide que lo anulen y lo registren en UND/.test(await texto(ventana(pagina).locator('[data-unidad-que-choca]').first()).catch(() => '')), 'la revisión del RQ dice antes que 200 UND no se revisan en KG')
+  await elegir(pagina, `rq-mat-${rq}-2`, mat.atado390.codigo)
+  comprobar((await ventana(pagina).locator('[data-unidad-que-choca]').count()) === 2 && (await texto(ventana(pagina).locator('[data-unidad-que-choca]').last())).includes('Elige otro material'), 'y del que se elige para el insumo nuevo, que elija otro')
+  await foto(pagina, 'revisar-rq-1440')
+  await ventana(pagina).getByRole('button', { name: 'No tengo nada' }).click()
+  await ventana(pagina).getByRole('button', { name: 'Guardar la revisión' }).click()
+  const noRevisa = ventana(pagina).getByRole('alert')
+  comprobar((await espera(noRevisa.first())) && (await texto(noRevisa.first())).includes('Pide que lo anulen y lo registren en UND'), `y la base responde lo mismo: «${await texto(noRevisa.first()).catch(() => '')}»`)
   await ir(pagina, '/almacen/kardex')
   await cuentaEnKilos(pagina, mat.conteo, 1440)
 
@@ -278,6 +332,7 @@ async function cuentaEnKilos(pagina, m, ancho) {
   await pagina.route('**/almacen/kardex**', (r) => (r.request().method() === 'POST' && cortar ? r.abort() : r.continue()))
   await pagina.fill('#ing-material', mat.queda.descripcion)
   comprobar(await espera(ventana(pagina).getByText('No se pudieron leer las entregas')), 'sin conexión, dice que no se pudieron leer')
+  comprobar(await pagina.getByRole('button', { name: 'Confirmar ingreso' }).isDisabled(), 'ni deja confirmar sin saberlas')
   await foto(pagina, 'devolucion-sin-leer-1440')
   cortar = false
   const antes = errores.length
@@ -350,6 +405,11 @@ async function cuentaEnKilos(pagina, m, ancho) {
   const porque = pagina.getByText(/No se retira «/)
   comprobar((await espera(porque.first())) && /hay .* UND en el almacén/.test(await texto(porque.first())), `Diseño no retira lo que tiene saldo: «${await texto(porque.first()).catch(() => '')}»`)
   await foto(pagina, 'diseno-1440')
+  const [aviso] = await consulta(`select titulo, cuerpo, ruta from public.notificaciones where origen_id = $1 and usuario_id = (select id from public.usuarios where correo = $2)`, [mat.ingreso.id, CUENTAS.diseno])
+  comprobar(aviso?.cuerpo.includes('en KG y figuraba en UND') && aviso.cuerpo.includes(CODIGO), `y sabe que Almacén cambió la unidad de lo que está en su lista: «${aviso?.titulo} · ${aviso?.cuerpo}»`)
+  await ir(pagina, aviso?.ruta ?? '/')
+  comprobar((await texto(pagina.locator('main'))).includes(CODIGO), `el aviso lleva a ese código (${aviso?.ruta})`)
+  await foto(pagina, 'diseno-aviso-1440')
   comprobar((await consulta('select activo from public.materiales where id = $1', [mat.queda.id]))[0].activo, 'y sigue en el catálogo')
   await contexto.close()
 }

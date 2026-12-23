@@ -20,6 +20,10 @@
 -- fije otro: es una compra más nueva. Lo devuelto por el taller trae el precio
 -- con el que salió, que no es un precio nuevo: solo cuenta si no hay otro.
 --
+-- Si la unidad del material cambió, el precio que Logística fijó antes era por la
+-- otra y no vale (`materiales.unidad_desde`, `20270106100000`): sale «sin precio»
+-- hasta que lo fije de nuevo.
+--
 -- Valorización enseña los dos: la última compra (también la escrita a mano, y
 -- cuál es) y el de Logística, con el que usa el costeo. Antes, al ganar el de
 -- Logística, el de la compra desaparecía de la pantalla.
@@ -33,9 +37,9 @@ declare
   huella text;
 begin
   for v in select * from (values
-    ('public.precio_de_salida(uuid,timestamptz,numeric,text,uuid)', 'ced708f9fb76616e97b5ac6c72ee3497', '7bbcc9b7f68e467310ddc084614b46ad'),
+    ('public.precio_de_salida(uuid,timestamptz,numeric,text,uuid)', 'ced708f9fb76616e97b5ac6c72ee3497', '877126d49282c1db763a3562d83c1ee0'),
     ('public.identificar_material_movimiento()', 'f4c99fedee18c883e16056e6278bda5a', 'b1ff5611d629dc630073c688b2764e19'),
-    ('public.materiales_para_valorizar()', '3a03cd9ba9102ea9cc5fe97f2bc5b43c', '80854ccd4c4716a47474cbf899273b6c')
+    ('public.materiales_para_valorizar()', '3a03cd9ba9102ea9cc5fe97f2bc5b43c', '8c1071e0d2df5e728f1f9ff91d622125')
   ) as t(funcion, antes, despues)
   loop
     select md5(replace(p.prosrc, E'\r', '')) into huella from pg_proc p where p.oid = to_regprocedure(v.funcion);
@@ -65,7 +69,7 @@ begin
          case when p_precio is not null then 'SALIDA'
               when ing.precio_unitario is not null or oc.precio_unitario is not null then 'COMPRA'
               when val.precio is not null then 'LOGISTICA' end
-    from (select 1) uno
+    from (select coalesce((select m.unidad_desde from public.materiales m where m.id = p_material), '-infinity') as unidad_desde) hoy
     left join lateral (
       -- Primero se elige el último ingreso y después se mira si cede: al revés,
       -- se colaría una compra más vieja que los dos. `corregido`: lo escrito a
@@ -82,7 +86,7 @@ begin
         cross join lateral (
           select u.origen <> 'COMPRA' and exists (
             select 1 from public.valorizaciones_material x
-             where x.material_id = p_material and x.vigente_desde <= p_en
+             where x.material_id = p_material and x.vigente_desde <= p_en and x.vigente_desde > hoy.unidad_desde
                and (u.origen = 'DEVOLUCION' or x.vigente_desde > u.registrado_en)) as cede) c) ing on true
     left join lateral (
       -- Solo la OC de la línea de RQ que esta salida entrega: otra OC del material
@@ -101,7 +105,7 @@ begin
     left join lateral (
       select v.precio, v.moneda
         from public.valorizaciones_material v
-       where v.material_id = p_material
+       where v.material_id = p_material and v.vigente_desde > hoy.unidad_desde
        order by (v.vigente_desde > p_en),
                 case when v.vigente_desde <= p_en then v.vigente_desde end desc nulls last,
                 v.vigente_desde, v.id
@@ -109,7 +113,7 @@ begin
 end;
 $function$;
 comment on function public.precio_de_salida(uuid, timestamptz, numeric, text, uuid) is
-  'El precio de una salida del almacén: el congelado, el del último ingreso (si no es de una OC, cede ante el que Logística fijó después), el de la OC de su línea de RQ o el que fijó Logística, hasta ese día. Lo usan el costeo del código, el de la OT y la Valorización (20270106120000).';
+  'El precio de una salida del almacén: el congelado, el del último ingreso (si no es de una OC, cede ante el que Logística fijó después), el de la OC de su línea de RQ o el que fijó Logística, hasta ese día y en la unidad de hoy. Lo usan el costeo del código, el de la OT y la Valorización (20270106120000).';
 revoke all on function public.precio_de_salida(uuid, timestamptz, numeric, text, uuid) from public, anon, authenticated;
 
 create or replace function public.identificar_material_movimiento()
@@ -187,7 +191,9 @@ begin
        order by i.registrado_en desc, i.id limit 1) c on true
     left join lateral (
       select x.precio, x.moneda, x.vigente_desde from public.valorizaciones_material x
-       where x.material_id = e.material_id order by x.vigente_desde desc, x.id limit 1) v on true
+       where x.material_id = e.material_id
+         and x.vigente_desde > coalesce((select m.unidad_desde from public.materiales m where m.id = e.material_id), '-infinity')
+       order by x.vigente_desde desc, x.id limit 1) v on true
    order by e.descripcion;
 end $function$;
 comment on function public.materiales_para_valorizar() is

@@ -9,6 +9,7 @@
 --      de la línea del RQ que la salida entrega.
 --   5. El despacho de una OT congela con la misma regla.
 --   6. Quién fija: Logística. Almacén no.
+--   7. Si la unidad del material cambia, el precio de antes era por la otra y no vale.
 --
 -- Con las cuentas de Almacén y Logística y `set local role authenticated`.
 -- Termina en rollback.
@@ -43,7 +44,7 @@ begin
   end loop;
   select id into v_und from public.unidades_medida where codigo = 'UND';
   select id into v_cat from public.categorias_material where activo and almacen = 'CONSUMIBLES' order by codigo limit 1;
-  foreach v in array array['mano', 'con_oc', 'despues', 'devuelto', 'vieja', 'despacho', 'del_rq', 'sin_ingreso'] loop
+  foreach v in array array['mano', 'con_oc', 'despues', 'devuelto', 'vieja', 'despacho', 'del_rq', 'sin_ingreso', 'cambia'] loop
     v_id := gen_random_uuid();
     perform set_config('prueba.' || v, v_id::text, true);
     insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id)
@@ -139,5 +140,21 @@ begin
   perform test.afirmar((select precio_unitario from despacho_662 where material_id = pg_temp.id('con_oc')) = 40, '5. con OC, el de la compra');
   perform test.afirmar((select precio_unitario from despacho_662 where material_id = pg_temp.id('devuelto')) = 50, '5. y lo devuelto tampoco lo cambia');
 end $$;
+
+-- ============================================ 7. S/ 5 por UND no son S/ 5 por KG
+select pg_temp.logistica('cambia', 5, '3 days');
+select test.afirmar(pg_temp.precio('cambia') = '5 PEN LOGISTICA', '7. contado en UND, vale 5');
+select pg_temp.como('alm');
+set local role authenticated;
+select public.registrar_conteo_almacen(gen_random_uuid(), pg_temp.id('cambia'), 3, 'Conteo del check 662');
+reset role;
+update public.materiales set unidad_medida_id = (select id from public.unidades_medida where codigo = 'KG') where id = pg_temp.id('cambia');
+select test.afirmar(pg_temp.precio('cambia') is null or pg_temp.precio('cambia') not like '5 %', '7. en KG ya no vale: era por UND');
+select pg_temp.como('log');
+set local role authenticated;
+select test.afirmar((select precio is null and precio_costeo is null from public.materiales_para_valorizar() where material_id = pg_temp.id('cambia')), '7. y Valorización lo enseña sin precio');
+reset role;
+select pg_temp.logistica('cambia', 8, '-1 minutes');
+select test.afirmar((select x.precio = 8 from public.precio_de_salida(pg_temp.id('cambia'), now() + interval '2 minutes') x), '7. hasta que Logística lo fija en KG');
 
 rollback;

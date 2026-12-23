@@ -141,7 +141,7 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
                     </span>
                     {m.ultima_compra !== null && monedaCompra && (
                       <span className="tabular mt-1 block text-xs text-texto-suave md:hidden">
-                        Última compra: {precioUnitario(m.ultima_compra, monedaCompra)}, {m.compra_con_oc ? 'con OC' : 'anotada a mano'}
+                        Última compra: <span className="whitespace-nowrap">{precioUnitario(m.ultima_compra, monedaCompra)}</span>, {m.compra_con_oc ? 'con OC' : 'anotada a mano'}
                       </span>
                     )}
                   </TD>

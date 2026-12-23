@@ -49,7 +49,7 @@ export function UnidadPorConfirmar({
   return (
     <div>
       <Campo etiqueta="Unidad en que se cuenta" htmlFor={id} requerido ayudaEnIcono={false}
-        ayuda={choca ? undefined : `Nadie la confirmó todavía: con ${con} queda la que elijas.`}>
+        ayuda={choca || !avisa ? undefined : `Nadie la confirmó todavía: con ${con} queda la que elijas.`}>
         <Seleccion id={id} name="unidad_id" required value={valor} onChange={(e) => alCambiar(e.target.value)} aria-describedby={choca ? `${id}-choca` : undefined}>
           <option value="">Elige la unidad</option>
           {unidades.map((u) => <option key={u.id} value={u.id}>{u.nombre} ({u.codigo})</option>)}
@@ -60,7 +60,8 @@ export function UnidadPorConfirmar({
         {choca && (
           <p className="mt-1 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-choca-con-el-saldo>
             Hay {cantidad(material.saldo)} {material.unidad ?? ''} en el almacén: mientras haya saldo, no pasa a {elegida}.{' '}
-            {con === 'este ingreso' ? 'Regístralo' : 'Cuéntalo'} en {material.unidad ?? 'su unidad'}.
+            {con === 'este ingreso' ? 'Regístralo' : 'Cuéntalo'} en {material.unidad ?? 'su unidad'} o, si de verdad va en {elegida},
+            {con === 'este ingreso' ? ' haz antes un «Conteo físico» de 0.' : ' cuenta 0 primero.'}
           </p>
         )}
       </div>

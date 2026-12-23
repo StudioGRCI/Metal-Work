@@ -52,7 +52,7 @@ export function NuevoIngreso({materiales,unidades}:{materiales:(MaterialParaCont
  // Una devolución es de un material del catálogo: al escribir otro, vuelve a ser un ingreso.
  const devuelve=origen==='DEVOLUCION'&&!libre
  const porConfirmar=elegido?.unidad_pendiente&&!devuelve?elegido:undefined
- const sinEntregas=devuelve&&elegido!==undefined&&entregas?.material===elegido.id&&entregas.cuantas===0
+ const hayEntregas=elegido!==undefined&&entregas?.material===elegido.id&&entregas.cuantas>0
  // Como todo buscador: «angulo» sugiere «ÁNGULO 2 X 1/4». Antes era un datalist,
  // que el navegador vuelve a filtrar a su modo (con tilde) y no lo sugería: el
  // material entraba como nuevo y quedaba duplicado en «Por clasificar».
@@ -86,6 +86,6 @@ export function NuevoIngreso({materiales,unidades}:{materiales:(MaterialParaCont
  {!devuelve&&origen!=='SALDO_INICIAL'&&<AbiertosDelMaterial para="ingreso" materiales={elegido?[elegido.id]:[]} unidades={elegido?{[elegido.id]:elegido.unidad}:undefined}/>}
  {devuelve&&(elegido?<EntregaDeLaDevolucion key={elegido.id} material={elegido} alLeer={setEntregas}/>:<p className="text-sm text-texto-suave">Elige arriba el material que vuelve para ver de qué entrega es.</p>)}
  {envio.error&&<p role="alert" className="text-sm text-peligro">{envio.error}</p>}
- <Boton type="submit" cargando={envio.enviando} disabled={ambiguo||(devuelve?!elegido||sinEntregas:problemaDelPrecio(precio)!==null)}>Confirmar ingreso</Boton>
+ <Boton type="submit" cargando={envio.enviando} disabled={ambiguo||(devuelve?!hayEntregas:problemaDelPrecio(precio)!==null)}>Confirmar ingreso</Boton>
  </form></Ventana>{envio.resultado?.ok&&<p role="status" className="mt-2 text-sm text-exito">{envio.resultado.mensaje}</p>}</>
 }
