@@ -45,6 +45,19 @@ create table if not exists auth.users (
   updated_at        timestamptz not null default now()
 );
 
+-- La sesión abierta en cada aparato y los pases con que se renueva, que caen con
+-- ella: cambiar la clave de alguien las cierra (migración 20270112120000).
+create table if not exists auth.sessions (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create table if not exists auth.refresh_tokens (
+  id         bigint generated always as identity primary key,
+  token      text not null unique,
+  session_id uuid references auth.sessions(id) on delete cascade
+);
+
 create or replace function auth.uid() returns uuid
 language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;

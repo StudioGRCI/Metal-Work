@@ -184,7 +184,7 @@ function sesionDe(req) {
   const credencial = cabecera.startsWith('Bearer ') ? cabecera.slice(7) : null
   const carga = credencial ? verificar(credencial) : null
   if (!carga) return { rol: 'anon' }
-  return { rol: carga.role ?? 'anon', sub: carga.sub ?? null, email: carga.email ?? null }
+  return { rol: carga.role ?? 'anon', sub: carga.sub ?? null, email: carga.email ?? null, id: carga.session_id ?? null }
 }
 
 // ------------------------------------------------------------------ sesión
@@ -207,7 +207,15 @@ function usuarioDeFila(fila) {
   }
 }
 
-function sesionParaUsuario(usuario) {
+/**
+ * La sesión queda en `auth.sessions`, como en Supabase: borrarla (cambiarle la
+ * clave a alguien) deja sin valor el pase de ese aparato y su renovación.
+ */
+async function sesionParaUsuario(usuario, sesion) {
+  if (!sesion) {
+    const { rows } = await grupo.query('insert into auth.sessions (user_id) values ($1) returning id', [usuario.id])
+    sesion = rows[0].id
+  }
   const ahora = Math.floor(Date.now() / 1000)
   const acceso = firmar({
     aud: 'authenticated',
@@ -217,10 +225,10 @@ function sesionParaUsuario(usuario) {
     sub: usuario.id,
     email: usuario.email,
     role: 'authenticated',
-    session_id: randomUUID(),
+    session_id: sesion,
   })
   const refresco = randomUUID().replace(/-/g, '')
-  refrescos.set(refresco, usuario.id)
+  refrescos.set(refresco, { cuenta: usuario.id, sesion })
   return {
     access_token: acceso,
     token_type: 'bearer',
@@ -231,6 +239,7 @@ function sesionParaUsuario(usuario) {
   }
 }
 
+const sigueAbierta = async (sesion) => (await grupo.query('select 1 from auth.sessions where id = $1', [sesion])).rows.length > 0
 /**
  * Las fallas del servicio de cuentas que pide un recorrido con `PUT
  * /falla-de-cuentas`: una lista de `{ ruta: '/user', '/token' o '/logout',
@@ -281,12 +290,12 @@ async function manejarSesion(req, res, url) {
           code: 'invalid_credentials',
         })
       }
-      return responder(res, 200, sesionParaUsuario(usuarioDeFila(rows[0])))
+      return responder(res, 200, await sesionParaUsuario(usuarioDeFila(rows[0])))
     }
 
     if (tipo === 'refresh_token') {
-      const cuenta = refrescos.get(cuerpo.refresh_token)
-      if (!cuenta) {
+      const { cuenta, sesion } = refrescos.get(cuerpo.refresh_token) ?? {}
+      if (!cuenta || !(await sigueAbierta(sesion))) {
         return responder(res, 400, { error: 'invalid_grant', message: 'Invalid Refresh Token' })
       }
       refrescos.delete(cuerpo.refresh_token)
@@ -294,7 +303,7 @@ async function manejarSesion(req, res, url) {
         'select id, email, raw_user_meta_data, created_at from auth.users where id = $1',
         [cuenta],
       )
-      return responder(res, 200, sesionParaUsuario(usuarioDeFila(rows[0])))
+      return responder(res, 200, await sesionParaUsuario(usuarioDeFila(rows[0]), sesion))
     }
 
     return responder(res, 400, { error: 'unsupported_grant_type', message: `Tipo no soportado: ${tipo}` })
@@ -303,6 +312,9 @@ async function manejarSesion(req, res, url) {
   if (ruta === '/user' && req.method === 'GET') {
     const sesion = sesionDe(req)
     if (!sesion.sub) return responder(res, 401, { message: 'invalid claim: missing sub claim' })
+    if (sesion.id && !(await sigueAbierta(sesion.id))) {
+      return responder(res, 403, { code: 403, error_code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' })
+    }
     const { rows } = await grupo.query(
       'select id, email, raw_user_meta_data, created_at from auth.users where id = $1',
       [sesion.sub],
@@ -312,6 +324,7 @@ async function manejarSesion(req, res, url) {
   }
 
   if (ruta === '/logout' && req.method === 'POST') {
+    await grupo.query('delete from auth.sessions where id = $1', [sesionDe(req).id])
     return responder(res, 204, null)
   }
 
@@ -392,7 +405,7 @@ async function manejarDatos(req, res, url) {
     const nombre = partes[1]
     const argumentos = req.method === 'POST' ? JSON.parse((await leerCuerpo(req)).toString() || '{}') : {}
     const forma = await formaDeFuncion(nombre)
-    if (!forma) return responder(res, 404, { message: `No existe la función «${nombre}»` })
+    if (!forma) return responder(res, 404, { code: 'PGRST202', message: `No existe la función «${nombre}»` })
     const consulta = construirLlamada(nombre, argumentos, new Set(forma.json), url.searchParams)
 
     // `.single()` pide un objeto aunque la función devuelva filas, y PostgREST lo
