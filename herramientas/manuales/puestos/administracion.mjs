@@ -105,7 +105,7 @@ const puesto = {
       cuando: 'Cuando Contabilidad facturó una cotización antes de su OT: te llega a «Te toca».',
       pasos: [
         'En el **Dashboard**, «Te toca» dice que un documento siguió sin tu paso: ábrelo. En **Entre áreas**, la fila dice la factura, su cotización y lo que se espera de ti; toca «Abrir».',
-        'Llegas a la cotización en **Cotización**. Toca «Subir el PDF de la OT»: la ventana te dice que ya tiene factura y que tomará el código interno que pongas. Si la creas en el sistema con «Crear la OT», la factura toma el código igual.',
+        'Llegas a la cotización en **Cotización**. Toca «Subir el PDF de la OT»: la ventana te dice que ya tiene factura y que tomará el código interno que pongas. «Crear la OT» te lo dice igual. Revisa bien el código: con la factura, después ya no se corrige.',
         'Pon el código interno, el PDF y el número de la OT, como siempre, y toca «Guardar código y OT».',
         'La cotización queda con su código y su OT, la factura toma el código sola y tu pendiente se cierra. Video: «Cómo cargar la OT de una cotización ya facturada».',
       ],

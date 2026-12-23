@@ -96,10 +96,12 @@ const [ventas, gerencia, administracion] = [await cuenta('ventas'), await cuenta
 if (!ventas || !gerencia || !administracion) throw new Error('El banco no tiene las cuentas de Ventas, Gerencia y Administración: prepara el banco de nuevo.')
 
 // La de dos unidades con una sola OT, de la demostración: su unidad 2 todavía no tiene la suya.
+// Sin factura: otra prueba deja una ya facturada entera, y esa no ofrece «Facturar».
 const deDos = await uno(`
   select c.id::text, c.numero from public.cotizaciones_pdf c
    where c.estado = 'APROBADA' and c.cantidad_unidades = 2
      and (select count(*) from public.ordenes_trabajo o where o.cotizacion_pdf_id = c.id and o.estado <> 'ANULADA') = 1
+     and not exists (select 1 from public.facturas_venta f where f.cotizacion_pdf_id = c.id and f.anulada_en is null)
    order by c.numero limit 1`)
 
 // Una cotización por ancho, de Ventas, aprobada por Gerencia y sin OT, con su PDF de muestra.

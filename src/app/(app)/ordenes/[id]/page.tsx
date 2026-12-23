@@ -65,7 +65,7 @@ import { FichaPorSecciones } from '@/components/documentos/ficha-por-secciones'
 import { CotizacionAprobada } from './cotizacion-aprobada'
 import { VisorDeDocumentos } from '@/components/ui/visor-de-documentos'
 import { documentosParaElVisor } from './documentos-del-visor'
-import { PonerCliente } from './poner-cliente'
+import { ClientePuesto, PonerCliente } from './poner-cliente'
 import { CambiarCliente } from './cambiar-cliente'
 import { EditarOrden } from './editar-orden'
 import { EditarResumenAdministracion } from './editar-resumen-administracion'
@@ -713,6 +713,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
                 </div>
               )}
               <div>
+                {puedeEditarDatos && <ClientePuesto ordenId={orden.id} />}
                 {/* Sin cliente solo puede estar la que abrió el taller (100): la
                     oficina se lo pone acá; los demás leen que falta. */}
                 {orden.cliente_id === null && clientesParaPoner ? (
