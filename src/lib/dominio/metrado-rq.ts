@@ -82,8 +82,11 @@ export const leerDecisiones = (texto: string | null) =>
       ]),
   )
 
-/** «1», «1 y 2», «1, 2 y 3». */
-export const listaDeItems = (items: number[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} y ${items.at(-1)}`)
+/** «1», «1 y 2», «1, 2 y 3», en orden aunque lleguen de otra forma. */
+export function listaDeItems(items: number[]) {
+  const enOrden = [...items].sort((a, b) => a - b)
+  return enOrden.length <= 1 ? enOrden.join('') : `${enOrden.slice(0, -1).join(', ')} y ${enOrden.at(-1)}`
+}
 
 /**
  * Por qué un RQ por atender todavía no le toca a Almacén: le falta el sustento

@@ -226,10 +226,12 @@ const verCualesSeCorrieron = () => {
   queueMicrotask(() => {
     const ahora = performance.now()
     for (const [caja, hasta] of recienCorridas) if (ahora > hasta) recienCorridas.delete(caja)
-    const estas = [...cajas].filter((caja) => !recienCorridas.has(caja) && seCorrio(caja))
+    const estas = [...cajas].filter(seCorrio)
+    const primeras = estas.filter((caja) => !recienCorridas.has(caja))
+    // También a la que ya no los tomaba: con dos cambios seguidos, el segundo se quedaba sin su segundo.
     estas.forEach(correrla)
     // Chrome ajusta el desplazamiento por su cuenta en el cuadro siguiente: la que volvió a su sitio se puede tocar.
-    if (estas.length > 0) requestAnimationFrame(() => requestAnimationFrame(() => estas.forEach((caja) => seCorrio(caja) || recienCorridas.delete(caja))))
+    if (primeras.length > 0) requestAnimationFrame(() => requestAnimationFrame(() => primeras.forEach((caja) => seCorrio(caja) || recienCorridas.delete(caja))))
   })
 }
 

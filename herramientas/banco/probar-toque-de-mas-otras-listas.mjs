@@ -505,7 +505,7 @@ if (corre('metrado')) {
       JSON.stringify({ lineas: [{ item, cantidad }] }),
     ])
   }
-  const [a, b, c, d, e, f, g, h, i, j, k, l, n] = [
+  const [a, b, c, d, e, f, g, h, i, j, k, l, n, o] = [
     await pedido(1),
     await pedido(2),
     await pedido(3),
@@ -518,6 +518,7 @@ if (corre('metrado')) {
     await pedido(2),
     await pedido(2),
     await pedido(3),
+    await pedido(2),
     await pedido(2),
   ]
   const estados = async (rq) =>
@@ -679,6 +680,18 @@ if (corre('metrado')) {
   await insumo(n, 1).locator('input[type="checkbox"]').check()
   await boton(n).click()
   await hasta(() => dice(n), Boolean)
+
+  // «No autorizar» una parte: lo que se apartó tampoco vuelve marcado
+  await insumo(o, 1).locator('input[type="checkbox"]').uncheck()
+  await boton(o, 'No autorizar').click()
+  await ventana.locator('textarea[name="nota"]').fill('El plano no cambió: pide lo que dice el metrado.')
+  await ventana.getByRole('button', { name: 'No autorizar' }).click()
+  await ventana.waitFor({ state: 'detached', timeout: 15000 })
+  const falta = await hasta(() => deParte(o), Boolean)
+  comprobar((await estados(o)) === 'POR_AUTORIZAR,RECHAZADO' && (await boton(o).isDisabled()) && falta === 'Ítem 2 sin autorizar. Con tu nota, quien pidió sustenta otra vez o corrige. El ítem 1 sigue esperando tu visto: márcalo arriba para decidirlo.', `sin autorizar una parte, la apartada sigue sin marcar y lo dice («${falta}»)`)
+  await insumo(o, 1).locator('input[type="checkbox"]').check()
+  await boton(o).click()
+  await hasta(() => dice(o), Boolean)
 
   // Corrigen el sustento del que se apartó entre los dos toques: sigue apartado
   await insumo(k, 2).locator('input[type="checkbox"]').uncheck()

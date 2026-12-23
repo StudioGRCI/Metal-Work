@@ -88,7 +88,7 @@ function comoVaLaParte(
   else if (esperan.length > 0) {
     const uno = esperan.length === 1
     const siguen = uno ? `El ítem ${esperan[0].item} sigue esperando tu visto` : `Los ítems ${listaDeItems(esperan.map((i) => i.item))} siguen esperando tu visto`
-    dicen.push(`${siguen}${decision === 'AUTORIZADO' ? `: ${uno ? 'márcalo arriba para decidirlo' : 'márcalos arriba para decidirlos'}` : ''}.`)
+    dicen.push(`${siguen}: ${uno ? 'márcalo arriba para decidirlo' : 'márcalos arriba para decidirlos'}.`)
   }
   return { vale, texto: dicen.filter(Boolean).join(' ') }
 }
@@ -163,9 +163,8 @@ export function VistoDelRequerimiento({
     const suyos = new Map(dados)
     for (const i of vistos) if (items.includes(i.item)) suyos.set(cual(i), decision)
     setDados(suyos)
-    // Tras autorizar lo marcado, lo que se dejó fuera sigue fuera: volvía marcado y con
-    // el botón listo, y el segundo toque autorizaba justo lo que se había apartado.
-    if (decision === 'RECHAZADO') setDesmarcados(new Set())
+    // Lo que se dejó fuera sigue fuera: volvía marcado y con el botón listo, y el
+    // segundo toque autorizaba justo lo que se había apartado.
     setDecididos(new Set([...decididos, ...items]))
     if (esperan.some((i) => !items.includes(i.item))) {
       const hecho = decision === 'AUTORIZADO' ? `${nombrarItems(items)} ${items.length === 1 ? 'autorizado' : 'autorizados'}.` : (r.mensaje ?? '')
