@@ -143,12 +143,16 @@ begin
   if not (public.es_admin() or public.tiene_permiso('tesoreria.registrar_pagos') or public.tiene_permiso('tesoreria.ver_documentos')) then
     raise exception 'No tienes permiso para ver las OC por pagar.' using errcode = 'insufficient_privilege';
   end if;
+  -- Como las otras dos: con la regla apagada no hay pagos a cuenta que contar, y la fila sigue con `por_pagar`.
+  if not public.pago_a_cuenta_en_marcha() then return; end if;
+  -- Solo las que la lista puede traer (`compras_con_factura_sin_registrar`): con factura, aprobadas y de contado.
   return query
   select c.id, greatest(round(public.total_orden_compra(c.id) - lf.facturado - lf.libre + lf.debe, 2), 0)::numeric(14, 2)
     from public.ordenes_compra_materiales c
     cross join lateral public.lo_que_falta_a_cuenta(c.id) lf
    where c.id = any(coalesce(p_compras, '{}')) and c.con_factura
-   limit 500;
+     and c.aprobacion in ('APROBADA', 'NO_REQUERIDA') and c.condicion_pago = 'CONTADO'
+   order by c.id;
 end;
 $$;
 comment on function public.lo_que_falta_pagar_de_las_compras(uuid[]) is

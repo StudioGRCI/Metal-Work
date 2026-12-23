@@ -175,12 +175,12 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
   const devoluciones = await devolucionesDeCompras(deLaPagina.flatMap((f) => (f.tipo === 'OC' && f.con_factura === false ? [f.id] : [])))
   const visibles: Fila[] = deLaPagina.map((f) => ({ ...f, devoluciones: devoluciones.filter((d) => d.orden_compra_id === f.id) }))
   const mes = acceso.hoy.slice(0, 7)
-  const { urls, sinFirmar } = await enlacesDeCompras(visibles, devoluciones)
   // Las OC de cada factura registrada de la página: una factura puede llevar
   // varias OC (decisión 16), y el aviso de que pasa su OC se mide contra todas.
   // Lo pagado a cuenta que ninguna factura tomó todavía (regla 24, entrega 24B): el pendiente de Contabilidad,
-  // con lo que va a descontar la factura que registre. Sin leerse no se afirma nada.
-  const [control, anticipos] = await Promise.all([
+  // con lo que va a descontar la factura que registre. Sin leerse no se afirma nada. Las tres, a la vez.
+  const [{ urls, sinFirmar }, control, anticipos] = await Promise.all([
+    enlacesDeCompras(visibles, devoluciones),
     controlDeFacturas([...new Set(visibles.flatMap((f) => f.facturas.filter((x) => x.estado === 'REGISTRADA').map((x) => x.id)))]),
     visibles.some((f) => f.tipo === 'OC' && f.con_factura && f.pagos.length > 0) ? anticiposSinDescontar() : Promise.resolve([]),
   ])
@@ -930,7 +930,7 @@ function Pago({
         <p key={numero} className="tabular text-texto-suave" data-descontado-de={numero}>
           <span className="whitespace-nowrap">{moneda(monto, mOc)}</span> de lo {aCuenta ? 'pagado a cuenta' : 'pagado de más'} se descontaron de la
           factura <span className="whitespace-nowrap">{numero}</span>
-          {aCuenta && ', otra factura del proveedor'}.
+          {aCuenta && ', que no es de esta OC'}.
         </p>
       ))}
       {/* El pendiente de Contabilidad (regla 24): Tesorería pagó a cuenta sin esperar la factura y queda algo sin descontar. */}

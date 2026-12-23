@@ -241,6 +241,7 @@ select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.cl
 set local role authenticated;
 select test.debe_fallar($$ select * from public.anticipos_sin_descontar() $$, 'sin sesión no se lee nada', 'permiso');
 select test.debe_fallar($$ select * from public.facturas_que_toman_el_pago_a_cuenta(pg_temp.id('od')) $$, 'ni la vista previa', 'permiso');
+select test.debe_fallar($$ select * from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('od')]) $$, 'ni lo que falta pagar', 'permiso');
 reset role;
 -- La regla no se apaga escribiendo en la tabla (su disparador lo impide): aquí, saltándolo, solo para ver que callan.
 set local session_replication_role = replica;
@@ -248,12 +249,14 @@ update public.reglas_entre_areas set gobernada = false, modo = 'FRENA' where cod
 set local session_replication_role = origin;
 select pg_temp.como('tesoreria');
 set local role authenticated;
-select test.afirmar(jsonb_array_length(pg_temp.tomarian('od')) = 0 and not exists (select 1 from public.anticipos_sin_descontar()),
-  'con la regla apagada, ninguna de las dos dice nada: el pago a cuenta no corre');
+select test.afirmar(jsonb_array_length(pg_temp.tomarian('od')) = 0 and not exists (select 1 from public.anticipos_sin_descontar())
+  and not exists (select 1 from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc'), pg_temp.id('od')])),
+  'con la regla apagada, ninguna de las tres dice nada: el pago a cuenta no corre, y la fila sigue con su tope');
 reset role;
 select test.afirmar(
   not has_function_privilege('anon', 'public.anticipos_sin_descontar()', 'execute')
-  and not has_function_privilege('anon', 'public.facturas_que_toman_el_pago_a_cuenta(uuid)', 'execute'),
-  'anon no ejecuta ninguna de las dos');
+  and not has_function_privilege('anon', 'public.facturas_que_toman_el_pago_a_cuenta(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.lo_que_falta_pagar_de_las_compras(uuid[])', 'execute'),
+  'anon no ejecuta ninguna de las tres');
 
 rollback;

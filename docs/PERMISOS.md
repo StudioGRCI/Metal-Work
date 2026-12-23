@@ -1500,17 +1500,19 @@ Lo que tiene que saber quien cruce permisos:
   demás del RUC.
 - Comprobado con el rol de cada puesto en los checks 582 y 594.
 
-Desde la migración `20270127100000` (entrega 24B) las pantallas leen dos
+Desde la migración `20270127100000` (entrega 24B) las pantallas leen tres
 funciones nuevas, de solo lectura y con su permiso dentro:
 
 | Función | Quién la lee | Para qué |
 | --- | --- | --- |
 | `facturas_que_toman_el_pago_a_cuenta(oc)` | `tesoreria.registrar_pagos` (Tesorería) | La ventana «Pagar a cuenta» nombra, antes de pagar, las facturas del proveedor que tomarían el pago, en el orden del reparto. |
 | `anticipos_sin_descontar()` | `adquisiciones.ver` (Contabilidad, Tesorería, Gerencia y Logística, `COMPRADOR`) | Lo pagado a cuenta que ninguna factura tomó: el pendiente de Contabilidad y lo que descuenta la factura que registre. |
+| `lo_que_falta_pagar_de_las_compras(ocs)` | `tesoreria.registrar_pagos` o `tesoreria.ver_documentos` (Tesorería, Gerencia, Costos), el mismo de la lista de Por pagar | Lo que falta pagar de cada OC a cuenta sin el tope del pago a cuenta: la misma cifra para todos los que leen la lista. |
 
 Costos, que tiene `tesoreria.ver_documentos` pero no `adquisiciones.ver`, no
-lee ninguna de las dos: tampoco lee las facturas ni sus pagos en las tablas.
-Comprobado con el rol de cada puesto en el check 595.
+lee las dos primeras: tampoco lee las facturas ni sus pagos en las tablas. La
+tercera le da solo la cifra de cada OC, que ya ve en la lista. Comprobado con el
+rol de cada puesto en el check 595.
 
 ## Personal por confirmar: Portería y el reporte diario sin esperar
 

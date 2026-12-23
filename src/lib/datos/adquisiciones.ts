@@ -876,8 +876,10 @@ export type TomaDelPagoACuenta = { factura_id: string; numero: string; ordenes: 
 /** Una factura del proveedor que tomaría hoy un pago a cuenta de la OC, en el orden del reparto. */
 export type FacturaQueToma = { id: string; numero: string; ordenes: string; saldo: number; de_su_oc: boolean }
 export type CompraConFacturaACuenta = CompraConFacturaFila & {
-  /** Lo pagado a cuenta, vigente o anulado, con su voucher y las facturas que lo tomaron. */
-  /** `tomas` en `null`: quien mira no lee lo que tomaron las facturas (`adquisiciones.ver`), y la pantalla no lo afirma. */
+  /**
+   * Lo pagado a cuenta, vigente o anulado, con su voucher y las facturas que lo tomaron. `tomas` en `null`: quien
+   * mira no lee lo que tomaron las facturas (`adquisiciones.ver`), y la pantalla no lo afirma.
+   */
   pagos: (PagoCompraFila & { url: string | null; tomas: TomaDelPagoACuenta[] | null })[]
   cuentasProveedor: CuentaDelProveedor[]
   /**
@@ -898,8 +900,7 @@ export type CompraConFacturaACuenta = CompraConFacturaFila & {
  * entrega 3 del plan de áreas conectadas pero independientes): Tesorería las
  * paga a cuenta con su voucher, y al registrarse la factura lo pagado ya
  * figura descontado. Con lo pagado y cada voucher, y las cuentas del proveedor.
- */
-/**
+ *
  * `verTomas`: quien mira lee las facturas y lo que tomaron (`adquisiciones.ver`, la política de
  * `pagos_adquisicion`); sin él la lectura vuelve vacía sin error, y la pantalla diría que todo sigue a
  * cuenta (Costos, auditoría de la 24B). `paga`: solo para quien paga se pregunta qué facturas tomarían el pago.
@@ -937,15 +938,14 @@ export async function comprasConFacturaPorPagarACuenta(
       ] as Par
     }),
   ).then((pares) => new Map<string | null, FacturaQueToma[] | null>(pares))
-  // Lo que falta pagar de cada una sin el tope del pago a cuenta (entrega 24B). Sin la función, o si no se
-  // pudo leer, la fila sigue con `por_pagar`, como en la 24A.
+  // Lo que falta pagar de cada una sin el tope del pago a cuenta (entrega 24B).
   const leerFalta = ids.length === 0
     ? Promise.resolve(new Map<string, number>())
     : supabase.rpc('lo_que_falta_pagar_de_las_compras', { p_compras: ids }).then((r) => {
-        if (r.error) {
-          if (r.error.code !== 'PGRST202' && r.error.code !== '42883') console.error('No se pudo leer lo que falta pagar de las OC a cuenta', r.error)
-          return null
-        }
+        // Sin la función (la base todavía sin la migración) la fila sigue con `por_pagar`, como en la 24A; otro error
+        // se dice, como el de los pagos: con la cifra vieja la fila volvía a decir lo que la auditoría dio por malo.
+        if (r.error?.code === 'PGRST202' || r.error?.code === '42883') return null
+        if (r.error) throw new Error(`No se pudo leer lo que falta pagar de las OC a cuenta: ${r.error.message}`)
         return new Map((r.data ?? []).flatMap((x) => (x.orden_compra_id ? [[x.orden_compra_id, Number(x.falta ?? 0)] as const] : [])))
       })
   const [pagos, cuentas, tomarian, falta] = await Promise.all([

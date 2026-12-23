@@ -2142,11 +2142,14 @@ function CompraACuentaFila({
           </p>
           {porSuFactura > 0 && (
             <p className={`text-xs ${c.cancelada ? 'text-aviso' : 'text-texto-suave'}`} data-descontado-en-otra>
-              <span className="tabular whitespace-nowrap">{moneda(porSuFactura, m)}</span> de lo que falta se pagan por la factura de esta OC en{' '}
-              <a href="#facturas-por-pagar" className="font-medium text-acento underline-offset-2 hover:underline">
-                «Facturas por pagar»
-              </a>{' '}
-              cuando Contabilidad la registre, no a cuenta: lo pagado a cuenta de esta OC se lo descontaron otras facturas del proveedor.
+              {Math.abs(porSuFactura - falta) > 0.005 && (
+                <>
+                  De los <span className="tabular whitespace-nowrap">{moneda(falta, m)}</span> que faltan,{' '}
+                </>
+              )}
+              <span className="tabular whitespace-nowrap">{moneda(porSuFactura, m)}</span> se pagan por la factura de esta OC, cuando
+              Contabilidad la registre, y no a cuenta: lo pagado a cuenta de esta OC se lo descontaron otras facturas del proveedor. Si
+              entonces el proveedor tiene otro pago a cuenta sin descontar, la factura lo descuenta antes.
             </p>
           )}
           {c.factura_anexada && (

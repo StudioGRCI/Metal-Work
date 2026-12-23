@@ -206,7 +206,7 @@ async function pagar(p, d, captura) {
   comprobar(!/Falta pagar/.test(textoA) || new RegExp(`Falta pagar S/ ${soles(ocA.total)}`).test(textoA), 'A · la OC A no baja lo que falta: la factura de esta OC llega sin esos 100')
   comprobar(/descontado en otras facturas S\/ 100\.00/.test(textoA), 'A · y dice «descontado en otras facturas S/ 100.00» junto a lo pagado')
   const porSuFactura = limpio(await filaA.locator('[data-descontado-en-otra]').innerText().catch(() => ''))
-  comprobar(/S\/ 100\.00 de lo que falta se pagan por la factura de esta OC/.test(porSuFactura), `A · y que esos 100 se pagan por su factura, no a cuenta: ${porSuFactura}`)
+  comprobar(/que faltan, S\/ 100\.00 se pagan por la factura de esta OC/.test(porSuFactura), `A · y que esos 100 se pagan por su factura, no a cuenta: ${porSuFactura}`)
   await filaA.scrollIntoViewIfNeeded()
   await p.screenshot({ path: join(CAPTURAS, `24b-oc-adonde-fue-${ANCHO_A}.png`) })
   await factura.scrollIntoViewIfNeeded()
@@ -284,14 +284,19 @@ for (const ancho of [ANCHO_A, ANCHO_B]) {
   comprobar(/descuenta S\/ 7\.00 y le quedan S\/ 93\.00 por pagar/.test(conMas), `C ${ancho} · con total 100 descuenta 7 y le quedan 93`)
   await aviso.scrollIntoViewIfNeeded()
   await p.screenshot({ path: join(CAPTURAS, `24b-contabilidad-formulario-${ancho}.png`) })
-  // La parcial de varias OC no toma lo pagado a cuenta (`facturas_a_cuenta_del_ruc`): no se le promete el descuento.
+  // La parcial de varias OC no toma lo pagado a cuenta (`facturas_a_cuenta_del_ruc`), y con lo pagado a cuenta de una
+  // de ellas la base no la registra (`factura_que_no_toma_lo_pagado_a_cuenta`): la caja lo dice antes, con su motivo.
   const casilla = (oc) => p.locator(`input[name="ordenes_compra"][value="${oc.id}"]`)
   if ((await casilla(ocA).count()) && (await casilla(ocB).count())) {
     await casilla(ocA).check()
     await casilla(ocB).check()
     await p.locator(`input[name="parciales"][value="${ocA.id}"]`).check()
     const parcial = limpio(await aviso.innerText().catch(() => ''))
-    comprobar(/Esta no lo descuenta: una factura parcial de varias OC/.test(parcial), `C ${ancho} · la parcial de dos OC no promete el descuento: ${parcial.slice(-140)}`)
+    comprobar(
+      /Así no se puede registrar: Tesorería pagó a cuenta de la .*una factura parcial de varias OC no le puede descontar/.test(parcial) &&
+        !/queda pagada|lo descuenta sola|descuenta S\//.test(parcial),
+      `C ${ancho} · la parcial de dos OC no promete el descuento y dice lo que dirá la base: ${parcial.slice(-160)}`,
+    )
     await p.locator(`input[name="parciales"][value="${ocA.id}"]`).uncheck()
     const entera = limpio(await aviso.innerText().catch(() => ''))
     comprobar(!/no lo descuenta/.test(entera), `C ${ancho} · sin marcarla parcial vuelve a decir que lo descuenta: ${entera.slice(-120)}`)

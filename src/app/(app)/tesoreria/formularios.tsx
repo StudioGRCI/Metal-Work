@@ -889,6 +889,8 @@ export function PagarCompra({
               // Adónde va lo escrito lo dice el recuadro de arriba, que no corre los campos al escribir.
               ayuda={aCuenta ? ayudaDelImporteACuenta(saldo, codigoMoneda, aCuenta.otras ?? 0) : undefined}
               ayudaEnIcono={false}
+              // Con la segunda frase, en media columna eran seis renglones y un hueco al lado (D3 de la tercera vuelta).
+              className={aCuenta && (aCuenta.otras ?? 0) > 0.005 ? 'sm:col-span-2' : undefined}
             >
               {/* A cuenta no se propone el total: suele ser un adelanto, y el total propuesto se pagaba entero sin querer. */}
               <ImportePropuesto
