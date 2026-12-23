@@ -103,14 +103,42 @@ export function IdaQueNoSalio() {
   const [, repintar] = useReducer((n: number) => n + 1, 0)
   // Al nacer la pantalla: la recarga que se llevó una ventana a medio ponerse al día.
   useEffect(() => decirLoQueSeLlevoLaRecarga(), [])
+  // «Atrás» con un envío en camino cambia la dirección en el acto, pero Next deja
+  // la pantalla de antes a la vista hasta que ese envío vuelve (desde 16.4).
+  // Se mira que haya habido un «Atrás», y no solo que las dos direcciones
+  // difieran: el Excel del mes quita su «?excel=» sin decírselo a Next.
+  const tocoAtras = useRef(false)
+  // Y se vuelve a mirar en cada uno: con «Atrás» y «Adelante» seguidos la
+  // pantalla no cambia, y la línea quedaba para la que se abriera después.
+  const [atras, contarAtras] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
-    if (llego) return ponerIdaQueNoSalio(null)
+    const anotar = () => {
+      tocoAtras.current = true
+      contarAtras()
+    }
+    window.addEventListener('popstate', anotar)
+    return () => window.removeEventListener('popstate', anotar)
+  }, [])
+  useEffect(() => {
+    tocoAtras.current = false
+  }, [aqui])
+  useEffect(() => {
+    if (llego) {
+      // La pantalla que todavía se ve se está yendo: eso no es haber llegado. La
+      // etapa armada desde Planos lleva a Planos, y su línea se quitaba antes de
+      // que la persona la viera en la pantalla a la que volvió.
+      const seEstaYendo = tocoAtras.current && comoDireccion(window.location.pathname + window.location.search) !== aqui
+      if (!seEstaYendo) ponerIdaQueNoSalio(null)
+      return
+    }
     if (!pareceSuya) return
     if (sigueMontado(ida?.de)) ponerIdaQueNoSalio(null)
     else repintar()
-  }, [llego, pareceSuya, ida])
+  }, [llego, pareceSuya, ida, aqui, atras])
 
-  const visible = ida && !llego && !pareceSuya && !loDiceEl && (!ida.dichaEn || comoDireccion(ida.dichaEn) !== aqui) ? ida : null
+  // Lo dice `YaQuedo`, si el formulario que la persona ve es el que envió.
+  const yaLoDice = Boolean(ida?.dichaEn && comoDireccion(ida.dichaEn) === aqui && (!ida.dichaPor || sigueMontado(ida.dichaPor)))
+  const visible = ida && !llego && !pareceSuya && !loDiceEl && !yaLoDice ? ida : null
 
   // La línea nace en el flujo, debajo de la barra pegada de arriba. Si la
   // página estaba bajada unos pocos píxeles, el navegador la baja lo que mide
