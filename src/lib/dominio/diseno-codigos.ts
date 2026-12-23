@@ -1,6 +1,6 @@
 import type { Tono } from '@/components/ui/etiqueta-estado'
 import { enumerar } from '@/lib/dominio/entre-areas'
-import { compradoParaSi, nadaParaSi, pasaLoDisenado, soloVaPorOtro, type ConReemplazos } from '@/lib/dominio/reemplazos-de-material'
+import { compradoParaSi, nadaParaSi, pasaLoDisenado, pedidoSinComprar, soloVaPorOtro, type ConReemplazos } from '@/lib/dominio/reemplazos-de-material'
 import { cantidad, fecha } from '@/lib/format'
 
 /**
@@ -149,17 +149,20 @@ export function plazoEtapa(e: EtapaConFechas, hoy: string, limite?: string | nul
 }
 
 /** Lo comprado o salido contra lo que puso Diseño, en una palabra. */
-export function comparacionMaterial(m: { disenado: number | null; comprado: number; salido: number } & ConReemplazos): Def {
+export function comparacionMaterial(m: { disenado: number | null; comprado: number; salido: number; pedido: number; unidad: string | null } & ConReemplazos): Def {
   const reemplaza = m.en_lugar_de.length > 0
   // Fuera de la lista: «Reemplazo» solo si todo lo comprado va en lugar de otro.
   if (m.disenado === null) return reemplaza && compradoParaSi(m) === 0 ? { etiqueta: 'Reemplazo', tono: 'info' } : { etiqueta: 'Fuera de la lista', tono: 'aviso' }
   // Está en la lista y además va en lugar de otro: lo que va por el otro no es
   // exceso de este, y lo suyo puede no estar comprado todavía, o estarlo en otro.
+  if (pasaLoDisenado(m)) return { etiqueta: 'Pasa lo diseñado', tono: 'aviso' }
   if (nadaParaSi(m)) {
     if (m.reemplazado_por.length > 0) return { etiqueta: 'Con reemplazo', tono: 'info' }
-    return reemplaza ? { etiqueta: 'Solo reemplazo', tono: 'info' } : { etiqueta: 'Sin pedir', tono: 'neutro' }
+    if (reemplaza) return { etiqueta: 'Solo reemplazo', tono: 'info' }
+    const pedido = pedidoSinComprar(m)
+    if (pedido === 0) return { etiqueta: 'Sin pedir', tono: 'neutro' }
+    return { etiqueta: pedido < m.disenado ? 'Pedido en parte' : 'Pedido', tono: 'info' }
   }
-  if (pasaLoDisenado(m)) return { etiqueta: 'Pasa lo diseñado', tono: 'aviso' }
   if (reemplaza) return { etiqueta: 'También reemplaza', tono: 'info' }
   if (m.salido >= m.disenado) return { etiqueta: 'Completo', tono: 'exito' }
   return { etiqueta: 'En camino', tono: 'info' }
@@ -176,6 +179,25 @@ export const textoDelReemplazo = ({ reemplazado_por }: ConReemplazos): string | 
   reemplazado_por.length === 0
     ? null
     : `En su lugar: ${enumerar(reemplazado_por.map((r) => `${cantidad(r.cantidad)}${r.unidad ? ` ${r.unidad}` : ''} de «${r.material}»`))}.`
+
+/** «En requerimiento: 4 UND.» debajo del material que un área ya pidió y todavía no se compra ni sale del almacén. */
+export function textoDeLoPedido(m: { disenado: number | null; pedido: number; unidad: string | null }): string | null {
+  const pedido = pedidoSinComprar(m)
+  // La cantidad no se separa de su unidad: en el teléfono «UND.» caía sola en otro renglón.
+  return pedido === 0 ? null : `En requerimiento: ${cantidad(pedido)}${m.unidad ? `\u00a0${m.unidad}` : ''}.`
+}
+
+/** Lo que quiere decir cada «Cómo va», para la «i» de las dos pantallas que muestran la tabla (`AyudaDeComoVa`). */
+export const COMO_VA: readonly (readonly [estado: string, quiereDecir: string])[] = [
+  ['Sin pedir', 'ningún requerimiento lo trae. Si un área lo escribió a mano, está en «Lo que pidieron las áreas».'],
+  ['Pedido, o Pedido en parte', 'va en un requerimiento y todavía no se compra ni sale del almacén.'],
+  ['En camino', 'ya se compró o salió algo, pero no salió todo.'],
+  ['Completo', 'ya salió del almacén todo lo que puso Diseño.'],
+  ['Pasa lo diseñado', 'con lo que sigue en requerimiento, es más de lo que puso Diseño.'],
+  ['Fuera de la lista', 'se compró o salió, y Diseño no lo puso.'],
+  ['Con reemplazo', 'Logística compró otra marca u otra medida, y debajo dice cuánto.'],
+  ['Reemplazo', 'el que va en su lugar. Si también está en la lista de Diseño, «Solo reemplazo» es que lo suyo todavía no se compra, y «También reemplaza», que una parte va por el otro.'],
+]
 
 /**
  * «En lugar de «A».» debajo del reemplazo; con cuánto, si no todo lo comprado va

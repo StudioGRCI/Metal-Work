@@ -4,6 +4,7 @@ import { Check, MessageSquareWarning, Minus, Pencil, Plus, Trash2 } from 'lucide
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState } from 'react'
 
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Insignia } from '@/components/ui/etiqueta-estado'
@@ -17,7 +18,7 @@ import type {
   ResumenCumplimiento,
 } from '@/lib/datos/cumplimiento'
 import { cantidad as fmtCantidad, fecha, hoyLima, numero, porcentaje, porcentajeCorto } from '@/lib/format'
-import { useEnvio } from '@/lib/envio'
+import { useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 import { EnSuCodigo } from './en-su-codigo'
 import { CargarVersion, PdfPorArea, Version, type Catalogos, type VersionEnPantalla } from './planos/panel-planos'
@@ -130,6 +131,11 @@ export function Cumplimiento({
   const colaboradores = new Set(catalogos.equipoNominal.filter(p => p.funcion === 'COLABORADOR').map(p => p.id))
   const planosDeColaboradores = new Set(catalogos.planos.filter(p =>
     p.integrante_diseno_id && colaboradores.has(p.integrante_diseno_id)).map(p => p.id))
+  // Lo que contestó el último plano agregado o quitado (la tarjeta del quitado ya no
+  // está para decirlo). Uno a la vez, y se va al empezar otra cosa en la hoja: el verde
+  // de antes junto al rechazo de otro plano se leía como si fuera de ese.
+  const [dicho, setDicho] = useState<{ agregado?: string; quitado?: string } | null>(null)
+  const alEmpezar = () => setDicho(null)
 
   return (
     <div className="space-y-4">
@@ -194,15 +200,18 @@ export function Cumplimiento({
 
       {puedeDisenar && ordenViva && !porCodigo && planos.length > 1 && (pesoTotal !== 100 || sinEntregar > 1) && (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {pesoTotal !== 100 && <RepartirPeso ordenId={ordenId} cuantos={planos.length} />}
-          {sinEntregar > 1 && <EntregarPendientes ordenId={ordenId} cuantos={sinEntregar} />}
+          {pesoTotal !== 100 && <RepartirPeso ordenId={ordenId} cuantos={planos.length} alEmpezar={alEmpezar} />}
+          {sinEntregar > 1 && <EntregarPendientes ordenId={ordenId} cuantos={sinEntregar} alEmpezar={alEmpezar} />}
         </div>
       )}
 
       {puedeDisenar && ordenViva && !porCodigo && (
         <NuevoPlano ordenId={ordenId} etapas={etapas} equipo={catalogos.equipoNominal}
-          pesoLibre={Math.max(0, faltaPeso)} numeroPropuesto={numeroPropuesto} />
+          pesoLibre={Math.max(0, faltaPeso)} numeroPropuesto={numeroPropuesto}
+          aviso={dicho?.agregado} alEmpezar={alEmpezar} alAgregar={(agregado) => setDicho({ agregado })} />
       )}
+
+      {dicho?.quitado && <AvisoEnfocado key={dicho.quitado} sinQuitarloAQuienEscribe>{dicho.quitado}</AvisoEnfocado>}
 
       {porCodigo && codigoInterno ? (
         <EnSuCodigo
@@ -234,6 +243,8 @@ export function Cumplimiento({
             puedeDisenar={puedeDisenar && ordenViva}
             puedeSubirPdf={puedeSubirPdf && ordenViva && planosDeColaboradores.has(plano.plano_id ?? '')}
             areaPropia={areaPropia}
+            alEmpezar={alEmpezar}
+            alQuitar={(quitado) => setDicho({ quitado })}
           />
         ))
       )}
@@ -260,7 +271,7 @@ function Cifra({ titulo, children }: { titulo: string; children: React.ReactNode
 // ================================================================= los planos
 
 /** Repartir el 100 % en partes iguales entre los planos; pregunta antes porque pisa los pesos puestos. */
-function RepartirPeso({ ordenId, cuantos }: { ordenId: string; cuantos: number }) {
+function RepartirPeso({ ordenId, cuantos, alEmpezar }: { ordenId: string; cuantos: number; alEmpezar: () => void }) {
   const [confirmando, setConfirmando] = useState(false)
   // Manda solo la orden, como «Dar por entregados»: sin decir cuál es, el envío
   // de uno se llevaba la línea de arriba del otro.
@@ -273,6 +284,7 @@ function RepartirPeso({ ordenId, cuantos }: { ordenId: string; cuantos: number }
         tamano="sm"
         onClick={() => {
           limpiar()
+          alEmpezar()
           setConfirmando(true)
         }}
       >
@@ -298,7 +310,7 @@ function RepartirPeso({ ordenId, cuantos }: { ordenId: string; cuantos: number }
 }
 
 /** Entregar de una vez todos los planos que faltan, con la misma fecha. */
-function EntregarPendientes({ ordenId, cuantos }: { ordenId: string; cuantos: number }) {
+function EntregarPendientes({ ordenId, cuantos, alEmpezar }: { ordenId: string; cuantos: number; alEmpezar: () => void }) {
   const [abierto, setAbierto] = useState(false)
   const { alEnviar, enviando, error, limpiar } = useEnvio(entregarPlanosPendientes, () => setAbierto(false), { documento: `entregar-pendientes:${ordenId}` })
 
@@ -309,6 +321,7 @@ function EntregarPendientes({ ordenId, cuantos }: { ordenId: string; cuantos: nu
         tamano="sm"
         onClick={() => {
           limpiar()
+          alEmpezar()
           setAbierto(true)
         }}
       >
@@ -341,6 +354,9 @@ function NuevoPlano({
   equipo,
   pesoLibre,
   numeroPropuesto,
+  aviso,
+  alEmpezar,
+  alAgregar,
 }: {
   ordenId: string
   etapas: { id: string; nombre: string }[]
@@ -348,12 +364,15 @@ function NuevoPlano({
   pesoLibre: number
   /** El número que sigue al último plano, para no tener que mirarlo. */
   numeroPropuesto: string
+  /** «Plano 4 agregado.», mientras no se empiece otra cosa. */
+  aviso?: string
+  alEmpezar: () => void
+  alAgregar: (texto: string) => void
 }) {
   const [abierto, setAbierto] = useState(false)
-  const [aviso, setAviso] = useState<string | null>(null)
   const { alEnviar, enviando, error } = useEnvio(agregarPlano, (r) => {
     setAbierto(false)
-    setAviso(r.mensaje ?? 'Plano agregado.')
+    alAgregar(r.mensaje ?? 'Plano agregado.')
   })
 
   if (!abierto) {
@@ -376,7 +395,7 @@ function NuevoPlano({
           variante="secundario"
           tamano="sm"
           onClick={() => {
-            setAviso(null)
+            alEmpezar()
             setAbierto(true)
           }}
         >
@@ -402,9 +421,9 @@ function NuevoPlano({
           <Campo etiqueta="Nombre" htmlFor="np-nombre" className="sm:col-span-2">
             <Entrada id="np-nombre" name="nombre" required placeholder="HABILITADO · ESTRUCTURA CAJÓN" />
           </Campo>
-          <Campo etiqueta="Etapa de la OT" htmlFor="np-etapa" className="sm:col-span-2">
+          <Campo etiqueta="Etapa de la OT" htmlFor="np-etapa" className="sm:col-span-2" requerido>
             <Seleccion id="np-etapa" name="etapa_id" required defaultValue="">
-              <option value="" disabled>Elige Diseño</option>
+              <option value="" disabled>Elige la etapa</option>
               {etapas.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
             </Seleccion>
           </Campo>
@@ -468,6 +487,8 @@ function TarjetaPlano({
   puedeDisenar,
   puedeSubirPdf,
   areaPropia,
+  alEmpezar,
+  alQuitar,
 }: {
   ordenId: string
   etapas: { id: string; nombre: string }[]
@@ -478,6 +499,10 @@ function TarjetaPlano({
   puedeDisenar: boolean
   puedeSubirPdf: boolean
   areaPropia: ManoDelTaller | null
+  /** Se toca un botón de la tarjeta: lo que la hoja decía del plano anterior se va. */
+  alEmpezar: () => void
+  /** El plano se quitó: lo dice la hoja, que se queda. */
+  alQuitar: (texto: string) => void
 }) {
   const [modo, setModo] = useState<'ver' | 'editar' | 'entregar' | 'quitar'>('ver')
   const [mostrarPdf, setMostrarPdf] = useState(seleccionado || puedeSubirPdf)
@@ -485,9 +510,15 @@ function TarjetaPlano({
   const entregado = Boolean(plano.fecha_entrega)
   const planoId = plano.plano_id ?? ''
   const lapiz = useRef<HTMLButtonElement>(null)
-  const volverAlLapiz = useRef(false)
+  const tacho = useRef<HTMLButtonElement>(null)
+  /** El botón que abrió lo que se está cerrando. */
+  const volverA = useRef<typeof lapiz | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [dicho, setDicho] = useState('')
+  // Lo que ya se sabe que la base no deja quitar se dice sin preguntar.
+  const noSeQuita = versiones.length > 0
+    ? 'Este plano ya tiene PDF y no se quita. Una corrección se adjunta como nueva versión del mismo plano.'
+    : plano.lista.length > 0 ? 'Este plano tiene piezas registradas y no se quita.' : null
 
   // La corrección guardada se cierra con la tarjeta ya corregida: `useEnvio`
   // corre su `alTerminar` en la transición que pone la página al día (`corrige`). Al
@@ -497,16 +528,22 @@ function TarjetaPlano({
   // movía la página y cada espacio abría y cerraba este formulario (D1 de diseño,
   // quincuagésima segunda pasada).
   function alCerrarLaCorreccion(mensaje?: string) {
-    volverAlLapiz.current = true
+    volverA.current = lapiz
     setModo('ver')
     if (mensaje) setDicho(mensaje)
   }
+  // Lo mismo al decidir que el plano no se quita: el cursor vuelve al tacho.
+  function alNoQuitar() {
+    volverA.current = tacho
+    setModo('ver')
+  }
   useEffect(() => {
-    if (modo !== 'ver' || !volverAlLapiz.current) return
-    volverAlLapiz.current = false
+    if (modo !== 'ver' || !volverA.current) return
+    const boton = volverA.current.current
+    volverA.current = null
     const activo = document.activeElement
     if (activo && activo !== document.body) return
-    lapiz.current?.focus()
+    boton?.focus()
   }, [modo])
 
   return (
@@ -549,7 +586,7 @@ function TarjetaPlano({
             {puedeDisenar && (
               <>
                 {!entregado && (
-                  <Boton variante="secundario" tamano="sm" disabled={guardando} onClick={() => setModo(modo === 'entregar' ? 'ver' : 'entregar')}>
+                  <Boton variante="secundario" tamano="sm" disabled={guardando} onClick={() => { alEmpezar(); setModo(modo === 'entregar' ? 'ver' : 'entregar') }}>
                     Entregar
                   </Boton>
                 )}
@@ -563,17 +600,20 @@ function TarjetaPlano({
                     // Lo dicho de la corrección anterior se va al abrir otra: si no, la
                     // siguiente vuelve con el mismo texto y el lector no la anuncia.
                     setDicho('')
+                    alEmpezar()
                     setModo(modo === 'editar' ? 'ver' : 'editar')
                   }}
                 >
                   <Pencil aria-hidden className="size-4" />
                 </Boton>
                 <Boton
+                  ref={tacho}
                   variante="fantasma"
                   tamano="icono"
                   aria-label="Quitar el plano"
+                  aria-expanded={modo === 'quitar'}
                   disabled={guardando}
-                  onClick={() => setModo(modo === 'quitar' ? 'ver' : 'quitar')}
+                  onClick={() => { alEmpezar(); setModo(modo === 'quitar' ? 'ver' : 'quitar') }}
                 >
                   <Trash2 aria-hidden className="size-4" />
                 </Boton>
@@ -595,13 +635,23 @@ function TarjetaPlano({
         <FormularioPlano ordenId={ordenId} plano={plano} etapas={etapas} alCambiarEnvio={setGuardando} alTerminar={alCerrarLaCorreccion} />
       )}
       <p role="status" className="sr-only">{dicho}</p>
-      {modo === 'quitar' && (
+      {modo === 'quitar' && noSeQuita && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-borde bg-superficie-2 px-4 py-3">
+          <AvisoEnfocado aviso className="min-w-0 flex-1">{noSeQuita}</AvisoEnfocado>
+          <Boton type="button" variante="fantasma" tamano="sm" onClick={alNoQuitar}>
+            Cerrar
+          </Boton>
+        </div>
+      )}
+      {modo === 'quitar' && !noSeQuita && (
         <ConfirmarQuitar
           accion={quitarPlano}
           id={planoId}
           ordenId={ordenId}
-          texto={`¿Quitar el plano ${plano.numero_plano} con sus ${plano.piezas ?? 0} piezas? Si el taller ya reportó algo, la base no lo dejará.`}
+          texto={`¿Quitar el plano ${plano.numero_plano}? Sus materiales se quedan en la lista de la OT, sin plano. Si uno ya está en un requerimiento, el plano no se podrá quitar.`}
           alTerminar={() => setModo('ver')}
+          alCancelar={alNoQuitar}
+          alQuitar={alQuitar}
         />
       )}
 
@@ -700,9 +750,9 @@ function FormularioPlano({
       <Campo etiqueta="Nombre" htmlFor={`ep-nombre-${id}`} className="sm:col-span-2">
         <Entrada id={`ep-nombre-${id}`} name="nombre" required defaultValue={plano.nombre ?? ''} />
       </Campo>
-      <Campo etiqueta="Etapa de la OT" htmlFor={`ep-etapa-${id}`} className="sm:col-span-2">
+      <Campo etiqueta="Etapa de la OT" htmlFor={`ep-etapa-${id}`} className="sm:col-span-2" requerido>
         <Seleccion id={`ep-etapa-${id}`} name="etapa_id" required defaultValue={plano.etapa_id ?? ''}>
-          <option value="" disabled>Elige Diseño</option>
+          <option value="" disabled>Elige la etapa</option>
           {etapas.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
         </Seleccion>
       </Campo>
@@ -748,14 +798,24 @@ function ConfirmarQuitar({
   ordenId,
   texto,
   alTerminar,
+  alCancelar = alTerminar,
+  alQuitar,
 }: {
   accion: Accion
   id: string
   ordenId: string
   texto: string
   alTerminar: () => void
+  /** «No»: si no se da, hace lo mismo que al terminar. */
+  alCancelar?: () => void
+  alQuitar?: (texto: string) => void
 }) {
-  const { alEnviar, enviando, error } = useEnvio(accion, alTerminar, { documento: id })
+  const { alEnviar, enviando, error } = useEnvio(accion, (resultado) => {
+    alTerminar()
+    alQuitar?.(resultado.mensaje ?? '')
+  }, { documento: id })
+  const aviso = useRef<HTMLDivElement>(null)
+  useCursorAlRechazo(enviando, error, () => aviso.current)
 
   return (
     <form onSubmit={alEnviar} className="flex flex-wrap items-center gap-3 border-t border-borde bg-peligro-suave px-4 py-3">
@@ -765,11 +825,11 @@ function ConfirmarQuitar({
       <Boton type="submit" variante="peligro" tamano="sm" cargando={enviando}>
         Sí, quitar
       </Boton>
-      <Boton type="button" variante="fantasma" tamano="sm" onClick={alTerminar}>
+      <Boton type="button" variante="fantasma" tamano="sm" onClick={alCancelar}>
         No
       </Boton>
       {error && (
-        <div className="basis-full">
+        <div ref={aviso} tabIndex={-1} className="basis-full outline-none">
           <Error_ texto={error} />
         </div>
       )}

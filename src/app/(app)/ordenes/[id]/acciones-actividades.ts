@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { ETAPA_QUE_NO_ESTA, mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
 import { areaDeActividad } from '@/lib/datos/actividades'
 import { exigirSesion, puede, puedeArmarHoja, puedeHojaDeArea, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -116,7 +116,8 @@ export async function agregarActividad(_previo: unknown, datos: FormData): Promi
   if (v.etapa_id) {
     const { data: etapa, error: errorEtapa } = await supabase.from('ot_etapas')
       .select('id').eq('id', v.etapa_id).eq('orden_id', v.orden_id).maybeSingle()
-    if (errorEtapa || !etapa) return { ok: false, error: 'Elige una etapa de esta orden.' }
+    if (errorEtapa) return { ok: false, error: mensajeDeError(errorEtapa) }
+    if (!etapa) return { ok: false, error: ETAPA_QUE_NO_ESTA }
   }
 
   const { data, error } = await supabase
@@ -190,7 +191,8 @@ export async function editarActividad(_previo: unknown, datos: FormData): Promis
   if (v.etapa_id) {
     const { data: etapa, error: errorEtapa } = await supabase.from('ot_etapas')
       .select('id').eq('id', v.etapa_id).eq('orden_id', v.orden_id).maybeSingle()
-    if (errorEtapa || !etapa) return { ok: false, error: 'Elige una etapa de esta orden.' }
+    if (errorEtapa) return { ok: false, error: mensajeDeError(errorEtapa) }
+    if (!etapa) return { ok: false, error: ETAPA_QUE_NO_ESTA }
   }
   const { data, error } = await supabase
     .from('ot_actividades')
