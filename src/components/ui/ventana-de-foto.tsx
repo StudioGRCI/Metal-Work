@@ -250,6 +250,7 @@ export function VentanaDeFoto({
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-acento hover:underline sm:min-h-0"
+                  data-visor-nombre={titulo}
                   data-abrir-diseno={abreElPdf ? 'pdf' : 'imagen'}
                 >
                   {abreElPdf && <FileText aria-hidden className="size-4" />}

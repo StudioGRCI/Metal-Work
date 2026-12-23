@@ -246,7 +246,7 @@ let previas = 0
 
   // Buscado: la lista va de 50 en 50 y el banco con otras tandas tiene más abiertos.
   await pagina.goto(`${BASE}/codigos-internos?${new URLSearchParams({ q: CODIGO })}`, { waitUntil: 'networkidle' })
-  const filaCodigo = await texto(pagina.locator(`a[data-codigo="${CODIGO}"]`))
+  const filaCodigo = await texto(pagina.locator(`article[data-codigo="${CODIGO}"]`))
   comprobar(filaCodigo.includes('Servicios S/') && filaCodigo.includes('OS por aprobar'), `la lista de códigos muestra los servicios: «${filaCodigo.replace(/\s+/g, ' ').slice(0, 200)}»`)
   comprobar(errores.length === 0, `sin errores de consola en el costeo${errores.length ? `: ${errores[0]}` : ''}`)
 
