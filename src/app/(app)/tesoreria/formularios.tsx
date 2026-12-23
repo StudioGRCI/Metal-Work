@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowLeftRight, Ban, HandCoins, Undo2, Wallet } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
 import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
@@ -863,7 +863,7 @@ export function PagarCompra({
         <form onSubmit={alEnviar} className="space-y-4">
           <SinCuentasEnLaCaja cuentas={cuentas} tipo="pago" />
           {aCuenta && aCuenta.tomarian !== undefined && (
-            <LoQueTomanSusFacturas facturas={aCuenta.tomarian} escrito={escrito} codigoMoneda={codigoMoneda} numero={numero} />
+            <LoQueTomanSusFacturas facturas={aCuenta.tomarian} escrito={escrito} codigoMoneda={codigoMoneda} numero={numero} tope={saldo} />
           )}
           {paraPagar}
           <input type="hidden" name="id" value={pago.id ?? ''} />
@@ -969,8 +969,14 @@ export function PagarCompra({
 }
 
 /** «A», «A y la B», «A, la B y la C». */
-function listaDeNumeros(numeros: string[]) {
-  return numeros.length <= 1 ? (numeros[0] ?? '') : `${numeros.slice(0, -1).join(', la ')} y la ${numeros.at(-1)}`
+/** Los números de las facturas, cada uno en una pieza: «F001-» y «11273» quedaban en dos renglones (P3 de diseño, quinta vuelta). */
+function ListaDeNumeros({ numeros }: { numeros: string[] }) {
+  return numeros.map((n, i) => (
+    <Fragment key={n}>
+      {i > 0 && (i === numeros.length - 1 ? ' y la ' : ', la ')}
+      <span className="whitespace-nowrap">{n}</span>
+    </Fragment>
+  ))
 }
 
 /** Reparte un importe entre las facturas, en su orden, hasta el saldo de cada una. */
@@ -1005,11 +1011,14 @@ function LoQueTomanSusFacturas({
   escrito,
   codigoMoneda,
   numero,
+  tope,
 }: {
   facturas: { id: string; numero: string; ordenes: string; saldo: number; de_su_oc: boolean }[] | null
   escrito: string | null
   codigoMoneda: CodigoMoneda
   numero: string
+  /** Lo más que se puede pagar a cuenta: si no pasa de lo que les falta a las facturas, nada queda a cuenta. */
+  tope: number
 }) {
   if (facturas === null) {
     return (
@@ -1042,7 +1051,7 @@ function LoQueTomanSusFacturas({
             <span>
               <span className="tabular whitespace-nowrap font-medium">{f.numero}</span> <span className="text-texto-suave">{de(f)}</span>
             </span>
-            <span className="tabular text-right text-texto-suave">
+            <span className="tabular flex flex-col items-end text-right text-texto-suave sm:flex-row sm:gap-x-2">
               <span className="block whitespace-nowrap">
                 le falta <span className="text-texto">{montoEntero(f.saldo, codigoMoneda)}</span>
               </span>
@@ -1057,22 +1066,33 @@ function LoQueTomanSusFacturas({
           una: el alto es el de la más larga, y escribir el importe no corre los campos de abajo (D4 de la cuarta vuelta). */}
       <div className="grid text-texto-suave">
         {(() => {
+          // Con un tope que no pasa de lo que les falta a las facturas, nada puede quedar a cuenta: ni se dice ni se
+          // le guarda sitio (P3 de diseño, quinta vuelta).
+          const alcanza = tope > suma + 0.005
           const ejemplo = hayImporte ? importe : suma + 1
           const quedan = `De ${montoEntero(ejemplo, codigoMoneda)}, quedan a cuenta ${montoEntero(hayImporte ? resto : 1, codigoMoneda)}: los descuenta la próxima factura del proveedor que registre Contabilidad, de la ${numero} o de otra.`
-          const nada = `Con ${montoEntero(ejemplo, codigoMoneda)} no queda nada a cuenta: todo se descuenta de la ${listaDeNumeros((hayImporte ? reparto.filter((f) => f.toma > 0) : facturas).map((f) => f.numero))}.`
-          const antes = `Solo lo que pase de ${montoEntero(suma, codigoMoneda)} queda a cuenta del proveedor.`
-          const vale = hayImporte ? (resto > 0.005 ? quedan : nada) : antes
+          const nada = (
+            <>
+              Con {montoEntero(ejemplo, codigoMoneda)} no queda nada a cuenta: todo se descuenta de la{' '}
+              <ListaDeNumeros numeros={(hayImporte ? reparto.filter((f) => f.toma > 0) : facturas).map((f) => f.numero)} />.
+            </>
+          )
+          const antes = alcanza
+            ? `Solo lo que pase de ${montoEntero(suma, codigoMoneda)} queda a cuenta del proveedor.`
+            : `Todo lo que pagues aquí se descuenta de ${una ? 'esa factura' : 'esas facturas'}: no queda nada a cuenta.`
+          const frases: [string, ReactNode][] = [...(alcanza ? [['quedan', quedan] as [string, ReactNode]] : []), ['nada', nada], ['antes', antes]]
+          const vale = hayImporte ? (resto > 0.005 ? 'quedan' : 'nada') : 'antes'
           const cola = ` Si el pago es para ${una ? 'esa factura, regístralo en ella' : 'esas facturas, regístralo en ellas'} en «Facturas por pagar».`
           return (
             <>
               <p className="[grid-area:1/1]" role="status" data-queda-a-cuenta>
-                {vale}
+                {vale === 'quedan' ? quedan : vale === 'nada' ? nada : antes}
                 {cola}
               </p>
-              {[quedan, nada, antes]
-                .filter((t) => t !== vale)
-                .map((t) => (
-                  <p key={t.slice(0, 12)} className="invisible [grid-area:1/1]" aria-hidden="true">
+              {frases
+                .filter(([clave]) => clave !== vale)
+                .map(([clave, t]) => (
+                  <p key={clave} className="invisible [grid-area:1/1]" aria-hidden="true">
                     {t}
                     {cola}
                   </p>

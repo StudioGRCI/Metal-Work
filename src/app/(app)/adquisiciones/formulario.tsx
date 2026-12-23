@@ -1100,7 +1100,9 @@ function AvisoDeMonto({
       <p role="status" className={`${clase} text-aviso`}>
         {Math.abs(diferencia) <= 1
           ? `Calza con lo que falta facturar de las OC marcadas, ${dinero(suma, m)}, pero así no se puede registrar: abajo, por qué.`
-          : `${queda} y la factura dice ${dinero(escrito, m)}: ${diferencia > 0 ? 'sobran' : 'faltan'} ${dinero(Math.abs(diferencia), m)}. Abajo, por qué así no se puede registrar.`}
+          : enParte.length > 0 && diferencia < 0
+            ? `Factura parcial: cubre ${dinero(escrito, m)} de ${dinero(suma, m)}, pero así no se puede registrar: abajo, por qué.`
+            : `${queda} y la factura dice ${dinero(escrito, m)}: ${diferencia > 0 ? 'sobran' : 'faltan'} ${dinero(Math.abs(diferencia), m)}. Abajo, por qué así no se puede registrar.`}
       </p>
     )
   }
