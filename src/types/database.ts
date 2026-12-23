@@ -27790,6 +27790,7 @@ export type Database = {
           descontado: number | null
           valor_hora: number | null
           por_restar: number | null
+          del_taller: boolean | null
           creado_en: string | null
           anulado_en: string | null
           motivo_anulacion: string | null

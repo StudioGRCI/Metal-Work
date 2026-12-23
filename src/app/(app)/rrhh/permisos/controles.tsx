@@ -265,7 +265,7 @@ export function DescontarPermiso({
   horasReporte,
   valorHora,
   oficina,
-  eraDelTaller,
+  delTaller,
   conRecibo,
 }: {
   permisoId: string
@@ -281,8 +281,8 @@ export function DescontarPermiso({
   /** La hora de su remuneración; `null` para quien no ve el sueldo o sin remuneración. */
   valorHora: number | null
   oficina: boolean
-  /** Hoy es de la oficina, pero ese día era del taller: se cuenta con sus horas del reporte. */
-  eraDelTaller: boolean
+  /** Ese día cuenta con las horas de su reporte. Lo dice la base: hoy puede ser de la oficina, o haberle pagado ese día la oficina. */
+  delTaller: boolean
   /** Ese día lo paga un recibo por honorarios: ningún pago se lo resta. */
   conRecibo: boolean
 }) {
@@ -290,9 +290,9 @@ export function DescontarPermiso({
   const [vez, setVez] = useState(0)
   const descripcion = conRecibo
     ? queRestaConRecibo(porJustificar, dia, valorHora)
-    : oficina && horasReporte === null && !eraDelTaller
-      ? queRestaLaOficina(porJustificar, dia, valorHora)
-      : queRestaElTaller({ horas, porJustificar, justificadas, descontadas, horasReporte, valorHora, dia, pago: oficina ? 'su próximo pago' : 'la próxima planilla diaria' })
+    : delTaller
+      ? queRestaElTaller({ horas, porJustificar, justificadas, descontadas, horasReporte, valorHora, dia, pago: oficina ? 'su próximo pago' : 'la próxima planilla diaria' })
+      : queRestaLaOficina(porJustificar, dia, valorHora, oficina ? 'su próximo pago' : 'la próxima planilla diaria')
   return (
     <>
       <Boton
@@ -333,12 +333,12 @@ function queRestaConRecibo(porJustificar: number, dia: string, valorHora: number
   return `Cobra con recibo por honorarios: ningún pago le resta las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar${valen}. El permiso queda como descontado.`
 }
 
-/** En la oficina se le paga el sueldo: lo descontado se resta del próximo pago. */
-function queRestaLaOficina(porJustificar: number, dia: string, valorHora: number | null): string {
+/** El día que paga la oficina va en el sueldo: lo descontado se resta entero del próximo pago. */
+function queRestaLaOficina(porJustificar: number, dia: string, valorHora: number | null, pago: string): string {
   const cuanto = enSoles(porJustificar, valorHora)
   return cuanto
-    ? `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar se restan de su próximo pago:${cuanto}.`
-    : `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar se restan de su próximo pago, a su remuneración entre 240.`
+    ? `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar se restan de ${pago}:${cuanto}.`
+    : `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar se restan de ${pago}, a su remuneración entre 240.`
 }
 
 /**
@@ -476,8 +476,8 @@ function FormularioReportar({ permisoId, alTerminar }: { permisoId: string; alTe
   )
 }
 
-/** Anular un permiso con su motivo: lo justificado vuelve a su saldo. `conRecibo`: ese día ya no lo paga la planilla. */
-export function AnularPermiso({ id, descripcion, conRecibo }: { id: string; descripcion: string; conRecibo: boolean }) {
+/** Anular un permiso con su motivo: lo justificado vuelve a su saldo. `emiteRecibos`: lo que se le devuelve va en su próximo recibo. */
+export function AnularPermiso({ id, descripcion, emiteRecibos }: { id: string; descripcion: string; emiteRecibos: boolean }) {
   const [abierta, setAbierta] = useState(false)
   const envio = useEnvio(anularPermiso, () => setAbierta(false))
   return (
@@ -489,7 +489,7 @@ export function AnularPermiso({ id, descripcion, conRecibo }: { id: string; desc
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Anular este permiso"
-        descripcion={`${descripcion}. No se borra: queda con su motivo; lo que ya se justificó vuelve a su saldo de horas extras, lo descontado ${conRecibo ? 'se le suma a su recibo por honorarios' : 'se devuelve en su próximo pago'} y su reporte se anula.`}
+        descripcion={`${descripcion}. No se borra: queda con su motivo; lo que ya se justificó vuelve a su saldo de horas extras, lo descontado ${emiteRecibos ? 'se le suma a su recibo por honorarios' : 'se devuelve en su próximo pago'} y su reporte se anula.`}
         ancho="sm"
       >
         <form onSubmit={envio.alEnviar} className="space-y-4">

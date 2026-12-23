@@ -694,11 +694,14 @@ begin
       end if;
     end loop;
   end if;
-  -- Los días de un recibo no restan tardanzas ni permisos. Si un pago de la oficina ya los
-  -- restó de esos mismos días, bien restados, el recibo los haría devolver.
+  -- Los días de un recibo no restan tardanzas ni permisos. Si un pago de la oficina ya le pagó
+  -- esos mismos días, el recibo haría devolver lo que se le restó por ellos, en ese pago o en el
+  -- que cerró el mes. El pago de antes de que emitiera recibos se los pagó, haya restado o no;
+  -- el de después es solo para el costeo, salvo que haya restado.
   select o.desde, o.hasta into v_oficina from public.oficina_pagos o
    where o.trabajador_id = p_trabajador_id and o.anulado_en is null and o.desde <= p_periodo_hasta and o.hasta >= p_periodo_desde
-     and exists (select 1 from public.descuentos_del_pago d where d.oficina_pago_id = o.id and d.monto > 0)
+     and (o.creado_en < v_ficha.creado_en
+          or exists (select 1 from public.descuentos_del_pago d where d.oficina_pago_id = o.id and d.monto > 0))
    order by o.hasta desc limit 1;
   if found and exists (
       select 1 from public.lo_que_suma_el_recibo() s
@@ -707,7 +710,7 @@ begin
                           where a.concepto = s.concepto and a.fecha = s.fecha and a.monto = s.monto
                             -- Marcado, lo que había hasta su último día ya se anotó: si vuelve a haber, es nuevo.
                             and (not v_suma or a.fecha > p_periodo_hasta))) then
-    raise exception '% ya cobró del % al % en un pago de la oficina, que le restó tardanzas o permisos de esos días: el recibo no paga los mismos. Pon un periodo que no los incluya o, si ese pago está mal, que se anule antes.',
+    raise exception '% ya cobró del % al % en un pago de la oficina: el recibo no paga los mismos días. Pon un periodo que no los incluya o, si ese pago está mal, que se anule antes.',
       v_nombre, to_char(v_oficina.desde, 'DD/MM/YYYY'), to_char(v_oficina.hasta, 'DD/MM/YYYY')
       using errcode = 'check_violation';
   end if;

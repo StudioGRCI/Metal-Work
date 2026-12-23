@@ -24,7 +24,7 @@ select test.crear_usuario('Rosa', 'Humanos', 'rrhh674@demo.pe', 'RECURSOS_HUMANO
 select test.crear_usuario('Mario', 'Maestranza', 'sup.mtz674@demo.pe', 'SUPERVISOR', (select id from public.sedes where codigo = 'QA674')) as sup_id \gset
 select set_config('prueba.rrhh', :'rrhh_id', true);
 select set_config('prueba.sup', :'sup_id', true);
-select set_config('prueba.' || k, gen_random_uuid()::text, true) from unnest(array['ivan', 'julia', 'kike', 'lila', 'memo', 'pepe', 'pd1', 'pd2', 'of1', 'of2', 'of3', 'of4', 'of5', 'of6', 'x1', 'x2', 'pm1', 'pm2', 'rita', 'nina', 'otto', 'sara', 'tito', 'of7', 'of8', 'of9', 'pm3', 'pm4', 'pm5', 'pd3']) k;
+select set_config('prueba.' || k, gen_random_uuid()::text, true) from unnest(array['ivan', 'julia', 'kike', 'lila', 'memo', 'pepe', 'pd1', 'pd2', 'of1', 'of2', 'of3', 'of4', 'of5', 'of6', 'x1', 'x2', 'pm1', 'pm2', 'rita', 'nina', 'otto', 'sara', 'tito', 'of7', 'of8', 'of9', 'pm3', 'pm4', 'pm5', 'pd3', 'vera', 'pm6', 'of10']) k;
 update public.empresa set dias_laborables = '{1,2,3,4,5,6}';
 delete from public.dias_de_taller_anteriores;
 update public.feriados set laborable = true where fecha between date '2026-09-28' and date '2026-12-22';
@@ -184,6 +184,43 @@ begin
   perform test.afirmar((select array_agg(d.fecha || ' ' || d.monto) from public.rrhh_descuentos_por_aplicar(null) d where d.trabajador_id = pg_temp.id('pepe')) = array['2026-11-25 40.00'],
     'y el de la oficina se resta de su sueldo');
   perform test.afirmar(pg_temp.tramos('pepe') = '02/11-18/11 por enviar', format('un permiso de la semana siguiente no alarga su tramo de taller (da %s)', pg_temp.tramos('pepe')));
+  reset role;
+end $$;
+
+-- Vera, del 2 al 14 en el taller, con cuatro horas el martes 10 y un permiso de las otras cuatro. La pantalla
+-- dice cuánto se le va a restar: tiene que leer con qué regla cuenta ese día, que cambia si lo paga la oficina.
+do $$
+declare v uuid;
+begin
+  perform test.como_usuario(pg_temp.id('rrhh'));
+  set local role authenticated;
+  v := public.rrhh_guardar_trabajador(pg_temp.id('vera'), 'Vera', 'Prueba 674', '70674012', 'Soldadora', (select id from public.areas where codigo = 'MTZ'), '08:00', '17:00',
+         'Banco de Pruebas', 'AHORROS', '191-0000674-0-12', null);
+  v := public.rrhh_guardar_remuneracion_trabajador(pg_temp.id('vera'), 2400);
+  reset role;
+end $$;
+update public.trabajadores set fecha_ingreso = date '2026-11-02' where id = pg_temp.id('vera');
+set local session_replication_role = replica;
+insert into public.reporte_diario_personal (reporte_id, trabajador_id, nombre, fecha, horas)
+select md5('674' || d::date)::uuid, pg_temp.id('vera'), 'Vera', d::date, case when d::date = '2026-11-10' then 4 else 8 end
+  from generate_series(date '2026-11-02', date '2026-11-14', interval '1 day') d where public.es_laborable(d::date);
+set local session_replication_role = origin;
+do $$
+begin
+  perform test.como_usuario(pg_temp.id('rrhh'));
+  set local role authenticated;
+  perform public.rrhh_registrar_permiso(pg_temp.id('pm6'), pg_temp.id('vera'), date '2026-11-10', 4, 'Trámite personal por la tarde.');
+  perform test.afirmar((select p.del_taller from public.rrhh_permisos_con_estado(null) p where p.id = pg_temp.id('pm6')), 'en el taller, su permiso cuenta con las horas del reporte');
+  perform public.rrhh_guardar_planilla_trabajador(pg_temp.id('vera'), 'ADMINISTRATIVA');
+  perform test.afirmar((select p.del_taller from public.rrhh_permisos_con_estado(null) p where p.id = pg_temp.id('pm6')), 'ya en la oficina, el de un día de taller también');
+  execute pg_temp.pagar('vera', 'of10', '2026-11-02', '2026-11-30');
+  perform test.afirmar((select not p.del_taller from public.rrhh_permisos_con_estado(null) p where p.id = pg_temp.id('pm6')), 'si la oficina le pagó ese día, cuenta entero');
+  perform public.rrhh_descontar_permiso(gen_random_uuid(), pg_temp.id('pm6'));
+  perform test.afirmar(pg_temp.por_restar('vera') = '2026-11-10 40.00' and (select not p.del_taller and p.por_restar = 40 from public.rrhh_permisos_con_estado(date '2026-11-01') p where p.id = pg_temp.id('pm6')),
+    format('y descontado se le restan sus cuatro horas, como dice (da %s)', pg_temp.por_restar('vera')));
+  perform public.rrhh_guardar_planilla_trabajador(pg_temp.id('vera'), 'TALLER');
+  perform test.afirmar((select not p.del_taller from public.rrhh_permisos_con_estado(date '2026-11-01') p where p.id = pg_temp.id('pm6')) and pg_temp.por_restar('vera') = '2026-11-10 40.00',
+    'también si vuelve al taller: ese día lo pagó la oficina');
   reset role;
 end $$;
 

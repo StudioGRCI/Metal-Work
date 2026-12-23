@@ -554,6 +554,8 @@ export type Permiso = {
   valor_hora: number | null
   /** Lo que el próximo pago va a restar (o devolver, en negativo) por ese día; `null` para quien no ve el sueldo. */
   por_restar: number | null
+  /** Ese día cuenta con las horas de su reporte (la regla del taller), y no con las del permiso. */
+  del_taller: boolean
   creado_en: string
   anulado_en: string | null
   motivo_anulacion: string | null
@@ -594,6 +596,7 @@ export async function listarPermisos(mes?: string): Promise<Permiso[]> {
             descontado: f.descontado === null ? null : Number(f.descontado),
             valor_hora: f.valor_hora === null ? null : Number(f.valor_hora),
             por_restar: f.por_restar === null ? null : Number(f.por_restar),
+            del_taller: f.del_taller ?? f.planilla !== 'ADMINISTRATIVA',
             creado_en: f.creado_en,
             anulado_en: f.anulado_en,
             motivo_anulacion: f.motivo_anulacion,

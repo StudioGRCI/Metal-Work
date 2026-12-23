@@ -215,9 +215,9 @@ try {
   comprobar(/Tesorería le paga su recibo/.test(await texto(v.locator('[data-como-cobra]'))), `y la ventana también (${await texto(v.locator('[data-como-cobra]'))})`)
   await elegir(julia)
   const nota = await texto(v.locator('[data-como-cobra]'))
-  comprobar(/La planilla diaria le paga del/.test(nota) && nota.includes(`al ${ddmm(corte)}, de cuando era del taller: esos días no van en este pago`) && !/recibo/.test(nota), `la de Julia dice qué días le paga la planilla (${nota})`)
+  comprobar(/La planilla diaria le paga los días que trabajó en el taller, del/.test(nota) && nota.includes(`al ${ddmm(corte)}: no van en este pago`) && !/recibo/.test(nota), `la de Julia dice qué días le paga la planilla (${nota})`)
   const sinPagar = await texto(v.locator('[data-sin-horas]'))
-  comprobar(sinPagar.startsWith(`No tiene horas en el taller el ${ddmm(reportes[1].fecha)}, y nadie se lo paga`), `y qué día de en medio no se lo paga nadie (${sinPagar})`)
+  comprobar(sinPagar.startsWith(`No tiene horas en el taller el ${ddmm(reportes[1].fecha)}, y nadie se lo paga`) && sinPagar.endsWith('regístralo aparte.'), `y qué día de en medio no se lo paga nadie (${sinPagar})`)
   comprobar(/esperan que los envíes/.test(nota), 'y que todavía esperan que se envíen')
   comprobar((await v.locator('input[name="desde"]').inputValue()) === sumar(corte, 1), `y «Desde» empieza el día siguiente (${await v.locator('input[name="desde"]').inputValue()})`)
   await captura(pagina, 'pago-oficina-1440', {})
@@ -229,7 +229,7 @@ try {
   comprobar((await v.locator('input[name="hasta"]').inputValue()) === suelto && (await texto(pisa)) === '', `con «Desde» en ese día, «Hasta» queda en el mismo y sin aviso (${await v.locator('input[name="hasta"]').inputValue()})`)
   await v.locator('input[name="hasta"]').fill(corte)
   comprobar(
-    (await texto(pisa)).startsWith(`Este pago incluye del ${ddmm(sumar(suelto, 1))} al ${ddmm(corte)}, de cuando trabajó en el taller`) && /la planilla diaria ya no se los paga/.test(await texto(pisa)),
+    (await texto(pisa)).startsWith(`Este pago incluye del ${ddmm(sumar(suelto, 1))} al ${ddmm(corte)}, de cuando trabajó en el taller`) && /esos días los paga la planilla diaria, no la oficina\. Si los registras aquí, lo que falte enviar ya no saldrá en la planilla\.$/.test(await texto(pisa)),
     `si el pago incluye días de taller, se avisa antes de registrarlo (${await texto(pisa)})`,
   )
   await captura(pagina, 'pago-oficina-pisa-el-taller-1440', {})
@@ -294,6 +294,21 @@ try {
   comprobar(/le cuenta 2 h de ellas como trabajadas: su próximo pago se las resta/.test(queResta), `descontar el permiso de un día de taller de Julia dice quién lo resta y por qué (${queResta.slice(0, 260)})`)
   await v.getByRole('button', { name: 'Cancelar' }).click()
   await v.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  // El del día suelto, que ya le pagó la oficina, cuenta entero: la ventana dice lo mismo que después se le resta.
+  const [{ id: permisoSuelto }] = await consulta(
+    `insert into public.permisos_personal (trabajador_id, fecha, horas, motivo, registrado_por) values ($1, $2, 2, $3, $4) returning id`,
+    [julia.id, suelto, `Trámite personal de Julia, el día suelto ${sello}`, rrhhId],
+  )
+  await abrir(pagina, `/rrhh/permisos?mes=${mes}`)
+  await pagina.locator(`[data-descontar="${permisoSuelto}"]`).click()
+  const queRestaSuelto = await texto(v)
+  await v.getByRole('button', { name: 'Descontar', exact: true }).click()
+  await v.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  const [{ falta }] = await consulta(`select coalesce(sum(monto), 0)::float8 falta from public.descuentos_pendientes(null) where trabajador_id = $1 and fecha = $2`, [julia.id, suelto])
+  comprobar(
+    falta > 0 && queRestaSuelto.includes(`Las 2 h del ${ddmm(suelto)} que faltan justificar se restan de su próximo pago: S/ ${falta.toFixed(2)}`),
+    `y el de un día que pagó la oficina dice lo que de verdad se le va a restar, S/ ${falta} (${queRestaSuelto.slice(0, 260)})`,
+  )
   const delPermiso = pagina.locator(`[data-registro-permiso*="${dora.nombres}"]`)
   await delPermiso.getByRole('button', { name: /Anular/ }).click()
   comprobar(/recibo/.test(await texto(v)), `anular el permiso de Dora avisa que cobra con recibo (${(await texto(v)).slice(0, 260)})`)

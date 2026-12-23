@@ -6,7 +6,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import { porSumarAlRecibo } from '@/lib/datos/rxh-personal'
-import { cobranConRecibo, diasDeTallerDeLaOficina, listarPermisos, listarTrabajadores, type Permiso } from '@/lib/datos/rrhh'
+import { cobranConRecibo, listarPermisos, listarTrabajadores, type Permiso } from '@/lib/datos/rrhh'
 import { DESCUENTOS_DESDE, horaCorta, horasCortas, mesDeLima, mesValido, mesVecino, minutosEntre, minutosLargos } from '@/lib/dominio/rrhh'
 import { fecha, hoyLima, mesLargo, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -32,8 +32,6 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
     // Lo que se le restó de más antes de cobrar así: quien carga su recibo ve cuánto se le suma.
     puede(perfil, 'rrhh.personal') ? porSumarAlRecibo() : Promise.resolve(null),
   ])
-  // El permiso de cuando era del taller se cuenta con las horas de su reporte, aunque ya sea de la oficina.
-  const deTaller = gestiona && puede(perfil, 'rrhh.personal') && pendientes.some((p) => p.planilla === 'ADMINISTRATIVA') ? await diasDeTallerDeLaOficina() : null
   const horasPendientes = pendientes.reduce((n, p) => n + p.por_justificar, 0)
   const vigentesDelMes = delMes.filter((p) => !p.anulado_en)
   const horasDelMes = vigentesDelMes.reduce((n, p) => n + p.horas, 0)
@@ -121,7 +119,7 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
                                   horasReporte={p.horas_reporte}
                                   valorHora={p.valor_hora}
                                   oficina={p.planilla === 'ADMINISTRATIVA'}
-                                  eraDelTaller={(deTaller?.get(p.trabajador_id) ?? []).some((x) => x.desde <= p.fecha && p.fecha <= x.hasta)}
+                                  delTaller={p.del_taller}
                                   conRecibo={conRecibo.cubre(p.trabajador_id, p.fecha)}
                                 />
                               ) : (
@@ -186,6 +184,7 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
                   gestiona={gestiona}
                   hoy={hoy}
                   conRecibo={conRecibo.cubre(p.trabajador_id, p.fecha)}
+                  emiteRecibos={conRecibo.personas.has(p.trabajador_id)}
                   porDevolver={porDevolverEnSuRecibo(p)}
                 />
               ))
@@ -202,12 +201,16 @@ function Registro({
   gestiona,
   hoy,
   conRecibo,
+  emiteRecibos,
   porDevolver,
 }: {
   permiso: Permiso
   gestiona: boolean
   hoy: string
+  /** Ese día lo paga un recibo por honorarios: ningún pago se lo resta. */
   conRecibo: boolean
+  /** Hoy cobra así: lo que se le devuelva va en su próximo recibo, sea del día que sea. */
+  emiteRecibos: boolean
   /** Se le restó de más por ese día antes de cobrar con recibo: se le suma al próximo. */
   porDevolver: number
 }) {
@@ -258,7 +261,7 @@ function Registro({
         )}
         <Porteria permiso={p} hoy={hoy} />
       </div>
-      {gestiona && !anulado && <AnularPermiso id={p.id} descripcion={`El permiso de ${p.nombre} del ${fecha(p.fecha)}`} conRecibo={conRecibo} />}
+      {gestiona && !anulado && <AnularPermiso id={p.id} descripcion={`El permiso de ${p.nombre} del ${fecha(p.fecha)}`} emiteRecibos={emiteRecibos} />}
     </li>
   )
 }
@@ -289,7 +292,7 @@ function LoDescontado({ permiso: p, conRecibo }: { permiso: Permiso; conRecibo: 
       <span key="nada">
         {conRecibo
           ? 'cobra con recibo por honorarios: ningún pago se lo resta'
-          : p.planilla === 'TALLER'
+          : p.del_taller
             ? 'el reporte de ese día no se las contó como trabajadas: no se pagan y no hay nada que restar'
             : 'se resta cuando su ficha tenga la remuneración'}
       </span>,

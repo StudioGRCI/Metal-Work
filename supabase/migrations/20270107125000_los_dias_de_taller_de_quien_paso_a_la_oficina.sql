@@ -21,7 +21,11 @@
 -- horas cuenta como de la oficina, y una semana entera sin un solo reporte ni permiso
 -- parte el tramo en dos.
 --
--- Redefine dos funciones con la guarda de su texto. Idempotente. No toca datos.
+-- La pantalla de Permisos lee con qué regla cuenta cada día (`del_taller`): deducirlo ahí
+-- decía «no hay nada que restar» de un día de taller que ya había pagado la oficina, y el
+-- pago siguiente lo restaba.
+--
+-- Redefine tres funciones con la guarda de su texto. Idempotente. No toca datos.
 -- =============================================================================
 
 -- 0. La guarda: lo que se redefine es lo que el repositorio conoce -------------------------------
@@ -29,7 +33,8 @@ do $$
 declare
   conocidas constant jsonb := '{
     "permisos_por_dia()": ["ac7d2327edd16a4e36edb719247d36a4", "854f7ba83985bfe9bfb600b575828246"],
-    "sueldos_oficina_del_mes(date)": ["5a6213c199628fa14f33635d182c9998", "938df2a29a12814a6ac522a0d40949de"]
+    "sueldos_oficina_del_mes(date)": ["5a6213c199628fa14f33635d182c9998", "938df2a29a12814a6ac522a0d40949de"],
+    "rrhh_permisos_con_estado(date)": ["3008d9a325e1c4f46e1f52427c26c1d0", "fc0558bbd12082c778720155f10f0997"]
   }';
   firma text;
   huella text;
@@ -323,3 +328,80 @@ $function$;
 revoke all on function public.sueldos_oficina_del_mes(date) from public, anon, authenticated;
 comment on function public.sueldos_oficina_del_mes(date) is
   'El sueldo de la oficina de cada mes (o del mes de p_periodo): la parte, por días, de cada pago de oficina_pagos que cae en el mes (con aportes), menos lo que esa persona cargó en horas, a cualquier código (una unidad, PLANTA, OFICINA o TODOS LOS ACTIVOS), en los días que ese pago cubre (20261128110000); y cuántas personas de planilla administrativa tienen días trabajados del mes, desde inicio_registro_pagos_oficina(persona) y hasta hoy, sin pago de la oficina, fuera de los días en que era del taller (dias_de_taller_de_la_oficina). No pide permiso: la llaman el costeo y gastos_del_mes_oficina.';
+
+-- 5. Con qué regla cuenta el día de cada permiso ----------------------------------------------------
+-- Cambia sus columnas, así que se vuelve a crear, con sus permisos de siempre.
+drop function if exists public.rrhh_permisos_con_estado(date);
+create function public.rrhh_permisos_con_estado(p_mes date default null)
+returns table (id uuid, trabajador_id uuid, nombre text, cargo text, activo boolean, planilla text, fecha date, horas numeric,
+               motivo text, justificadas numeric, descontadas numeric, por_justificar numeric, saldo numeric, reportado boolean,
+               ingreso time, salida time, horas_reporte numeric, horas_pagadas numeric, descontado numeric,
+               valor_hora numeric, por_restar numeric, del_taller boolean,
+               creado_en timestamptz, anulado_en timestamptz, motivo_anulacion text)
+language plpgsql stable security definer set search_path to 'public' as $$
+#variable_conflict use_column
+declare
+  v_desde     date := date_trunc('month', p_mes)::date;
+  v_ve_sueldo boolean := public.es_admin() or public.tiene_permiso('rrhh.personal') or public.tiene_permiso('planilla_diaria.preparar');
+begin
+  if not (public.es_admin() or public.tiene_permiso('rrhh.permisos') or public.tiene_permiso('asistencia.ver')) then
+    raise exception 'No tienes permiso para consultar los permisos del personal.' using errcode = 'insufficient_privilege';
+  end if;
+  return query
+    with p as (
+      select q.*, coalesce((select sum(c.horas) from public.horas_compensadas c
+                             where c.permiso_id = q.id and c.anulado_en is null), 0) as hechas,
+                  coalesce((select sum(x.horas) from public.permisos_descontados x
+                             where x.permiso_id = q.id and x.anulado_en is null), 0) as descontadas
+        from public.permisos_personal q
+       where (p_mes is null and q.anulado_en is null)
+          or (p_mes is not null and q.fecha >= v_desde and q.fecha < (v_desde + interval '1 month')::date)
+    ), dia as (
+      select d.* from public.permisos_por_dia() d
+    ), restado as (
+      select v.trabajador_id, v.fecha, sum(v.monto) as monto
+        from public.descuentos_vigentes() v
+       where v.concepto = 'PERMISO'
+       group by v.trabajador_id, v.fecha
+    ), falta as (
+      -- Lo que el próximo pago va a restar (o devolver) por el permiso de ese día.
+      select f.trabajador_id, f.fecha, sum(f.monto) as monto
+        from public.descuentos_pendientes(null) f
+       where v_ve_sueldo and f.concepto = 'PERMISO'
+       group by f.trabajador_id, f.fecha
+    )
+    select p.id, p.trabajador_id, t.nombres || ' ' || t.apellidos, t.cargo, t.activo, t.planilla, p.fecha, p.horas, p.motivo,
+           p.hechas, p.descontadas,
+           case when p.anulado_en is null then greatest(p.horas - p.hechas - p.descontadas, 0) else 0 end,
+           public.saldo_horas_de(p.trabajador_id),
+           exists (select 1 from public.observaciones_personal o where o.permiso_id = p.id and o.anulado_en is null),
+           (select a.hora from public.asistencias a
+             where a.trabajador_id = p.trabajador_id and a.fecha = p.fecha and a.tipo = 'INGRESO' and a.anulado_en is null
+             order by a.marcado_en limit 1),
+           (select a.hora from public.asistencias a
+             where a.trabajador_id = p.trabajador_id and a.fecha = p.fecha and a.tipo = 'SALIDA' and a.anulado_en is null
+             order by a.marcado_en desc limit 1),
+           (select sum(l.horas) from public.reporte_diario_personal l
+              join public.reportes_diarios r on r.id = l.reporte_id
+             where l.trabajador_id = p.trabajador_id and l.fecha = p.fecha and r.anulado_en is null and r.observado_en is null),
+           coalesce(d.pagadas, 0),
+           case when v_ve_sueldo then coalesce(rs.monto, 0) end,
+           case when v_ve_sueldo then round(w.remuneracion_mensual / 240, 4) end,
+           case when v_ve_sueldo then coalesce(fa.monto, 0) end,
+           -- Con qué regla cuenta ese día: es lo que decide cuánto resta el descuento.
+           coalesce(d.taller, t.planilla = 'TALLER'),
+           p.creado_en, p.anulado_en, p.motivo_anulacion
+      from p
+      join public.trabajadores t on t.id = p.trabajador_id
+      left join public.trabajador_remuneraciones w on w.trabajador_id = p.trabajador_id
+      left join dia d on d.trabajador_id = p.trabajador_id and d.fecha = p.fecha
+      left join restado rs on rs.trabajador_id = p.trabajador_id and rs.fecha = p.fecha
+      left join falta fa on fa.trabajador_id = p.trabajador_id and fa.fecha = p.fecha
+     where p_mes is not null or p.horas - p.hechas - p.descontadas > 0
+     order by p.fecha desc, p.creado_en desc;
+end;
+$$;
+comment on function public.rrhh_permisos_con_estado(date) is
+  'Los permisos del mes (o los vigentes por justificar, sin p_mes) con lo justificado, lo descontado, si se reportó, la marca de ingreso y salida de portería y las horas del reporte de ese día, las horas de permiso que la planilla diaria pagó ese día, y para quien ve el sueldo: lo restado en soles ese día, la hora de su remuneración (entre 240) y lo que falta restar o devolver por ese día. del_taller: ese día cuenta con las horas de su reporte (la regla de permisos_por_dia), y no con las del permiso. Lo ven RR. HH., Gerencia y Administración.';
+revoke all on function public.rrhh_permisos_con_estado(date) from public, anon;
+grant execute on function public.rrhh_permisos_con_estado(date) to authenticated;

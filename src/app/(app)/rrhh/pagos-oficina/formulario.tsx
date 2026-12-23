@@ -110,9 +110,12 @@ function avisoDelTaller(cruza: TramoDelTaller[]): string | null {
   if (cruza.length === 0) return null
   const uno = cuantosDias(cruza) === 1
   const cuales = `Este pago incluye ${tramosEnTexto(cruza)}, de cuando trabajó en el taller`
-  if (cruza.some((x) => x.por_enviar)) return `${cuales}: si lo registras así, la planilla diaria ya no se ${uno ? 'lo' : 'los'} paga.`
-  if (cruza.every((x) => x.con_recibo)) return `${cuales}: ${uno ? 'ese día no va' : 'esos días no van'} en este registro.`
-  return `${cuales}: ${uno ? 'ese día lo' : 'esos días los'} paga la planilla diaria, no la oficina.`
+  const esperan = cruza.some((x) => x.por_enviar)
+  const suRecibo = cruza.some((x) => x.con_recibo)
+  if (suRecibo && !esperan) return `${cuales}: ${uno ? 'ese día no va' : 'esos días no van'} en este registro.`
+  // Del tramo se sabe que algo espera envío o que algo lo pagó un recibo, no qué día: la frase vale para todos.
+  const quien = `${uno ? 'ese día lo' : 'esos días los'} paga la planilla diaria${suRecibo ? ` o ya ${uno ? 'lo' : 'los'} pagó su recibo` : ''}, no la oficina.`
+  return `${cuales}: ${quien}${esperan ? ` Si ${uno ? 'lo' : 'los'} registras aquí, lo que falte enviar ya no saldrá en la planilla.` : ''}`
 }
 
 function FormularioPago({
@@ -150,8 +153,9 @@ function FormularioPago({
   const pisaElTaller = avisoDelTaller(
     elegida && dias > 0 ? elegida.enElTaller.flatMap((x) => loQueCruza(desde, hasta, [x]).map((t) => ({ ...x, ...t }))) : [],
   )
-  const porLaPlanilla = (elegida?.deTaller ?? []).filter((x) => !x.con_recibo)
-  const porSuRecibo = (elegida?.deTaller ?? []).filter((x) => x.con_recibo)
+  // El tramo que un recibo pagó en parte y del que algo espera envío va con la planilla: es lo que hay que hacer.
+  const porLaPlanilla = (elegida?.deTaller ?? []).filter((x) => !x.con_recibo || x.por_enviar)
+  const porSuRecibo = (elegida?.deTaller ?? []).filter((x) => x.con_recibo && !x.por_enviar)
 
   return (
     <form onSubmit={alEnviar} className="space-y-4">
@@ -194,8 +198,8 @@ function FormularioPago({
           )}
           {porLaPlanilla.length > 0 && (
             <p>
-              La planilla diaria le paga {tramosEnTexto(porLaPlanilla)}, de cuando era del taller:{' '}
-              {cuantosDias(porLaPlanilla) === 1 ? 'ese día no va' : 'esos días no van'} en este pago.
+              La planilla diaria le paga {cuantosDias(porLaPlanilla) === 1 ? 'el día' : 'los días'} que trabajó en el taller, {tramosEnTexto(porLaPlanilla)}
+              {porLaPlanilla.some((x) => x.con_recibo) && ', menos los que pagó su recibo'}: {cuantosDias(porLaPlanilla) === 1 ? 'no va' : 'no van'} en este pago.
               {porLaPlanilla.some((x) => x.por_enviar) && (
                 <>
                   {' '}
@@ -211,7 +215,7 @@ function FormularioPago({
           {elegida.sinHoras.length > 0 && (
             <p data-sin-horas>
               No tiene horas en el taller {tramosEnTexto(elegida.sinHoras)}, y nadie se {cuantosDias(elegida.sinHoras) === 1 ? 'lo' : 'los'} paga: si estuvo en
-              la oficina, {cuantosDias(elegida.sinHoras) === 1 ? 'regístralo' : 'regístralos'} en otro pago.
+              la oficina, {cuantosDias(elegida.sinHoras) === 1 ? 'regístralo' : 'regístralos'} aparte{elegida.sinHoras.length > 1 && ', un pago por cada tramo'}.
             </p>
           )}
         </div>
