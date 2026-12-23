@@ -9,7 +9,8 @@ import { esDeOtroDespliegue } from '@/lib/compilacion'
 import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
 import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
-import { nombreMoneda } from '@/lib/dominio/caja'
+import { nombreMoneda, PAGO_A_CUENTA_SIN_LEER, SE_DESCONTO_DE_OTRA } from '@/lib/dominio/caja'
+import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { cambioDesdeQueAbrio, cambioLoQueFalta, faltaMasQueAlAbrir, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
 import { moneda } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -259,9 +260,10 @@ async function comoQuedaLaFactura(supabase: Awaited<ReturnType<typeof createClie
   }
   const [cuenta, deLaBoleta] = await Promise.all([
     supabase.from('v_cuentas_pagar').select('saldo, moneda').eq('id', pago.adquisicion_id).maybeSingle(),
+    // La referencia la escribe la base al tomar el pago: «Pago a cuenta de la …» o «Pago por la boleta de la …».
     supabase
       .from('pagos_adquisicion')
-      .select('id', { count: 'exact', head: true })
+      .select('referencia')
       .eq('adquisicion_id', pago.adquisicion_id)
       .not('pago_orden_compra_id', 'is', null)
       .is('anulado_en', null),
@@ -273,12 +275,85 @@ async function comoQuedaLaFactura(supabase: Awaited<ReturnType<typeof createClie
   const saldo = Number(cuenta.data.saldo ?? 0)
   const m = cuenta.data.moneda === 'USD' ? 'USD' : 'PEN'
   const falta = saldo > 0 ? `le faltan ${moneda(saldo, m)}` : 'queda pagada'
-  return (deLaBoleta.count ?? 0) > 0
-    ? `Pago anulado: la factura toma lo que se pagó por la boleta de su OC y ${falta}.`
+  const tomas = deLaBoleta.data ?? []
+  const aCuenta = tomas.some((t) => t.referencia?.startsWith('Pago a cuenta'))
+  const porBoleta = tomas.some((t) => !t.referencia?.startsWith('Pago a cuenta'))
+  const que =
+    aCuenta && porBoleta
+      ? 'lo pagado a cuenta al proveedor y lo pagado por la boleta de su OC'
+      : aCuenta
+        ? 'lo pagado a cuenta al proveedor'
+        : 'lo pagado por la boleta de su OC'
+  return tomas.length > 0
+    ? `Pago anulado: la factura toma ${que}, y ${falta}.`
     : `Pago anulado: a la factura ${saldo > 0 ? `le faltan ${moneda(saldo, m)}` : 'no le falta nada'}.`
 }
 
 const NO_PAGA_COMPRAS = 'Los pagos de las OC con boleta los registra Tesorería.'
+
+/**
+ * Lo que la base hizo con el pago a cuenta (regla 24, entrega 24A): es un adelanto al proveedor, y
+ * la base lo descuenta en el acto de sus facturas registradas con saldo, de esa OC o de otra. Se
+ * lee de las tomas guardadas, no se supone: «lo toma la factura de la OC» dejaba esperar un
+ * descuento en la factura propia que ya se había hecho en otra. Si lo tomó la factura de otra OC,
+ * lo dice con su OC (`SE_DESCONTO_DE_OTRA`) y `AvisoDeLaCaja` se abre solo: quien pagaba la OC A
+ * leía «F001-…» y la tomaba por la suya.
+ */
+async function dondeQuedoElPagoACuenta(supabase: Awaited<ReturnType<typeof createClient>>, pago: string): Promise<string> {
+  const sinLeer = `Pago a cuenta registrado. ${PAGO_A_CUENTA_SIN_LEER} de una factura del proveedor: míralo en «Facturas por pagar».`
+  const [suPago, tomas] = await Promise.all([
+    supabase.from('pagos_orden_compra').select('monto, moneda, orden_compra_id').eq('id', pago).maybeSingle(),
+    supabase.from('pagos_adquisicion').select('adquisicion_id, monto').eq('pago_orden_compra_id', pago).is('anulado_en', null),
+  ])
+  if (suPago.error || !suPago.data || tomas.error) {
+    console.error('No se pudo leer de qué facturas se descontó el pago a cuenta', suPago.error ?? tomas.error)
+    return sinLeer
+  }
+  const filas = tomas.data ?? []
+  if (filas.length === 0) {
+    return 'Pago a cuenta registrado: queda a cuenta del proveedor, y lo descuenta la primera factura suya que registre Contabilidad.'
+  }
+  const ids = filas.map((f) => f.adquisicion_id)
+  const [facturas, enlaces] = await Promise.all([
+    supabase.from('adquisiciones').select('id, numero_documento').in('id', ids),
+    supabase
+      .from('adquisiciones_ordenes_compra')
+      .select('adquisicion_id, orden_compra_id, orden:ordenes_compra_materiales(numero, referencia)')
+      .in('adquisicion_id', ids)
+      .is('quitada_en', null),
+  ])
+  if (facturas.error || enlaces.error) {
+    console.error('No se pudo leer de qué facturas se descontó el pago a cuenta', facturas.error ?? enlaces.error)
+    return sinLeer
+  }
+  const m = suPago.data.moneda === 'USD' ? 'USD' : 'PEN'
+  const suOc = suPago.data.orden_compra_id
+  const numero = new Map((facturas.data ?? []).map((f) => [f.id, f.numero_documento ?? 'sin número']))
+  const ocsDe = new Map<string, { id: string; nombre: string }[]>()
+  for (const e of enlaces.data ?? []) {
+    const lista = ocsDe.get(e.adquisicion_id) ?? []
+    lista.push({ id: e.orden_compra_id, nombre: e.orden ? nombreDeOc(e.orden) : 'otra OC' })
+    ocsDe.set(e.adquisicion_id, lista)
+  }
+  const propias: string[] = []
+  const ajenas: string[] = []
+  for (const f of filas) {
+    const ocs = ocsDe.get(f.adquisicion_id) ?? []
+    const importe = moneda(Number(f.monto), m)
+    const num = numero.get(f.adquisicion_id) ?? 'una factura'
+    if (ocs.some((o) => o.id === suOc)) propias.push(`${num} (${importe})`)
+    else ajenas.push(`la ${num} ${ocs.length > 0 ? `de la ${ocs.map((o) => o.nombre).join(' y la ')}` : 'sin OC'} (${importe})`)
+  }
+  const tomado = filas.reduce((t, f) => t + Number(f.monto), 0)
+  const queda = Math.round((Number(suPago.data.monto) - tomado) * 100) / 100
+  const deSus = propias.length > 0 ? `${propias.length > 1 ? 'sus facturas' : 'su factura'} ${propias.join(', ')}` : ''
+  const y = (lista: string[]) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} y ${lista[lista.length - 1]}` : lista[0])
+  const donde =
+    ajenas.length > 0
+      ? `${SE_DESCONTO_DE_OTRA}${ajenas.length > 1 ? 's facturas' : ' factura'} del proveedor, ${y(ajenas)}${deSus ? `, y de ${deSus}` : ''}`
+      : `Se descontó de ${deSus}`
+  return `Pago a cuenta registrado. ${donde}.${queda > 0.005 ? ` ${moneda(queda, m)} quedan a cuenta para su próxima factura.` : ''}`
+}
 
 function repintarPagosDeCompra() {
   revalidatePath('/tesoreria/por-pagar')
@@ -326,9 +401,8 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
 
   const supabase = await createClient()
   // La OC con factura que Contabilidad todavía no registra se paga a cuenta con
-  // un motivo cuando la regla 24 esté en «Avisa» (en la entrega 3 sigue en
-  // «Frena» y esto no deja seguir): se anota antes del pago, que lo
-  // usa para abrir el pendiente de Contabilidad. Si falla, el voucher se quita.
+  // un motivo (regla 24 en «Avisa» desde la entrega 24A): se anota antes del
+  // pago, que lo usa para abrir el pendiente de Contabilidad. Si falla, el voucher se quita.
   const sinSeguir = await seguirSinEsperar(supabase, formulario, REGLAS_DE_COMPRAS.pagarACuenta, 'ORDEN_COMPRA', d.orden_compra_id, 'Contabilidad')
   if (sinSeguir) return { ok: false, error: sinSeguir }
   const { data, error } = await supabase.rpc('registrar_pago_compra', {
@@ -348,16 +422,17 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
 
   // El pago que completa el total cancela la OC aunque se marcara «a cuenta»: lo dice la fila guardada.
   // Si no se pudo leer, no se adivina con lo que marcó el formulario.
-  const [guardado, caja] = await Promise.all([
+  const [guardado, caja, aCuenta] = await Promise.all([
     supabase.from('pagos_orden_compra').select('cancela').eq('id', d.id).maybeSingle(),
     cajaTrasElPago('PAGO_ORDEN_COMPRA', d.id, d.caja_id, d.fecha_pago, 'pago'),
+    dato(formulario, 'con_factura') === 'si' ? dondeQuedoElPagoACuenta(supabase, d.id) : Promise.resolve(null),
   ])
   repintarPagosDeCompra()
   const pagado =
     guardado.error || !guardado.data
       ? 'Pago registrado.'
-      : dato(formulario, 'con_factura') === 'si'
-        ? 'Pago a cuenta registrado: lo toma la factura de la OC.'
+      : aCuenta !== null
+        ? aCuenta
         : guardado.data.cancela
           ? 'Pago registrado: la OC queda pagada.'
           : 'Pago a cuenta registrado.'
