@@ -26,8 +26,8 @@ const FILTROS: Record<string, { etiqueta: string; cumple: (c: CodigoConSuImagen)
 /**
  * «Diseños por código»: el Tramitador le pone a cada código interno su diseño,
  * una imagen o el PDF del plano (pedido de StudioGRCI, 2026-12-23, migración
- * 20261231100000). Los demás puestos lo ven donde buscan el código: Códigos internos, Diseño,
- * Seguimiento y la documentación de la unidad.
+ * 20261231100000). Los demás puestos lo ven donde buscan el código: Códigos
+ * internos, Diseño, Planos y etapas, Seguimiento y la documentación de la unidad.
  */
 export default async function PaginaDisenosPorCodigo({ searchParams }: PageProps<'/tramites/disenos'>) {
   const perfil = await exigirPermiso('tramites.gestionar')
@@ -77,24 +77,26 @@ export default async function PaginaDisenosPorCodigo({ searchParams }: PageProps
             ]}
           />
         </div>
-        {codigos.length === 0 ? (
-          <Tarjeta>
-            <SinDatos enTabla={false} {...vacio(todos.length, q, filtro)} />
-          </Tarjeta>
-        ) : (
-          <Galeria
-            cuentaId={perfil.id}
-            codigos={mostrar.map((c) => ({
-              codigo: c.codigo,
-              unidad: [c.placa, c.vehiculo].filter(Boolean).join(' · ') || null,
-              carroceria: c.carroceria,
-              cliente: c.cliente,
-              registrada: c.registrada,
-              imagen: c.imagen ? { ...c.imagen, url: enlaces[c.imagen.ruta] ?? null } : null,
-              puesto: c.imagen_en ? `${c.imagen?.pdf ? 'Plano en PDF, puesto' : 'Puesto'} el ${fecha(c.imagen_en)}${c.imagen_de ? ` por ${c.imagen_de}` : ''}` : null,
-            }))}
-          />
-        )}
+        <Galeria
+          // Otra búsqueda, filtro o página es otra lista: lo dicho de la anterior no pasa a ella.
+          key={[q, filtro, params.pagina].join('|')}
+          ruta={RUTA}
+          cuentaId={perfil.id}
+          vacia={
+            <Tarjeta>
+              <SinDatos enTabla={false} {...vacio(todos.length, q, filtro)} />
+            </Tarjeta>
+          }
+          codigos={mostrar.map((c) => ({
+            codigo: c.codigo,
+            unidad: [c.placa, c.vehiculo].filter(Boolean).join(' · ') || null,
+            carroceria: c.carroceria,
+            cliente: c.cliente,
+            registrada: c.registrada,
+            imagen: c.imagen ? { ...c.imagen, url: enlaces[c.imagen.ruta] ?? null } : null,
+            puesto: c.imagen_en ? `${c.imagen?.pdf ? 'Plano en PDF, puesto' : 'Puesto'} el ${fecha(c.imagen_en)}${c.imagen_de ? ` por ${c.imagen_de}` : ''}` : null,
+          }))}
+        />
       </div>
       <Paginacion ruta={RUTA} pagina={pagina} paginas={paginas} total={codigos.length} porPagina={POR_PAGINA} params={params} />
     </>

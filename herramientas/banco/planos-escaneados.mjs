@@ -1,7 +1,7 @@
 /**
  * Dos planos escaneados, con un dibujo inventado: el papel pasado por el escáner
  * a blanco y negro (CCITT G4) y el mismo en JPEG 2000. pdf.js los abre solo con
- * los `.wasm` de `public/pdfjs/`; sin ellos la hoja sale en blanco. Aparte, una
+ * los `.wasm` de `pdfjs-dist/wasm`; sin ellos la hoja sale en blanco. Aparte, una
  * hoja sin nada.
  */
 const archivo = (name, lineas) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(lineas.join(''), 'base64') })

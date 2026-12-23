@@ -9,7 +9,7 @@
 export const BUCKET_IMAGENES_CODIGO = 'imagenes-codigo'
 export const MAXIMO_MB_IMAGEN_CODIGO = 5
 export const MAXIMO_MB_PDF_CODIGO = 20
-/** A cuántos píxeles se guarda el lado más largo: que las líneas y las cotas del dibujo se lean. */
+/** A cuántos píxeles se guarda el lado más largo: que se lean las vistas del dibujo. Las cotas de un plano A2, en su PDF. */
 export const LADO_IMAGEN_CODIGO = 2000
 
 /**

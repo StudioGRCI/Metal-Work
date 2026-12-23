@@ -1964,7 +1964,6 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/garantias', corto: 'Garantías' },
   { ruta: '/tramites', corto: 'Trámites' },
   { ruta: '/tramites/documentacion', corto: 'Unidades' },
-  { ruta: '/tramites/disenos', corto: 'Diseños' },
   { ruta: '/tramites/produce', corto: 'PRODUCE' },
   { ruta: '/tributos', corto: 'Tributos' },
 ]

@@ -15,7 +15,8 @@
  *   3. Elegir una imagen o un PDF y «Cancelar» no deja nada en Storage; un PDF
  *      dañado y un archivo de otro tipo no entran, y dejan elegir otro. «Quitar el
  *      diseño» deja el código sin él y los dos en el registro; si se pierde la
- *      respuesta, la ventana lo dice.
+ *      respuesta, la ventana lo dice. Si por la señal no baja lo que abre el PDF,
+ *      lo dice y el mismo archivo entra con «Reintentar».
  *   4. «Sin diseño (N)» y «Con diseño (N)» cuentan lo que dice la base, y busca
  *      por la placa y por el cliente.
  *   5. Desde la documentación de una unidad también se pone.
@@ -329,6 +330,31 @@ let pdfDeUna = ''
     await ventana(pagina, otra.codigo).getByRole('button', { name: `Quitar ${escaneado.name}` }).click()
     await ventana(pagina, otra.codigo).getByAltText(escaneado.name).waitFor({ state: 'detached', timeout: 15000 })
   }
+  // Lo que abre el PDF se baja al elegirlo. Si no llega, es la señal y no el archivo: antes se quedaba en «abriendo el
+  // PDF…», o decía que la hoja sale en blanco. El mismo archivo entra con «Reintentar».
+  for (const [falta, queEs] of [['**/turbopack-worker-*', 'el programa que lo lee'], ['**/jbig2*.wasm', 'el lector del escaneo']]) {
+    const sinSenal = (r) => r.abort()
+    await pagina.route(falta, sinSenal)
+    await campo(pagina, otra.codigo).setInputFiles(ESCANEADO_EN_BLANCO_Y_NEGRO)
+    const deNuevo = ventana(pagina, otra.codigo).getByRole('button', { name: `Volver a abrir ${ESCANEADO_EN_BLANCO_Y_NEGRO.name}` })
+    await deNuevo.waitFor({ timeout: 20000 })
+    comprobar(
+      (await ventana(pagina, otra.codigo).getByText('No se pudo abrir el PDF ahora: revisa la señal').isVisible()) &&
+        (await ventana(pagina, otra.codigo).getByRole('button', { name: 'Guardar el diseño' }).isDisabled()) &&
+        (await sueltas()) === suelto,
+      `si no baja ${queEs}, dice que es la señal, y no sube ni se guarda nada`,
+    )
+    if (queEs === 'el lector del escaneo') await capturar(pagina, 'sin-senal-1440.png')
+    await pagina.unroute(falta, sinSenal)
+    await deNuevo.focus()
+    await pagina.keyboard.press('Enter')
+    await ventana(pagina, otra.codigo).getByAltText(ESCANEADO_EN_BLANCO_Y_NEGRO.name).waitFor({ timeout: 20000 })
+    const conDibujo = await tinta(ventana(pagina, otra.codigo).getByAltText(ESCANEADO_EN_BLANCO_Y_NEGRO.name))
+    comprobar(conDibujo > 0.02 && (await ventana(pagina, otra.codigo).evaluate((d) => d.contains(document.activeElement))), 'con «Reintentar» el mismo PDF se abre con su dibujo, sin que el cursor salga de la ventana')
+    await ventana(pagina, otra.codigo).getByRole('button', { name: `Quitar ${ESCANEADO_EN_BLANCO_Y_NEGRO.name}` }).click()
+    await ventana(pagina, otra.codigo).getByAltText(ESCANEADO_EN_BLANCO_Y_NEGRO.name).waitFor({ state: 'detached', timeout: 15000 })
+  }
+  errores.splice(0, errores.length, ...errores.filter((e) => !/ERR_FAILED|Failed to fetch/.test(e)))
   await elegir(pagina, otra.codigo, volquete)
   comprobar((await sueltas()) === suelto + 2, 'el PDF elegido sube con la imagen de su primera hoja')
   await ventana(pagina, otra.codigo).getByRole('button', { name: `Quitar ${volquete.name}` }).click()
@@ -340,7 +366,22 @@ let pdfDeUna = ''
   await seCierra(pagina, otra.codigo)
   await cuadro(pagina, otra.codigo).click()
   await ventana(pagina, otra.codigo).waitFor()
-  await elegir(pagina, otra.codigo, 'plataforma.png')
+  // La subida se corta: «Reintentar» no saca el cursor de la ventana, y se nombra el archivo elegido, no el achicado.
+  const cortarSubida = (r) => (r.request().method() === 'POST' ? r.abort() : r.continue())
+  await pagina.route('**/storage/v1/object/imagenes-codigo/**', cortarSubida)
+  await campo(pagina, otra.codigo).setInputFiles(join(DIBUJOS, 'plataforma.png'))
+  const reintentar = ventana(pagina, otra.codigo).getByRole('button', { name: 'Volver a subir plataforma.png' })
+  await reintentar.waitFor({ timeout: 20000 })
+  await pagina.unroute('**/storage/v1/object/imagenes-codigo/**', cortarSubida)
+  errores.splice(0, errores.length, ...errores.filter((e) => !/ERR_FAILED|Failed to fetch/.test(e)))
+  await reintentar.focus()
+  await pagina.keyboard.press('Enter')
+  await reintentar.waitFor({ state: 'detached', timeout: 15000 })
+  comprobar(await ventana(pagina, otra.codigo).evaluate((d) => d.contains(document.activeElement)), 'con «Reintentar», el cursor tampoco sale de la ventana')
+  const puede = ventana(pagina, otra.codigo).getByRole('button', { name: 'Guardar el diseño' })
+  await puede.waitFor({ timeout: 20000 })
+  for (let i = 0; i < 100 && (await puede.isDisabled()); i++) await pagina.waitForTimeout(100)
+  comprobar((await ventana(pagina, otra.codigo).locator('[data-archivo-elegido]').innerText()) === 'plataforma.png', 'y de la imagen se dice el nombre del archivo que se eligió')
   await ventana(pagina, otra.codigo).getByRole('button', { name: 'Cancelar' }).click()
   await seCierra(pagina, otra.codigo)
   let quedan = -1
@@ -402,8 +443,10 @@ let pdfDeUna = ''
   await seCierra(pagina, otra.codigo)
   comprobar((await vigenteDe(otra.codigo)).length === 1, 'y se vuelve a poner')
 
-  // Se pierde la respuesta con un filtro puesto: la tarjeta sale de la lista con su ventana, y la lista lo dice a la vista.
-  const dicho = pagina.locator('[data-dicho-de-imagen]')
+  // Se pierde la respuesta con un filtro puesto: la tarjeta sale de la lista con su ventana, y la lista lo dice a la
+  // vista y con el cursor. En una pantalla baja, para que la lista esté rodada cuando pasa.
+  const enDuda = pagina.locator('[data-diseno-en-duda]')
+  await pagina.setViewportSize({ width: 390, height: 480 })
   for (const [ver, que, quedan, tocar] of [
     ['con', 'se quitó', 0, async () => {
       await ventana(pagina, otra.codigo).locator('[data-quitar-foto]').click()
@@ -417,10 +460,24 @@ let pdfDeUna = ''
     await (await tocar()).click()
     await tarjeta(pagina, otra.codigo).waitFor({ state: 'detached', timeout: 20000 })
     await pagina.unroute('**/tramites/disenos**', perder)
-    const caja = await dicho.boundingBox()
-    comprobar((await dicho.innerText()).startsWith(`No se sabe si el diseño de ${otra.codigo} ${que}`) && caja.width > 200, `sin respuesta y con «${ver === 'con' ? 'Con' : 'Sin'} diseño», la lista dice a la vista que no se sabe si ${que}`)
+    await enDuda.waitFor({ timeout: 5000 })
+    await pagina.waitForTimeout(300)
+    const { arriba, abajo, cursor } = await enDuda.evaluate((e) => {
+      const caja = e.getBoundingClientRect()
+      const barra = document.querySelector('[data-barra-superior]')?.getBoundingClientRect().bottom ?? 0
+      return { arriba: caja.top - barra, abajo: innerHeight - caja.bottom, cursor: e.contains(document.activeElement) }
+    })
+    const conFiltro = `sin respuesta y con «${ver === 'con' ? 'Con' : 'Sin'} diseño»`
+    comprobar((await enDuda.innerText()).startsWith(`No se sabe si el diseño de ${otra.codigo} ${que}`), `${conFiltro}, la lista dice que no se sabe si ${que}`)
+    comprobar(arriba >= 0 && abajo >= 0 && cursor, `y queda a la vista y con el cursor (a ${Math.round(arriba)} px de la barra y ${Math.round(abajo)} del borde)`)
     comprobar((await vigenteDe(otra.codigo)).length === quedan, `y en la base ${que}`)
-    if (ver === 'sin') await capturar(pagina, 'en-duda-1440.png')
+    if (ver === 'sin') {
+      await pagina.setViewportSize(MONITOR)
+      await capturar(pagina, 'en-duda-1440.png')
+      await enDuda.getByRole('link', { name: 'Ver cómo quedó' }).click()
+      await tarjeta(pagina, otra.codigo).locator('[data-imagen-codigo="con"]').waitFor({ timeout: 15000 })
+      comprobar((await pagina.locator('li[data-codigo]').count()) === 1 && (await enDuda.count()) === 0, 'y «Ver cómo quedó» lleva a su tarjeta')
+    }
   }
   // Los cortes los puso la prueba.
   errores.splice(0, errores.length, ...errores.filter((e) => !/ERR_FAILED|Failed to fetch/.test(e)))

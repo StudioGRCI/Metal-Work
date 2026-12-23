@@ -20,17 +20,21 @@ import {
 } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { tamanoArchivo } from '@/lib/format'
-import { HojaEnBlanco, primeraHojaDelPdf } from '@/lib/primera-hoja-del-pdf'
+import { HojaEnBlanco, primeraHojaDelPdf, SinLectorDePdf } from '@/lib/primera-hoja-del-pdf'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 
 export type FotoLista = {
   archivo: File
+  /** Cómo se llamaba el que eligió la persona, si se achicó: «REV 02.png» sube como «REV 02.jpg». */
+  elegido?: string
   vistaPrevia: string
   ruta?: string
   subiendo: boolean
   error?: string
+  /** El PDF que no se pudo abrir por la señal: se ofrece «Reintentar» aunque no tenga miniatura. */
+  sinAbrir?: boolean
   /** El PDF del que salió la imagen (`hastaMbPdf`): sube con ella, y las dos rutas llegan a la vez. */
   pdf?: { archivo: File; ruta?: string }
 }
@@ -39,7 +43,7 @@ export type FotoLista = {
 const rutasDe = (f: FotoLista) => [f.ruta, f.pdf?.ruta].filter((r) => r !== undefined)
 
 /** Con qué nombre se dice: el del archivo que la persona eligió. */
-const nombreDe = (f: FotoLista) => f.pdf?.archivo.name ?? f.archivo.name
+const nombreDe = (f: FotoLista) => f.elegido ?? f.archivo.name
 
 const esPdf = (archivo: File) => archivo.type === 'application/pdf' || /\.pdf$/i.test(archivo.name)
 
@@ -90,6 +94,9 @@ const NO_SUBIO_OTRA_CUENTA = 'No se subió: en otra pestaña entró otra cuenta.
 // ella no va a entrar, y al recargar, como pide el aviso de arriba, la foto
 // subida quedaría suelta. No se sube, y sin «Reintentar», que daría lo mismo.
 const NO_SUBIO_SE_ACTUALIZO = 'No se subió: el sistema se actualizó. Vuelve a cargar la pantalla y elígela otra vez.'
+// Lo que abre el PDF se baja al elegirlo: si no llega es la señal, o una pantalla
+// de antes del último despliegue que nadie sabe vieja todavía.
+const NO_SE_ABRIO_AHORA = 'No se pudo abrir el PDF ahora: revisa la señal y usa «Reintentar». Si sigue igual, vuelve a cargar la pantalla.'
 
 /**
  * Las fotos ya subidas que ningún registro va a nombrar: se retiran de Storage
@@ -121,7 +128,7 @@ const quitandose = new WeakMap<FotoLista, Promise<unknown>>()
 // último despliegue (`quitarAlSaberseVieja`).
 const SE_QUITO_SE_ACTUALIZO = 'Se quitó: el sistema se actualizó.'
 // La que no sirve, sin miniatura y sin «Reintentar».
-const noEntro = (f: FotoLista) => Boolean(f.error) && !f.vistaPrevia && f.error !== SE_QUITO_SE_ACTUALIZO
+const noEntro = (f: FotoLista) => Boolean(f.error) && !f.vistaPrevia && !f.sinAbrir && f.error !== SE_QUITO_SE_ACTUALIZO
 
 /**
  * La pestaña se supo de antes del último despliegue (`vigilarLaVersion`) con
@@ -705,14 +712,23 @@ export function SelectorFotos({
       const delPdf = hastaMbPdf !== undefined && esPdf(foto.archivo)
       let achicada: File | null = null
       let enBlanco = false
+      let sinLector = false
       try {
         achicada = delPdf
           ? await primeraHojaDelPdf(foto.archivo, { ladoMaximo })
           : await comprimirFoto(foto.archivo, { siempre: comprimir === 'siempre', ladoMaximo })
       } catch (e) {
         enBlanco = e instanceof HojaEnBlanco
+        sinLector = e instanceof SinLectorDePdf
       }
       if (retiradas.has(foto)) return quitadas.has(foto) ? 'quitada' : 'retirada'
+      if (sinLector) {
+        const vieja = laPestanaEsDeLaVersionAnterior()
+        const queda: FotoLista = { ...foto, subiendo: false, sinAbrir: !vieja, error: vieja ? NO_SUBIO_SE_ACTUALIZO : NO_SE_ABRIO_AHORA }
+        sinAchicar.add(queda)
+        alCambiar((f) => f.map((item) => (item === foto ? queda : item)))
+        return 'sigue'
+      }
       const falla = !achicada
         ? enBlanco
           ? 'La primera hoja de este PDF sale en blanco: elige otro, o una imagen del dibujo.'
@@ -727,8 +743,8 @@ export function SelectorFotos({
         return 'sigue'
       }
       lista = delPdf
-        ? { ...foto, archivo: achicada, vistaPrevia: URL.createObjectURL(achicada), pdf: { archivo: foto.archivo } }
-        : { ...foto, archivo: achicada }
+        ? { ...foto, archivo: achicada, elegido: nombreDe(foto), vistaPrevia: URL.createObjectURL(achicada), pdf: { archivo: foto.archivo } }
+        : { ...foto, archivo: achicada, elegido: nombreDe(foto) }
       alCambiar((f) => f.map((item) => (item === foto ? lista : item)))
     }
     const salio = await subir(lista)
@@ -766,8 +782,10 @@ export function SelectorFotos({
     // Si a media cola entra otra cuenta, las que faltan se quedan elegidas, sin
     // subir y con «Reintentar» para cuando vuelva la de la pantalla.
     let cortada = false
-    for (const archivo of Array.from(lista).slice(0, disponibles)) {
-      const delPdf = hastaMbPdf !== undefined && esPdf(archivo)
+    for (const elegido of Array.from(lista).slice(0, disponibles)) {
+      const delPdf = hastaMbPdf !== undefined && esPdf(elegido)
+      // Desde algunos teléfonos el PDF llega sin su tipo: Storage guarda el del archivo, y la base no lo reconocía al guardar.
+      const archivo = delPdf ? new File([elegido], elegido.name, { type: 'application/pdf', lastModified: elegido.lastModified }) : elegido
       const noSirve = delPdf
         ? // Aquí el campo no se toca para cambiarlo: el botón de elegir queda al lado.
           (await revisarArchivo(archivo, 'application/pdf,.pdf', hastaMbPdf))?.replace(/toca para elegir otro$/, 'elige otro.')
@@ -794,7 +812,7 @@ export function SelectorFotos({
   /** Volver a intentar con el mismo archivo: solo tiene sentido si falló la subida, no el tipo o el peso. */
   function reintentar(foto: FotoLista) {
     if (laPestanaEsDeOtraCuenta()) return
-    const otraVez: FotoLista = { ...foto, subiendo: true, error: undefined }
+    const otraVez: FotoLista = { ...foto, subiendo: true, error: undefined, sinAbrir: undefined }
     if (sinAchicar.has(foto)) sinAchicar.add(otraVez)
     alCambiar((f) => f.map((item) => (item === foto ? otraVez : item)))
     void prepararYSubir(otraVez)
@@ -828,7 +846,8 @@ export function SelectorFotos({
             className={cn(
               'relative overflow-hidden rounded-[var(--radius-base)] border',
               // El dibujo se ve entero antes de guardarlo: recortado al cuadro no se sabía si era ese.
-              cosa === 'imagen' && (foto.vistaPrevia || foto.subiendo) ? 'h-40 w-full max-w-72 bg-white' : 'size-24',
+              cosa === 'imagen' && (foto.vistaPrevia || foto.subiendo || foto.sinAbrir) ? 'h-40 w-full max-w-72' : 'size-24',
+              cosa === 'imagen' && (foto.sinAbrir ? 'bg-superficie-2' : (foto.vistaPrevia || foto.subiendo) && 'bg-white'),
               foto.error ? 'border-peligro' : 'border-borde',
             )}
           >
@@ -837,7 +856,7 @@ export function SelectorFotos({
               <img src={foto.vistaPrevia} alt={nombreDe(foto)} className={cn('size-full', cosa === 'imagen' ? 'object-contain' : 'object-cover')} />
             ) : (
               // El PDF que se está abriendo todavía no tiene su primera hoja: lo dice la franja de encima.
-              !foto.subiendo && <p className="p-1.5 text-xs text-peligro">{foto.error === SE_QUITO_SE_ACTUALIZO ? 'Se quitó' : 'No entró'}</p>
+              !foto.subiendo && <p className="p-1.5 text-xs text-peligro">{foto.error === SE_QUITO_SE_ACTUALIZO ? 'Se quitó' : foto.sinAbrir ? 'No se abrió' : 'No entró'}</p>
             )}
 
             {foto.subiendo && (
@@ -851,11 +870,11 @@ export function SelectorFotos({
               <p className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-xs font-medium text-white">Se quitó</p>
             )}
 
-            {foto.error && !foto.subiendo && foto.vistaPrevia && foto.error !== NO_SUBIO_SE_ACTUALIZO && foto.error !== SE_QUITO_SE_ACTUALIZO && (
+            {foto.error && !foto.subiendo && (foto.vistaPrevia || foto.sinAbrir) && foto.error !== NO_SUBIO_SE_ACTUALIZO && foto.error !== SE_QUITO_SE_ACTUALIZO && (
               <button
                 type="button"
                 onClick={() => reintentar(foto)}
-                aria-label={`Volver a subir ${nombreDe(foto)}`}
+                aria-label={`Volver a ${foto.sinAbrir ? 'abrir' : 'subir'} ${nombreDe(foto)}`}
                 className="absolute inset-x-0 bottom-0 flex min-h-11 items-center justify-center gap-1 bg-black/60 text-xs font-medium text-white hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:py-1"
               >
                 <RotateCcw aria-hidden className="size-3.5" />
@@ -917,13 +936,17 @@ export function SelectorFotos({
       {/* Del dibujo no se sabe si es la REV 02 o la 03: antes de guardarlo se dice cuál se eligió. */}
       {cosa === 'imagen' &&
         fotos
-          .filter((f) => f.vistaPrevia && !f.error)
-          .map((f, i) => (
-            <p key={`${f.archivo.name}-nombre-${i}`} className="mt-1 text-xs break-all text-texto" data-archivo-elegido="">
-              {nombreDe(f)}
-              {f.pdf && ` · ${tamanoArchivo(f.pdf.archivo.size)}`}
-            </p>
-          ))}
+          .filter((f) => (f.vistaPrevia || f.subiendo) && !f.error)
+          .map((f, i) => {
+            // El PDF que todavía se abre es el archivo mismo.
+            const pdf = f.pdf?.archivo ?? (esPdf(f.archivo) ? f.archivo : null)
+            return (
+              <p key={`${nombreDe(f)}-nombre-${i}`} className="mt-1 text-xs break-all text-texto" data-archivo-elegido="">
+                {nombreDe(f)}
+                {pdf && ` · ${tamanoArchivo(pdf.size)}`}
+              </p>
+            )
+          })}
 
       {(fallidas.length > 0 || quitadasAlActualizar > 0) && (
         <ul className="mt-2 space-y-1" aria-label={cosa === 'imagen' ? 'Lo que no entró' : 'Fotos que no entraron'}>

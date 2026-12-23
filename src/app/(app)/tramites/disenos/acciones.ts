@@ -69,7 +69,8 @@ export async function ponerImagenDeCodigo(_previo: unknown, formulario: FormData
   if (data !== v.data.codigo) return { ok: false, error: NO_TOCO_NADA }
 
   ponerAlDia()
-  return { ok: true, mensaje: v.data.antes ? 'Diseño cambiado.' : 'Diseño guardado.' }
+  // El mismo envío otra vez, sin haber visto la respuesta: `antes` ya es el suyo, y no cambió ninguno.
+  return { ok: true, mensaje: v.data.antes && v.data.antes !== v.data.foto ? 'Diseño cambiado.' : 'Diseño guardado.' }
 }
 
 /** Quita el diseño que la pantalla mostraba. Queda como registro: no se borra. */

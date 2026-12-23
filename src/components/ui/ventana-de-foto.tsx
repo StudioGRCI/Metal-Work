@@ -28,6 +28,7 @@ const TEXTOS = {
   foto: {
     nombre: 'Foto',
     la: 'la foto',
+    deAhora: 'La foto de ahora',
     Nueva: 'La foto nueva',
     guardada: 'Foto guardada.',
     quitada: 'Foto quitada.',
@@ -35,13 +36,14 @@ const TEXTOS = {
     siQuitar: 'Sí, quitarla',
     yaNoEsta: 'Esta foto ya no está puesta: se quitó. La anterior queda guardada como registro.',
     lista: 'Foto lista para guardar.',
-    enDuda: (de: string, que: 'guardó' | 'quitó') => `No se sabe si la foto de ${de} se ${que}: no llegó la respuesta. Búscala para ver cómo quedó.`,
+    enDuda: (de: string, que: 'guardó' | 'quitó') => `No se sabe si la foto de ${de} se ${que}: no llegó la respuesta.`,
     seActualizo: 'El sistema se actualizó mientras tenías la pantalla abierta: la foto no se guardó. Vuelve a cargar la pantalla y elígela otra vez.',
-    noSubio: 'La foto no subió: vuelve a intentarlo, o quítala con la ✕ y elige otra.',
+    noSubio: 'Si no sube, quítala con la ✕ y elige otra.',
   },
   diseno: {
     nombre: 'Diseño',
     la: 'el diseño',
+    deAhora: 'El diseño de ahora',
     Nueva: 'El diseño nuevo',
     guardada: 'Diseño guardado.',
     quitada: 'Diseño quitado.',
@@ -49,9 +51,9 @@ const TEXTOS = {
     siQuitar: 'Sí, quitarlo',
     yaNoEsta: 'Este diseño ya no está puesto: se quitó. El anterior queda guardado como registro.',
     lista: 'Diseño listo para guardar.',
-    enDuda: (de: string, que: 'guardó' | 'quitó') => `No se sabe si el diseño de ${de} se ${que}: no llegó la respuesta. Búscalo para ver cómo quedó.`,
+    enDuda: (de: string, que: 'guardó' | 'quitó') => `No se sabe si el diseño de ${de} se ${que}: no llegó la respuesta.`,
     seActualizo: 'El sistema se actualizó mientras tenías la pantalla abierta: el diseño no se guardó. Vuelve a cargar la pantalla y elígelo otra vez.',
-    noSubio: 'El diseño no subió: vuelve a intentarlo, o quítalo con la ✕ y elige otro.',
+    noSubio: 'Si no sube, quítalo con la ✕ y elige otro.',
   },
 } as const
 
@@ -123,8 +125,8 @@ export function VentanaDeFoto({
    * Lo que se guardó, para la región de la lista: la fila puede irse al
    * ponerse al día (con «Sin foto», la que recibió su foto sale del filtro) y
    * se llevaría una región suya sin que el lector la oyera. Con `enDuda` no
-   * llegó la respuesta: si la fila se fue con su ventana, es lo único que lo dice,
-   * y la lista lo pinta a la vista.
+   * llegó la respuesta: mientras la fila siga, lo dice su ventana; si se fue con
+   * ella, solo queda la lista para decirlo.
    */
   alDecir: (texto: string, enDuda?: boolean) => void
   boton: (b: BotonDeLaFoto) => ReactNode
@@ -150,10 +152,12 @@ export function VentanaDeFoto({
   const textos = TEXTOS[cosa]
   const delEnvio = useFotosDelEnvio(bucket, undefined, undefined, { seActualizo: textos.seActualizo })
   const { fotos, setFotos } = delEnvio
-  // Al elegir se va el botón de elegir, y al quitar con la ✕, la ✕: mismo cuidado.
+  const subiendo = haySubiendo(fotos)
+  // Al elegir se va el botón de elegir; al quitar con la ✕, la ✕, y al reintentar,
+  // «Reintentar»: mismo cuidado.
   useEffect(() => {
     if (document.activeElement === document.body) elegir.current?.focus()
-  }, [fotos.length])
+  }, [fotos.length, subiendo])
   const Icono = cosa === 'foto' ? Camera : ImagePlus
   const envio = useEnvio(
     delEnvio.conFotos(poner),
@@ -171,7 +175,6 @@ export function VentanaDeFoto({
     },
     { corrige: true, documento, alQuedarEnDuda: () => alDecir(textos.enDuda(titulo, 'quitó'), true), alYaEntrar: () => alDecir('') },
   )
-  const subiendo = haySubiendo(fotos)
   const fallidas = hayFallidas(fotos)
   const lista = fotosParaEnviar(fotos).length === 1
   const abreElPdf = foto?.enlaceDelPdf ?? null
@@ -217,6 +220,7 @@ export function VentanaDeFoto({
         <div className="space-y-4">
           {foto && (
             <div className="space-y-2">
+              {cambiando && <p className="text-sm font-medium text-texto">{textos.deAhora}</p>}
               {url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -228,7 +232,7 @@ export function VentanaDeFoto({
                     'w-full rounded-[var(--radius-base)] border border-borde object-contain',
                     // Un dibujo se guarda sobre blanco: con el fondo del tema salía entre dos franjas.
                     cosa === 'diseno' ? 'bg-white' : 'bg-superficie-2',
-                    cambiando ? 'max-h-32' : 'max-h-[55vh]',
+                    cambiando ? 'max-h-24' : 'max-h-[55vh]',
                   )}
                   data-foto-grande=""
                 />
@@ -348,7 +352,7 @@ export function VentanaDeFoto({
                 <p role="status" className="sr-only" data-estado-de-la-subida="">
                   {subiendo ? `Preparando ${textos.la}…` : lista ? textos.lista : ''}
                 </p>
-                {hayPorReintentar(fotos) && !subiendo && <p className="pt-2 text-sm text-peligro">{textos.noSubio}</p>}
+                {hayPorReintentar(fotos) && !subiendo && <p className="pt-2 text-sm text-texto-suave">{textos.noSubio}</p>}
               </fieldset>
               <PieDeVentana
                 error={envio.error}
