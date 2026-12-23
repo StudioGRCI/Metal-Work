@@ -10,9 +10,10 @@ import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { CotizacionParaCrearOt, FichaDePlantilla, PlantillaParaLaOt } from '@/lib/datos/crear-ot'
-import { avisoDeLaFormaDelCodigo } from '@/lib/dominio/codigo-interno'
+import { avisoDeLaFormaDelCodigo, preguntasEnPie, type PorConfirmarDelCodigo } from '@/lib/dominio/codigo-interno'
 import { navegarSiEsDeLaPestana, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 
+import { AvisoDeYaFacturada, hayQueAvisarDeLaFactura, irAlCampoDelCodigo, LineaDelSugerido, nombreDeLaUnidad, PreguntasDelCodigo, primeraPorConfirmar } from '../codigo-al-cargar'
 import { TarjetasDeLaFicha, useFichaEditable } from '../ficha-editable'
 import { crearOtEnElSistema } from './acciones'
 
@@ -56,9 +57,18 @@ export function FormularioCrearOt({
   const [escribiendoCodigo, setEscribiendoCodigo] = useState(false)
   const [tipo, setTipo] = useState(cotizacion.tipoUnidad ?? '')
   const editor = useFichaEditable({ fichaInicial, plantillaInicial, fichaQueFallo })
+  // Lo que el código ya tiene registrado y hay que confirmar antes de emitir.
+  // Aparte del resultado, que se borra al volver a enviar y se llevaba las casillas.
+  const [preguntas, setPreguntas] = useState<PorConfirmarDelCodigo[]>([])
+  const enPie = preguntasEnPie(preguntas, codigo)
+  const cajaDePreguntas = useRef<HTMLDivElement>(null)
 
-  const { alEnviar, enviando, resultado, error } = useEnvio(
-    crearOtEnElSistema,
+  const { alEnviar, enviando, resultado, error, limpiar } = useEnvio(
+    async (previo: unknown, datos: FormData) => {
+      const r = await crearOtEnElSistema(previo, datos)
+      if (!r.ok && r.porConfirmar) setPreguntas(r.porConfirmar)
+      return r
+    },
     (r, desde) => {
       // Si ya había quedado la primera vez, la pantalla se queda trabada con su
       // «Ver la OT»: yéndose sola, el aviso de que lo cambiado no se guardó no se leía.
@@ -77,7 +87,21 @@ export function FormularioCrearOt({
   const avisoError = useRef<HTMLParagraphElement>(null)
   const errorCodigo = error && /^(Escribe el código interno|El código|PLANTA no es una unidad)/.test(error) ? error : null
   const errorUnidad = error && /^La unidad \d+ de la cotización|^La cotización .* es de (\d+ unidades|una sola unidad)/.test(error) ? error : null
-  useCursorAlRechazo(enviando, error, () => (errorCodigo ? campoCodigo.current : errorUnidad ? campoUnidad.current : avisoError.current))
+  // «Falta confirmar…» no va en rojo: lo preguntan sus casillas, y el cursor va a la primera.
+  const pideConfirmar = Boolean(resultado && !resultado.ok && resultado.porConfirmar)
+  useCursorAlRechazo(enviando, error, () =>
+    pideConfirmar
+      ? (primeraPorConfirmar(cajaDePreguntas.current) ?? campoCodigo.current)
+      : errorCodigo ? campoCodigo.current : errorUnidad ? campoUnidad.current : avisoError.current,
+  )
+  /** Pone un código en el campo y deja el cursor ahí: el botón que lo pidió se va. */
+  function ponerCodigo(nuevo: string) {
+    setCodigo(nuevo)
+    if (errorCodigo) limpiar()
+    irAlCampoDelCodigo(campoCodigo.current)
+  }
+  const facturadas = cotizacion.facturadas
+  const avisaDeLaFactura = hayQueAvisarDeLaFactura({ cual: unidad, de: cotizacion.cantidadUnidades, libres: cotizacion.libres, facturadas })
 
   const contexto = { anio: sugerido?.anio, siguiente: sugerido?.siguiente, tipo }
   const avisoForma = avisoDeLaFormaDelCodigo(codigo, { ...contexto, escribiendo: escribiendoCodigo })
@@ -95,7 +119,7 @@ export function FormularioCrearOt({
     })
   }
 
-  const aviso = errorCodigo || errorUnidad ? null : error
+  const aviso = errorCodigo || errorUnidad || pideConfirmar ? null : error
 
   return (
     <form onSubmit={enviar} className="max-w-4xl space-y-5" data-crear-ot>
@@ -128,6 +152,13 @@ export function FormularioCrearOt({
               </div>
             </dl>
 
+            <AvisoDeYaFacturada
+              id="crear-facturada"
+              cual={unidad}
+              de={cotizacion.cantidadUnidades}
+              libres={cotizacion.libres}
+              facturadas={facturadas}
+            />
             {cotizacion.cantidadUnidades > 1 && (
               <Campo
                 etiqueta={`Unidad · ${cotizacion.libres.length === 1 ? 'falta 1 OT' : `faltan ${cotizacion.libres.length} OT`} de ${cotizacion.cantidadUnidades}`}
@@ -136,10 +167,21 @@ export function FormularioCrearOt({
                 error={errorUnidad ?? undefined}
                 requerido
               >
-                <Seleccion ref={campoUnidad} id="crear-unidad" value={String(unidad)} onChange={(e) => setUnidad(Number(e.target.value))} required>
+                <Seleccion
+                  ref={campoUnidad}
+                  id="crear-unidad"
+                  value={String(unidad)}
+                  onChange={(e) => {
+                    setUnidad(Number(e.target.value))
+                    // Lo que se preguntó era de la otra unidad.
+                    setPreguntas([])
+                  }}
+                  aria-describedby={avisaDeLaFactura ? 'crear-facturada' : undefined}
+                  required
+                >
                   {cotizacion.libres.map((k) => (
                     <option key={k} value={k}>
-                      {`Unidad ${k} de ${cotizacion.cantidadUnidades}`}
+                      {nombreDeLaUnidad(k, cotizacion.cantidadUnidades, facturadas)}
                     </option>
                   ))}
                 </Seleccion>
@@ -167,50 +209,18 @@ export function FormularioCrearOt({
                   onChange={(e) => setCodigo(e.target.value)}
                   onFocus={() => setEscribiendoCodigo(true)}
                   onBlur={() => setEscribiendoCodigo(false)}
-                  aria-describedby="crear-codigo-sugerido crear-codigo-forma"
+                  aria-describedby={`${avisaDeLaFactura ? 'crear-facturada ' : ''}crear-codigo-sugerido crear-codigo-forma`}
                   className="font-mono slashed-zero"
                 />
               </Campo>
-              <p id="crear-codigo-sugerido" className="text-xs text-texto-suave" data-codigo-sugerido={sugerido?.codigo ?? ''}>
-                {!sugerido ? (
-                  cotizacion.sinSugerencia ? 'No se pudo armar el código sugerido: escríbelo a mano.' : null
-                ) : sugerido.codigo ? (
-                  <>
-                    Sugerido: <span className="font-mono text-texto slashed-zero">{sugerido.codigo}</span>
-                    {sugerido.anterior && (
-                      <>
-                        {' '}· sale de <span className="font-mono slashed-zero">{sugerido.anterior}</span>
-                      </>
-                    )}
-                    {codigo.trim().toUpperCase() !== sugerido.codigo && (
-                      <>
-                        {' · '}
-                        <button
-                          type="button"
-                          className="inline-flex items-center font-medium text-acento hover:underline pointer-coarse:min-h-11"
-                          onClick={() => {
-                            setCodigo(sugerido.codigo ?? '')
-                            campoCodigo.current?.focus()
-                          }}
-                        >
-                          Volver al sugerido
-                        </button>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    Esta carrocería todavía no tiene un código anterior
-                    {sugerido.inicio ? (
-                      <>
-                        : según el catálogo empieza como <span className="font-mono text-texto slashed-zero">{sugerido.inicio}_</span>
-                      </>
-                    ) : null}
-                    . El correlativo que sigue en 20{sugerido.anio} es{' '}
-                    <span className="font-mono text-texto slashed-zero">/{sugerido.siguiente}</span>.
-                  </>
-                )}
-              </p>
+              <LineaDelSugerido
+                id="crear-codigo-sugerido"
+                sugerido={sugerido}
+                sinSugerencia={cotizacion.sinSugerencia}
+                unidad={cotizacion.cantidadUnidades > 1 ? unidad : undefined}
+                escrito={codigo}
+                ponerCodigo={ponerCodigo}
+              />
               <p id="crear-codigo-forma" role="status" className={avisoReservado ? 'text-xs text-aviso' : 'sr-only'}>
                 {avisoForma ?? (avisoReservado ? <span className="invisible" aria-hidden="true">{avisoReservado}</span> : '')}
               </p>
@@ -226,6 +236,7 @@ export function FormularioCrearOt({
                 </p>
               )}
             </div>
+            <PreguntasDelCodigo ref={cajaDePreguntas} titulo="La OT todavía no se emitió: confirma el código." preguntas={enPie} ponerCodigo={ponerCodigo} irAlCodigo={() => irAlCampoDelCodigo(campoCodigo.current)} />
 
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo etiqueta="Tipo de unidad" htmlFor="crear-tipo" ayuda={cotizacion.tipoUnidad ? 'Propuesto por la carrocería de la cotización' : undefined} requerido>

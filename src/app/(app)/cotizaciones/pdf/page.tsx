@@ -240,7 +240,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
     // A quien carga la OT: las unidades libres que ya tienen factura, para avisarle antes de que
     // otro vehículo se quede con ella (si falta más de una OT), o para decirle que la factura
     // registrada antes de su OT toma el código que ponga (regla 2, entrega 6A). Es un aviso de
-    // más: si no se lee, la ventana sigue como siempre.
+    // más: si no se lee, la ventana lo dice y sigue como siempre.
     cargaOt
       ? unidadesLibresYaFacturadas(visibles.flatMap((c) => (c.id && sinCodigo(c) ? [c.id] : []))).catch((e: unknown) => {
           console.error('Cotización: no se pudo leer qué unidades sin OT ya tienen factura.', e)
@@ -778,7 +778,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                               de: unidades,
                               libres,
                               otras: c.ordenes.flatMap((o, i) => (o.codigo_interno ? [{ unidad: o.unidad ?? i + 1, codigo: o.codigo_interno }] : [])),
-                              facturadas: yaFacturadas?.get(c.id),
+                              facturadas: yaFacturadas ? (yaFacturadas.get(c.id) ?? []) : null,
                             }}
                           />
                         )}
@@ -789,7 +789,8 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                             ots={(registradas?.get(c.id) ?? []).filter((o) => o.estado !== 'BORRADOR')}
                             unidades={unidades}
                             libres={libres}
-                            facturadas={yaFacturadas?.get(c.id)}
+                            // La factura de toda la cotización no dice de qué vehículo es.
+                            facturadas={yaFacturadas?.get(c.id)?.filter((f) => !f.deTodas)}
                           />
                         )}
                         {editaOt &&

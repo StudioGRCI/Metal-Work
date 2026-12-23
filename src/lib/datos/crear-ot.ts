@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { codigosSugeridos, type CodigoSugerido, type OrdenDeCotizacion, type UnidadQuePaso } from '@/lib/datos/cotizaciones-pdf'
+import { codigosSugeridos, unidadesLibresYaFacturadas, type CodigoSugerido, type OrdenDeCotizacion, type UnidadFacturada, type UnidadQuePaso } from '@/lib/datos/cotizaciones-pdf'
 import { createClient } from '@/lib/supabase/server'
 import { TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 
@@ -25,6 +25,8 @@ export type CotizacionParaCrearOt = {
   faltan: number
   libres: number[]
   otrasConCodigo: { unidad: number; codigo: string }[]
+  /** Las unidades sin OT que ya tienen factura (`unidadesLibresYaFacturadas`): toma el código que se ponga aquí. `null`: no se pudo leer, y se dice. */
+  facturadas: UnidadFacturada[] | null
   sugerido: CodigoSugerido | null
   sinSugerencia: boolean
   urlPdf: string | null
@@ -41,7 +43,7 @@ export async function cotizacionParaCrearOt(id: string): Promise<CotizacionParaC
   if (error) throw new Error(`No se pudo leer la cotización: ${error.message}`)
   if (!c?.id) return null
 
-  const [cliente, tipo, enlace, sugeridos] = await Promise.all([
+  const [cliente, tipo, enlace, sugeridos, facturadas] = await Promise.all([
     c.cliente_id
       ? supabase.from('clientes').select('numero_documento').eq('id', c.cliente_id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -52,6 +54,11 @@ export async function cotizacionParaCrearOt(id: string): Promise<CotizacionParaC
       ? supabase.storage.from('cotizaciones-pdf').createSignedUrl(c.ruta_storage, 3600)
       : Promise.resolve({ data: null, error: null }),
     codigosSugeridos([c.id]).catch(() => null),
+    // Es un aviso de ayuda: si no se puede leer, la OT se crea igual (como en Cotización).
+    unidadesLibresYaFacturadas([c.id]).catch((e: unknown) => {
+      console.error('Crear la OT: no se pudo leer qué unidades ya tienen factura.', e)
+      return null
+    }),
   ])
 
   // El documento del cliente se lee en la pantalla para reconocerlo: sin él, mejor
@@ -75,6 +82,7 @@ export async function cotizacionParaCrearOt(id: string): Promise<CotizacionParaC
     faltan: c.ordenes_faltantes ?? 0,
     libres: Array.from({ length: unidades }, (_, i) => i + 1).filter((k) => !tomadas.has(k)),
     otrasConCodigo: ordenes.flatMap((o, i) => (o.codigo_interno ? [{ unidad: o.unidad ?? i + 1, codigo: o.codigo_interno }] : [])),
+    facturadas: facturadas ? (facturadas.get(c.id) ?? []) : null,
     sugerido: sugeridos?.get(c.id) ?? null,
     sinSugerencia: sugeridos === null,
     urlPdf: enlace.data?.signedUrl ?? null,

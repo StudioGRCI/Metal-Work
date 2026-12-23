@@ -1,3 +1,5 @@
+import type { PorConfirmarDelCodigo } from '@/lib/dominio/codigo-interno'
+
 /**
  * Lo que devuelve una acción de servidor.
  *
@@ -30,6 +32,12 @@ export type ResultadoAccion<T = never> =
        * con la ventana abierta no, que su botón se va y se la lleva con el motivo.
        */
       alCerrarSePoneAlDia?: boolean
+      /**
+       * No es un rechazo: falta confirmar algo antes de guardar (el código
+       * interno que ya tiene registros, al cargar la OT). El formulario lo
+       * pregunta con su casilla; `error` lo dice para quien ya no está en él.
+       */
+      porConfirmar?: PorConfirmarDelCodigo[]
     }
 
 /**

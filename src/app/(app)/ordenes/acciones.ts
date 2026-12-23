@@ -679,14 +679,32 @@ export async function ponerClienteAOrden(_previo: unknown, datos: FormData): Pro
     p_cliente: analisis.data.cliente_id,
   })
   if (error) {
-    // Los avisos de la función vienen redactados; los del motor se traducen.
-    const delMotor = /violates|duplicate key|permission denied/i.test(error.message)
+    // Los avisos de la función vienen redactados; los del motor se traducen, también los de
+    // paso: dos personas a la vez, la base que tardó o la conexión que se cortó (sin código).
+    const delMotor = !error.code || /violates|duplicate key|permission denied/i.test(error.message) || /^(08|40|53|57)|^PGRST0/.test(error.code ?? '')
     return { ok: false, error: delMotor ? mensajeDeError(error) : error.message }
   }
 
+  // Lo que pasó, con las palabras de la base: si ese cliente ya tenía la unidad con esa
+  // placa, la OT pasó a ella con su código (migración 20270103110000).
+  const { data: paso, error: sinLeer } = await supabase
+    .from('ot_bitacora')
+    .select('descripcion')
+    .eq('orden_id', analisis.data.orden_id)
+    .like('descripcion', 'Se le puso el cliente:%')
+    .order('creado_en', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (sinLeer) console.error('No se pudo leer qué pasó al poner el cliente:', sinLeer.message)
+
   revalidatePath(`/ordenes/${analisis.data.orden_id}`)
   revalidatePath('/ordenes')
-  return { ok: true, mensaje: 'Cliente puesto.' }
+  return {
+    ok: true,
+    mensaje: sinLeer
+      ? 'Cliente puesto. No se pudo leer si la OT cambió de unidad: míralo en su historial.'
+      : (paso?.descripcion ?? 'Cliente puesto.'),
+  }
 }
 
 const esquemaEntrega = z.object({

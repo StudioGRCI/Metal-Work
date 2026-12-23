@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { revisarElCodigo } from '@/lib/datos/codigo-al-cargar'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -457,11 +458,17 @@ export async function cargarCodigoYOt(
     }
   }
 
+  // Lo que ya tiene el código, o el de la OT que se anuló, se confirma antes de
+  // cargarla: dado, ya no se cambia. Desde aquí va como ya está escrito.
   const unidad = typeof v.unidad === 'number' ? v.unidad : undefined
+  const revisado = await revisarElCodigo(supabase, { cotizacion: v.cotizacion_id, unidad, codigo: codigoEscrito, orden: v.orden_id, datos })
+  if (!revisado.ok) return revisado
+  const codigo = revisado.codigo
+
   const argumentos = {
     p_cotizacion: v.cotizacion_id,
     p_orden: v.orden_id,
-    p_codigo_interno: v.codigo_interno,
+    p_codigo_interno: codigo,
     p_numero_ot: v.numero,
     p_tipo_unidad: v.tipo_unidad,
     // Vacía va como null: la base la acepta y la OT queda en los pendientes.
@@ -523,11 +530,11 @@ export async function cargarCodigoYOt(
   return {
     ok: true,
     mensaje: faltan === null
-      ? `Listo: el código ${v.codigo_interno.toUpperCase()} con su OT. Diseño ya la tiene.`
+      ? `Listo: el código ${codigo} con su OT. Diseño ya la tiene.`
       : faltan > 0
-        ? `Listo: el código ${v.codigo_interno.toUpperCase()} con su OT. Diseño ya la tiene. ${faltan === 1 ? 'Falta 1 OT' : `Faltan ${faltan} OT`} de esta cotización.`
-        : `Listo: el código ${v.codigo_interno.toUpperCase()} con su OT. Diseño ya la tiene y Contabilidad ya la puede facturar.`,
-    datos: { codigo: v.codigo_interno },
+        ? `Listo: el código ${codigo} con su OT. Diseño ya la tiene. ${faltan === 1 ? 'Falta 1 OT' : `Faltan ${faltan} OT`} de esta cotización.`
+        : `Listo: el código ${codigo} con su OT. Diseño ya la tiene y Contabilidad ya la puede facturar.`,
+    datos: { codigo },
   }
 }
 
