@@ -182,7 +182,8 @@ export function SeleccionBuscable({
       requestAnimationFrame(() => listaRef.current?.querySelectorAll('[role="option"]')[siguiente]?.scrollIntoView({ block: 'nearest' }))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      const opcion = visibles[resaltado]
+      // El Enter que abrió la lista, todavía apretado, no elige la primera.
+      const opcion = e.repeat ? undefined : visibles[resaltado]
       if (opcion) elegir(opcion)
     } else if (e.key === 'Escape') {
       e.preventDefault()
@@ -260,6 +261,9 @@ export function SeleccionBuscable({
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'Enter') {
             e.preventDefault()
+            // Con Enter sostenido sobre la × o sobre una opción, el foco llega
+            // aquí con la tecla apretada: abría la lista y elegía otra cosa.
+            if (e.key === 'Enter' && e.repeat) return
             abrir()
           }
         }}

@@ -5,8 +5,9 @@
 -- (`emitir_compra_de_requerimientos`, migración 20261016700000). La función de
 -- antes, un RQ por orden (`emitir_compra_del_requerimiento`), se dejó abierta
 -- solo «para la pantalla que está en uso hasta el despliegue», y ahí siguió:
--- ninguna pantalla la llama y en producción nunca hizo una orden, pero quien
--- compra todavía podía llamarla por fuera de la pantalla.
+-- ninguna pantalla la llama, y la auditoría de producción, que guarda cada orden
+-- desde la primera, no tiene ninguna hecha con ella (mirado el 2026-12-23). Pero
+-- quien compra todavía podía llamarla por fuera de la pantalla.
 --
 -- Y ya no cuida lo mismo que la de hoy: no anota qué línea de la orden compra
 -- cada insumo (el costeo de cada código reparte por esa línea) ni revisa que lo

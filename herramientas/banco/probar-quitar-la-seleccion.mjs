@@ -13,7 +13,8 @@
  *      al lado, dentro de la ventana.
  *   3. Con la lista abierta, la × deja la lista abierta y el foco en su caja de
  *      búsqueda: se escribe y filtra.
- *   4. Con el ratón o el dedo, el foco también queda en el campo.
+ *   4. Con Enter sostenido, la × solo quita: no abre la lista ni elige otra cosa.
+ *   5. Con el ratón o el dedo, el foco también queda en el campo.
  *
  * No registra nada. Variables: BANCO_CLAVE, BASE (http://localhost:3111),
  * CAPTURAS, BANCO_CHROMIUM, ANCHO (solo 1440 o solo 390).
@@ -121,6 +122,34 @@ async function recorrer(pagina, donde, campo, nombre, ancho) {
   await pagina.keyboard.press('Escape')
   await lista.waitFor({ state: 'detached' })
   comprobar(await enfocado(campo), `${nombre}: Escape cierra solo la lista`)
+
+  // Con Enter sostenido: la repetición abría la lista y elegía la primera opción.
+  for (const abierta of [false, true]) {
+    await elegir()
+    if (abierta) {
+      await campo.click()
+      await buscador.and(pagina.locator(':focus')).waitFor()
+      await pagina.keyboard.press('Shift+Tab')
+    } else await pagina.keyboard.press('Tab')
+    for (let i = 0; i < 6; i++) {
+      await pagina.keyboard.down('Enter')
+      await pagina.waitForTimeout(60)
+    }
+    await pagina.keyboard.up('Enter')
+    comprobar(
+      (await campo.innerText()).trim() === vacio && (await lista.isVisible()) === abierta,
+      `${nombre}: con Enter sostenido sobre la ×${abierta ? ', la lista abierta,' : ''} solo quita («${(await campo.innerText()).trim().slice(0, 40)}»)`,
+    )
+    if (abierta) await pagina.keyboard.press('Escape')
+  }
+  await campo.focus()
+  for (let i = 0; i < 6; i++) {
+    await pagina.keyboard.down('Enter')
+    await pagina.waitForTimeout(60)
+  }
+  await pagina.keyboard.up('Enter')
+  comprobar((await campo.innerText()).trim() === vacio && (await lista.isVisible()), `${nombre}: con Enter sostenido sobre el campo, abre la lista y no elige sola`)
+  await pagina.keyboard.press('Escape')
 
   await elegir()
   if (ancho === 390) await equis.tap()
