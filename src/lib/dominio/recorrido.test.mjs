@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { comoTermino, describirRecorridoDeLaAveria, describirRecorridoDeLaCotizacion, describirRecorridoDeLaOrdenDeCompra, describirRecorridoDeLaOrdenDeServicio, describirRecorridoDelReporte, describirRecorridoDelRequerimiento, enQueTermino, enumerar, haceDias, insumos, porCadaVistoDelReporte, quienLoTiene, recorridoDeLaUnidad, tardo, tramosDelRecorrido } from './recorrido.ts'
+import { comoTermino, describirRecorridoDeLaAveria, describirRecorridoDeLaCotizacion, describirRecorridoDeLaOrdenDeCompra, describirRecorridoDeLaOrdenDeServicio, describirRecorridoDelReporte, describirRecorridoDelRequerimiento, enQueTermino, enumerar, haceDias, insumos, porCadaVistoDelReporte, quienLoTiene, quienTieneLaCorreccion, recorridoDeLaUnidad, tardo, tramosDelRecorrido } from './recorrido.ts'
 
 const paso = (orden, paso, situacion, mas = {}) => ({
   orden, paso, situacion, puesto: null, en: null, dias: null, espera: null, detalle: null, ...mas,
@@ -378,4 +378,13 @@ test('el reporte que espera un solo visto, o su corrección, sale como está', (
     paso(50, 'CORRECCION', 'AHORA', { puesto: 'Supervisor de producción', en: '2026-12-12T15:00:00Z', dias: 4, espera: 'CORRECCION' }),
   ])
   assert.deepEqual(porCadaVistoDelReporte(correccion), [correccion])
+})
+
+test('la corrección abierta de una cotización la tiene Ventas o Gerencia, y sin recorrido no se adivina', () => {
+  const aprobada = paso(1, 'REGISTRO', 'HECHO')
+  assert.equal(quienTieneLaCorreccion([aprobada, paso(2, 'CORRECCION', 'AHORA')]), 'VENTAS')
+  assert.equal(quienTieneLaCorreccion([aprobada, paso(2, 'REVISION', 'AHORA')]), 'GERENCIA')
+  // Una revisión ya hecha no espera a nadie.
+  assert.equal(quienTieneLaCorreccion([paso(2, 'REVISION', 'HECHO'), paso(3, 'FACTURA', 'AHORA')]), null)
+  assert.equal(quienTieneLaCorreccion([]), null)
 })
