@@ -5,6 +5,7 @@ import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-di
 import { ListaPlanos } from '@/components/codigo-interno/planos'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Paginacion } from '@/components/estructura/paginacion'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
@@ -287,7 +288,19 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
           .filter(([, etapas]) => !etapas.some((e) => e.ultimo_reporte === hoy))
           .map(([codigo, etapas]) => ({ codigo, etapas }))
 
-  const vacio = q
+  // El aviso de un código nuevo, o de la etapa que Recursos Humanos quitó, trae
+  // aquí con un código que sí existe y no tiene nada del área: «ningún código con
+  // esta búsqueda» se leía como un error.
+  const vacioDelCodigo =
+    codigoBuscado && !vista
+      ? terminados.some(([codigo]) => codigo === codigoBuscado)
+        ? { titulo: `${codigoBuscado} está en «Terminados»`, texto: 'Tu área ya recibió sus planos y terminó sus etapas.' }
+        : {
+            titulo: `${codigoBuscado} no tiene planos ni etapas para tu área`,
+            texto: 'Cuando Diseño le cargue un plano o Recursos Humanos le dé una etapa a tu área te llega el aviso, y aparece aquí.',
+          }
+      : null
+  const vacio = vacioDelCodigo ?? (q
     ? { titulo: 'Ningún código con esta búsqueda', texto: 'Mira en las otras pestañas o borra la búsqueda con «Limpiar».' }
     : vista === 'por-recibir'
       ? { titulo: 'Nada por recibir', texto: 'Recibiste todos los planos vigentes. Vuelve a lo que falta hacer con «Por hacer».' }
@@ -298,7 +311,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
           : {
               titulo: 'Todavía no hay planos ni etapas para tu área',
               texto: `Cuando Diseño cargue un plano o Recursos Humanos le dé una etapa a tu área te llega el aviso, y aparece aquí.${armaSinEsperar ? ' Si un código ya está en taller y tu área todavía no tiene etapa, ármala con «Armar la etapa de mi área».' : ''}`,
-            }
+            })
 
   return (
     <>
@@ -312,6 +325,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
           ) : undefined
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso no está en lo que se ve aquí: puede estar en «Terminados», en otra página, o ya no es de tu área. Búscalo por su código." />
 
       {conBandeja && hayTaller && (
         <SinReporteDeHoy codigos={sinReporte} piden={pidenHoy.size} hoy={hoy} sinArea={perfil.area_id === null} />
@@ -364,7 +378,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       ) : (
         <ul className="space-y-5">
           {enPagina.map(([codigo, { planos: deCodigo, etapas: susEtapas, dxf: susDxf }]) => (
-            <li key={codigo} data-codigo={codigo}>
+            <li key={codigo} data-codigo={codigo} data-fila-de={ots.get(codigo)?.id ?? undefined}>
               <Tarjeta>
                 <TarjetaCabecera
                   titulo={<span className="font-mono break-all">{codigo}</span>}

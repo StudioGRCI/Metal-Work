@@ -1,6 +1,7 @@
 import { Download, FileText, HandCoins } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { FacturaDeVenta } from '@/components/finanzas/factura-de-venta'
 import { GruposPorVencimiento } from '@/components/finanzas/grupos-por-vencimiento'
@@ -129,6 +130,7 @@ export default async function PaginaPorCobrar() {
           avisado ? 'Registra cada cobro con su voucher.' : 'Los cobros los registra Tesorería, con su voucher.'
         }`}
       />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso ya no está por cobrar: ya se cobró, se anuló o ya se revisó." />
 
       {salidas.length > 0 && <RevisionesDeSalida revisiones={salidas} paraTi={avisado} cobros={veCotizaciones ? cobrosPorCodigo : null} porCobrarDeFacturas={porCobrarPorCodigo} abreVehiculos={abreVehiculos} />}
       {solicitudes.length > 0 && <SolicitudesOT solicitudes={solicitudes} />}

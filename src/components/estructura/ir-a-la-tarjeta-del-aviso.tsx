@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 /** El id que nombra la dirección; un `#` mal escrito no tumba la pantalla. */
 function idDeLaDireccion(): string {
@@ -11,6 +11,35 @@ function idDeLaDireccion(): string {
     return crudo
   }
 }
+
+const TERMINA_EN_UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/** El id del documento que nombra la dirección, sin el prefijo de su fila (`oc-`, `rq-`…). */
+const documentoDe = (id: string) => TERMINA_EN_UUID.exec(id)?.[0].toLowerCase() ?? null
+
+/**
+ * La fila de lo que anuncia el aviso: la que lleva ese id, o la que dice de
+ * qué documento es con `data-fila-de` (varios, separados por espacio, si la
+ * tarjeta junta varios: los DXF de un envío). La lista que se pinta dos veces
+ * —ficha en el teléfono, tabla en el monitor— da la que está a la vista. La que
+ * está dentro de un pliegue cerrado cuenta: se abre al llegar.
+ */
+function filaDe(id: string): HTMLElement | null {
+  const exacta = document.getElementById(id)
+  if (exacta) return exacta
+  const documento = documentoDe(id)
+  if (!documento) return null
+  const filas = [...document.querySelectorAll<HTMLElement>(`[data-fila-de~="${documento}"]`)]
+  return filas.find((f) => f.getClientRects().length > 0) ?? filas.find((f) => f.closest('details:not([open])')) ?? null
+}
+
+/** Abre los pliegues que la esconden («Pagados (12)», los planos anulados). */
+function abrirSusPliegues(fila: HTMLElement) {
+  for (let d = fila.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true
+}
+
+/** Tapada por la barra de arriba o por la de pestañas del teléfono es como no estar a la vista. */
+const estaALaVista = (top: number) => top >= 64 && top < window.innerHeight - 96
 
 /**
  * El aviso de la campana llega a la pantalla con `#<id>` de lo que anuncia: la
@@ -28,22 +57,35 @@ function idDeLaDireccion(): string {
  * ni la dirección. Lo de «aquí mismo» lo dice la Navigation API del navegador;
  * donde no la hay, la tarjeta igual baja (Next lo hace en esa ida) y solo no se
  * marca.
+ *
+ * Toda lista a la que lleva un aviso lo monta bajo su encabezado, y cada fila
+ * lleva su id o su `data-fila-de`. La revisión de los avisos del 2026-12-23
+ * abrió 129 clases con la cuenta de cada puesto: en 17 pantallas la lista se
+ * abría arriba y nada decía cuál de todas era.
+ *
+ * `siNoEsta` es lo que se dice cuando el documento del aviso no está en la
+ * lista —ya se aprobó, se pagó, o está en otra página—: sin eso, quien abría un
+ * aviso viejo buscaba en vano una fila que ya no estaba. Solo sale si la
+ * dirección nombra un documento (termina en su id), no con el ancla de una
+ * sección.
  */
-export function IrALaTarjetaDelAviso() {
+export function IrALaTarjetaDelAviso({ siNoEsta }: { siNoEsta?: string } = {}) {
+  const [falta, setFalta] = useState(false)
   useEffect(() => {
     let marcada: HTMLElement | null = null
     let cuadro = 0
     function irALaTarjeta() {
       const id = idDeLaDireccion()
-      const tarjeta = id ? document.getElementById(id) : null
+      const tarjeta = id ? filaDe(id) : null
+      setFalta(!tarjeta && documentoDe(id) !== null)
       if (tarjeta === marcada) return
       marcada?.removeAttribute('data-del-aviso')
       marcada = tarjeta
       if (!tarjeta) return
+      abrirSusPliegues(tarjeta)
       tarjeta.setAttribute('data-del-aviso', '')
       tarjeta.tabIndex = -1
-      const { top } = tarjeta.getBoundingClientRect()
-      if (top < 0 || top >= window.innerHeight) tarjeta.scrollIntoView({ block: 'start' })
+      if (!estaALaVista(tarjeta.getBoundingClientRect().top)) tarjeta.scrollIntoView({ block: 'start' })
       tarjeta.focus({ preventScroll: true })
     }
     // Después de que Next termine su ida y su desplazamiento.
@@ -51,7 +93,7 @@ export function IrALaTarjetaDelAviso() {
       cancelAnimationFrame(cuadro)
       cuadro = requestAnimationFrame(irALaTarjeta)
     }
-    irALaTarjeta()
+    alCambiar()
     const navegacion = (window as unknown as { navigation?: EventTarget }).navigation
     window.addEventListener('hashchange', alCambiar)
     window.addEventListener('popstate', alCambiar)
@@ -64,5 +106,15 @@ export function IrALaTarjetaDelAviso() {
       marcada?.removeAttribute('data-del-aviso')
     }
   }, [])
-  return null
+  if (!siNoEsta) return null
+  // Siempre puesta: la región que nace con su texto no se anuncia.
+  return (
+    <p
+      role="status"
+      data-aviso-sin-su-fila={falta || undefined}
+      className={falta ? 'mb-5 rounded-[var(--radius-base)] border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto' : 'sr-only'}
+    >
+      {falta && siNoEsta}
+    </p>
+  )
 }

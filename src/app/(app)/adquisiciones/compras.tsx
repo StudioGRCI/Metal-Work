@@ -3,6 +3,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Paginacion } from '@/components/estructura/paginacion'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { ConRotulo } from '@/components/ui/con-rotulo'
@@ -202,6 +203,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
 
   return (
     <>
+      <IrALaTarjetaDelAviso siNoEsta="La orden del aviso no está en lo que se ve aquí: ya tiene lo que faltaba, o está en otra página o filtro. Búscala por su número." />
       <div className="mb-5 space-y-3">
         {papeles === null && (
           <p role="alert" className="text-sm text-peligro">
@@ -266,7 +268,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
           <Tarjeta className="overflow-hidden">
             <ul className="divide-y divide-borde" aria-label="Órdenes de compra y de servicio">
               {visibles.map((f) => (
-                <li key={f.id} className="space-y-3 px-4 py-3" data-orden-telefono={nombreDe(f)}>
+                <li key={f.id} className="space-y-3 px-4 py-3" data-orden-telefono={nombreDe(f)} data-fila-de={f.id}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <NumeroDeOrden f={f} acceso={acceso} />
@@ -323,7 +325,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
               <SinDatos colSpan={7} titulo={vacio.titulo} descripcion={vacio.descripcion} />
             ) : (
               visibles.map((f) => (
-                <TR key={f.id} data-orden={nombreDe(f)}>
+                <TR key={f.id} data-orden={nombreDe(f)} data-fila-de={f.id}>
                   <TD className="min-w-36 align-top">
                     <NumeroDeOrden f={f} acceso={acceso} />
                     <div className="mt-1 min-[1440px]:hidden" data-origen-en-fila>

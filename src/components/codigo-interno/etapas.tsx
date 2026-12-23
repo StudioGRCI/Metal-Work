@@ -183,7 +183,7 @@ function FilaEtapa({
       : plazoEtapa(e, hoy, limite)
   // En el teléfono los botones van debajo: al lado dejaban el nombre en 60 px (auditoría del 27/10/2026).
   return (
-    <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between" data-etapa={e.nombre} data-subetapa={sub || undefined}>
+    <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between" data-etapa={e.nombre} data-subetapa={sub || undefined} data-fila-de={e.id}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular text-xs text-texto-suave">{numero}</span>

@@ -4,6 +4,7 @@ import { Fragment } from 'react'
 
 import { FotosDelRecojo, NoSeLogroRecoger } from '@/components/compras/evidencia-del-recojo'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos } from '@/components/ui/tabla'
@@ -51,6 +52,7 @@ export default async function PaginaRecojos() {
             : 'Lo que el conductor tiene que recoger, en el orden que le programó Logística, lo que recogió y dejó hoy con su hora, y lo que ya dejó en almacén esta semana.'
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="La compra del aviso ya no está en los recojos: ya se dejó, Logística la sacó de la lista o se anuló." />
 
       <div className="space-y-5">
         <section className="space-y-3">
@@ -159,7 +161,7 @@ function TarjetaRecojo({ recojo: r, conductor, cuentaId }: { recojo: CompraParaR
   const diceMas = telefonoDiceMas(r.proveedor_telefono, telefonos)
   const aQuien = r.proveedor_contacto?.trim() || r.proveedor
   return (
-    <Tarjeta>
+    <Tarjeta data-fila-de={r.id}>
       <TarjetaCabecera
         // La OC de antes de la serie no tiene número: «OC sin número», y la referencia que el proveedor reconoce.
         titulo={`${r.recojo === 'POR_RECOGER' && r.lugar ? `${r.lugar}.º · ` : ''}${r.numero ?? 'OC sin número'} · ${r.proveedor}`}

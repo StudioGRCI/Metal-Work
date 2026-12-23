@@ -3,6 +3,7 @@ import Link from 'next/link'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { Boton } from '@/components/ui/boton'
@@ -168,6 +169,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
           )
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="La orden del aviso no está en lo que se ve aquí: puede estar en otra página o en otro filtro. Búscala por su número." />
 
       {compras.length >= TOPE_DE_LA_LISTA_DE_OC && (
         <p role="status" className="mb-5 text-sm text-aviso">
@@ -444,7 +446,7 @@ function FilaCompra({
   const sinCurso = c.aprobacion === 'RECHAZADA' || c.aprobacion === 'ANULADA'
   return (
     // La OC sin número se encuentra por su referencia: es lo que cita el proveedor.
-    <TR id={`oc-${c.id}`} data-compra={c.numero ?? c.referencia} className="scroll-mt-20 target:bg-acento-suave">
+    <TR id={`oc-${c.id}`} data-fila-de={c.id} data-compra={c.numero ?? c.referencia} className="scroll-mt-20 target:bg-acento-suave">
       <TD>
         <div className="flex flex-wrap items-center gap-2">
           <span className={c.numero ? 'tabular font-semibold whitespace-nowrap text-texto' : 'font-semibold text-texto'}>{c.numero ?? 'OC sin número'}</span>

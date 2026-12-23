@@ -245,7 +245,7 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
         migas={[{ titulo: 'Requerimientos', ruta: '/requerimientos' }, { titulo: 'Atención' }]}
       />
       {/* El aviso o el pendiente llega con `#rq-<id>`: trae esa fila a la vista y le da el cursor. */}
-      <IrALaTarjetaDelAviso />
+      <IrALaTarjetaDelAviso siNoEsta="El requerimiento del aviso no está en lo que se ve aquí: ya pasó a otra etapa. Míralo en las otras pestañas." />
 
       {/* 20 px entre bloques, como dice la escala de la skill diseno (iban a 12). */}
       <div className="space-y-5">

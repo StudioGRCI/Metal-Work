@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -79,6 +80,7 @@ export default async function PaginaAprobacionCompras() {
         descripcion={resumen}
         migas={[{ titulo: 'Compras' }, { titulo: 'Aprobación' }]}
       />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso ya no espera tu aprobación: ya se decidió o la orden cambió." />
 
       {/* 20 px entre bloques (la escala de la skill diseno; entrega 6). */}
       <div className="space-y-5">
@@ -226,7 +228,7 @@ function ComprasAnulables({ compras }: { compras: CompraAnulable[] }) {
               {se.map((c) => {
                 const situacion = situacionCompra({ aprobacion: c.aprobacion, recojo: c.recojo, entregado_almacen_en: null, area: c.area, recibida_en: c.recibida_en })
                 return (
-                  <TR key={c.id} data-anulable={c.numero}>
+                  <TR key={c.id} data-anulable={c.numero} data-fila-de={c.id}>
                     <TD>
                       <NombreDeLaOrden numero={c.sin_numero ? null : c.numero} referencia={c.referencia} proveedor={c.proveedor} />
                       <p className="text-xs text-texto-suave">
@@ -311,7 +313,7 @@ function CompraPorAprobar({
   const origen = ORIGEN_COMPRA[c.origen === 'DIRECTA' && deRq ? 'RQ' : c.origen]
   return (
     // Con su ancla: «Por decidir» salta a esta compra y la resalta.
-    <Tarjeta id={`${c.tipo}-${c.id}`} className="scroll-mt-20 target:border-acento">
+    <Tarjeta id={`${c.tipo}-${c.id}`} data-fila-de={c.id} className="scroll-mt-20 target:border-acento">
       <TarjetaCabecera
         titulo={`${c.sin_numero ? 'OC sin número' : c.numero} · ${c.proveedor}`}
         descripcion={[
