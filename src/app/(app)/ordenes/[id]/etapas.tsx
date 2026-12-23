@@ -2,18 +2,24 @@
 
 import { CalendarDays, Pencil } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition, type Ref } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SinDatos } from '@/components/ui/tabla'
 import { ESTADO_ETAPA, definir } from '@/lib/dominio/estados'
-import { lasEtapasCambiaron, loQueHabiasPuesto, programaDeEtapa } from '@/lib/dominio/programa-etapa'
+import {
+  lasEtapasCambiaron, leerSinGuardar, loQueHabiasPuesto, sumarALaNota, textoDelPedido, trasGuardar,
+  type EtapasSinGuardar, type EtapaEscrita,
+} from '@/lib/dominio/etapas-sin-guardar'
+import { programaDeEtapa } from '@/lib/dominio/programa-etapa'
 import { cantidad, fecha, fechaHora, porcentaje, porcentajeCorto } from '@/lib/format'
-import { refrescarSiEsDeLaPestana, sePuedePonerAlDia, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { alVolverACargar, porQueNoSePoneAlDia, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, volverACargar, type SinPonerseAlDia } from '@/lib/envio'
+import { useGuardadoEnLaPestana } from '@/lib/guardado-en-la-pestana'
 import { cn } from '@/lib/utils'
 import type { Vistas } from '@/types/database'
 
@@ -24,6 +30,7 @@ type Area = { id: string; nombre: string; codigo: string }
 type ActividadPorVincular = { id: string; nombre: string; area_id: string }
 
 export function Etapas({
+  cuenta,
   ordenId,
   etapas,
   areas,
@@ -33,6 +40,8 @@ export function Etapas({
   puedeDefinir,
   puedeProgramar,
 }: {
+  /** La persona de la sesión: lo que no se le guardó queda en la pestaña a su nombre. */
+  cuenta: string
   ordenId: string
   etapas: Etapa[]
   areas: Area[]
@@ -52,28 +61,33 @@ export function Etapas({
   // Corregir o agregar etapas reemplaza la lista por el formulario: las dos a
   // la vez repetían cada etapa en pantalla.
   const [editando, setEditando] = useState(false)
-  // Al cerrarse el formulario, el lector oye qué se guardó y el cursor, que se
-  // quedaba en la página, vuelve al botón que lo abre; solo si quedó sin lugar
-  // (como el lápiz del plano, en `cumplimiento.tsx`).
+  // Al abrirse el formulario con su botón, el cursor va a su título; al cerrarse,
+  // el lector oye qué se guardó y el cursor vuelve al botón: los dos se quedaban en
+  // la página, porque el uno reemplaza al otro. Solo si quedó sin lugar (como el
+  // lápiz del plano, en `cumplimiento.tsx`).
   const conFormulario = puedeDefinir && (etapas.length === 0 || editando)
   const lapiz = useRef<HTMLButtonElement>(null)
-  const volverAlLapiz = useRef(false)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  const llevarElCursor = useRef(false)
   const [dicho, setDicho] = useState('')
   // Lo que no se guardó porque las etapas cambiaron: queda sobre la lista, también
-  // con el formulario abierto otra vez, para repetirlo mirándolo. Se va al guardar.
-  const [sinGuardar, setSinGuardar] = useState<SinGuardar | null>(null)
-  function alCerrarElFormulario(cierre: Cierre = {}) {
-    volverAlLapiz.current = true
+  // con el formulario abierto otra vez, para repetirlo mirándolo. Al guardar queda lo
+  // que todavía falta. Vive en la pestaña: ir a los planos y volver, o recargar, se
+  // lo llevaba.
+  const [guardada, guardarNota] = useGuardadoEnLaPestana(`etapas-sin-guardar:${cuenta}:${ordenId}`)
+  const nota = puedeDefinir ? leerSinGuardar(guardada) : null
+  const anotar = (nueva: EtapasSinGuardar | null) => guardarNota(nueva && JSON.stringify(nueva))
+  const nombreDelArea = (id: string) => areas.find((a) => a.id === id)?.nombre ?? ''
+  function alCerrarElFormulario() {
+    llevarElCursor.current = true
     setEditando(false)
-    if (cierre.guardado) setDicho(cierre.guardado)
-    if (cierre.guardado || cierre.sinGuardar) setSinGuardar(cierre.sinGuardar ?? null)
   }
   useEffect(() => {
-    if (conFormulario || !volverAlLapiz.current) return
-    volverAlLapiz.current = false
+    if (!llevarElCursor.current) return
+    llevarElCursor.current = false
     const activo = document.activeElement
     if (activo && activo !== document.body) return
-    lapiz.current?.focus()
+    ;(conFormulario ? titulo : lapiz).current?.focus()
   }, [conFormulario])
 
   if (etapas.length === 0 && !puedeDefinir) {
@@ -116,7 +130,7 @@ export function Etapas({
           <div className="flex flex-wrap items-center gap-2">
             {vencidas > 0 && <Insignia tono="peligro">{vencidas} {vencidas === 1 ? 'vencida' : 'vencidas'}</Insignia>}
             {puedeDefinir && etapas.length > 0 && !editando && (
-              <Boton ref={lapiz} variante="secundario" tamano="sm" onClick={() => { setDicho(''); setEditando(true) }}>
+              <Boton ref={lapiz} variante="secundario" tamano="sm" onClick={() => { setDicho(''); llevarElCursor.current = true; setEditando(true) }}>
                 <Pencil aria-hidden className="size-3.5" />
                 Editar o agregar etapa
               </Boton>
@@ -126,11 +140,17 @@ export function Etapas({
       />
       <TarjetaCuerpo className="space-y-3 p-3 sm:p-4">
         <p role="status" className="sr-only">{dicho}</p>
-        {sinGuardar && (
+        {nota && (
           <div className="space-y-3 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave p-3 text-sm text-texto" data-etapas-sin-guardar>
-            <ListaDe titulo={sinGuardar.que} lineas={sinGuardar.cambios} />
-            {sinGuardar.puesto.length > 0 && <ListaDe titulo="Lo que habías puesto:" lineas={sinGuardar.puesto} />}
-            <Boton type="button" variante="secundario" tamano="sm" onClick={() => { setSinGuardar(null); lapiz.current?.focus() }}>
+            {nota.que && <p className="font-medium wrap-anywhere">{nota.que}</p>}
+            {nota.pedidos.length > 0 && (
+              <ListaDe titulo={nota.que ? 'Lo que habías puesto:' : 'De lo que habías puesto antes, todavía falta:'}
+                lineas={nota.pedidos.map((p) => textoDelPedido(p, nombreDelArea))} />
+            )}
+            {nota.cambios.length > CAMBIOS_A_LA_VISTA
+              ? <Pliegue titulo={`Qué cambió (${nota.cambios.length})`}><Lineas lineas={nota.cambios} /></Pliegue>
+              : nota.cambios.length > 0 && <ListaDe titulo="Qué cambió:" lineas={nota.cambios} />}
+            <Boton type="button" variante="secundario" tamano="sm" onClick={() => { anotar(null); (conFormulario ? titulo : lapiz).current?.focus() }}>
               Quitar esta nota
             </Boton>
           </div>
@@ -154,7 +174,10 @@ export function Etapas({
             <FormularioDefinicion ordenId={ordenId} areas={areas} etapas={etapas}
               conversion={etapas.length === 0 && !esNueva}
               actividadesPorVincular={etapas.length === 0 ? actividadesPorVincular : []}
+              refTitulo={titulo}
               alEmpezar={() => setEditando(true)}
+              alGuardar={(mensaje, guardadas) => { setDicho(mensaje); anotar(trasGuardar(nota, guardadas)); alCerrarElFormulario() }}
+              alAnotar={(rechazo, partida, escrito) => anotar(sumarALaNota(nota, rechazo, loQueHabiasPuesto(partida, escrito), escrito))}
               alCerrar={alCerrarElFormulario} />
           </div>
         ) : (
@@ -180,7 +203,7 @@ export function Etapas({
                     </span>
 
                     <div className="min-w-0 flex-1 basis-56">
-                      <p className="text-sm font-medium text-texto">{etapa.etapa}</p>
+                      <p className="text-sm font-medium wrap-anywhere text-texto">{etapa.etapa}</p>
                       <p className="mt-0.5 text-xs text-texto-suave">
                         {[
                           area,
@@ -241,20 +264,39 @@ export function Etapas({
     </Tarjeta>
   )
 }
-type SinGuardar = { que: string; cambios: string[]; puesto: string[] }
-/** Cómo se cerró el formulario: guardado (con su mensaje), sin guardar porque cambiaron, o cancelado. */
-type Cierre = { guardado?: string; sinGuardar?: SinGuardar }
 
-function ListaDe({ titulo, lineas }: { titulo: string; lineas: string[] }) {
-  return (
-    <div className="space-y-1">
-      <p className="font-medium">{titulo}</p>
-      {lineas.length > 0 && <ul className="list-inside list-disc space-y-1">{lineas.map((linea, i) => <li key={`${i}-${linea}`}>{linea}</li>)}</ul>}
-    </div>
-  )
+/** Con más cambios de la otra persona, la nota los pliega: en el teléfono dejaban lo propio fuera de la vista. */
+const CAMBIOS_A_LA_VISTA = 3
+
+/** El rechazo por etapas que cambiaron, ya partido en lo que pasó y sus cambios. */
+type Rechazo = { que: string; cambios: string[] }
+
+const Lineas = ({ lineas }: { lineas: string[] }) => (
+  <ul className="list-inside list-disc space-y-1 wrap-anywhere">{lineas.map((linea, i) => <li key={`${i}-${linea}`}>{linea}</li>)}</ul>
+)
+
+const ListaDe = ({ titulo, lineas }: { titulo: string; lineas: string[] }) => (
+  <div className="space-y-1">
+    <p className="font-medium">{titulo}</p>
+    <Lineas lineas={lineas} />
+  </div>
+)
+
+/** Por qué no se pudo ver cómo están las etapas ahora, y qué hacer. */
+const NO_SE_PUDO_VER: Record<SinPonerseAlDia, string> = {
+  'sin-respuesta': 'El servidor no contesta. Revisa la conexión y vuelve a tocar el botón: lo que escribiste sigue aquí.',
+  'sin-sesion': 'Tu sesión se cerró. Entra de nuevo en otra pestaña y vuelve a tocar el botón: lo que escribiste sigue aquí.',
+  // «Volver a cargar» no recarga encima de otro envío que no entró: su aviso se iría.
+  'otro-despliegue': 'El sistema se actualizó y otro envío de esta pantalla no entró. Lee su aviso y vuelve a tocar el botón: lo que escribiste sigue aquí.',
 }
 
-function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesPorVincular, alEmpezar, alCerrar }: {
+const traerALaVista = (aviso: HTMLElement | null) => aviso?.scrollIntoView({ block: 'nearest' })
+
+/** Las etapas de un envío (`enviadas`), como las del formulario. */
+const etapasDelEnvio = (envio: string): EtapaEscrita[] =>
+  (JSON.parse(envio) as { id: string; nombre: string; area_id: string; peso_pct: number }[]).map((e) => ({ id: e.id, nombre: e.nombre, area: e.area_id, peso: e.peso_pct }))
+
+function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesPorVincular, refTitulo, alEmpezar, alGuardar, alAnotar, alCerrar }: {
   ordenId: string
   areas: Area[]
   etapas: Etapa[]
@@ -266,8 +308,12 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
    * pone al día, la lista ocupaba su lugar y lo escrito desaparecía sin aviso.
    */
   alEmpezar: () => void
+  refTitulo: Ref<HTMLHeadingElement>
+  alGuardar: (mensaje: string, guardadas: EtapaEscrita[]) => void
+  /** Las etapas cambiaron y no se guardó: deja anotado lo escrito, contra las etapas de las que partió. */
+  alAnotar: (rechazo: Rechazo, partida: EtapaEscrita[], escrito: EtapaEscrita[]) => void
   /** Vuelve a la lista. */
-  alCerrar: (cierre?: Cierre) => void
+  alCerrar: () => void
 }) {
   // Al corregirlas, la lista vuelve ya con las etapas guardadas (`corrige`): al
   // contestar, mostraba un segundo las de antes (R30 de realización,
@@ -287,15 +333,22 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
       avance: e.avance_porcentaje ?? 0,
       iniciada: e.fecha_inicio_real !== null || e.fecha_fin_real !== null || (e.horas_reales ?? 0) > 0 })))
   const [seleccion, setSeleccion] = useState(alAbrir)
-  const [enDuda, setEnDuda] = useState<string | null>(null)
-  const { alEnviar, enviando, error, resultado } = useEnvio(definirEtapas, (r) => alCerrar({ guardado: r.mensaje }), {
+  const [enDuda, setEnDuda] = useState<string[]>([])
+  // El envío en duda contra el que se comparó el rechazo, si entró (`definirEtapas`).
+  const [contra, setContra] = useState<string | null>(null)
+  const { alEnviar, enviando, error, resultado } = useEnvio(async (previo, datos) => {
+    const salida = await definirEtapas(previo, datos)
+    setContra(salida.contra ?? null)
+    return salida
+  }, (r) => alGuardar(r.mensaje ?? '', seleccion), {
     corrige: corrigiendo,
     // Sin respuesta, lo enviado pudo entrar: si entró, lo que cambió no fue de otra
-    // persona. Se manda con el siguiente envío, para que la base lo reconozca.
-    alQuedarEnDuda: () => setEnDuda(JSON.stringify(seleccion.map((e) => {
-      const antes = vistas.find((v) => v.id === e.id)
-      return { id: e.id, nombre: e.nombre.trim(), area_id: e.area, peso_pct: e.peso, inicio: antes?.inicio ?? null, fin: antes?.fin ?? null }
-    }))),
+    // persona. Van todos con el siguiente envío, para que la base reconozca el suyo:
+    // con dos seguidos sin respuesta, el que entró puede ser el primero.
+    alQuedarEnDuda: () => setEnDuda((antes) => [...antes, JSON.stringify(seleccion.map((e) => {
+      const era = vistas.find((v) => v.id === e.id)
+      return { id: e.id, nombre: e.nombre.trim(), area_id: e.area, peso_pct: e.peso, inicio: era?.inicio ?? null, fin: era?.fin ?? null }
+    }))]),
   })
   const aviso = useRef<HTMLDivElement>(null)
   useCursorAlRechazo(enviando, error, () => aviso.current)
@@ -305,16 +358,25 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
   const router = useRouter()
   const [poniendoAlDia, ponerAlDia] = useTransition()
   const [preguntando, setPreguntando] = useState(false)
-  const [sinConexion, setSinConexion] = useState(false)
-  async function verComoEstan(cambiaron: { que: string; cambios: string[] }) {
+  const [noSePudo, setNoSePudo] = useState<SinPonerseAlDia | null>(null)
+  function anotarLoEscrito() {
+    if (cambiaron) alAnotar(cambiaron, contra === null ? alAbrir : etapasDelEnvio(contra), seleccion)
+  }
+  // Tras un despliegue la pantalla se recarga entera, con este botón o con el del
+  // aviso de arriba: lo escrito se anota antes.
+  useEffect(() => (cambiaron ? alVolverACargar(anotarLoEscrito) : undefined))
+  async function verComoEstan() {
     setPreguntando(true)
-    setSinConexion(false)
-    // Sin conexión, pedir la página la recarga entera y se lleva lo escrito.
-    const sePuede = await sePuedePonerAlDia()
+    setNoSePudo(null)
+    // Sin conexión o sin sesión, pedir la página la recarga entera y se lleva lo escrito.
+    const porQueNo = await porQueNoSePoneAlDia()
+    const sinRecargar = porQueNo === 'otro-despliegue' && (await volverACargar())
+    if (porQueNo === 'otro-despliegue' && !sinRecargar) return
     setPreguntando(false)
-    if (!sePuede) return setSinConexion(true)
+    if (porQueNo) return setNoSePudo(porQueNo)
     ponerAlDia(() => {
-      alCerrar({ sinGuardar: { ...cambiaron, puesto: loQueHabiasPuesto(alAbrir, seleccion, (id) => areas.find((a) => a.id === id)?.nombre ?? '') } })
+      anotarLoEscrito()
+      alCerrar()
       refrescarSiEsDeLaPestana(router)
     })
   }
@@ -345,10 +407,10 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
     <form onSubmit={alEnviar} className="max-w-5xl space-y-5">
       <input type="hidden" name="orden_id" value={ordenId} />
       <input type="hidden" name="vistas" value={JSON.stringify(vistas)} />
-      {enDuda && <input type="hidden" name="enviadas" value={enDuda} />}
+      {enDuda.map((envio, i) => <input key={i} type="hidden" name="enviadas" value={envio} />)}
       {conversion && <input type="hidden" name="conversion" value="1" />}
       <div>
-        <h3 className="text-base font-semibold text-texto">{corrigiendo ? 'Editar o agregar etapas' : 'Definir etapas de esta OT'}</h3>
+        <h3 ref={refTitulo} tabIndex={-1} className="scroll-mt-20 text-base font-semibold text-texto outline-none">{corrigiendo ? 'Editar o agregar etapas' : 'Definir etapas de esta OT'}</h3>
         <p className="mt-1 text-sm text-texto-suave">
           {corrigiendo
             ? 'Cambia el nombre, el área o el peso de cada etapa, o agrega otra. Se puede guardar por partes hasta llegar al 100 %; una etapa con avance no se quita.'
@@ -421,18 +483,15 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
       {error && (
         <div ref={aviso} role="alert" tabIndex={-1} className="scroll-mt-20 scroll-mb-24 space-y-2 text-sm text-peligro outline-none">
           <p>{cambiaron ? cambiaron.que : error}</p>
-          {cambiaron && cambiaron.cambios.length > 0 && (
-            <ul className="list-inside list-disc space-y-1">{cambiaron.cambios.map((cambio, i) => <li key={`${i}-${cambio}`}>{cambio}</li>)}</ul>
-          )}
+          {cambiaron && cambiaron.cambios.length > 0 && <Lineas lineas={cambiaron.cambios} />}
           {cambiaron && <p>Mira cómo están ahora: lo que habías puesto te queda anotado encima de la lista para repetirlo.</p>}
         </div>
       )}
-      {sinConexion && <p role="alert" className="text-sm text-peligro">No se pudo poner la pantalla al día. Revisa la conexión y vuelve a intentar; lo que escribiste sigue aquí.</p>}
       {/* Lo anuncia la región de la tarjeta, que sigue al cerrarse el formulario. */}
       {resultado?.ok && <p className="text-sm text-exito">{resultado.mensaje}</p>}
       <div className="flex flex-wrap gap-2">
         {cambiaron ? (
-          <Boton type="button" tamano="sm" cargando={preguntando || poniendoAlDia} onClick={() => verComoEstan(cambiaron)}>
+          <Boton type="button" tamano="sm" cargando={preguntando || poniendoAlDia} onClick={() => void verComoEstan()}>
             Ver cómo están ahora
           </Boton>
         ) : (
@@ -449,6 +508,8 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
           </>
         )}
       </div>
+      {/* Debajo del botón: encima lo empujaba tras la barra del teléfono. */}
+      {noSePudo && <p ref={traerALaVista} role="alert" className="scroll-mb-24 text-sm text-peligro">{NO_SE_PUDO_VER[noSePudo]}</p>}
     </form>
   )
 }

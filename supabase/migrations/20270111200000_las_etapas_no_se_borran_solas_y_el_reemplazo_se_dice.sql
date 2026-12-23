@@ -33,16 +33,18 @@ declare
   v record;
 begin
   for v in
-    select f.firma, f.conocidas, (select md5(replace(p.prosrc, E'\r', '')) from pg_proc p where p.oid = to_regprocedure('public.' || f.firma)) as actual
+    select f.firma, f.conocidas, f.nace_aqui, (select md5(replace(p.prosrc, E'\r', '')) from pg_proc p where p.oid = to_regprocedure('public.' || f.firma)) as actual
       from (values
-        ('guardar_etapas_libres(uuid, jsonb, uuid)', array['fa1a540aac10f2138f6d2c964c25ded4', 'd84b686ce091f795fffb16089f7c20a1']),
-        -- La de cuatro datos nace aquí: si ya está y no es la de aquí, alguien la corrigió después.
-        ('guardar_etapas_libres(uuid, jsonb, jsonb, uuid)', array['a6ed520063e3cae3c991558fbabfab0d']),
-        ('codigo_interno_materiales_comparados(text)', array['dc302130ccf126b19ef5c2369ffd3a2c', '7ddfd28c726754dc99515daac2bd6159'])
-      ) as f(firma, conocidas)
+        ('guardar_etapas_libres(uuid, jsonb, uuid)', array['fa1a540aac10f2138f6d2c964c25ded4', 'd84b686ce091f795fffb16089f7c20a1'], false),
+        ('codigo_interno_materiales_comparados(text)', array['dc302130ccf126b19ef5c2369ffd3a2c', '7ddfd28c726754dc99515daac2bd6159'], false),
+        -- Si ya está y no es la de aquí, alguien la corrigió después.
+        ('guardar_etapas_libres(uuid, jsonb, jsonb, uuid)', array['a6ed520063e3cae3c991558fbabfab0d'], true),
+        ('codigo_interno_compra_por_insumo(text)', array['3617d1419f5fac203b92380f86697dc1'], true),
+        ('codigo_interno_reemplazos_de_material(text)', array['58b4783aa74e80cb61fcac77efda83e4'], true)
+      ) as f(firma, conocidas, nace_aqui)
   loop
     if v.actual is null then
-      continue when v.firma = 'guardar_etapas_libres(uuid, jsonb, jsonb, uuid)';
+      continue when v.nace_aqui;
       raise exception 'No existe la función public.%: esta migración la espera.', v.firma;
     end if;
     if v.actual <> all (v.conocidas) then

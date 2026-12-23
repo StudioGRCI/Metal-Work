@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { enlazarReemplazos } from './reemplazos-de-material.ts'
+import { compradoParaSi, enlazarReemplazos, soloVaPorOtro } from './reemplazos-de-material.ts'
 
 const m = (id, disenado, comprado = 0) => ({ material_id: id, material: id.toUpperCase(), unidad: 'UND', disenado, comprado })
 const par = (pedido_id, puesto_id, cantidad = 1) => ({ pedido_id, puesto_id, cantidad })
@@ -30,4 +30,22 @@ test('un reemplazo de dos materiales sale una vez con lo de cada uno, y el que e
   assert.deepEqual([lista[3].en_lugar_de, lista[3].cantidad_en_lugar_de], [['A'], 3])
   assert.deepEqual(lista[0].reemplazado_por.map((r) => [r.material, r.cantidad]), [['C', 3], ['X', 0.1]])
   assert.deepEqual(lista[2].reemplazado_por.map((r) => [r.material, r.cantidad]), [['X', 0.2]])
+})
+
+test('la milésima del redondeo no cuenta como comprado para el material mismo', () => {
+  // Tres tercios de 10 dan 9.999; dos de 3.333 contra 6.667 dan 6.666.
+  assert.equal(compradoParaSi({ comprado: 10, cantidad_en_lugar_de: 9.999, en_lugar_de: ['A', 'B', 'C'] }), 0)
+  assert.equal(compradoParaSi({ comprado: 6.667, cantidad_en_lugar_de: 6.666, en_lugar_de: ['A', 'B'] }), 0)
+  assert.equal(compradoParaSi({ comprado: 3, cantidad_en_lugar_de: 3, en_lugar_de: ['A'] }), 0)
+  assert.equal(compradoParaSi({ comprado: 5.3, cantidad_en_lugar_de: 2.1, en_lugar_de: ['A'] }), 3.2)
+  assert.equal(compradoParaSi({ comprado: 0.001, cantidad_en_lugar_de: 0, en_lugar_de: [] }), 0.001)
+})
+
+test('lo suyo falta entero solo si Diseño lo puso, todo va por otro y nada salió', () => {
+  const x = { disenado: 2, comprado: 3, salido: 0, reemplazado_por: [], en_lugar_de: ['A'], cantidad_en_lugar_de: 3 }
+  assert.equal(soloVaPorOtro(x), true)
+  assert.equal(soloVaPorOtro({ ...x, salido: 2 }), false)
+  assert.equal(soloVaPorOtro({ ...x, comprado: 4 }), false)
+  assert.equal(soloVaPorOtro({ ...x, disenado: null }), false)
+  assert.equal(soloVaPorOtro({ ...x, en_lugar_de: [], cantidad_en_lugar_de: 0, comprado: 0 }), false)
 })

@@ -20,7 +20,7 @@ begin
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
   perform test.afirmar((select count(*) = 6 from public.usuarios where apellidos = 'Check 712'), 'las seis cuentas de la prueba existen');
-  foreach v in array array['rqa', 'rqb', 'rqc', 'rqd', 'oc1', 'oc2', 'oc3'] loop
+  foreach v in array array['rqa', 'rqb', 'rqc', 'rqd', 'rqe', 'oc1', 'oc2', 'oc3', 'oc4'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
@@ -37,7 +37,7 @@ begin
   end loop;
   insert into public.unidades (placa, tipo_vehiculo, marca, codigo_interno, activo)
   values ('CHK-712', 'CAMION', 'Volvo', 'CHK712_A', true), ('CHL-712', 'CAMION', 'Volvo', 'CHK712_B', true), ('CHM-712', 'CAMION', 'Volvo', 'CHK712_C', true),
-         ('CHN-712', 'CAMION', 'Volvo', 'CHK712_D', true);
+         ('CHN-712', 'CAMION', 'Volvo', 'CHK712_D', true), ('CHO-712', 'CAMION', 'Volvo', 'CHK712_E', true);
   insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
   select r, 'PROVEEDOR DE PRUEBA 712', 'Av. Argentina 457, Lima', '999 333 447'
     from (select '20999712' || lpad(n::text, 3, '0') as r from generate_series(0, 999) n) x
@@ -175,8 +175,33 @@ set local role authenticated;
 select test.afirmar(pg_temp.reemplazos('CHK712_D') = 'Plancha de prueba 712 → 2 Plancha de otra marca 712'
     and pg_temp.comprado('CHK712_D') = 'Plancha de otra marca 712: 7',
   'de los 7 comprados, solo 2 van en lugar de la plancha');
+reset role;
 
--- ============================================ 5. Quién lo ve
+-- ============================================ 5. Lo comprado se cuenta una sola vez
+-- El código E pide dos materiales y Logística los compra juntos, 6 de la otra marca, antes
+-- de la revisión; Almacén tenía los dos. Son 6, no 6 por cada uno de los dos.
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.emitir_requerimiento(pg_temp.id('rqe'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK712_E', 'Baranda de la prueba 712', null,
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('pla'), 'cantidad', 2), jsonb_build_object('material_id', pg_temp.id('dis'), 'cantidad', 4)));
+reset role;
+set local session_replication_role = replica;
+update public.requerimientos set creado_en = now() - interval '10 days' where id = pg_temp.id('rqe');
+set local session_replication_role = origin;
+select pg_temp.como('comprador');
+set local role authenticated;
+select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', pg_temp.id('rqe'), 'El área para la baranda sin los dos');
+select pg_temp.comprar('oc4', 'otra', 6, pg_temp.insumo('rqe', 1), pg_temp.insumo('rqe', 2));
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.rq_revisar_stock(pg_temp.id('rqe'), '[{"item": 1, "en_stock": 2}, {"item": 2, "en_stock": 4}]', 'Había de los dos');
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.comprado('CHK712_E') = 'Plancha de otra marca 712: 6', 'dos insumos del mismo código en una compra suman lo comprado una vez');
+
+-- ============================================ 6. Quién lo ve
 select test.debe_fallar($q$select * from public.codigo_interno_compra_por_insumo('CHK712_A')$q$,
   'la cuenta interna no se llama desde la aplicación', 'permission denied');
 reset role;

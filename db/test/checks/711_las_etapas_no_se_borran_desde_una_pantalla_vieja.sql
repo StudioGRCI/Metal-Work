@@ -184,6 +184,10 @@ select test.afirmar(pg_temp.etapas() = 'Planos y metrado 30', 'con las fechas a 
 
 -- El identificador es el mismo escrito en mayúsculas, y los porcentajes se suman como
 -- se guardan, con dos decimales: tres de 33.334 son 99.99, no más de 100.
+select pg_temp.como('administracion');
+set local role authenticated;
+select public.programar_etapa_administracion(current_setting('prueba.e1')::uuid, current_date + 1, current_date + 5);
+reset role;
 select pg_temp.como('diseno');
 set local role authenticated;
 select pg_temp.abrir('a');
@@ -191,6 +195,8 @@ select pg_temp.hacer(pg_temp.guardar('a', replace(pg_temp.plan('e1:Planos y metr
   current_setting('prueba.e1'), upper(current_setting('prueba.e1')))::jsonb));
 reset role;
 select test.afirmar(pg_temp.etapas() = 'Planos y metrado 33.33, Armado 33.33, Pintura 33.33', 'el identificador en mayúsculas no quita la etapa, y tres tercios entran');
+select test.afirmar((select fecha_fin_programada = current_date + 5 from public.ot_etapas where id = current_setting('prueba.e1')::uuid),
+  'es la misma etapa: conserva las fechas de Administración, no se quita y se vuelve a crear');
 -- La respuesta se perdió y se corrigió lo mismo: lo que se tenía a la vista es lo enviado.
 select pg_temp.como('diseno');
 set local role authenticated;

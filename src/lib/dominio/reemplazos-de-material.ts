@@ -18,6 +18,25 @@ export type ConReemplazos = {
   cantidad_en_lugar_de: number
 }
 
+const aTresDecimales = (n: number) => Math.round(n * 1000) / 1000
+
+/**
+ * De lo comprado, lo que va por el material mismo y no en lugar de otro. La base
+ * redondea a tres decimales lo comprado y, aparte, la parte de cada material que
+ * reemplaza: una milésima por cada uno es redondeo, no material comprado para él.
+ */
+export function compradoParaSi(m: { comprado: number } & Pick<ConReemplazos, 'cantidad_en_lugar_de' | 'en_lugar_de'>): number {
+  const resto = aTresDecimales(m.comprado - m.cantidad_en_lugar_de)
+  return resto <= aTresDecimales(0.001 * m.en_lugar_de.length) ? 0 : resto
+}
+
+/**
+ * Está en la lista de Diseño, pero todo lo comprado va en lugar de otro y nada
+ * salió: lo suyo falta entero. Si algo salió, no se sabe si fue por él o por el otro.
+ */
+export const soloVaPorOtro = (m: { disenado: number | null; comprado: number; salido: number } & ConReemplazos): boolean =>
+  m.disenado !== null && m.en_lugar_de.length > 0 && compradoParaSi(m) === 0 && m.salido === 0
+
 type Comparado = { material_id: string; material: string; unidad: string | null; disenado: number | null }
 
 const porNombre = (a: string, b: string) => a.localeCompare(b, 'es')
@@ -44,7 +63,7 @@ export function enlazarReemplazos<M extends Comparado>(materiales: M[], pares: R
         .sort((a, b) => porNombre(a.material, b.material)),
       en_lugar_de: suyos.map((p) => porId.get(p.pedido_id)!.material).sort(porNombre),
       // La base manda tres decimales; la suma se queda en tres.
-      cantidad_en_lugar_de: Math.round(suyos.reduce((suma, p) => suma + p.cantidad, 0) * 1000) / 1000,
+      cantidad_en_lugar_de: aTresDecimales(suyos.reduce((suma, p) => suma + p.cantidad, 0)),
     }
   })
   // El reemplazo que Diseño no puso en la lista sube a su lugar, debajo del

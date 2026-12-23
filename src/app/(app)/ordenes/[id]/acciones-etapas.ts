@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
-import { lasEtapasCambiaron } from '@/lib/dominio/programa-etapa'
+import { cuantoCambiaron } from '@/lib/dominio/etapas-sin-guardar'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -17,6 +17,9 @@ const etapasVistas = z.array(z.object({
   inicio: fecha.nullable(), fin: fecha.nullable(),
 })).max(100)
 
+/** Cuántos envíos sin respuesta se prueban: cada uno es una llamada más a la base. */
+const ENVIOS_EN_DUDA = 5
+
 function leerVistas(valor: FormDataEntryValue | null) {
   try {
     return etapasVistas.safeParse(JSON.parse(String(valor)))
@@ -25,7 +28,12 @@ function leerVistas(valor: FormDataEntryValue | null) {
   }
 }
 
-export async function definirEtapas(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
+/**
+ * `contra`: el rechazo se comparó contra este envío anterior de la misma pantalla
+ * (`enviadas`), que quedó sin respuesta y sí había entrado; no contra lo que
+ * tenía a la vista al abrirse.
+ */
+export async function definirEtapas(_previo: unknown, datos: FormData): Promise<ResultadoAccion & { contra?: string }> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'diseno.planos')) return { ok: false, error: 'No tienes permiso para definir las etapas.' }
   const orden = uuid.safeParse(datos.get('orden_id'))
@@ -66,14 +74,24 @@ export async function definirEtapas(_previo: unknown, datos: FormData): Promise<
     p_etapa_actividad: conversion && etapaActividad.success ? etapaActividad.data : null,
   })
   let { data, error } = await guardar(vistas?.data ?? null)
-  // El envío anterior de esta pantalla quedó sin respuesta: si entró, las etapas de
-  // ahora son las que ella misma mandó, y corregirlas no pisa a nadie.
-  if (error && lasEtapasCambiaron(error.message) && datos.has('enviadas')) {
-    const enviadas = leerVistas(datos.get('enviadas'))
-    const otraVez = enviadas.success ? await guardar(enviadas.data) : null
-    if (otraVez && !otraVez.error) ({ data, error } = otraVez)
+  // Los envíos de esta pantalla que quedaron sin respuesta, del último al primero: si
+  // uno entró, las etapas de ahora son las que ella misma mandó, y corregirlas no pisa
+  // a nadie. Si además las cambió otra persona, vale el rechazo contra el que menos
+  // cambios da: ese es el que entró, y lo propio no se cuenta como ajeno.
+  let contra: string | undefined
+  let cambios = cuantoCambiaron(error?.message)
+  for (const texto of datos.getAll('enviadas').slice(-ENVIOS_EN_DUDA).reverse()) {
+    if (!cambios) break
+    const enviadas = leerVistas(texto)
+    if (!enviadas.success) continue
+    const otraVez = await guardar(enviadas.data)
+    const deEsta = cuantoCambiaron(otraVez.error?.message)
+    if (deEsta !== undefined && (deEsta > cambios || (deEsta === cambios && contra !== undefined))) continue
+    ;({ data, error } = otraVez)
+    contra = String(texto)
+    cambios = deEsta
   }
-  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (error) return { ok: false, error: mensajeDeError(error), contra }
   revalidatePath(`/ordenes/${orden.data}`)
   return {
     ok: true,
