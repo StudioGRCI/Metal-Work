@@ -558,17 +558,24 @@ export function useLoQueDiceLaVentana(clave: string) {
   return { desenlace, sigue }
 }
 
-/** Lo que `EstadoDelEnvio` dice, para quien lo pinta con otra forma (los avisos del encabezado de Tributos). */
+/**
+ * Lo que `EstadoDelEnvio` dice, para quien lo pinta con otra forma. `lejos`: sin
+ * el botón al lado (los avisos del encabezado de Tributos), `registro` ya dice de
+ * cuál es, y que el sistema se actualizó lo dice el aviso de encima
+ * (`RefrescoAlVolver`), con su botón.
+ */
 export function loQueDiceElEnvio({
   sigue,
   desenlace,
   registro,
   femenino = false,
+  lejos = false,
 }: {
   sigue: boolean
   desenlace: Desenlace | null
   registro: string
   femenino?: boolean
+  lejos?: boolean
 }): { estado: string; alerta: string } {
   if (sigue) return { estado: `${registro} se sigue enviando: lo que conteste se dice aquí.`, alerta: '' }
   switch (desenlace?.tono) {
@@ -577,6 +584,10 @@ export function loQueDiceElEnvio({
     case 'entro':
       return { estado: `${registro} que se estaba enviando ${desenlace.motivo}`, alerta: '' }
     case 'no-entro':
+      if (lejos) {
+        const cargarla = desenlace.motivo === SE_ACTUALIZO_SIN_VENTANA
+        return { estado: '', alerta: `${registro} no se registró${cargarla ? '. Después de volver a cargar la pantalla, hazlo otra vez.' : `: ${desenlace.motivo}`}` }
+      }
       return { estado: '', alerta: `${registro} que se estaba enviando no se registró: ${desenlace.motivo}` }
     case 'en-duda':
       return { estado: '', alerta: `${registro} que se estaba enviando: ${desenlace.motivo}` }

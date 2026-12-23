@@ -2,10 +2,11 @@
 
 import { Ban, Check, FilePlus2, RotateCcw, Wallet, X } from 'lucide-react'
 import Link from 'next/link'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type MouseEvent } from 'react'
 
 import { EstadoDelEnvio, loQueDiceElEnvio, useFotosDelEnvio, useLoQueDiceLaVentana } from '@/components/avance/selector-fotos'
 import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
+import { useSubirLoJusto } from '@/components/estructura/a-la-vista'
 import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -28,6 +29,8 @@ import {
   rutaDeLaOrden,
   seCompensaConRetenciones,
   sigueSinPagarse,
+  SI_TU_TAMBIEN_LA_PAGASTE,
+  siYaLaPagoOtro,
   sinDeclaracion,
   textosDeLaOrden,
   tributoEnTexto,
@@ -111,8 +114,17 @@ export function EnviosSinBoton({ pagos, emisiones }: { pagos: OrdenSinBoton[]; e
   ]
   const conAlgo = new Set(useClavesConAlgo(envios.flatMap(({ clave }) => [`${clave}:desenlace`, `${clave}:sigue`])))
   const hay = envios.filter(({ clave }) => conAlgo.has(`${clave}:desenlace`) || conAlgo.has(`${clave}:sigue`))
+  // Al volver a la pestaña la página se pone al día con la lista bajada: el aviso nacía debajo de la barra.
+  const region = useRef<HTMLDivElement>(null)
+  useSubirLoJusto(region, [...conAlgo].sort().join(' '))
   return (
-    <div role="status" aria-atomic="false" className={hay.length > 0 ? 'w-full space-y-2 text-left' : 'sr-only'} data-envios-sin-boton>
+    <div
+      ref={region}
+      role="status"
+      aria-atomic="false"
+      className={hay.length > 0 ? 'w-full space-y-2 text-left [:not(.sr-only)~&]:mt-1' : 'sr-only'}
+      data-envios-sin-boton
+    >
       {hay.map((envio) => (
         <EnvioSinBoton key={envio.clave} {...envio} />
       ))}
@@ -120,15 +132,24 @@ export function EnviosSinBoton({ pagos, emisiones }: { pagos: OrdenSinBoton[]; e
   )
 }
 
+/** Quita el aviso, y el cursor pasa al de otra orden o a la pantalla: con el botón que se va, caía fuera de ella. */
+function quitarElAviso(e: MouseEvent<HTMLButtonElement>, clave: string) {
+  const otros = [...(e.currentTarget.closest('[data-envios-sin-boton]')?.querySelectorAll('button') ?? [])].filter((b) => b !== e.currentTarget)
+  const sigue = otros.find((b) => e.currentTarget.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ?? otros.at(-1) ?? e.currentTarget.closest('main')
+  sigue?.focus({ preventScroll: true })
+  olvidarElDesenlace(clave)
+}
+
 function EnvioSinBoton({ orden, clave, registro, pago }: { orden: OrdenSinBoton; clave: string; registro: string; pago: boolean }) {
   const { desenlace, sigue } = useLoQueDiceLaVentana(clave)
-  const { estado, alerta } = loQueDiceElEnvio({ sigue, desenlace, registro, femenino: !pago })
+  const { estado, alerta } = loQueDiceElEnvio({ sigue, desenlace, registro, femenino: !pago, lejos: true })
   // El egreso de la caja no quedó: si el dinero ya salió, alguien tiene que saberlo.
-  const siYaPago =
-    pago && alerta && orden.va === 'ANULADA'
-      ? ' Si el dinero ya salió del banco, avísale a Contabilidad.'
-      : pago && desenlace?.tono === 'no-entro' && orden.va === 'PAGADA'
-        ? ' Si tú también la pagaste en el banco, avísale a Contabilidad.'
+  const loQueToca = !pago
+    ? ''
+    : alerta && orden.va === 'ANULADA'
+      ? 'Si el dinero ya salió del banco, avísale a Contabilidad.'
+      : desenlace?.tono === 'no-entro' && orden.va === 'PAGADA'
+        ? SI_TU_TAMBIEN_LA_PAGASTE
         : ''
   return (
     <div
@@ -136,8 +157,9 @@ function EnvioSinBoton({ orden, clave, registro, pago }: { orden: OrdenSinBoton;
       data-envio-sin-boton={orden.numero}
     >
       <p className="min-w-0 flex-1 text-sm text-texto text-pretty">
-        <span className={alerta ? 'font-medium text-peligro' : 'font-medium'}>{alerta || estado}</span>
-        {siYaPago}
+        {/* El motivo ya puede traerlo (`siYaLaPagoOtro`): se dice una vez, y fuera del rojo. */}
+        <span className={alerta ? 'font-medium text-peligro' : 'font-medium'}>{loQueToca ? alerta.replace(` ${loQueToca}`, '') : alerta || estado}</span>
+        {loQueToca && ` ${loQueToca}`}
         {!sigue && (
           <>
             {' '}
@@ -148,7 +170,7 @@ function EnvioSinBoton({ orden, clave, registro, pago }: { orden: OrdenSinBoton;
         )}
       </p>
       {!sigue && (
-        <Boton type="button" variante="fantasma" tamano="icono" aria-label={`Quitar el aviso de la orden ${orden.numero}`} onClick={() => olvidarElDesenlace(clave)}>
+        <Boton type="button" variante="fantasma" tamano="icono" aria-label={`Quitar el aviso de la orden ${orden.numero}`} onClick={(e) => quitarElAviso(e, clave)}>
           <X aria-hidden className="size-4" />
         </Boton>
       )}
@@ -733,10 +755,11 @@ export function PagarOrden({
       const archivo = sacarArchivo(datos)
       if (!archivo) return { ok: false, error: 'Adjunta la constancia del pago.' }
       pago.salio()
-      return subirArchivoTributo(orden.id, archivo, (ruta) => {
+      const r = await subirArchivoTributo(orden.id, archivo, (ruta) => {
         datos.set('ruta', ruta)
         return pagarOrden(null, datos)
       })
+      return r.ok ? r : { ...r, error: siYaLaPagoOtro(r.error) }
     }),
     (r) => {
       pago.otro()

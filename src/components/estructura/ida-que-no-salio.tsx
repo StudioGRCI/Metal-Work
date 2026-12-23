@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useReducer, useRef } from 'react'
 
+import { useSubirLoJusto } from '@/components/estructura/a-la-vista'
 import { Boton } from '@/components/ui/boton'
 import { decirLoQueSeLlevoLaRecarga, type IdaQueNoSalio as Ida, ponerIdaQueNoSalio, sigueMontado, useIdaQueNoSalio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
@@ -160,33 +161,11 @@ export function IdaQueNoSalio() {
   const yaLoDice = Boolean(ida?.dichaEn && comoDireccion(ida.dichaEn) === aqui && (!ida.dichaPor || sigueMontado(ida.dichaPor)))
   const visible = ida && !alla && !llego && !pareceSuya && !loDiceEl && !yaLoDice ? ida : null
 
-  // La línea nace en el flujo, debajo de la barra pegada de arriba. Si la
-  // página estaba bajada unos pocos píxeles, el navegador la baja lo que mide
-  // la línea para no mover lo que se leía, y Next no sube porque el principio
-  // de la pantalla nueva se ve: quedaba entera debajo de la barra (A de diseño
-  // y R6 de realización, cuadragésima segunda y tercera pasadas). Hasta que se
-  // vea una vez, se sube lo justo; si la persona bajó más que eso, no se la
-  // mueve. Cada línea nueva cuenta, aunque diga lo mismo: el segundo rechazo
-  // del mismo PDF, el del reintento que la línea pide, quedaba debajo de la
-  // barra (V1 de la crítica, cuadragésima cuarta pasada).
+  // Cada línea nueva cuenta, aunque diga lo mismo: el segundo rechazo del mismo
+  // PDF, el del reintento que la línea pide, quedaba debajo de la barra (V1 de la
+  // crítica, cuadragésima cuarta pasada).
   const region = useRef<HTMLDivElement>(null)
-  const vista = useRef<Ida | null>(null)
-  useEffect(() => {
-    if (!visible || vista.current === visible) return
-    const cuadro = requestAnimationFrame(() => {
-      const linea = region.current?.getBoundingClientRect()
-      if (!linea) return
-      const barra = document.querySelector('[data-barra-superior]')?.getBoundingClientRect().bottom ?? 0
-      if (linea.top >= barra) {
-        vista.current = visible
-        return
-      }
-      if (window.scrollY > linea.height + 80) return
-      vista.current = visible
-      window.scrollTo({ top: Math.max(0, window.scrollY - (barra - linea.top)) })
-    })
-    return () => cancelAnimationFrame(cuadro)
-  }, [visible, aqui])
+  useSubirLoJusto(region, visible, aqui)
 
   const fondo = !visible ? '' : visible.tono === 'aviso' ? 'bg-aviso-suave' : visible.tono === 'info' ? 'bg-info-suave' : visible.rechazo ? 'bg-peligro-suave' : 'bg-exito-suave'
   return (

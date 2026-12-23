@@ -30,7 +30,6 @@ import {
 import { deLaFila, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { sumarDias } from '@/lib/format'
-import { enCorto } from '@/lib/utils'
 
 import {
   anularAccionSsoma,
@@ -563,7 +562,7 @@ export function CerrarAccion({
       if (!envio.seCerroAlEnviar()) setAbierta(false)
       setEntro(r.mensaje ?? 'Acción cerrada.')
     },
-    { alYaEntrar: id.otro, ...deLaFila(accionId, `el cierre de la acción «${enCorto(descripcion)}»`) },
+    { alYaEntrar: id.otro, ...deLaFila(accionId, `el cierre de la acción «${descripcion}»`) },
   )
   function cerrar() {
     envio.cerrar()
@@ -718,7 +717,7 @@ export function ReabrirAccion({
   corregido?: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error, limpiar } = useEnvio(reabrirAccionSsoma, () => setAbierta(false), { corrige: true, ...deLaFila(id, `lo de reabrir la acción «${enCorto(accion)}»`) })
+  const { alEnviar, enviando, error, limpiar } = useEnvio(reabrirAccionSsoma, () => setAbierta(false), { corrige: true, ...deLaFila(id, `lo de reabrir la acción «${accion}»`) })
   return (
     <>
       <Boton
@@ -794,7 +793,7 @@ export function ReasignarAccion({
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const [responsable, setResponsable] = useState(responsableId)
-  const { alEnviar, enviando, error, limpiar } = useEnvio(reasignarAccionSsoma, () => setAbierta(false), { corrige: true, ...deLaFila(id, `lo de reasignar la acción «${enCorto(accion)}»`) })
+  const { alEnviar, enviando, error, limpiar } = useEnvio(reasignarAccionSsoma, () => setAbierta(false), { corrige: true, ...deLaFila(id, `lo de reasignar la acción «${accion}»`) })
   return (
     <>
       <Boton
@@ -857,7 +856,7 @@ export function ReasignarAccion({
 /** SSOMA anula una acción abierta con su motivo. No se borra. */
 export function AnularAccion({ id, accion }: { id: string; accion: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error, limpiar } = useEnvio(anularAccionSsoma, () => setAbierta(false), { corrige: true, ...deLaFila(id, `la anulación de la acción «${enCorto(accion)}»`) })
+  const { alEnviar, enviando, error, limpiar } = useEnvio(anularAccionSsoma, () => setAbierta(false), { corrige: true, ...deLaFila(id, `la anulación de la acción «${accion}»`) })
   return (
     <>
       <Boton

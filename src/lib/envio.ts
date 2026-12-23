@@ -5,6 +5,7 @@ import { consultarEnvio } from '@/app/(app)/acciones-envio'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
 import { contarLoQueEntro, MAXIMO_PENDIENTES, type ClaveDelEnvio, type LoQueEntro } from '@/lib/dominio/envios'
 import { cuentaDeEnvios } from '@/lib/dominio/envios-en-camino'
+import { enCorto } from '@/lib/utils'
 import { alCerrarLaVentana, anotarQueSePoneAlDia, cuandoSeCerro, hayVentanaAbierta, laRecargaSeLlevoLaVentana, tituloDeLaVentana, trabarLaVentana, vecesQueSeCerro, type TrabaDeLaVentana } from '@/lib/ventanas-abiertas'
 
 type Exito<T> = Extract<ResultadoAccion<T>, { ok: true }>
@@ -581,13 +582,21 @@ export type SiSeVa = { que: string; enlace: string; yaEntro?: () => { url: strin
 export const SI_SE_VA_DE_LA_PANTALLA: SiSeVa = { que: 'lo que enviaste', enlace: 'Volver adonde lo enviaste' }
 
 /**
+ * Lo citado, cortado: con la función de un área entera (hasta 500 letras), «no
+ * se guardó» quedaba en el noveno renglón del teléfono (segunda vuelta de
+ * diseño, auditoría de los avisos al salir de la pantalla). Con cien letras cabe
+ * un nombre completo con sus dos fechas.
+ */
+const citasEnCorto = (que: string) => que.replace(/«([^«»]*)»/g, (_, texto: string) => `«${enCorto(texto, 100)}»`)
+
+/**
  * Lo mismo para lo que se envió desde una ventana: se nombra con su título
  * («Pagar la orden OPT-0012»). La que tiene su nombre (`siSeVa` de `Opciones`)
  * lo conserva, y la de una fila con el título igual en todas («Anular el pago»)
  * lo necesita: `deLaFila`.
  */
 const deLaVentana = (siSeVa: SiSeVa, titulo: string | null): SiSeVa =>
-  titulo && siSeVa === SI_SE_VA_DE_LA_PANTALLA ? { ...siSeVa, que: `${siSeVa.que} en «${titulo}»` } : siSeVa
+  titulo && siSeVa === SI_SE_VA_DE_LA_PANTALLA ? { ...siSeVa, que: citasEnCorto(`${siSeVa.que} en «${titulo}»`) } : siSeVa
 
 /**
  * Las `Opciones` de la ventana que la pantalla pinta una vez por fila con el
@@ -599,7 +608,7 @@ const deLaVentana = (siSeVa: SiSeVa, titulo: string | null): SiSeVa =>
  */
 export const deLaFila = (documento: string, que: string): { documento: string; siSeVa: SiSeVa } => ({
   documento,
-  siSeVa: { que, enlace: SI_SE_VA_DE_LA_PANTALLA.enlace },
+  siSeVa: { que: citasEnCorto(que), enlace: SI_SE_VA_DE_LA_PANTALLA.enlace },
 })
 
 const conMayuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`

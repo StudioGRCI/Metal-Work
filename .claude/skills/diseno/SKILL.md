@@ -648,7 +648,13 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   439). La ventana que se pinta **una vez por fila con el mismo título**
   («Anular el pago») lleva `...deLaFila(id, 'la anulación del pago del … por
   …')` en sus opciones: con el título solo no se sabía cuál de los diez, y
-  anular la fila B se llevaba la línea de la A, que seguía vigente. Lo que se
+  anular la fila B se llevaba la línea de la A, que seguía vigente. Lo que va
+  entre «» sale cortado a cien letras: la función de un área, de hasta 500,
+  dejaba «no se guardó» en el noveno renglón del teléfono. Y el motivo de la
+  base se lee ahora lejos de su ventana: el que daba un consejo a otra persona
+  («Si el pago salió mal, anúlalo…») se cambia antes de decirlo
+  (`siYaLaPagoOtro`). Un aviso que nace arriba con la página bajada sube lo
+  justo para verse (`useSubirLoJusto`). Lo que se
   guarda para decirlo en su pantalla (`dichoJuntoAlBoton`, `alVolver`) también
   va arriba mientras la persona esté en otra, y la línea se va al llegar a la
   suya (`seDiceAlla`). Ahí lo dice su botón o, si la fila perdió el botón —la

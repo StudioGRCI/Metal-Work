@@ -347,7 +347,8 @@
  *       paga, mientras Tesorería la paga (a 1440 y a 390) lo dice el encabezado de
  *       cada pestaña, con su enlace, hasta que se quita, y en el Dashboard la línea
  *       de arriba; igual la que Contabilidad vuelve a emitir. Y el de una pestaña
- *       vieja no pide copiar lo que ya no está a la vista.
+ *       vieja no pide copiar lo que ya no está a la vista. Lo que la línea cita
+ *       (la función de un área, de hasta 500 letras) va cortado.
  *   En las 1z, las 1za, las 1zb, las 1zc y las 1ze, la línea dicha en otra pantalla llega a la vista.
  *   Las vueltas «al menú y Atrás» esperan a ver la otra pantalla
  *       (`irYVolver`): pegadas a su commit, React dejaba montado lo que se
@@ -358,7 +359,7 @@
  * 1i-sondeo y 1i-sin-senal; 1f también corre 1f-conserva; 1o, 1o-conteo; 1p,
  * las cinco de arriba; 1s, las cinco; 1t, las cuatro; 1u, las cuatro; 1v, las cinco;
  * 1x, las ocho; 1y, las tres; 1z, las seis, las seis 1za, las nueve 1zb,
- * las dos 1zc, las dieciocho 1zd y las nueve 1ze).
+ * las dos 1zc, las dieciocho 1zd y las diez 1ze).
  */
 import ExcelJS from 'exceljs'
 import { randomUUID } from 'node:crypto'
@@ -8738,6 +8739,39 @@ if (corre('1ze-dos-filas')) {
   await contexto.close()
 }
 
+// La función de un área admite 500 letras: citada entera, «no se guardó» quedaba
+// en el noveno renglón del teléfono (segunda vuelta de diseño).
+if (corre('1ze-nombre-largo')) {
+  const texto = `QA_ZE ${sello} ${'Revisar cada semana el stock de los almacenes y avisar lo que falta '.repeat(6)}`.trim()
+  const f = { id: randomUUID() }
+  const [area] = await consulta(`select id, codigo from areas where activo and area_tiene_objetivos(codigo) order by nombre limit 1`)
+  await comoLaCuenta(CUENTAS.rrhh, () => consulta(`select public.rrhh_registrar_objetivo_area($1, $2, 'FUNCION', $3, null, null, null, null, null, $4::date)`, [f.id, area.id, texto, `${diaDeLima().slice(0, 7)}-01`]))
+  const { pagina, contexto, errores, corte } = await entrar(CUENTAS.rrhh, { width: 390, height: 844 })
+  await ir(pagina, `${BASE}/rrhh/objetivos`)
+  await marcarDocumento(pagina)
+  await pagina.locator(`a[href*="area=${area.codigo}"]`).filter({ visible: true }).first().click()
+  const abrir = pagina.getByRole('button', { name: `Retirar: ${texto}`, exact: true }).filter({ visible: true })
+  await abrir.click()
+  const v = pagina.getByRole('dialog')
+  await v.locator('textarea[name="motivo"]').fill(`QA_ZE_MOTIVO_LARGO ${sello}`)
+  corte.marca = `QA_ZE_MOTIVO_LARGO ${sello}`
+  let dice = ''
+  await conLaBaseDiciendoQueNo('qa_ze_objetivo_dice_que_no', 'area_objetivos', `new.id = '${f.id}'::uuid`, 'La función no se puede retirar (QA_ZE).', async () => {
+    await v.getByRole('button', { name: 'Retirar', exact: true }).click()
+    await hasta(() => corte.retenidas, (n) => n > 0, 20000)
+    await pagina.goBack({ waitUntil: 'commit' }).catch(() => {})
+    await pagina.waitForTimeout(800)
+    corte.soltar()
+    dice = await hasta(() => idaQueNoSalio(pagina), (t) => t !== '', 20000)
+  })
+  const alto = await pagina.locator('[data-ida-que-no-salio]').evaluate((e) => e.getBoundingClientRect().height).catch(() => 0)
+  await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1ze-nombre-largo.png') })
+  comprobar(dice === `El retiro de «${texto.slice(0, 100).trimEnd()}…» no se guardó. La función no se puede retirar (QA_ZE). ${VOLVER}` && alto > 0 && alto <= 110,
+    `[RR. HH. 390] 1ze-nombre-largo. la línea corta lo que cita y dice qué pasó (${Math.round(alto)} px, «${dice}»)`)
+  comprobar(errores.length === 0, `[RR. HH. 390] 1ze-nombre-largo. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+  await contexto.close()
+}
+
 // El conteo inicial y la planilla salen por partes, fuera de `useAccion`: con
 // «Atrás» la ventana se llevaba el motivo de cada fila y nada lo decía
 // (hallazgo 3 de realización, auditoría de los avisos al salir de la pantalla).
@@ -8950,10 +8984,10 @@ if (corre('1ze-tributo') || corre('1ze-reemision') || corre('1ze-otra-orden')) {
       if (caso === 'pagada') await pagarDesdeOtraPestana(o, caja.id)
       const donde = `[Tesorería ${ancho}] 1ze-tributo-${caso}.`
       const MOTIVO = caso === 'pagada'
-        ? `La orden ${o.numero} ya está pagada. Si el pago salió mal, anúlalo y regístralo de nuevo.`
+        ? `La orden ${o.numero} ya está pagada. Si tú también la pagaste en el banco, avísale a Contabilidad.`
         : `Contabilidad anuló la orden ${o.numero}: no se paga.`
-      const QUE_HACER = caso === 'pagada' ? 'Si tú también la pagaste en el banco, avísale a Contabilidad.' : 'Si el dinero ya salió del banco, avísale a Contabilidad.'
-      const ENTERO = `El pago de la orden ${o.numero} que se estaba enviando no se registró: ${MOTIVO} ${QUE_HACER} Ver la orden`
+      const QUE_HACER = caso === 'pagada' ? '' : ' Si el dinero ya salió del banco, avísale a Contabilidad.'
+      const ENTERO = `El pago de la orden ${o.numero} no se registró: ${MOTIVO}${QUE_HACER} Ver la orden`
       if (caso === 'fuera') {
         // Con la persona ya en el Dashboard: allí lo dice la línea de arriba, y se va al volver, donde lo dice el encabezado.
         await tocarElEnlace(pagina, '/')
@@ -9005,10 +9039,11 @@ if (corre('1ze-tributo') || corre('1ze-reemision') || corre('1ze-otra-orden')) {
             `${donde} «Ver la orden» lleva a «${vista}», donde el encabezado lo sigue diciendo y la fila no lo repite (${new URL(pagina.url()).search}, «${sigue}»)`)
           await aviso.getByRole('button', { name: `Quitar el aviso de la orden ${o.numero}` }).click()
           const quitado = await hasta(() => aviso.count(), (n) => n === 0, 5000)
+          const cursor = await pagina.evaluate(() => document.activeElement?.tagName)
           await porElMenu(pagina, '/')
           await porElMenu(pagina, '/tributos')
           await pagina.waitForTimeout(800)
-          comprobar(quitado === 0 && (await aviso.count()) === 0, `${donde} «Quitar» lo quita, y no vuelve al volver`)
+          comprobar(quitado === 0 && cursor === 'MAIN' && (await aviso.count()) === 0, `${donde} «Quitar» lo quita, el cursor queda en la pantalla y no vuelve al volver (${cursor})`)
         }
       }
       const pagos = Number((await consulta(`select count(*) n from ordenes_tributo_pagos where orden_id = $1 and anulado_en is null`, [o.id]))[0].n)
@@ -9048,7 +9083,7 @@ if (corre('1ze-tributo') || corre('1ze-reemision') || corre('1ze-otra-orden')) {
     const dice = await hasta(() => loQueDice(enElEncabezado(pagina, o)), (t) => t !== '', 20000)
     const nuevas = Number((await consulta(`select count(*) n from ordenes_tributo where nota like $1`, [`%QA_ZE_NUEVA ${sello}%`]))[0].n)
     await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1ze-reemision.png') })
-    comprobar(dice === `La nueva emisión de la orden ${o.numero} que se estaba enviando no se registró: La orden que ibas a volver a emitir ya no está rechazada. Ver la orden` && nuevas === 0,
+    comprobar(dice === `La nueva emisión de la orden ${o.numero} no se registró: La orden que ibas a volver a emitir ya no está rechazada. Ver la orden` && nuevas === 0,
       `[Contabilidad 1280] 1ze-reemision. la que ibas a volver a emitir la anuló otra persona: lo dice el encabezado (${nuevas} nueva, «${dice}»)`)
     comprobar(errores.length === 0, `[Contabilidad 1280] 1ze-reemision. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
   }
