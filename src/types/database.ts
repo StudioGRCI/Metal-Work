@@ -20757,6 +20757,7 @@ export type Database = {
         Returns: {
           detalle_id: string | null
           cantidad: number | null
+          hasta: string | null
         }[]
       }
       compras_en_gestion: {

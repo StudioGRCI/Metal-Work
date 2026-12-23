@@ -19,7 +19,8 @@
 --   7. Con los RQ ya entregados, que no se separan para comprar otra vez: D devuelve
 --      sus 4 discos y se le quitan a D, no a E. Y el descuento de S/ 5 de una nota
 --      de crédito se reparte entero entre lo que quedó (antes, la parte de una línea
---      devuelta entera se perdía).
+--      devuelta entera se perdía). Lo que E regrese después al almacén no es una
+--      compra, y no mueve nada.
 --   8. La cuenta es la de cada línea (`cuenta_de_la_linea_de_compra`) y nadie la
 --      pide de afuera.
 --
@@ -246,7 +247,7 @@ do $$
 begin
   perform pg_temp.devolver('dev2', 'oc', 'perno', 2, false);
   perform test.afirmar(pg_temp.ve('CHK622_A') = '20.00 · 1 · 3.96' and pg_temp.ve('CHK622_B') = '5.00 · 1 · 0.99',
-    'sin los pernos, B queda con su disco y A igual: ' || pg_temp.ve('CHK622_A') || ' / ' || pg_temp.ve('CHK622_B'));
+    'sin los pernos, B queda con su disco y las compras de A igual: ' || pg_temp.ve('CHK622_A') || ' / ' || pg_temp.ve('CHK622_B'));
 end $$;
 
 -- ============================================ 5. Se compra otra vez
@@ -328,6 +329,19 @@ begin
     'lo devuelto se le quita a D, no a E: ' || pg_temp.ve('CHK622_D') || ' / ' || pg_temp.ve('CHK622_E'));
   perform test.afirmar(pg_temp.descuento('CHK622_D') = 0 and pg_temp.descuento('CHK622_E') = -5,
     'y el descuento va entero a lo que quedó: ' || pg_temp.descuento('CHK622_D') || ' / ' || pg_temp.descuento('CHK622_E'));
+
+  -- Una hora después, el taller regresa al almacén 2 discos que le sobraron a E.
+  set local session_replication_role = replica;
+  update public.movimientos_materiales m set registrado_en = m.registrado_en - interval '1 hour'
+   where m.id in (pg_temp.id('sal_d'), pg_temp.id('sal_e'), pg_temp.id('dev5')) or m.devolucion_de = pg_temp.id('sal_d');
+  set local session_replication_role = origin;
+  perform pg_temp.como('almacenero');
+  set local role authenticated;
+  perform public.registrar_ingreso_almacen(gen_random_uuid(), pg_temp.id('disco'), 2, 'DEVOLUCION', 'Sobraron en el taller', null, 'PEN', pg_temp.id('sal_e'));
+  reset role;
+  perform test.afirmar(pg_temp.ve('CHK622_D') = '0.00 · 1 · 0' and pg_temp.ve('CHK622_E') = '35.00 · 2 · 0'
+      and pg_temp.descuento('CHK622_D') = 0 and pg_temp.descuento('CHK622_E') = -5,
+    'lo que vuelve al almacén no cambia lo que se compró para cada uno: ' || pg_temp.ve('CHK622_D') || ' / ' || pg_temp.ve('CHK622_E'));
 
   -- Vuelven también los 2 pernos, la línea entera, de un RQ que sigue abierto.
   perform pg_temp.devolver('dev6', 'oc4', 'perno', 2, false);

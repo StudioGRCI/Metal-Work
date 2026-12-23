@@ -14,7 +14,8 @@
 --   6. Quien no pide la mano de obra (Requerimientos) no recibe la merma.
 --   7. La unidad ya entregada vuelve por garantía y Almacén le da material
 --      eligiendo el vehículo: va a la garantía, con su merma. Lo que sale con el
---      código de otra unidad o por un RQ de la unidad va donde dice.
+--      código de otra unidad o por un RQ de la unidad va donde dice. Si esa OT se
+--      anula, el material queda en la unidad.
 --
 -- Cada paso con la cuenta del puesto —nunca ADMIN— y `set local role
 -- authenticated`; el armazón (las OT y el kardex) se pone como dueño. Termina en
@@ -227,6 +228,16 @@ begin
   v_unidad := pg_temp.de('QA621_A_27/01');
   reset role;
   perform test.afirmar(v_unidad = '51.00 · 1071.00 · 40000.00 · t', 'y lo que sale con el código de otra unidad, de esa: ' || v_unidad);
+
+  perform pg_temp.como('admin');
+  update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'Se abrió por error' where id = pg_temp.id('gar2');
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  v_unidad := pg_temp.de('QA621_C_27/03');
+  v_ot := pg_temp.de('OT 62106-2027');
+  reset role;
+  perform test.afirmar(v_unidad = '0 · 110.00 · sin presupuesto · f' and coalesce(v_ot, '0') not like '%112.00%',
+    'anulada la garantía, su material no se pierde: queda en la unidad: ' || v_unidad || ' / ' || coalesce(v_ot, 'nada'));
 end $$;
 
 -- El plan de las líneas del costeo es uno solo desde la primera llamada. Un

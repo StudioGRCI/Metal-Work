@@ -1785,14 +1785,16 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
 - La misma migración carga la merma y el presupuesto de cada OT al código con
   que se costea: los de una garantía o un mantenimiento van a «OT N», no a la
   unidad fabricada. También lo que Almacén saca para esa OT al elegir el
-  vehículo; lo que sale con un RQ o con otro código va donde dice. El estado de
+  vehículo, mientras no se anule; lo que sale con un RQ o con otro código va
+  donde dice. El estado de
   cuenta de los contratistas nombra la OT de cada código. No cambia quién los
   fija ni quién los lee. Comprobado con los checks `621` y `559`.
 - Y lo que vuelve al proveedor sin reposición deja de contar como comprado en
   el Costeo, en el gasto y en las compras del código: en la OC de dos códigos lo
   cargaba entero el que seguía en la línea. El IGV de la boleta de una parte,
   que no se recupera, y el descuento de una nota de crédito se reparten enteros
-  entre lo que quedó de la OC. Lo cuentan `compras_devueltas_sin_reponer` y
+  entre lo que quedó de la OC (si volvió todo y ningún insumo sigue en ella,
+  quedan sin código, como antes). Lo cuentan `compras_devueltas_sin_reponer` y
   `insumos_que_quedan_tras_devolver`, internas. Nadie gana ni pierde un permiso.
   Comprobado con el check `622`.
 - `ordenes_trabajo` no guarda un monto de cotización. Lo que Tesorería cobra
