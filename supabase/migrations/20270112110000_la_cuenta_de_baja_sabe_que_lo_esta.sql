@@ -3,8 +3,8 @@
 -- -----------------------------------------------------------------------------
 -- Supervisión del 2026-12-23. A quien se dio de baja, al entrar se le decía «tu
 -- cuenta todavía no tiene un perfil, pídele al administrador que te dé de alta».
--- La cuenta de baja no lee nada del sistema, tampoco su propia ficha, y la
--- pantalla no distinguía «de baja» de «sin perfil».
+-- El RLS de `usuarios` le esconde su propia ficha, y la pantalla no distinguía
+-- «de baja» de «sin perfil».
 --
 -- Esta función contesta solo eso, sí o no, y solo sobre la cuenta que pregunta:
 -- no recibe a quién mirar. Lo que la cuenta de baja puede leer no cambia.

@@ -107,6 +107,8 @@ function esJefeDeUnAreaConInforme(areas: unknown): boolean {
 async function motivoSinPerfil(): Promise<'inactivo' | 'sin-perfil'> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('mi_cuenta_esta_de_baja')
+  // La base todavía no conoce la función: se dice lo de antes, que trae su «Cerrar sesión».
+  if (error?.code === 'PGRST202' || error?.code === '42883') return 'sin-perfil'
   if (error) throw new Error(`No se pudo comprobar tu cuenta: ${error.message}`)
   return data ? 'inactivo' : 'sin-perfil'
 }

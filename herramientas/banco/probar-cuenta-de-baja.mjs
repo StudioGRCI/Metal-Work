@@ -61,7 +61,7 @@ try {
   await db.query('delete from auth.users where email = $1', [SIN_PERFIL])
   await db.query('insert into auth.users (id, email, encrypted_password) select gen_random_uuid(), $1, encrypted_password from auth.users where email = $2', [SIN_PERFIL, ALMACEN])
   navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
-  const [almacen, administrador, telefono, nueva] = await Promise.all([MONITOR, MONITOR, TELEFONO, TELEFONO].map(abrir))
+  const [almacen, administrador, monitor, telefono, nueva] = await Promise.all([MONITOR, MONITOR, MONITOR, TELEFONO, TELEFONO].map(abrir))
   await Promise.all([entrar(almacen, ALMACEN), entrar(administrador, admin.correo)])
   comprobar(new URL(almacen.url()).pathname !== '/ingresar', 'Almacén está dentro')
 
@@ -78,10 +78,12 @@ try {
   await almacen.screenshot({ path: `${CAPTURAS}/cuenta-de-baja-1440.png` })
   comprobar((await loQueDice(almacen)).includes(DE_BAJA), 'estaba trabajando: su siguiente pantalla le dice que está de baja')
 
-  await entrar(telefono, ALMACEN)
+  for (const [donde, pagina] of [['teléfono', telefono], ['monitor', monitor]]) {
+    await entrar(pagina, ALMACEN)
+    const dice = await loQueDice(pagina)
+    comprobar(dice.includes(DE_BAJA) && !dice.includes(FALTA_EL_PERFIL), `intenta entrar en el ${donde}: lee que está de baja, no que le falta el perfil`)
+  }
   await telefono.screenshot({ path: `${CAPTURAS}/cuenta-de-baja-390.png` })
-  const dice = await loQueDice(telefono)
-  comprobar(dice.includes(DE_BAJA) && !dice.includes(FALTA_EL_PERFIL), 'intenta entrar en el teléfono: lee que está de baja, no que le falta el perfil')
 
   await entrar(nueva, SIN_PERFIL)
   const otra = await loQueDice(nueva)
