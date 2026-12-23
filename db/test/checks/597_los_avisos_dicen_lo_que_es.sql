@@ -1,4 +1,4 @@
--- Los avisos dicen lo que es y llevan a donde es (migración 20261231510000;
+-- Los avisos dicen lo que es y llevan a donde es (migración 20270115510000;
 -- StudioGRCI, 2026-12-23: «valida en otro hilo las notificaciones»). Cada paso
 -- con la cuenta que lo da y `set local role authenticated`:
 --   * ningún aviso nace con dos puntos seguidos, y la descripción larga se corta

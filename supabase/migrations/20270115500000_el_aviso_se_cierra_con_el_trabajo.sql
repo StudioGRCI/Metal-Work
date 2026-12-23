@@ -193,6 +193,7 @@ declare
   v_acta boolean;
   v_con_ot integer;
   v_comprado boolean;
+  v_medido text[];
   t record;
 begin
   -- Lo de casi siempre: ese documento no tiene avisos sin leer.
@@ -217,6 +218,15 @@ begin
                        left join public.ordenes_compra_materiales c on c.id = l.orden_compra_id
                       where l.requerimiento_id = p_id and coalesce(l.cantidad_en_stock, 0) < l.cantidad
                         and (c.id is null or c.aprobacion in ('RECHAZADA', 'ANULADA')));
+    -- Cómo está cada insumo contra el metrado de hoy: Diseño pudo ampliarlo, y lo
+    -- que ya entra no espera ningún visto. Medir el RQ cuesta: solo si uno de los
+    -- dos avisos que lo miran está sin leer.
+    if t.estado not in ('ENTREGADO', 'ANULADO')
+       and exists (select 1 from public.notificaciones n
+                    where n.origen_id = p_id and n.origen_tabla = p_tabla and n.leida_en is null
+                      and (n.titulo like 'Por autorizar: %' or n.titulo like 'No autorizado: %')) then
+      select coalesce(array_agg(distinct m.estado), '{}') into v_medido from public.metrado_por_linea(array[p_id]) m;
+    end if;
     v_ya := array[
       case when t.estado <> 'PEDIDO' then 'Pedido por validar: %' end,
       case when t.estado <> 'POR_ATENDER' then 'Requerimiento por revisar: %' end,
@@ -230,18 +240,9 @@ begin
       case when t.estado <> 'LISTO_EN_ALMACEN' then 'Listo en almacén: %' end,
       case when t.estado in ('ENTREGADO', 'ANULADO') then 'Llegó a almacén: %' end,
       case when t.estado in ('ENTREGADO', 'ANULADO') then 'Requerimiento corregido: %' end,
-      case when t.estado in ('ENTREGADO', 'ANULADO')
-             or not exists (select 1 from public.requerimiento_sustentos s
-                              join public.requerimiento_lineas l on l.id = s.requerimiento_linea_id
-                             where l.requerimiento_id = p_id and s.decision is null) then 'Por autorizar: %' end,
+      case when t.estado in ('ENTREGADO', 'ANULADO') or not 'POR_AUTORIZAR' = any (v_medido) then 'Por autorizar: %' end,
       -- Sigue mientras quede un insumo rechazado sin corregir ni volver a sustentar.
-      case when t.estado in ('ENTREGADO', 'ANULADO') then 'No autorizado: %'
-           -- Medir el RQ contra su metrado cuesta: solo si ese aviso está sin leer.
-           when not exists (select 1 from public.notificaciones n
-                             where n.origen_id = p_id and n.origen_tabla = p_tabla and n.leida_en is null
-                               and n.titulo like 'No autorizado: %') then null
-           when not exists (select 1 from public.metrado_por_linea(array[p_id]) m where m.estado = 'RECHAZADO')
-           then 'No autorizado: %' end,
+      case when t.estado in ('ENTREGADO', 'ANULADO') or not 'RECHAZADO' = any (v_medido) then 'No autorizado: %' end,
       case when not exists (select 1 from public.conformidad_salidas c
                              where c.requerimiento_id = p_id and c.atendido_en is null) then 'Llegó incompleto: %' end,
       case when not exists (select 1 from public.conformidad_salidas c
@@ -270,6 +271,12 @@ begin
              or (t.recojo = 'POR_RECOGER' and t.posicion is null) then 'Recojo programado: %' end,
       case when t.anulada_en is not null or t.recojo is null or t.recojo = 'DEJADO'
              or (t.recojo = 'POR_RECOGER' and t.posicion is null) then 'Guía de remisión lista: %' end,
+      -- La que esperó a Gerencia con el conductor de por medio (20270105100000): hasta que
+      -- la recoge o la deja, o hasta que vuelve a esperar.
+      case when t.anulada_en is not null or t.aprobacion = 'POR_APROBAR' or t.recojo is distinct from 'POR_RECOGER'
+             or t.posicion is null then 'Ya puedes recoger la %' end,
+      case when t.anulada_en is not null or t.aprobacion = 'POR_APROBAR' or t.recojo is distinct from 'RECOGIDO'
+           then 'Ya puedes dejar la %' end,
       case when t.anulada_en is not null or t.recojo is null or t.recojo = 'DEJADO'
              or exists (select 1 from public.guias_remision_compra g where g.orden_compra_id = p_id and g.anulada_en is null)
            then 'Guía de remisión por emitir: %' end,
@@ -933,6 +940,15 @@ begin
       perform public.cerrar_avisos_cumplidos('codigo_etapas', f.id);
       perform public.cerrar_avisos_cumplidos('codigo_etapas', f.padre_id);
     end if;
+    -- Diseño cambió el metrado: el insumo que ya entra no espera visto, ni que lo corrijan.
+    if tg_table_name = 'codigo_materiales' then
+      perform public.cerrar_avisos_cumplidos('requerimientos', r.id)
+         from public.requerimientos r
+        where public.normalizar_codigo_interno(r.codigo_interno) = f.codigo_interno
+          and exists (select 1 from public.notificaciones n
+                       where n.origen_id = r.id and n.origen_tabla = 'requerimientos' and n.leida_en is null
+                         and (n.titulo like 'Por autorizar: %' or n.titulo like 'No autorizado: %'));
+    end if;
     -- El plano o el material del código: su OT ya no lo espera.
     if tg_op = 'INSERT' and tg_table_name <> 'codigo_etapas' then
       for x in select o.id from public.ordenes_trabajo o
@@ -1010,7 +1026,6 @@ begin
       when 'areas' then 'update'
       when 'activos' then 'update'
       when 'codigo_plano_revisiones' then 'update'
-      when 'codigo_materiales' then 'insert'
       -- Estos se borran de verdad: la OC anulada sale de la lista del recojo y la
       -- OT que ya se puso al día sale de la lista de las que fallan.
       when 'programacion_recojo' then 'insert or update or delete'
@@ -1023,11 +1038,11 @@ begin
 end $$;
 
 comment on table public.tramite_avisos is
-  'Cada aviso de vencimiento de un trámite que salió (de qué trámite, de qué tipo, por qué fecha y por cuál de los días de aviso de su tipo, a cuántas cuentas), cada renovación que abrió la revisión (RENOVACION, en el trámite que se renueva) y cada revisión diaria que corrió (REVISION). Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de un plazo que vuelve a correr, para que se avise otra vez. POR_RENOVAR es de antes de la entrega 4. Migraciones 20261127004000, 20261127170000 y 20261231500000.';
+  'Cada aviso de vencimiento de un trámite que salió (de qué trámite, de qué tipo, por qué fecha y por cuál de los días de aviso de su tipo, a cuántas cuentas), cada renovación que abrió la revisión (RENOVACION, en el trámite que se renueva) y cada revisión diaria que corrió (REVISION). Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de un plazo que vuelve a correr, para que se avise otra vez. POR_RENOVAR es de antes de la entrega 4. Migraciones 20261127004000, 20261127170000 y 20270115500000.';
 comment on table public.activo_avisos is
-  'Cada aviso de SOAT o seguro por vencer (a 30, 15 y 7 días) o vencido que salió, para no repetirlo. Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de la póliza que vuelve a regir (se anuló la que la renovaba, o la venta de su activo), para que se avise otra vez. Migraciones 20261213100000 y 20261231500000.';
+  'Cada aviso de SOAT o seguro por vencer (a 30, 15 y 7 días) o vencido que salió, para no repetirlo. Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de la póliza que vuelve a regir (se anuló la que la renovaba, o la venta de su activo), para que se avise otra vez. Migraciones 20261213100000 y 20270115500000.';
 comment on table public.orden_tributo_avisos is
-  'Cada aviso de una orden de tributos por vencer (a 5, 3 y 1 días y el mismo día) o vencida que salió, para no repetirlo. Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de la orden que vuelve a esperar su pago (se anuló el pago, o la que la corregía), para que se avise otra vez. Migraciones 20261230601000 y 20261231500000.';
+  'Cada aviso de una orden de tributos por vencer (a 5, 3 y 1 días y el mismo día) o vencida que salió, para no repetirlo. Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de la orden que vuelve a esperar su pago (se anuló el pago, o la que la corregía), para que se avise otra vez. Migraciones 20261230601000 y 20270115500000.';
 
 -- 5. Lo que ya estaba hecho antes de hoy ------------------------------------------------------
 

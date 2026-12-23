@@ -1,4 +1,4 @@
--- El aviso se cierra con el trabajo (migración 20261231500000; StudioGRCI,
+-- El aviso se cierra con el trabajo (migración 20270115500000; StudioGRCI,
 -- 2026-12-23: «valida en otro hilo las notificaciones»). Cada paso con la
 -- cuenta que lo da —Requerimientos, Almacén, Logística, Gerencia, el Tramitador,
 -- Mantenimiento y quien reporta— y `set local role authenticated`:

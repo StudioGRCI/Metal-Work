@@ -1,6 +1,6 @@
 /**
  * Los avisos llevan a lo suyo y se cierran con el trabajo (migraciones
- * 20261231500000 y 20261231510000), con la cuenta de cada puesto, nunca ADMIN:
+ * 20270115500000 y 20270115510000), con la cuenta de cada puesto, nunca ADMIN:
  *
  *   1. Un requerimiento de principio a fin: a Almacén se le va «Requerimiento
  *      por revisar» cuando revisa; a Logística, «Requerimiento por comprar»

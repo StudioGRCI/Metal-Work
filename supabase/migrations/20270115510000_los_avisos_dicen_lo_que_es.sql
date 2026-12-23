@@ -34,7 +34,7 @@
 -- Cada función se corrige sobre la que hay en la base, por el trozo exacto que
 -- cambia: si alguien la corrigió a mano y el trozo ya no está, se detiene con el
 -- nombre de la función en vez de pisarla.
--- Idempotente. Va después de 20261231500000. Check 597.
+-- Idempotente. Va después de 20270115500000. Check 597.
 -- =============================================================================
 
 -- 1. El texto de un aviso, bien puntuado ------------------------------------------------------
@@ -146,9 +146,7 @@ begin
   perform pg_temp.corregir('anular_orden_compra',
     $v$v_motivo || case when v_c.origen = 'DIRECTA'$v$,
     $n$public.con_punto_final(v_motivo) || case when v_c.origen = 'DIRECTA'$n$);
-  perform pg_temp.corregir('rechazar_compra',
-    $v$    btrim(p_motivo) || case when v_compra.origen = 'DIRECTA'$v$,
-    $n$    public.con_punto_final(btrim(p_motivo)) || case when v_compra.origen = 'DIRECTA'$n$);
+  -- `rechazar_compra` no va aquí: la 20270105100000 la reemplaza entera y ya le pone el punto.
   perform pg_temp.corregir('observar_reporte_diario',
     $v$left(v_motivo, 200) || ' Corrígelo y súbelo de nuevo.'$v$,
     $n$public.resumen_para_aviso(v_motivo, 200) || ' Corrígelo y súbelo de nuevo.'$n$);
@@ -403,7 +401,7 @@ $n$);
   end loop;
 $v$,
     $n$      -- Basta con que a una le toque: el recordatorio las dice todas, y el último
-      -- vale por los anteriores (20261231510000).
+      -- vale por los anteriores (20270115510000).
       v_toca_recordar := v_toca_recordar or public.sumar_dias_habiles(v_ultimo, 2) <= v_hoy;
       v_recordar := v_recordar || e.id;
       v_recordar_cubre := v_recordar_cubre || e.cubre;

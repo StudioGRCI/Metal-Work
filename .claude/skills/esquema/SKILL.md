@@ -192,7 +192,7 @@ decididas. Una función que manda un aviso dice cinco cosas, no una:
    `<IrALaTarjetaDelAviso siNoEsta="…"/>` y su fila `data-fila-de`; el prefijo
    de la fila, en `destino-aviso.ts`.
 3. **Cuándo se cierra:** si pide algo, su clase va en `cerrar_avisos_cumplidos`
-   y su tabla lleva `trg_avisos_cumplidos` (migración `20261231500000`). Si solo
+   y su tabla lleva `trg_avisos_cumplidos` (migración `20270115500000`). Si solo
    cuenta algo, no se cierra solo.
    «Hecho» se mira en **todo** lo que el documento debe, no en el primer papel
    que llega: la primera versión daba por pagada la OC con una factura parcial y

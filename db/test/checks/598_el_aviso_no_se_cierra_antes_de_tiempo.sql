@@ -1,4 +1,4 @@
--- El aviso no se cierra antes de tiempo (migración 20261231500000; auditoría de
+-- El aviso no se cierra antes de tiempo (migración 20270115500000; auditoría de
 -- funcionamiento del 2026-12-23). Estas reglas daban por leído un aviso
 -- que todavía pedía algo, o que esa persona no había leído:
 --   1. la OC con una factura parcial pagada sigue por pagar: falta la siguiente;
@@ -9,7 +9,8 @@
 --   5. «Código nuevo» del taller espera a que cada área lo lea, y el de Diseño, a
 --      que estén el plano y la lista de materiales;
 --   6. el insumo no autorizado sigue mientras no se corrija, aunque otro del
---      mismo RQ se sustente después y espere su visto;
+--      mismo RQ se sustente después y espere su visto; y si Diseño amplía el
+--      metrado a lo que pide, ni él ni el que espera su visto piden ya nada;
 --   7. lo que se deshace vuelve a avisar en la revisión diaria: la venta de un
 --      activo o la póliza nueva que se anulan, el plazo de un trámite que vuelve a
 --      su fecha, el trámite concluido que se reabre, la renovación que se anula y
@@ -148,11 +149,22 @@ begin
   perform pg_temp.como('comprador');
   perform public.mandar_compra_a_recojo(pg_temp.id(p_oc));
   perform public.programar_recojo(pg_temp.id(p_oc), 25, null);
+  reset role;
+  -- Los dos con que la 20270105100000 le dice al conductor que Gerencia ya aprobó.
+  perform pg_temp.poner('conductor', 'ordenes_compra_materiales', p_oc, 'Ya puedes recoger la OC de la prueba 598');
   perform pg_temp.como('conductor');
+  set local role authenticated;
   perform public.marcar_compra_en_recojo(pg_temp.id(p_oc));
   perform public.marcar_compra_recogida(pg_temp.id(p_oc));
+  reset role;
+  perform pg_temp.quedan('conductor', p_oc, 'Ya puedes recoger', 0, 'recogida');
+  perform pg_temp.poner('conductor', 'ordenes_compra_materiales', p_oc, 'Ya puedes dejar la OC de la prueba 598');
+  perform public.cerrar_avisos_cumplidos('ordenes_compra_materiales', pg_temp.id(p_oc));
+  perform pg_temp.quedan('conductor', p_oc, 'Ya puedes dejar', 1, 'recogida y sin dejar');
+  set local role authenticated;
   perform public.marcar_compra_dejada_almacen(pg_temp.id(p_oc));
   reset role;
+  perform pg_temp.quedan('conductor', p_oc, 'Ya puedes dejar', 0, 'dejada en Almacén');
   perform pg_temp.como('almacenero');
   set local role authenticated;
   perform public.validar_ingresos_compra(pg_temp.id(p_oc),
@@ -309,7 +321,7 @@ select pg_temp.quedan('diseno', 'ot', 'Código nuevo con su OT', 1, 'con el plan
 select pg_temp.quedan('supervisor', 'ot', 'Código nuevo en el taller', 1, 'con el plano de Maestranza');
 select pg_temp.como('diseno');
 set local role authenticated;
-select public.guardar_material_codigo(null, 'CHK598_A', pg_temp.id('m2'), 10, null, 'Metrado de la prueba 598');
+select set_config('prueba.metrado', public.guardar_material_codigo(null, 'CHK598_A', pg_temp.id('m2'), 10, null, 'Metrado de la prueba 598')::text, true);
 reset role;
 select pg_temp.quedan('diseno', 'ot', 'Código nuevo con su OT', 0, 'con el plano y la lista de materiales');
 select pg_temp.quedan('supervisor', 'ot', 'Código nuevo en el taller', 1, 'el taller lo lee cada área');
@@ -345,6 +357,33 @@ set local role authenticated;
 select public.sustentar_insumos(pg_temp.id('rqm'), '[{"item": 1, "sustento": "El plano corregido lleva el refuerzo con dos más"}]');
 reset role;
 select pg_temp.quedan('requerimientos', 'rqm', 'No autorizado', 0, 'sustentado otra vez');
+-- Diseño amplía el metrado: el insumo ya entra, y nadie puede cerrar su visto decidiendo.
+select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 1, 'con el insumo por autorizar');
+savepoint antes_de_ampliar;
+select pg_temp.como('diseno');
+set local role authenticated;
+select public.guardar_material_codigo(pg_temp.id('metrado'), 'CHK598_A', pg_temp.id('m2'), 11, null, 'Metrado de la prueba 598');
+reset role;
+select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 1, 'con 11 en el metrado de los 12 que pide');
+select pg_temp.como('diseno');
+set local role authenticated;
+select public.guardar_material_codigo(pg_temp.id('metrado'), 'CHK598_A', pg_temp.id('m2'), 12, null, 'Metrado de la prueba 598');
+reset role;
+select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 0, 'con el metrado ampliado a lo que pide');
+rollback to savepoint antes_de_ampliar;
+-- El mismo aviso no sale dos veces en una transacción, y todo el check es una: el de antes queda con su hora.
+update public.notificaciones set creado_en = now() - interval '1 hour' where origen_id = pg_temp.id('rqm');
+select pg_temp.como('requerimientos2');
+set local role authenticated;
+select public.autorizar_insumos(pg_temp.id('rqm'), '{1}', false, 'Todavía falta ver el plano corregido');
+reset role;
+select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 0, 'decidido');
+select pg_temp.quedan('requerimientos', 'rqm', 'No autorizado', 1, 'rechazado otra vez');
+select pg_temp.como('diseno');
+set local role authenticated;
+select public.guardar_material_codigo(pg_temp.id('metrado'), 'CHK598_A', pg_temp.id('m2'), 12, null, 'Metrado de la prueba 598');
+reset role;
+select pg_temp.quedan('requerimientos', 'rqm', 'No autorizado', 0, 'con el metrado ampliado a lo que pide');
 
 -- 7. Lo que se deshace vuelve a avisar en la revisión diaria ---------------------------------------------
 -- El SOAT vencido de un activo cuya venta se anuló.
