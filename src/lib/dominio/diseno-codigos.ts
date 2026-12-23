@@ -1,6 +1,8 @@
 import type { Tono } from '@/components/ui/etiqueta-estado'
+import { redondearCantidad } from '@/lib/dominio/almacen'
+import { enumerar } from '@/lib/dominio/entre-areas'
 import type { ConReemplazos } from '@/lib/dominio/reemplazos-de-material'
-import { fecha } from '@/lib/format'
+import { cantidad, fecha } from '@/lib/format'
 
 /**
  * Lo que Diseño carga por código interno de la unidad (migración
@@ -144,12 +146,41 @@ export function plazoEtapa(e: EtapaConFechas, hoy: string, limite?: string | nul
   return { etiqueta: `Vence el ${fecha(e.fin_plan)}`, tono: 'info' }
 }
 
+/** De lo comprado, lo que va por el material mismo y no en lugar de otro. */
+export const compradoParaSi = (m: { comprado: number } & Pick<ConReemplazos, 'cantidad_en_lugar_de'>) => Math.max(0, redondearCantidad(m.comprado - m.cantidad_en_lugar_de))
+
 /** Lo comprado o salido contra lo que puso Diseño, en una palabra. */
-export function comparacionMaterial(m: { disenado: number | null; comprado: number; salido: number } & Pick<ConReemplazos, 'reemplazado_por' | 'en_lugar_de'>): Def {
-  if (m.disenado === null) return m.en_lugar_de.length > 0 ? { etiqueta: 'Reemplazo', tono: 'info' } : { etiqueta: 'Fuera de la lista', tono: 'aviso' }
+export function comparacionMaterial(m: { disenado: number | null; comprado: number; salido: number } & ConReemplazos): Def {
+  const reemplaza = m.en_lugar_de.length > 0
+  // Fuera de la lista: «Reemplazo» solo si todo lo comprado va en lugar de otro.
+  if (m.disenado === null) return reemplaza && compradoParaSi(m) === 0 ? { etiqueta: 'Reemplazo', tono: 'info' } : { etiqueta: 'Fuera de la lista', tono: 'aviso' }
   const usado = Math.max(m.comprado, m.salido)
+  // Está en la lista y además va en lugar de otro: lo que va por el otro no es
+  // exceso de este, y lo suyo puede no estar comprado todavía.
+  if (reemplaza && compradoParaSi(m) === 0) return { etiqueta: 'Solo como reemplazo', tono: 'info' }
+  if (reemplaza && usado - m.cantidad_en_lugar_de <= m.disenado) return { etiqueta: 'También es reemplazo', tono: 'info' }
   if (usado === 0) return m.reemplazado_por.length > 0 ? { etiqueta: 'Con reemplazo', tono: 'info' } : { etiqueta: 'Sin pedir', tono: 'neutro' }
   if (usado > m.disenado) return { etiqueta: 'Pasa lo diseñado', tono: 'aviso' }
   if (m.salido >= m.disenado) return { etiqueta: 'Completo', tono: 'exito' }
   return { etiqueta: 'En camino', tono: 'info' }
 }
+
+const entreComillas = (nombres: readonly string[]) => enumerar(nombres.map((n) => `«${n}»`))
+
+/**
+ * «En su lugar: 2 UND de «X».» debajo del material que puso Diseño. Con la
+ * cantidad, porque el reemplazo puede no alcanzar para todo lo diseñado; y sin
+ * decir «se compró», porque la OC puede estar esperando a Gerencia.
+ */
+export const textoDelReemplazo = ({ reemplazado_por }: ConReemplazos): string | null =>
+  reemplazado_por.length === 0
+    ? null
+    : `En su lugar: ${enumerar(reemplazado_por.map((r) => `${cantidad(r.cantidad)}${r.unidad ? ` ${r.unidad}` : ''} de «${r.material}»`))}.`
+
+/** «En lugar de «A».» debajo del reemplazo; con cuánto, si no todo lo comprado va por eso. */
+export const textoEnLugarDe = (m: { comprado: number; unidad: string | null } & ConReemplazos): string | null =>
+  m.en_lugar_de.length === 0
+    ? null
+    : m.cantidad_en_lugar_de >= m.comprado
+      ? `En lugar de ${entreComillas(m.en_lugar_de)}.`
+      : `${cantidad(m.cantidad_en_lugar_de)}${m.unidad ? ` ${m.unidad}` : ''} van en lugar de ${entreComillas(m.en_lugar_de)}.`

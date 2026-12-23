@@ -4,13 +4,20 @@
  *
  *   1. Diseño tiene la misma OT abierta en dos pestañas. En una agrega «Corte» y
  *      en la otra, abierta desde antes, «Armado»: la segunda no entra, dice qué se
- *      agregó y ofrece solo «Ver cómo están ahora». Desde ahí se ven las dos, el
- *      cursor vuelve al botón y «Armado» entra sin quitar «Corte». En 1440 y en 390.
+ *      agregó y ofrece solo «Ver cómo están ahora». Sin conexión lo dice y no se
+ *      lleva lo escrito; con ella se ven las dos, lo escrito queda anotado encima
+ *      de la lista, el cursor vuelve al botón y «Armado» entra sin quitar «Corte».
+ *      En 1440 y en 390.
  *   2. La pestaña que se pone al día sola con el formulario abierto sigue sabiendo
- *      qué etapas tenía a la vista: no quita la que llegó mientras se escribía.
- *   3. Administración programa una etapa mientras Diseño la quita: no se quita.
- *   4. Logística compra otra marca. Diseño y Gerencia ven lo pedido «Con
- *      reemplazo», con lo comprado justo debajo; no «Sin pedir». En 1440 y en 390.
+ *      qué etapas tenía a la vista: no quita la que llegó mientras se escribía, y
+ *      en la OT que no tenía ninguna el formulario sigue ahí con lo escrito.
+ *   3. Administración programa, o el taller empieza, una etapa mientras Diseño la
+ *      quita: no se quita, y se puede ver cómo están ahora.
+ *   4. Se pierde la respuesta de un envío que sí entró: corregirlo y volver a
+ *      guardar entra, no dice que otra persona cambió las etapas.
+ *   5. Logística compra otra marca, para todo o para una parte. Diseño y Gerencia
+ *      ven lo pedido «Con reemplazo», con lo comprado justo debajo y cuánto es; no
+ *      «Sin pedir». En 1440 y en 390.
  *
  * Arma sus propios datos ficticios (QA_EDP_…), que se quedan: la OT, el RQ y la
  * OC llevan número y no se borran. Variables: BANCO_CLAVE, BASE
@@ -152,6 +159,10 @@ async function sumar(pagina, nombre, areaId, peso) {
   await formulario.locator('select[id^="area-"]').nth(n).selectOption(areaId)
   await formulario.locator('input[id^="peso-"]').nth(n).fill(String(peso))
 }
+const nota = (pagina) => pagina.locator('[data-etapas-sin-guardar]')
+const verComoEstan = (pagina) => formularioDe(pagina).getByRole('button', { name: 'Ver cómo están ahora' })
+/** Las etapas que se leen en la lista, sin la nota de lo que no se guardó. */
+const enLaLista = async (pagina) => (await pagina.locator('li[id^="etapa-"]').allInnerTexts()).map(limpio).join(' / ')
 const guardar = (pagina) => formularioDe(pagina).getByRole('button', { name: 'Guardar etapas' }).click()
 /** Espera a que el formulario se cierre (guardó) o diga por qué no. */
 async function desenlace(pagina) {
@@ -183,7 +194,7 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
   await guardar(vieja)
   const rechazo = await desenlace(vieja)
   comprobar(
-    rechazo.includes(`Las etapas de la OT ${ot.numero} cambiaron mientras las editabas: se agregó «Corte» (35 %). Lo tuyo no se guardó.`),
+    rechazo.includes(`Las etapas de la OT ${ot.numero} cambiaron mientras las editabas. Lo tuyo no se guardó. Se agregó «Corte» (35 %).`),
     `a ${ancho}: la pestaña vieja no guarda y dice qué se agregó («${rechazo}»)`,
   )
   comprobar((await etapasDe(ot)) === 'Planos de fabricación 40, Corte 35', `a ${ancho}: «Corte» sigue en la base (${await etapasDe(ot)})`)
@@ -193,21 +204,44 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
     (await formulario.getByRole('button', { name: 'Guardar etapas' }).count()) === 0 && (await formulario.getByRole('button', { name: 'Cancelar' }).count()) === 0,
     `a ${ancho}: ya no ofrece guardar encima`,
   )
-  comprobar((await formulario.locator('input[id^="nombre-"]').nth(1).inputValue()) === 'Armado', `a ${ancho}: lo escrito sigue a la vista para anotarlo`)
+  comprobar(
+    (await formulario.locator('input[id^="nombre-"]').nth(1).inputValue()) === 'Armado' && (await formulario.locator('input[id^="nombre-"]').nth(1).isDisabled()),
+    `a ${ancho}: lo escrito sigue a la vista, sin poder tocarlo`,
+  )
   comprobar((await desborda(vieja)) <= 0, `a ${ancho}: con el aviso la pantalla no se desliza de costado`)
   await capturar(vieja, `1-cambiaron-${ancho}`)
   await formulario.screenshot({ path: `${CAPTURAS}/1-cambiaron-${ancho}-formulario.png` })
 
-  await formulario.getByRole('button', { name: 'Ver cómo están ahora' }).click()
+  // Sin conexión no se pide la página: se recargaría entera y se llevaría lo escrito.
+  await contexto.setOffline(true)
+  await verComoEstan(vieja).click()
+  await vieja.getByText('No se pudo poner la pantalla al día.').waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar(
+    (await vieja.getByText('No se pudo poner la pantalla al día. Revisa la conexión').count()) === 1 && (await formulario.locator('input[id^="nombre-"]').nth(1).inputValue()) === 'Armado',
+    `a ${ancho}: sin conexión lo dice y lo escrito sigue ahí`,
+  )
+  await contexto.setOffline(false)
+  const deLaConexion = errores.splice(0).filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e))
+  comprobar(deLaConexion.length === 0, `a ${ancho}: sin otros errores de consola hasta aquí ${deLaConexion.join(' | ')}`)
+
+  await verComoEstan(vieja).click()
   await formulario.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
-  const main = limpio(await vieja.locator('main').innerText())
-  comprobar(main.includes('Corte') && main.includes('Planos de fabricación') && !main.includes('Armado'), `a ${ancho}: «Ver cómo están ahora» muestra las dos etapas de la OT`)
+  const lista = await enLaLista(vieja)
+  comprobar(lista.includes('Corte') && lista.includes('Planos de fabricación') && !lista.includes('Armado'), `a ${ancho}: «Ver cómo están ahora» muestra las dos etapas de la OT (${lista})`)
+  const anotado = limpio(await nota(vieja).innerText())
+  comprobar(
+    anotado.includes('Se agregó «Corte» (35 %).') && /Lo que habías puesto:.*Armado.*20/.test(anotado),
+    `a ${ancho}: encima queda anotado qué cambió y lo que se había puesto («${anotado}»)`,
+  )
   comprobar((await conElCursor(vieja)) === 'Editar o agregar etapa', `a ${ancho}: y deja el cursor en «Editar o agregar etapa»`)
+  comprobar((await desborda(vieja)) <= 0, `a ${ancho}: con la nota la pantalla no se desliza de costado`)
   await capturar(vieja, `1-como-estan-ahora-${ancho}`)
   await lapizDe(vieja).click()
+  comprobar((await nota(vieja).count()) === 1, `a ${ancho}: la nota sigue a la vista mientras se repite`)
   await sumar(vieja, 'Armado', prd, 20)
   await guardar(vieja)
   comprobar((await desenlace(vieja)) === '', `a ${ancho}: con la pantalla al día, entra`)
+  comprobar((await nota(vieja).count()) === 0, `a ${ancho}: y la nota se va`)
   comprobar((await etapasDe(ot)) === 'Planos de fabricación 40, Corte 35, Armado 20', `a ${ancho}: quedan las tres (${await etapasDe(ot)})`)
   comprobar(errores.length === 0, `a ${ancho}: sin errores de consola ${errores.join(' | ')}`)
   await contexto.close()
@@ -229,11 +263,15 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
   comprobar((await conElCursor(otra)) === 'Editar o agregar etapa', `sin etapas: y el cursor va a «Editar o agregar etapa» (${await conElCursor(otra)})`)
   await sumar(vieja, 'Armado', prd, 20)
   await guardar(vieja)
-  comprobar((await desenlace(vieja)).includes('se agregó «Corte» (35 %)'), 'sin etapas: la segunda no guarda encima y dice qué hay')
+  comprobar((await desenlace(vieja)).includes('Se agregó «Corte» (35 %)'), 'sin etapas: la segunda no guarda encima y dice qué hay')
   comprobar((await etapasDe(ot)) === 'Corte 35', 'sin etapas: «Corte» sigue')
-  await formularioDe(vieja).getByRole('button', { name: 'Ver cómo están ahora' }).click()
+  await verComoEstan(vieja).click()
   await lapizDe(vieja).waitFor({ timeout: 20000 }).catch(() => {})
-  comprobar(limpio(await vieja.locator('main').innerText()).includes('Corte') && (await conElCursor(vieja)) === 'Editar o agregar etapa', 'sin etapas: se ve «Corte» y el cursor va al botón')
+  comprobar((await nota(vieja).innerText()).includes('Armado'), 'sin etapas: lo escrito queda anotado')
+  await nota(vieja).getByRole('button', { name: 'Quitar esta nota' }).click()
+  await nota(vieja).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  comprobar((await nota(vieja).count()) === 0, 'sin etapas: y se quita con su botón')
+  comprobar((await enLaLista(vieja)).includes('Corte') && (await conElCursor(vieja)) === 'Editar o agregar etapa', 'sin etapas: se ve «Corte» y el cursor va al botón')
   comprobar(errores.length === 0, `sin etapas: sin errores de consola ${errores.join(' | ')}`)
   await contexto.close()
 }
@@ -241,9 +279,16 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
 // ------------------------------------------------ 2. La página se pone al día con el formulario abierto
 {
   const ot = await ordenConPlanos('4')
-  const { pagina, contexto, errores } = await entrar('diseno')
+  const vacia = await ordenSinEtapas('2')
+  const { pagina, abrir, contexto, errores } = await entrar('diseno')
   await abrirFormulario(pagina, ot)
   await sumar(pagina, 'Armado', prd, 20)
+  const primera = await abrir()
+  await ir(primera, `/ordenes/${vacia.id}?vista=etapas`)
+  await sumar(primera, 'Armado', prd, 20)
+  await como('diseno', 'select public.guardar_etapas_libres($1, $2::jsonb, $3::jsonb, null)', [
+    vacia.id, JSON.stringify([{ id: await nuevoId(), nombre: 'Corte', area_id: mtz, peso_pct: 10 }]), '[]',
+  ])
   const planos = (await consulta('select id, nombre, area_id, peso_pct from public.ot_etapas where orden_id = $1', [ot.id]))[0]
   const corte = await nuevoId()
   await como('diseno', 'select public.guardar_etapas_libres($1, $2::jsonb, $3::jsonb, null)', [
@@ -251,26 +296,33 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
   ])
   // Volver a la pestaña tras más de 30 s la pone al día sola (RefrescoAlVolver),
   // salvo con el cursor en un campo: aquí se deja fuera.
-  await pagina.evaluate(() => {
-    document.activeElement?.blur()
-    window.__oculta = true
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (window.__oculta ? 'hidden' : 'visible') })
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
+  for (const p of [pagina, primera]) {
+    await p.evaluate(() => {
+      document.activeElement?.blur()
+      window.__oculta = true
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (window.__oculta ? 'hidden' : 'visible') })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+  }
   await pagina.waitForTimeout(31_000)
-  const alDia = pagina.waitForResponse((r) => r.request().headers()['rsc'] === '1' && r.url().includes(ot.id), { timeout: 15000 }).then(() => true, () => false)
-  await pagina.evaluate(() => { window.__oculta = false; document.dispatchEvent(new Event('visibilitychange')) })
-  comprobar(await alDia, 'al volver a la pestaña, la página se pone al día con el formulario abierto')
-  await pagina.waitForTimeout(1500)
-  comprobar((await formularioDe(pagina).locator('input[id^="nombre-"]').nth(1).inputValue()) === 'Armado', 'y no se lleva lo escrito')
+  for (const [p, id, n, cual] of [[pagina, ot.id, 1, 'con etapas'], [primera, vacia.id, 0, 'sin ninguna']]) {
+    const alDia = p.waitForResponse((r) => r.request().headers()['rsc'] === '1' && r.url().includes(id), { timeout: 15000 }).then(() => true, () => false)
+    await p.evaluate(() => { window.__oculta = false; document.dispatchEvent(new Event('visibilitychange')) })
+    comprobar(await alDia, `OT ${cual}: al volver a la pestaña, la página se pone al día con el formulario abierto`)
+    await p.waitForTimeout(1500)
+    comprobar((await formularioDe(p).locator('input[id^="nombre-"]').nth(n).inputValue({ timeout: 5000 }).catch(() => 'nada')) === 'Armado', `OT ${cual}: y no se lleva lo escrito`)
+  }
+  await guardar(primera)
+  comprobar((await desenlace(primera)).includes('Se agregó «Corte» (10 %)'), 'OT sin ninguna: guardar después no pisa «Corte»: lo dice')
+  await primera.close()
   await guardar(pagina)
   const rechazo = await desenlace(pagina)
-  comprobar(rechazo.includes('se agregó «Corte» (10 %)'), `guardar después no quita «Corte»: lo dice («${rechazo.slice(0, 120)}»)`)
+  comprobar(rechazo.includes('Se agregó «Corte» (10 %)'), `guardar después no quita «Corte»: lo dice («${rechazo.slice(0, 120)}»)`)
   comprobar((await etapasDe(ot)) === 'Planos de fabricación 40, Corte 10', `en la base sigue «Corte» (${await etapasDe(ot)})`)
   comprobar(errores.length === 0, `sin errores de consola al ponerse al día ${errores.join(' | ')}`)
 
   // ------------------------------------------------ 3. Administración programa la que Diseño quita
-  await formularioDe(pagina).getByRole('button', { name: 'Ver cómo están ahora' }).click()
+  await verComoEstan(pagina).click()
   await formularioDe(pagina).waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
   await lapizDe(pagina).click()
   await como('administracion', 'select public.programar_etapa_administracion($1, current_date + 2, current_date + 9)', [corte])
@@ -279,28 +331,70 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
   const programada = await desenlace(pagina)
   comprobar(programada.includes('Administración programó las fechas de «Corte», que ibas a quitar'), `la etapa recién programada no se quita (${programada.slice(0, 160)})`)
   comprobar((await etapasDe(ot)) === 'Planos de fabricación 40, Corte 10', 'y sigue en la base con sus fechas')
+
+  // Con las fechas a la vista la quita, pero el taller la empezó mientras tanto.
+  await verComoEstan(pagina).click()
+  await formularioDe(pagina).waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  await lapizDe(pagina).click()
+  await consulta('update public.ot_etapas set fecha_inicio_real = current_date where id = $1', [corte])
+  await formularioDe(pagina).getByRole('button', { name: /^Quitar/ }).nth(1).click()
+  await guardar(pagina)
+  const empezada = await desenlace(pagina)
+  comprobar(empezada.includes('La etapa Corte ya tiene avance o trabajo vinculado'), `la etapa que ya empezó no se quita (${empezada.slice(0, 160)})`)
+  await verComoEstan(pagina).click()
+  await formularioDe(pagina).waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  const anotado = limpio(await nota(pagina).innerText())
+  comprobar(anotado.includes('ya tiene avance o trabajo vinculado') && anotado.includes('Corte') && (await enLaLista(pagina)).includes('Corte'), `y se ve cómo están ahora, con el motivo anotado («${anotado}»)`)
   await contexto.close()
 }
 
-// ------------------------------------------------ 4. Otra marca
+// ------------------------------------------------ 4. La respuesta que se perdió
+{
+  const ot = await ordenConPlanos('1')
+  const { pagina, contexto } = await entrar('diseno')
+  await abrirFormulario(pagina, ot)
+  await sumar(pagina, 'Corte', mtz, 35)
+  // El primer envío llega al servidor y entra; su respuesta, no.
+  let perdidas = 0
+  await pagina.route(`**/ordenes/${ot.id}**`, async (ruta) => {
+    if (ruta.request().method() !== 'POST' || perdidas > 0) return ruta.continue()
+    perdidas += 1
+    await ruta.fetch()
+    return ruta.abort('connectionreset')
+  })
+  await guardar(pagina)
+  const enDuda = await desenlace(pagina)
+  comprobar(perdidas === 1 && (await etapasDe(ot)) === 'Planos de fabricación 40, Corte 35', `sin respuesta: el envío entró (${await etapasDe(ot)}) y la pantalla no lo sabe («${enDuda.slice(0, 120)}»)`)
+  const peso = formularioDe(pagina).locator('input[id^="peso-"]').nth(1)
+  await peso.waitFor({ timeout: 15000 })
+  await pagina.waitForFunction(() => !document.querySelector('input[id^="peso-"]')?.matches(':disabled'), null, { timeout: 15000 }).catch(() => {})
+  await peso.fill('30')
+  await guardar(pagina)
+  const corregido = await desenlace(pagina)
+  comprobar(corregido === '' && (await etapasDe(ot)) === 'Planos de fabricación 40, Corte 30', `corregido y vuelto a guardar, entra (${await etapasDe(ot)}) ${corregido}`)
+  await contexto.close()
+}
+
+// ------------------------------------------------ 5. Otra marca
 const codigo = `QA_EDP_${sello}`
 const und = (await uno(`select id from public.unidades_medida where codigo = 'UND'`)).id
 const cat = (await uno(`select id from public.categorias_material where activo and almacen = 'CONSUMIBLES' and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1`)).id
 const material = {}
-for (const [clave, nombre] of [['plancha', `Plancha LAF 2 mm QA ${sello}`], ['otra', `Plancha LAF 2 mm importada QA ${sello}`], ['disco', `Disco de corte QA ${sello}`]]) {
+for (const [clave, nombre] of [['plancha', `Plancha LAF 2 mm QA ${sello}`], ['otra', `Plancha LAF 2 mm importada QA ${sello}`], ['disco', `Disco de corte QA ${sello}`], ['pintura', `Pintura base QA ${sello}`], ['gris', `Pintura base gris QA ${sello}`]]) {
   material[clave] = await uno(
     `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente, activo)
      values ($1, $2, $3, $4, false, true) returning id, codigo, descripcion`,
-    [`QA-EDP-${sello}-${clave.slice(0, 1).toUpperCase()}`, nombre, cat, und],
+    [`QA-EDP-${sello}-${clave.slice(0, 2).toUpperCase()}`, nombre, cat, und],
   )
 }
 await como('diseno', 'select public.guardar_material_codigo(null, $1, $2, 7, null, null)', [codigo, material.plancha.id])
 await como('diseno', 'select public.guardar_material_codigo(null, $1, $2, 2, null, null)', [codigo, material.disco.id])
+await como('diseno', 'select public.guardar_material_codigo(null, $1, $2, 6, null, null)', [codigo, material.pintura.id])
 const rq = await nuevoId()
 await como('requerimientos', `select public.emitir_requerimiento($1, 'OPERACION', $2, $3, 'Trabajo de prueba del banco', null, $4::jsonb)`, [
-  rq, mtz, codigo, JSON.stringify([{ material_id: material.plancha.id, cantidad: 7 }]),
+  rq, mtz, codigo, JSON.stringify([{ material_id: material.plancha.id, cantidad: 7 }, { material_id: material.pintura.id, cantidad: 6 }]),
 ])
-await como('almacen', 'select public.rq_revisar_stock($1, $2::jsonb, null)', [rq, JSON.stringify([{ item: 1, en_stock: 0 }])])
+await como('almacen', 'select public.rq_revisar_stock($1, $2::jsonb, null)', [rq, JSON.stringify([{ item: 1, en_stock: 0 }, { item: 2, en_stock: 0 }])])
 const proveedor = (
   await uno(
     `insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
@@ -310,9 +404,14 @@ const proveedor = (
   )
 ).id
 const oc = await nuevoId()
-const { id: insumo } = await uno('select id from public.requerimiento_lineas where requerimiento_id = $1', [rq])
+const insumos = (await consulta('select id from public.requerimiento_lineas where requerimiento_id = $1 order by item', [rq])).map((i) => i.id)
 await como('logistica', `select public.emitir_compra_de_requerimientos($1, $2::jsonb, $3, null, null, 'CONTADO', 0, 'PEN', true)`, [
-  oc, JSON.stringify([{ material_id: material.otra.id, cantidad: 7, precio: 10, insumos: [insumo] }]), proveedor,
+  oc,
+  JSON.stringify([
+    { material_id: material.otra.id, cantidad: 7, precio: 10, insumos: [insumos[0]] },
+    { material_id: material.gris.id, cantidad: 2, precio: 10, insumos: [insumos[1]] },
+  ]),
+  proveedor,
 ])
 
 /** Las filas de la comparación, en su orden: el código del material y su texto. */
@@ -329,11 +428,15 @@ for (const ancho of [1440, 390]) {
     const pedida = lista[i]?.texto ?? ''
     const puesta = lista[i + 1]
     comprobar(pedida.includes('Con reemplazo') && !pedida.includes('Sin pedir'), `${quien} a ${ancho}: lo pedido dice «Con reemplazo», no «Sin pedir» (${pedida})`)
-    comprobar(pedida.includes(`Se compró ${material.otra.descripcion} en su lugar.`), `${quien} a ${ancho}: y dice qué se compró en su lugar`)
+    comprobar(pedida.includes(`En su lugar: 7 UND de «${material.otra.descripcion}».`), `${quien} a ${ancho}: y dice qué se compró en su lugar y cuánto`)
     comprobar(
-      puesta?.material === material.otra.codigo && puesta.texto.includes(`En lugar de ${material.plancha.descripcion}.`) && puesta.texto.includes('Reemplazo') && !puesta.texto.includes('Fuera de la lista'),
-      `${quien} a ${ancho}: justo debajo, la otra marca, «En lugar de…» (${puesta?.texto})`,
+      puesta?.material === material.otra.codigo && puesta.texto.includes('Reemplazo') && !puesta.texto.includes('Fuera de la lista'),
+      `${quien} a ${ancho}: justo debajo, la otra marca, «Reemplazo» (${puesta?.texto})`,
     )
+    // En el teléfono la fila de arriba ya lo nombra: no se repite.
+    comprobar((puesta?.texto ?? '').includes(`En lugar de «${material.plancha.descripcion}».`) === (ancho >= 640), `${quien} a ${ancho}: «En lugar de…» va ${ancho >= 640 ? 'en su fila' : 'solo una vez'}`)
+    const pintura = lista.find((f) => f.material === material.pintura.codigo)?.texto ?? ''
+    comprobar(pintura.includes('Con reemplazo') && pintura.includes(`En su lugar: 2 UND de «${material.gris.descripcion}».`), `${quien} a ${ancho}: el reemplazo que no alcanza dice cuánto es: 2 de 6 (${pintura})`)
     comprobar(/\b7\b/.test(puesta?.texto.replace(material.otra.descripcion, '').replace(material.plancha.descripcion, '') ?? ''), `${quien} a ${ancho}: con sus 7 compradas`)
     comprobar(lista.find((f) => f.material === material.disco.codigo)?.texto.includes('Sin pedir'), `${quien} a ${ancho}: lo que nadie pidió sigue «Sin pedir»`)
     comprobar((await desborda(pagina)) <= 0, `${quien} a ${ancho}: la pantalla no se desliza de costado`)

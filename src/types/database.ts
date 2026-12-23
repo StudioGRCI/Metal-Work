@@ -19962,6 +19962,16 @@ export type Database = {
           origen: string | null
         }[]
       }
+      codigo_interno_compra_por_insumo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          pedido_id: string | null
+          puesto_id: string | null
+          cantidad: number | null
+        }[]
+      }
       codigo_interno_compras: {
         Args: {
           p_codigo: string | null
@@ -20441,6 +20451,7 @@ export type Database = {
         Returns: {
           pedido_id: string | null
           puesto_id: string | null
+          cantidad: number | null
         }[]
       }
       codigo_interno_reparto_a_todos: {

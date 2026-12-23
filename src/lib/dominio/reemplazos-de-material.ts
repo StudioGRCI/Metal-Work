@@ -3,45 +3,50 @@
  * medida. Logística la elige al comprar, y el RQ sigue diciendo lo que pidió el
  * área. Sin enlazarlos, lo diseñado salía «Sin pedir» y lo comprado, más abajo,
  * «Fuera de la lista»: alguien podía pedirlo otra vez (migración
- * 20270111200000). Puro, sin consultas.
+ * 20270111200000). Puro, sin consultas; las frases, en `diseno-codigos.ts`.
  */
 
-/** Un par de la base (`codigo_interno_reemplazos_de_material`). */
-export type ReemplazoDeMaterial = { pedido_id: string; puesto_id: string }
+/** Un par de la base (`codigo_interno_reemplazos_de_material`), con cuánto se compró, en la unidad del comprado. */
+export type ReemplazoDeMaterial = { pedido_id: string; puesto_id: string; cantidad: number }
 
 export type ConReemplazos = {
   /** Lo que se compró en lugar de este material, que Diseño sí puso en su lista. */
-  reemplazado_por: string[]
+  reemplazado_por: { material: string; unidad: string | null; cantidad: number }[]
   /** Los de la lista de Diseño en cuyo lugar va este. */
   en_lugar_de: string[]
+  /** Cuánto de lo comprado de este va en lugar de esos. */
+  cantidad_en_lugar_de: number
 }
 
-type Comparado = { material_id: string; material: string; disenado: number | null; comprado: number }
+type Comparado = { material_id: string; material: string; unidad: string | null; disenado: number | null }
+
+const porNombre = (a: string, b: string) => a.localeCompare(b, 'es')
 
 /**
  * Enlaza cada material de la lista con el que va en su lugar y pone el reemplazo
  * justo debajo, para leer su cantidad al lado. No mueve ninguna cifra: puede ser
  * de otra medida, y sumarlas diría algo que no es. Solo cuenta el par que la
- * tabla muestra: el reemplazo sin nada comprado no reemplaza nada.
+ * tabla muestra.
  */
 export function enlazarReemplazos<M extends Comparado>(materiales: M[], pares: ReemplazoDeMaterial[]): (M & ConReemplazos)[] {
   const porId = new Map(materiales.map((m) => [m.material_id, m]))
   const vigentes = pares.filter((p) => {
     const pedido = porId.get(p.pedido_id)
-    const puesto = porId.get(p.puesto_id)
-    return p.pedido_id !== p.puesto_id && pedido !== undefined && pedido.disenado !== null && puesto !== undefined && puesto.comprado > 0
+    return p.pedido_id !== p.puesto_id && p.cantidad > 0 && pedido !== undefined && pedido.disenado !== null && porId.has(p.puesto_id)
   })
-  const enlazados = materiales.map((m) => ({
-    ...m,
-    reemplazado_por: vigentes
-      .filter((p) => p.pedido_id === m.material_id)
-      .map((p) => porId.get(p.puesto_id)!.material)
-      .sort((a, b) => a.localeCompare(b, 'es')),
-    en_lugar_de: vigentes
-      .filter((p) => p.puesto_id === m.material_id)
-      .map((p) => porId.get(p.pedido_id)!.material)
-      .sort((a, b) => a.localeCompare(b, 'es')),
-  }))
+  const enlazados = materiales.map((m) => {
+    const suyos = vigentes.filter((p) => p.puesto_id === m.material_id)
+    return {
+      ...m,
+      reemplazado_por: vigentes
+        .filter((p) => p.pedido_id === m.material_id)
+        .map((p) => ({ material: porId.get(p.puesto_id)!.material, unidad: porId.get(p.puesto_id)!.unidad, cantidad: p.cantidad }))
+        .sort((a, b) => porNombre(a.material, b.material)),
+      en_lugar_de: suyos.map((p) => porId.get(p.pedido_id)!.material).sort(porNombre),
+      // La base manda tres decimales; la suma se queda en tres.
+      cantidad_en_lugar_de: Math.round(suyos.reduce((suma, p) => suma + p.cantidad, 0) * 1000) / 1000,
+    }
+  })
   // El reemplazo que Diseño no puso en la lista sube a su lugar, debajo del
   // primero que reemplaza; el que sí está en la lista se queda donde estaba.
   const sube = (m: (typeof enlazados)[number]) => m.disenado === null && m.en_lugar_de.length > 0
@@ -59,7 +64,3 @@ export function enlazarReemplazos<M extends Comparado>(materiales: M[], pares: R
   }
   return orden
 }
-
-/** «Se compró X en su lugar.» debajo del material que puso Diseño. */
-export const textoDelReemplazo = (reemplazos: ConReemplazos['reemplazado_por']): string | null =>
-  reemplazos.length === 0 ? null : `Se compró ${reemplazos.join(' y ')} en su lugar.`

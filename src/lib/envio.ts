@@ -859,7 +859,7 @@ type Opciones = {
  * pantalla que nace de la recarga lo dice arriba (`anotarLaPuestaAlDia`, G1 de
  * la crítica, quincuagésima quinta pasada).
  */
-async function sePuedePonerAlDia(): Promise<boolean> {
+export async function sePuedePonerAlDia(): Promise<boolean> {
   if (typeof window === 'undefined' || !navigator.onLine || laPestanaEsDeOtroDespliegue()) return false
   const corte = new AbortController()
   const tope = setTimeout(() => corte.abort(), 3000)

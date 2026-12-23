@@ -3,11 +3,11 @@ import type { ReactNode } from 'react'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import type { LineaDeMaterial, LineaPedida, MaterialComparado } from '@/lib/datos/diseno-codigos'
-import { comparacionMaterial } from '@/lib/dominio/diseno-codigos'
+import { comparacionMaterial, compradoParaSi, textoDelReemplazo, textoEnLugarDe } from '@/lib/dominio/diseno-codigos'
 import { definir } from '@/lib/dominio/estados'
-import { textoDelReemplazo } from '@/lib/dominio/reemplazos-de-material'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { cantidad, fecha, parteDe, porcentaje } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 /**
  * Material por material: lo que puso Diseño, lo comprado por OC y lo salido del
@@ -33,7 +33,10 @@ export function TablaComparada({ materiales }: { materiales: MaterialComparado[]
         ) : (
           materiales.map((m) => {
             const como = comparacionMaterial(m)
-            const enSuLugar = textoDelReemplazo(m.reemplazado_por)
+            const enSuLugar = textoDelReemplazo(m)
+            const enLugarDe = textoEnLugarDe(m)
+            // Fuera de la lista y por uno solo: va justo debajo de él, que ya lo nombra.
+            const yaDicho = m.disenado === null && m.en_lugar_de.length === 1 && m.cantidad_en_lugar_de >= m.comprado
             return (
               <TR key={m.material_id} data-material={m.material_codigo}>
                 <TD className="align-top">
@@ -42,17 +45,18 @@ export function TablaComparada({ materiales }: { materiales: MaterialComparado[]
                     {m.material_codigo}
                     {m.unidad && ` · ${m.unidad}`}
                   </p>
-                  {enSuLugar && <p className="text-xs text-texto">{enSuLugar}</p>}
-                  {m.en_lugar_de.length > 0 && <p className="text-xs text-texto">En lugar de {m.en_lugar_de.join(' y ')}.</p>}
                   <p className="sm:hidden">
                     <Insignia tono={como.tono}>{como.etiqueta}</Insignia>
                   </p>
+                  {enSuLugar && <p className="text-xs text-texto">{enSuLugar}</p>}
+                  {enLugarDe && <p className={cn('text-xs text-texto', yaDicho && 'hidden sm:block')}>{enLugarDe}</p>}
                 </TD>
                 <TD className="tabular text-right align-top">{m.disenado === null ? '—' : cantidad(m.disenado)}</TD>
-                {/* Cada cantidad con su parte de lo diseñado (DKS, 27/10/2026: porcentaje y costo); sin soles, que Diseño y el taller no ven. */}
+                {/* Cada cantidad con su parte de lo diseñado (DKS, 27/10/2026: porcentaje y costo); sin soles, que Diseño y el taller no ven.
+                    Lo comprado en lugar de otro material no cubre lo diseñado de este. */}
                 <TD className="tabular text-right align-top">
                   {cantidad(m.comprado)}
-                  {m.disenado !== null && m.disenado > 0 && <p className="text-xs text-texto-suave">{porcentaje(parteDe(m.comprado, m.disenado))}</p>}
+                  {m.disenado !== null && m.disenado > 0 && <p className="text-xs text-texto-suave">{porcentaje(parteDe(compradoParaSi(m), m.disenado))}</p>}
                 </TD>
                 <TD className="tabular text-right align-top">
                   {cantidad(m.salido)}

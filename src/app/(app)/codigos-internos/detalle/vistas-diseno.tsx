@@ -119,7 +119,7 @@ export async function VistaMateriales({ codigo }: { codigo: string }) {
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="Lo que lleva la unidad contra lo comprado y lo salido"
-          ayuda="La lista de Diseño, material por material, frente a las OC para este código (también las que esperan a Gerencia, menos las rechazadas y las anuladas) y a lo que salió del almacén para él (menos lo devuelto). De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales."
+          ayuda="La lista de Diseño, material por material, frente a las OC para este código (también las que esperan a Gerencia, menos las rechazadas y las anuladas) y a lo que salió del almacén para él (menos lo devuelto). De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales. «Con reemplazo»: Logística compró otra marca u otra medida, y debajo dice cuánto. «Reemplazo»: el que va en su lugar."
         />
         <TablaComparada materiales={comparados} />
       </Tarjeta>

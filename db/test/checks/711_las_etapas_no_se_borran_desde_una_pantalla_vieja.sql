@@ -95,7 +95,7 @@ select pg_temp.como('diseno');
 set local role authenticated;
 select test.debe_fallar(pg_temp.guardar('a', pg_temp.plan('e1:Planos:DIS:40', 'e3:Armado:PRD:20')),
   'la primera guarda desde su pantalla vieja: no entra, y dice qué se agregó',
-  'Las etapas de la OT 9711-2099 cambiaron mientras las editabas: se agregó «Habilitado» (35.5 %). Lo tuyo no se guardó.');
+  E'Las etapas de la OT 9711-2099 cambiaron mientras las editabas. Lo tuyo no se guardó.\nSe agregó «Habilitado» (35.5 %).');
 reset role;
 select test.afirmar(pg_temp.etapas() = 'Planos 40, Habilitado 35.5', 'Habilitado sigue ahí, y Armado no entró');
 
@@ -122,24 +122,33 @@ select test.afirmar(pg_temp.etapas() = 'Planos 40, Armado 20', 'quien tiene la e
 select pg_temp.como('diseno');
 set local role authenticated;
 select test.debe_fallar(pg_temp.guardar('b', pg_temp.plan('e1:Planos:DIS:30', 'e2:Habilitado:MTZ:35.5', 'e3:Armado:PRD:20')),
-  'desde la pantalla donde Habilitado seguía: no la resucita, y dice que se quitó', 'se quitó «Habilitado». Lo tuyo no se guardó.');
+  'desde la pantalla donde Habilitado seguía: no la resucita, y dice que se quitó', E'\nSe quitó «Habilitado».');
 
 select pg_temp.abrir('a');
 select pg_temp.abrir('b');
 select pg_temp.hacer(pg_temp.guardar('a', pg_temp.plan('e1:Planos y metrado:DIS:40', 'e3:Armado:MTZ:20')));
 select test.debe_fallar(pg_temp.guardar('b', pg_temp.plan('e1:Planos:DIS:40', 'e3:Armado:PRD:25')),
   'el nombre y el área que cambió otra persona no se pisan',
-  '«Planos» ahora es «Planos y metrado» (40 %), «Armado» pasó a otra área. Lo tuyo no se guardó.');
+  (select format(E'\n«Planos» ahora se llama «Planos y metrado».\n«Armado» pasó de %s a %s.', p.nombre, m.nombre)
+     from public.areas p, public.areas m where p.codigo = 'PRD' and m.codigo = 'MTZ'));
 select pg_temp.abrir('a');
 select pg_temp.abrir('b');
 select pg_temp.hacer(pg_temp.guardar('a', pg_temp.plan('e1:Planos y metrado:DIS:30', 'e3:Armado:MTZ:20')));
 select test.debe_fallar(pg_temp.guardar('b', pg_temp.plan('e1:Planos y metrado:DIS:40', 'e3:Armado:MTZ:25')),
-  'ni el porcentaje', 'cambiaron mientras las editabas: «Planos y metrado» pasó de 40 a 30 %. Lo tuyo no se guardó.');
+  'ni el porcentaje', E'\n«Planos y metrado» pasó de 40 a 30 %.');
 select pg_temp.abrir('a');
 select pg_temp.abrir('b');
 select pg_temp.hacer(pg_temp.guardar('a', pg_temp.plan('e3:Armado:MTZ:20', 'e1:Planos y metrado:DIS:30')));
 select test.debe_fallar(pg_temp.guardar('b', pg_temp.plan('e1:Planos y metrado:DIS:35', 'e3:Armado:MTZ:20')),
-  'ni el orden', 'cambiaron mientras las editabas: cambió su orden. Lo tuyo no se guardó.');
+  'ni el orden', E'\nCambió el orden.');
+-- Todo a la vez: se dice cada cosa, el orden también.
+select pg_temp.abrir('b');
+select pg_temp.hacer(pg_temp.guardar('b', pg_temp.plan('e3:Armado:MTZ:25', 'e1:Planos y metrado:DIS:30', 'e4:Pintura:PRD:10')));
+select test.debe_fallar(pg_temp.guardar('a', pg_temp.plan('e1:Planos y metrado:DIS:40', 'e3:Armado:PRD:20')),
+  'lo que se dice no calla nada: lo agregado, el porcentaje y el orden',
+  E'no se guardó.\nSe agregó «Pintura» (10 %).\n«Armado» pasó de 20 a 25 %.\nCambió el orden.');
+select pg_temp.abrir('b');
+select pg_temp.hacer(pg_temp.guardar('b', pg_temp.plan('e3:Armado:MTZ:20', 'e1:Planos y metrado:DIS:30')));
 reset role;
 select test.afirmar(pg_temp.etapas() = 'Armado 20, Planos y metrado 30', 'ningún rechazo cambió nada');
 
@@ -159,7 +168,7 @@ select pg_temp.como('diseno');
 set local role authenticated;
 select test.debe_fallar(pg_temp.guardar('a', pg_temp.plan('e1:Planos y metrado:DIS:30')),
   'la etapa que Administración programó entretanto no se quita sin verlo',
-  'Administración programó las fechas de «Armado», que ibas a quitar. Lo tuyo no se guardó.');
+  E'cambiaron mientras las editabas. Lo tuyo no se guardó.\nAdministración programó las fechas de «Armado», que ibas a quitar.');
 -- Cambiarle el porcentaje no toca sus fechas: eso sí entra.
 select pg_temp.hacer(pg_temp.guardar('a', pg_temp.plan('e3:Armado:MTZ:25', 'e1:Planos y metrado:DIS:30')));
 reset role;
@@ -172,6 +181,23 @@ select pg_temp.abrir('a');
 select pg_temp.hacer(pg_temp.guardar('a', pg_temp.plan('e1:Planos y metrado:DIS:30')));
 reset role;
 select test.afirmar(pg_temp.etapas() = 'Planos y metrado 30', 'con las fechas a la vista, Diseño sí la quita');
+
+-- El identificador es el mismo escrito en mayúsculas, y los porcentajes se suman como
+-- se guardan, con dos decimales: tres de 33.334 son 99.99, no más de 100.
+select pg_temp.como('diseno');
+set local role authenticated;
+select pg_temp.abrir('a');
+select pg_temp.hacer(pg_temp.guardar('a', replace(pg_temp.plan('e1:Planos y metrado:DIS:33.334', 'e3:Armado:MTZ:33.334', 'e4:Pintura:PRD:33.334')::text,
+  current_setting('prueba.e1'), upper(current_setting('prueba.e1')))::jsonb));
+reset role;
+select test.afirmar(pg_temp.etapas() = 'Planos y metrado 33.33, Armado 33.33, Pintura 33.33', 'el identificador en mayúsculas no quita la etapa, y tres tercios entran');
+-- La respuesta se perdió y se corrigió lo mismo: lo que se tenía a la vista es lo enviado.
+select pg_temp.como('diseno');
+set local role authenticated;
+select pg_temp.hacer(format('select public.guardar_etapas_libres(%L, %L::jsonb, %L::jsonb, null)', current_setting('prueba.ot'),
+  pg_temp.plan('e1:Planos y metrado:DIS:30'), pg_temp.plan('e1:Planos y metrado:DIS:33.334', 'e3:Armado:MTZ:33.334', 'e4:Pintura:PRD:33.334')));
+reset role;
+select test.afirmar(pg_temp.etapas() = 'Planos y metrado 30', 'el envío que entró sin respuesta se corrige con lo que se mandó');
 
 -- ============================================ 4. La llamada de antes guarda, pero no quita
 select pg_temp.como('diseno');

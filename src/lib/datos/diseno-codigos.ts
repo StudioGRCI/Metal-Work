@@ -256,7 +256,7 @@ export async function materialesComparados(codigo: string): Promise<MaterialComp
   )
   return enlazarReemplazos(
     materiales,
-    (reemplazos.data ?? []).flatMap((p) => (p.pedido_id && p.puesto_id ? [{ pedido_id: p.pedido_id, puesto_id: p.puesto_id }] : [])),
+    (reemplazos.data ?? []).flatMap((p) => (p.pedido_id && p.puesto_id ? [{ pedido_id: p.pedido_id, puesto_id: p.puesto_id, cantidad: n(p.cantidad) }] : [])),
   )
 }
 

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { lasEtapasCambiaron } from '@/lib/dominio/programa-etapa'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -60,10 +61,18 @@ export async function definirEtapas(_previo: unknown, datos: FormData): Promise<
   // la base guarda, pero no quita ninguna.
   const vistas = datos.has('vistas') ? leerVistas(datos.get('vistas')) : null
   if (vistas && !vistas.success) return { ok: false, error: 'No se pudo leer qué etapas tenías a la vista. Vuelve a cargar la pantalla antes de guardar.' }
-  const { data, error } = await supabase.rpc('guardar_etapas_libres', {
-    p_orden_id: orden.data, p_config: configuracion, p_vistas: vistas?.data ?? null,
+  const guardar = (p_vistas: z.infer<typeof etapasVistas> | null) => supabase.rpc('guardar_etapas_libres', {
+    p_orden_id: orden.data, p_config: configuracion, p_vistas,
     p_etapa_actividad: conversion && etapaActividad.success ? etapaActividad.data : null,
   })
+  let { data, error } = await guardar(vistas?.data ?? null)
+  // El envío anterior de esta pantalla quedó sin respuesta: si entró, las etapas de
+  // ahora son las que ella misma mandó, y corregirlas no pisa a nadie.
+  if (error && lasEtapasCambiaron(error.message) && datos.has('enviadas')) {
+    const enviadas = leerVistas(datos.get('enviadas'))
+    const otraVez = enviadas.success ? await guardar(enviadas.data) : null
+    if (otraVez && !otraVez.error) ({ data, error } = otraVez)
+  }
   if (error) return { ok: false, error: mensajeDeError(error) }
   revalidatePath(`/ordenes/${orden.data}`)
   return {

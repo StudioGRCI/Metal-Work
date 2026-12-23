@@ -20,7 +20,7 @@ begin
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
   perform test.afirmar((select count(*) = 6 from public.usuarios where apellidos = 'Check 712'), 'las seis cuentas de la prueba existen');
-  foreach v in array array['rqa', 'rqb', 'rqc', 'oc1', 'oc2'] loop
+  foreach v in array array['rqa', 'rqb', 'rqc', 'rqd', 'oc1', 'oc2', 'oc3'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
@@ -36,7 +36,8 @@ begin
     perform set_config('prueba.' || split_part(v, ':', 1), v_id::text, true);
   end loop;
   insert into public.unidades (placa, tipo_vehiculo, marca, codigo_interno, activo)
-  values ('CHK-712', 'CAMION', 'Volvo', 'CHK712_A', true), ('CHL-712', 'CAMION', 'Volvo', 'CHK712_B', true), ('CHM-712', 'CAMION', 'Volvo', 'CHK712_C', true);
+  values ('CHK-712', 'CAMION', 'Volvo', 'CHK712_A', true), ('CHL-712', 'CAMION', 'Volvo', 'CHK712_B', true), ('CHM-712', 'CAMION', 'Volvo', 'CHK712_C', true),
+         ('CHN-712', 'CAMION', 'Volvo', 'CHK712_D', true);
   insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
   select r, 'PROVEEDOR DE PRUEBA 712', 'Av. Argentina 457, Lima', '999 333 447'
     from (select '20999712' || lpad(n::text, 3, '0') as r from generate_series(0, 999) n) x
@@ -73,9 +74,9 @@ create or replace function pg_temp.comprado(p_codigo text) returns text language
     from public.codigo_interno_materiales_comparados(p_codigo) m;
 $$;
 
--- «Plancha de prueba 712 → Plancha de otra marca 712»; vacío si nada va en lugar de otro.
+-- «Plancha de prueba 712 → 4 Plancha de otra marca 712»; vacío si nada va en lugar de otro.
 create or replace function pg_temp.reemplazos(p_codigo text) returns text language sql as $$
-  select coalesce(string_agg(a.descripcion || ' → ' || b.descripcion, ' · ' order by a.descripcion, b.descripcion), '')
+  select coalesce(string_agg(a.descripcion || ' → ' || trim_scale(p.cantidad) || ' ' || b.descripcion, ' · ' order by a.descripcion, b.descripcion), '')
     from public.codigo_interno_reemplazos_de_material(p_codigo) p
     join public.materiales a on a.id = p.pedido_id
     join public.materiales b on b.id = p.puesto_id;
@@ -132,9 +133,9 @@ update public.orden_compra_material_detalles set cantidad = 7 where orden_compra
 
 select pg_temp.como('diseno');
 set local role authenticated;
-select test.afirmar(pg_temp.reemplazos('CHK712_A') = 'Plancha de prueba 712 → Plancha de otra marca 712',
+select test.afirmar(pg_temp.reemplazos('CHK712_A') = 'Plancha de prueba 712 → 4 Plancha de otra marca 712',
   'la plancha de otra marca se enlaza con la que puso Diseño');
-select test.afirmar(pg_temp.reemplazos(' chk712_b ') = 'Plancha de prueba 712 → Plancha de otra marca 712', 'también en el otro código, se escriba como se escriba');
+select test.afirmar(pg_temp.reemplazos(' chk712_b ') = 'Plancha de prueba 712 → 3 Plancha de otra marca 712', 'también en el otro código, se escriba como se escriba');
 select test.afirmar(pg_temp.reemplazos('CHK712_C') = '', 'al que Almacén tenía todo no se le compró nada: nada va en su lugar');
 select test.afirmar(pg_temp.comprado('CHK712_A') = 'Disco de prueba 712: 0 · Plancha de otra marca 712: 4 · Plancha de prueba 712: 0',
   'cada material sigue contando lo suyo: 4 de la otra marca y 0 de la pedida');
@@ -147,13 +148,38 @@ select pg_temp.comprar('oc2', 'fino', 5, pg_temp.insumo('rqa', 2));
 reset role;
 select pg_temp.como('gerente');
 set local role authenticated;
-select test.afirmar(pg_temp.reemplazos('CHK712_A') = 'Disco de prueba 712 → Disco fino 712 · Plancha de prueba 712 → Plancha de otra marca 712',
+select test.afirmar(pg_temp.reemplazos('CHK712_A') = 'Disco de prueba 712 → 5 Disco fino 712 · Plancha de prueba 712 → 4 Plancha de otra marca 712',
   'Gerencia ve los dos reemplazos, también el de la compra que tiene por aprobar');
 select public.rechazar_compra(pg_temp.id('oc2'), 'El disco fino no sirve para el piso');
-select test.afirmar(pg_temp.reemplazos('CHK712_A') = 'Plancha de prueba 712 → Plancha de otra marca 712', 'rechazada, el disco vuelve a estar sin pedir');
+select test.afirmar(pg_temp.reemplazos('CHK712_A') = 'Plancha de prueba 712 → 4 Plancha de otra marca 712', 'rechazada, el disco vuelve a estar sin pedir');
 reset role;
 
--- ============================================ 4. Quién lo ve
+-- ============================================ 4. El reemplazo que también se pidió por sí mismo
+-- El código D pide 2 planchas y 5 de la otra marca, y Logística compra 7 de la otra:
+-- 2 van en lugar de la plancha y 5 son las que se pidieron.
+select pg_temp.como('requerimientos');
+set local role authenticated;
+select public.emitir_requerimiento(pg_temp.id('rqd'), 'OPERACION', pg_temp.id('area_mtz'), 'CHK712_D', 'Costado de la prueba 712', null,
+  jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('pla'), 'cantidad', 2), jsonb_build_object('material_id', pg_temp.id('otra'), 'cantidad', 5)));
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select public.rq_revisar_stock(pg_temp.id('rqd'), '[{"item": 1, "en_stock": 0}, {"item": 2, "en_stock": 0}]', null);
+reset role;
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.comprar('oc3', 'otra', 7, pg_temp.insumo('rqd', 1), pg_temp.insumo('rqd', 2));
+reset role;
+select pg_temp.como('diseno');
+set local role authenticated;
+select test.afirmar(pg_temp.reemplazos('CHK712_D') = 'Plancha de prueba 712 → 2 Plancha de otra marca 712'
+    and pg_temp.comprado('CHK712_D') = 'Plancha de otra marca 712: 7',
+  'de los 7 comprados, solo 2 van en lugar de la plancha');
+
+-- ============================================ 5. Quién lo ve
+select test.debe_fallar($q$select * from public.codigo_interno_compra_por_insumo('CHK712_A')$q$,
+  'la cuenta interna no se llama desde la aplicación', 'permission denied');
+reset role;
 select pg_temp.como('conductor');
 set local role authenticated;
 select test.debe_fallar($q$select * from public.codigo_interno_reemplazos_de_material('CHK712_A')$q$,
