@@ -1,7 +1,7 @@
 'use client'
 
 import { Eye, EyeOff } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
@@ -13,22 +13,23 @@ import { createClient } from '@/lib/supabase/client'
  * `redirigir` viene de la dirección, así que lo elige quien arma el enlace. Sin
  * mirarlo, un `?redirigir=https://otro-sitio` mandaría a la gente fuera del
  * sistema justo después de escribir su contraseña, con la confianza de venir de
- * la pantalla de la empresa. Solo se aceptan rutas de la casa: empiezan con una
- * barra y no con dos —`//otro-sitio` es una dirección externa disfrazada.
+ * la pantalla de la empresa.
+ *
+ * Se arma con la casa y la ruta ya resuelta, no con el texto que llegó: la ruta
+ * de `/.//otro-sitio` es `//otro-sitio`, que el navegador volvía a leer como otro
+ * sitio (auditoría del 2026-12-23). Lleva al inicio lo que no es una pantalla: una
+ * ruta con `//` delante, un `blob:` de la casa, `/auth/…` y el ingreso mismo, que
+ * con `?motivo=` diría algo falso de la cuenta.
  */
 function destinoSeguro(ruta: string): string {
-  // Se resuelve contra un origen que no existe y se exige que el resultado siga
-  // en él. Mirar solo que empiece por una barra y no por dos no bastaba:
-  // `/\otro-sitio` pasaba el filtro y el navegador lo lee como `//otro-sitio`,
-  // es decir, sale de la casa.
+  const casa = window.location.origin
   try {
-    const casa = 'https://metal-work.invalid'
-    const destino = new URL(ruta, casa)
-    if (destino.origin !== casa) return '/'
-    return `${destino.pathname}${destino.search}${destino.hash}`
+    const { origin, pathname, search, hash } = new URL(ruta, casa)
+    if (origin === casa && /^\/(?!\/|auth\/|ingresar)/.test(pathname)) return casa + pathname + search + hash
   } catch {
-    return '/'
+    // Lo que no es una dirección lleva al inicio.
   }
+  return `${casa}/`
 }
 
 export function FormularioIngreso({ redirigir }: { redirigir: string }) {
@@ -37,6 +38,13 @@ export function FormularioIngreso({ redirigir }: { redirigir: string }) {
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
   const [verClave, setVerClave] = useState(false)
+
+  // El número sobre el ícono es de la cuenta que salió: en un celular compartido
+  // se quedaba el suyo. Al entrar lo vuelve a poner la campana (`campana.tsx`).
+  useEffect(() => {
+    const aparato = navigator as Navigator & { clearAppBadge?: () => Promise<void> }
+    aparato.clearAppBadge?.().catch(() => {})
+  }, [])
 
   async function ingresar(evento: React.FormEvent) {
     evento.preventDefault()

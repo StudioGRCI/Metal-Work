@@ -2,6 +2,7 @@ import { TriangleAlert } from 'lucide-react'
 import { notFound } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
@@ -62,6 +63,7 @@ export default async function PaginaInspeccionSsoma({ params }: PageProps<'/ssom
         ]}
         acciones={anula && <AnularInspeccion id={i.id} area={i.area} />}
       />
+      <IrALaTarjetaDelAviso />
 
       <div className="space-y-5">
         {anulada && (

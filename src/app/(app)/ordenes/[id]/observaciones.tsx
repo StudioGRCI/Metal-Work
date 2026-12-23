@@ -103,7 +103,7 @@ export function Observaciones({
       {abiertas.length > 0 && (
         <ul className="space-y-3">
           {abiertas.map((o) => (
-            <li key={o.id}>
+            <li key={o.id} data-fila-de={o.id}>
               <ItemObservacion ordenId={ordenId} observacion={o} />
             </li>
           ))}
@@ -114,7 +114,7 @@ export function Observaciones({
         <Pliegue enCaja titulo={resueltas.length === 1 ? 'Ver la observación resuelta' : `Ver las ${resueltas.length} observaciones resueltas`}>
           <ul className="space-y-3">
             {resueltas.map((o) => (
-              <li key={o.id}>
+              <li key={o.id} data-fila-de={o.id}>
                 <ItemObservacion ordenId={ordenId} observacion={o} />
               </li>
             ))}

@@ -2,6 +2,7 @@ import Link from 'next/link'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Vistas } from '@/components/estructura/vistas'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -98,6 +99,7 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
         ayuda="Cuando a un código no le alcanza lo suyo, Almacén puede sacarlo de lo separado para otro código: la salida y su costo van al código que lo recibe, y lo prestado deja de contarse como del dueño. Requerimientos registra el RQ de reposición del dueño, con el mismo material y la misma cantidad, o enlaza uno que ya registró. Cuando ese RQ queda listo en Almacén, lo que llegó vuelve a ser del dueño, el préstamo queda repuesto y el RQ se da por entregado sin salida. Gerencia lo consulta."
         migas={[{ titulo: 'Almacén' }, { titulo: 'Préstamos entre códigos' }]}
       />
+      <IrALaTarjetaDelAviso siNoEsta="El préstamo del aviso no está en lo que se ve aquí: puede haberse repuesto o anulado. Míralo en las otras pestañas." />
 
       <div className="space-y-5">
         <AvisoDePrestamos />
@@ -195,7 +197,7 @@ function Fila({
     </>
   )
   return (
-    <TR data-prestamo={p.id}>
+    <TR data-prestamo={p.id} data-fila-de={[p.id, p.movimiento_id, p.rq?.id].filter(Boolean).join(' ')}>
       <TD>
         <p className="break-words text-texto">{p.material}</p>
         {p.material_codigo && <p className="font-mono text-xs text-texto-suave">{p.material_codigo}</p>}

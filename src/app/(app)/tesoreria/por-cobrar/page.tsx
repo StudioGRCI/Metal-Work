@@ -1,6 +1,7 @@
 import { Download, FileText, HandCoins } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { FacturaDeVenta } from '@/components/finanzas/factura-de-venta'
 import { GruposPorVencimiento } from '@/components/finanzas/grupos-por-vencimiento'
@@ -9,14 +10,22 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { solicitudesPendientesTesoreria } from '@/lib/datos/costos-ot'
-import { COBRADAS_A_LA_VISTA, cotizacionesAprobadas, facturasDeVenta, saldoDeFacturasPorCodigo, type CotizacionAprobada } from '@/lib/datos/facturacion'
+import {
+  COBRADAS_A_LA_VISTA,
+  cotizacionesAprobadas,
+  facturasDeVenta,
+  saldoDeFacturasPorCodigo,
+  type CobroFactura,
+  type CotizacionAprobada,
+  type FacturaVenta,
+} from '@/lib/datos/facturacion'
 import { PERMISOS_BAJAR_COTIZACION, rutaParaBajarCotizacion } from '@/lib/descarga'
 import { ventaSinEsperar } from '@/lib/datos/reglas-entre-areas'
 import { revisionesDeSalidaPendientes } from '@/lib/datos/vehiculos'
 import { nombreMoneda } from '@/lib/dominio/caja'
-import { resumenPorMoneda, rotuloDeCodigos, totalConIgv } from '@/lib/dominio/finanzas'
+import { elQueCerroContandoEste, resumenPorMoneda, rotuloDeCodigos, totalConIgv } from '@/lib/dominio/finanzas'
 import { REGLAS_DE_LA_VENTA } from '@/lib/dominio/seguir-sin-esperar'
-import { hoyLima, moneda, parteDe, porcentaje, type CodigoMoneda } from '@/lib/format'
+import { fecha, hoyLima, moneda, parteDe, porcentaje, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { AnularCobro, CobrarFactura } from '../formularios'
@@ -38,6 +47,12 @@ const cobroDeLaUnidad = (c: CotizacionAprobada, u: CotizacionAprobada['unidades'
   monedasDistintas: false,
   otraMoneda: u.facturadoOtraMoneda > 0 ? { facturado: u.facturadoOtraMoneda, cobrado: u.cobradoOtraMoneda } : null,
 })
+
+/** «S/ 600.00 del 12/12/2026»: el cobro que dejó cobrada la factura contando este, que se anula antes. */
+function cobroPrimero(f: FacturaVenta, b: CobroFactura): string | undefined {
+  const c = elQueCerroContandoEste(f.cobros, b)
+  return c ? `${moneda(Number(c.monto), codigo(f.moneda))} del ${fecha(c.fecha)}` : undefined
+}
 
 /**
  * Las facturas de venta que registró Contabilidad (migración 20261015124000):
@@ -137,6 +152,7 @@ export default async function PaginaPorCobrar() {
           avisado ? 'Registra cada cobro con su voucher.' : 'Los cobros los registra Tesorería, con su voucher.'
         }`}
       />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso ya no está por cobrar: ya se cobró, se anuló o ya se revisó." />
 
       {salidas.length > 0 && <RevisionesDeSalida revisiones={salidas} paraTi={avisado} cobros={veCotizaciones ? cobrosPorCodigo : null} cobrosDeOtAnulada={cobrosDeOtAnulada} porCobrarDeFacturas={porCobrarPorCodigo} abreVehiculos={abreVehiculos} />}
       {solicitudes.length > 0 && <SolicitudesOT solicitudes={solicitudes} />}
@@ -185,7 +201,7 @@ export default async function PaginaPorCobrar() {
                       />
                     ) : null
                   }
-                  accionCobro={cobra ? (b) => <AnularCobro cobroId={b.id} /> : undefined}
+                  accionCobro={cobra ? (b) => <AnularCobro cobroId={b.id} primero={cobroPrimero(f, b)} /> : undefined}
                   cajas={cajas}
                 />
               )}
@@ -205,7 +221,7 @@ export default async function PaginaPorCobrar() {
                 key={f.id}
                 factura={f}
                 conCotizacion
-                accionCobro={cobra ? (b) => <AnularCobro cobroId={b.id} /> : undefined}
+                accionCobro={cobra ? (b) => <AnularCobro cobroId={b.id} primero={cobroPrimero(f, b)} /> : undefined}
                 cajas={cajas}
               />
             ))}

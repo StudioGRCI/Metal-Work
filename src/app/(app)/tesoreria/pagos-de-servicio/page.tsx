@@ -1,6 +1,7 @@
 import { FileText, Wrench } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
 import { LoQueFaltaDeLaFila } from '@/components/finanzas/lo-que-falta'
@@ -15,7 +16,7 @@ import { etiquetaDocumentoServicio } from '@/lib/dominio/adquisiciones'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import { cambioDeLaVispera, diaDelCambio, faltaDelServicio, resumenDetraccion } from '@/lib/dominio/detraccion'
 import { faltaDelServicio as queLeFaltaAlServicio } from '@/lib/dominio/lo-que-falta'
-import { resumenPorMoneda } from '@/lib/dominio/finanzas'
+import { elQueCerroContandoEste, resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { ESTADO_SERVICIO } from '@/lib/dominio/logistica'
 import { esCuentaDeDetracciones } from '@/lib/dominio/proveedores'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
@@ -68,6 +69,7 @@ export default async function PaginaPagosDeServicio() {
         descripcion={resumen && `Por pagar: ${resumen}${conformes > 0 ? ` · ${conformes === 1 ? 'una conforme' : `${conformes} conformes`}` : ''}.`}
         ayuda="Las órdenes de servicio que aprobó Gerencia: paga cada una al proveedor con su voucher. Primero las que ya volvieron conformes."
       />
+      <IrALaTarjetaDelAviso siNoEsta="El servicio del aviso ya no está en esta lista: se anuló o dejó de esperar pago." />
 
       <Tarjeta>
         <TarjetaCabecera titulo="Por pagar" ayuda="Una orden a cuenta sigue aquí hasta que registres el pago que la cancela." />
@@ -99,6 +101,12 @@ export default async function PaginaPagosDeServicio() {
       )}
     </AvisoDeLaCaja>
   )
+}
+
+/** «S/ 142.00 del 12/12/2026»: el pago que dejó pagada la orden contando este, que se anula antes. */
+function pagoPrimero(s: ServicioPorPagar, p: ServicioPorPagar['pagos'][number]): string | undefined {
+  const c = elQueCerroContandoEste(s.pagos, p)
+  return c ? `${moneda(c.monto, codigoMoneda(c.moneda))} del ${fecha(c.fecha_pago)}` : undefined
 }
 
 function Servicio({
@@ -144,7 +152,7 @@ function Servicio({
     : null
   const sinCuentaDetraccion = verCuentas ? 'El proveedor no tiene su cuenta del Banco de la Nación en Proveedores: pídesela a Logística.' : null
   return (
-    <article className="rounded-[var(--radius-base)] border border-borde p-3" data-servicio={s.numero ?? undefined}>
+    <article className="rounded-[var(--radius-base)] border border-borde p-3" data-servicio={s.numero ?? undefined} data-fila-de={[s.id, ...s.documentos.map((d) => d.id)].join(' ')}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         {/* Con un texto largo, el total sigue en su columna de la derecha. */}
         <div className="min-w-0 sm:flex-1">
@@ -281,7 +289,7 @@ function Servicio({
                     Voucher
                   </a>
                 )}
-                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} />}
+                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} primero={pagoPrimero(s, p)} />}
               </span>
             </li>
           ))}

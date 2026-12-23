@@ -60,6 +60,7 @@ export function FacturaDeVenta({
     // Con `id`: el aviso de la campana aterriza en esta factura (`#id`).
     <article
       id={f.id ?? undefined}
+      data-fila-de={f.id ?? undefined}
       className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento"
       data-factura={f.numero ?? undefined}
     >
@@ -169,7 +170,7 @@ export function FacturaDeVenta({
       )}
       {f.cancelada && Number(f.cobrado) < Number(f.total) && (
         <p className="mt-0.5 text-xs text-texto-suave">
-          Cancelada con {moneda(Number(f.total) - Number(f.cobrado), m)} menos que el total (detracción o retención).
+          Tesorería la dio por cobrada con {moneda(Number(f.total) - Number(f.cobrado), m)} menos que el total (detracción, retención u otro descuento).
         </p>
       )}
 

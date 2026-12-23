@@ -7,9 +7,8 @@ import { createClient } from '@/lib/supabase/server'
 
 /**
  * Adonde lleva el aviso que se toca en el celular (migración 20261210200000):
- * lo marca leído y abre su pantalla, como tocarlo en la campana. El id va en la
- * ruta y no en `?id=`: sin sesión, el proxy manda a ingresar y vuelve aquí con
- * la ruta, no con lo de después del «?».
+ * lo marca leído y abre su pantalla, como tocarlo en la campana. Sin sesión, el
+ * proxy manda a ingresar y vuelve aquí.
  *
  * Solo encuentra los avisos de la cuenta de la sesión (la política de
  * `notificaciones`). El de otra cuenta, el que ya no existe o un id que no es
