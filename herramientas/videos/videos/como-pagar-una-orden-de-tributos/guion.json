@@ -1,0 +1,198 @@
+{
+  "id": "como-pagar-una-orden-de-tributos",
+  "tarea": "Cómo pagar una orden de tributos",
+  "puesto": "Tesorería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, Pago de tributos, En Tesorería, Registrar el pago, número de operación, cuenta, constancia, Pagadas, Anular pago, caja diaria, egreso, Gerencia, SUNAT.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga el tributo ya aprobado, y **la caja se anota sola**",
+      "frases": [
+        "Paga el tributo que Gerencia ya aprobó, y la caja se anota sola."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Solo cabía como orden de compra",
+        "Pedía un proveedor y un material"
+      ],
+      "ahora": {
+        "captura": "04-pagada",
+        "resalte": [
+          "nombre",
+          "va"
+        ],
+        "puntos": [
+          "Su orden te llega ya aprobada",
+          "El egreso sale solo en la caja diaria"
+        ]
+      },
+      "frases": [
+        "Antes, un tributo solo podía pedirse como orden de compra, con un proveedor y un material.",
+        "Ahora tiene su propia orden: te llega aprobada por Gerencia, y el egreso sale solo en la caja diaria."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Pago de tributos",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "pestana",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú de Tesorería, entra a Pago de tributos.",
+        "En Tesorería está lo que Gerencia ya aprobó y falta pagar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira el vencimiento y toca «Registrar el pago»",
+      "tomas": [
+        {
+          "captura": "02-orden",
+          "resalte": [
+            "nombre",
+            "va"
+          ]
+        },
+        {
+          "captura": "02-orden",
+          "resalte": "vence",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-orden",
+          "resalte": "pagar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "La orden dice qué tributo es, el monto y trae su declaración.",
+        "Aquí ves cuándo vence. El sistema te avisa cuando se acerca.",
+        "Toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Operación, cuenta y constancia",
+      "tomas": [
+        {
+          "captura": "03-pago",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "operacion",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "fecha",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "caja",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "constancia",
+          "desdeFrase": 4
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "registrar",
+          "desdeFrase": 5
+        }
+      ],
+      "frases": [
+        "Ojo: el número de pago de SUNAT vence el mismo día en que lo sacas. Sácalo cuando vayas a pagar.",
+        "Ya pagado en el banco, pon el número de operación que sale en la constancia.",
+        "Si pagaste otro día, cambia la fecha.",
+        "Elige la cuenta de la que salió el dinero.",
+        "Adjunta la constancia del pago.",
+        "Toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en «Pagadas», con su constancia",
+      "tomas": [
+        {
+          "captura": "04-pagada",
+          "resalte": [
+            "nombre",
+            "va"
+          ]
+        },
+        {
+          "captura": "04-pagada",
+          "resalte": "anular",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La orden queda pagada, con su constancia, y Contabilidad recibe el aviso.",
+        "Si registraste mal un pago, usa Anular pago y escribe el motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El egreso ya está en la caja diaria",
+      "tomas": [
+        {
+          "captura": "05-caja",
+          "resalte": "egreso"
+        }
+      ],
+      "frases": [
+        "En la caja diaria, el egreso ya está puesto en su cuenta. No lo anotes otra vez."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Solo pagas lo que Gerencia aprobó",
+        "La caja cuadra sin anotar dos veces"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque solo pagas lo que Gerencia aprobó,",
+        "y la caja cuadra sin anotar el egreso dos veces."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre Pago de tributos",
+        "Registra el pago con su constancia",
+        "El egreso sale solo en la caja"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Pago de tributos y mira qué vence primero.",
+        "Dos: registra el pago con su operación y su constancia.",
+        "Tres: el egreso sale solo en la caja diaria."
+      ]
+    }
+  ]
+}
