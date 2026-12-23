@@ -209,6 +209,14 @@ decididas. Una función que manda un aviso dice cinco cosas, no una:
 Los títulos son la llave de 3 y 4: cambiar el texto de uno obliga a cambiarlo
 también ahí. Los checks 596, 597 y 598 lo prueban.
 
+Y la **vuelta atrás**: lo que se anula, se rechaza o cambia de dueño se le dice a
+quien ya se había enterado. Los dieciséis avisos que faltaban eran casi todos eso
+(la OT, el pago, la compra o el subcontrato anulado seguían vivos para quien los
+esperaba; migración `20270115520000`, checks 599 a 601). Va en un disparador
+propio, `after … when (old… is null and new… is not null)`, con su cuerpo en un
+`begin … exception when others then raise warning` para que un aviso que falla no
+deshaga la anulación, un solo aviso por cuenta y ninguno a quien lo hizo.
+
 ## Trampas
 
 - **Una tabla con permiso por columna no entrega la columna nueva.** Desde la
