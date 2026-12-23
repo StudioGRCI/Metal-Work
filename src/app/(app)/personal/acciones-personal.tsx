@@ -312,7 +312,10 @@ export function FilaDePersona({
               </button>
               <button
                 type="button"
-                onClick={() => setVentana('clave')}
+                onClick={() => {
+                  clave.limpiar()
+                  setVentana('clave')
+                }}
                 title="Cambiar la contraseña"
                 aria-label={`Cambiar la contraseña de ${persona.nombres}`}
                 className={BOTON_ICONO}
@@ -416,7 +419,8 @@ export function FilaDePersona({
         descripcion={`${persona.nombres} ${persona.apellidos} · ${persona.correo}`}
         ancho="sm"
       >
-        <form onSubmit={clave.alEnviar} className="space-y-3">
+        {/* Otro envío, también con Enter, sacaba a quien ya había entrado con la nueva. */}
+        <form onSubmit={(e) => (clave.resultado?.ok ? e.preventDefault() : clave.alEnviar(e))} className="space-y-3">
           <input type="hidden" name="id" value={persona.id} />
           <Campo
             etiqueta="Contraseña nueva"
@@ -443,7 +447,6 @@ export function FilaDePersona({
             <Boton type="button" variante="contorno" onClick={() => setVentana(null)}>
               {clave.resultado?.ok ? 'Cerrar' : 'Cancelar'}
             </Boton>
-            {/* Otro toque sacaba a quien ya había entrado con la nueva. */}
             {!clave.resultado?.ok && (
               <Boton type="submit" cargando={clave.enviando}>
                 Cambiar la contraseña

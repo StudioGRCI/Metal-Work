@@ -37,9 +37,10 @@ export class OtraCuentaEnLaPestana extends Error {
  */
 class SesionCerrada extends Error {
   constructor() {
-    super('No se envió: tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo desde aquí, sin recargar.')
+    super(SESION_CERRADA)
   }
 }
+const SESION_CERRADA = 'No se envió: tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo desde aquí, sin recargar.'
 
 /**
  * La pestaña es de antes del último despliegue y el servidor ya no conoce el id
@@ -571,7 +572,7 @@ export function decirElRechazoSiSeFue(
   { de, arriba, documento }: { de?: DeFormulario; arriba?: string; documento?: string } = {},
 ) {
   if (!seFueDelFormulario(desde, de)) return
-  const enDuda = quedoEnDuda(motivo)
+  const enDuda = quedoEnDuda(motivo) && motivo !== SESION_CERRADA
   if (!arriba && !enDuda && de && idaQueNoSalio && aMediasAlSalir.get(de) === idaQueNoSalio) return
   if (arriba) return ponerIdaQueNoSalio({ dice: arriba, enlace, url: desde.direccion, rechazo: true, de, tono: 'aviso', documento })
   // «No se guardó: en otra pestaña…» ya lo dice la frase de delante.
@@ -750,8 +751,13 @@ export const motivoDelFallo = (e: unknown, motivo: string) => (esDeLaVersionAnte
 export const FALLO_DEL_SERVIDOR =
   'El servidor no pudo completar el envío. Mira si quedó guardado; si se repite, vuelve a cargar la pantalla o avisa al administrador.'
 
-/** El rechazo no dice si lo enviado entró: sin respuesta, o con el servidor caído a medio envío. */
-export const quedoEnDuda = (motivo: string) => pudoHaberEntrado(motivo) || motivo === FALLO_DEL_SERVIDOR
+/**
+ * El rechazo no dice si lo enviado entró: sin respuesta, o con el servidor caído
+ * a medio envío. Con la sesión cerrada este no entró, pero se trata igual: lo que
+ * ya estaba en duda sigue estándolo, y se reintenta con el mismo id al volver a
+ * entrar.
+ */
+export const quedoEnDuda = (motivo: string) => pudoHaberEntrado(motivo) || motivo === FALLO_DEL_SERVIDOR || motivo === SESION_CERRADA
 
 /**
  * Qué decir cuando la llamada a una acción de servidor lanza en vez de
@@ -1088,9 +1094,9 @@ export function useAccion<T = never>(
           }
           const fallo: ResultadoAccion<T> = { ok: false, error: mensaje }
           setResultado(fallo)
-          // La acción que el servidor ya no conoce, o que se quedó sin sesión, no
-          // corrió: no hay nada que poner al día, ni al cerrar (R34 de realización).
-          await despuesDelRechazo(fallo, desde, mensaje !== SE_ACTUALIZO_EL_SISTEMA && !(e instanceof SesionCerrada), desenlace)
+          // La acción que el servidor ya no conoce no corrió: no hay nada que
+          // poner al día, ni al cerrar (R34 de realización).
+          await despuesDelRechazo(fallo, desde, mensaje !== SE_ACTUALIZO_EL_SISTEMA, desenlace)
           return
         }
         // Una acción que redirige (abrir la orden desde la cotización) no
@@ -1631,7 +1637,10 @@ export function refrescarLaSesionAntesDeCadaAccion() {
     const eraLaSuya = !laPestanaEsDeOtraCuenta()
     if ((await sesionAlDia(pedir)) && eraLaSuya && laPestanaEsDeOtraCuenta()) throw new OtraCuentaEnLaPestana()
     const respuesta = await pedir(entrada, opciones)
-    if (respuesta.redirected && new URL(respuesta.url).pathname === '/ingresar') throw new SesionCerrada()
+    // Desde /ingresar, Next reenvía la acción a su pantalla: contesta JSON si el
+    // proxy tampoco la dejó pasar, y con su resultado si corrió.
+    const alIngreso = respuesta.redirected && new URL(respuesta.url).pathname === '/ingresar'
+    if (alIngreso && respuesta.headers.get('content-type')?.startsWith('application/json')) throw new SesionCerrada()
     const ida = respuesta.headers.get('x-action-redirect')?.split(';')[0]
     if (ida) ultimaRedireccion = ida
     return respuesta

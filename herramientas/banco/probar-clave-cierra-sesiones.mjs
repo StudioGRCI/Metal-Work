@@ -96,6 +96,14 @@ try {
   await cambiar(ventana).click()
   await ventana.getByText('Contraseña cambiada').waitFor({ timeout: 15000 })
   comprobar((await cambiar(ventana).count()) === 0, 'el administrador le cambió la clave a Almacén, y el botón se va')
+  const guardada = async () => (await uno('select encrypted_password from auth.users where lower(email) = $1', [ALMACEN])).encrypted_password
+  const recien = await guardada()
+  await ventana.locator('input[name="clave"]').press('Enter')
+  await administrador.waitForTimeout(1500)
+  comprobar((await guardada()) === recien, 'y Enter no la vuelve a cambiar')
+  await ventana.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+  await administrador.locator('main tr').filter({ hasText: ALMACEN }).first().getByRole('button', { name: /contraseña/i }).first().click()
+  comprobar((await cambiar(ventana).count()) === 1 && !(await ventana.getByText('Contraseña cambiada').isVisible()), 'al abrirla otra vez se puede volver a cambiar')
 
   for (const [aparato, pagina] of [['teléfono', telefono], ['monitor', monitor]]) {
     await pagina.goto(`${BASE}/almacen`, { waitUntil: 'load' })
