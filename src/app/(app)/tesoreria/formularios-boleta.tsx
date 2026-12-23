@@ -240,7 +240,7 @@ export function RegistrarDevolucion({
             >
               <Entrada id={campo('operacion')} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="devolucion" dia={dia} prefijo={`devolucion-${ordenCompraId}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="devolucion" dia={dia} monto={monto} prefijo={`devolucion-${ordenCompraId}`} />
           </div>
           {pregunta && (
             <Campo
