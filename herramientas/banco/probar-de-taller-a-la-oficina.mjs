@@ -1,0 +1,316 @@
+/**
+ * Clic real sobre lo que pasa cuando alguien cambia de cómo cobra (punto 07 de
+ * la supervisión del 23/12/2026, migraciones 20270107120000 y 20270107140000),
+ * con la cuenta de cada puesto (nunca ADMIN):
+ *
+ *   1. Julia era del taller y pasó a la oficina a mitad del mes pasado. Pagos de
+ *      la oficina no le cuenta los días que le paga la planilla diaria, «Desde»
+ *      empieza el día siguiente y la ventana lo dice. El mes entero cruza la
+ *      planilla: no entra y se dice con sus días.
+ *   2. El pago desde ese día entra. Si la respuesta no llega y se reenvía con
+ *      otro monto, la ventana dice sin rojo que el primero ya quedó y solo deja
+ *      cerrar.
+ *   3. Rita es de la oficina y cobra con recibo: la lista y la ventana dicen que
+ *      aquí se registra solo para el costeo.
+ *   4. A Dora la planilla le restó un permiso y las tardanzas del mes, y después
+ *      pasó a cobrar con recibo. Al anular el permiso y justificar una tardanza,
+ *      la pantalla dice cuánto hay que sumarle a su recibo: la planilla ya no le
+ *      paga.
+ *
+ * Necesita la cuenta `rrhh.local@metalwork.test`. Las personas las crea el script, inventadas y distintas en cada
+ * corrida; al terminar deja sus pagos, su planilla y sus reportes anulados.
+ * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
+ */
+import { mkdirSync } from 'node:fs'
+
+import pg from 'pg'
+import { chromium } from 'playwright-core'
+
+const BASE = process.env.BASE ?? 'http://localhost:3111'
+const CLAVE = process.env.BANCO_CLAVE
+const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
+const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
+const RRHH = process.env.RRHH ?? 'rrhh.local@metalwork.test'
+if (!CLAVE) {
+  console.error('Falta BANCO_CLAVE.')
+  process.exit(1)
+}
+mkdirSync(CAPTURAS, { recursive: true })
+
+const base = new pg.Client({
+  host: process.env.PGHOST ?? '/tmp',
+  port: Number(process.env.PGPORT ?? 5433),
+  user: process.env.PGUSER ?? 'postgres',
+  database: process.env.BANCO_BASE ?? 'mw_demo',
+})
+await base.connect()
+const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
+
+const fallas = []
+function comprobar(cond, texto) {
+  console.log(`${cond ? '  ok' : 'FALLA'} · ${texto}`)
+  if (!cond) fallas.push(texto)
+}
+const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
+const texto = async (localizador) => limpio(await localizador.first().innerText({ timeout: 15000 }).catch(() => ''))
+const ddmm = (dia) => dia.split('-').reverse().join('/')
+const sumar = (dia, n) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+
+// ------------------------------------------------ los datos de la prueba
+const sello = Date.now().toString().slice(-6)
+const persona = (nombre, n) => ({ id: crypto.randomUUID(), nombres: `${nombre} ${sello}`, apellidos: 'Prueba Cambio', dni: `5${sello}${n}` })
+const julia = persona('Julia', 1)
+const rita = persona('Rita', 2)
+const dora = persona('Dora', 3)
+const [{ id: rrhhId }] = await consulta('select id from public.usuarios where correo = $1', [RRHH])
+const [{ mes, desde, hasta }] = await consulta(`
+  select to_char(m - interval '1 month', 'YYYY-MM') mes, to_char(m - interval '1 month', 'YYYY-MM-DD') desde, to_char(m - interval '1 day', 'YYYY-MM-DD') hasta
+    from (select date_trunc('month', (now() at time zone 'America/Lima')::date) m) b`)
+const ruc = async (dni) => (await consulta(`select '10${dni}' || d ruc from generate_series(0, 9) d where public.ruc_es_valido('10${dni}' || d) limit 1`))[0].ruc
+// El último día de taller de Julia: uno con otro día de taller detrás, para que la planilla termine ahí.
+const [{ corte }] = await consulta(
+  `select to_char(min(d), 'YYYY-MM-DD') corte from generate_series($1::date + 9, $2::date, interval '1 day') d
+    where public.es_laborable(d::date) and public.es_laborable(d::date + 1) and extract(isodow from d) < 5`,
+  [desde, hasta],
+)
+
+async function como(usuario, hacer) {
+  await base.query('begin')
+  try {
+    await base.query(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claim.role', 'authenticated', true)`, [usuario])
+    await base.query('set local role authenticated')
+    const devuelve = await hacer()
+    await base.query('commit')
+    return devuelve
+  } catch (e) {
+    await base.query('rollback')
+    throw e
+  }
+}
+await como(rrhhId, async () => {
+  for (const p of [julia, rita, dora]) {
+    await base.query(`select public.rrhh_guardar_trabajador($1, $2, $3, $4, 'Asistente', null, '08:00', '17:00', 'Banco de Pruebas', 'AHORROS', $5, null)`, [
+      p.id,
+      p.nombres,
+      p.apellidos,
+      p.dni,
+      `191-${p.dni}`,
+    ])
+    await base.query('select public.rrhh_guardar_remuneracion_trabajador($1, 2400)', [p.id])
+    await base.query('select public.rrhh_guardar_costo_trabajador($1, 3200)', [p.id])
+  }
+  await base.query(`select public.rrhh_guardar_planilla_trabajador($1, 'ADMINISTRATIVA')`, [rita.id])
+  await base.query(`select public.rrhh_guardar_rxh_trabajador($1, $2, 1200, 'QUINCENAL', false, true)`, [rita.id, await ruc(rita.dni)])
+})
+// Las horas del mes pasado se ponen a mano, ya validadas: Supervisión solo registra los últimos días.
+await base.query('begin')
+await base.query('set local session_replication_role = replica')
+await base.query(`update public.trabajadores set fecha_ingreso = ($2::date - interval '2 months')::date where id = any($1::uuid[])`, [[julia.id, rita.id, dora.id], desde])
+const reportes = await consulta(
+  `with dias as (select gen_random_uuid() id, d::date dia from generate_series($1::date, $2::date, interval '1 day') d where public.es_laborable(d::date)),
+        r as (insert into public.reportes_diarios (id, fecha, codigo_interno, asunto, descripcion, registrado_por, visto_gerencia_por, visto_gerencia_en, visto_rrhh_por, visto_rrhh_en)
+              select id, dia, 'PLANTA', 'Prueba del banco ${sello}', 'Trabajo del día, para la prueba.', $3, $3, now(), $3, now() from dias returning id, fecha)
+   select id, to_char(fecha, 'YYYY-MM-DD') fecha from r order by fecha`,
+  [desde, corte, rrhhId],
+)
+for (const r of reportes)
+  for (const p of [julia, dora])
+    await base.query(`insert into public.reporte_diario_personal (reporte_id, trabajador_id, nombre, fecha, horas) values ($1, $2, $3, $4, 8)`, [r.id, p.id, p.nombres, r.fecha])
+await base.query('commit')
+// Dora: tres llegadas tarde, que dan 5 % de descuento, y un permiso de dos horas.
+const marcas = []
+for (const r of reportes.slice(0, 3)) {
+  const [{ id }] = await consulta(
+    `insert into public.asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, registrado_por) values ($1, $2, 'INGRESO', '08:40', 40, true, $3) returning id`,
+    [dora.id, r.fecha, rrhhId],
+  )
+  marcas.push({ id, dia: r.fecha })
+}
+const [{ id: permiso }] = await consulta(
+  `insert into public.permisos_personal (trabajador_id, fecha, horas, motivo, registrado_por) values ($1, $2, 2, $3, $4) returning id`,
+  [dora.id, reportes[4].fecha, `Trámite personal ${sello}`, rrhhId],
+)
+const planilla = crypto.randomUUID()
+await como(rrhhId, async () => {
+  await base.query('select public.rrhh_descontar_permiso(gen_random_uuid(), $1)', [permiso])
+  await base.query(`select public.rrhh_guardar_planilla_trabajador($1, 'ADMINISTRATIVA')`, [julia.id])
+})
+// Dora cobra por la planilla y recién después pasa al recibo. La planilla de Julia todavía no sale.
+const planillaDeDora = async () => {
+  await como(rrhhId, () => base.query('select public.enviar_planilla_diaria($1)', [planilla]))
+  await como(rrhhId, async () => base.query(`select public.rrhh_guardar_rxh_trabajador($1, $2, 1200, 'QUINCENAL', false, true)`, [dora.id, await ruc(dora.dni)]))
+}
+
+// ------------------------------------------------ el navegador
+const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+const CELULAR = { width: 390, height: 844 }
+const MONITOR = { width: 1440, height: 900 }
+let cortando = false
+
+async function entrar(correo, viewport = MONITOR) {
+  const contexto = await navegador.newContext({ viewport, isMobile: viewport.width < 500, hasTouch: viewport.width < 500, deviceScaleFactor: 2, timezoneId: 'America/Lima' })
+  const pagina = await contexto.newPage()
+  const errores = []
+  pagina.on('console', (m) => {
+    if (cortando && /net::ERR_FAILED|Failed to fetch|TypeError/.test(m.text())) return
+    if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
+  })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.fill('input[type="email"]', correo)
+  await pagina.fill('input[type="password"]', CLAVE)
+  await Promise.all([
+    pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}),
+    pagina.click('button[type="submit"]'),
+  ])
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  return { pagina, contexto, errores }
+}
+const abrir = (pagina, ruta) => pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+const captura = (pagina, nombre, opciones = { fullPage: true }) => pagina.screenshot({ path: `${CAPTURAS}/p07-${nombre}.png`, ...opciones })
+const ventana = (pagina) => pagina.locator('[role="dialog"]')
+/** Las acciones que llevan `marca` llegan al servidor, pero su próxima respuesta no llega al navegador. */
+async function cortarRespuesta(pagina, marca) {
+  let quedan = 1
+  await pagina.route('**/*', async (r) => {
+    const q = r.request()
+    if (q.method() !== 'POST' || !q.headers()['next-action'] || !(q.postData() ?? '').includes(marca) || quedan <= 0) return r.continue()
+    quedan--
+    await r.fetch().catch(() => {})
+    return r.abort('failed')
+  })
+}
+const PAGOS = `/rrhh/pagos-oficina?mes=${mes}`
+
+try {
+  // ------------------------------------------------ 1. Los días que paga la planilla no le faltan
+  const { pagina, errores } = await entrar(RRHH)
+  await abrir(pagina, PAGOS)
+  const faltan = pagina.locator('[data-faltan-pagos] li')
+  const deJulia = faltan.filter({ hasText: julia.nombres })
+  const libres = Number(hasta.slice(8)) - Number(corte.slice(8))
+  comprobar((await texto(deJulia)).includes(`${libres} días sin pago, desde el ${ddmm(sumar(corte, 1))}`), `a Julia le faltan solo los días de la oficina, desde el siguiente al ${ddmm(corte)} (${await texto(deJulia)})`)
+  const deRita = await texto(faltan.filter({ hasText: rita.nombres }))
+  comprobar(/cobra con recibo/.test(deRita) && /solo para el costeo/.test(deRita), `la fila de Rita dice que se registra solo para el costeo (${deRita})`)
+
+  await pagina.getByRole('button', { name: 'Registrar pago' }).click()
+  const v = ventana(pagina)
+  const elegir = async (p) => {
+    const valor = await v.locator('select[name="trabajador_id"] option', { hasText: p.nombres }).getAttribute('value')
+    await v.locator('select[name="trabajador_id"]').selectOption(valor)
+  }
+  await elegir(rita)
+  comprobar(/Tesorería le paga su recibo/.test(await texto(v.locator('[data-como-cobra]'))), `y la ventana también (${await texto(v.locator('[data-como-cobra]'))})`)
+  await elegir(julia)
+  const nota = await texto(v.locator('[data-como-cobra]'))
+  comprobar(nota.includes(`Hasta el ${ddmm(corte)} le paga la planilla diaria`) && !/recibo/.test(nota), `la de Julia dice hasta qué día le paga la planilla (${nota})`)
+  comprobar((await v.locator('input[name="desde"]').inputValue()) === sumar(corte, 1), `y «Desde» empieza el día siguiente (${await v.locator('input[name="desde"]').inputValue()})`)
+  await captura(pagina, 'pago-oficina-1440', {})
+
+  // El mes entero cruza la planilla, que ya salió: no entra, y dice qué días.
+  await planillaDeDora()
+  await v.locator('input[name="desde"]').fill(desde)
+  await v.locator('input[name="hasta"]').fill(hasta)
+  await v.locator('input[name="monto"]').fill('2400')
+  await v.getByRole('button', { name: 'Registrar', exact: true }).click()
+  const rechazo = await texto(v.getByRole('alert'))
+  comprobar(/ya cobra días del .* en la planilla diaria/.test(rechazo), `el mes entero cruza la planilla y no entra (${rechazo})`)
+
+  // ------------------------------------------------ 2. El pago entra, y el reenvío con otro monto lo dice
+  const NOTA = `Quincena de la prueba ${sello}`
+  await v.locator('input[name="desde"]').fill(sumar(corte, 1))
+  await v.locator('input[name="hasta"]').fill(hasta)
+  await v.locator('input[name="monto"]').fill('1200')
+  await v.locator('[name="nota"]').fill(NOTA)
+  cortando = true
+  await cortarRespuesta(pagina, NOTA)
+  await v.getByRole('button', { name: 'Registrar', exact: true }).click()
+  await v.getByRole('alert').filter({ hasText: /respuesta/i }).waitFor({ timeout: 20000 }).catch(() => {})
+  const sinRespuesta = await texto(v.getByRole('alert'))
+  comprobar(/respuesta/i.test(sinRespuesta), `sin respuesta, la ventana lo dice y sigue abierta (${sinRespuesta})`)
+  await v.locator('input[name="monto"]').fill('1500')
+  await v.getByRole('button', { name: 'Registrar', exact: true }).click()
+  await v.locator('[data-ya-entro]').waitFor({ timeout: 20000 }).catch(() => {})
+  const yaQuedo = await texto(v.locator('[data-ya-entro]'))
+  comprobar(/ya quedó/.test(yaQuedo), `reenviado con otro monto, dice que el primero ya quedó (${yaQuedo})`)
+  comprobar(
+    (await v.locator('button[type="submit"]:not([disabled])').count()) === 0 && (await v.getByRole('button', { name: 'Cerrar' }).count()) > 0 && (await v.locator('input[name="monto"]').isDisabled()),
+    'y solo deja cerrar',
+  )
+  await captura(pagina, 'pago-oficina-ya-quedo-1440', {})
+  await v.getByRole('button', { name: 'Cerrar' }).last().click()
+  await v.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  cortando = false
+  const pagos = await consulta(`select id, monto::float8 monto from public.oficina_pagos where trabajador_id = $1 and anulado_en is null`, [julia.id])
+  comprobar(pagos.length === 1 && pagos[0].monto === 1200, `en la base queda uno, con el monto de la primera vez (${JSON.stringify(pagos.map((p) => p.monto))})`)
+  await deJulia.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  comprobar((await deJulia.count()) === 0, 'y a Julia ya no le faltan días: los del taller se los pagó la planilla')
+
+  // ------------------------------------------------ 4. Lo que la planilla restó a quien ahora cobra con recibo
+  const [{ descontado }] = await consulta(`select descontado::float8 descontado from public.rrhh_permisos_con_estado($1::date) where id = $2`, [desde, permiso]).catch(() => [{}])
+  await abrir(pagina, `/rrhh/permisos?mes=${mes}`)
+  const delPermiso = pagina.locator(`[data-registro-permiso*="${dora.nombres}"]`)
+  await delPermiso.getByRole('button', { name: /Anular/ }).click()
+  comprobar(/recibo/.test(await texto(v)), `anular el permiso de Dora avisa que cobra con recibo (${(await texto(v)).slice(0, 260)})`)
+  await v.locator('textarea, input[type="text"]').first().fill('Se registró por error, para la prueba.')
+  await v.locator('button[type="submit"]').click()
+  await delPermiso.locator('[data-en-su-recibo]').waitFor({ timeout: 20000 }).catch(() => {})
+  const porDevolver = await texto(delPermiso.locator('[data-en-su-recibo]'))
+  comprobar(/Por devolver S\/ 20[.,]00: súmalo a su recibo/.test(porDevolver), `anulado, dice cuánto sumarle a su recibo (${porDevolver}; restado ${descontado ?? '—'})`)
+  await captura(pagina, 'permiso-por-devolver-1440')
+
+  await abrir(pagina, `/rrhh/tardanzas?mes=${mes}`)
+  await pagina.locator(`[data-llegada="${marcas[1].id}"]`).getByRole('button', { name: /Justificar/ }).click()
+  await v.locator('textarea').first().fill('Llegó tarde por un encargo de la empresa.')
+  await v.locator('button[type="submit"]').click()
+  await v.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  const suFila = pagina.locator('tr, li').filter({ hasText: dora.nombres }).filter({ has: pagina.locator('[data-en-su-recibo]') })
+  await suFila.first().waitFor({ timeout: 15000 }).catch(() => {})
+  const devolver = await texto(suFila.locator('[data-en-su-recibo]'))
+  comprobar(/Por devolver S\/ 120[.,]00: súmalo a su recibo/.test(devolver), `justificada una tardanza, lo restado por el mes va a su recibo (${devolver})`)
+  await captura(pagina, 'tardanza-por-devolver-1440')
+
+  comprobar(errores.length === 0, `RR. HH. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+
+  // ------------------------------------------------ en el teléfono
+  const celular = await entrar(RRHH, CELULAR)
+  for (const [ruta, nombre] of [
+    [PAGOS, 'pagos-oficina'],
+    [`/rrhh/permisos?mes=${mes}`, 'permisos'],
+    [`/rrhh/tardanzas?mes=${mes}`, 'tardanzas-devolver'],
+  ]) {
+    await abrir(celular.pagina, ruta)
+    const ancho = await celular.pagina.evaluate(() => document.documentElement.scrollWidth)
+    comprobar(ancho <= 390, `${nombre} no se sale de costado en el teléfono (${ancho} px)`)
+    await captura(celular.pagina, `${nombre}-390`)
+  }
+  await abrir(celular.pagina, PAGOS)
+  await celular.pagina.getByRole('button', { name: 'Registrar pago' }).click()
+  const vc = ventana(celular.pagina)
+  await vc.locator('select[name="trabajador_id"]').selectOption((await vc.locator('select[name="trabajador_id"] option', { hasText: rita.nombres }).getAttribute('value')) ?? '')
+  await captura(celular.pagina, 'pago-oficina-390', {})
+  comprobar((await vc.getByRole('button', { name: 'Cancelar' }).count()) === 1, 'la ventana del pago se puede cancelar')
+} catch (e) {
+  fallas.push(e.message)
+  console.error(e)
+} finally {
+  await navegador.close()
+  // ------------------------------------------------ al terminar, lo de la prueba deja de contar
+  const motivo = 'Prueba del banco: se deja anulado al terminar'
+  const deshacer = (sql, valores, que) => como(rrhhId, () => base.query(sql, valores)).catch((e) => console.log(`  · ${que}: ${e.message}`))
+  for (const { id } of await consulta(`select id from public.oficina_pagos where trabajador_id = any($1::uuid[]) and anulado_en is null`, [[julia.id, rita.id]]))
+    await deshacer('select public.rrhh_anular_pago_oficina($1, $2)', [id, motivo], 'el pago no se anuló')
+  if ((await consulta('select 1 from public.planillas_diarias where id = $1 and anulado_en is null', [planilla]).catch(() => [])).length) await deshacer('select public.anular_planilla_diaria($1, $2)', [planilla, motivo], 'la planilla no se anuló')
+  for (const m of marcas) await deshacer('select public.anular_asistencia($1, $2)', [m.id, motivo], 'la marca no se anuló')
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  await base.query(`update public.reportes_diarios set anulado_en = now(), anulado_por = $2, motivo_anulacion = $3 where id = any($1::uuid[])`, [reportes.map((r) => r.id), rrhhId, motivo])
+  await base.query('update public.trabajadores set activo = false, fecha_baja = fecha_ingreso where id = any($1::uuid[])', [[julia.id, rita.id, dora.id]])
+  await base.query('commit')
+  await base.end()
+}
+
+if (fallas.length) {
+  console.error(`\n${fallas.length} comprobaciones fallaron.`)
+  process.exit(1)
+}
+console.log('\nTodo pasa.')

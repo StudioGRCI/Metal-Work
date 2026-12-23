@@ -234,7 +234,7 @@ function Registro({
           <>
             <p className="text-xs text-texto-suave">Anulado: {p.motivo_anulacion}</p>
             {porDevolver > 0 && (
-              <p className="text-xs text-texto" data-en-su-recibo>
+              <p className="text-xs text-aviso" data-en-su-recibo>
                 Por devolver <span className="tabular whitespace-nowrap">{moneda(porDevolver)}</span>: súmalo a su recibo, la planilla ya no le paga.
               </p>
             )}
