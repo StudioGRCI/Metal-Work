@@ -13,8 +13,8 @@ import { Ventana } from '@/components/ui/ventana'
 import { VistaPreviaPdf } from '@/components/ui/vista-previa-pdf'
 import { motivoDeSubida } from '@/lib/acciones'
 import { MAXIMO_ADJUNTO_MB } from '@/lib/adjuntos'
-import type { CodigoSugerido } from '@/lib/datos/cotizaciones-pdf'
-import { avisoDeLaFormaDelCodigo } from '@/lib/dominio/codigo-interno'
+import type { CodigoSugerido, UnidadFacturada } from '@/lib/datos/cotizaciones-pdf'
+import { avisoDeLaFormaDelCodigo, faltaConfirmarElCodigo, preguntasEnPie, type PorConfirmarDelCodigo } from '@/lib/dominio/codigo-interno'
 import { fecha } from '@/lib/format'
 import { leerArchivoOrden } from '@/lib/archivo-orden'
 import type { DatosOrdenPdf } from '@/lib/orden-pdf'
@@ -26,6 +26,7 @@ import { anotarSinDejarloSuelto } from '@/lib/subida-privada'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { createClient } from '@/lib/supabase/client'
 
+import { AvisoDeYaFacturada, hayQueAvisarDeLaFactura, irAlCampoDelCodigo, LineaDelSugerido, nombreDeLaUnidad, PreguntasDelCodigo, primeraPorConfirmar } from '../../ordenes/codigo-al-cargar'
 import { cancelarVentaReabierta, cargarCodigoYOt, corregirCotizacionPdf, quitarCotizacionPdf, revisarCotizacionPdf } from './acciones'
 
 /** El rechazo de un envío; con `ref`, recibe el cursor al volver (`useCursorAlRechazo`). */
@@ -947,7 +948,8 @@ export function CargarCodigoYOt({
    * anuló después de facturarla) cuando falta cargar más de una: la factura
    * sigue al número de la unidad, y la OT que lo ocupe se queda con ella
    * (migración 20261126998000), o que Contabilidad facturó antes de su OT
-   * (`codigo` nulo, migración 20261229600000). `libres`, las unidades que todavía esperan su
+   * (`codigo` nulo, migración 20261229600000), la suya o la de toda la
+   * cotización; `null` si no se pudo leer. `libres`, las unidades que todavía esperan su
    * OT: con más de una, Administración elige cuál carga (entrega 3, migración
    * 20261127010000) y `cual` es la que viene elegida, la primera libre.
    */
@@ -956,7 +958,7 @@ export function CargarCodigoYOt({
     de: number
     libres?: number[]
     otras?: { unidad: number; codigo: string }[]
-    facturadas?: { unidad: number; codigo: string | null }[]
+    facturadas?: UnidadFacturada[] | null
   }
 }) {
   const varias = unidad && unidad.de > 1 ? unidad : null
@@ -972,26 +974,10 @@ export function CargarCodigoYOt({
   const libres = quedan.length > 0 ? quedan : libresAlAbrir
   const [elegida, setElegida] = useState(varias?.cual ?? 1)
   const cual = libres.includes(elegida) ? elegida : (libres[0] ?? varias?.cual ?? 1)
-  const estaYaFacturada = varias?.facturadas?.find((f) => f.unidad === cual) ?? null
-  // La cotización de una sola unidad que Contabilidad facturó antes de su OT (regla 2): no hay
-  // unidad que elegir, pero quien carga la OT sabe que esa factura toma el código que ponga.
-  const facturadaAntesSola = !varias && Boolean(unidad?.facturadas?.some((f) => f.unidad === 1 && !f.codigo))
-  // Las demás libres que ya tienen factura: se nombran todas, no solo la primera.
-  const otrasYaFacturadas = varias?.facturadas?.filter((f) => f.unidad !== cual && libres.includes(f.unidad)) ?? []
-  const hayYaFacturadas = estaYaFacturada !== null || otrasYaFacturadas.length > 0
-  const lasOtras = otrasYaFacturadas.map((f, i) => (
-    <span key={f.unidad}>
-      {i > 0 && (i === otrasYaFacturadas.length - 1 ? ' y ' : ', ')}
-      la unidad {f.unidad}{' '}
-      {f.codigo ? (
-        <>
-          (código <span className="font-mono whitespace-nowrap">{f.codigo}</span>, de una OT que se anuló)
-        </>
-      ) : (
-        '(registrada antes de su OT)'
-      )}
-    </span>
-  ))
+  // La unidad que ya tiene factura: quien carga la OT sabe que esa factura toma el
+  // código que ponga, o de qué vehículo es (`AvisoDeYaFacturada`).
+  const facturadas = unidad?.facturadas
+  const avisaDeLaFactura = hayQueAvisarDeLaFactura({ cual, de: varias?.de ?? 1, libres, facturadas })
   const router = useRouter()
   const [abierto, setAbierto] = useState(false)
   const [archivo, setArchivo] = useState<File | null>(null)
@@ -1011,6 +997,11 @@ export function CargarCodigoYOt({
   const [siguienteNuevo, setSiguienteNuevo] = useState<number | null>(null)
   // Mientras se escribe, el aviso de «no tiene la forma» se calla (a medio escribir nada la tiene).
   const [escribiendoCodigo, setEscribiendoCodigo] = useState(false)
+  // Lo que el código ya tiene registrado y hay que confirmar antes de cargar:
+  // sigue a la vista, con sus casillas marcadas, mientras se vuelve a enviar.
+  const [preguntas, setPreguntas] = useState<PorConfirmarDelCodigo[]>([])
+  const enPie = preguntasEnPie(preguntas, codigo)
+  const cajaDePreguntas = useRef<HTMLDivElement>(null)
   const [tipo, setTipo] = useState(tipoUnidad ?? '')
   const siguienteVigente = siguienteNuevo ?? sugerido?.siguiente
   const sugeridoVigente = sugerido?.codigo && siguienteNuevo ? sugerido.codigo.replace(/\/\d+$/, `/${siguienteNuevo}`) : (sugerido?.codigo ?? null)
@@ -1044,7 +1035,7 @@ export function CargarCodigoYOt({
   function ponerCodigo(nuevo: string) {
     setCodigo(nuevo)
     if (errorCodigo) setError(null)
-    campoCodigo.current?.focus()
+    irAlCampoDelCodigo(campoCodigo.current)
   }
   // La unidad elegida que ya no está libre (otra persona le cargó su OT, o pasó a
   // otro comprador) o que no existe: se dice junto a «Unidad» (auditoría de diseño).
@@ -1052,8 +1043,12 @@ export function CargarCodigoYOt({
     error && eligeLaUnidad && /^La unidad \d+ de la cotización .*(ya tiene su OT|pasó a otro comprador)|^La cotización .* es de (\d+ unidades: elige|una sola unidad)/.test(error)
       ? error
       : null
+  // «Falta confirmar…» no va en rojo: lo preguntan sus casillas, y el cursor va a la primera.
+  const pideConfirmar = preguntas.length > 0 && error === faltaConfirmarElCodigo(preguntas)
   useCursorAlRechazo(enviando, error, () =>
-    errorNumero ? campoNumero.current : errorCodigo ? campoCodigo.current : errorUnidad ? campoUnidad.current : avisoError.current,
+    pideConfirmar
+      ? (primeraPorConfirmar(cajaDePreguntas.current) ?? campoCodigo.current)
+      : errorNumero ? campoNumero.current : errorCodigo ? campoCodigo.current : errorUnidad ? campoUnidad.current : avisoError.current,
   )
   // Lo que la persona escribió a mano: la lectura del PDF, aunque termine
   // después o sea de otro PDF, no lo pisa.
@@ -1088,6 +1083,7 @@ export function CargarCodigoYOt({
     setCodigo(sugerido?.codigo ?? '')
     setSugeridoDesde(sugerido?.calculadoEn ?? null)
     setSiguienteNuevo(null)
+    setPreguntas([])
     setTipo(tipoUnidad ?? '')
     setFechaEntrega('')
     setDatosLeidos(null)
@@ -1218,6 +1214,7 @@ export function CargarCodigoYOt({
         })
         subido = false
         if (!r.ok) {
+          if (r.porConfirmar) setPreguntas(r.porConfirmar)
           noEntro(r.error)
           return
         }
@@ -1283,55 +1280,7 @@ export function CargarCodigoYOt({
           <div className="space-y-4 lg:-ml-2 lg:min-h-0 lg:overflow-y-auto lg:pr-2 lg:pl-2">
           {/* Mientras se registra, nada se cambia: queda lo que se envió. */}
           <fieldset disabled={enviando} className="min-w-0 space-y-4">
-          {varias && hayYaFacturadas && (
-            <p
-              id={`eo-facturada-${cotizacionId}`}
-              role="note"
-              data-unidad-ya-facturada
-              // Ámbar cuando hay que elegir bien la unidad o la factura vino de una OT anulada; si solo
-              // dice que la factura de antes de su OT toma este código, gris, como en la de una unidad.
-              className={
-                eligeLaUnidad || estaYaFacturada?.codigo || otrasYaFacturadas.some((f) => f.codigo)
-                  ? 'rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso'
-                  : 'rounded-[var(--radius-base)] bg-neutro-suave px-3 py-2 text-sm text-texto'
-              }
-            >
-              {estaYaFacturada ? (
-                <>
-                  {estaYaFacturada.codigo ? (
-                    <>
-                      La unidad {cual} ya tiene factura: se facturó con el código{' '}
-                      <span className="font-mono whitespace-nowrap">{estaYaFacturada.codigo}</span>, de una OT que se anuló.
-                    </>
-                  ) : (
-                    <>La unidad {cual} ya tiene factura: Contabilidad la registró antes de su OT, y toma el código que pongas aquí.</>
-                  )}{' '}
-                  {eligeLaUnidad
-                    ? `Elígela solo si esta OT es de ese mismo vehículo: la OT que entre en la unidad ${cual} se queda con esa factura.`
-                    : estaYaFacturada.codigo
-                      ? 'La OT que cargues se queda con esa factura.'
-                      : ''}
-                  {otrasYaFacturadas.length > 0 && <> También ya {otrasYaFacturadas.length === 1 ? 'tiene' : 'tienen'} factura {lasOtras}.</>}
-                </>
-              ) : (
-                <>
-                  Ya {otrasYaFacturadas.length === 1 ? 'tiene' : 'tienen'} factura {lasOtras}. Si esta OT es de
-                  {otrasYaFacturadas.length === 1 ? ' ese vehículo, elige esa unidad' : ' uno de esos vehículos, elige su unidad'}: la OT se
-                  queda con la factura de la unidad en la que entra.
-                </>
-              )}
-            </p>
-          )}
-          {facturadaAntesSola && (
-            <p
-              id={`eo-facturada-${cotizacionId}`}
-              role="note"
-              data-unidad-ya-facturada
-              className="rounded-[var(--radius-base)] bg-neutro-suave px-3 py-2 text-sm text-texto"
-            >
-              La cotización ya tiene factura: Contabilidad la registró antes de su OT, y toma el código interno que pongas aquí.
-            </p>
-          )}
+          <AvisoDeYaFacturada id={`eo-facturada-${cotizacionId}`} cual={cual} de={varias?.de ?? 1} libres={libres} facturadas={facturadas} />
           {varias && eligeLaUnidad && (
             <Campo
               etiqueta={`Unidad · faltan ${libres.length} OT de ${varias.de}`}
@@ -1347,20 +1296,19 @@ export function CargarCodigoYOt({
                 value={String(cual)}
                 onChange={(e) => {
                   setElegida(Number(e.target.value))
-                  if (errorUnidad) setError(null)
+                  // Lo que se preguntó era de la otra unidad.
+                  setPreguntas([])
+                  if (errorUnidad || pideConfirmar) setError(null)
                 }}
-                aria-describedby={hayYaFacturadas ? `eo-facturada-${cotizacionId}` : undefined}
+                aria-describedby={avisaDeLaFactura ? `eo-facturada-${cotizacionId}` : undefined}
                 data-elige-la-unidad
                 required
               >
-                {libres.map((k) => {
-                  const facturada = varias.facturadas?.find((f) => f.unidad === k)
-                  return (
-                    <option key={k} value={k}>
-                      {`Unidad ${k} de ${varias.de}${facturada ? (facturada.codigo ? ` · ya facturada (${facturada.codigo})` : ' · ya facturada, antes de su OT') : ''}`}
-                    </option>
-                  )
-                })}
+                {libres.map((k) => (
+                  <option key={k} value={k}>
+                    {nombreDeLaUnidad(k, varias.de, facturadas)}
+                  </option>
+                ))}
               </Seleccion>
             </Campo>
           )}
@@ -1400,7 +1348,7 @@ export function CargarCodigoYOt({
                 // Y el aviso de la unidad ya facturada: el cursor cae aquí, y sin esto el lector de pantalla lo salta.
                 aria-describedby={
                   [
-                    (varias && hayYaFacturadas) || facturadaAntesSola ? `eo-facturada-${cotizacionId}` : null,
+                    avisaDeLaFactura ? `eo-facturada-${cotizacionId}` : null,
                     sugerido || sinSugerencia ? `eo-sugerido-${cotizacionId}` : null,
                     avisoForma ? `eo-forma-${cotizacionId}` : null,
                     varias?.otras?.length ? `eo-otras-${cotizacionId}` : null,
@@ -1414,75 +1362,21 @@ export function CargarCodigoYOt({
             </Campo>
             {/* Lo que el sistema sugiere y la forma del código (pedido 9): a la vista, no en la «i». */}
             {sugeridoDesde && <input type="hidden" name="sugerido_desde" value={sugeridoDesde} />}
-            {(sugerido || sinSugerencia) && (
-              <p
-                id={`eo-sugerido-${cotizacionId}`}
-                className="text-xs text-texto-suave"
-                data-codigo-sugerido={sugeridoVigente ?? ''}
-                data-de-donde={sugerido?.deDonde ?? 'NO_SE_LEYO'}
-              >
-                {!sugerido ? (
-                  <>No se pudo armar el código sugerido: escríbelo a mano.</>
-                ) : sugeridoVigente ? (
-                  <>
-                    Sugerido: <span className="font-mono text-texto slashed-zero">{sugeridoVigente}</span>
-                    {sugerido.anterior && (
-                      <>
-                        {' '}· sale de <span className="font-mono slashed-zero">{sugerido.anterior}</span>
-                      </>
-                    )}
-                    {codigo.trim().toUpperCase() !== sugeridoVigente && (
-                      <>
-                        {' · '}
-                        <button
-                          type="button"
-                          className="inline-flex items-center font-medium text-acento hover:underline pointer-coarse:min-h-11"
-                          onClick={() => ponerCodigo(sugeridoVigente)}
-                          data-volver-al-sugerido
-                        >
-                          Volver al sugerido
-                        </button>
-                      </>
-                    )}
-                  </>
-                ) : sugerido.deDonde === 'SU_OT_ANULADA' && sugerido.anterior ? (
-                  <>
-                    La OT anulada de esta cotización tenía el código{' '}
-                    <span className="font-mono text-texto slashed-zero">{sugerido.anterior}</span>: si es el mismo vehículo, usa ese;
-                    si es otro, el correlativo que sigue en 20{sugerido.anio} es{' '}
-                    <span className="font-mono text-texto slashed-zero">/{siguienteVigente}</span>.
-                    {codigo.trim().toUpperCase() !== sugerido.anterior.toUpperCase() && (
-                      <>
-                        {' '}
-                        <button
-                          type="button"
-                          className="inline-flex items-center font-medium text-acento hover:underline pointer-coarse:min-h-11"
-                          onClick={() => ponerCodigo(sugerido.anterior ?? '')}
-                          data-usar-el-de-la-anulada
-                        >
-                          Usar ese código
-                        </button>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    Esta carrocería todavía no tiene un código anterior:{' '}
-                    {sugerido.inicio ? (
-                      <>
-                        según el catálogo empieza como <span className="font-mono text-texto slashed-zero">{sugerido.inicio}_</span>, falta el
-                        número de la configuración, y{' '}
-                      </>
-                    ) : null}
-                    el correlativo que sigue en 20{sugerido.anio} es <span className="font-mono text-texto slashed-zero">/{siguienteVigente}</span>.
-                  </>
-                )}
-              </p>
-            )}
+            <LineaDelSugerido
+              id={`eo-sugerido-${cotizacionId}`}
+              sugerido={sugerido}
+              sinSugerencia={sinSugerencia}
+              sugeridoVigente={sugeridoVigente}
+              siguiente={siguienteVigente}
+              unidad={varias ? cual : undefined}
+              escrito={codigo}
+              ponerCodigo={ponerCodigo}
+            />
             <p id={`eo-forma-${cotizacionId}`} role="status" className={avisoReservado ? 'text-xs text-aviso' : 'sr-only'} data-forma-del-codigo>
               {avisoForma ?? (avisoReservado ? <span className="invisible" aria-hidden="true">{avisoReservado}</span> : '')}
             </p>
           </div>
+          <PreguntasDelCodigo ref={cajaDePreguntas} titulo="La OT todavía no se guardó: confirma el código." preguntas={enPie} ponerCodigo={ponerCodigo} irAlCodigo={() => irAlCampoDelCodigo(campoCodigo.current)} />
           {varias && varias.otras && varias.otras.length > 0 && (
             <p id={`eo-otras-${cotizacionId}`} className="text-xs text-texto-suave">
               Ya tienen código:{' '}
@@ -1614,7 +1508,7 @@ export function CargarCodigoYOt({
 
           </fieldset>
 
-          <Falla ref={avisoError} texto={errorNumero || errorCodigo || errorUnidad ? null : error} />
+          <Falla ref={avisoError} texto={errorNumero || errorCodigo || errorUnidad || pideConfirmar ? null : error} />
 
           {/* Fuera de lo trabado: «Cancelar» cierra también mientras se envía, como la X (D2 de la trigesimosexta pasada). */}
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
