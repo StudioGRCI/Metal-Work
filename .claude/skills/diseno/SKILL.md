@@ -961,9 +961,14 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   enviarla al proveedor». Y cada fila lleva cuál de sus pedidos es (`pedido`, la
   hora en que se pidió): que llegue otra vez no dice si volvió a esperar o si la
   lista se leyó antes de decidirla, y la que subía de precio con otra aprobación
-  en camino se quedaba «Aprobada», con el monto nuevo y sin botones. Lo que pide hacer algo «antes de aprobarla» va en
-  `MientrasEspera`. Se prueba con el dedo, por coordenadas y con el segundo
-  toque apenas se repinta: `probar-toque-de-mas.mjs`.
+  en camino se quedaba «Aprobada», con el monto nuevo y sin botones. Lleva también
+  lo que muestra (`muestra`): si cambió y otra persona la aprobó sin que dejara de
+  esperar, el `pedido` es el mismo, y la tarjeta daba por aprobado en verde un
+  monto que nadie aprobó. Lo que dice solo la base no le quita el cursor al aviso
+  de la que se acaba de decidir. Y al volver tras 30 s en otra aplicación, lo
+  decidido se va: ya no hay segundo toque que cuidar. Lo que pide hacer algo
+  «antes de aprobarla» va en `MientrasEspera`. Se prueba con el dedo, por
+  coordenadas y con el segundo toque apenas se repinta: `probar-toque-de-mas.mjs`.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.
   Los estados marcables llevan `aria-pressed`.
 

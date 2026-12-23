@@ -1,23 +1,29 @@
 'use client'
 
-import { Component, createContext, createRef, useContext, useState } from 'react'
+import { Component, createContext, createRef, useContext, useEffect, useRef, useState } from 'react'
 
 /**
  * `pedido` dice cuál de sus pedidos es (en una compra, la hora en que se pidió): la
- * que ya se decidió puede volver a esperar, y es otro.
+ * que ya se decidió puede volver a esperar, y es otro. `muestra`: lo que la fila enseña
+ * y pudo cambiar mientras esperaba (el monto, la unidad), en un texto que se compara.
  */
-type Fila = { id: string; pedido: string; nodo: React.ReactNode }
+type Fila = { id: string; pedido: string; muestra: string; nodo: React.ReactNode }
 type Dicho = { pedido: string; estado: string; texto: string }
 /**
  * Cómo quedó la fila. `texto`: lo que contestó la decisión tomada aquí; `null` si lo
  * dice solo la base. `estado`: `null` si ni la base lo dice, solo que ya no espera.
- * `otroPedido`: se decidió después de cambiar, y lo que muestra la tarjeta es de antes.
+ * `cambio`: se decidió después de cambiar, y lo que muestra la tarjeta es de antes.
  */
-type ComoQuedo = { estado: string | null; texto: string | null; otroPedido: boolean }
+type ComoQuedo = { estado: string | null; texto: string | null; cambio: boolean }
+
+/** Lo que tiene que estar fuera quien mira para que nadie esté por tocar: lo mismo que espera `RefrescoAlVolver`. */
+const FUERA_UN_RATO_MS = 30_000
 
 /**
  * Una lista donde cada fila se decide con un toque (aprobar una compra). La que
- * se decide se queda en su sitio y dice ahí cómo quedó, hasta salir de la pantalla.
+ * se decide se queda en su sitio y dice ahí cómo quedó, hasta salir de la pantalla o
+ * volver a ella después de un rato en otra aplicación: ya no hay un segundo toque que
+ * cuidar, y la compra nueva quedaba debajo de todo lo decidido.
  *
  * Antes se iba a los pocos segundos, sin decir nada, y la siguiente subía a su
  * lugar con «Aprobar» debajo del dedo: el segundo toque aprobaba otra compra
@@ -46,8 +52,10 @@ export function ListaQueSeDecide({
    * El estado que la base da de las ya decididas, por el id de su fila. Manda sobre
    * lo que se dijo aquí (se aprobó y después se anuló) y dice cómo quedó la que
    * decidió otra persona, o la que se decidió aquí sin que llegara la respuesta.
+   * `muestra`, solo si se compara: la que cambió antes de que otra persona la decidiera
+   * no lo dice con su `pedido`, que sigue siendo el mismo.
    */
-  comoQuedaron: Record<string, { pedido: string; estado: string }>
+  comoQuedaron: Record<string, { pedido: string; estado: string; muestra?: string }>
   vacia?: React.ReactNode
 }) {
   const [dichos, setDichos] = useState<ReadonlyMap<string, Dicho>>(new Map())
@@ -59,19 +67,39 @@ export function ListaQueSeDecide({
   }
   const [quedo] = useState(() => (id: string, dicho: Dicho) => setDichos((d) => new Map(d).set(id, dicho)))
 
+  const fueraDesde = useRef<number | null>(null)
+  useEffect(() => {
+    const alCambiar = () => {
+      if (document.visibilityState === 'hidden') {
+        fueraDesde.current = Date.now()
+        return
+      }
+      const desde = fueraDesde.current
+      fueraDesde.current = null
+      if (desde === null || Date.now() - desde < FUERA_UN_RATO_MS) return
+      // Solo las que ya no esperan. La decidida aquí que la lista todavía trae conserva
+      // lo que se dijo de ella: sin eso volvía con sus botones hasta ponerse al día.
+      const esperan = new Set(filas.map((f) => f.id))
+      setVistas((v) => v.filter((f) => esperan.has(f.id)))
+    }
+    document.addEventListener('visibilitychange', alCambiar)
+    return () => document.removeEventListener('visibilitychange', alCambiar)
+  }, [filas])
+
   const esperan = new Set(filas.map((f) => f.id))
   const pedidos = new Map(vistas.map((f) => [f.id, f.pedido]))
   const decididas = new Map<string, ComoQuedo>()
-  for (const { id, pedido } of vistas) {
+  for (const { id, pedido, muestra } of vistas) {
     const suyo = dichos.get(id)
     const dicho = suyo?.pedido === pedido ? suyo : undefined
     const base = comoQuedaron[id]
     if (esperan.has(id)) {
-      if (dicho) decididas.set(id, { ...dicho, otroPedido: false })
+      if (dicho) decididas.set(id, { ...dicho, cambio: false })
     } else if (dicho && (!base || (base.pedido === pedido && base.estado === dicho.estado))) {
-      decididas.set(id, { ...dicho, otroPedido: false })
+      decididas.set(id, { ...dicho, cambio: false })
     } else {
-      decididas.set(id, { estado: base?.estado ?? null, texto: null, otroPedido: base !== undefined && base.pedido !== pedido })
+      const cambio = base !== undefined && (base.pedido !== pedido || (base.muestra !== undefined && base.muestra !== muestra))
+      decididas.set(id, { estado: base?.estado ?? null, texto: null, cambio })
     }
   }
   return (

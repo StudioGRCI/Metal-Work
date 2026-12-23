@@ -17,7 +17,23 @@
 -- - La pantalla que no lo manda (una pestaña abierta desde antes) decide como
 --   hasta ahora: lo que no llega no se compara.
 --
--- Es la misma función de la 20270110100000 con ese bloque; nada más cambia.
+-- Es la misma función de la 20270110100000 con ese bloque; nada más cambia. Va después
+-- de ella, y ella no se repite después de esta: la dejaría sin el bloque, sin avisar.
+
+-- Antes de reemplazarla se mira que sea la que el repositorio conoce (la de antes o la
+-- de después de este cambio), para no pisar un arreglo hecho a mano en la base.
+do $$
+declare
+  huella text := (select md5(replace(p.prosrc, E'\r', '')) from pg_proc p
+                   where p.oid = to_regprocedure('public.que_cambio_en_la_compra(uuid, jsonb)'));
+begin
+  if huella is null then
+    raise exception 'Falta la función que_cambio_en_la_compra: primero va la migración 20270110100000.';
+  end if;
+  if huella not in ('ad3c41b88c81e8030b6424eb3567846b', 'b6b7c19dded9d58585c0ded2d3c0bc0b') then
+    raise exception 'La función que_cambio_en_la_compra no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
+  end if;
+end $$;
 
 create or replace function public.que_cambio_en_la_compra(p_compra uuid, p_visto jsonb)
 returns text

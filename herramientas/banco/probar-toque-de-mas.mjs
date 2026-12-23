@@ -35,6 +35,10 @@
  *      lista arriba y sin que el navegador sujete la página (como Safari): la anulada
  *      se queda en su sitio y lo dice, y dos toques aprueban una sola. En «Decididas»
  *      sale con quién la anuló y por qué, también la que ya estaba aprobada.
+ *  13. Logística le sube el precio a una que todavía espera y la aprueba otra persona:
+ *      la tarjeta, que muestra lo de antes, no lo da por aprobado en verde. Lo que otra
+ *      persona decidió no le quita el cursor a lo que se acaba de decidir con el teclado.
+ *      Al volver tras un rato en otra aplicación, lo decidido ya no está arriba.
  *
  * Solo en el banco. Prende la regla de aprobación y la deja como estaba; aparta
  * las compras que otras pruebas dejaron esperando y las devuelve al final.
@@ -547,6 +551,58 @@ try {
     const fila = limpio(await pagina.locator('tr', { hasText: s[1].numero }).first().innerText())
     comprobar(/\bAnulada\b/.test(fila) && fila.includes('El proveedor ya no puede hacerlo a tiempo') && !fila.includes('Gerente'), `y en «Decididas» dice quién la anuló y por qué («${fila}»)`)
     await comoPuesto('gerencia', [`select public.aprobar_orden_servicio($1)`, [s[3].id]])
+  }
+
+  // ---------------------------------------------- 13. Lo que hace otra persona mientras se decide, y volver después de un rato
+  {
+    const c = []
+    for (let i = 0; i < 5; i += 1) c.push(await compra(`OTRA${i}`, materiales[i].id))
+    await abrir()
+    await precio(c[1], 900)
+    await comoPuesto('gerencia', [`select public.aprobar_compra($1)`, [c[1].id]])
+    await comoPuesto('gerencia', [`select public.rechazar_compra($1, 'Se compra a otro proveedor')`, [c[3].id]])
+    comprobar((await estado(c[1])) === 'APROBADA' && (await estado(c[3])) === 'RECHAZADA', 'otra persona aprueba una que subió de precio y rechaza otra; esta pantalla no lo sabe')
+    await aprobar(c[0]).focus()
+    await pagina.keyboard.press('Enter')
+    await decidida(c[0], 'APROBADA')
+    await loQueQuedo(c[3]).waitFor({ timeout: 15000 }).catch(() => {})
+    const dice = limpio(await tarjeta(c[1]).innerText())
+    comprobar(/\b50[.,]00\b/.test(dice) && dice.includes(`${c[1].numero}: cambió y ahora está aprobada. Mira cómo quedó en «Decididas».`),
+      'la que subió de precio antes de aprobarse muestra el monto de antes, y dice que cambió')
+    const verdes = await Promise.all([c[0], c[1]].map((o) => loQueQuedo(o).locator('[role="status"]').evaluate((e) => getComputedStyle(e).color).catch(() => null)))
+    comprobar(verdes[0] !== null && verdes[1] !== null && verdes[0] !== verdes[1], `y no lo dice en verde (${verdes.join(' y ')})`)
+    comprobar(limpio(await loQueQuedo(c[3]).innerText().catch(() => '')) === `${c[3].numero}: ahora está rechazada.`, 'la que rechazó otra persona dice que está rechazada')
+    comprobar(await conElCursor(c[0]), 'el cursor sigue en la que se acaba de aprobar con el teclado')
+    await pagina.keyboard.press('Tab')
+    comprobar(await aprobar(c[2]).evaluate((e) => e === document.activeElement), 'y Tab llega a «Aprobar» de la siguiente que espera')
+    await tarjeta(c[1]).evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await pagina.screenshot({ path: `${CAPTURAS}/toque-cambio-antes-${ANCHO}.png` })
+
+    // Pasar a otra aplicación y volver, como lo ve la página.
+    const fuera = (ms) =>
+      pagina.evaluate((rato) => {
+        const poner = (v) => {
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v })
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' })
+          document.dispatchEvent(new Event('visibilitychange'))
+        }
+        poner('hidden')
+        const deVerdad = Date.now
+        Date.now = () => deVerdad() + rato
+        poner('visible')
+      }, ms)
+    const arriba = () => pagina.locator('[data-decidida]').count()
+    const habia = await arriba()
+    await fuera(5000)
+    await esperar(1500)
+    comprobar(habia === 3 && (await arriba()) === 3, `al volver a los pocos segundos, lo decidido sigue en su sitio (${habia} y ${await arriba()})`)
+    const nueva = await compra('NUEVA', materiales[5].id)
+    await fuera(60 * 60 * 1000)
+    await aprobar(nueva).waitFor({ timeout: 15000 }).catch(() => {})
+    const quedan = [c[2], c[4], nueva].map((o) => o.fila).join(' ')
+    const seLee = await hasta(enPantalla, (t) => t === quedan, 5000)
+    comprobar((await arriba()) === 0 && seLee === quedan, 'al volver tras un rato, lo decidido ya no está arriba: quedan las que esperan, y la nueva')
+    for (const o of [c[2], c[4], nueva]) await comoPuesto('gerencia', [`select public.aprobar_compra($1)`, [o.id]])
   }
 
   const distintos = [...new Set(errores)]

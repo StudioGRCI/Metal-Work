@@ -91,11 +91,11 @@ export function EstadoDeLaCompra({ fila }: { fila: string }) {
 }
 
 /** Cómo quedó la que no se decidió aquí: la anularon, la decidió otra persona, o las dos cosas tras cambiar. */
-function comoLoDiceLaBase(numero: string, { estado, otroPedido }: { estado: string | null; otroPedido: boolean }) {
+function comoLoDiceLaBase(numero: string, { estado, cambio }: { estado: string | null; cambio: boolean }) {
   const etiqueta = APROBACION_COMPRA[estado ?? '']?.etiqueta.toLowerCase()
   if (!etiqueta) return `${numero}: ya no espera tu aprobación.`
   // Dos renglones en el teléfono: lo que medían los botones. Con tres, la de abajo se corría.
-  return otroPedido ? `${numero}: cambió y ahora está ${etiqueta}. Mira cómo quedó en «Decididas».` : `${numero}: ahora está ${etiqueta}.`
+  return cambio ? `${numero}: cambió y ahora está ${etiqueta}. Mira cómo quedó en «Decididas».` : `${numero}: ahora está ${etiqueta}.`
 }
 
 /**
@@ -176,8 +176,9 @@ export function DecisionCompra({
         {/* Centrado en el alto de los botones. El verde, solo para la aprobada que es la que se ve. */}
         <AvisoEnfocado
           soloSiQuedoSuelto
+          sinQuitarloAOtroAviso={dice.texto === null}
           sinMoverLaPagina
-          className={cn('flex min-h-11 items-center sm:min-h-9', (dice.estado !== 'APROBADA' || dice.otroPedido) && 'text-texto')}
+          className={cn('flex min-h-11 items-center sm:min-h-9', (dice.estado !== 'APROBADA' || dice.cambio) && 'text-texto')}
         >
           {dice.texto ?? comoLoDiceLaBase(numero, dice)}
         </AvisoEnfocado>

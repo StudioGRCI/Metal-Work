@@ -114,10 +114,17 @@ export default async function PaginaAprobacionCompras() {
           )}
           {/* Siempre puesta, también vacía: guarda la que se acaba de decidir. */}
           <ListaQueSeDecide
-            comoQuedaron={Object.fromEntries(decididas.map((c) => [`${c.tipo}-${c.id}`, { pedido: c.pedida_en ?? '', estado: c.aprobacion }]))}
+            comoQuedaron={Object.fromEntries(
+              decididas.map((c) => [
+                `${c.tipo}-${c.id}`,
+                // Solo la aprobada se compara con lo que muestra su tarjeta: la rechazada y la anulada sueltan sus insumos.
+                { pedido: c.pedida_en ?? '', estado: c.aprobacion, muestra: c.aprobacion === 'APROBADA' ? c.visto : undefined },
+              ]),
+            )}
             filas={pendientes.map((c, i) => ({
               id: `${c.tipo}-${c.id}`,
               pedido: c.pedida_en ?? '',
+              muestra: c.visto,
               nodo: (
                 <CompraPorAprobar
                   compra={c}
