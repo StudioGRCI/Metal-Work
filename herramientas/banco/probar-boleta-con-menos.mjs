@@ -337,9 +337,25 @@ const [pagoDe100, pagoDe92] = [await pagar(100, false), await pagar(Math.round((
   comprobar(aviso.startsWith('Lo que queda pagado cambió') && aviso.includes('S/ 72.00') && n === 0,
     `con lo pagado cambiado, la devolución con «Sí» no entra y lo dice: «${aviso}» (devoluciones ${n})`)
   comprobar((await deja.inputValue()) === '', 'y «¿queda pagada?» vuelve a «Elige una»')
-  await pagina.waitForLoadState('networkidle')
-  await v.locator('[aria-busy="true"], button[type="submit"][disabled]').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+  // La ventana no se va con la tarjeta: sigue abierta con lo escrito y el aviso (auditoría del 2026-12-23).
+  await pagina.waitForTimeout(3000)
+  const sigue = (await v.isVisible()) && (await v.locator('input[name="monto"]').inputValue()) === '20'
+                && limpio(await v.locator('[role="alert"]').first().textContent().catch(() => '')).startsWith('Lo que queda pagado cambió')
+  comprobar(sigue, 'a los 3 s la ventana sigue abierta, con el monto y el aviso')
+  comprobar(await v.locator('select[name="deja"] option[value="si"]').isDisabled(), 'y ya no ofrece el «Sí» con el importe de antes')
   await pagina.screenshot({ path: join(CAPTURAS, 'boleta-con-menos-1440-devolucion.png'), fullPage: false })
+  // Con «No» entra: la OC queda debiendo el resto.
+  await deja.selectOption('no')
+  await v.locator('button[type="submit"]').last().click()
+  // El aviso de antes sigue a la vista hasta que contesta: se espera a que la ventana se cierre o cambie de aviso.
+  await pagina.waitForFunction(() => {
+    const ventana = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])')].pop()
+    const aviso = ventana?.querySelector('[role="alert"]')?.textContent ?? ''
+    return !ventana || (aviso !== '' && !aviso.startsWith('Lo que queda pagado'))
+  }, null, { timeout: 30000 }).catch(() => {})
+  const error = (await v.isVisible()) ? limpio(await v.locator('[role="alert"]').first().textContent().catch(() => '')) : ''
+  const [d] = await consulta(`select count(*)::int as n, bool_or(deja_pagada) as deja from devoluciones_orden_compra where orden_compra_id = $1 and anulado_en is null`, [oc])
+  comprobar(!error && d.n === 1 && !d.deja, `con «No» la devolución entra sin darla por pagada${error ? ` (dijo «${error}»)` : ''}`)
   await contexto.close()
 }
 

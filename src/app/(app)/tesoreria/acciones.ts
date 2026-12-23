@@ -412,6 +412,8 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
   if (d.cancela === 'si') {
     const s = await situacionDeLaCompra(supabase, d.orden_compra_id)
     if (!s) return { ok: false, error: 'No se pudo leer lo que falta pagar de la OC. Vuelve a intentarlo.' }
+    // Sin lo que mostraba (una pestaña de antes de esto), no se sabe con qué decidió: se vuelve a cargar.
+    if (d.falta_al_abrir === '') return { ok: false, error: VUELVE_A_CARGAR }
     if (!s.cancelada && faltaMasQueAlAbrir(Number(s.saldo ?? 0), d.falta_al_abrir)) {
       const alDia = seRepinta(formulario, true)
       if (alDia) repintarPagosDeCompra()
@@ -628,9 +630,20 @@ export async function registrarDevolucionCompra(_previo: unknown, formulario: Fo
     const s = await situacionDeLaCompra(supabase, d.orden_compra_id)
     if (!s) return { ok: false, error: 'No se pudo leer lo pagado de la OC. Vuelve a intentarlo.' }
     const quedaria = Math.round((Number(s.neto ?? 0) - d.monto) * 100) / 100
-    if (d.queda_al_abrir !== '' && quedaria < Number(d.queda_al_abrir) - 0.005) {
-      if (seRepinta(formulario, true)) repintarPagosDeCompra()
-      return { ok: false, error: `${QUEDA_PAGADO_CAMBIO} con esta devolución quedarían ${moneda(Math.max(quedaria, 0), s.moneda === 'USD' ? 'USD' : 'PEN').replace(' ', '\u00a0')} pagados. Vuelve a elegir si la OC queda pagada.` }
+    // Sin lo que mostraba (una pestaña de antes de esto), no se sabe qué decidió: se vuelve a cargar.
+    if (d.queda_al_abrir === '') return { ok: false, error: VUELVE_A_CARGAR }
+    if (quedaria < Number(d.queda_al_abrir) - 0.005) {
+      // No se repinta: la tarjeta pasaría de «pagadas» a «por pagar» y se llevaría la ventana con el aviso. La
+      // ventana deja de ofrecer el «Sí» y se pone al día al cerrarla.
+      const ahora = moneda(Math.max(quedaria, 0), s.moneda === 'USD' ? 'USD' : 'PEN').replace(' ', '\u00a0')
+      return {
+        ok: false,
+        error: `${QUEDA_PAGADO_CAMBIO} con esta devolución quedarían ${ahora} pagados. ${
+          esDeOtroDespliegue(formulario.get('compilacion'))
+            ? VUELVE_A_CARGAR
+            : 'Regístrala con «No» si se le debe el resto; si con eso queda pagada, cierra la ventana y vuelve a abrirla para decirlo.'
+        }`,
+      }
     }
   }
   const { data, error } = await supabase.rpc('registrar_devolucion_compra', {

@@ -467,11 +467,20 @@ select test.afirmar((select pagos_vigentes = 1 and not cancelada and saldo = cur
                     and (select not cancelada and not sin_completar from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4'))
                     and pg_temp.pago('oc4') = 'PAGO_PARCIAL',
   'anulado el anterior, la marca que contaba con él deja de valer: la OC vuelve a deber lo que falta');
+-- Y sus avisos («Falta pagar») ya no se cierran como si estuviera pagada: p4c guarda `cancela`, pero no vale.
+-- (`oc_ya_esta_pagada` es interna: la llama el sistema, no Tesorería.)
+reset role;
+select test.afirmar(not public.oc_ya_esta_pagada(pg_temp.id('oc4')),
+  'oc_ya_esta_pagada lee la marca como la base: sin p4b, la OC no está pagada');
+set local role authenticated;
 savepoint se_le_paga;
 select set_config('prueba.p4x', gen_random_uuid()::text, true);
 select pg_temp.pagar('p4x', 'oc4', current_setting('prueba.total1')::numeric - 50, false, pg_temp.subir('pagos-compras', 'oc4'));
 select test.afirmar((select cancelada and not sin_completar from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
   'y se le paga lo que falta: la base ya no dice «ya está pagada»');
+reset role;
+select test.afirmar(public.oc_ya_esta_pagada(pg_temp.id('oc4')), 'y con lo que faltaba pagado, sus avisos sí se cierran');
+set local role authenticated;
 rollback to savepoint se_le_paga;
 savepoint otra_vez_con_menos;
 select set_config('prueba.p4y', gen_random_uuid()::text, true);

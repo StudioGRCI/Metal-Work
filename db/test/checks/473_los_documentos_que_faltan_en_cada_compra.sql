@@ -729,6 +729,22 @@ do $$ begin
   perform test.afirmar(pg_temp.esperan() = array['devb3', 'devb4'], 'un pago a cuenta con menos no cuenta: sigue esperando');
   reset role;
 end $$;
+-- Pero si después una devolución en dinero la dejó pagada con lo que había, lo que dejó de pagarle cuenta
+-- (20270116100000: `devolucion_reembolsada` lee la marca como la base, sea de un pago o de una devolución).
+savepoint a_cuenta_y_la_devolucion_la_deja_pagada;
+set local session_replication_role = replica;
+insert into public.devoluciones_orden_compra (id, orden_compra_id, fecha, moneda, monto, operacion, deja_pagada, archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
+values (gen_random_uuid(), pg_temp.id('ocb'), current_setting('prueba.hoy')::date, 'PEN', 1, 'OP-DEJA2', true,
+        'chk473/deja2.pdf', 'application/pdf', 100, pg_temp.id('tesoreria'));
+set local session_replication_role = origin;
+do $$ begin
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform test.afirmar(pg_temp.esperan() = '{}',
+    'a cuenta con menos y una devolución que la deja pagada: lo que dejó de pagarle cuenta (esperan: ' || pg_temp.esperan()::text || ')');
+  reset role;
+end $$;
+rollback to savepoint a_cuenta_y_la_devolucion_la_deja_pagada;
 set local session_replication_role = replica;
 update public.pagos_orden_compra set anulado_en = now(), anulado_por = pg_temp.id('tesoreria'),
        motivo_anulacion = 'Fin del caso del check' where id = pg_temp.id('pagob');

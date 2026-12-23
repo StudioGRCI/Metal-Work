@@ -52,20 +52,20 @@ export function faltaMasQueAlAbrir(ahora: number, alAbrir: string): boolean {
   return alAbrir !== '' && ahora > Number(alAbrir) + 0.005
 }
 
-/** El rechazo de la devolución con «Sí, queda pagada» cuando lo pagado cambió con la ventana abierta: la ventana vuelve a preguntar. */
+/** El rechazo de la devolución con «Sí, queda pagada» cuando lo pagado cambió con la ventana abierta: la ventana deja de ofrecer el «Sí» hasta reabrirla. */
 export const QUEDA_PAGADO_CAMBIO = 'Lo que queda pagado cambió mientras tenías esta ventana abierta:'
 
 /** Qué hacer en una pestaña de otro despliegue: la ventana sigue con lo de antes, y registrarlo otra vez ahí daría lo mismo. */
 export const VUELVE_A_CARGAR = 'Copia lo escrito, vuelve a cargar la pantalla y regístralo otra vez.'
+
+/** Cómo empieza ese aviso: la ventana del pago de la OC con boleta lo reconoce y vuelve a preguntar si queda pagada. */
+export const FALTA_CAMBIO = 'Lo que falta cambió mientras tenías esta ventana abierta:'
 
 /**
  * Lo que se dice entonces. La pantalla ya vuelve con lo de ahora: `ahora` es
  * «faltan S/ 1,180.00 para el proveedor», y el importe no se parte entre renglones.
  * Si la ventana no se puede poner al día, `consejo` dice qué hacer.
  */
-/** Cómo empieza ese aviso: la ventana del pago de la OC con boleta lo reconoce y vuelve a preguntar si queda pagada. */
-export const FALTA_CAMBIO = 'Lo que falta cambió mientras tenías esta ventana abierta:'
-
 export const cambioLoQueFalta = (ahora: string, queda: 'pagada' | 'cobrada', consejo?: string) =>
   `${FALTA_CAMBIO} ahora ${ahora.replace(/(S\/|US\$) /g, '$1\u00a0')}. ${
     consejo ?? `Revisa el importe y si queda ${queda}, y vuelve a registrarlo.`

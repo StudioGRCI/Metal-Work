@@ -765,8 +765,8 @@ export function PagarCompra({
   // El día escrito decide qué se dice de la cuenta (antes de su inicio, o cerrada).
   const [dia, setDia] = useState(hoy)
   const [escrito, setEscrito] = useState<string | null>(null)
-  // Lo que falta cambió con la ventana abierta: «¿Cancela la OC?» se vuelve a elegir hasta cerrarla.
-  const [faltaCambio, setFaltaCambio] = useState(false)
+  // Las veces que lo que falta cambió con la ventana abierta: «¿Cancela la OC?» se vuelve a elegir.
+  const [faltaCambio, setFaltaCambio] = useState(0)
   // De qué cuenta salió, o por qué la caja no se movió: lo dice la página, porque este botón desaparece si el pago cancela la OC.
   const avisar = useAvisoDeLaCaja()
 
@@ -786,7 +786,8 @@ export function PagarCompra({
       datos.set('ruta', ruta)
       return registrarPagoCompra(null, datos)
     })
-    if (!r.ok && r.error.startsWith(FALTA_CAMBIO)) setFaltaCambio(true)
+    // Cada vez que cambia, otra vuelta: el «Sí» elegido con lo de antes tampoco vale.
+    if (!r.ok && r.error.startsWith(FALTA_CAMBIO)) setFaltaCambio((n) => n + 1)
     return r
   }
   const { alEnviar, enviando, error } = useEnvio(
@@ -812,7 +813,7 @@ export function PagarCompra({
           avisar(null)
           setDia(hoy)
           setEscrito(null)
-          setFaltaCambio(false)
+          setFaltaCambio(0)
           pago.abrir()
           setAbierta(true)
         }}
@@ -883,13 +884,13 @@ export function PagarCompra({
                 {/* Si lo que falta cambió con la ventana abierta, el «Sí» que venía ya no vale: se vuelve a elegir
                     (un segundo toque con lo de antes la daba por pagada perdonando lo anulado). */}
                 <Seleccion
-                  key={faltaCambio ? 'elige-otra-vez' : 'propuesto'}
+                  key={`cancela-${faltaCambio}`}
                   id={campo('cancela')}
                   name="cancela"
                   required
-                  defaultValue={faltaCambio ? '' : 'si'}
+                  defaultValue={faltaCambio > 0 ? '' : 'si'}
                 >
-                  {faltaCambio && (
+                  {faltaCambio > 0 && (
                     <option value="" disabled>
                       Elige una
                     </option>

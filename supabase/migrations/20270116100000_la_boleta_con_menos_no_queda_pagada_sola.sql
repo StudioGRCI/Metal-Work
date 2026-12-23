@@ -21,16 +21,18 @@
 -- cuando la OC ya tenía su factura (tres revisiones lo mostraron).
 --
 -- Con la misma regla: la ventana «Anular el pago» lee de la base lo que
--- quedaría (`compras_con_boleta_por_pagar.sin_completar_al_anular`), y la
--- devolución de material cuenta lo que Tesorería dejó de pagar solo con la
--- marca que vale (`devolucion_reembolsada`).
+-- quedaría (`compras_con_boleta_por_pagar.sin_completar_al_anular`); la
+-- devolución de material cuenta lo que Tesorería dejó de pagar con la marca
+-- que vale, sea de un pago o de la devolución en dinero que la dejó pagada
+-- (`devolucion_reembolsada`); y los avisos de la OC se cierran con lo que la
+-- base cuenta como pagado (`oc_ya_esta_pagada`).
 --
 -- La anulación del pago guarda ahora la hora en que de verdad se anuló
 -- (`clock_timestamp()`), no la del comienzo de su transacción: si esperó a que
 -- entrara el pago que dio la OC por pagada, queda después de él.
 --
--- Producción, el 2026-12-23: ninguna OC tiene hoy un pago con esa marca ni
--- una devolución, así que no cambia cómo se lee ninguna.
+-- Producción, el 2026-12-23: ninguna OC tiene hoy un pago con esa marca, ni
+-- un pago que la cancele, ni una devolución: no cambia cómo se lee ninguna.
 --
 -- Idempotente. No borra datos. Sin `drop`: las funciones se reemplazan y
 -- conservan sus permisos.
@@ -43,7 +45,8 @@ declare
     "pago_que_cancela_la_compra(uuid,uuid)": ["44c83deed88e021ca30156ecde9e88cd", "1830a23c069f293b7b63f7829a991557"],
     "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "5d952223f29d9b62f6d58154fc61c70a"],
     "compras_con_boleta_por_pagar()": ["ee36f014d248d76e91fc06289abaf2cf", "97654bb60686485995f7cc5e69cb9841"],
-    "devolucion_reembolsada(uuid)": ["4e8d04d271d9912ee10af5059a2012e6", "7576c1ce4b42c74ceb994ca6cc3c1478"]
+    "devolucion_reembolsada(uuid)": ["4e8d04d271d9912ee10af5059a2012e6", "7576c1ce4b42c74ceb994ca6cc3c1478"],
+    "oc_ya_esta_pagada(uuid)": ["595df5f859ece77a0faefc662ff1ebef", "b65d772dac997343af50bfc962220053"]
   }';
   firma text;
   huella text;
@@ -353,6 +356,27 @@ AS $function$
                                              else 0 end
                                    from public.ordenes_compra_materiales c where c.id = e.compra) >= h.vale - 0.005
                      from esta e, hasta_esta h), false);
+$function$;
+
+-- 5. Los avisos de la OC se cierran con lo que la base cuenta como pagado ------------------------
+-- `oc_ya_esta_pagada` (la usa `cerrar_avisos_cumplidos`: «Falta pagar», «OC de … aprobada», «Págala sin lo
+-- devuelto») leía la marca guardada en cada pago: con la marca que dejó de valer seguía dando la OC por pagada.
+CREATE OR REPLACE FUNCTION public.oc_ya_esta_pagada(p_compra uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  -- Pagada por sus pagos como la cuenta la base (20270116100000): el «Sí, queda pagada» que dejó de valer, o el
+  -- pago que llegaba al total antes de que se anulara otro o subiera el total, ya no la dan por pagada.
+  select exists (select 1 from public.pago_que_cancela_la_compra(p_compra, null) x
+                  where x.pago_id is not null or x.sin_completar)
+      or (public.compra_facturada_entera(p_compra)
+          and exists (select 1 from public.facturas_de_la_compra(p_compra) f)
+          and not exists (select 1 from public.facturas_de_la_compra(p_compra) f
+                            join public.adquisiciones a on a.id = f.adquisicion_id
+                           where a.total > coalesce((select sum(p.monto) from public.pagos_adquisicion p
+                                                      where p.adquisicion_id = a.id and p.anulado_en is null), 0)));
 $function$;
 
 comment on column public.pagos_orden_compra.cancela_sin_completar is

@@ -110,6 +110,8 @@ export function RegistrarDevolucion({
   const [dia, setDia] = useState(hoy)
   const [monto, setMonto] = useState('')
   const [deja, setDeja] = useState('')
+  // Lo pagado cambió con la ventana abierta y ya no queda lo que ofrecía el «Sí»: no se ofrece hasta reabrirla.
+  const [pagadoCambio, setPagadoCambio] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const router = useRouter()
   // La OC cambió con la ventana abierta (Logística anexó o anuló su factura) y la base pide la respuesta, o la
@@ -136,7 +138,10 @@ export function RegistrarDevolucion({
     })
     if (!r.ok) {
       // Lo que quedaba pagado cambió: la respuesta que se dio ya no vale, se vuelve a elegir.
-      if (r.error.startsWith(QUEDA_PAGADO_CAMBIO)) setDeja('')
+      if (r.error.startsWith(QUEDA_PAGADO_CAMBIO)) {
+        setDeja('')
+        setPagadoCambio(true)
+      }
       const enCamino = facturaSegunElRechazo(r.error)
       // Contra lo que la ventana mostraba al mandar (`vigente`): la factura pudo llegar y después irse con ella abierta.
       if (enCamino !== null) setRechazo({ para: boleta, enCamino, otro: enCamino === (vigente.enCamino || Boolean(vigente.factura)) })
@@ -159,6 +164,7 @@ export function RegistrarDevolucion({
     setDia(hoy)
     setMonto(sugerido)
     setDeja('')
+    setPagadoCambio(false)
     devolucion.abrir()
     setAbierta(true)
   }
@@ -166,7 +172,7 @@ export function RegistrarDevolucion({
   // que la ventana ya no se pierde si la tarjeta cambia de lista.
   function cerrar() {
     setAbierta(false)
-    if (rechazo?.para === boleta) refrescarSiEsDeLaPestana(router)
+    if (rechazo?.para === boleta || pagadoCambio) refrescarSiEsDeLaPestana(router)
   }
   useAbrirDesdeOtraVentana('devolucion', ordenCompraId, abrir)
 
@@ -257,8 +263,13 @@ export function RegistrarDevolucion({
                 <option value="" disabled>
                   Elige una
                 </option>
-                <option value="si">Sí, queda pagada con {moneda(queda, codigoMoneda)}</option>
-                <option value="no">No, queda debiendo {moneda(Math.round((boleta.total - queda) * 100) / 100, codigoMoneda)}</option>
+                {/* Con lo pagado cambiado, estos importes son los de antes: el «Sí» se dice al reabrirla. */}
+                <option value="si" disabled={pagadoCambio}>
+                  {pagadoCambio ? 'Sí, queda pagada (cierra y vuelve a abrir la ventana)' : `Sí, queda pagada con ${moneda(queda, codigoMoneda)}`}
+                </option>
+                <option value="no">
+                  {pagadoCambio ? 'No, queda debiendo el resto' : `No, queda debiendo ${moneda(Math.round((boleta.total - queda) * 100) / 100, codigoMoneda)}`}
+                </option>
               </Seleccion>
             </Campo>
           )}
