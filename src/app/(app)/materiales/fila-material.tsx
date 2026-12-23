@@ -88,7 +88,7 @@ function FormularioMaterial({
         {material?.unidad_pendiente && (
           <label className="flex items-start gap-2 rounded-[var(--radius-base)] bg-aviso-suave p-3 text-sm text-texto">
             <input type="checkbox" name="confirmar_unidad" value="si" className="mt-1" />
-            <span>Confirmé que la unidad elegida corresponde a este material. El Excel no indica cómo se cuenta.</span>
+            <span>Confirmé que la unidad elegida corresponde a este material. El Excel no indica cómo se cuenta. Si ya tiene saldo, la confirma Almacén.</span>
           </label>
         )}
 
@@ -159,8 +159,7 @@ export function FilaMaterial({
       {material.unidad_pendiente && (
         <span className="text-xs text-texto-suave" data-unidad-por-confirmar>
           {' · '}
-          {/* A quien solo consulta no se le da la orden: es Diseño quien la confirma. */}
-          {puedeEditar ? 'confirmar unidad' : 'unidad por confirmar'}
+          unidad por confirmar
         </span>
       )}
     </>

@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { type Almacen, esAlmacen } from '@/lib/dominio/almacen'
 import { filtrosDeBusqueda } from '@/lib/dominio/busqueda'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
@@ -244,14 +245,13 @@ export type LineaRqParaSalida = {
 /** Lo que piden los requerimientos vivos y todavía no se entregó, por número e ítem; sin el pedido por validar. */
 export async function lineasDeRequerimientoParaSalida(): Promise<LineaRqParaSalida[]> {
   const db = await createClient()
-  const { data, error } = await db.from('v_rq_lineas_para_salida')
+  // Todas: con un tope, el RQ más viejo —el que más espera— no aparecía y su
+  // material salía sin él.
+  const { data, error } = await todasLasFilas(() => db.from('v_rq_lineas_para_salida')
     .select('linea_id,requerimiento_id,numero,codigo_interno,area,item,descripcion,cantidad,unidad,categoria,almacen,entregado,pendiente,material_id,material_comprado')
     .gt('pendiente', 0)
     // El pedido que Requerimientos todavía no valida no sale del kardex (`fn_salida_espera_la_validacion`).
-    .neq('estado', 'PEDIDO')
-    .order('numero', { ascending: false })
-    .order('item')
-    .limit(500)
+    .neq('estado', 'PEDIDO'), ['numero.desc', 'item', 'linea_id'])
   if (error) throw new Error(`No se pudieron cargar los requerimientos por atender: ${error.message}`)
   // Cuáles son del área: su salida va a PLANTA y la base no acepta otra. Solo
   // puede serlo uno de PLANTA, así que se pregunta por esos, de una vez.
