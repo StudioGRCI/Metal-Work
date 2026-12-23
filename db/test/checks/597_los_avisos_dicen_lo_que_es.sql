@@ -6,7 +6,8 @@
 --   * el código nuevo abre la OT, el plano abre su código, el requerimiento
 --     anulado abre la lista que muestra los anulados, y el material corregido,
 --     la orden que lo lleva;
---   * la OT terminada con la salida ya liberada no le pide a Tesorería liberarla;
+--   * la OT terminada con la salida ya liberada no le pide a Tesorería liberarla,
+--     y dice quién la dio por terminada: el taller o Administración;
 --   * a Almacén, que no abre las OT, la observación le llega entera y sin enlace;
 --   * si quien pidió ya no tiene cuenta, la respuesta va a su puesto;
 --   * el recordatorio de lo vencido dice todo lo que sigue vencido, el último vale
@@ -176,6 +177,18 @@ begin
   update public.ordenes_trabajo set estado = 'TERMINADA' where id = pg_temp.id('ot');
   perform test.afirmar(pg_temp.ruta('tes', 'Orden % terminada: falta liberar la salida') = '/ordenes/' || pg_temp.id('ot'),
     'la primera vez, Tesorería tiene que liberar la salida');
+  perform pg_temp.igual(pg_temp.cuerpo('tes', 'Orden % terminada: falta liberar la salida'),
+    'El taller la dio por terminada. Confirma que el cliente está al día para que la unidad pueda salir.', 'la que terminó el taller');
+  -- La que termina porque Administración la dio por terminada, como la pone el sistema.
+  perform set_config('session_replication_role', 'replica', true);
+  update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = pg_temp.id('ot');
+  update public.notificaciones set creado_en = creado_en - interval '1 hour' where usuario_id = pg_temp.id('tes');
+  perform set_config('session_replication_role', 'origin', true);
+  perform set_config('metalwork.estado_por_lo_registrado', pg_temp.id('ot')::text, true);
+  update public.ordenes_trabajo set estado = 'TERMINADA', estado_segun = 'TRABAJO_TERMINADO' where id = pg_temp.id('ot');
+  perform set_config('metalwork.estado_por_lo_registrado', '', true);
+  perform pg_temp.igual(pg_temp.cuerpo('tes', 'Orden % terminada: falta liberar la salida'),
+    'Administración la dio por terminada. Confirma que el cliente está al día para que la unidad pueda salir.', 'la que terminó Administración');
   perform test.afirmar(pg_temp.de_la_terminada() like 'Lista para entregar cuando Tesorería libere la salida.',
     'y Administración espera a Tesorería');
   perform test.como_usuario(pg_temp.id('tes'));

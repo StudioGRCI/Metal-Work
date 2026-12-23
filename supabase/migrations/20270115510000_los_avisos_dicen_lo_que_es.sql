@@ -189,7 +189,8 @@ begin
     $n$public.resumen_para_aviso(new.descripcion) || ' Sus planos y sus etapas les llegan por aviso.',
       v_ruta, 'ordenes_trabajo', new.id, v_yo);$n$);
   -- Con la salida ya liberada (la unidad que vuelve a Terminada, o el acta que se
-  -- registra tarde) no se le pide a Tesorería liberarla otra vez.
+  -- registra tarde) no se le pide a Tesorería liberarla otra vez. Y la que se cerró
+  -- sin que el taller llegara al 100 % la terminó Administración, no el taller.
   perform pg_temp.corregir('fn_ot_avisa_de_estado',
     $v$    perform public.notificar_a_permiso(
       'tesoreria.liberar',
@@ -205,7 +206,8 @@ begin
       perform public.notificar_a_permiso(
         'tesoreria.liberar',
         'Orden ' || new.numero || ' terminada: falta liberar la salida',
-        'El taller la dio por terminada. Confirma que el cliente está al día para que la unidad pueda salir.',
+        case when new.estado_segun is not distinct from 'TRABAJO_TERMINADO' then 'Administración' else 'El taller' end
+          || ' la dio por terminada. Confirma que el cliente está al día para que la unidad pueda salir.',
         v_ruta, 'ordenes_trabajo', new.id, v_yo);
     end if;
     if not exists (select 1 from public.ot_entregas a where a.orden_id = new.id) then
