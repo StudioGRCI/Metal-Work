@@ -1496,7 +1496,7 @@ la unidad partida en dos. Va en un disparador de `unidades`, no en un permiso:
 
 | Quién | Qué puede |
 | --- | --- |
-| Administración y jefe de taller (`ordenes.editar`, «Editar OT») | Dar el código a la unidad que no lo tiene y corregir el que nadie usó. El que ya lleva trabajo, el de la unidad con otra OT o con el costo cerrado lo leen con su motivo (`traba_del_cambio_de_codigo`) y no lo escriben. Si el código que dan ya tiene algo registrado y no es de ninguna unidad, lo confirman antes (`lo_que_ya_tiene_el_codigo_nuevo`). Las dos preguntas piden el mismo permiso que el cambio. |
+| Administración (`ordenes.editar`, «Editar OT»). El rol de jefe de taller también lo tiene, pero ya no admite cuentas | Dar el código a la unidad que no lo tiene y corregir el que nadie usó. El que ya lleva trabajo, el de la unidad con otra OT o con el costo cerrado lo leen con su motivo (`traba_del_cambio_de_codigo`) y no lo escriben. Si el código que dan ya tiene algo registrado y no es de ninguna unidad, lo confirman antes (`lo_que_ya_tiene_el_codigo_nuevo`). Las dos preguntas piden el mismo permiso que el cambio. |
 | Diseño (`diseno.unidades`) y Ventas (`clientes.editar`), por la API | Lo mismo: su política deja escribir la unidad y el disparador rechaza el cambio del código. |
 | Administrador, por la API | Lo mismo; tampoco borra la unidad si su código lleva trabajo: la desactiva. |
 

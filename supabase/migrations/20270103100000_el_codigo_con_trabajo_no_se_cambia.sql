@@ -242,8 +242,10 @@ create or replace trigger trg_unidad_con_trabajo_conserva_su_codigo
 -- y su enlace. Si después se corrige, seguían trabajando con el de antes: el sistema
 -- acepta un código que todavía no es de ninguna unidad, y la unidad se partía igual.
 --   * el aviso sin leer pasa al código nuevo, en su texto y en su enlace;
+--   * el ya leído conserva su texto, y su enlace lleva al nuevo;
 --   * a quien ya lo leyó le llega «El código X ahora es Y».
--- Solo los avisos de las OT de esta unidad y de sus cotizaciones.
+-- Solo los avisos de las OT de esta unidad, y los de su cotización que nombran su OT:
+-- la cotización de varias unidades avisa de cada una.
 create or replace function public.codigo_en_la_direccion(p_codigo text)
 returns text
 language sql
@@ -281,7 +283,7 @@ as $$
 declare
   v_antes text := public.normalizar_codigo_interno(old.codigo_interno);
   v_ahora constant text := public.normalizar_codigo_interno(new.codigo_interno);
-  v_de_la_unidad uuid[];
+  v_avisos uuid[];
   v_orden uuid;
   v_numero text;
   -- «… pasa la entrega prometida» habla de las fechas de aquel código, no de la
@@ -303,11 +305,12 @@ begin
   if v_antes is null or v_ahora is null or v_antes = v_ahora then
     return null;
   end if;
-  select array_agg(o.id) || coalesce(array_agg(o.cotizacion_pdf_id) filter (where o.cotizacion_pdf_id is not null), '{}')
-    into v_de_la_unidad
+  select array_agg(n.id) into v_avisos
     from public.ordenes_trabajo o
-   where o.unidad_id = new.id and o.estado <> 'ANULADA';
-  if coalesce(cardinality(v_de_la_unidad), 0) = 0 then
+    join public.notificaciones n on n.origen_id = any (array[o.id, o.cotizacion_pdf_id])
+   where o.unidad_id = new.id and o.estado <> 'ANULADA' and n.titulo !~ v_de_las_fechas
+     and (n.origen_id = o.id or position('OT ' || o.numero in concat_ws(' ', n.titulo, n.cuerpo)) > 0);
+  if v_avisos is null then
     return null;
   end if;
   select o.id, o.numero into v_orden, v_numero
@@ -320,24 +323,24 @@ begin
   -- vuelva a ser X.
   update public.notificaciones n
      set titulo = case
+           when n.leida_en is not null then n.titulo
            when n.titulo !~ v_corregido then public.cambiar_codigo_en_el_texto(n.titulo, v_antes, v_ahora)
            when substring(n.titulo from v_corregido) = v_ahora then format('Se corrigió el código de la OT %s: es %s', v_numero, v_ahora)
            else format('El código %s ahora es %s', substring(n.titulo from v_corregido), v_ahora)
          end,
-         cuerpo = public.cambiar_codigo_en_el_texto(n.cuerpo, v_antes, v_ahora),
+         cuerpo = case when n.leida_en is not null then n.cuerpo else public.cambiar_codigo_en_el_texto(n.cuerpo, v_antes, v_ahora) end,
          ruta = public.cambiar_codigo_en_el_texto(n.ruta, public.codigo_en_la_direccion(v_antes), public.codigo_en_la_direccion(v_ahora))
-   where n.origen_id = any (v_de_la_unidad) and n.leida_en is null and n.titulo !~ v_de_las_fechas;
+   where n.id = any (v_avisos);
 
-  -- Y a quien ya lo leyó: el enlace es el de su aviso, con el código nuevo.
+  -- Y a quien ya lo leyó, con el enlace de su aviso, que ya lleva al nuevo.
   insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
   select distinct on (n.usuario_id) n.usuario_id,
          left(format('El código %s ahora es %s', v_antes, v_ahora), 200),
          format('Se corrigió el código de la OT %s: su unidad lleva %s. Lo que se registre de ella va con ese código.', v_numero, v_ahora),
-         public.cambiar_codigo_en_el_texto(n.ruta, public.codigo_en_la_direccion(v_antes), public.codigo_en_la_direccion(v_ahora)),
-         'ordenes_trabajo', v_orden
+         n.ruta, 'ordenes_trabajo', v_orden
     from public.notificaciones n
     join public.usuarios u on u.id = n.usuario_id and u.activo
-   where n.origen_id = any (v_de_la_unidad) and n.leida_en is not null and n.titulo !~ v_de_las_fechas
+   where n.id = any (v_avisos) and n.leida_en is not null
      and n.usuario_id is distinct from public.usuario_actual()
      and public.cambiar_codigo_en_el_texto(concat_ws(' ', n.titulo, n.cuerpo), v_antes, '') <> concat_ws(' ', n.titulo, n.cuerpo)
    order by n.usuario_id, n.creado_en desc;

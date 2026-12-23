@@ -451,8 +451,8 @@ select test.afirmar((select titulo = 'El código CHK630_NUEVA ahora es CHK630/N&
       and cuerpo like 'Se corrigió el código de la OT %: su unidad lleva CHK630/N&A 2. %'
     from public.notificaciones where origen_id = pg_temp.id('ot_nueva') and usuario_id = pg_temp.id('diseno') and leida_en is null),
   'a Diseño, que ya leyó el de antes, le llega que cambió, con su enlace');
-select test.afirmar((select cuerpo like '%CHK630_NUEVA%' from public.notificaciones
-    where origen_id = pg_temp.id('ot_nueva') and usuario_id = pg_temp.id('diseno') and leida_en is not null), 'y el que ya leyó queda como lo leyó');
+select test.afirmar((select cuerpo like '%CHK630_NUEVA%' and ruta = '/diseno/codigo?codigo=CHK630%2FN%26A+2' from public.notificaciones
+    where origen_id = pg_temp.id('ot_nueva') and usuario_id = pg_temp.id('diseno') and leida_en is not null), 'y el que ya leyó queda como lo leyó, con el enlace al nuevo');
 select test.afirmar(not exists (select 1 from public.notificaciones where origen_id = pg_temp.id('ot_nueva') and leida_en is null
     and usuario_id in (pg_temp.id('administracion'), pg_temp.id('almacen'), pg_temp.id('baja'))),
   'ni a quien lo corrigió, ni a quien nunca leyó ese código, ni a quien ya no trabaja, les llega nada');
@@ -479,6 +479,35 @@ select pg_temp.editar('nueva', 'CHK630_TRES');
 select test.afirmar(pg_temp.sin_leer('ventas') = 'CHK630_TRES: código nuevo → /ordenes?q=CHK630_TRES&otro=CHK630_NUEVA5',
   'y al darle otro después, los avisos del que tenía pasan a ese (dijo «' || coalesce(pg_temp.sin_leer('ventas'), '') || '»)');
 reset role;
+
+-- Dos unidades de la misma cotización con el código cruzado: cada aviso sigue a su OT.
+savepoint cruzados;
+do $$
+declare
+  v_cot constant uuid := gen_random_uuid();
+  v text;
+begin
+  perform test.como_usuario(pg_temp.id('admin'));
+  set local session_replication_role = replica;
+  update public.ordenes_trabajo set cotizacion_pdf_id = v_cot where id in (pg_temp.id('ot_nueva'), pg_temp.id('ot_libre'));
+  set local session_replication_role = origin;
+  foreach v in array array['nueva', 'libre'] loop
+    insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
+    select pg_temp.id('ventas'), 'Tu cotización ya tiene su código', v || ' quedó con el código interno ' || pg_temp.codigo('u_' || v) || ' y la OT ' || o.numero || '.',
+           '/cotizaciones/pdf', 'cotizaciones_pdf', v_cot
+      from public.ordenes_trabajo o where o.id = pg_temp.id('ot_' || v);
+  end loop;
+end $$;
+select set_config('prueba.a', pg_temp.codigo('u_nueva'), true), set_config('prueba.b', pg_temp.codigo('u_libre'), true);
+update public.unidades set codigo_interno = null where id = pg_temp.id('u_nueva');
+update public.unidades set codigo_interno = current_setting('prueba.a') where id = pg_temp.id('u_libre');
+update public.unidades set codigo_interno = current_setting('prueba.b') where id = pg_temp.id('u_nueva');
+select test.afirmar((select count(*) from public.notificaciones n, unnest(array['nueva', 'libre']) v
+    where n.titulo = 'Tu cotización ya tiene su código' and n.usuario_id = pg_temp.id('ventas')
+      and n.cuerpo like v || ' quedó con el código interno ' || pg_temp.codigo('u_' || v) || ' y la OT %') = 2,
+  'cruzados y puestos al derecho, el aviso de cada una dice el código que lleva su OT (dijo «' || (select string_agg(n.cuerpo, ' | ' order by n.cuerpo)
+     from public.notificaciones n where n.titulo = 'Tu cotización ya tiene su código' and n.usuario_id = pg_temp.id('ventas')) || '»)');
+rollback to savepoint cruzados;
 
 -- ============================================ 7. Quién pregunta, y qué queda cerrado
 select test.como_usuario(pg_temp.id('almacen'));
