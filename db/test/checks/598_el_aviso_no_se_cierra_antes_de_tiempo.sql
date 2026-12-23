@@ -402,6 +402,14 @@ end $$;
 select pg_temp.corregir_cantidad('10');
 select pg_temp.corregir_cantidad('12');
 select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 1, 'con la cantidad otra vez arriba');
+-- A quien pasó a otro puesto no se le reabre: ya no puede dar el visto.
+select pg_temp.corregir_cantidad('10');
+set local session_replication_role = replica;
+update public.usuarios set rol_id = (select id from public.roles where codigo = 'VENDEDOR'),
+       area_id = (select id from public.areas where codigo = 'GCO') where id = pg_temp.id('requerimientos2');
+set local session_replication_role = origin;
+select pg_temp.corregir_cantidad('12');
+select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 0, 'con la cantidad arriba, y esa cuenta ahora en Ventas');
 rollback to savepoint antes_de_ampliar;
 -- El mismo aviso no sale dos veces en una transacción, y todo el check es una: el de antes queda con su hora.
 update public.notificaciones set creado_en = now() - interval '1 hour' where origen_id = pg_temp.id('rqm');

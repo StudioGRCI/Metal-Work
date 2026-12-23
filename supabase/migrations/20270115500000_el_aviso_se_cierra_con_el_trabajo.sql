@@ -799,6 +799,10 @@ begin
          join public.usuarios u on u.id = n.usuario_id and u.activo
         where n.origen_tabla = 'requerimientos' and n.origen_id = p_requerimiento
           and n.usuario_id is distinct from public.usuario_actual()
+          -- El visto lo da quien hoy tiene ese permiso: al que cambió de puesto no se le reabre.
+          and (t.titulo <> 'Por autorizar: %'
+               or exists (select 1 from public.roles_permisos rp
+                           where rp.rol_id = u.rol_id and rp.permiso_codigo = 'requerimientos.autorizar_metrado'))
         order by n.usuario_id, t.titulo, n.creado_en desc);
 end;
 $$;
