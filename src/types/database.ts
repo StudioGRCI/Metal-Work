@@ -1475,6 +1475,7 @@ export type Database = {
           origen_id: string
           monto: number
           detalle: string
+          operacion: string | null
           registrado_por: string
           anulado_por: string | null
           anulado_en: string | null
@@ -1489,6 +1490,7 @@ export type Database = {
           origen_id: string
           monto: number
           detalle: string
+          operacion?: string | null
           registrado_por?: string
           anulado_por?: string | null
           anulado_en?: string | null
@@ -1503,6 +1505,7 @@ export type Database = {
           origen_id?: string
           monto?: number
           detalle?: string
+          operacion?: string | null
           registrado_por?: string
           anulado_por?: string | null
           anulado_en?: string | null
@@ -19522,6 +19525,13 @@ export type Database = {
         }
         Returns: number
       }
+      caja_su_documento_suma_al_costeo: {
+        Args: {
+          p_origen: string | null
+          p_origen_id: string | null
+        }
+        Returns: boolean
+      }
       caja_texto_fecha: {
         Args: {
           p_fecha: string | null
@@ -19545,6 +19555,7 @@ export type Database = {
           p_moneda: string | null
           p_monto_cuenta: number | null
           p_descripcion: string | null
+          p_operacion: string | null
         }
         Returns: string
       }
