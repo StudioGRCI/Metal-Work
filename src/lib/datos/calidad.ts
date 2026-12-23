@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { filtrosDeBusqueda } from '@/lib/dominio/busqueda'
 import { BUCKET_FOTOS_CALIDAD, ESTADOS_ABIERTOS } from '@/lib/dominio/calidad'
 import { createClient } from '@/lib/supabase/server'
@@ -197,7 +198,9 @@ export async function loQueSeInspecciona(): Promise<{
   const supabase = await createClient()
   const [codigos, etapas, areas] = await Promise.all([
     supabase.rpc('calidad_codigos_para_inspeccionar'),
-    supabase.rpc('calidad_etapas_del_codigo', { p_codigo: null }),
+    // Las etapas de todos los códigos pasan de mil: en una sola consulta, los
+    // últimos códigos salían sin ninguna y no se podía elegir qué se inspeccionó.
+    todasLasFilas(() => supabase.rpc('calidad_etapas_del_codigo', { p_codigo: null }), ['codigo', 'orden', 'id']),
     supabase.from('areas').select('id, nombre, codigo, es_oficina').eq('activo', true).order('orden_secuencia'),
   ])
   if (codigos.error) throw new Error(`No se pudieron leer los códigos internos: ${codigos.error.message}`)
@@ -210,7 +213,7 @@ export async function loQueSeInspecciona(): Promise<{
     codigos: (codigos.data ?? []).flatMap((c) =>
       c.codigo ? [{ codigo: c.codigo, ot: c.ot_numero, cliente: c.cliente, unidad: c.unidad, etapas: c.etapas ?? 0 }] : [],
     ),
-    etapas: (etapas.data ?? []).flatMap((e) =>
+    etapas: etapas.data.flatMap((e) =>
       e.id && e.codigo && e.nombre && e.orden !== null
         ? [{ id: e.id, codigo: e.codigo, orden: e.orden, nombre: e.nombre, padre_id: e.padre_id, area_id: e.area_id, area: e.area, terminada: e.terminada === true, pide_area: e.area_id === null || e.area_id === calidad }]
         : [],

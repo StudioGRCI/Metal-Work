@@ -27,7 +27,8 @@ const monedaValida = (m: string | null) => (m === 'PEN' || m === 'USD' ? m : nul
 
 /**
  * Logística pone precio a lo que hay en almacén y nunca se compró por el
- * sistema —consumibles, saldos iniciales—. Sin ese precio el material sale
+ * sistema —consumibles, saldos iniciales—, y corrige el que Almacén anotó a mano
+ * en un ingreso sin OC (decisión del 2026-12-23). Sin ese precio el material sale
  * del almacén, se carga a la OT y su costo queda en blanco.
  *
  * La pantalla es de Logística (`almacen.valorizar`), y la consultan quienes
@@ -68,7 +69,7 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
     <>
       <EncabezadoPagina
         titulo="Valorización del almacén"
-        ayuda="El precio unitario de lo que hay en almacén. Lo comprado por el sistema ya trae el de su orden de compra; Logística fija el de los consumibles y saldos que nunca pasaron por una compra."
+        ayuda="El precio unitario de lo que hay en almacén. Lo comprado con OC ya trae el de su orden; Logística fija el de los consumibles y saldos que nunca pasaron por una compra, y corrige el que se anotó a mano al ingresar."
         migas={[{ titulo: 'Compras' }, { titulo: 'Valorización' }]}
       />
 
@@ -98,7 +99,7 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="Materiales del almacén"
-          ayuda="El costeo del código interno y el de la OT usan el mismo precio: el congelado en la salida; si no lo hay, el de la última compra que entró al almacén; y si el material nunca se compró, el precio que fija Logística."
+          ayuda="El costeo del código interno y el de la OT usan el mismo precio: el congelado en la salida; si no lo hay, el de la última compra que entró al almacén. Si esa compra se anotó a mano, sin OC, vale hasta que Logística fije otro, desde el día en que lo fija. Y si el material nunca se compró, el que fija Logística."
         />
         <Tabla>
           <TablaCabecera>
@@ -138,13 +139,23 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
                       {costeo}
                       {m.precio !== null && monedaLogistica && <span className="tabular">Logística: {precioUnitario(m.precio, monedaLogistica)}</span>}
                     </span>
+                    {m.ultima_compra !== null && monedaCompra && (
+                      <span className="tabular mt-1 block text-xs text-texto-suave md:hidden">
+                        Última compra: <span className="whitespace-nowrap">{precioUnitario(m.ultima_compra, monedaCompra)}</span>, {m.compra_con_oc ? 'con OC' : 'anotada a mano'}
+                      </span>
+                    )}
                   </TD>
                   <TD className="tabular text-right">
                     {cantidad(m.existencia)}
                     {m.unidad && <span className="ml-1 text-xs text-texto-tenue">{m.unidad}</span>}
                   </TD>
                   <TD className="tabular hidden text-right md:table-cell">
-                    {m.ultima_compra !== null && monedaCompra ? precioUnitario(m.ultima_compra, monedaCompra) : <span className="text-texto-tenue">—</span>}
+                    {m.ultima_compra !== null && monedaCompra ? (
+                      <>
+                        {precioUnitario(m.ultima_compra, monedaCompra)}
+                        <span className="block text-xs text-texto-tenue">{m.compra_con_oc ? 'con OC' : 'anotada a mano'}</span>
+                      </>
+                    ) : <span className="text-texto-tenue">—</span>}
                   </TD>
                   <TD className="tabular hidden text-right sm:table-cell">
                     {m.precio !== null && monedaLogistica ? (
@@ -170,6 +181,7 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
                           moneda: monedaLogistica,
                           ultimaCompra: m.ultima_compra === null ? null : Number(m.ultima_compra),
                           monedaCompra,
+                          compraConOc: m.compra_con_oc === true,
                         }} />
                       )}
                     </TD>

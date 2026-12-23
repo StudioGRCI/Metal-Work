@@ -6,6 +6,7 @@
 
 import { fecha as fechaCorta } from '@/lib/format'
 
+import { tieneHastaTresDecimales } from './almacen'
 import { numeroDeCelda, textoDeCelda, type Celda } from './planilla-almacen'
 
 /** Fila donde están los encabezados del formato; lo contado empieza debajo. */
@@ -58,7 +59,7 @@ export function leerHojaConteo(filas: Celda[][]): FilaConteoLeida[] {
     if (!codigo) errores.push('Falta el código del material.')
     const contado = numeroDeCelda(f[4])
     if (contado === null || contado < 0) errores.push('La cantidad contada tiene que ser un número de 0 en adelante.')
-    else if (Math.round(contado * 1000) !== contado * 1000) errores.push('La cantidad admite hasta 3 decimales.')
+    else if (!tieneHastaTresDecimales(contado)) errores.push('La cantidad admite hasta 3 decimales.')
     const precio = numeroDeCelda(f[5])
     if (textoDeCelda(f[5]) && (precio === null || precio < 0)) errores.push('El precio no se entiende: déjalo vacío si no lo sabes.')
     const moneda = textoDeCelda(f[6]).toLowerCase()

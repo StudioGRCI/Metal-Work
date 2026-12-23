@@ -69,6 +69,16 @@ export function tramos(texto: string, sigue = false) {
   ))
 }
 
+/**
+ * Cuántas letras lleva la cifra si es un monto escrito («S/ 160,480.00»), que no
+ * se parte por palabras; si no, 0. También el que viene dentro de un
+ * `<span data-…>`, como el costo del código.
+ */
+function letrasDe(valor: React.ReactNode) {
+  const texto = React.isValidElement<{ children?: React.ReactNode }>(valor) ? React.Children.toArray(valor.props.children)[0] : valor
+  return typeof texto === 'string' && /^-?(S\/|US\$)\s-?[\d,.]+$/.test(texto) ? texto.length : 0
+}
+
 export function Indicador({
   titulo,
   valor,
@@ -79,6 +89,7 @@ export function Indicador({
   className,
 }: IndicadorProps) {
   const color = TONOS[tono]
+  const letrasDelMonto = letrasDe(valor)
 
   const cuerpo = (
     <TarjetaCuerpo>
@@ -99,8 +110,21 @@ export function Indicador({
       {/* La cifra es lo que se viene a mirar: en el monitor salía apenas más
           grande que su rótulo. `text-xl` y no más, para que un monto de siete
           cifras entre en la quinta parte de la fila. */}
-      <div className={cn('tabular mt-1.5 text-2xl leading-tight font-semibold sm:text-xl', color.valor)}>
-        {valor}
+      {/* En la media columna del teléfono un monto de seis cifras no cabía a
+          24 px y dejaba «S/» en su propio renglón: su letra sale del ancho de la
+          tarjeta y de cuántas letras lleva (0.53 de su tamaño cada una, con
+          margen para la fuente de cada teléfono), entre 16 y los 24 de siempre. */}
+      <div className={letrasDelMonto ? 'max-sm:@container' : undefined}>
+        <div
+          style={letrasDelMonto ? ({ '--letras': letrasDelMonto } as React.CSSProperties) : undefined}
+          className={cn(
+            'tabular mt-1.5 text-2xl leading-tight font-semibold sm:text-xl',
+            letrasDelMonto && 'max-sm:text-[length:clamp(1rem,calc(100cqi/(var(--letras)*0.53)),1.5rem)]',
+            color.valor,
+          )}
+        >
+          {valor}
+        </div>
       </div>
       {pie && <p className="mt-0.5 text-xs text-texto-tenue">{typeof pie === 'string' ? tramos(pie) : pie}</p>}
     </TarjetaCuerpo>

@@ -113,6 +113,21 @@ export function redondearCantidad(n: number) {
 }
 
 /**
+ * Si una cantidad cabe en los tres decimales de la base. No se compara
+ * `Math.round(n * 1000)` con `n * 1000`: en el navegador 2.01 × 1000 da
+ * 2009.9999999999998 y 16.1 × 1000, 16100.000000000002, y la planilla, el conteo
+ * y lo que dejó el conductor rechazaban esas cantidades con «hasta 3 decimales».
+ */
+export function tieneHastaTresDecimales(n: number) {
+  return Math.abs(n * 1000 - Math.round(n * 1000)) < 1e-6
+}
+
+/** La unidad como se lee en una lista: «UND», o «UND por confirmar» si nadie la confirmó todavía. */
+export function unidadConSuDuda(m: { unidad: string | null; unidad_pendiente?: boolean }) {
+  return m.unidad_pendiente ? `${m.unidad ?? 'unidad'} por confirmar` : m.unidad
+}
+
+/**
  * Lo más que puede salir, a los tres decimales de la base y sin pasarse de lo
  * que hay. La recepción guarda hasta cuatro: con 1.0005, redondear daba 1.001
  * y la base lo rechazaba («Solo hay 1.0005 libre»). Primero quita el ruido de

@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { BUCKET_FOTOS_REPORTE, type LadoValidacion } from '@/lib/dominio/reporte-diario'
 import { createClient } from '@/lib/supabase/server'
 
@@ -142,31 +143,34 @@ function rangoDelMes(mes: string) {
 /**
  * Los reportes de un mes (`YYYY-MM`), del más reciente al más viejo, con los
  * anulados. El RLS decide cuáles: al supervisor, los suyos; a RR. HH. y
- * Gerencia, todos.
+ * Gerencia, todos. El mes se lee entero, de mil en mil: con un tope, los
+ * primeros días de un mes con muchos reportes no salían y las cuentas de arriba
+ * de la lista quedaban cortas.
  */
 export async function listarReportesDiarios(mes: string): Promise<ReporteListado[]> {
   const supabase = await createClient()
   const { desde, hasta } = rangoDelMes(mes)
-  const { data, error } = await supabase
-    .from('reportes_diarios')
-    .select(
-      `${COLUMNAS_REPORTE},` +
-        ' personal:reporte_diario_personal!reporte_diario_personal_reporte_id_fkey(trabajador_id, horas),' +
-        ' por_confirmar:reporte_diario_por_confirmar!reporte_diario_por_confirmar_reporte_id_fkey(persona_id, horas, linea_id, sin_pasar),' +
-        ' fotos:reporte_diario_fotos!reporte_diario_fotos_reporte_id_fkey(id)',
-    )
-    .gte('fecha', desde)
-    .lt('fecha', hasta)
-    .order('fecha', { ascending: false })
-    .order('creado_en', { ascending: false })
-    .limit(500)
+  const { data, error } = await todasLasFilas(
+    () =>
+      supabase
+        .from('reportes_diarios')
+        .select(
+          `${COLUMNAS_REPORTE},` +
+            ' personal:reporte_diario_personal!reporte_diario_personal_reporte_id_fkey(trabajador_id, horas),' +
+            ' por_confirmar:reporte_diario_por_confirmar!reporte_diario_por_confirmar_reporte_id_fkey(persona_id, horas, linea_id, sin_pasar),' +
+            ' fotos:reporte_diario_fotos!reporte_diario_fotos_reporte_id_fkey(id)',
+        )
+        .gte('fecha', desde)
+        .lt('fecha', hasta),
+    ['fecha.desc', 'creado_en.desc', 'id'],
+  )
   if (error) throw new Error(`No se pudieron leer los reportes diarios: ${error.message}`)
   type Fila = FilaReporte & {
     personal: { trabajador_id: string; horas: number | string }[] | null
     por_confirmar: { persona_id: string; horas: number | string; linea_id: string | null; sin_pasar: string | null }[] | null
     fotos: { id: string }[] | null
   }
-  return ((data ?? []) as unknown as Fila[]).map((f) => ({
+  return (data as unknown as Fila[]).map((f) => ({
     ...cabecera(f),
     personal: (f.personal ?? []).map((p) => ({ trabajador_id: p.trabajador_id, horas: Number(p.horas) })),
     // La que ya pasó con su ficha está en `personal`; la que no pasó, no cuenta.
