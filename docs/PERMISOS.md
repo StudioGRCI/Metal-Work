@@ -1393,7 +1393,7 @@ Lo que tiene que saber quien cruce permisos:
 
 ## El pago a cuenta por el RUC del proveedor (regla 24)
 
-Desde la migración `20261231100000` (plan «áreas conectadas pero
+Desde la migración `20270112100000` (plan «áreas conectadas pero
 independientes», entrega 24A; StudioGRCI, 2026-12-23, plan de la regla 24 con
 sus recomendaciones). La regla 24 (`FACTURA_REGISTRADA_PARA_PAGAR`) gobierna su
 candado y queda en AVISA.

@@ -1,5 +1,5 @@
 -- Regla 24 del plan «áreas conectadas pero independientes» (entrega 24A,
--- migración 20261231100000): Tesorería paga a cuenta la OC de contado con
+-- migración 20270112100000): Tesorería paga a cuenta la OC de contado con
 -- factura sin esperar a que Contabilidad registre la factura. El pago a cuenta
 -- es un anticipo del RUC del proveedor: lo toma cualquier factura de ese RUC y
 -- de esa moneda, enlace Contabilidad la OC que enlace. Aquí, los dos pagos

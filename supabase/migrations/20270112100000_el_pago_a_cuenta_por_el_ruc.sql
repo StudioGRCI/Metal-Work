@@ -1130,4 +1130,4 @@ begin
 end $$;
 
 comment on function public.pago_a_cuenta_en_marcha() is
-  'Regla 24: verdadero cuando su candado está gobernado (desde la entrega 24A, migración 20261231100000). Con ella apagada, lo del pago a cuenta no corre. Interna.';
+  'Regla 24: verdadero cuando su candado está gobernado (desde la entrega 24A, migración 20270112100000). Con ella apagada, lo del pago a cuenta no corre. Interna.';

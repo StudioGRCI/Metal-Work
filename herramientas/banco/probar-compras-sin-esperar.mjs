@@ -11,7 +11,7 @@
  *   2. Logística: en Órdenes de compra la OC dice quién la recibió sin su
  *      entrega y con qué motivo; «Dar por revisada» cierra el pendiente.
  *   3. Tesorería (regla 24, en «Avisa» desde la entrega 24A, migración
- *      20261231100000): lo pagado a cuenta es un anticipo del RUC del
+ *      20270112100000): lo pagado a cuenta es un anticipo del RUC del
  *      proveedor.
  *      a. Si el proveedor ya tiene facturas registradas con saldo, la base lo
  *         descuenta de ellas al instante: el pendiente se cierra solo y
