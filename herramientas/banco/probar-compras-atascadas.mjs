@@ -11,9 +11,10 @@
  *   3. Logística le sube el precio a dos OC aprobadas. El conductor no sale por
  *      la que está en su lista y lee por qué; Gerencia la rechaza y sale de sus
  *      recojos, con su aviso. La que él ya recogió no se rechaza: la ventana
- *      dice la salida y la OC queda como estaba.
+ *      dice la salida y la OC queda como estaba; Gerencia la aprueba y a él le
+ *      llega que ya puede dejarla.
  *
- * Emite sus propias OC (cuatro por ancho) y las deja: un documento numerado no
+ * Emite sus propias OC (cinco por ancho) y las deja: un documento numerado no
  * se borra. Lo que no es de este arreglo —emitir, aprobar, programar, recoger,
  * corregir el precio— se hace con las funciones de la base y la sesión de quien
  * lo hace.
@@ -190,9 +191,21 @@ async function sinDesborde(pagina, donde) {
 const control = (oc) => `/almacen/compras?vista=pendientes&q=${encodeURIComponent(oc.numero)}`
 
 // ------------------------------------------------------------ 1. Lo que falta se recibe
-async function recibirLoQueFalta(ancho, oc, sinEntregar) {
+async function recibirLoQueFalta(ancho, oc, sinEntregar, completa) {
   console.log(`\n— ${ancho} px · Almacén recibe lo que falta de la ${oc.numero}`)
   const alm = await sesion('almacen', ancho)
+
+  // Llegó completa y con una observación: no hay nada que esperar, y el aviso no lo inventa.
+  await ir(alm, '/almacen/kardex')
+  const conNota = alm.locator('#por-validar form', { hasText: completa.numero })
+  await conNota.getByRole('button', { name: /^Observar/ }).first().click()
+  await conNota.locator('textarea[name^="observacion_"]').fill('Llegaron todas; dos vinieron rayadas')
+  await conNota.locator('input[name="documento"]').fill(`T000-${ancho}`)
+  await conNota.locator('button[type="submit"]').click()
+  const nota = alm.getByRole('status').filter({ hasText: /Lo observado le llegó a Logística/ })
+  await nota.first().waitFor({ timeout: 20000 }).catch(() => {})
+  const loQueDice = limpio(await nota.first().innerText().catch(() => ''))
+  comprobar(loQueDice !== '' && !/lo que falta/.test(loQueDice) && (await entro(completa)) === 20, `completa y observada, el aviso no manda a esperar nada: «${loQueDice}»`)
 
   // Dejada y sin validar: se valida en el kardex; el control todavía no la ofrece.
   await ir(alm, control(oc))
@@ -308,6 +321,18 @@ async function rechazarLaQueSalio(ancho, enLista, recogida) {
       [await usuario('conductor.local@metalwork.test'), enLista.id, `No recojas la ${enLista.numero}`]))[0].n === 1,
     'y le llegó «No recojas la OC»',
   )
+
+  // La recogida: Gerencia la aprueba, al conductor le llega que ya la puede dejar, y la deja.
+  await ir(ger, '/compras/aprobacion')
+  await ger.locator(`#OC-${recogida.id}`).getByRole('button', { name: /^Aprobar/ }).first().click()
+  const confirmar = ger.getByRole('dialog').getByRole('button', { name: /Aprobar/ })
+  if (await confirmar.first().waitFor({ timeout: 2500 }).then(() => true, () => false)) await confirmar.first().click()
+  comprobar((await hasta(() => estado(recogida), (e) => e.aprobacion === 'APROBADA')).aprobacion === 'APROBADA', 'la que ya traía el conductor, Gerencia la aprueba')
+  comprobar(
+    (await consulta(`select count(*)::int as n from public.notificaciones where usuario_id = $1 and origen_id = $2 and titulo = $3`,
+      [await usuario('conductor.local@metalwork.test'), recogida.id, `Ya puedes dejar la ${recogida.numero}`]))[0].n === 1,
+    'y al conductor le llega «Ya puedes dejar la OC»',
+  )
 }
 
 const reglaAntes = (await consulta('select modo from public.reglas_entre_areas where codigo = $1', [REGLA]))[0]?.modo
@@ -318,10 +343,14 @@ for (const ancho of ANCHOS) {
   const sinEntregar = await compraAprobada()
   const enLista = await compraAprobada()
   const recogida = await compraAprobada()
+  const completa = await compraAprobada()
+  await programar(completa)
+  await recoger(completa)
+  await dejar(completa)
   await programar(incompleta)
   await recoger(incompleta)
   await dejar(incompleta)
-  await recibirLoQueFalta(ancho, incompleta, sinEntregar)
+  await recibirLoQueFalta(ancho, incompleta, sinEntregar, completa)
   await programar(enLista)
   await programar(recogida)
   await recoger(recogida)
