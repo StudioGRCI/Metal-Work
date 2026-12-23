@@ -90,7 +90,7 @@ export default async function PaginaSubcontratosDelArea({ searchParams }: PagePr
         ayuda={`Los trabajos que Administración o Recursos Humanos le encargaron a gente de fuera para ${deQuien}, por código interno: quién lo hace, su inicio y su fin según el contrato, y en cuánto va. El avance lo reportas en el reporte diario, eligiendo el subcontrato en «Sobre qué». Cuándo empezó y terminó de verdad lo marcas tú: queda de referencia, sin cambiar las fechas del contrato. Los montos los llevan ellos.`}
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Subcontratos' }]}
       />
-      <IrALaTarjetaDelAviso siNoEsta="El subcontrato del aviso no está en lo que se ve aquí: puede haber terminado. Míralo en «Todos»." />
+      <IrALaTarjetaDelAviso siNoEsta="El subcontrato del aviso no está en lo que se ve aquí. Si terminó, está en «Todos». Si se anuló o pasó a otra área, ya no lo sigues tú." />
 
       <div className="mb-5 space-y-3">
         <BuscadorSimple ruta="/subcontratos/area" clave="codigo" etiqueta="Buscar por código interno" marcador="Código interno, por ejemplo SR_04" />
