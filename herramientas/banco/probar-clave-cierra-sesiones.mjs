@@ -4,12 +4,15 @@
 // clave en Personal, y los dos aparatos piden entrar otra vez. La clave de antes
 // ya no entra, la nueva sí, y a Logística, que también estaba dentro, no la saca.
 // Ventas, a medio registrar un cliente en el teléfono, lee que su sesión se
-// cerró, entra en otra pestaña y lo envía sin escribirlo de nuevo. Y el
+// cerró, entra en otra pestaña y lo envía sin escribirlo de nuevo. Portería, que
+// marca la asistencia, también lo lee en vez de «revisa la señal», y al volver a
+// entrar cada marca entra una vez, también la que estaba «Sin confirmar». Y el
 // administrador que cambia la suya alcanza a leer que se cambió.
 //
 // Uso (banco local arriba):
 //   BANCO_CLAVE=… node herramientas/banco/probar-clave-cierra-sesiones.mjs
-// Al terminar repone las claves que había. Deja un cliente QA_CLAVE_….
+// Al terminar repone las claves que había. Deja un cliente QA_CLAVE_… y dos
+// personas inventadas del taller, dadas de baja, con su ingreso de hoy.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import pg from 'pg'
@@ -21,6 +24,8 @@ const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const ALMACEN = 'almacen.local@metalwork.test'
 const LOGISTICA = 'logistica.local@metalwork.test'
 const VENTAS = 'ventas.local@metalwork.test'
+const PORTERIA = 'porteria.local@metalwork.test'
+const RRHH = 'rrhh.local@metalwork.test'
 const NUEVA = `clave-nueva-${Date.now()}`
 if (!CLAVE) throw new Error('Falta BANCO_CLAVE')
 mkdirSync(CAPTURAS, { recursive: true })
@@ -70,11 +75,23 @@ async function cambiarLaClave(administrador, correo) {
 const cambiar = (ventana) => ventana.getByRole('button', { name: 'Cambiar la contraseña' })
 
 let anteriores = []
+const sello = Date.now().toString().slice(-6)
+const [ana, beto] = ['Ana', 'Beto'].map((nombre, i) => ({ id: crypto.randomUUID(), nombres: `${nombre} ${sello}`, apellidos: 'Prueba Clave', dni: `7${sello}${i}` }))
+/** RR. HH. los registra, y al terminar los da de baja. */
+async function comoRrhh(hacer) {
+  await db.query('begin')
+  await db.query("select set_config('request.jwt.claim.sub', id::text, true), set_config('request.jwt.claim.role', 'authenticated', true) from public.usuarios where correo = $1", [RRHH])
+  await db.query('set local role authenticated')
+  await hacer().then(() => db.query('commit'), async (e) => {
+    await db.query('rollback')
+    throw e
+  })
+}
 try {
   await db.connect()
   const uno = async (consulta, valores) => (await db.query(consulta, valores)).rows[0]
   const admin = await uno("select u.correo from usuarios u join roles r on r.id = u.rol_id where r.codigo = 'ADMIN' and u.activo order by u.creado_en limit 1")
-  anteriores = (await db.query('select id, encrypted_password from auth.users where lower(email) = any($1)', [[ALMACEN, VENTAS, admin.correo.toLowerCase()]])).rows
+  anteriores = (await db.query('select id, encrypted_password from auth.users where lower(email) = any($1)', [[ALMACEN, VENTAS, PORTERIA, admin.correo.toLowerCase()]])).rows
   navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
   const [telefono, monitor, logistica, administrador] = await Promise.all([TELEFONO, MONITOR, MONITOR, MONITOR].map(abrir))
@@ -144,6 +161,65 @@ try {
   await ventas.waitForURL((u) => !u.pathname.endsWith('/nuevo'), { timeout: 15000 }).catch(() => {})
   comprobar((await cuantos()) === 1, 'y el mismo formulario entra una vez, sin escribirlo de nuevo')
 
+  // Portería, marcando a dos personas en el teléfono.
+  await comoRrhh(async () => {
+    for (const p of [ana, beto]) {
+      await db.query("select public.rrhh_guardar_trabajador($1, $2, $3, $4, 'Soldador', null, '23:58', '23:59', 'Banco de Pruebas', 'AHORROS', $5, null)", [p.id, p.nombres, p.apellidos, p.dni, `191-${p.dni}`])
+    }
+  })
+  const porteria = await abrir(TELEFONO)
+  if (!(await entrar(porteria, PORTERIA, CLAVE))) throw new Error('No entró Portería')
+  await porteria.goto(`${BASE}/rrhh/asistencia`, { waitUntil: 'networkidle' })
+  const marcas = async (p) => (await uno('select count(*)::int as n from asistencias where trabajador_id = $1', [p.id])).n
+  const tarjeta = (p) => porteria.locator('main li:not([data-pendiente-de])').filter({ hasText: p.nombres }).first()
+  const marcar = async (p) => {
+    await porteria.getByRole('searchbox').fill(p.nombres)
+    await tarjeta(p).getByRole('button', { name: /Marcar el ingreso/ }).click()
+  }
+  const entro = (p) => porteria.locator('[data-confirmacion-de-marca]').filter({ hasText: p.nombres }).getByText('Ingreso marcado').waitFor({ timeout: 15000 }).then(() => true, () => false)
+  const volverAEntrar = async () => {
+    const otra = await porteria.context().newPage()
+    const dentro = await entrar(otra, PORTERIA, NUEVA)
+    await otra.close()
+    await porteria.bringToFront()
+    return dentro
+  }
+
+  const dePorteria = await cambiarLaClave(administrador, PORTERIA)
+  await cambiar(dePorteria).click()
+  await dePorteria.getByText('Contraseña cambiada').waitFor({ timeout: 15000 })
+  await marcar(ana)
+  await tarjeta(ana).getByText('tu sesión se cerró').waitFor({ timeout: 15000 }).catch(() => {})
+  await porteria.screenshot({ path: `${CAPTURAS}/clave-porteria-390.png` })
+  comprobar((await tarjeta(ana).getByText('tu sesión se cerró').count()) === 1, 'a Portería, al marcar, la tarjeta le dice que su sesión se cerró')
+  comprobar((await porteria.locator('[data-pendiente-de]').count()) === 0 && (await marcas(ana)) === 0, 'sin dejarla «Sin confirmar»: no salió')
+  comprobar(await volverAEntrar(), 'Portería entra con la nueva en otra pestaña')
+  await marcar(ana)
+  comprobar((await entro(ana)) && (await marcas(ana)) === 1, 'y la misma tarjeta marca, una vez')
+
+  // La respuesta de esta se pierde: entró y la pantalla no lo sabe.
+  let armado = true
+  await porteria.route('**/rrhh/asistencia*', async (ruta) => {
+    if (!armado || ruta.request().method() !== 'POST' || !ruta.request().headers()['next-action']) return ruta.fallback()
+    armado = false
+    await ruta.fetch().catch(() => {})
+    await ruta.abort('connectionreset')
+  })
+  await marcar(beto)
+  const enDuda = porteria.locator(`[data-pendiente-de="${beto.id}"]`)
+  await enDuda.waitFor({ timeout: 20000 })
+  await db.query('delete from auth.sessions where user_id = (select id from usuarios where correo = $1)', [PORTERIA])
+  await enDuda.getByRole('button', { name: /^Reintentar/ }).click()
+  await enDuda.getByText('Tu sesión se cerró').waitFor({ timeout: 15000 }).catch(() => {})
+  await porteria.screenshot({ path: `${CAPTURAS}/clave-porteria-sin-confirmar-390.png` })
+  comprobar(
+    (await enDuda.getByText('Tu sesión se cerró').count()) === 1 && (await enDuda.getByRole('button', { name: /^Reintentar/ }).count()) === 1,
+    'la que estaba «Sin confirmar» también lo dice, y sigue ahí con su «Reintentar»',
+  )
+  comprobar(await volverAEntrar(), 'Portería vuelve a entrar')
+  await enDuda.getByRole('button', { name: /^Reintentar/ }).click()
+  comprobar((await entro(beto)) && (await marcas(beto)) === 1, 'y al reintentar sigue siendo una sola marca')
+
   // La suya.
   const propia = await cambiarLaClave(administrador, admin.correo)
   comprobar(/también de este/.test(await propia.innerText()), 'al administrador, su ventana le dice que también sale de este aparato')
@@ -158,6 +234,9 @@ try {
   fallas.push(String(e?.message ?? e))
   console.error(e)
 } finally {
+  await comoRrhh(async () => {
+    for (const p of [ana, beto]) await db.query("select public.rrhh_dar_de_baja_trabajador(id, (now() at time zone 'America/Lima')::date) from public.trabajadores where id = $1 and activo", [p.id])
+  }).catch((e) => fallas.push(`No se dio de baja a los inventados: ${e.message}`))
   for (const { id, encrypted_password } of anteriores) {
     await db.query('update auth.users set encrypted_password = $1 where id = $2', [encrypted_password, id]).catch((e) => fallas.push(`No se repuso una clave: ${e.message}`))
   }

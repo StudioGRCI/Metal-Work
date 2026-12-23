@@ -35,12 +35,12 @@ export class OtraCuentaEnLaPestana extends Error {
  * servidor había fallado y que se volviera a cargar la pantalla, y eso se
  * llevaba lo escrito al ingreso.
  */
-class SesionCerrada extends Error {
+export class SesionCerrada extends Error {
   constructor() {
     super(SESION_CERRADA)
   }
 }
-const SESION_CERRADA = 'No se envió: tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo desde aquí, sin recargar.'
+export const SESION_CERRADA = 'No se envió: tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo desde aquí, sin recargar.'
 
 /**
  * La pestaña es de antes del último despliegue y el servidor ya no conoce el id
@@ -572,11 +572,16 @@ export function decirElRechazoSiSeFue(
   { de, arriba, documento }: { de?: DeFormulario; arriba?: string; documento?: string } = {},
 ) {
   if (!seFueDelFormulario(desde, de)) return
-  const enDuda = quedoEnDuda(motivo) && motivo !== SESION_CERRADA
+  const enDuda = quedoEnDuda(motivo)
   if (!arriba && !enDuda && de && idaQueNoSalio && aMediasAlSalir.get(de) === idaQueNoSalio) return
   if (arriba) return ponerIdaQueNoSalio({ dice: arriba, enlace, url: desde.direccion, rechazo: true, de, tono: 'aviso', documento })
   // «No se guardó: en otra pestaña…» ya lo dice la frase de delante.
   const porque = conMayuscula(motivo.replace(/^No se guardó: /, ''))
+  // Con la sesión cerrada, este envío no entró; uno de antes sin respuesta, quizás sí.
+  if (motivo === SESION_CERRADA) {
+    const dice = `${conMayuscula(que)} no se guardó esta vez: tu sesión se cerró. Entra con tu contraseña y mira si ya estaba antes de repetirlo.`
+    return ponerIdaQueNoSalio({ dice, enlace, url: desde.direccion, rechazo: true, de, documento })
+  }
   const dice = enDuda ? `No se sabe si ${que} se guardó. ${porque}` : `${conMayuscula(que)} no se guardó. ${porque}`
   ponerIdaQueNoSalio({ dice, enlace, url: desde.direccion, rechazo: true, de, documento })
 }
@@ -743,21 +748,18 @@ function irAlDestino() {
 /**
  * El motivo de un `catch` que tiene el suyo («revisa la conexión y elígelo otra
  * vez»), salvo en una pestaña de antes del último despliegue: ahí reintentar no
- * sirve, y se dice que hay que recargar (vigesimoctava pasada).
+ * sirve, y se dice que hay que recargar (vigesimoctava pasada). Con la sesión
+ * cerrada tampoco es la conexión: hay que volver a entrar.
  */
-export const motivoDelFallo = (e: unknown, motivo: string) => (esDeLaVersionAnterior(e) ? SE_ACTUALIZO_EL_SISTEMA : motivo)
+export const motivoDelFallo = (e: unknown, motivo: string) =>
+  esDeLaVersionAnterior(e) ? SE_ACTUALIZO_EL_SISTEMA : e instanceof SesionCerrada ? e.message : motivo
 
 /** El servidor cayó a medio envío: pudo entrar, y se pide mirar antes de repetirlo. */
 export const FALLO_DEL_SERVIDOR =
   'El servidor no pudo completar el envío. Mira si quedó guardado; si se repite, vuelve a cargar la pantalla o avisa al administrador.'
 
-/**
- * El rechazo no dice si lo enviado entró: sin respuesta, o con el servidor caído
- * a medio envío. Con la sesión cerrada este no entró, pero se trata igual: lo que
- * ya estaba en duda sigue estándolo, y se reintenta con el mismo id al volver a
- * entrar.
- */
-export const quedoEnDuda = (motivo: string) => pudoHaberEntrado(motivo) || motivo === FALLO_DEL_SERVIDOR || motivo === SESION_CERRADA
+/** El rechazo no dice si lo enviado entró: sin respuesta, o con el servidor caído a medio envío. */
+export const quedoEnDuda = (motivo: string) => pudoHaberEntrado(motivo) || motivo === FALLO_DEL_SERVIDOR
 
 /**
  * Qué decir cuando la llamada a una acción de servidor lanza en vez de
@@ -1095,8 +1097,9 @@ export function useAccion<T = never>(
           const fallo: ResultadoAccion<T> = { ok: false, error: mensaje }
           setResultado(fallo)
           // La acción que el servidor ya no conoce no corrió: no hay nada que
-          // poner al día, ni al cerrar (R34 de realización).
-          await despuesDelRechazo(fallo, desde, mensaje !== SE_ACTUALIZO_EL_SISTEMA, desenlace)
+          // poner al día, ni al cerrar (R34 de realización). Con la sesión
+          // cerrada, tampoco.
+          await despuesDelRechazo(fallo, desde, mensaje !== SE_ACTUALIZO_EL_SISTEMA && mensaje !== SESION_CERRADA, desenlace)
           return
         }
         // Una acción que redirige (abrir la orden desde la cotización) no

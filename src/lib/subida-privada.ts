@@ -1,6 +1,6 @@
 import { motivoDeSubida, type ResultadoAccion } from '@/lib/acciones'
 
-import { cuandoVuelvaLaCuenta, esDeLaVersionAnterior, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, OtraCuentaEnLaPestana, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana } from '@/lib/envio'
+import { cuandoVuelvaLaCuenta, esDeLaVersionAnterior, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, motivoDelFallo, OtraCuentaEnLaPestana, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana } from '@/lib/envio'
 import { noGuardoNada } from '@/lib/ruta-nueva'
 import { createClient } from '@/lib/supabase/client'
 
@@ -126,18 +126,18 @@ export async function anotarSinDejarloSuelto<T = never>({
       return { ok: false, error: sinRespuesta }
     }
     let otraVez: ResultadoAccion<T> | null
-    // El despliegue llegó durante la pausa.
-    let vieja = false
+    // El despliegue llegó durante la pausa, o la sesión se cerró.
+    let porque = NO_QUEDO_SIN_RESPUESTA
     try {
       otraVez = await anotar()
     } catch (e) {
       otraVez = null
-      vieja = esDeLaVersionAnterior(e)
+      porque = motivoDelFallo(e, NO_QUEDO_SIN_RESPUESTA)
     }
     if (otraVez?.ok) return otraVez
     // Quitado quiere decir que ninguna fila lo nombraba: no quedó, y lo que
     // dijo la base la segunda vez es el motivo de verdad.
-    if ((await quitarSiSuelto()) === 'quitado') return otraVez ?? { ok: false, error: vieja ? SE_ACTUALIZO_EL_SISTEMA : NO_QUEDO_SIN_RESPUESTA }
+    if ((await quitarSiSuelto()) === 'quitado') return otraVez ?? { ok: false, error: porque }
     return { ok: false, error: sinRespuesta }
   }
   // Si una subida de adentro ya dijo que no se sabe, o que no se pudo retirar,

@@ -21,6 +21,8 @@ import {
   partida,
   quedoEnDuda,
   refrescarSiEsDeLaPestana,
+  SESION_CERRADA,
+  SesionCerrada,
   SIN_RESPUESTA,
   useCursorAlRechazo,
   useEnvio,
@@ -599,7 +601,9 @@ function PendienteDeMarca({
     // conexión y se llevaba la confirmación y lo que estaba sin confirmar.
     { documento: `pendiente-${x.id}`, refrescar: false, siSeVa: siSeVaDe(x.persona) },
   )
-  const definitivo = x.error ?? (envio.error && !quedoEnDuda(envio.error) ? envio.error : null)
+  // Con la sesión cerrada este reintento no salió, y el de antes sigue en duda.
+  const sinSesion = envio.error === SESION_CERRADA
+  const definitivo = x.error ?? (envio.error && !sinSesion && !quedoEnDuda(envio.error) ? envio.error : null)
 
   // El envío que no contestó deja el botón que se tocó apagado y el cursor en la
   // página: va a «Reintentar», que es lo que se hace después.
@@ -655,7 +659,9 @@ function PendienteDeMarca({
           <input type="hidden" name="tipo" value={x.tipo} />
           {envio.error && (
             <p role="alert" className="mb-2 text-sm text-texto">
-              Tampoco llegó la respuesta esta vez. Revisa la señal y vuelve a tocar.
+              {sinSesion
+                ? 'Tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a tocar aquí, sin recargar.'
+                : 'Tampoco llegó la respuesta esta vez. Revisa la señal y vuelve a tocar.'}
             </p>
           )}
           {/* El nombre ya está en el renglón de arriba; en el botón no cabía (nowrap). */}
@@ -792,7 +798,11 @@ function TarjetaPersona({
   // pantalla). Con las dos, la duda se decía dos veces.
   const siSeVa = siSeVaDe(p)
   const enviar = async (previo: unknown, datos: FormData): Promise<ResultadoAccion<MarcaGuardada>> => {
-    const r = await marcarAsistencia(previo, datos)
+    // La sesión cerrada no deja duda: la marca no salió, y se toca otra vez al volver a entrar.
+    const r = await marcarAsistencia(previo, datos).catch((e: unknown): ResultadoAccion<MarcaGuardada> => {
+      if (e instanceof SesionCerrada) return { ok: false, error: e.message }
+      throw e
+    })
     const fue = enviado.current
     if (!r.ok && !quedoEnDuda(r.error) && fue) {
       alGastar(fue.id)
