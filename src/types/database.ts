@@ -7821,6 +7821,11 @@ export type Database = {
           motivo_anulacion: string | null
           creado_en: string
           actualizado_en: string
+          compensada_el: string | null
+          compensacion_numero: string | null
+          compensacion_ruta: string | null
+          compensacion_mime: string | null
+          compensacion_tamano: number | null
         }
         Insert: {
           id?: string
@@ -7845,6 +7850,11 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          compensada_el?: string | null
+          compensacion_numero?: string | null
+          compensacion_ruta?: string | null
+          compensacion_mime?: string | null
+          compensacion_tamano?: number | null
         }
         Update: {
           id?: string
@@ -7869,6 +7879,11 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          compensada_el?: string | null
+          compensacion_numero?: string | null
+          compensacion_ruta?: string | null
+          compensacion_mime?: string | null
+          compensacion_tamano?: number | null
         }
         Relationships: [
           {
@@ -19274,6 +19289,13 @@ export type Database = {
         }
         Returns: null
       }
+      avisar_por_facturar: {
+        Args: {
+          p_orden: string | null
+          p_factura_anulada: string | null
+        }
+        Returns: null
+      }
       avisar_reembolso_a_tesoreria: {
         Args: {
           p_compra: string | null
@@ -20867,6 +20889,15 @@ export type Database = {
           codigo: string | null
         }[]
       }
+      codigos_por_facturar: {
+        Args: {
+          p_cotizacion: string | null
+        }
+        Returns: {
+          codigo: string | null
+          unidad: number | null
+        }[]
+      }
       codigos_que_llevan_imagen: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -21747,6 +21778,12 @@ export type Database = {
           sin_fecha: number | null
           nuestras: number | null
         }[]
+      }
+      dar_por_leidos: {
+        Args: {
+          p_avisos: string[] | null
+        }
+        Returns: null
       }
       dar_por_revisada_la_recepcion: {
         Args: {
@@ -29803,6 +29840,10 @@ export type Database = {
           p_nota: string | null
           p_ruta: string | null
           p_corrige: string | null
+          p_compensada: boolean | null
+          p_compensada_el: string | null
+          p_compensacion_numero: string | null
+          p_compensacion_ruta: string | null
         }
         Returns: string
       }
@@ -30060,6 +30101,12 @@ export type Database = {
           p_orden: string | null
         }
         Returns: string
+      }
+      vehiculo_espera_otra_ot: {
+        Args: {
+          p_registro: string | null
+        }
+        Returns: boolean
       }
       vehiculo_lo_que_falta_para_salir: {
         Args: {

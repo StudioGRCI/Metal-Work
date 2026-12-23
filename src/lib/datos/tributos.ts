@@ -38,6 +38,10 @@ export type OrdenDeTributo = {
   anulada_en: string | null
   motivo_anulacion: string | null
   creado_en: string
+  /** La que se compensó con retenciones: el día, el número y su comprobante (20270116100000). En las demás, nada. */
+  compensada_el: string | null
+  compensacion_numero: string | null
+  compensacion_ruta: string | null
   enQueVa: EnQueVaLaOrden
   /** La rechazada a la que reemplaza. */
   reemplazaA: { id: string; numero: string } | null
@@ -50,7 +54,7 @@ export type OrdenDeTributo = {
 
 const COLUMNAS =
   'id, numero, tributo, detalle, periodo, monto, vence, nota, declaracion_ruta, corrige_a, estado, motivo_rechazo,' +
-  ' decidida_en, anulada_en, motivo_anulacion, creado_en,' +
+  ' decidida_en, anulada_en, motivo_anulacion, creado_en, compensada_el, compensacion_numero, compensacion_ruta,' +
   ' pagos:ordenes_tributo_pagos!ordenes_tributo_pagos_orden_id_fkey(id, fecha_pago, monto, operacion, constancia_ruta, anulado_en, motivo_anulacion)'
 
 type Fila = Omit<OrdenDeTributo, 'enQueVa' | 'reemplazaA' | 'reemplazadaPor' | 'pagos' | 'pago'> & { pagos: PagoDelTributo[] | null }
@@ -93,7 +97,7 @@ export async function ordenesDeTributo(): Promise<OrdenDeTributo[]> {
 
 /** Enlaces temporales para abrir las declaraciones y las constancias de la lista a la vista: el bucket es privado y la política decide quién. */
 export async function enlacesDeTributos(ordenes: readonly OrdenDeTributo[]): Promise<Record<string, string>> {
-  const rutas = ordenes.flatMap((o) => [o.declaracion_ruta, ...o.pagos.map((p) => p.constancia_ruta)])
+  const rutas = ordenes.flatMap((o) => [o.declaracion_ruta, ...(o.compensacion_ruta ? [o.compensacion_ruta] : []), ...o.pagos.map((p) => p.constancia_ruta)])
   if (rutas.length === 0) return {}
   const supabase = await createClient()
   const { data, error } = await supabase.storage.from(BUCKET_TRIBUTOS).createSignedUrls(rutas, 3600)
