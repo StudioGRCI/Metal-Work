@@ -3,11 +3,11 @@
  * 20270126104000), con la cuenta de cada puesto, nunca ADMIN:
  *
  *   1. A y B piden 5 cada uno, van en la misma línea de una OC de 10 y llegan
- *      5, que son de A. Almacén saca 5 con el RQ de B: la ventana propone
- *      prestar de A, y la salida entra sin préstamo, porque lo que falta llegar
- *      es de A. El RQ de B queda servido y A no pierde nada.
+ *      5, que son de A. Almacén saca 5 con el RQ de B: sale con préstamo de A,
+ *      que no pierde nada más, y el RQ de B queda servido.
  *   2. Lo que otro RQ tiene separado del stock se presta: su tarjeta dice lo
- *      prestado, y su recorrido, que falta el RQ de reposición.
+ *      prestado, y su recorrido, que falta el RQ de reposición. En Atención,
+ *      Almacén no lo saca ni lo marca listo.
  *
  * Siembra por SQL un material, un proveedor y su compra propios de la corrida.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
@@ -148,14 +148,19 @@ const texto = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ').trim()
   if (await paso.count()) await v.locator('#sal-prestamo-motivo').fill(`${B} sale hoy y ${A} entra la otra semana.`)
   await pagina.screenshot({ path: join(CAPTURAS, 'misma-compra-salida-1440.png') })
   await v.getByRole('button', { name: 'Confirmar salida' }).click()
-  const aviso = pagina.getByText(/sin préstamo: los dos esperan la misma compra/)
+  const aviso = pagina.getByText(`Salida registrada con préstamo de ${A}`)
   await aviso.first().waitFor({ timeout: 30000 }).catch(() => {})
   comprobar((await aviso.count()) > 0, `la pantalla lo dice: «${(await aviso.count()) ? await texto(aviso.first()) : await texto(v).catch(() => 'nada')}»`)
-  await pagina.screenshot({ path: join(CAPTURAS, 'misma-compra-aviso-1440.png') })
   const [h] = await consulta(`
-    select (select count(*)::int from public.prestamos_entre_codigos where material_id = $1) as prestamos,
+    select (select string_agg(p.cantidad::float || ' de ' || p.codigo_dueno || ' a ' || p.codigo_destino, ', ') from public.prestamos_entre_codigos p where p.material_id = $1) as prestamos,
            (select string_agg(m.cantidad::float || ' para ' || m.codigo_interno, ', ') from public.movimientos_materiales m where m.material_id = $1 and m.tipo = 'SALIDA') as salidas`, [material.id])
-  comprobar(h.prestamos === 0 && h.salidas === `5 para ${B}`, `en la base: ${h.salidas}, ${h.prestamos} préstamos`)
+  comprobar(h.prestamos === `5 de ${A} a ${B}` && h.salidas === `5 para ${B}`, `en la base: salió ${h.salidas}, se prestó ${h.prestamos}`)
+  const partes = await como('requerimientos', `
+    select r.codigo_interno as codigo, e.llegado::float, coalesce(p.prestado, 0)::float as prestado, e.entregado::float
+      from public.entregado_de_requerimientos($1::uuid[]) e join public.requerimientos r on r.id = e.requerimiento_id
+      left join public.prestado_de_requerimientos($1::uuid[]) p on p.requerimiento_id = e.requerimiento_id and p.item = e.item`, [Object.values(rq)])
+  const de = (c) => { const x = partes.find((y) => y.codigo === c); return `llegado ${x?.llegado}, prestado ${x?.prestado}, entregado ${x?.entregado}` }
+  comprobar(de(A) === 'llegado 5, prestado 5, entregado 0' && de(B) === 'llegado 5, prestado 0, entregado 5', `A: ${de(A)} · B: ${de(B)}`)
   await pagina.context().close()
 }
 const despues = await separado()
@@ -187,6 +192,16 @@ comprobar(despues === 'hay 0, libre 0', `no queda nada separado de más: ${despu
     comprobar((await frase.count()) > 0, `${ancho}: su recorrido dice que falta el RQ de reposición`)
     comprobar((await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0, `${ancho}: no se sale de costado`)
     await pagina.screenshot({ path: join(CAPTURAS, `misma-compra-rq-${ancho}.png`), fullPage: true })
+    await pagina.context().close()
+  }
+  for (const ancho of [1440, 390]) {
+    const pagina = await entrar('almacen', ancho)
+    await pagina.goto(`${BASE}/requerimientos/atencion?rq=${rqD}`, { waitUntil: 'networkidle' })
+    const espera = pagina.locator('tr', { hasText: D }).locator('[data-espera-reposicion]')
+    comprobar((await espera.count()) === 1, `${ancho}: en Atención dice «${(await espera.count()) ? await texto(espera) : 'nada'}»`)
+    comprobar((await pagina.locator('tr', { hasText: D }).getByRole('link', { name: /Registrar la salida/ }).count()) === 0, `${ancho}: y no ofrece sacarlo`)
+    await espera.scrollIntoViewIfNeeded().catch(() => {})
+    await pagina.screenshot({ path: join(CAPTURAS, `misma-compra-atencion-${ancho}.png`) })
     await pagina.context().close()
   }
 }

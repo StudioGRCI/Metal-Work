@@ -1,25 +1,32 @@
 -- =============================================================================
 -- LOS CABOS SUELTOS DEL PRÉSTAMO ENTRE CÓDIGOS (supervisión del 23/12/2026, punto 06)
 -- -----------------------------------------------------------------------------
---   1. Sacar con el requerimiento de quien recibe más de lo suyo, cuando va en la misma línea de compra
---      que el del dueño y todavía falta llegar una parte: la pantalla proponía el préstamo y la base
---      respondía «recarga el kardex», o lo anotaba y descontaba lo prestado dos veces. No hace falta
---      prestar: lo que falta llegar de esa compra es del dueño. La base lo dice («MISMA_COMPRA») y la
---      pantalla registra la salida sin préstamo.
+--   1. Sacar con el requerimiento de quien recibe más de lo suyo cuando va en la misma línea de compra
+--      que el del dueño: la pantalla proponía el préstamo y la base respondía «recarga el kardex», o lo
+--      anotaba y descontaba lo prestado dos veces. La salida entera se le contaba a quien recibe, como
+--      si le tocara de la compra. Ahora lo prestado le cuenta al dueño, y a quien recibe se le baja de
+--      lo que espera: vale con la compra completa o corta, con el dueño listo o no, y con varios dueños.
+--      Si después llega el resto de la compra, lo que quien recibe ya no necesita queda libre, y de ahí
+--      Almacén puede atender el RQ de reposición.
 --   2. Anular un préstamo cuyo material volvió y salió otra vez como libre dejaba separado lo que ya no
 --      está. Ahora no se anula: se repone con su requerimiento.
 --   3. Reponer un préstamo tomado de dos requerimientos, uno abierto y uno ya cerrado, separaba dos
 --      veces lo del abierto. Ahora lo que llegó se queda en el almacén: al abierto se le separa lo suyo
 --      y el resto queda libre, y el aviso lo dice.
 --   4. `prestado_de_requerimientos`: cuánto de cada insumo está prestado, para que el requerimiento no
---      diga «para recoger» de lo que no está.
---   5. El recorrido decía «Ya llegó todo: falta marcarlo listo para recoger» del requerimiento con algo
---      prestado, o que lo recoja el área si ya estaba listo. Ahora dice que espera su reposición, y a quién le toca pedirla.
+--      diga «para recoger» de lo que no está. Marcarlo listo con todo prestado ya no le
+--      avisa al área que puede recogerlo.
+--   5. El recorrido decía «Ya llegó todo: falta marcarlo listo para recoger» del requerimiento con todo
+--      prestado, o que lo recogiera el área si ya estaba listo. Ahora dice que espera su reposición, qué
+--      RQ la trae y quién lo tiene.
 --
+-- Va después de la 20270126103000, y antes de publicar el código: las pantallas del requerimiento leen
+-- `prestado_de_requerimientos`.
 -- No borra ni corrige datos. Idempotente.
 -- =============================================================================
 
 -- 0. Cambia una parte de una función, solo si es la que conoce el repositorio ----------------------
+-- Cada cambio pone algo que antes no estaba: si ya está todo, no hace nada.
 create or replace function pg_temp.cambiar(p_firma text, p_conocida text, p_cambios text[]) returns void language plpgsql as $$
 declare
   v_oid regprocedure := to_regprocedure('public.' || p_firma);
@@ -43,7 +50,60 @@ begin
   execute v_def;
 end $$;
 
--- 1. No se presta lo que cubre la misma compra ----------------------------------------------------
+-- 1. Lo prestado le cuenta al dueño, no a quien lo recibe --------------------------------------------
+select pg_temp.cambiar('reparto_de_la_linea_de_compra(uuid,numeric,boolean,timestamptz)', 'f39b8cdd8ef047741ea8026e42196968', array[
+  -- Quien recibe: lo que le prestaron no es de esta compra, ni lo espera ya de ella.
+  array[$t$           greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0)::numeric as falta,
+$t$, $t$           greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0)::numeric as pedido,
+           greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0) - coalesce(v.recibido, 0), 0)::numeric as falta,
+$t$],
+  array[$t$           least(greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0),
+                 -- Si se compró otro$t$, $t$           least(greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0) - coalesce(v.recibido, 0), 0),
+                 -- Si se compró otro$t$],
+  array[$t$coalesce(v.vuelto, 0) as vuelto, l.devuelto_sin_reponer$t$, $t$coalesce(v.vuelto, 0) as vuelto, coalesce(v.ajeno, 0) as ajeno, l.devuelto_sin_reponer$t$],
+  array[$t$      -- Lo que salió para el insumo sin lo que volvió, y si volvió algo.
+      cross join lateral (
+        select sum(greatest(m.cantidad::numeric - d.vuelto, 0)) as salio, sum(d.vuelto) as vuelto
+$t$, $t$      -- Lo que salió para el insumo sin lo que volvió ni lo que le prestó otro código (`recibido`), y si
+      -- volvió algo (`ajeno`, de lo prestado).
+      cross join lateral (
+        select sum(greatest(m.cantidad::numeric - d.vuelto, 0) - o.recibido) as salio, sum(d.vuelto) as vuelto,
+               sum(o.recibido) as recibido, sum(o.prestado - o.recibido) as ajeno
+$t$],
+  array[$t$and (p_hasta is null or x.registrado_en <= p_hasta)) d
+         where m.requerimiento_linea_id = l.id$t$, $t$and (p_hasta is null or x.registrado_en <= p_hasta)) d
+          cross join lateral (select y.n as prestado, least(y.n, greatest(m.cantidad::numeric - d.vuelto, 0)) as recibido
+                                from (select coalesce(sum(e.cantidad), 0) as n from public.prestamos_entre_codigos e
+                                       where e.movimiento_id = m.id and e.estado <> 'ANULADO') y) o
+         where m.requerimiento_linea_id = l.id$t$],
+  array[$t$      cross join lateral (select least(l.falta - l.entregado - q.repuesto, coalesce(v.regreso, 0)) as regreso,
+                                 least(l.falta - l.entregado - q.repuesto, coalesce(v.regreso, 0), coalesce(v.se_fue, 0)) as se_fue) y
+$t$, $t$      cross join lateral (select least(l.falta - l.entregado - q.repuesto, greatest(coalesce(v.regreso, 0) - l.ajeno, 0)) as regreso,
+                                 least(l.falta - l.entregado - q.repuesto, greatest(coalesce(v.regreso, 0) - l.ajeno, 0), coalesce(v.se_fue, 0)) as se_fue) y
+$t$],
+  array[$t$  select l.id, l.requerimiento_id, l.falta, l.entregado,
+         l.entregado + (select$t$, $t$  select l.id, l.requerimiento_id, l.pedido, l.entregado + l.pedido - l.falta,
+         l.entregado + l.pedido - l.falta + (select$t$]]);
+
+select pg_temp.cambiar('prestado_de_la_linea_de_compra(uuid,timestamptz)', 'd2dddbf0efd67582fbbf740b212c0b01', array[
+  array[$t$     where d.id = p_detalle
+       -- Si salió con un requerimiento de esta misma compra, ya se cuenta como entregado a ese.
+       and not exists (select 1 from public.requerimiento_lineas o
+                        where o.id = m.requerimiento_linea_id and o.orden_compra_detalle_id = d.id)
+$t$, $t$     where d.id = p_detalle
+       -- También si salió con un requerimiento de esta misma compra: a ese no se le cuenta (20270126104000).
+$t$]]);
+
+select pg_temp.cambiar('en_mano_de_la_linea_de_compra(uuid)', '57418949f57e0f3f99c1425a6ce75263', array[
+  array[$t$        select greatest(m.cantidad::numeric - coalesce((select sum(d.cantidad::numeric) from public.movimientos_materiales d
+                                                          where d.devolucion_de = m.id and d.tipo = 'INGRESO'), 0), 0) as neta) n on true
+$t$, $t$        -- Lo que le prestó otro código se cuenta en el dueño, contando que lo primero que volvió es eso.
+        select least(q.neta, m.cantidad::numeric - (select least(coalesce(sum(e.cantidad), 0), m.cantidad::numeric) from public.prestamos_entre_codigos e
+                                                      where e.movimiento_id = m.id and e.estado <> 'ANULADO')) as neta
+          from (select greatest(m.cantidad::numeric - coalesce((select sum(d.cantidad::numeric) from public.movimientos_materiales d
+                                                                  where d.devolucion_de = m.id and d.tipo = 'INGRESO'), 0), 0) as neta) q) n on true
+$t$]]);
+
 select pg_temp.cambiar('registrar_prestamo_entre_codigos(uuid,uuid,numeric,uuid,text,text,text,text,uuid,jsonb,text)',
   'bd425b4317fbedc53ee13c479f193fae', array[
   array[$t$  v_lineas jsonb;
@@ -53,25 +113,13 @@ select pg_temp.cambiar('registrar_prestamo_entre_codigos(uuid,uuid,numeric,uuid,
   array[$t$  -- La salida, con todas sus reglas; el accesorio$t$, $t$  select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) into v_de_antes from public.separado_de_cada_linea(array[p_material]) s;
 
   -- La salida, con todas sus reglas; el accesorio$t$],
-  -- El reintento de una salida que ya entró así, sin préstamo.
-  array[$t$    raise exception 'Este préstamo ya quedó registrado la primera vez$t$, $t$    if not exists (select 1 from public.prestamos_entre_codigos p where p.movimiento_id = p_id) then
-      raise exception 'Esa salida ya entró sin préstamo: recarga la pantalla.' using errcode = 'check_violation', hint = 'MISMA_COMPRA';
-    end if;
-    raise exception 'Este préstamo ya quedó registrado la primera vez$t$],
-  array[$t$  -- Cada dueño: que tenga separado eso, y de qué líneas de sus RQ se toma.
-$t$, $t$  -- Si quien recibe y el dueño van en la misma línea de compra y falta llegar una parte, la salida ya
-  -- movió el reparto: lo que se lleva de más le cuenta a él, y lo que falta llegar es del dueño
-  -- (20270126104000). Un accesorio no sale sin préstamo, y ahí se presta como siempre.
-  if not v_acc and p_requerimiento_linea is not null
-     and (select coalesce(sum(greatest(a.cantidad - coalesce(d.cantidad, 0), 0)), 0)
-            from jsonb_to_recordset(v_de_antes) as a(linea uuid, material_id uuid, cantidad numeric)
-            left join public.separado_de_cada_linea(array[p_material]) d on d.linea = a.linea and d.material_id = a.material_id
-           where a.linea <> p_requerimiento_linea) >= v_total then
-    raise exception 'No hace falta prestar: lo que sale de más lo cubre lo que falta llegar de la misma compra. Registra la salida sin préstamo.'
-      using errcode = 'check_violation', hint = 'MISMA_COMPRA';
-  end if;
-
-  -- Cada dueño: que tenga separado eso, y de qué líneas de sus RQ se toma.
+  -- Hasta que el préstamo se anota, la salida le cuenta entera a quien recibe y mueve el reparto.
+  array[$t$    -- Las líneas, de la más antigua a la más nueva.
+$t$, $t$    -- Las líneas, de la más antigua a la más nueva, como estaban antes de la salida (20270126104000).
+$t$],
+  array[$t$      select s.linea, s.cantidad from public.separado_de_cada_linea(array[p_material]) s
+$t$, $t$      select s.linea, s.cantidad
+        from jsonb_to_recordset(v_de_antes) as s(linea uuid, material_id uuid, codigo text, numero text, cantidad numeric)
 $t$]]);
 
 -- 2. No se anula si lo que volvió ya no está -------------------------------------------------------
@@ -91,7 +139,7 @@ end$t$, $t$   where id = p_id;
   -- Lo que volvió quedó libre y pudo salir otra vez: separarlo de nuevo sería separar lo que no hay.
   select greatest(s.separado + s.reservado_ot - s.existencia, 0) into v_quedaria from public.stock_libre_en_almacen(array[v_p.material_id]) s;
   if coalesce(v_quedaria, 0) > coalesce(v_de_mas, 0) then
-    raise exception 'Lo que % devolvió ya salió otra vez del almacén: para separárselo de nuevo a % faltan %. No se anula: se repone con su RQ de reposición.',
+    raise exception 'Lo que % devolvió ya no está libre: salió otra vez o es de otro requerimiento. Para separárselo de nuevo a % faltan %. No se anula: se repone con su RQ de reposición.',
       v_p.codigo_destino, v_p.codigo_dueno, trim_scale(v_quedaria - coalesce(v_de_mas, 0)) using errcode = 'check_violation';
   end if;
   return p_id;
@@ -127,6 +175,22 @@ $t$, $t$    v_texto := case when v_vivas and v_cerrados > 0
 $t$]]);
 
 -- 4. Lo prestado de cada insumo, para el requerimiento ---------------------------------------------
+select pg_temp.cambiar('rq_marcar_listo_en_almacen(uuid,text)', '11c71fc86070b1de0f897c904840ed94', array[
+  array[$t$  select nombre into v_area from public.areas where id = v_rq.area_id;
+$t$, $t$  -- Con todo lo suyo prestado a otro código no hay nada que recoger, y no se dice que lo recojan
+  -- (20270126104000). Marcarlo listo sirve para entregarlo con faltante, si ya no hace falta.
+  if exists (select 1 from public.requerimiento_lineas l join public.prestamos_entre_codigos p on p.lineas @> jsonb_build_array(jsonb_build_object('linea', l.id))
+              where l.requerimiento_id = p_id and p.estado in ('PENDIENTE', 'REPOSICION_PEDIDA'))
+     and not exists (select 1 from public.v_rq_lineas_para_salida v
+                      where v.requerimiento_id = p_id
+                        and v.pendiente > (select coalesce(sum(x.cantidad), 0) from public.prestamos_entre_codigos p
+                                            cross join lateral jsonb_to_recordset(p.lineas) as x(linea uuid, cantidad numeric)
+                                            where p.estado in ('PENDIENTE', 'REPOSICION_PEDIDA') and x.linea = v.linea_id)) then
+    return p_id;
+  end if;
+  select nombre into v_area from public.areas where id = v_rq.area_id;
+$t$]]);
+
 create or replace function public.prestado_de_requerimientos(p_ids uuid[])
 returns table(requerimiento_id uuid, item integer, prestado numeric)
 language plpgsql
@@ -166,32 +230,45 @@ grant execute on function public.prestado_de_requerimientos(uuid[]) to authentic
 select pg_temp.cambiar('recorrido_de_requerimientos(uuid[])', '7a26570ea5e77d70acde8a4a6298edcf', array[
   array[$t$  -- El único paso sin columna: el RQ listo$t$, $t$  -- Lo que Almacén le prestó a otro código y no se repone: había llegado, pero no está (20270126104000).
   prestadas as (
-    select l.requerimiento_id as rq, l.id as linea, sum(x.cantidad) as cantidad, bool_or(p.estado = 'PENDIENTE') as falta_pedir
+    select l.requerimiento_id as rq, l.id as linea, p.id as prestamo, x.cantidad, p.estado = 'PENDIENTE' as falta_pedir,
+           case when p.estado = 'PENDIENTE' then p.registrado_en else coalesce(p.enlazado_en, p.registrado_en) end as desde,
+           z.numero, z.estado
       from public.prestamos_entre_codigos p
       cross join lateral jsonb_to_recordset(p.lineas) as x(linea uuid, cantidad numeric)
       join public.requerimiento_lineas l on l.id = x.linea
+      left join public.requerimientos z on z.id = p.requerimiento_reposicion_id
      where p.estado in ('PENDIENTE', 'REPOSICION_PEDIDA') and l.requerimiento_id = any(p_ids)
-     group by l.requerimiento_id, l.id
   ),
-  -- `queda`: al RQ listo le queda algo por recoger además de lo prestado.
+  -- El RQ al que no le queda nada por recoger fuera de lo prestado: el préstamo sin RQ de reposición
+  -- va primero, y después el que se pidió antes. Quién lo tiene, por dónde va ese RQ.
   prestados as (
-    select z.rq, bool_or(z.falta_pedir) as falta_pedir,
-           exists (select 1 from public.v_rq_lineas_para_salida v left join prestadas y on y.linea = v.linea_id
-                    where v.requerimiento_id = z.rq and v.pendiente > coalesce(y.cantidad, 0)) as queda
-      from prestadas z
-     group by z.rq
+    select distinct on (y.rq) y.rq, y.falta_pedir, y.desde, case when not y.falta_pedir then y.numero end as reposicion,
+           case when y.falta_pedir or y.estado = 'PEDIDO' then 'Requerimientos'
+                when y.estado in ('SIN_STOCK', 'EN_ATENCION') then 'Logística' else 'Almacén' end as puesto
+      from prestadas y
+     where not exists (select 1 from public.v_rq_lineas_para_salida v
+                        where v.requerimiento_id = y.rq
+                          and v.pendiente > (select coalesce(sum(o.cantidad), 0) from prestadas o where o.linea = v.linea_id))
+     order by y.rq, y.falta_pedir desc, y.desde, y.prestamo
   ),
   -- El único paso sin columna: el RQ listo$t$],
   array[$t$             when q.estado = 'LISTO_EN_ALMACEN' then coalesce(q.area, 'El área que lo pidió')
-$t$, $t$             when (g.rq is not null or q.estado = 'LISTO_EN_ALMACEN' and not z.queda) and z.falta_pedir then 'Requerimientos'
-             when q.estado = 'LISTO_EN_ALMACEN' and not z.queda then 'Almacén'
+$t$, $t$             when z.rq is not null and (g.rq is not null or q.estado = 'LISTO_EN_ALMACEN') then z.puesto
              when q.estado = 'LISTO_EN_ALMACEN' then coalesce(q.area, 'El área que lo pidió')
 $t$],
   array[$t$             when q.estado = 'LISTO_EN_ALMACEN' then 'RECOJO_DEL_AREA'
-$t$, $t$             when z.rq is not null and (g.rq is not null or q.estado = 'LISTO_EN_ALMACEN' and not z.queda)
+$t$, $t$             when z.rq is not null and (g.rq is not null or q.estado = 'LISTO_EN_ALMACEN')
                then case when z.falta_pedir then 'PRESTADO_POR_PEDIR' else 'PRESTADO' end
              when q.estado = 'LISTO_EN_ALMACEN' then 'RECOJO_DEL_AREA'
 $t$],
+  array[$t$             when q.estado = 'LISTO_EN_ALMACEN' then q.listo_en_almacen_en
+$t$, $t$             when z.rq is not null and (g.rq is not null or q.estado = 'LISTO_EN_ALMACEN') then z.desde
+             when q.estado = 'LISTO_EN_ALMACEN' then q.listo_en_almacen_en
+$t$],
+  array[$t$           case when q.estado in ('SIN_STOCK', 'EN_ATENCION') and not coalesce(f.falta_sustento, false)$t$,
+        $t$           case when z.rq is not null and (g.rq is not null or q.estado = 'LISTO_EN_ALMACEN')
+                     and not coalesce(f.falta_sustento, false) and not coalesce(f.espera_diseno, false) then z.reposicion
+                when q.estado in ('SIN_STOCK', 'EN_ATENCION') and not coalesce(f.falta_sustento, false)$t$],
   array[$t$      left join salidas x on x.rq = q.id
 $t$, $t$      left join salidas x on x.rq = q.id
       left join prestados z on z.rq = q.id

@@ -299,7 +299,7 @@ const ESPERAS_DEL_REQUERIMIENTO: Record<string, (oc: string | null) => string> =
   YA_LLEGO_TODO: () => 'Ya llegó todo: falta marcarlo listo para recoger.',
   // Llegó, pero Almacén se lo prestó a otro código (20270126104000): vuelve con su RQ de reposición.
   PRESTADO_POR_PEDIR: () => 'Falta el RQ de reposición de lo que se prestó a otro código.',
-  PRESTADO: () => 'Espera que se reponga lo que se prestó a otro código.',
+  PRESTADO: (rq) => `Espera el ${rq ?? 'RQ de reposición'}, que repone lo que se prestó a otro código.`,
   // Ya salió del kardex todo lo pedido (20261126170000): solo falta cerrarlo.
   POR_ENTREGAR: () => 'Ya salió todo del kardex: falta marcarlo entregado.',
   RECOJO_DEL_AREA: () => 'Lo recoge en Almacén.',

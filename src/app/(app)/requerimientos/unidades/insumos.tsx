@@ -8,6 +8,7 @@ import {
   PASOS_DEL_INSUMO,
   cuandoLlega,
   ESPERA_LA_COMPRA,
+  partesDelInsumo,
   pasaPorRequerimientos,
   pasoDelInsumo,
   quienCompra,
@@ -34,10 +35,11 @@ const TEXTO: Record<Tono, string> = {
  * Cómo se cuenta cada paso en el resumen del pliegue: «2 en compra». El visto
  * del metrado se parte en dos: si espera el sustento, todavía no espera el visto.
  */
-type EnElResumen = PasoDelInsumo | 'SUSTENTO'
-const ORDEN_DEL_RESUMEN: readonly EnElResumen[] = ['SUSTENTO', ...PASOS_DEL_INSUMO]
+type EnElResumen = PasoDelInsumo | 'SUSTENTO' | 'PRESTADO'
+const ORDEN_DEL_RESUMEN: readonly EnElResumen[] = ['SUSTENTO', 'PRESTADO', ...PASOS_DEL_INSUMO]
 const EN_EL_RESUMEN: Record<EnElResumen, string> = {
   SUSTENTO: 'esperando el sustento',
+  PRESTADO: 'por reponer, en préstamo a otro código',
   VALIDACION: 'en Requerimientos',
   VISTO_DISENO: 'esperando el visto de Requerimientos',
   POR_ATENDER: 'por atender',
@@ -55,6 +57,8 @@ type Insumo = {
   llega: string | null
   /** La OC todavía espera la aprobación de Gerencia: su fecha es la que espera Logística. */
   porAprobar: boolean
+  /** Lo que Almacén le prestó a otro código y no se repone. */
+  prestado: number
 }
 
 /**
@@ -86,7 +90,7 @@ export function InsumosDelRequerimiento({
     const s = seguimiento?.get(`${rq.id}:${l.item}`) ?? null
     const paso = pasoDelInsumo(l, s?.visto_diseno ?? null, pasaPorRequerimientos(rq))
     const llega = paso !== null && ESPERA_LA_COMPRA.includes(paso.actual) ? (s?.fecha_esperada ?? null) : null
-    return { linea: l, seguimiento: s, paso, llega, porAprobar: l.etapa === 'OC_POR_APROBAR' }
+    return { linea: l, seguimiento: s, paso, llega, porAprobar: l.etapa === 'OC_POR_APROBAR', prestado: partesDelInsumo(l, rq.estado)?.prestado ?? 0 }
   })
   // Lo que espera el sustento, antes de la revisión o ya revisado (no sale sin él).
   const sinSustento = insumos.filter(
@@ -134,7 +138,7 @@ export function InsumosDelRequerimiento({
         )
       )}
       <ol className="divide-y divide-borde" aria-label={`Insumos de ${rq.numero}`}>
-        {insumos.map(({ linea: l, seguimiento: s, paso, llega, porAprobar }) => {
+        {insumos.map(({ linea: l, seguimiento: s, paso, llega, porAprobar, prestado }) => {
           const visto = s?.visto_diseno ?? null
           const etapa = l.etapa ? ETAPA_AVANCE_RQ[l.etapa] : undefined
           // El visto solo se dice si sigue valiendo: autorizado, o frenando ahora.
@@ -152,6 +156,8 @@ export function InsumosDelRequerimiento({
                 ? { etiqueta: `Entregado con faltante: no salió ${cantidad(paso.faltante)} ${l.unidad}`, tono: 'aviso' as Tono }
                 : paso?.actual === 'ENTREGADO'
                   ? { etiqueta: 'Entregado', tono: 'neutro' as Tono }
+                  : prestado > 0
+                  ? { etiqueta: `Prestado ${cantidad(prestado)} a otro código: espera su reposición`, tono: 'aviso' as Tono }
                   : etapa
           return (
             <li
@@ -235,7 +241,7 @@ function TituloDelPliegue({
     // Lo que no sale del almacén sin el visto se cuenta por lo que espera, no por dónde está.
     const espera = i.paso.actual === 'VISTO_DISENO' || i.paso.frenaLaSalida
     const p: EnElResumen = !espera
-      ? i.paso.actual
+      ? i.prestado > 0 ? 'PRESTADO' : i.paso.actual
       : VISTO_QUE_PIDE_SUSTENTO.includes(i.seguimiento?.visto_diseno ?? '')
         ? 'SUSTENTO'
         : 'VISTO_DISENO'

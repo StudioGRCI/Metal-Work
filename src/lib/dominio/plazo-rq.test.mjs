@@ -83,5 +83,5 @@ test('lo que no tiene OC, o la tiene rechazada, está «por comprar»', () => {
 })
 
 test('lo prestado a otro código espera su reposición', () => {
-  assert.deepEqual(loQueLoAtrasa([{ item: 1, partes: { recoger: 0, prestado: 5, porLlegar: 0, revisar: 0 } }]), ['el insumo 1, prestado a otro código, espera su reposición'])
+  assert.deepEqual(loQueLoAtrasa([{ item: 1, partes: { recoger: 0, prestado: 5, porLlegar: 0, revisar: 0 } }]), ['el insumo 1, en préstamo a otro código, por reponer'])
 })

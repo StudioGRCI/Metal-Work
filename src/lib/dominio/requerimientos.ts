@@ -308,14 +308,28 @@ export const quienCompra = (rq: { tipo: string | null }) => (tipoDeRequerimiento
 export const PASOS_DEL_RQ = ['VALIDACION', 'REVISION', 'COMPRA', 'EN_ALMACEN', 'ENTREGADO'] as const
 export type PasoDelRq = (typeof PASOS_DEL_RQ)[number]
 
+/** Ningún insumo espera su compra ni la revisión: lo suyo llegó, aunque se haya prestado a otro código. */
+export function nadaPorLlegar(partes: readonly (PartesDelInsumo | null)[]): boolean {
+  return partes.length > 0 && partes.every((p) => p !== null && p.porLlegar === 0 && p.revisar === 0)
+}
+
+/**
+ * Todo lo que al RQ le falta recoger está prestado a otro código (migración
+ * 20270126104000): no hay nada que comprar, que marcar listo ni que recoger
+ * hasta que se reponga.
+ */
+export function esperaReposicion(partes: readonly (PartesDelInsumo | null)[]): boolean {
+  return nadaPorLlegar(partes) && partes.every((p) => p !== null && p.recoger === 0) && partes.some((p) => p !== null && p.prestado > 0)
+}
+
 /**
  * Ya llegó todo lo que faltaba, aunque Almacén todavía no marque el RQ listo:
  * ningún insumo espera su compra ni la revisión. Con la compra validada en el
  * kardex, la tarjeta decía «Logística compra» encima de una barra sin nada por
- * llegar. Con algo prestado a otro código todavía no: espera su reposición.
+ * llegar. Con todo prestado a otro código no: espera su reposición.
  */
 export function yaLlegoTodo(partes: readonly (PartesDelInsumo | null)[]): boolean {
-  return partes.length > 0 && partes.every((p) => p !== null && p.porLlegar === 0 && p.revisar === 0 && p.prestado === 0)
+  return nadaPorLlegar(partes) && !esperaReposicion(partes)
 }
 
 /**
@@ -348,6 +362,13 @@ export const YA_LLEGO_TODO: Def = {
   descripcion: 'Está en almacén todo lo que faltaba. Almacén lo marca listo para recoger.',
 }
 
+/** Lo que dice la insignia del RQ con todo prestado a otro código (`esperaReposicion`). */
+export const ESPERA_REPOSICION: Def = {
+  etiqueta: 'Espera reposición',
+  tono: 'aviso',
+  descripcion: 'Lo suyo llegó, y Almacén se lo prestó a otro código: vuelve con un RQ de reposición.',
+}
+
 /**
  * En qué paso va el RQ por su estado; vacío si está anulado. Con las partes de
  * sus insumos, el RQ en compra al que ya le llegó todo va en «Para recoger».
@@ -355,7 +376,7 @@ export const YA_LLEGO_TODO: Def = {
 export function pasoDelRequerimiento(estado: string, partes?: readonly (PartesDelInsumo | null)[]): PasoDelRq | null {
   if (estado === 'PEDIDO') return 'VALIDACION'
   if (estado === 'POR_ATENDER') return 'REVISION'
-  if (estado === 'SIN_STOCK' || estado === 'EN_ATENCION') return partes && yaLlegoTodo(partes) ? 'EN_ALMACEN' : 'COMPRA'
+  if (estado === 'SIN_STOCK' || estado === 'EN_ATENCION') return partes && nadaPorLlegar(partes) ? 'EN_ALMACEN' : 'COMPRA'
   if (estado === 'LISTO_EN_ALMACEN') return 'EN_ALMACEN'
   if (estado === 'ENTREGADO') return 'ENTREGADO'
   return null

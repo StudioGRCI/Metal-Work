@@ -97,7 +97,7 @@ const lista = (items: number[]) => (items.length <= 1 ? items.join('') : `${item
 export function loQueLoAtrasa(lineas: readonly { item: number; partes: Partes }[]): string[] {
   const grupos: { clave: 'recoger' | 'prestado' | 'porLlegar' | 'porComprar' | 'revisar' | 'sinCompra'; texto: string }[] = [
     { clave: 'recoger', texto: 'para recoger en Almacén' },
-    { clave: 'prestado', texto: 'prestado a otro código, espera su reposición' },
+    { clave: 'prestado', texto: 'en préstamo a otro código, por reponer' },
     { clave: 'porLlegar', texto: 'por llegar' },
     { clave: 'porComprar', texto: 'por comprar' },
     { clave: 'revisar', texto: 'por revisar en Almacén' },

@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowUpFromLine, ShoppingCart } from 'lucide-react'
 
@@ -25,6 +26,9 @@ import { cargarRequerimientos, catalogoParaRequerimiento, type MaterialParaReque
 import { stockEnAlmacen, type MaterialEnStock } from '@/lib/datos/stock-almacen'
 import { ESTADO_METRADO, FRENO_DEL_RQ, frenaElRq, frenoDelRq, listaDeItems, queFaltaDelFreno } from '@/lib/dominio/metrado-rq'
 import {
+  ESPERA_REPOSICION,
+  esperaReposicion,
+  partesDelInsumo,
   esGastoOperativo,
   estadoDelRequerimiento,
   GASTO_OPERATIVO,
@@ -554,7 +558,15 @@ function Fila({
 }) {
   const sinValidar = esperas?.find((e) => e.regla === REGLAS_DE_MATERIALES.pedidoSinValidar)
   const sinRevision = esperas?.find((e) => e.regla === REGLAS_DE_MATERIALES.comprarSinRevision)
-  const estado = estadoDelRequerimiento(rq)
+  // Con todo prestado a otro código no hay nada que marcar listo ni que sacar: espera su reposición.
+  const partes = rq.lineas.map((l) => partesDelInsumo(l, rq.estado))
+  const prestado = esperaReposicion(partes)
+  const estado = prestado ? ESPERA_REPOSICION : estadoDelRequerimiento(rq)
+  // De lo que falta sacar, lo que está en el almacén: lo prestado entero sale cuando se reponga.
+  const porSacarHoy = porSacar?.filter((p) => {
+    const i = rq.lineas.findIndex((l) => l.item === p.item)
+    return !(partes[i] && partes[i].prestado > 0 && partes[i].recoger === 0)
+  }) ?? null
   // Los insumos que se pasan del metrado sin el visto de Requerimientos.
   const frenados = rq.lineas.filter((l) => frenaElRq(metrado.get(l.id)?.estado))
   // Por atender y frenado: la etapa y la insignia dicen quién lo tiene, no «Almacén revisa».
@@ -794,12 +806,21 @@ function Fila({
             <PasoRequerimiento id={rq.id} numero={rq.numero} paso="en_atencion" variante={generaOc ? 'contorno' : undefined} />
           )}
           {/* Con la revisión tardía al lado, lo que Almacén debe es revisar: «Listo» va con borde. */}
-          {recibe && (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION') && (
+          {prestado && (recibe || despacha) && (
+            <p className="max-w-xs basis-full text-xs text-texto-suave md:text-right" data-espera-reposicion>
+              <span className="font-medium text-aviso">Prestado a otro código: espera su reposición.</span> No hay nada que recoger.{' '}
+              <Link href="/almacen/prestamos" className="inline-flex min-h-6 items-center font-medium text-acento hover:underline pointer-coarse:min-h-11">
+                Ver el préstamo
+              </Link>
+            </p>
+          )}
+          {/* Con todo prestado, solo si ya recogieron una parte: para cerrarlo con faltante si lo demás ya no hace falta. */}
+          {recibe && (!prestado || partes.some((p) => p !== null && p.entregado > 0)) && (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION') && (
             <PasoRequerimiento
               id={rq.id}
               numero={rq.numero}
               paso="listo"
-              variante={revisionTardia ? 'contorno' : undefined}
+              variante={revisionTardia || prestado ? 'contorno' : undefined}
             />
           )}
           {despacha && rq.estado === 'LISTO_EN_ALMACEN' && (porSacar?.length === 0 ? (
@@ -810,7 +831,7 @@ function Fila({
                   primario es él: dos primarios juntos no dicen cuál va primero. */}
               {/* Entre 768 y 1279 px el botón dice «Registrar la salida»: entero medía 229 px y dejaba
                   los insumos en 130. El nombre para el lector sigue entero. */}
-              <EnlaceBoton
+              {!prestado && <EnlaceBoton
                 href={`/almacen/kardex?rq=${rq.id}`}
                 tamano="sm"
                 variante={porSacar === null ? 'secundario' : 'primario'}
@@ -820,16 +841,16 @@ function Fila({
                 <span>
                   Registrar la salida<span className="md:max-xl:hidden"> en el kardex</span>
                 </span>
-              </EnlaceBoton>
+              </EnlaceBoton>}
               {porSacar === null && <PasoRequerimiento id={rq.id} numero={rq.numero} paso="entregado" />}
               {/* Para lo que ya no va a salir: sin esto el RQ quedaba listo para
                   siempre. También cuando no se pudo leer lo que falta, porque la
                   base igual rechaza «Entregado» y pide entregarlo con faltante. */}
               <EntregarConFaltante id={rq.id} numero={rq.numero} faltan={porSacar} />
               {/* Debajo de los dos botones: entre ellos los partía en dos renglones. */}
-              {porSacar !== null && (
-                <p className="basis-full text-xs text-texto-suave md:text-right" data-por-sacar={porSacar.length}>
-                  {porSacar.length === 1 ? 'Falta la salida de 1 insumo' : `Falta la salida de ${porSacar.length} insumos`}; después se
+              {porSacarHoy !== null && !prestado && (
+                <p className="basis-full text-xs text-texto-suave md:text-right" data-por-sacar={porSacarHoy.length}>
+                  {porSacarHoy.length === 1 ? 'Falta la salida de 1 insumo' : `Falta la salida de ${porSacarHoy.length} insumos`}; después se
                   marca entregado. Si ya no va a salir, se entrega con faltante.
                 </p>
               )}

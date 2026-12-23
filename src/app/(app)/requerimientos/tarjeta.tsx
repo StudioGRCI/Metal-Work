@@ -22,11 +22,14 @@ import {
   ESTADOS_RQ_ABIERTOS,
   ETAPA_AVANCE_RQ,
   ETAPAS_DE_RECOJO,
+  ESPERA_REPOSICION,
+  esperaReposicion,
   FALTA_LO_NO_COMPRADO,
   GASTO_OPERATIVO,
   laCompraQuedoCorta,
   pasaPorRequerimientos,
   PASOS_DEL_RQ,
+  nadaPorLlegar,
   partesDelInsumo,
   pasoDelRequerimiento,
   quienCompra,
@@ -89,6 +92,9 @@ function llegoTodo(rq: RequerimientoListado): boolean {
   return (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION') && yaLlegoTodo(rq.lineas.map((l) => partesDelInsumo(l, rq.estado)))
 }
 
+/** ¿Todo lo que le falta recoger está prestado a otro código? */
+const prestadoEntero = (rq: RequerimientoListado) => esperaReposicion(rq.lineas.map((l) => partesDelInsumo(l, rq.estado)))
+
 /**
  * Las partes con lo que la OC no compró fuera de «por llegar»: nadie lo trae, así
  * que no detiene el paso en la compra. Lo que se pinta en la barra no cambia.
@@ -102,7 +108,7 @@ function partesParaElPaso(rq: RequerimientoListado): (PartesDelInsumo | null)[] 
 
 /** ¿En compra, con lo comprado ya en almacén y el resto sin ninguna compra? */
 function soloFaltaLoNoComprado(rq: RequerimientoListado): boolean {
-  return (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION') && !llegoTodo(rq) && yaLlegoTodo(partesParaElPaso(rq))
+  return (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION') && !llegoTodo(rq) && nadaPorLlegar(partesParaElPaso(rq))
 }
 
 /**
@@ -168,7 +174,7 @@ export function ResumenDeRequerimientos({
     }
   }
   const enCamino = requerimientos.filter((r) => abierto(r.estado)).length
-  const listos = requerimientos.filter((r) => r.estado === 'LISTO_EN_ALMACEN' || llegoTodo(r)).length
+  const listos = requerimientos.filter((r) => (r.estado === 'LISTO_EN_ALMACEN' && !prestadoEntero(r)) || llegoTodo(r)).length
   const quien = compran.size === 1 ? `que trae ${[...compran][0]}` : compran.size > 1 ? 'que traen Logística y Administración' : 'que se compran'
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-resumen-rq>
@@ -334,6 +340,8 @@ export function TarjetaRequerimiento({
     ? { etiqueta: 'Por validar', tono: 'aviso' as const, descripcion: 'Pedido de un área: valídalo para que pase a Almacén, corrígelo o recházalo.' }
     : enEspera
     ? { ...enEspera, descripcion: enEspera.etapa }
+    : prestadoEntero(rq)
+    ? ESPERA_REPOSICION
     : llegoTodo(rq)
       ? YA_LLEGO_TODO
       : soloFaltaLoNoComprado(rq)
@@ -531,6 +539,7 @@ const TITULO_PASO: Record<PasoDelRq, string> = {
 function PasosDelRequerimiento({ rq, enEspera }: { rq: RequerimientoListado; enEspera?: string }) {
   const actual = pasoDelRequerimiento(rq.estado, partesParaElPaso(rq))
   if (!actual) return null
+  const prestado = prestadoEntero(rq)
   // La validación de Requerimientos va solo en el pedido de un área.
   const pasos = PASOS_DEL_RQ.filter((p) => p !== 'VALIDACION' || pasaPorRequerimientos(rq))
   const indice = pasos.indexOf(actual)
@@ -554,6 +563,8 @@ function PasosDelRequerimiento({ rq, enEspera }: { rq: RequerimientoListado; enE
       </>
     ) : p === 'REVISION' && enEspera ? (
       enEspera
+    ) : p === 'EN_ALMACEN' && prestado ? (
+      ESPERA_REPOSICION.etiqueta
     ) : (
       TITULO_PASO[p]
     )
@@ -593,7 +604,7 @@ function PasosDelRequerimiento({ rq, enEspera }: { rq: RequerimientoListado; enE
       </ol>
       {/* El porcentaje es el promedio de las etapas de los insumos, no lo recibido (lo dice la «i» de la página).
           Con todo en almacén ya lo dicen los pasos, y un 85 % al lado parecía contradecirlos. */}
-      {rq.avance && actual !== 'ENTREGADO' && !llegoTodo(rq) && (
+      {rq.avance && actual !== 'ENTREGADO' && !llegoTodo(rq) && !prestado && (
         <p className="mt-1.5 text-xs text-texto-suave">
           Avance <span className="tabular font-medium text-texto">{porcentaje(rq.avance.porcentaje)}</span>
         </p>
@@ -746,9 +757,17 @@ function InsumoConPartes({
               </Parte>
             )}
             {partes.prestado > 0 && (
-              <Parte color="bg-aviso" cifra={`${cantidad(partes.prestado)} ${u}`} data-parte="prestado">
+              <Parte color="bg-acento" cifra={`${cantidad(partes.prestado)} ${u}`} data-parte="prestado">
                 <span className="font-medium text-aviso">{partes.prestado === 1 ? 'prestado a otro código' : 'prestados a otro código'}</span>
                 <span className="text-texto-suave"> · {partes.prestado === 1 ? 'espera' : 'esperan'} su reposición</span>
+                {autoriza && (
+                  <>
+                    {' '}
+                    <Link href="/almacen/prestamos" className="inline-flex min-h-6 items-center font-medium text-acento hover:underline pointer-coarse:min-h-11">
+                      Ver el préstamo
+                    </Link>
+                  </>
+                )}
               </Parte>
             )}
             {partes.porLlegar > 0 && (
@@ -939,7 +958,7 @@ function BarraDePartes({ partes, tonoPorLlegar, noSalio }: { partes: PartesDelIn
   const tramos = [
     { n: partes.entregado, clase: 'bg-texto-suave' },
     { n: partes.recoger, clase: 'bg-exito' },
-    { n: partes.prestado, clase: 'bg-aviso' },
+    { n: partes.prestado, clase: 'bg-acento' },
     { n: partes.porLlegar, clase: BARRA[tonoPorLlegar] },
     { n: partes.revisar, clase: 'bg-borde-fuerte' },
     { n: noSalio, clase: 'bg-aviso' },
