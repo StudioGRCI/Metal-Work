@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { DocumentoOrdenServicio } from '@/lib/documentos/orden-servicio'
 import { archivoDelProveedor } from '@/lib/documentos/nombre-de-archivo'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
+import { verOBajar } from '@/lib/dominio/archivos'
 import { servicioSinPapel } from '@/lib/dominio/logistica'
 import { cuentaDePago } from '@/lib/dominio/proveedores'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -26,7 +27,7 @@ function nombreDe(u: { nombres: string; apellidos: string } | null) {
 
 const numeroONulo = (v: number | null) => (v === null ? null : Number(v))
 
-export async function GET(_request: Request, context: RouteContext<'/compras/servicios/[id]/pdf'>) {
+export async function GET(request: Request, context: RouteContext<'/compras/servicios/[id]/pdf'>) {
   const perfil = await exigirSesion()
   const { id } = await context.params
   // Con la sesión de quien descarga: lo que el RLS le esconde no sale en el papel.
@@ -127,7 +128,7 @@ export async function GET(_request: Request, context: RouteContext<'/compras/ser
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${nombre}"`,
+      'Content-Disposition': `${verOBajar(request.url)}; filename="${nombre}"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

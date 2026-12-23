@@ -1,6 +1,6 @@
 'use client'
 
-import { ExternalLink } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useRef, useState, type FormEvent } from 'react'
 
@@ -107,7 +107,7 @@ export function FormularioCrearOt({
             acciones={
               cotizacion.urlPdf ? (
                 <EnlaceBoton href={cotizacion.urlPdf} target="_blank" rel="noopener noreferrer" variante="contorno" tamano="sm" data-ver-cotizacion>
-                  <ExternalLink aria-hidden className="size-3.5" />
+                  <FileText aria-hidden className="size-3.5" />
                   Ver la cotización
                 </EnlaceBoton>
               ) : undefined

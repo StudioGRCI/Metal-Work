@@ -292,6 +292,8 @@ export default async function PaginaPorCobrar() {
                           href={c.url}
                           target={c.archivo_mime === 'application/pdf' ? '_blank' : undefined}
                           rel="noreferrer"
+                          data-visor-nombre={`Cotización ${c.numero ?? 'sin número'}`}
+                          data-visor-detalle={c.cliente ?? undefined}
                           className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0"
                         >
                           {c.archivo_mime === 'application/pdf' ? <FileText aria-hidden className="size-3.5" /> : <Download aria-hidden className="size-3.5" />}

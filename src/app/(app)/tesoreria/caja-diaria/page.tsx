@@ -228,6 +228,7 @@ export default async function PaginaCajaDiaria({ searchParams }: PageProps<'/tes
                       target="_blank"
                       rel="noopener"
                       className="inline-flex min-h-11 items-center text-xs font-medium text-acento underline underline-offset-2 sm:min-h-0"
+                      data-visor-nombre={`${c.tipo === 'BANCO' ? 'Captura del saldo' : 'Foto del conteo'} · ${c.nombre}`}
                       data-captura-saldo={c.nombre}
                     >
                       {c.tipo === 'BANCO' ? 'Ver la captura del saldo' : 'Ver la foto del conteo'}

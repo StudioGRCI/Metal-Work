@@ -524,11 +524,11 @@ function nombreDeComprobante(tipo: string) {
   return tipo === 'FACTURA_COMPRA' ? 'Factura' : definir(TIPO_COMPROBANTE, tipo).etiqueta
 }
 
-function Archivo({ url, children }: { url: string | undefined; children: ReactNode }) {
+function Archivo({ url, de, children }: { url: string | undefined; de: Fila; children: ReactNode }) {
   // El texto va en un solo span: dentro del inline-flex de `toque`, el espacio
   // entre «Factura» y su número se perdía y se leía «FacturaF001-123».
   return url ? (
-    <a href={url} target="_blank" rel="noreferrer" className={`${toque} ${enlace}`}>
+    <a href={url} target="_blank" rel="noreferrer" data-visor-detalle={nombreDe(de)} className={`${toque} ${enlace}`}>
       <span>{children}</span>
     </a>
   ) : (
@@ -622,7 +622,7 @@ function Documentos({ f, urls, acceso }: { f: Fila; urls: Map<string, string>; a
         return (
           <li key={x.id} className="flex flex-wrap items-center gap-x-2">
             <span>
-              <Archivo url={x.bucket && x.ruta ? urls.get(claveDeArchivo(x.bucket, x.ruta)) : undefined}>
+              <Archivo de={f} url={x.bucket && x.ruta ? urls.get(claveDeArchivo(x.bucket, x.ruta)) : undefined}>
                 {nombreDeComprobante(x.tipo)} <span className="tabular">{x.numero}</span>
               </Archivo>
               {x.fecha && <span className="tabular text-texto-suave"> · {fecha(x.fecha)}</span>}
@@ -650,7 +650,7 @@ function Documentos({ f, urls, acceso }: { f: Fila; urls: Map<string, string>; a
         .map((d) => (
           <li key={d.id} title={d.nombre} className="flex flex-wrap items-center gap-x-2">
             <span>
-              <Archivo url={urls.get(claveDeArchivo(bucketDelDocumento(f, d), d.ruta))}>
+              <Archivo de={f} url={urls.get(claveDeArchivo(bucketDelDocumento(f, d), d.ruta))}>
                 {tipos[d.tipo] ?? d.tipo}
                 {d.numero && <span className="tabular"> {d.numero}</span>}
               </Archivo>
@@ -700,7 +700,7 @@ function Documentos({ f, urls, acceso }: { f: Fila; urls: Map<string, string>; a
         .map((d) => (
           <li key={d.id} title={d.nombre} className="text-texto-tenue">
             <span className="line-through">
-              <Archivo url={urls.get(claveDeArchivo(bucketDelDocumento(f, d), d.ruta))}>
+              <Archivo de={f} url={urls.get(claveDeArchivo(bucketDelDocumento(f, d), d.ruta))}>
                 {tipos[d.tipo] ?? d.tipo}
                 {d.numero && <span className="tabular"> {d.numero}</span>}
               </Archivo>
@@ -839,6 +839,7 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
               </p>
             )}
             <Vouchers
+              f={f}
               pagos={x.pagos.filter((p) => !p.boleta).map((p) => ({ ...p, moneda: x.moneda }))}
               bucket={() => BUCKET_PAGOS_FACTURAS}
               urls={urls}
@@ -861,7 +862,7 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
         )
       })}
       {/* La OS y, desde la migración 20261020210000, la OC con boleta: Tesorería las paga sin factura registrada. */}
-      <Vouchers pagos={f.pagos} bucket={(p) => bucketDelPago(f, p)} urls={urls} rotulo={conBoleta ? 'Voucher de la boleta' : 'Voucher'} />
+      <Vouchers f={f} pagos={f.pagos} bucket={(p) => bucketDelPago(f, p)} urls={urls} rotulo={conBoleta ? 'Voucher de la boleta' : 'Voucher'} />
       {[...descontado].map(([numero, monto]) => (
         <p key={numero} className="tabular text-texto-suave">
           <span className="whitespace-nowrap">{moneda(monto, mOc)}</span> de lo pagado de más se descontaron de la factura{' '}
@@ -878,7 +879,7 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
                   Devolución del {fecha(d.fecha)} · <span className="whitespace-nowrap">{moneda(d.monto, codigo(d.moneda))}</span>
                   {d.deja_pagada && ' · con lo que quedaba, la OC quedó pagada'}
                 </span>{' '}
-                <Archivo url={urls.get(claveDeArchivo(BUCKET_PAGOS_COMPRAS, d.archivo_ruta))}>Constancia de la devolución</Archivo>
+                <Archivo de={f} url={urls.get(claveDeArchivo(BUCKET_PAGOS_COMPRAS, d.archivo_ruta))}>Constancia de la devolución</Archivo>
               </span>
               {d.anulado_en && <span> · anulada{d.motivo_anulacion ? `: ${d.motivo_anulacion}` : ''}</span>}
             </li>
@@ -930,7 +931,9 @@ function Vouchers({
   bucket,
   urls,
   rotulo,
+  f,
 }: {
+  f: Fila
   pagos: { id: string; fecha: string; monto: number; moneda: string; ruta: string | null; cancela?: boolean | null; bucket?: string }[]
   bucket: (pago: { bucket?: string }) => string
   urls: Map<string, string>
@@ -941,7 +944,7 @@ function Vouchers({
     <ul className="space-y-0.5">
       {pagos.map((p, i) => (
         <li key={p.id}>
-          <Archivo url={p.ruta ? urls.get(claveDeArchivo(bucket(p), p.ruta)) : undefined}>
+          <Archivo de={f} url={p.ruta ? urls.get(claveDeArchivo(bucket(p), p.ruta)) : undefined}>
             {rotulo}
             {pagos.length > 1 ? ` ${i + 1}` : ''}
           </Archivo>{' '}
