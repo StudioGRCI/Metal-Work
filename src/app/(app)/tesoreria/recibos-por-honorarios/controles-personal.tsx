@@ -150,7 +150,7 @@ function FormularioPago({
         <Campo etiqueta="N.º de operación" htmlFor={`${prefijo}-operacion`} ayuda="El que da el banco, si lo hay.">
           <Entrada id={`${prefijo}-operacion`} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
         </Campo>
-        <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} monto={recibo.neto} prefijo={prefijo} costeo="horas" />
+        <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} monto={recibo.neto} prefijo={prefijo} costeo="personal" />
       </div>
       <Campo etiqueta="Voucher" htmlFor={`${prefijo}-archivo`} requerido>
         <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />

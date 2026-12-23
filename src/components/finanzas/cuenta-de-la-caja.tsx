@@ -42,6 +42,7 @@ const EN_EL_COSTEO = {
   compra: (codigo: string) =>
     `En el costeo no se cuenta dos veces: va al código de su compra cuando el material sale del almacén; si no es de ningún código o no pasa por el almacén, se queda en ${codigo}, el que anotaste.`,
   horas: (codigo: string) => `En el costeo deja de contar en ${codigo}, el que anotaste: se reparte entre las unidades por sus horas.`,
+  personal: (codigo: string) => `En el costeo deja de contar en ${codigo}, el que anotaste: a esta persona la cuentan sus horas o el pago que registra RR. HH.`,
   aparte: (codigo: string) => `En el costeo sigue contando en ${codigo}, el que anotaste.`,
 }
 

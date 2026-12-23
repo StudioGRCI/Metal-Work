@@ -335,7 +335,7 @@ const ANULAR = {
   poliza: { permiso: 'activos.gestionar', funcion: 'activos_anular_poliza', listo: 'Póliza anulada: queda a la vista con su motivo.' },
   transferencia: { permiso: 'activos.gestionar', funcion: 'activos_anular_transferencia', listo: 'Venta o traspaso anulado: el activo vuelve a estar en uso.' },
   documento: { permiso: 'activos.gestionar', funcion: 'activos_quitar_documento', listo: 'Documento quitado: queda a la vista con su motivo.' },
-  pago: { permiso: 'activos.pagar', funcion: 'activos_anular_pago', listo: 'Pago anulado: queda a la vista con su motivo.' },
+  pago: { permiso: 'activos.pagar', funcion: 'activos_anular_pago', listo: 'Anulado: queda a la vista con su motivo.' },
   baja: { permiso: 'activos.gestionar', funcion: 'activos_dar_de_baja', listo: 'Activo dado de baja.' },
 } as const
 
