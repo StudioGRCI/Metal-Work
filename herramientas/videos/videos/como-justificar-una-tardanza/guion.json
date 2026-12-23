@@ -16,8 +16,8 @@
       "tipo": "antes-despues",
       "antes": ["La tardanza contaba, aun con permiso", "Solo se podía anular la marca"],
       "ahora": {
-        "captura": "04-justificada",
-        "resalte": "llegada",
+        "captura": "03-ventana",
+        "resalte": ["etiqueta", "motivo"],
         "puntos": ["La justificas con su motivo", "La marca queda con su hora"]
       },
       "frases": [

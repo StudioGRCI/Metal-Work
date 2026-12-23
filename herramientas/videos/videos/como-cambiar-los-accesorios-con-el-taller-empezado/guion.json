@@ -16,8 +16,8 @@
       "tipo": "antes-despues",
       "antes": ["Con el taller empezado, la lista no cambiaba", "El PDF seguía diciendo lo de antes"],
       "ahora": {
-        "captura": "06-franja",
-        "resalte": "franja",
+        "captura": "04-accesorios",
+        "resalte": "fila",
         "puntos": ["Los accesorios sí se cambian", "Cada área recibe el aviso"]
       },
       "frases": [

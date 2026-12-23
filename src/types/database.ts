@@ -443,7 +443,7 @@ export type Database = {
           {
             foreignKeyName: "activo_transferencias_activo_id_fkey"
             columns: ["activo_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "activos"
             referencedColumns: ["id"]
           },
@@ -2260,21 +2260,21 @@ export type Database = {
           {
             foreignKeyName: "codigo_actividades_etapa_id_fkey"
             columns: ["etapa_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "codigo_etapas"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "codigo_actividades_plano_id_fkey"
             columns: ["plano_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "codigo_planos"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "codigo_actividades_subcontrato_id_fkey"
             columns: ["subcontrato_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "subcontratos"
             referencedColumns: ["id"]
           }
@@ -3148,7 +3148,7 @@ export type Database = {
           {
             foreignKeyName: "conformidad_salidas_movimiento_id_fkey"
             columns: ["movimiento_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "movimientos_materiales"
             referencedColumns: ["id"]
           },
@@ -3219,7 +3219,7 @@ export type Database = {
           {
             foreignKeyName: "contactos_cliente_cliente_id_fkey"
             columns: ["cliente_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "clientes"
             referencedColumns: ["id"]
           }
@@ -4846,7 +4846,7 @@ export type Database = {
           {
             foreignKeyName: "etapa_responsables_etapa_id_fkey"
             columns: ["etapa_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "codigo_etapas"
             referencedColumns: ["id"]
           },
@@ -5468,7 +5468,7 @@ export type Database = {
           {
             foreignKeyName: "garantia_reclamos_orden_id_fkey"
             columns: ["orden_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "ordenes_trabajo"
             referencedColumns: ["id"]
           },
@@ -5660,7 +5660,7 @@ export type Database = {
           {
             foreignKeyName: "guias_remision_compra_orden_compra_id_fkey"
             columns: ["orden_compra_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "ordenes_compra_materiales"
             referencedColumns: ["id"]
           }
@@ -6277,7 +6277,7 @@ export type Database = {
           {
             foreignKeyName: "material_fotos_material_id_fkey"
             columns: ["material_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "materiales"
             referencedColumns: ["id"]
           },
@@ -6496,7 +6496,7 @@ export type Database = {
           {
             foreignKeyName: "materiales_repetidos_repetido_id_fkey"
             columns: ["repetido_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "materiales"
             referencedColumns: ["id"]
           },
@@ -7086,6 +7086,7 @@ export type Database = {
           motivo_anulacion: string | null
           creado_en: string
           actualizado_en: string
+          como_se_paga: string | null
         }
         Insert: {
           id?: string
@@ -7101,6 +7102,7 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          como_se_paga?: string | null
         }
         Update: {
           id?: string
@@ -7116,6 +7118,7 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          como_se_paga?: string | null
         }
         Relationships: [
           {
@@ -7137,6 +7140,70 @@ export type Database = {
             columns: ["trabajador_id"]
             isOneToOne: false
             referencedRelation: "trabajadores"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      oficina_pagos_tesoreria: {
+        Row: {
+          id: string
+          pago_id: string
+          fecha_pago: string
+          monto: number
+          operacion: string | null
+          registrado_por: string
+          anulado_por: string | null
+          anulado_en: string | null
+          motivo_anulacion: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          pago_id: string
+          fecha_pago: string
+          monto: number
+          operacion?: string | null
+          registrado_por?: string
+          anulado_por?: string | null
+          anulado_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          pago_id?: string
+          fecha_pago?: string
+          monto?: number
+          operacion?: string | null
+          registrado_por?: string
+          anulado_por?: string | null
+          anulado_en?: string | null
+          motivo_anulacion?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oficina_pagos_tesoreria_anulado_por_fkey"
+            columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oficina_pagos_tesoreria_pago_id_fkey"
+            columns: ["pago_id"]
+            isOneToOne: false
+            referencedRelation: "oficina_pagos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oficina_pagos_tesoreria_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           }
         ]
@@ -8017,7 +8084,7 @@ export type Database = {
           {
             foreignKeyName: "ordenes_tributo_corrige_a_fkey"
             columns: ["corrige_a"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "ordenes_tributo"
             referencedColumns: ["id"]
           },
@@ -8097,7 +8164,7 @@ export type Database = {
           {
             foreignKeyName: "ordenes_tributo_pagos_orden_id_fkey"
             columns: ["orden_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "ordenes_tributo"
             referencedColumns: ["id"]
           },
@@ -9235,7 +9302,7 @@ export type Database = {
           {
             foreignKeyName: "ot_entregas_orden_id_fkey"
             columns: ["orden_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "ordenes_trabajo"
             referencedColumns: ["id"]
           },
@@ -9287,7 +9354,7 @@ export type Database = {
           {
             foreignKeyName: "ot_equipo_diseno_orden_id_fkey"
             columns: ["orden_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "ordenes_trabajo"
             referencedColumns: ["id"]
           }
@@ -10472,7 +10539,7 @@ export type Database = {
           {
             foreignKeyName: "ot_terminada_sin_etapas_orden_id_fkey"
             columns: ["orden_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "ordenes_trabajo"
             referencedColumns: ["id"]
           },
@@ -11048,7 +11115,7 @@ export type Database = {
           {
             foreignKeyName: "pagos_recibo_honorarios_recibo_id_fkey"
             columns: ["recibo_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "recibos_honorarios"
             referencedColumns: ["id"]
           },
@@ -12013,7 +12080,7 @@ export type Database = {
           {
             foreignKeyName: "plantillas_ficha_tipo_carroceria_id_fkey"
             columns: ["tipo_carroceria_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "tipos_carroceria"
             referencedColumns: ["id"]
           }
@@ -12163,7 +12230,7 @@ export type Database = {
           {
             foreignKeyName: "prestamos_entre_codigos_requerimiento_reposicion_id_fkey"
             columns: ["requerimiento_reposicion_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "requerimientos"
             referencedColumns: ["id"]
           }
@@ -12999,7 +13066,7 @@ export type Database = {
           {
             foreignKeyName: "registro_vehiculo_revisiones_registro_id_fkey"
             columns: ["registro_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "registro_vehiculos"
             referencedColumns: ["id"]
           },
@@ -13130,7 +13197,7 @@ export type Database = {
           {
             foreignKeyName: "registro_vehiculos_unidad_id_fkey"
             columns: ["unidad_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "unidades"
             referencedColumns: ["id"]
           }
@@ -14010,7 +14077,7 @@ export type Database = {
           {
             foreignKeyName: "requerimiento_sustentos_linea_fkey"
             columns: ["requerimiento_linea_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "requerimiento_lineas"
             referencedColumns: ["id"]
           },
@@ -14558,7 +14625,7 @@ export type Database = {
           {
             foreignKeyName: "rxh_personal_pagos_rxh_id_fkey"
             columns: ["rxh_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "rxh_personal"
             referencedColumns: ["id"]
           }
@@ -15279,7 +15346,7 @@ export type Database = {
           {
             foreignKeyName: "ssoma_epp_sin_reparto_movimiento_id_fkey"
             columns: ["movimiento_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "movimientos_materiales"
             referencedColumns: ["id"]
           }
@@ -16045,7 +16112,7 @@ export type Database = {
           {
             foreignKeyName: "tareos_reporte_linea_id_fkey"
             columns: ["reporte_linea_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "reporte_diario_personal"
             referencedColumns: ["id"]
           },
@@ -16587,7 +16654,7 @@ export type Database = {
           {
             foreignKeyName: "tramite_archivos_tramite_id_fkey"
             columns: ["tramite_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "tramites"
             referencedColumns: ["id"]
           }
@@ -16894,7 +16961,7 @@ export type Database = {
           {
             foreignKeyName: "tramites_renueva_a_fkey"
             columns: ["renueva_a"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "tramites"
             referencedColumns: ["id"]
           },
@@ -21214,6 +21281,10 @@ export type Database = {
         }
         Returns: null
       }
+      completar_monto_pen_de_compras: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       completar_monto_pen_de_servicios: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -25065,6 +25136,26 @@ export type Database = {
           pedida_en: string | null
         }[]
       }
+      oficina_dias_del_recibo: {
+        Args: {
+          p_trabajador: string | null
+          p_desde: string | null
+          p_hasta: string | null
+        }
+        Returns: number
+      }
+      oficina_pago_ya_no_dice: {
+        Args: {
+          p_pago: string | null
+        }
+        Returns: null
+      }
+      oficina_pago_ya_no_espera: {
+        Args: {
+          p_pago: string | null
+        }
+        Returns: null
+      }
       orden_compra_de_ruta: {
         Args: {
           p_ruta: string | null
@@ -26472,6 +26563,14 @@ export type Database = {
           p_etapa_id: string | null
         }
         Returns: null
+      }
+      recalcular_monto_pen_de_compras: {
+        Args: {
+          p_fecha: string | null
+          p_venta_vieja: number | null
+          p_venta_nueva: number | null
+        }
+        Returns: number
       }
       recalcular_monto_pen_de_servicios: {
         Args: {
@@ -28203,6 +28302,7 @@ export type Database = {
           p_monto: number | null
           p_aportes: number | null
           p_nota: string | null
+          p_ya_depositado: boolean | null
         }
         Returns: string
       }
@@ -29674,6 +29774,13 @@ export type Database = {
         }
         Returns: string
       }
+      tesoreria_anular_pago_sueldo_oficina: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
       tesoreria_pagar_rxh_personal: {
         Args: {
           p_id: string | null
@@ -29685,6 +29792,39 @@ export type Database = {
           p_monto_cuenta: number | null
         }
         Returns: string
+      }
+      tesoreria_pagar_sueldo_oficina: {
+        Args: {
+          p_id: string | null
+          p_pago_id: string | null
+          p_fecha_pago: string | null
+          p_monto: number | null
+          p_operacion: string | null
+          p_caja: string | null
+          p_monto_cuenta: number | null
+        }
+        Returns: string
+      }
+      tesoreria_sueldos_de_la_oficina: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string | null
+          nombre: string | null
+          cargo: string | null
+          desde: string | null
+          hasta: string | null
+          monto: number | null
+          registrado_en: string | null
+          pagado: boolean | null
+          banco: string | null
+          tipo_cuenta: string | null
+          numero_cuenta: string | null
+          cci: string | null
+        }[]
+      }
+      tesoreria_sueldos_por_pagar: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       texto_de_la_hoja: {
         Args: {

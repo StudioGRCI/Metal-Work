@@ -26,8 +26,8 @@
         "El voucher quedaba en un correo"
       ],
       "ahora": {
-        "captura": "05-ficha",
-        "resalte": "pagos",
+        "captura": "03-pago",
+        "resalte": "comprobante",
         "puntos": [
           "Lo que falta pagar, en una lista",
           "Cada pago con su comprobante"

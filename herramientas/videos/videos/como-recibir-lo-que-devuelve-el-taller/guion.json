@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["No siempre aparecía la entrega de antes", "Lo devuelto entraba suelto, sin su origen"],
-      "ahora": { "captura": "05-en-el-kardex", "resalte": "fila", "puntos": ["Eliges de qué entrega vuelve", "El precio lo pone el sistema"] },
+      "ahora": { "captura": "03-entregas", "resalte": "lista", "puntos": ["Eliges de qué entrega vuelve", "El precio lo pone el sistema"] },
       "frases": [
         "Antes, la entrega de hace días no siempre aparecía, y lo devuelto entraba suelto.",
         "Ahora salen todas, también las antiguas, y el precio lo pone el sistema."

@@ -162,8 +162,11 @@ try {
   )
   comprobar(fila.aprobacion === 'ANULADA' && fila.motivo_anulacion === MOTIVO && fila.anulada_por === ids[CUENTAS.gerencia] && fila.lineas === 1,
     `la OC quedó anulada por Gerencia con su motivo y su línea guardada (${JSON.stringify(fila)})`)
-  const [{ n: avisos }] = await consulta(`select count(*)::int as n from notificaciones where origen_id = $1 and titulo like 'Compra anulada:%'`, [oc[0].id])
-  comprobar(avisos === 1, `a Logística le llegó un solo aviso de la anulación (${avisos})`)
+  const [{ n: avisos, personas }] = await consulta(
+    `select count(*)::int as n, count(distinct usuario_id)::int as personas from notificaciones where origen_id = $1 and titulo like 'Compra anulada:%'`,
+    [oc[0].id],
+  )
+  comprobar(avisos >= 1 && avisos === personas, `a cada cuenta de Logística le llegó un solo aviso de la anulación (${avisos} para ${personas})`)
   // La ventana se cierra con el resultado de la acción; la pantalla repintada
   // llega después. `waitForLoadState('networkidle')` no la esperaba: la página
   // ya había llegado a ese estado al abrirse y vuelve en el acto.

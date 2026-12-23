@@ -686,6 +686,8 @@ Ninguno depende de otro:
 | 435 | `como-seguir-los-tiempos-de-cada-area` (RR. HH.) | recién preparado; fuera de cámara (`sembrar.mjs`) el supervisor de Producción sube el reporte de REP_CM_N3_10_26/42, el código vencido, y RR. HH. asigna dos etapas de otros códigos. Deja a una persona a cargo de la etapa vencida |
 | 448 | `como-armar-la-planilla-diaria` (RR. HH.) | recién preparado. Fuera de cámara el supervisor de Producción sube el reporte del último sábado de dos personas del taller, RR. HH. marca a una como que cobra con recibo por honorarios, y Gerencia de Producción y RR. HH. dan sus vistos: así se ve un domingo que nadie reportó y el aviso de quien no entra. Los importes se leen de la pantalla, porque cambian con el día del banco. Va antes de `como-registrar-un-permiso-y-revisar-las-tardanzas` y de los del recibo por honorarios del personal, que en un banco recién preparado marcan a Wilmer, el del domingo. Deja una planilla enviada |
 | 448 | `como-justificar-una-tardanza` (RR. HH.) | recién preparado. Usa a CARLOS VARGAS LEÓN, de la demostración, con tres tardanzas en el mes; si la fecha cambia, la captura deja justo tres. Fuera de cámara RR. HH. registra su permiso de 1 h, inventado, del día de la última. Deja esa tardanza justificada, y se detiene si ya tenía una. Al final comprueba que Portería lee la marca y no el motivo |
+| 461 | `como-pagar-los-sueldos-de-la-oficina` (Tesorería) | recién preparado: paga el sueldo del mes pasado de RENZO CÁRDENAS LUNA, que la demostración deja por pagar. Se detiene si ya está pagado |
+| 461 | `como-registrar-el-sueldo-de-una-persona-de-la-oficina` (RR. HH.) | recién preparado, del 16 del mes en adelante (antes la quincena no terminó y la pantalla no pregunta por el depósito). Registra una quincena inventada de MILAGROS SALAZAR RÍOS; el mes pasado, ya pagado, es de la demostración. Puede ir en el mismo banco que el anterior |
 
 - El plano de `como-poner-el-diseno-de-un-codigo-interno` lo dibuja `scripts/diseno-de-prueba.mjs`: un
   furgón de líneas, sin medidas, porque la revisión lee una cota con decimales como un importe.
@@ -740,8 +742,8 @@ códigos nuevos. Si un video se detiene, no se sigue con el que va detrás.
   cobrar, que saldrían en Cuentas por cobrar.
 
 Van fuera de las cadenas, cada uno sobre el banco que dice su fila: `como-hacer-la-oc-de-un-rq`,
-`como-armar-la-planilla-diaria`, `como-justificar-una-tardanza` y los de las dos secciones que siguen. De
-esos, solo `como-cerrar-el-costeo-de-un-codigo-interno` está también en una cadena: la 3, donde va primero.
+`como-armar-la-planilla-diaria`, `como-justificar-una-tardanza`, los dos de los sueldos de la oficina y los
+de las dos secciones que siguen. De esos, solo `como-cerrar-el-costeo-de-un-codigo-interno` está también en una cadena: la 3, donde va primero.
 
 Las cinco pueden correr a la vez si cada una tiene su copia del banco: su base, su servicio y su
 aplicación apuntando a ese servicio. A cuál va la captura lo dicen `BASE` (la dirección de la

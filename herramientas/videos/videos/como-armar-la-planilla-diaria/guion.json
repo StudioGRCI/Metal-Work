@@ -26,8 +26,8 @@
         "Las horas extras se pagaban de memoria"
       ],
       "ahora": {
-        "captura": "07-lista",
-        "resalte": "fila",
+        "captura": "10-persona",
+        "resalte": "persona",
         "puntos": [
           "Suma sola domingos y feriados",
           "Tú decides las horas extras"

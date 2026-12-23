@@ -43,8 +43,8 @@ const documentoDe = (id: string) => TERMINA_EN_UUID.exec(id)?.[0].toLowerCase() 
  * está dentro de un pliegue cerrado cuenta: se abre al llegar.
  */
 function filaDe(id: string): HTMLElement | null {
-  const exacta = document.getElementById(id)
-  if (exacta) return exacta
+  const exactas = id ? [...document.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`)] : []
+  if (exactas.length > 0) return exactas.find((f) => f.getClientRects().length > 0) ?? exactas[0]
   const documento = documentoDe(id)
   if (!documento) return null
   const filas = [...document.querySelectorAll<HTMLElement>(`[data-fila-de~="${documento}"]`)]
@@ -66,15 +66,15 @@ const estaALaVista = ({ top, bottom }: DOMRect) => top >= 64 && bottom <= window
 /**
  * La tarjeta (`article`, o el `div` de `Tarjeta`) y la fila de una tabla reciben
  * el cursor sin nombre, y el lector de pantalla no decía en cuál cayó: llevan el
- * de su título. La fila de una tabla, además, el de sus celdas con
- * `data-nombra-la-fila` («Aprobada»), si están a la vista.
+ * de su título y el de lo que adentro lleve `data-nombra-la-fila` («Aprobada»), si
+ * está a la vista.
  */
 function nombrar(fila: HTMLElement) {
   if (!fila.matches('article, tr, div') || fila.hasAttribute('aria-label') || fila.hasAttribute('aria-labelledby')) return
   const esFila = fila.tagName === 'TR'
   const titulo = fila.querySelector('h2, h3, h4') ?? fila.querySelector(esFila ? 'td' : 'p')
   if (!titulo) return
-  const partes = [titulo, ...(esFila ? fila.querySelectorAll('td[data-nombra-la-fila]') : [])].filter((p) => p.getClientRects().length > 0)
+  const partes = [titulo, ...fila.querySelectorAll('[data-nombra-la-fila]')].filter((p) => p.getClientRects().length > 0)
   if (partes.length === 0) return
   partes.forEach((parte, n) => {
     if (!parte.id) parte.id = `titulo-del-aviso-${documentoDe(idDeLaDireccion()) ?? 'fila'}-${n}`
@@ -137,14 +137,19 @@ export function IrALaTarjetaDelAviso({ siNoEsta }: { siNoEsta?: string } = {}) {
       if (id === buscado && id !== pedido) return
       pedido = null
       buscado = id
-      const tarjeta = id ? filaDe(id) : null
+      let tarjeta = id ? filaDe(id) : null
+      // Dentro de un pliegue cerrado, la ficha del teléfono y la fila del monitor
+      // no se distinguen: la que se ve se elige con él abierto.
+      if (tarjeta) {
+        abrirSusPliegues(tarjeta)
+        tarjeta = filaDe(id) ?? tarjeta
+      }
       const documento = documentoDe(id)
       vez += 1
       setFalta(tarjeta || !documento ? null : `${documento} ${vez}`)
       marcada?.removeAttribute('data-del-aviso')
       marcada = tarjeta
       if (!tarjeta) return
-      abrirSusPliegues(tarjeta)
       tarjeta.setAttribute('data-del-aviso', '')
       tarjeta.tabIndex = -1
       nombrar(tarjeta)

@@ -26,8 +26,8 @@
         "La luz de noviembre caía en diciembre"
       ],
       "ahora": {
-        "captura": "04-noviembre",
-        "resalte": "fila",
+        "captura": "02-formulario",
+        "resalte": ["concepto", "fechas"],
         "puntos": [
           "Lo registra quien paga, con su voucher",
           "Cada gasto, en el mes de su consumo"

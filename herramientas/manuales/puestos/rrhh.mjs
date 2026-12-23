@@ -50,6 +50,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Los sueldos de la oficina los paga Tesorería desde el sistema**: registras el sueldo en Pagos de la oficina como siempre y a Tesorería le llega el aviso para depositarlo. Ahí mismo, y en la hoja de la persona, ves si ya se pagó, qué día y cuánto se depositó. El que Tesorería ya pagó se anula después de que ella anule su pago.',
     '**La planilla diaria paga el mes completo**: entran solos los domingos y feriados de quien fue al menos un día de esa semana, y quien no falta cobra su remuneración entera. Si alguien trabajó un domingo o un feriado, la pantalla lo nombra: esas horas van sin recargo hasta que el contador confirme cuánto se le suma.',
     '**Quien cobra con recibo por honorarios ya no entra en la planilla diaria**: la pantalla dice a quién deja fuera. Al cargar su recibo ves lo que tiene por sumar, como sus horas extras, y marcas si el monto ya lo lleva.',
     '**Justificas una tardanza** con su motivo, en **Tardanzas**, tarjeta «Cada llegada tarde». La hora queda como se marcó y deja de contar para el descuento; si ya se le había restado, se le devuelve en su próximo pago.',
@@ -122,6 +123,17 @@ const puesto = {
       ],
     },
     {
+      titulo: 'Registrar el sueldo de una persona de la oficina',
+      cuando: 'Cada vez que se le paga: por semana, por quincena o por mes.',
+      pasos: [
+        'En **Pagos de la oficina**, toca [[Registrar pago]] y elige a la persona y sus días.',
+        'Escribe su sueldo de esos días, antes de descuentos: las tardanzas y los permisos se restan solos. A quien cobra con recibo por honorarios no se le resta nada aquí.',
+        'Si la ventana dice que unos días se los paga la planilla diaria, no los pongas en ese pago; si dice que otros nadie se los paga y estuvo en la oficina, regístralos aparte.',
+        'Si los días ya pasaron, contesta si ya se depositó. El que falta le llega a Tesorería; el que ya se depositó, no.',
+        'A quien cobra con recibo por honorarios le paga su recibo: su sueldo se registra igual, solo para el costeo. Si unos días de antes de sus recibos se le depositaron como sueldo, elige «Ya se depositó» y ningún recibo los paga otra vez.',
+      ],
+    },
+    {
       titulo: 'Permisos, tardanzas, observaciones, planillas y costeo',
       cuando: 'Cuando hace falta, y cada mes.',
       pasos: [
@@ -130,7 +142,6 @@ const puesto = {
         'En **Observaciones**, [[Registrar observación]]. No se borran: se anulan con su motivo.',
         'En **Planillas**, [[Importar del Excel]] la planilla del mes y [[Cerrar planilla]]. La que creaste con otro mes u otro tipo, y todavía no tiene personas, se quita con [[Quitar planilla]].',
         'En **Costeo por código**, [[Cargar horas]] las que no vienen del reporte diario.',
-        'En **Pagos de la oficina**, [[Registrar pago]]. Si la ventana dice que unos días se los paga la planilla diaria, no los pongas en ese pago; si dice que otros nadie se los paga y estuvo en la oficina, regístralos aparte.',
       ],
     },
     {

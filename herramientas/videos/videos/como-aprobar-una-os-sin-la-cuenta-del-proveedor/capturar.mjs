@@ -70,9 +70,9 @@ try {
   const aprobar = form.locator(`[data-aprobar-sin-cuenta="${OS}"]`)
   await tomar('03-motivo', { motivo: campo, aprobar }, { arriba: tarjeta })
 
-  // 4. Aprobada: la OS sale de la lista de lo que espera tu firma.
+  // 4. Aprobada: la OS ya no espera tu firma, y su tarjeta lo dice.
   await aprobar.click()
-  await tarjeta.waitFor({ state: 'detached', timeout: 30000 })
+  await tarjeta.locator(`[data-decidida="${OS}"]`).waitFor({ timeout: 30000 })
   await pagina.waitForTimeout(600)
   await tomar('04-aprobada', { titulo: cenido(principal.locator('h1')) }, { arriba: principal.locator('h1') })
 

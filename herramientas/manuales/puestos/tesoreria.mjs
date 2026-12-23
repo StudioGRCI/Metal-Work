@@ -7,6 +7,8 @@
 const puesto = {
   archivo: 'Manual-de-Tesoreria',
   cuenta: 'tesoreria',
+  // Sale en la ventana de un cobro o de un pago, solo si en esa cuenta ya hay un movimiento igual anotado a mano.
+  botonesSinVer: ['Es este que ya anoté'],
   titulo: 'Tesorería',
   subtitulo: 'Cobrar, pagar, la planilla diaria y la caja de cada día',
   ficha: [
@@ -16,10 +18,10 @@ const puesto = {
     ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
   ],
   intro:
-    'Tesorería cobra las facturas de venta, paga las facturas de compra, la OC de cada área, los servicios, los recibos por honorarios, los tributos y la planilla diaria, y lleva la caja diaria de cada cuenta, con su cierre contra el estado de cuenta del banco. Registra además cada gasto del mes que paga, con su comprobante, y revisa que el cliente esté al día antes de que salga su vehículo.',
+    'Tesorería cobra las facturas de venta, paga las facturas de compra, la OC de cada área, los servicios, los recibos por honorarios, los tributos, la planilla diaria y los sueldos de la oficina, y lleva la caja diaria de cada cuenta, con su cierre contra el estado de cuenta del banco. Registra además cada gasto del mes que paga, con su comprobante, y revisa que el cliente esté al día antes de que salga su vehículo.',
   columnas: {
     ves: [
-      '**Tesorería**: Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios, Pago de tributos, Gastos del mes, Control de activos y Planilla diaria.',
+      '**Tesorería**: Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios, Pago de tributos, Gastos del mes, Control de activos, Planilla diaria y Sueldos de la oficina.',
       '**Consultas**: Cotización y Control de compras.',
       '**Reportar**: Reportar incidente y Reportar avería.',
     ],
@@ -27,6 +29,7 @@ const puesto = {
       'Cada **cobro** y cada **pago**, con su voucher.',
       'Los ingresos, egresos y transferencias de la **caja diaria**, y el cierre de cada día.',
       'El pago de la **planilla diaria**, con su comprobante y su boleta.',
+      'El depósito de los **sueldos de la oficina** que registra RR. HH.',
       'El pago de cada **orden de tributos**, con su constancia.',
       'La **revisión de la salida** de cada vehículo y la liberación de la unidad terminada.',
       'Los **gastos del mes** que pagas (luz, agua, internet…), con su comprobante.',
@@ -40,9 +43,11 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Sueldos de la oficina**: cuando RR. HH. registra el sueldo de una persona de la oficina te llega el aviso y sale en esta pantalla, con su cuenta de banco. Registras de qué cuenta salió, qué día y cuánto se depositó, y su egreso sale solo en la **Caja diaria**, sin el nombre de la persona. No lo anotes a mano.',
     '**Pago de tributos**: cada tributo que declara Contabilidad te llega con su propia orden, ya aprobada por Gerencia. La pagas entera, con su número de operación y su constancia, y el egreso sale solo en tu caja diaria. El sistema te avisa antes del vencimiento.',
     '**No se paga más de lo que se debe**: en Pagos de servicio y en el SOAT o el seguro, un importe mayor a lo que falta no se registra. Se puede pagar menos: la ventana dice cuánto quedaría. Si otra persona cambió lo que falta mientras tenías la ventana abierta, te lo dice y conserva lo que escribiste.',
     '**Un cobro o un pago mal registrado se anula en orden**: si otro dejó cerrado el documento contando ese, la ventana dice cuál anular primero, con su importe y su fecha.',
+    '**La OC con boleta que diste por pagada con menos**: si anulas un pago con el que contabas, la OC vuelve a deber lo que falta. La ventana «Anular» dice cuánto, y al pagarla decides otra vez si queda pagada.',
     '**El recibo por honorarios de quien trabaja aquí** está en **Recibos por honorarios**, pestaña [[Personal de la casa]]. Lo carga RR. HH. (o Contabilidad, el que falta), lo aprueba Gerencia y lo pagas tú. Contabilidad puede cargar también el que falte de un contratista de mano de obra.',
     '**La planilla diaria trae también los domingos y feriados** de cada persona: quien no faltó cobra su remuneración entera. Quien cobra con recibo por honorarios ya no viene en ella: le pagas su recibo.',
     '**Hay personas que cobran en efectivo**: llevan la marca «Efectivo». Págales aparte, desde la cuenta de efectivo de la caja, y sube como comprobante el papel que firmaron con su nombre, DNI y teléfono, escritos de su puño. Es el respaldo ante SUNAFIL.',
@@ -158,10 +163,21 @@ const puesto = {
       ],
     },
     {
+      titulo: 'Pagar los sueldos de la oficina',
+      cuando: 'Cuando RR. HH. registra el sueldo y te llega el aviso.',
+      pasos: [
+        'En **Sueldos de la oficina**, toca [[Registrar pago]] en la persona. La ventana repite su cuenta; si cobra en efectivo o no tiene cuenta, lo dice.',
+        'Pon el día, el N.º de operación, lo que se depositó y la cuenta de la que salió. Si se le retuvo AFP, ONP o renta, pon lo que recibió, que es menos que el sueldo.',
+        'Su egreso entra solo a la **Caja diaria** y RR. HH. recibe el aviso. Si ya lo habías anotado a mano, elige [[Es este que ya anoté]] y no se suma otra vez.',
+        'Uno mal registrado se anula con su motivo en «Pagados», y el sueldo vuelve a quedar por pagar.',
+      ],
+      captura: { ruta: '/tesoreria/sueldos-oficina', pie: 'Los sueldos de la oficina por pagar, con la cuenta de cada persona.' },
+    },
+    {
       titulo: 'Llevar y cerrar la caja del día',
       cuando: 'Cada día.',
       pasos: [
-        'En **Caja diaria** entran solos los cobros y los pagos de facturas, órdenes, recibos, tributos, planilla diaria, gastos del mes y activos. No los anotes a mano.',
+        'En **Caja diaria** entran solos los cobros y los pagos de facturas, órdenes, recibos, tributos, planilla diaria, sueldos de la oficina, gastos del mes y activos. No los anotes a mano.',
         'Lo demás lo anotas tú, como ingreso o egreso: por ejemplo, las comisiones del banco. Entre cuentas, como transferencia. Lo que anotaste a mano y después reconociste como un pago o un cobro dice de cuál es, y se anula desde ahí.',
         'Cierra el día de cada cuenta contra el estado de cuenta del banco, del más antiguo al más reciente. Los días cerrados quedan con su captura.',
       ],
