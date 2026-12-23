@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compradoParaSi, enlazarReemplazos, nadaParaSi, pasaLoDisenado, soloVaPorOtro } from './reemplazos-de-material.ts'
+import { compradoParaSi, enlazarReemplazos, nadaParaSi, pasaLoDisenado, pedidoSinComprar, soloVaPorOtro } from './reemplazos-de-material.ts'
 
 const m = (id, disenado, comprado = 0) => ({ material_id: id, material: id.toUpperCase(), unidad: 'UND', disenado, comprado })
 const par = (pedido_id, puesto_id, cantidad = 1) => ({ pedido_id, puesto_id, cantidad })
@@ -64,11 +64,47 @@ test('en cadena o cruzados, lo suyo sí se compró: en otro material', () => {
 })
 
 test('pasa lo diseñado sin contar lo del otro ni las milésimas del redondeo', () => {
-  const x = { disenado: 10, comprado: 12.667, salido: 0, reemplazado_por: [], en_lugar_de: ['A', 'B'], cantidad_en_lugar_de: 2.666 }
+  const x = { disenado: 10, comprado: 12.667, salido: 0, pedido: 0, unidad: 'UND', reemplazado_por: [], en_lugar_de: ['A', 'B'], cantidad_en_lugar_de: 2.666 }
   assert.equal(pasaLoDisenado(x), false)
   assert.equal(pasaLoDisenado({ ...x, comprado: 12.669 }), true)
   assert.equal(pasaLoDisenado({ ...x, salido: 13 }), true)
   assert.equal(pasaLoDisenado({ ...x, en_lugar_de: [], cantidad_en_lugar_de: 0, comprado: 10.001 }), true)
   assert.equal(pasaLoDisenado({ ...x, en_lugar_de: [], cantidad_en_lugar_de: 0, comprado: 10 }), false)
   assert.equal(pasaLoDisenado({ ...x, disenado: null }), false)
+  // Lo que sigue en requerimiento se suma: pedido dos veces pasa lo diseñado aunque nadie lo compre.
+  const y = { ...x, comprado: 0, en_lugar_de: [], cantidad_en_lugar_de: 0 }
+  assert.equal(pasaLoDisenado({ ...y, pedido: 10 }), false)
+  assert.equal(pasaLoDisenado({ ...y, pedido: 20 }), true)
+  assert.equal(pasaLoDisenado({ ...y, comprado: 7, salido: 2, pedido: 3 }), false)
+  assert.equal(pasaLoDisenado({ ...y, comprado: 7, pedido: 4 }), true)
+  assert.equal(pasaLoDisenado({ ...y, disenado: null, pedido: 4 }), false)
+})
+
+test('pedir otra vez lo que ya se compró en otra marca pasa lo diseñado', () => {
+  const enOtraMarca = (cantidad, unidad = 'UND') => [{ material: 'X', unidad, cantidad }]
+  const x = { disenado: 4, comprado: 0, salido: 0, pedido: 4, unidad: 'UND', reemplazado_por: enOtraMarca(4), en_lugar_de: [], cantidad_en_lugar_de: 0 }
+  assert.equal(pasaLoDisenado(x), true)
+  assert.equal(pasaLoDisenado({ ...x, pedido: 1 }), true)
+  // Una parte se compró en otra marca y el resto sigue pedido: es justo lo diseñado, también con el tercio redondeado.
+  assert.equal(pasaLoDisenado({ ...x, pedido: 1, reemplazado_por: enOtraMarca(3) }), false)
+  assert.equal(pasaLoDisenado({ ...x, disenado: 10, pedido: 6.666, reemplazado_por: enOtraMarca(3.335) }), false)
+  // Sin nada pendiente, comprar de más en otra marca no se juzga aquí: lo dice la fila del reemplazo.
+  assert.equal(pasaLoDisenado({ ...x, pedido: 0, reemplazado_por: enOtraMarca(6) }), false)
+  // En otra unidad las cantidades no se suman.
+  assert.equal(pasaLoDisenado({ ...x, pedido: 1, reemplazado_por: enOtraMarca(4, 'KG') }), false)
+})
+
+test('lo que sigue pedido se dice, también con una parte ya comprada o salida', () => {
+  const uno = (mas) => ({ disenado: 4, comprado: 0, salido: 0, pedido: 4, reemplazado_por: [], en_lugar_de: [], cantidad_en_lugar_de: 0, ...mas })
+  assert.equal(pedidoSinComprar(uno({})), 4)
+  assert.equal(pedidoSinComprar(uno({ pedido: 3 })), 3)
+  assert.equal(pedidoSinComprar(uno({ pedido: 0 })), 0)
+  assert.equal(pedidoSinComprar(uno({ comprado: 1, pedido: 3 })), 3)
+  assert.equal(pedidoSinComprar(uno({ salido: 1, pedido: 3 })), 3)
+  // Lo comprado va en lugar de otro: lo suyo sigue pedido y sin comprar.
+  assert.equal(pedidoSinComprar(uno({ comprado: 2, en_lugar_de: ['A'], cantidad_en_lugar_de: 2 })), 4)
+  // Con reemplazo para una parte, el resto pedido también se dice.
+  assert.equal(pedidoSinComprar(uno({ pedido: 1, reemplazado_por: [{ material: 'X', unidad: 'UND', cantidad: 3 }] })), 1)
+  // Fuera de la lista de Diseño no hay nada que pedir.
+  assert.equal(pedidoSinComprar(uno({ disenado: null })), 0)
 })

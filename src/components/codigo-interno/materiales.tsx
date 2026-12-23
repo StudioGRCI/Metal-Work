@@ -3,12 +3,21 @@ import type { ReactNode } from 'react'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import type { LineaDeMaterial, LineaPedida, MaterialComparado } from '@/lib/datos/diseno-codigos'
-import { comparacionMaterial, textoDelReemplazo, textoEnLugarDe } from '@/lib/dominio/diseno-codigos'
+import { COMO_VA, comparacionMaterial, textoDeLoPedido, textoDelReemplazo, textoEnLugarDe } from '@/lib/dominio/diseno-codigos'
 import { definir } from '@/lib/dominio/estados'
 import { compradoParaSi } from '@/lib/dominio/reemplazos-de-material'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { cantidad, fecha, parteDe, porcentaje } from '@/lib/format'
 import { cn } from '@/lib/utils'
+
+/** Lo que quiere decir cada «Cómo va», uno por renglón, para la «i» de la tabla. */
+export function AyudaDeComoVa() {
+  return COMO_VA.map(([estado, quiereDecir]) => (
+    <span key={estado} className="mt-1.5 block">
+      <strong className="font-medium text-texto">{estado}:</strong> {quiereDecir}
+    </span>
+  ))
+}
 
 /**
  * Material por material: lo que puso Diseño, lo comprado por OC y lo salido del
@@ -36,6 +45,7 @@ export function TablaComparada({ materiales }: { materiales: MaterialComparado[]
             const como = comparacionMaterial(m)
             const enSuLugar = textoDelReemplazo(m)
             const enLugarDe = textoEnLugarDe(m)
+            const pedido = textoDeLoPedido(m)
             // Fuera de la lista y por uno solo: va justo debajo de él, que ya lo nombra.
             const yaDicho = m.disenado === null && m.en_lugar_de.length === 1 && compradoParaSi(m) === 0
             return (
@@ -52,6 +62,7 @@ export function TablaComparada({ materiales }: { materiales: MaterialComparado[]
                   </p>
                   {enSuLugar && <p className="wrap-anywhere text-xs text-texto">{enSuLugar}</p>}
                   {enLugarDe && <p className={cn('wrap-anywhere text-xs text-texto', yaDicho && 'hidden sm:block')}>{enLugarDe}</p>}
+                  {pedido && <p className="wrap-anywhere text-xs text-texto">{pedido}</p>}
                 </TD>
                 <TD className="tabular text-right align-top">{m.disenado === null ? '—' : cantidad(m.disenado)}</TD>
                 {/* Cada cantidad con su parte de lo diseñado (DKS, 27/10/2026: porcentaje y costo); sin soles, que Diseño y el taller no ven.

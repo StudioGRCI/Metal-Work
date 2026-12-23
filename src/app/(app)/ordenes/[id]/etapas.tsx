@@ -452,7 +452,7 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
         <h3 ref={refTitulo} tabIndex={-1} className="scroll-mt-20 text-base font-semibold text-texto outline-none">{corrigiendo ? 'Editar o agregar etapas' : 'Definir etapas de esta OT'}</h3>
         <p className="mt-1 text-sm text-texto-suave">
           {corrigiendo
-            ? 'Cambia el nombre, el área o el peso de cada etapa, o agrega otra. Se puede guardar por partes hasta llegar al 100 %; una etapa con avance no se quita.'
+            ? 'Cambia el nombre, el área o el peso de cada etapa, o agrega otra. Se puede guardar por partes hasta llegar al 100 %; una etapa con avance no se quita, y la que ya tiene actividades o materiales no cambia de área.'
             : 'Crea cada etapa con su área responsable y su peso. Puedes guardar por partes: lo que falte para el 100 % queda por contemplar y se completa después. Administración añadirá las fechas.'}
         </p>
       </div>
