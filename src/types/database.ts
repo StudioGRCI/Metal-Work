@@ -24538,6 +24538,10 @@ export type Database = {
           estado: string | null
         }[]
       }
+      mi_cuenta_esta_de_baja: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       mi_rol: {
         Args: Record<PropertyKey, never>
         Returns: string

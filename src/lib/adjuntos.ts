@@ -1,6 +1,6 @@
 import { type AdjuntoRepetido, registrarAdjunto } from '@/app/(app)/ordenes/[id]/acciones-adjuntos'
 import { motivoDeSubida, type ResultadoAccion } from '@/lib/acciones'
-import { laPestanaEsDeLaVersionAnterior, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seguirConLaCuentaDeLaPestana } from '@/lib/envio'
+import { laPestanaEsDeLaVersionAnterior, quitarConLaCuenta, SE_ACTUALIZO_EL_SISTEMA, seCerroLaSesion, seguirConLaCuentaDeLaPestana, SESION_CERRADA, SESION_CERRADA_EN_DUDA } from '@/lib/envio'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
 import { createClient } from '@/lib/supabase/client'
 import type { ParteDeFicha } from '@/lib/dominio/ficha-tecnica'
@@ -26,6 +26,10 @@ const TIPOS = {
   png: 'image/png',
 } as const
 
+// Los que quedaron sin respuesta: con la sesión cerrada después, «vuelve a
+// enviarlo» dejaba el mismo archivo dos veces en la orden.
+const enDuda = new Set<string>()
+
 export async function subirAdjunto(
   ordenId: string,
   archivo: File,
@@ -50,6 +54,8 @@ export async function subirAdjunto(
   const contentType = TIPOS[ext]
   const supabase = createClient()
 
+  const cual = `${ordenId}|${tipo}`
+  if (enDuda.has(cual) && seCerroLaSesion()) return { ok: false, error: SESION_CERRADA_EN_DUDA }
   // La cadena pudo empezar con la cuenta de la pantalla y llegar aquí con la
   // de otra pestaña: el archivo saldría a su nombre (`seguirConLaCuentaDeLaPestana`).
   seguirConLaCuentaDeLaPestana()
@@ -75,7 +81,7 @@ export async function subirAdjunto(
   // ninguna fila nombra no lo ve nadie más que quien lo subió. Pasó una vez con
   // el Excel de un cronograma. Sin respuesta se pregunta otra vez con la misma
   // ruta, que `ot_adjuntos` no deja repetir.
-  return anotarSinDejarloSuelto({
+  const quedo = await anotarSinDejarloSuelto({
     bucket: 'adjuntos-ot',
     ruta,
     // `datos` (el archivo repetido) es solo de la ficha técnica, que no pasa por aquí.
@@ -85,6 +91,10 @@ export async function subirAdjunto(
     },
     sinRespuesta: NO_SE_SABE_SI_QUEDO,
   })
+  if (quedo.ok) enDuda.delete(cual)
+  else if (quedo.error === NO_SE_SABE_SI_QUEDO) enDuda.add(cual)
+  else if (quedo.error === SESION_CERRADA && enDuda.has(cual)) return { ok: false, error: SESION_CERRADA_EN_DUDA }
+  return quedo
 }
 
 /**
