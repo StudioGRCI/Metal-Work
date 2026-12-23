@@ -2,9 +2,11 @@
 -- conectadas pero independientes», decisión 4: «el estado de la OT sale de lo
 -- registrado y el acta la registra Administración»). Cada paso con la cuenta
 -- del puesto que lo da y `set local role authenticated`:
---   * Supervisión reporta por el código y la OT pasa sola a «En proceso» y a
---     «Terminada», sin el permiso de cambiar estados; si anula sus reportes, la
---     OT vuelve a donde dicen los registros;
+--   * Supervisión reporta por el código y la OT pasa sola a «En proceso», sin el
+--     permiso de cambiar estados; si anula sus reportes, la OT vuelve a donde
+--     dicen los registros. Desde la migración 20270101100000 termina sola cuando
+--     las áreas de la unidad cierran su etapa, y la de un código sin etapas la da
+--     por terminada Administración (el detalle, en los checks 610 a 612);
 --   * lo mismo con la etapa del código que marca cada área (inicio, fin y
 --     reabrir), con el visto bueno de un accesorio, con el primer paso de la
 --     verificación y, en la OT sin código, con su hoja;
@@ -173,6 +175,39 @@ create function pg_temp.actividad(p_codigo text, p_descripcion text) returns tex
      and lower(a.descripcion) = lower(p_descripcion);
 $$;
 
+-- Administración da por terminada la OT de un código sin etapas, y lo deshace.
+create function pg_temp.la_termina_administracion(p_clave text, p_nota text) returns void language plpgsql as $$
+begin
+  perform pg_temp.como('oficina');
+  set local role authenticated;
+  perform public.dar_por_terminada_la_ot(pg_temp.id(p_clave), p_nota);
+  perform pg_temp.cierre();
+  reset role;
+end $$;
+-- Recursos Humanos le da a Maestranza la única etapa de la unidad y marca que no
+-- lleva las otras dos áreas.
+create function pg_temp.solo_maestranza(p_clave text, p_codigo text) returns void language plpgsql as $$
+begin
+  perform pg_temp.como('rrhh');
+  set local role authenticated;
+  perform set_config('prueba.' || p_clave,
+    public.guardar_etapa_codigo(null, p_codigo, 'Habilitado', (select a.id from public.areas a where a.codigo = 'MTZ'),
+                                pg_temp.dia(4), pg_temp.dia(-5))::text, true);
+  perform public.marcar_area_que_no_lleva(p_codigo, a.id, 'Check 581: la unidad es solo de Maestranza')
+    from public.areas a where a.codigo in ('PRD', 'ACB');
+  perform pg_temp.cierre();
+  reset role;
+end $$;
+-- Supervisión da por terminada la etapa de Maestranza.
+create function pg_temp.cierra_maestranza(p_clave text, p_dias_atras integer) returns void language plpgsql as $$
+begin
+  perform pg_temp.como('sup');
+  set local role authenticated;
+  perform public.marcar_etapa_codigo(pg_temp.id(p_clave), 'FIN', pg_temp.dia(p_dias_atras), null);
+  perform pg_temp.cierre();
+  reset role;
+end $$;
+
 -- ============================================================ 0. Lo que quedó al aplicar
 select test.afirmar(
   (select bool_and(modo = 'SE_QUITA' and gobernada) and count(*) = 3 from public.reglas_entre_areas
@@ -233,7 +268,8 @@ select test.afirmar(public.la_ot_avanzo(pg_temp.id('ot_a')) = 'la OT ya está en
   'y la ficha ya no se corrige: la OT ya está en proceso');
 reset role;
 
--- Al 100 % pasa a «Terminada», y Tesorería y quien entrega reciben su aviso.
+-- Su código no tiene etapas: con el 100 % de lo reportado sigue en proceso, y la
+-- da por terminada Administración. Tesorería y quien entrega reciben su aviso.
 select pg_temp.como('sup');
 set local role authenticated;
 select pg_temp.reportar('r2', 'QA581A SR/1', 2,
@@ -241,34 +277,43 @@ select pg_temp.reportar('r2', 'QA581A SR/1', 2,
 select pg_temp.cierre();
 reset role;
 select test.afirmar(
-  (select estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO'
-          and estado_segun_detalle = format('El avance del código %s llegó al 100 %% el %s.',
-                                            pg_temp.txt('cod_ot_a'), to_char(pg_temp.dia(2), 'DD/MM/YYYY'))
-          and (fecha_fin_real at time zone 'America/Lima')::date = pg_temp.dia(2)
+  (select estado = 'EN_PROCESO' and estado_segun = 'PRIMER_REGISTRO' and fecha_fin_real is null from pg_temp.ot('ot_a'))
+  and (select avance = 100 and not termino from public.ot_lo_registrado(pg_temp.id('ot_a'))),
+  'el 100 % de lo reportado, sin etapas, no pasa la OT a «Terminada»');
+select pg_temp.la_termina_administracion('ot_a', null);
+select test.afirmar(
+  (select estado = 'TERMINADA' and estado_segun = 'TRABAJO_TERMINADO'
+          and estado_segun_detalle = format('El código %s no tiene etapas: Administración dio por terminada la OT el %s.',
+                                            pg_temp.txt('cod_ot_a'), to_char(pg_temp.dia(0), 'DD/MM/YYYY'))
+          and (fecha_fin_real at time zone 'America/Lima')::date = pg_temp.dia(0)
           and (fecha_inicio_real at time zone 'America/Lima')::date = pg_temp.dia(3)
      from pg_temp.ot('ot_a')),
-  'el avance del código al 100 % pasa la OT a «Terminada»');
+  'Administración la da por terminada y la OT pasa a «Terminada»');
 select test.afirmar(
   exists (select 1 from public.notificaciones n where n.usuario_id = pg_temp.id('tes') and n.origen_id = pg_temp.id('ot_a')
            and n.titulo = 'Orden ' || pg_temp.txt('num_ot_a') || ' terminada: falta liberar la salida')
-  and exists (select 1 from public.notificaciones n where n.usuario_id = pg_temp.id('oficina') and n.origen_id = pg_temp.id('ot_a')
-               and n.titulo = 'Orden ' || pg_temp.txt('num_ot_a') || ' terminada'),
-  'Tesorería y Administración reciben el aviso de siempre, sin que nadie cambie el estado a mano');
+  and not exists (select 1 from public.notificaciones n where n.usuario_id = pg_temp.id('oficina') and n.origen_id = pg_temp.id('ot_a')
+                   and n.titulo = 'Orden ' || pg_temp.txt('num_ot_a') || ' terminada'),
+  'Tesorería recibe el aviso de siempre, sin que nadie cambie el estado a mano; a quien la dio por terminada no se le repite');
 
 -- ============================================================ 2. Y de vuelta, si el registro se anula
-select pg_temp.como('sup');
+select pg_temp.como('oficina');
 set local role authenticated;
-select public.anular_reporte_diario(pg_temp.id('r2'), 'Check 581: se reportó en la unidad equivocada');
+select public.deshacer_el_termino_de_la_ot(pg_temp.id('ot_a'), 'Check 581: se marcó la unidad equivocada');
 select pg_temp.cierre();
 reset role;
 select test.afirmar(
   (select estado = 'EN_PROCESO' and estado_segun = 'AVANCE_INCOMPLETO'
-          and estado_segun_detalle = format('El avance del código %s ya no está completo: va en 60 %%.', pg_temp.txt('cod_ot_a'))
+          and estado_segun_detalle = 'Administración deshizo el término que le había dado a la OT: Check 581: se marcó la unidad equivocada.'
           and fecha_fin_real is null and fecha_inicio_real is not null
      from pg_temp.ot('ot_a')),
-  'anulado el reporte del 100 %, la OT vuelve a «En proceso» y dice por qué');
+  'deshecho el término, la OT vuelve a «En proceso» y dice por qué');
 select pg_temp.como('sup');
 set local role authenticated;
+select public.anular_reporte_diario(pg_temp.id('r2'), 'Check 581: se reportó en la unidad equivocada');
+select pg_temp.cierre();
+select test.afirmar((select estado = 'EN_PROCESO' from public.ordenes_trabajo where id = pg_temp.id('ot_a')),
+  'anulado uno de sus reportes, sigue en proceso por el otro');
 select public.anular_reporte_diario(pg_temp.id('r1'), 'Check 581: tampoco era de esta unidad');
 select pg_temp.cierre();
 reset role;
@@ -279,20 +324,21 @@ select test.afirmar(
      from pg_temp.ot('ot_a')),
   'sin ningún registro del taller, vuelve a «Aprobada»');
 
--- Con un solo reporte al 100 % da los dos pasos, cada uno con su fila.
+-- Vuelve a empezar y a terminar, cada paso con su fila.
 select pg_temp.como('sup');
 set local role authenticated;
 select pg_temp.reportar('r3', 'QA581A SR/1', 1,
   jsonb_build_object('actividad_id', pg_temp.actividad('QA581A SR/1', 'Armado de la tolva'), 'avance', 100));
 select pg_temp.cierre();
 reset role;
+select pg_temp.la_termina_administracion('ot_a', null);
 select test.afirmar(
-  (select estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO'
+  (select estado = 'TERMINADA' and estado_segun = 'TRABAJO_TERMINADO'
           and (fecha_inicio_real at time zone 'America/Lima')::date = pg_temp.dia(1) from pg_temp.ot('ot_a'))
   and pg_temp.eventos('ot_a', 'Estado de la OT: APROBADA → EN_PROCESO') = 2
   and pg_temp.eventos('ot_a', 'Estado de la OT: EN_PROCESO → TERMINADA') = 2
-  and pg_temp.eventos('ot_a', 'El estado salió de lo registrado.') = 5,
-  'un reporte al 100 % sobre la OT aprobada la inicia y la termina, paso por paso');
+  and pg_temp.eventos('ot_a', 'El estado salió de lo registrado.') = 6,
+  'un reporte nuevo la inicia otra vez y Administración la termina, paso por paso');
 
 -- ============================================================ 3. El acta la registra Administración
 create function pg_temp.acta_sql(p_clave text) returns text language sql as $$
@@ -342,7 +388,7 @@ select test.afirmar(
      from public.ordenes_trabajo t join public.ot_entregas e on e.orden_id = t.id where t.id = pg_temp.id('ot_a')),
   'con el acta de Administración la OT queda entregada, y dice con qué acta');
 select test.afirmar(pg_temp.eventos('ot_a', 'Estado de la OT: TERMINADA → ENTREGADA') = 1
-  and pg_temp.eventos('ot_a', 'El estado salió de lo registrado.') = 5,
+  and pg_temp.eventos('ot_a', 'El estado salió de lo registrado.') = 6,
   'ese paso lo deja el acta en el historial, como siempre');
 
 -- 3.1 El acta es un documento numerado: registrada, la sesión no la reescribe
@@ -426,7 +472,10 @@ begin
   reset role;
 end $$;
 
--- 4.1 La regla 7: el estado lo cambia quien tiene el permiso.
+-- 4.1 La regla 7: el estado lo cambia quien tiene el permiso. Estas dos unidades
+-- son solo de Maestranza: terminan cuando Supervisión cierra su etapa.
+select pg_temp.solo_maestranza('etapa_b', 'QA581B SR/2');
+select pg_temp.solo_maestranza('etapa_c', 'QA581C SR/3');
 select pg_temp.regla('PERMISO_PARA_EL_ESTADO_DE_LA_OT', 'FRENA', 'Check 581: el estado lo vuelve a cambiar quien tiene el permiso.');
 select pg_temp.como('sup');
 set local role authenticated;
@@ -434,6 +483,7 @@ select pg_temp.reportar('r4', 'QA581B SR/2', 2, jsonb_build_object('descripcion'
 select pg_temp.reportar('r5', 'QA581C SR/3', 2, jsonb_build_object('descripcion', 'Armado de la plataforma', 'avance', 60));
 select pg_temp.cierre();
 reset role;
+select pg_temp.cierra_maestranza('etapa_b', 2);
 select test.afirmar(
   (select bool_and(estado = 'APROBADA' and estado_segun is null) and count(*) = 2 from public.ordenes_trabajo
     where id in (pg_temp.id('ot_b'), pg_temp.id('ot_c'))),
@@ -473,8 +523,15 @@ select pg_temp.reportar('r6', 'QA581C SR/3', 1,
   jsonb_build_object('actividad_id', pg_temp.actividad('QA581C SR/3', 'Armado de la plataforma'), 'avance', 100));
 select pg_temp.cierre();
 reset role;
+select test.afirmar((select estado = 'EN_PROCESO' from pg_temp.ot('ot_c')),
+  'con su etapa abierta, el reporte al 100 % todavía no la termina');
+select pg_temp.cierra_maestranza('etapa_c', 1);
 select test.afirmar((select estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO' from pg_temp.ot('ot_c')),
-  'y el reporte siguiente la termina');
+  'y al cerrar Maestranza su etapa, termina');
+select test.afirmar(
+  exists (select 1 from public.notificaciones n where n.usuario_id = pg_temp.id('oficina') and n.origen_id = pg_temp.id('ot_c')
+              and n.titulo = 'Orden ' || pg_temp.txt('num_ot_c') || ' terminada'),
+  'y Administración recibe el aviso de siempre');
 
 -- 4.2 La regla 33: el acta, de quien tiene el permiso.
 select pg_temp.regla('PERMISO_PARA_EL_ACTA_DE_CONFORMIDAD', 'FRENA', 'Check 581: el acta vuelve a quien tiene el permiso.');
@@ -991,8 +1048,8 @@ select test.afirmar((select estado = 'TERMINADA' and estado_segun = 'A_MANO' fro
 
 -- 7.8 La reabierta que va por su código no se queda sin salida. Una OT de
 -- cotización puede tener, además de su código, etapas propias que Diseño le
--- puso y que nadie marca, porque el taller reporta por el código. El sistema la
--- termina por el avance del código con esas etapas abiertas. Si después una
+-- puso y que nadie marca, porque el taller reporta por el código. La OT termina
+-- por su código con esas etapas abiertas. Si después una
 -- persona la reabre, el sistema ya no la toca, y la regla de siempre («termine
 -- u omita todas las etapas») la dejaba sin poder cerrarse otra vez.
 select pg_temp.emitir('ot_r', 'QA581R SR/10');
@@ -1025,10 +1082,11 @@ select pg_temp.reportar('r14', 'QA581R SR/10', 1,
   jsonb_build_object('actividad_id', pg_temp.actividad('QA581R SR/10', 'Armado de la cisterna'), 'avance', 100));
 select pg_temp.cierre();
 reset role;
+select pg_temp.la_termina_administracion('ot_r', null);
 select test.afirmar(
-  (select estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO' from pg_temp.ot('ot_r'))
+  (select estado = 'TERMINADA' and estado_segun = 'TRABAJO_TERMINADO' from pg_temp.ot('ot_r'))
   and (select count(*) = 1 and bool_and(e.estado = 'PENDIENTE') from public.ot_etapas e where e.orden_id = pg_temp.id('ot_r')),
-  'el sistema la termina por el avance de su código, con su etapa propia todavía abierta');
+  'Administración la da por terminada, porque su código no tiene etapas, con su etapa propia todavía abierta');
 select pg_temp.como('admin');
 set local role authenticated;
 update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = pg_temp.id('ot_r');
@@ -1103,7 +1161,7 @@ select test.afirmar(
 -- ============================================================ 9. Las etapas que marca cada área
 -- Lo de todos los días: Recursos Humanos le da al área su etapa del código y
 -- Supervisión marca cuándo empezó y cuándo terminó. Con eso solo, la OT se
--- inicia y se termina.
+-- inicia y se termina, si las otras dos áreas no van en la unidad.
 select pg_temp.emitir('ot_e', 'QA581E SR/8');
 select pg_temp.como('rrhh');
 set local role authenticated;
@@ -1111,6 +1169,12 @@ select public.guardar_etapa_codigo(null, 'QA581E SR/8', 'Habilitado', :'mtz_id',
 select pg_temp.cierre();
 reset role;
 select set_config('prueba.etapa_e', :'etapa_e', true);
+select pg_temp.como('rrhh');
+set local role authenticated;
+select public.marcar_area_que_no_lleva('QA581E SR/8', a.id, 'Check 581: la unidad es solo de Maestranza')
+  from public.areas a where a.codigo in ('PRD', 'ACB');
+select pg_temp.cierre();
+reset role;
 select test.afirmar((select estado = 'APROBADA' and estado_segun is null from pg_temp.ot('ot_e')),
   'la etapa que Recursos Humanos arma, todavía sin empezar, no inicia la OT');
 
@@ -1147,7 +1211,7 @@ select pg_temp.cierre();
 reset role;
 select test.afirmar(
   (select estado = 'TERMINADA' and estado_segun = 'AVANCE_COMPLETO'
-          and estado_segun_detalle = format('El avance del código %s llegó al 100 %% el %s.',
+          and estado_segun_detalle = format('El código %s completó su avance y sus áreas cerraron sus etapas el %s.',
                                             pg_temp.txt('cod_ot_e'), to_char(pg_temp.dia(1), 'DD/MM/YYYY'))
           and (fecha_fin_real at time zone 'America/Lima')::date = pg_temp.dia(1)
      from pg_temp.ot('ot_e')),

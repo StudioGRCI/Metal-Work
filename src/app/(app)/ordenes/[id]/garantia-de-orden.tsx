@@ -22,9 +22,11 @@ type OrdenDeGarantia = {
 }
 
 /**
- * Las OT cuyo trabajo lo da por terminado Administración, porque no tienen un
- * avance de código que llegue al 100 %: la garantía (migración 20261021120000)
- * y el mantenimiento, que va por el número de su OT (20261120500000).
+ * Las OT cuyo trabajo lo da por terminado Administración, porque no van por el
+ * código de una unidad: la garantía (migración 20261021120000) y el
+ * mantenimiento, que va por el número de su OT (20261120500000). La que va por
+ * un código sin etapas la termina también Administración, con otro botón
+ * (`termino-de-la-ot.tsx`).
  */
 const SE_TERMINAN_A_MANO = {
   GARANTIA: {

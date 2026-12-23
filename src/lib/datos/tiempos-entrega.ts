@@ -2,7 +2,7 @@ import 'server-only'
 
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
-import { pesoDeSemaforo, semaforoValido, type Semaforo } from '@/lib/dominio/tiempos-entrega'
+import { pesoDeSemaforo, semaforoValido, type AreaDeLaUnidad, type OtsPorCodigo, type Semaforo } from '@/lib/dominio/tiempos-entrega'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -422,6 +422,76 @@ export async function areasParaRepartir(): Promise<{ id: string; codigo: string;
   const { data, error } = await supabase.rpc('areas_para_repartir_etapas')
   if (error) throw new Error(`No se pudieron leer las áreas: ${error.message}`)
   return (data ?? []).flatMap((a) => (a.id ? [{ id: a.id, codigo: a.codigo ?? '', nombre: a.nombre ?? '' }] : []))
+}
+
+/**
+ * Maestranza, Producción y Acabados en un código: si cada una ya tiene su etapa
+ * o si Recursos Humanos marcó que la unidad no la lleva (`areas_de_la_unidad`,
+ * migración 20270101100000). Son las que la OT espera para terminar.
+ */
+export async function areasDeLaUnidad(codigo: string): Promise<AreaDeLaUnidad[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('areas_de_la_unidad', { p_codigo: normalizarCodigo(codigo) })
+  // Mientras producción no tenga la migración, la OT no espera áreas y no hay nada que decir.
+  if (error?.code === 'PGRST202' || error?.code === '42883') return []
+  if (error) throw new Error(`No se pudo leer qué áreas lleva la unidad: ${error.message}`)
+  return (data ?? []).flatMap((a) =>
+    a.area_id
+      ? [
+          {
+            area_id: a.area_id,
+            area: a.area ?? '',
+            con_etapa: Boolean(a.con_etapa),
+            peso_de_sus_planos: Number(a.peso_de_sus_planos ?? 0),
+            marca: a.marca_id && a.marcada_en ? { id: a.marca_id, motivo: a.motivo ?? '', en: a.marcada_en, puesto: a.marcada_por_puesto } : null,
+          },
+        ]
+      : [],
+  )
+}
+
+/**
+ * Las OT sin entregar que Administración dio por terminadas porque su código no
+ * tenía etapas (`ot_terminadas_sin_etapas_del_codigo`, migración
+ * 20270101100000), por código; `null`, las de todos. Con la primera etapa que
+ * reciba el código vuelven a abrirse, y quien se la da lo lee antes.
+ */
+export async function otTerminadasSinEtapas(codigo: string | null): Promise<OtsPorCodigo> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ot_terminadas_sin_etapas_del_codigo', { p_codigo: codigo === null ? null : normalizarCodigo(codigo) })
+  // Mientras producción no tenga la migración, no hay término que se pueda deshacer.
+  if (error?.code === 'PGRST202' || error?.code === '42883') return {}
+  if (error) throw new Error(`No se pudo leer si Administración ya dio por terminada la OT: ${error.message}`)
+  const porCodigo: Record<string, string[]> = {}
+  for (const o of data ?? []) if (o.codigo_interno && o.ot_numero) (porCodigo[o.codigo_interno] ??= []).push(o.ot_numero)
+  return porCodigo
+}
+
+/**
+ * Las que se van a reabrir, leídas justo antes de dar la primera etapa: la
+ * pantalla pudo quedar abierta desde antes del término. Si no se pudo leer, la
+ * etapa se guarda igual y no se afirma nada.
+ */
+export async function lasQueReabreLaEtapa(codigo: string): Promise<string[]> {
+  return otTerminadasSinEtapas(codigo).then(
+    (porCodigo) => Object.values(porCodigo).flat(),
+    (e: unknown) => {
+      console.error('Etapas: qué OT reabre la primera del código', e)
+      return []
+    },
+  )
+}
+
+/** De esas OT, las que ya no están terminadas. */
+export async function lasQueVolvieronAAbrirse(numeros: readonly string[]): Promise<string[]> {
+  if (numeros.length === 0) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('ordenes_trabajo').select('numero, estado').in('numero', [...numeros])
+  if (error) {
+    console.error('Etapas: qué OT volvieron a abrirse', error)
+    return []
+  }
+  return numeros.filter((n) => data.some((o) => o.numero === n && o.estado !== 'TERMINADA'))
 }
 
 export type CambioDeFechaDeEtapa = {

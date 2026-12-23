@@ -2197,6 +2197,70 @@ export type Database = {
           }
         ]
       }
+      codigo_areas_que_no_lleva: {
+        Row: {
+          id: string
+          codigo_interno: string
+          area_id: string
+          motivo: string
+          marcada_por: string | null
+          marcada_en: string
+          quitada_por: string | null
+          quitada_en: string | null
+          quitada_sola: boolean
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          codigo_interno: string
+          area_id: string
+          motivo: string
+          marcada_por?: string | null
+          marcada_en?: string
+          quitada_por?: string | null
+          quitada_en?: string | null
+          quitada_sola?: boolean
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          codigo_interno?: string
+          area_id?: string
+          motivo?: string
+          marcada_por?: string | null
+          marcada_en?: string
+          quitada_por?: string | null
+          quitada_en?: string | null
+          quitada_sola?: boolean
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "codigo_areas_que_no_lleva_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "codigo_areas_que_no_lleva_marcada_por_fkey"
+            columns: ["marcada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "codigo_areas_que_no_lleva_quitada_por_fkey"
+            columns: ["quitada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       codigo_dxf: {
         Row: {
           id: string
@@ -10121,6 +10185,73 @@ export type Database = {
           {
             foreignKeyName: "ot_solicitudes_tesoreria_solicitado_por_fkey"
             columns: ["solicitado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      ot_terminada_sin_etapas: {
+        Row: {
+          id: string
+          orden_id: string
+          terminada_en: string
+          terminada_por: string | null
+          avance: number
+          nota: string | null
+          deshecha_en: string | null
+          deshecha_por: string | null
+          deshecha_motivo: string | null
+          deshecha_sola: boolean
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          orden_id: string
+          terminada_en?: string
+          terminada_por?: string | null
+          avance: number
+          nota?: string | null
+          deshecha_en?: string | null
+          deshecha_por?: string | null
+          deshecha_motivo?: string | null
+          deshecha_sola?: boolean
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          orden_id?: string
+          terminada_en?: string
+          terminada_por?: string | null
+          avance?: number
+          nota?: string | null
+          deshecha_en?: string | null
+          deshecha_por?: string | null
+          deshecha_motivo?: string | null
+          deshecha_sola?: boolean
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ot_terminada_sin_etapas_deshecha_por_fkey"
+            columns: ["deshecha_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_terminada_sin_etapas_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: true
+            referencedRelation: "ordenes_trabajo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ot_terminada_sin_etapas_terminada_por_fkey"
+            columns: ["terminada_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -18592,12 +18723,35 @@ export type Database = {
         }
         Returns: boolean
       }
+      areas_de_la_unidad: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          area_id: string | null
+          area: string | null
+          con_etapa: boolean | null
+          peso_de_sus_planos: number | null
+          marca_id: string | null
+          motivo: string | null
+          marcada_en: string | null
+          marcada_por_puesto: string | null
+        }[]
+      }
       areas_para_repartir_etapas: {
         Args: Record<PropertyKey, never>
         Returns: {
           id: string | null
           codigo: string | null
           nombre: string | null
+        }[]
+      }
+      areas_que_terminan_la_unidad: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          area_id: string | null
+          area: string | null
+          lugar: number | null
         }[]
       }
       armar_ficha_ot: {
@@ -18670,6 +18824,12 @@ export type Database = {
           etapa: string | null
           lineas: Json | null
         }[]
+      }
+      avance_en_entero: {
+        Args: {
+          p: number | null
+        }
+        Returns: number
       }
       avanzar_orden_servicio: {
         Args: {
@@ -19919,6 +20079,12 @@ export type Database = {
           avance_reportado: number | null
         }[]
       }
+      codigo_interno_etapas_por_cerrar: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: string
+      }
       codigo_interno_gasto: {
         Args: {
           p_codigo?: string | null
@@ -20146,6 +20312,12 @@ export type Database = {
           unidad: string | null
         }[]
       }
+      codigo_interno_lo_que_falta_cerrar: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: string
+      }
       codigo_interno_lo_vendido: {
         Args: {
           p_codigo: string | null
@@ -20278,6 +20450,18 @@ export type Database = {
           area_id: string | null
           avance: number | null
         }[]
+      }
+      codigo_interno_terminado_el: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: string
+      }
+      codigo_interno_tiene_etapas: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: boolean
       }
       codigo_interno_tomado: {
         Args: {
@@ -21421,6 +21605,13 @@ export type Database = {
         }
         Returns: string
       }
+      dar_por_terminada_la_ot: {
+        Args: {
+          p_orden: string | null
+          p_nota: string | null
+        }
+        Returns: string
+      }
       datos_de_empresa: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -21542,6 +21733,13 @@ export type Database = {
       descuentos_vigentes: {
         Args: Record<PropertyKey, never>
         Returns: string[]
+      }
+      deshacer_el_termino_de_la_ot: {
+        Args: {
+          p_orden: string | null
+          p_motivo: string | null
+        }
+        Returns: string
       }
       despachar_material: {
         Args: {
@@ -23663,6 +23861,14 @@ export type Database = {
           reportes: number | null
         }[]
       }
+      marcar_area_que_no_lleva: {
+        Args: {
+          p_codigo: string | null
+          p_area: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
       marcar_asistencia: {
         Args: {
           p_id: string | null
@@ -24317,6 +24523,14 @@ export type Database = {
         }
         Returns: number
       }
+      ot_avisar_lo_que_falta_cerrar: {
+        Args: {
+          p_orden: string | null
+          p_numero: string | null
+          p_codigo: string | null
+        }
+        Returns: null
+      }
       ot_como_se_lleva: {
         Args: {
           p_tipo: string | null
@@ -24324,6 +24538,21 @@ export type Database = {
           p_codigo_de_la_unidad: string | null
         }
         Returns: string
+      }
+      ot_como_termina: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: {
+          codigo: string | null
+          con_etapas: boolean | null
+          avance: number | null
+          falta: string | null
+          terminada_en: string | null
+          terminada_por_puesto: string | null
+          terminada_avance: number | null
+          terminada_nota: string | null
+        }[]
       }
       ot_con_su_vehiculo_en_el_arenado: {
         Args: {
@@ -24447,6 +24676,22 @@ export type Database = {
           p_orden: string | null
         }
         Returns: string
+      }
+      ot_terminada_por_administracion_el: {
+        Args: {
+          p_orden: string | null
+          p_codigo: string | null
+        }
+        Returns: string
+      }
+      ot_terminadas_sin_etapas_del_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          codigo_interno: string | null
+          ot_numero: string | null
+        }[]
       }
       ot_transicion_valida: {
         Args: {
@@ -24752,6 +24997,13 @@ export type Database = {
           primer_reporte: string | null
           ultimo_reporte: string | null
         }[]
+      }
+      peso_de_los_planos_del_area: {
+        Args: {
+          p_codigo: string | null
+          p_area: string | null
+        }
+        Returns: number
       }
       planilla_ajuste_desde: {
         Args: Record<PropertyKey, never>
@@ -25347,6 +25599,12 @@ export type Database = {
           p_id: string | null
         }
         Returns: boolean
+      }
+      quitar_area_que_no_lleva: {
+        Args: {
+          p_id: string | null
+        }
+        Returns: string
       }
       quitar_descuento_nota_credito: {
         Args: {
@@ -27392,6 +27650,15 @@ export type Database = {
           con_foto: boolean | null
           puede_anotar: boolean | null
           nota_abierta: string | null
+        }[]
+      }
+      salidas_por_revisar_de_ot_anulada: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          revision_id: string | null
+          ot_numero: string | null
+          cotizacion_id: string | null
+          numero_de_unidad: number | null
         }[]
       }
       seguimiento_de_insumos: {
@@ -29514,6 +29781,17 @@ export type Database = {
           p_unidad: string | null
         }
         Returns: string
+      }
+      vehiculo_que_sale_por_su_ot: {
+        Args: {
+          p_orden: string | null
+          p_unidad: string | null
+          p_codigo: string | null
+        }
+        Returns: {
+          ot_numero: string | null
+          ot_estado: string | null
+        }[]
       }
       vehiculos_codigos_para_enlazar: {
         Args: Record<PropertyKey, never>
