@@ -47,7 +47,6 @@ import { tardanzasDelMes } from '@/lib/datos/rrhh'
 import { hoyLima, moneda, numero, parteDe, porcentaje, porcentajeCorto, sumarDias } from '@/lib/format'
 import { rutasDeTrabajo } from '@/lib/navegacion'
 import { puede, puedeHojaDeArea, type PerfilSesion } from '@/lib/sesion'
-import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -156,7 +155,7 @@ function rqDelPuesto<T extends { tipo: string | null; area_id: string | null }>(
 
 const enGestion = (c: Contexto) =>
   c.una('gestion', async () => {
-    const r = await unaVez('compras_en_gestion')
+    const r = await c.supabase.rpc('compras_en_gestion')
     fallo(r)
     return r.data ?? []
   })
@@ -493,7 +492,7 @@ const CIFRAS = {
     ruta: '/tesoreria/caja-diaria',
     calcular: async (c) => {
       const [cuentas, cambio] = await Promise.all([
-        unaVez('caja_del_dia', { p_fecha: c.hoy }),
+        c.supabase.rpc('caja_del_dia', { p_fecha: c.hoy }),
         c.supabase.rpc('cambio_del_dia', { p_fecha: c.hoy, p_operacion: 'COMPRA' }),
       ])
       fallo(cuentas)
@@ -567,7 +566,7 @@ const CIFRAS = {
     calcular: async (c) => {
       const [r, espera] = await Promise.all([
         todas((d, h) => c.supabase.from('v_cuentas_pagar').select('id, moneda, total, saldo, fecha_vencimiento').gt('saldo', 0).order('id').range(d, h)),
-        unaVez('facturas_en_espera'),
+        c.supabase.rpc('facturas_en_espera', {}),
       ])
       fallo(r)
       fallo(espera)
@@ -1015,12 +1014,12 @@ const CIFRAS = {
   // de `ssoma_reportes` le deja ver todos.
   ssoma_en_revision: {
     ruta: '/ssoma',
-    calcular: async () => {
+    calcular: async (c) => {
       // Los por clasificar y, aparte, los clasificados sin ninguna acción: los dos esperan por SSOMA.
-      const r = await unaVez('ssoma_por_atender')
+      const r = await c.supabase.rpc('ssoma_por_atender').single()
       fallo(r)
-      const n = r.data?.[0]?.por_clasificar ?? 0
-      const sin = r.data?.[0]?.sin_accion ?? 0
+      const n = r.data?.por_clasificar ?? 0
+      const sin = r.data?.sin_accion ?? 0
       const pie = [
         n > 0 ? 'reportes que esperan su causa' : 'todos clasificados',
         sin > 0 && plural(sin, 'clasificado sin acción', 'clasificados sin acción'),

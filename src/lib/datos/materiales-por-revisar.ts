@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { unaVez } from '@/lib/datos/una-vez'
+import { createClient } from '@/lib/supabase/server'
 
 /** Un material que Logística dio de alta y que Almacén todavía tiene que revisar. */
 export type MaterialPorRevisar = {
@@ -29,7 +29,8 @@ export type MaterialPorRevisar = {
  * una cuenta hecha con lo que el RLS deja ver diría «libre» de lo que ya se movió.
  */
 export async function materialesPorRevisar(): Promise<MaterialPorRevisar[]> {
-  const { data, error } = await unaVez('materiales_por_revisar')
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('materiales_por_revisar')
   if (error) throw new Error(`No se pudieron leer los materiales por revisar: ${error.message}`)
   return (data ?? []).map((f) => ({
     id: f.id ?? '',

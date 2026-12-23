@@ -5,7 +5,6 @@ import { fechasCorregidas } from '@/lib/datos/plazos-compras'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { igvCompra, importeDeLinea, montosCompra } from '@/lib/dominio/compra-materiales'
 import type { DetraccionDeServicio } from '@/lib/dominio/detraccion'
-import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 export type LineaParaAprobar = {
@@ -166,7 +165,8 @@ export async function cargarComprasAnulables(): Promise<CompraAnulable[]> {
 
 /** ¿La persona en sesión es quien aprueba las compras? Lo decide la base. */
 export async function esAprobadorDeCompras(): Promise<boolean> {
-  const { data, error } = await unaVez('es_aprobador_compras')
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('es_aprobador_compras')
   if (error) throw new Error(`No se pudo saber quién aprueba las compras: ${error.message}`)
   return data === true
 }
@@ -238,7 +238,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
       .from('regla_aprobacion_compras')
       .select('activa, monto_desde, rol_aprobador_id, actualizado_en, rol:roles(nombre)')
       .maybeSingle(),
-    unaVez('documentos_por_aprobar'),
+    supabase.rpc('documentos_por_aprobar'),
     opciones.puestos
       ? supabase.from('roles').select('id, codigo, nombre, nivel').order('nivel', { ascending: false })
       : Promise.resolve({ data: [], error: null }),

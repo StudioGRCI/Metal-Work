@@ -178,7 +178,7 @@ export function loTieneQuienAtiende(
  * que revisa el stock lo recibe por revisar, el que compra lo suyo sin stock, y
  * el que despacha lo listo en almacén. En compra, al que revisa el stock le toca
  * solo cuando el recorrido dice que lo tiene (`loTiene`). La usa la bandeja sin
- * recorrido, y la revisión del stock en el globo del menú.
+ * recorrido; el globo del menú lo cuenta en la base (`cuentas_de_mi_puesto`).
  */
 export function leTocaAtender(rq: { estado: string | null; tipo: string | null }, p: QuienAtiende, loTiene?: string | null): boolean {
   const loTieneAlmacen = p.recibe && loTiene === PUESTO_ALMACEN

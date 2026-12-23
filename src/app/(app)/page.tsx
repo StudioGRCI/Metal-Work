@@ -61,7 +61,7 @@ export default async function PaginaDashboard() {
   const modulos = modulosDelInicio(perfil.permisos, esAdmin, perfil.rol.codigo).flatMap((g) => g.items)
 
   // El puesto que no lleva ninguna cuenta no tiene «Te toca», ni su sitio.
-  const llevaCuentas = (await rutasConCuenta(perfil)).length > 0
+  const llevaCuentas = rutasConCuenta(perfil).length > 0
   const hizoSeguir = listaLoQueHizoSeguir(perfil)
 
   // Las cifras se empiezan a leer ya, a la vez que lo pendiente, aunque se

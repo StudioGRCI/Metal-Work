@@ -7,7 +7,6 @@ import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { BUCKET_NOTAS_CREDITO, BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS } from '@/lib/dominio/finanzas'
 import { lecturaDeFila, type LecturaFactura } from '@/lib/dominio/lectura-factura'
 import { rucEsValido } from '@/lib/dominio/proveedores'
-import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 import type { Database, Tablas, Vistas } from '@/types/database'
 
@@ -747,7 +746,7 @@ export type CompraConBoleta = CompraConBoletaFila & {
  */
 export async function comprasConBoletaPorPagar(verCuentas: boolean): Promise<CompraConBoleta[]> {
   const supabase = await createClient()
-  const { data, error } = await unaVez('compras_con_boleta_por_pagar')
+  const { data, error } = await supabase.rpc('compras_con_boleta_por_pagar')
   if (error) throw new Error(`No se pudieron leer las OC con boleta: ${error.message}`)
   const filas = data ?? []
   const ids = filas.flatMap((f) => (f.id ? [f.id] : []))
@@ -935,7 +934,7 @@ export type ParteConBoleta = ParteConBoletaFila & {
  */
 export async function partesConBoletaPorPagar(verCuentas: boolean): Promise<ParteConBoleta[]> {
   const supabase = await createClient()
-  const { data, error } = await unaVez('partes_con_boleta_por_pagar')
+  const { data, error } = await supabase.rpc('partes_con_boleta_por_pagar')
   if (error) throw new Error(`No se pudieron leer las boletas de una parte: ${error.message}`)
   const filas = data ?? []
   const ids = filas.flatMap((f) => (f.documento_id ? [f.documento_id] : []))

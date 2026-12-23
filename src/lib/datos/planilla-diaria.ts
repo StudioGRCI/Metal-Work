@@ -1,6 +1,5 @@
 import 'server-only'
 
-import { unaVez } from '@/lib/datos/una-vez'
 import { BUCKET_PLANILLA_DIARIA, REGLA_DE_LEY, porQueSinTaller, type ConceptoPlanilla, type ReglaHorasExtras, type SinTaller } from '@/lib/dominio/planilla-diaria'
 import { createClient } from '@/lib/supabase/server'
 
@@ -54,7 +53,8 @@ export type PersonaPorEnviar = {
 
 /** Lo validado que falta pagar. Solo RR. HH. (`planilla_diaria.preparar`). */
 export async function planillaPorEnviar(): Promise<PersonaPorEnviar[]> {
-  const { data, error } = await unaVez('planilla_diaria_por_enviar')
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('planilla_diaria_por_enviar')
   if (error) throw new Error(`No se pudo leer lo que falta pagar: ${error.message}`)
   const porPersona = new Map<string, PersonaPorEnviar>()
   const sinTaller = await diasSinTaller((data ?? []).flatMap((f) => (f.fecha && f.dia_de_descanso ? [f.fecha] : [])))
@@ -369,7 +369,8 @@ export type ExtrasPorDecidir = {
 }
 
 export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
-  const { data, error } = await unaVez('horas_extras_por_decidir')
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('horas_extras_por_decidir')
   if (error) throw new Error(`No se pudieron leer las horas extras: ${error.message}`)
   return (data ?? []).flatMap((f) =>
     f.trabajador_id && f.fecha
