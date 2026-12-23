@@ -73,16 +73,13 @@ Las claves están en el panel de Supabase, en **Project Settings → API**:
 `SUPABASE_SERVICE_ROLE_KEY` ignora RLS. Nunca debe llegar al navegador ni
 subirse al repositorio.
 
-### Crear el esquema
+### El esquema
 
-```bash
-npx supabase login
-npx supabase link --project-ref <ref-de-tu-proyecto>
-./scripts/db-push.sh
-```
-
-`db-push.sh` verifica primero el esquema contra un Postgres local y solo
-entonces lo aplica en Supabase.
+En una base local de prueba lo arma `./herramientas/banco/preparar.sh`, con los
+datos de demostración (`herramientas/banco/README.md`). En producción se aplica
+una migración a la vez: `docs/DESPLIEGUE.md`, «Aplicar una migración en
+producción». **No se usa `supabase db push`**: propone marcar como revertido el
+historial de producción y volver a aplicar migraciones que vacían datos.
 
 ### Primer usuario
 
