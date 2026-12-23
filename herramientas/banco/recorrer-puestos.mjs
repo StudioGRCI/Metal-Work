@@ -61,7 +61,7 @@ const FIJAS = [
   '/rrhh/tardanzas', '/seguimiento', '/subcontratos', '/subcontratos/area', '/tesoreria',
   '/tesoreria/caja-diaria', '/tesoreria/cuentas', '/tesoreria/pagos-de-servicio',
   '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/tesoreria/recibos-por-honorarios',
-  '/tesoreria/tipo-de-cambio', '/tramites', '/unidades', '/vehiculos',
+  '/tesoreria/tipo-de-cambio', '/tramites', '/tramites/disenos', '/unidades', '/vehiculos',
 ]
 
 async function entrar(ctx, correo) {

@@ -45,6 +45,11 @@ export function numeroDePrecio(valor: number | string | null | undefined) {
   return Number(valor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 10 })
 }
 
+/** El cambio del dólar con los tres decimales de la SUNAT, o los cuatro si se escribió con cuatro: 3.7555 no es 3.756. */
+export function cambioDelDolar(valor: number | string | null | undefined) {
+  return Number(valor ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 3, maximumFractionDigits: 4 })
+}
+
 export function numero(valor: number | string | null | undefined, decimales = 2) {
   return Number(valor ?? 0).toLocaleString('es-PE', {
     minimumFractionDigits: decimales,
