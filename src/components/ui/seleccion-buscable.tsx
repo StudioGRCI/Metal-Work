@@ -164,6 +164,14 @@ export function SeleccionBuscable({
     cerrar()
   }
 
+  // La × se quita con la selección, y el navegador dejaba el foco en la página:
+  // quien usa el teclado volvía a empezar desde arriba, fuera de la ventana.
+  // Se queda en este campo; con la lista abierta, en su caja de búsqueda.
+  function quitar() {
+    onChange('')
+    ;(abierto ? caja : disparador).current?.focus()
+  }
+
   function teclas(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -274,7 +282,7 @@ export function SeleccionBuscable({
         <button
           type="button"
           aria-label="Quitar la selección"
-          onClick={() => onChange('')}
+          onClick={quitar}
           className="absolute top-1/2 right-8 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded text-texto-tenue hover:bg-superficie-2 hover:text-texto disabled:pointer-events-none disabled:opacity-60 sm:right-8 sm:size-auto sm:p-0.5"
         >
           <X aria-hidden className="size-3.5" />

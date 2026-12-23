@@ -93,7 +93,7 @@ create or replace function pg_temp.lineas() returns jsonb language sql as $$
 $$;
 
 create or replace function pg_temp.generar(p_oc text, p_items smallint[]) returns uuid language sql as $$
-  select public.emitir_compra_del_requerimiento(current_setting('prueba.' || p_oc)::uuid, current_setting('prueba.rq')::uuid, p_items,
+  select test.compra_de_un_rq(current_setting('prueba.' || p_oc)::uuid, current_setting('prueba.rq')::uuid, p_items,
     current_setting('prueba.proveedor')::uuid, null,
     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
     null, 'CONTADO', 0, 'PEN', true);

@@ -106,7 +106,7 @@ select pg_temp.debe_estar('log', 'rq', 'Requerimiento por comprar', 'sin leer');
 
 select test.como_usuario(pg_temp.id('log'));
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id('oc' || n), pg_temp.id('rq'), array[n::smallint], pg_temp.id('proveedor'), null,
+select test.compra_de_un_rq(pg_temp.id('oc' || n), pg_temp.id('rq'), array[n::smallint], pg_temp.id('proveedor'), null,
     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
     null, 'CONTADO', 0, 'PEN', false)
   from generate_series(1, 1) n;
@@ -115,7 +115,7 @@ reset role;
 -- Una parte sigue por comprar: el aviso espera. Con todo en su OC, ya no le pide nada.
 select pg_temp.debe_estar('log', 'rq', 'Requerimiento por comprar', 'sin leer');
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id('oc2'), pg_temp.id('rq'), array[2::smallint], pg_temp.id('proveedor'), null,
+select test.compra_de_un_rq(pg_temp.id('oc2'), pg_temp.id('rq'), array[2::smallint], pg_temp.id('proveedor'), null,
     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
     null, 'CONTADO', 0, 'PEN', false);
 set constraints all immediate;

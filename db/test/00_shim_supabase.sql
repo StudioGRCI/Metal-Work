@@ -274,6 +274,21 @@ begin
 end;
 $$;
 
+-- La orden de compra de un solo RQ, para los checks que solo necesitan una orden
+-- ya hecha. La función que la arma está cerrada a las cuentas desde la migración
+-- 20270122100000 (check 664): este ayudante la llama como dueño, con la sesión
+-- de quien compra. Lo que se quiera probar de «Generar OC» se prueba con
+-- `emitir_compra_de_requerimientos`, que es la que usa la pantalla.
+create or replace function test.compra_de_un_rq(
+  p_id uuid, p_requerimiento_id uuid, p_items smallint[], p_proveedor_id uuid, p_referencia text, p_detalles jsonb,
+  p_fecha date, p_condicion text, p_dias integer, p_moneda text, p_con_factura boolean
+) returns uuid language plpgsql security definer set search_path = public as $$
+begin
+  return public.emitir_compra_del_requerimiento(p_id, p_requerimiento_id, p_items, p_proveedor_id, p_referencia, p_detalles,
+                                                p_fecha, p_condicion, p_dias, p_moneda, p_con_factura);
+end;
+$$;
+
 -- Las pruebas de RLS se ejecutan con "set role authenticated", así que ese rol
 -- necesita poder llamar a los ayudantes de prueba.
 grant usage on schema test to authenticated;

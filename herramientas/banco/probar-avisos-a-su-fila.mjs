@@ -185,8 +185,10 @@ const oc = [randomUUID(), randomUUID()]
 const comprar = (n) =>
   como(
     'logistica',
-    `select public.emitir_compra_del_requerimiento($1, $2, array[$3]::smallint[], $4, null,
-       jsonb_build_array(jsonb_build_object('material_id', $5::text, 'cantidad', 3, 'precio', 120.50)), null, 'CONTADO', 0, 'PEN', false)`,
+    `select public.emitir_compra_de_requerimientos($1,
+       (select jsonb_build_array(jsonb_build_object('material_id', $5::text, 'cantidad', 3, 'precio', 120.50, 'insumos', jsonb_build_array(l.id)))
+          from requerimiento_lineas l where l.requerimiento_id = $2 and l.item = $3),
+       $4, null, null, 'CONTADO', 0, 'PEN', false)`,
     [oc[n], rq, n + 1, proveedor, material],
   )
 await comprar(0)
