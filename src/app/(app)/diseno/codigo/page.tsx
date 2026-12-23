@@ -453,7 +453,7 @@ async function VistaMateriales({ codigo, completo }: { codigo: string; completo:
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="La lista contra lo comprado y lo salido"
-          ayuda="Lo comprado son las OC con este código, menos las rechazadas. Lo salido, las salidas del almacén para el código menos lo devuelto."
+          ayuda="Lo comprado son las OC para este código, menos las rechazadas y las anuladas; de una OC que junta varios códigos va solo la parte de este. Lo salido, las salidas del almacén para el código menos lo devuelto."
         />
         <TablaComparada materiales={comparados} />
       </Tarjeta>

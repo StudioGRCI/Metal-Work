@@ -100,7 +100,7 @@ export async function VistaMateriales({ codigo }: { codigo: string }) {
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="Lo que lleva la unidad contra lo comprado y lo salido"
-          ayuda="La lista de Diseño, material por material, frente a las OC con este código (menos las rechazadas) y a lo que salió del almacén para él (menos lo devuelto)."
+          ayuda="La lista de Diseño, material por material, frente a las OC para este código (menos las rechazadas y las anuladas; de una OC que junta varios códigos va solo la parte de este) y a lo que salió del almacén para él (menos lo devuelto)."
         />
         <TablaComparada materiales={comparados} />
       </Tarjeta>
