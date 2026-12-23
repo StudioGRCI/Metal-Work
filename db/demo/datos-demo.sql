@@ -981,6 +981,10 @@ begin
              coalesce(c.revisado_en, c.creado_en + interval '1 day')
            when n.titulo like 'Tu cotización ya tiene%' then (select min(o.creado_en) from public.ordenes_trabajo o
                                                                where o.cotizacion_pdf_id = c.id)
+           when n.titulo like 'Por facturar: %' then (select min(o.creado_en) from public.ordenes_trabajo o
+                                                        join public.unidades u on u.id = o.unidad_id
+                                                       where o.cotizacion_pdf_id = c.id
+                                                         and n.titulo = 'Por facturar: ' || public.normalizar_codigo_interno(u.codigo_interno))
            else c.creado_en end
     from public.cotizaciones_pdf c
    where n.id = any (v_avisos) and n.origen_tabla = 'cotizaciones_pdf' and n.origen_id = c.id;
@@ -1008,14 +1012,16 @@ begin
      and (n.titulo like 'Etapa nueva%' or n.titulo like 'Fecha para%' or n.titulo like 'Cambió la fecha%');
   -- Lo ya atendido va leído; lo que sigue esperando a quien lo recibe, no: las
   -- cotizaciones por revisar, la de dos unidades que espera su segunda OT, la
-  -- orden sin cotización por aprobar y el código de los semirremolques.
+  -- orden sin cotización por aprobar, el código de los semirremolques y lo que
+  -- falta facturar, que se da por leído solo cuando su factura lo cubre.
   update public.notificaciones n
      set leida_en = least(n.creado_en + interval '1 hour', now() - interval '5 minutes')
    where n.id = any (v_avisos) and n.leida_en is null and n.creado_en < now() - interval '2 hours'
      and not (n.origen_tabla = 'cotizaciones_pdf' and n.origen_id in (v_cot[6], v_cot[7], v_cot[9], v_cot[10])
               and (n.titulo like 'Cotización por revisar%' or n.titulo like 'Cotización corregida%'
                    or n.titulo like 'Cotización aprobada: faltan%'))
-     and not (n.origen_tabla = 'ordenes_trabajo' and n.origen_id in (v_ot[5], v_ot[6]));
+     and not (n.origen_tabla = 'ordenes_trabajo' and n.origen_id in (v_ot[5], v_ot[6]))
+     and n.titulo not like 'Por facturar: %';
   perform set_config('session_replication_role', 'origin', true);
   if exists (select 1 from public.notificaciones n where n.id = any (v_avisos) and n.creado_en >= now()) then
     raise exception 'Venta y OT deja avisos con la hora de la carga: %',
@@ -2974,6 +2980,14 @@ begin
           union all select 'planillas_diarias', id, creado_en from public.planillas_diarias
           union all select 'guias_remision_compra', id, creado_en from public.guias_remision_compra) x
    where n.id = any (v_avisos) and n.origen_tabla = x.t and n.origen_id = x.id;
+  -- Lo que se anuló, a la hora en que se anuló: el cobro, y la factura cuyo código espera otra.
+  update public.notificaciones n set creado_en = c.anulado_en
+    from public.cobros_factura_venta c
+   where n.id = any (v_avisos) and n.origen_tabla = 'cobros_factura_venta' and n.origen_id = c.id and n.titulo like 'Cobro anulado: %';
+  update public.notificaciones n set creado_en = f.anulada_en
+    from public.facturas_venta f
+   where n.id = any (v_avisos) and n.origen_tabla = 'cotizaciones_pdf' and n.origen_id = f.cotizacion_pdf_id
+     and n.titulo like 'Por facturar: %' and n.cuerpo like 'Se anuló la factura ' || f.numero || ':%';
   update public.notificaciones n
      set creado_en = case when n.titulo like 'Recibo por honorarios pagado%'
                           then (select max(p.creado_en) from public.pagos_recibo_honorarios p where p.recibo_id = r.id)
@@ -3001,6 +3015,7 @@ begin
                                      or (r.visto_rrhh_en is null
                                          and exists (select 1 from public.usuarios u join public.roles_permisos rp on rp.rol_id = u.rol_id
                                                       where u.id = n.usuario_id and rp.permiso_codigo = 'reporte_diario.validar_rrhh')))))
+           and n.titulo not like 'Por facturar: %'
            and not (n.titulo like 'Factura por cobrar%'
                     and not exists (select 1 from public.cobros_factura_venta c
                                      where c.factura_id = n.origen_id and c.cancela and c.anulado_en is null))
@@ -3553,6 +3568,9 @@ begin
            when n.titulo like '%terminada%' then pg_temp.demo_en(4, '17:30')
            else pg_temp.demo_en(3, '15:00') end
    where n.id = any (v_avisos) and n.origen_tabla = 'ordenes_trabajo' and n.origen_id = v_ot4;
+  -- La OT terminó esa tarde con su vehículo en la planta: Requerimientos lo supo entonces.
+  update public.notificaciones n set creado_en = pg_temp.demo_en(4, '17:30')
+   where n.id = any (v_avisos) and n.origen_tabla = 'registro_vehiculos' and n.titulo like 'La OT % está terminada';
   -- La etapa de pintura que Acabados cerró esa tarde.
   update public.notificaciones n set creado_en = pg_temp.demo_en(4, '17:30')
     from public.codigo_etapas e

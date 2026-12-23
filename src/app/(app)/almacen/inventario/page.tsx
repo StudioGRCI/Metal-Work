@@ -275,6 +275,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
                   subfamilia: m.subfamilia ? `${m.familia} › ${m.subfamilia}` : m.familia,
                 }))}
                 ajusta={false}
+                confirma={clasifica}
                 clasifica={false}
                 subfamilias={[]}
                 fotos={fotos}
@@ -442,6 +443,7 @@ export default async function PaginaInventario({ searchParams }: PageProps<'/alm
             verTodos={q || sub || ver !== 'todo' ? `${RUTA}?familia=${familia.id}${porOmision === 'todo' ? '' : '&ver=todo'}` : undefined}
             materiales={orden.map((m) => aFila(m, enlaces))}
             ajusta={ajusta}
+            confirma={clasifica}
             clasifica={clasificando}
             subfamilias={subsDeLaFamilia.map((s) => ({ id: s.id, nombre: s.nombre }))}
             fotos={fotos}
@@ -475,6 +477,7 @@ function aFila(m: MaterialDelInventario, enlaces: Record<string, string>): FilaD
     codigo: m.codigo,
     descripcion: m.descripcion,
     unidad: m.unidad,
+    unidadPorConfirmar: m.unidadPorConfirmar,
     subfamiliaId: m.subfamiliaId,
     subfamilia: m.subfamilia,
     existencia: m.existencia,

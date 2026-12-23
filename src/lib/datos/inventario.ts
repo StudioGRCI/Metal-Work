@@ -21,6 +21,8 @@ export type MaterialDelInventario = {
   codigo: string
   descripcion: string
   unidad: string
+  /** Nadie confirmó todavía en qué se cuenta: «UND» es solo lo que traía el Excel. */
+  unidadPorConfirmar: boolean
   almacen: Almacen | null
   familiaId: string
   familia: string
@@ -67,7 +69,7 @@ export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino
         supabase
           .from('materiales')
           .select(
-            'id, codigo, descripcion, stock_minimo, de_oficina, revision_almacen_pendiente, unidad:unidades_medida(codigo), familia:categorias_material(id, nombre, almacen), subfamilia:subfamilias_material(id, nombre)',
+            'id, codigo, descripcion, stock_minimo, de_oficina, revision_almacen_pendiente, unidad_pendiente, unidad:unidades_medida(codigo), familia:categorias_material(id, nombre, almacen), subfamilia:subfamilias_material(id, nombre)',
           )
           .eq('activo', true),
       ['id'],
@@ -95,6 +97,7 @@ export async function inventarioPorFamilia({ conEnCamino = true }: { conEnCamino
         codigo: m.codigo ?? '',
         descripcion: m.descripcion ?? 'Material',
         unidad: m.unidad?.codigo ?? '',
+        unidadPorConfirmar: m.unidad_pendiente,
         almacen: esAlmacen(m.familia?.almacen) ? m.familia.almacen : null,
         familiaId: m.familia?.id ?? '',
         familia: m.familia?.nombre ?? 'Sin familia',

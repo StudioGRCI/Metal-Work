@@ -149,7 +149,7 @@ export function ConteoInicial() {
           datos.set('fecha', fechaLeida)
           datos.set('compilacion', laCompilacionDeLaPestana() ?? '')
           datos.set('filas', JSON.stringify(tanda.map((f) => ({
-            id: f.id, material_id: f.materialId, contado: f.contado, precio: f.precio, moneda: f.moneda, via: f.via,
+            id: f.id, material_id: f.materialId, unidad_id: f.unidadPorConfirmar, contado: f.contado, precio: f.precio, moneda: f.moneda, via: f.via,
           }))))
           let nuevos: Record<string, Resultado>
           try {

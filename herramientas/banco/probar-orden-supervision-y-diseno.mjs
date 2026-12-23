@@ -193,7 +193,7 @@ try {
         const marcadas = await pagina.locator('main tbody > tr').filter({ has: pagina.locator('[data-unidad-por-confirmar]') }).count()
         comprobar(filas > 0 && filas === marcadas, `Materiales ${ancho}: el filtro deja solo los que esperan su unidad (${marcadas} de ${filas})`)
         const dice = await pagina.locator('main tbody > tr').first().locator('[data-unidad-por-confirmar]').evaluateAll((es) => es.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent.trim()))
-        comprobar(dice.length === 1 && dice[0].includes('confirmar unidad'), `Materiales ${ancho}: la fila lo dice una vez, a quien puede confirmarla («${dice.join('|')}»)`)
+        comprobar(dice.length === 1 && dice[0].includes('unidad por confirmar'), `Materiales ${ancho}: la fila lo dice una vez («${dice.join('|')}»)`)
         // «Corregir» abre su ventana, con la casilla de confirmar la unidad. No se envía.
         await pagina.locator('main tbody > tr').first().getByRole('button', { name: /^Corregir / }).click()
         const ventana = pagina.locator('[role="dialog"]').first()
@@ -208,7 +208,7 @@ try {
       await base.query('delete from materiales where codigo = $1', [MATERIAL_QA.codigo])
       const sembrado = await uno(
         `insert into materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente)
-         select $1, $2, categoria_id, unidad_medida_id, true from materiales where activo order by codigo limit 1 returning id`,
+         select $1, $2, categoria_id, unidad_medida_id, true from materiales where activo and not de_oficina order by codigo limit 1 returning id`,
         [MATERIAL_QA.codigo, MATERIAL_QA.descripcion],
       )
       try {

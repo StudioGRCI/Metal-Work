@@ -55,5 +55,5 @@ export async function valorizarMaterial(_previo: unknown, formulario: FormData):
   if (data !== v.data.operacion_id) return { ok: false, error: NO_TOCO_NADA }
 
   revalidatePath('/compras/valorizacion')
-  return { ok: true, mensaje: 'Precio fijado. El costeo lo usa para las salidas de este material que no tienen precio de compra.' }
+  return { ok: true, mensaje: 'Precio fijado: vale desde ahora para las salidas de este material. Si su última compra fue con OC, manda el de la OC.' }
 }
