@@ -31,6 +31,7 @@ import {
   notaDeLaLinea,
   precioSinIgv,
   precioValido,
+  seVacio,
   unidadDeCompra,
   unidadesDelRechazo,
 } from '@/lib/dominio/compra-materiales'
@@ -413,16 +414,6 @@ function FormularioCompraDirecta({
     const vistos = new Set(materiales.map((m) => m.id))
     return [...materiales, ...nuevos.filter((n) => !vistos.has(n.id))]
   }, [materiales, nuevos])
-  const opcionesMaterial = useMemo(
-    () =>
-      catalogo.map((m) => ({
-        valor: m.id,
-        etiqueta: m.descripcion,
-        // Con su proveedor, para reconocerlo y para buscar por él lo que vende.
-        detalle: [m.codigo, m.unidad_pendiente ? `${m.unidad ?? 'unidad'} por confirmar` : m.unidad, m.proveedor?.nombre].filter(Boolean).join(' · '),
-      })),
-    [catalogo],
-  )
   // Los que cambiaron de unidad con la ventana abierta, por lo que dijo el rechazo:
   // valen hasta que la lista se ponga al día.
   const [cambiadas, setCambiadas] = useState<{ en: MaterialParaConteo[]; unidades: Map<string, string> }>({ en: materiales, unidades: new Map() })
@@ -434,6 +425,16 @@ function FormularioCompraDirecta({
     }
     return new Map(catalogo.map((m) => [m.id, conLaDeAhora(m)]))
   }, [catalogo, deAhora])
+  const opcionesMaterial = useMemo(
+    () =>
+      [...porId.values()].map((m) => ({
+        valor: m.id,
+        etiqueta: m.descripcion,
+        // Con su proveedor, para reconocerlo y para buscar por él lo que vende.
+        detalle: [m.codigo, m.unidad_pendiente ? `${m.unidad ?? 'unidad'} por confirmar` : m.unidad, m.proveedor?.nombre].filter(Boolean).join(' · '),
+      })),
+    [porId],
+  )
   // En qué unidad va cada línea: la de unidad por confirmar (regla 20) se compra
   // en la que se pidió, y Almacén la confirma al recibirla.
   const vaEn = (l: Linea, material: Pick<MaterialParaConteo, 'unidad' | 'unidad_pendiente'> | undefined) =>
@@ -442,7 +443,7 @@ function FormularioCompraDirecta({
   // material pasó a contarse en otra, quedan por escribir y la nota lo dice.
   const lineas = llenadas.map((l) => {
     const va = vaEn(l, porId.get(l.material_id))
-    return { ...l, va, cantidad: cantidadDeLaLinea(l.cantidad, va, loPedido(l.insumos)), precio: loEscrito(l.precio, va) ?? '', nota: notaDeLaLinea(va, l.cantidad, l.precio) }
+    return { ...l, va, cantidad: cantidadDeLaLinea(l.cantidad, va, loPedido(l.insumos)), precio: loEscrito(l.precio, va) ?? '', precioSeVacio: seVacio(l.precio, va) !== null, nota: notaDeLaLinea(va, l.cantidad, l.precio) }
   })
   const proveedorDe = useMemo(() => new Map(catalogo.map((m) => [m.id, m.proveedor ?? null])), [catalogo])
   const sinSuProveedor = useMemo(() => new Set(catalogo.filter((m) => m.proveedorSinLeer).map((m) => m.id)), [catalogo])
@@ -723,6 +724,10 @@ function FormularioCompraDirecta({
 
         <fieldset className="space-y-3">
           <legend className="mb-3 font-semibold text-texto">Materiales · {lineas.length}</legend>
+          {/* Se anuncia una vez: cada línea dice lo suyo al llegar a su cantidad. Siempre montado, para que se lea. */}
+          <p role="alert" className="sr-only" data-cambio-la-unidad>
+            {porEscribir.length > 0 && `La orden no salió: ${porEscribir.length === 1 ? 'un material cambió' : `${porEscribir.length} materiales cambiaron`} de unidad.`}
+          </p>
           {lineas.map((l, i) => (
             <div key={l.clave} className="grid gap-3 rounded-xl border border-borde p-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,0.7fr)_minmax(0,2fr)_auto] sm:items-end">
               <Campo etiqueta={`Material ${i + 1}`} htmlFor={`ocd-mat-${l.clave}`}>
@@ -760,7 +765,6 @@ function FormularioCompraDirecta({
               {notaDe(l) && (
                 <p
                   id={`ocd-unidad-${l.clave}`}
-                  role={porEscribir.includes(l) ? 'alert' : undefined}
                   className={`text-xs sm:order-1 sm:col-span-4 ${notaDe(l)?.color}`}
                   data-unidad-por-confirmar
                 >
@@ -769,7 +773,10 @@ function FormularioCompraDirecta({
               )}
               <PrecioConOSinIgv
                 id={`ocd-precio-${l.clave}`}
+                etiqueta={`Precio unitario${l.va.unidad ? ` por ${l.va.unidad}` : ''}`}
                 de={`el material ${i + 1}`}
+                descritoPor={l.precioSeVacio && notaDe(l) ? `ocd-unidad-${l.clave}` : undefined}
+                porCorregir={l.precioSeVacio && porEscribir.includes(l)}
                 valor={l.precio}
                 conIgv={l.conIgv}
                 conFactura={conFactura}
@@ -881,7 +888,6 @@ function FormularioCompraDirecta({
             para="compra"
             materiales={lineas.map((l) => l.material_id)}
             nombres={Object.fromEntries(catalogo.map((m) => [m.id, m.descripcion]))}
-            unidades={Object.fromEntries(catalogo.map((m) => [m.id, m.unidad]))}
           />
         )}
 

@@ -231,11 +231,17 @@ export function escribirEn(va: UnidadDeCompra, valor: string): Escrito {
  * Lo escrito, si vale todavía. Una cifra vale en la unidad en que se escribió: si
  * el material se cuenta en otra (se eligió otro, o cambió con la ventana abierta)
  * hay que escribirla de nuevo, porque ni 110 KG son 110 UND ni S/ 6 el kilo son
- * S/ 6 la unidad.
+ * S/ 6 la unidad. Mientras no hay ninguna que leer (se quitó el material), se queda.
  */
 export function loEscrito(escrito: Escrito | null, va: UnidadDeCompra): string | null {
   if (!escrito) return null
-  return escrito.unidad === null || escrito.unidad === seLeia(va) ? escrito.valor : ''
+  const ahora = seLeia(va)
+  return escrito.unidad === null || ahora === null || escrito.unidad === ahora ? escrito.valor : ''
+}
+
+/** La unidad en que estaba lo que se vació, si algo se había escrito y ya no vale. */
+export function seVacio(escrito: Escrito | null, va: UnidadDeCompra): string | null {
+  return escrito && escrito.valor !== '' && loEscrito(escrito, va) === '' ? escrito.unidad : null
 }
 
 /** La cantidad de la línea: la escrita y, sin nada escrito, lo que se pidió, salvo que esté en otra unidad. */
@@ -249,13 +255,12 @@ export function cantidadDeLaLinea(escrita: Escrito | null, va: UnidadDeCompra, p
  */
 export function notaDeLaLinea(va: UnidadDeCompra, cantidad: Escrito | null, precio: Escrito | null): { texto: string; falta: boolean } | null {
   if (!va.unidad) return va.nota ? { texto: va.nota, falta: va.choca } : null
-  const deOtra = (e: Escrito | null) => (e && e.valor !== '' && loEscrito(e, va) === '' ? e.unidad : null)
   const faltan = [
-    (va.choca ? cantidadDeLaLinea(cantidad, va, '') === '' : deOtra(cantidad)) && 'la cantidad',
-    deOtra(precio) && 'el precio',
+    (va.choca ? cantidadDeLaLinea(cantidad, va, '') === '' : seVacio(cantidad, va)) && 'la cantidad',
+    seVacio(precio, va) && 'el precio',
   ].filter(Boolean)
   if (faltan.length > 0) {
-    const motivo = va.choca ? va.nota : `Este material se cuenta en ${va.unidad} y estaba escrito en ${deOtra(cantidad) ?? deOtra(precio)}`
+    const motivo = va.choca ? va.nota : `Este material se cuenta en ${va.unidad} y estaba escrito en ${seVacio(cantidad, va) ?? seVacio(precio, va)}`
     return { texto: `${motivo}: escribe ${faltan.join(' y ')} en ${va.unidad}.`, falta: true }
   }
   if (va.choca) return { texto: `${va.nota}: se compra en ${va.unidad}.`, falta: false }
@@ -265,9 +270,10 @@ export function notaDeLaLinea(va: UnidadDeCompra, cantidad: Escrito | null, prec
 /**
  * Los materiales que ya no se cuentan en la unidad de la pantalla, por su código,
  * con la de ahora; vacío si el rechazo es de otra cosa. Sale del texto de la base
- * (`exigir_la_unidad_de_la_pantalla`), que los nombra a todos.
+ * (`exigir_la_unidad_de_la_pantalla`), que los nombra a todos. El código lo escribe
+ * Diseño como quiere: puede traer sus propios paréntesis.
  */
 export function unidadesDelRechazo(error: string | null | undefined): Map<string, string> {
   if (!error?.startsWith('La orden no salió: «')) return new Map()
-  return new Map([...error.matchAll(/» \(([^()]+)\) se cuenta en ([^\s.;]+)/g)].map((m) => [m[1], m[2]]))
+  return new Map([...error.matchAll(/» \(((?:(?!» \().)+)\) se cuenta en ([^\s.;]+)/g)].map((m) => [m[1], m[2]]))
 }

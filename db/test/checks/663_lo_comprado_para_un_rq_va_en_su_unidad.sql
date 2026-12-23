@@ -1,4 +1,4 @@
--- Lo comprado para un RQ va en la unidad en que se pidió (migración 20270116100000).
+-- Lo comprado para un RQ va en la unidad en que se pidió (migración 20270117100000).
 --
 --   1. El RQ pide 110 KG de un material que figura en UND por confirmar y
 --      Logística lo compra sin la revisión de Almacén: la compra va en KG, la
@@ -12,7 +12,9 @@
 --      la de un área, igual. El reintento de la que ya salió devuelve la misma.
 --   6. Una orden viva cuenta en la unidad del material: Diseño no la cambia por
 --      debajo, aunque el RQ que atiende lo haya pedido en otra.
---   7. Nadie llama las internas.
+--   7. Lo abierto del material dice su unidad: el RQ, la que pidió; la orden, la
+--      del material.
+--   8. Nadie llama las internas.
 --
 -- Cada paso con el rol que lo da —nunca ADMIN— y `set local role authenticated`.
 -- Termina en rollback.
@@ -221,15 +223,29 @@ select test.debe_fallar($$ update public.materiales set unidad_medida_id = pg_te
   '6. Diseño no la pasa a KG con una orden de 3 UND en camino', 'está pedido en OC-');
 reset role;
 select test.afirmar(pg_temp.unidad('otro') = 'UND', '6. y la orden se sigue leyendo en UND');
+
+-- ============================================ 7. Lo abierto dice su unidad
+select pg_temp.como('ger');
+set local role authenticated;
+select public.aprobar_compra(pg_temp.id('oc_contado'));
+reset role;
 select pg_temp.como('log');
 set local role authenticated;
+select test.afirmar(
+  (select array_agg(cantidad::float8 || ' ' || unidad order by unidad) = array['4 KG', '2 UND'] and bool_and(tipo = 'REQUERIMIENTO')
+     from public.abiertos_del_material(array[pg_temp.id('p_dos')])),
+  '7. a Logística cada RQ le dice la unidad en que se pidió, no la que figura en el catálogo');
+select test.afirmar(
+  (select count(*) = 1 and bool_and(tipo = 'ORDEN_COMPRA' and cantidad = 3 and unidad = 'UND')
+     from public.abiertos_del_material(array[pg_temp.id('otro')])),
+  '7. y la orden, la del material, aunque el RQ lo pidiera en KG');
 
--- ============================================ 7. Nadie llama las internas
+-- ============================================ 8. Nadie llama las internas
 select test.debe_fallar(format('select public.avisar_a_diseno_de_la_unidad(%L, %L, %L)', pg_temp.id('p_dos'), pg_temp.id('kg'), 'x'),
-  '7. Logística no llama la que avisa a Diseño', 'permission denied');
+  '8. Logística no llama la que avisa a Diseño', 'permission denied');
 select test.debe_fallar(format('select public.poner_unidad_del_material(%L, %L)', pg_temp.id('p_dos'), pg_temp.id('kg')),
-  '7. ni la que escribe la unidad', 'permission denied');
-select test.debe_fallar($$ select public.exigir_la_unidad_de_la_pantalla('[]') $$, '7. ni la que revisa la unidad de la pantalla', 'permission denied');
+  '8. ni la que escribe la unidad', 'permission denied');
+select test.debe_fallar($$ select public.exigir_la_unidad_de_la_pantalla('[]') $$, '8. ni la que revisa la unidad de la pantalla', 'permission denied');
 reset role;
 
 rollback;

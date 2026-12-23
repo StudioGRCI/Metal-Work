@@ -18069,6 +18069,7 @@ export type Database = {
           codigo_interno: string | null
           cantidad: number | null
           estado: string | null
+          unidad: string | null
         }[]
       }
       abrir_informes_mensuales: {

@@ -23,6 +23,8 @@
 --   · Con una orden viva de 3 UND para un RQ que lo pidió en KG, Diseño podía
 --     pasar a KG ese material ya confirmado, y la orden se leía 3 KG. Una orden
 --     cuenta en la unidad del material (`pedidos_abiertos_del_material`).
+--   · «Ya hay un pedido de este material» decía 110 UND de un RQ de 110 KG: ahora
+--     cada pedido va con su unidad (`abiertos_del_material`).
 --
 -- Nada se corrige hacia atrás: en producción no hay ninguna compra de un
 -- material con la unidad por confirmar. Idempotente. Los permisos no cambian.
@@ -40,7 +42,7 @@ begin
 end $$;
 
 -- Corregir una función por su trozo (la misma ayuda de 20270115520000, por su firma).
-create or replace function pg_temp.corregir(p_firma text, p_viejo text, p_nuevo text)
+create or replace function pg_temp.corregir_por_firma(p_firma text, p_viejo text, p_nuevo text)
 returns void
 language plpgsql
 as $$
@@ -225,7 +227,7 @@ revoke all on function public.exigir_la_unidad_de_la_pantalla(jsonb) from public
 
 -- La directa y la del área pasan por esta; la de los RQ le quita `unidad` a las
 -- líneas y la revisa al final, cuando el insumo ya puso la suya.
-select pg_temp.corregir('public.emitir_compra_directa(uuid,uuid,text,text,jsonb,date,text,integer,text)',
+select pg_temp.corregir_por_firma('public.emitir_compra_directa(uuid,uuid,text,text,jsonb,date,text,integer,text)',
 $v$   order by x.material_id;
   return p_id;
 $v$,
@@ -233,7 +235,7 @@ $n$   order by x.material_id;
   perform public.exigir_la_unidad_de_la_pantalla(p_detalles);
   return p_id;
 $n$);
-select pg_temp.corregir('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)',
+select pg_temp.corregir_por_firma('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)',
 $v$
   -- Cada RQ que esperaba su compra pasa a «En compra» (avisa a Almacén).
 $v$,
@@ -244,7 +246,7 @@ $n$  if not v_ya then
   -- Cada RQ que esperaba su compra pasa a «En compra» (avisa a Almacén).
 $n$);
 -- El reintento de la que ya había salido no se revisa: decir que no salió sería falso.
-select pg_temp.corregir('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)',
+select pg_temp.corregir_por_firma('public.emitir_compra_de_requerimientos(uuid,jsonb,uuid,text,date,text,integer,text,boolean)',
 $v$  v_rq       record;
 begin
 $v$,
@@ -256,9 +258,73 @@ $n$);
 -- 4. Una orden cuenta en la unidad del material --------------------------------
 -- Tomaba la del insumo aunque el material ya estuviera confirmado en otra. La
 -- del insumo solo manda mientras la suya está por confirmar.
-select pg_temp.corregir('public.pedidos_abiertos_del_material(uuid,uuid)',
+select pg_temp.corregir_por_firma('public.pedidos_abiertos_del_material(uuid,uuid)',
 $v$public.nombre_de_oc(c.numero, c.referencia), coalesce(l.unidad_medida_id, m.unidad_medida_id)
 $v$,
 $n$public.nombre_de_oc(c.numero, c.referencia),
          case when m.unidad_pendiente then coalesce(l.unidad_medida_id, m.unidad_medida_id) else m.unidad_medida_id end
 $n$);
+
+-- 5. Lo abierto del material dice su unidad ------------------------------------
+-- La caja «Ya hay un pedido…» le ponía la del material: un RQ de 110 KG se leía
+-- «110 UND». El requerimiento va en la que pidió; la orden, en la del material.
+-- Devuelve una columna más, así que se vuelve a crear, con el mismo permiso.
+do $$
+declare
+  huella text;
+begin
+  select md5(replace(p.prosrc, E'\r', '')) into huella
+    from pg_proc p where p.oid = to_regprocedure('public.abiertos_del_material(uuid[])');
+  if huella is null or huella not in ('73b71168fd29da45b2fbf3a1d3dbb6ff', 'e48ac257cd651d0eb2dc222bfe29ed8e') then
+    raise exception 'abiertos_del_material no es la que se esperaba (%): alguien la cambió después. Revisar antes de aplicar.', huella;
+  end if;
+end $$;
+
+drop function if exists public.abiertos_del_material(uuid[]);
+create function public.abiertos_del_material(p_materiales uuid[])
+returns table (material uuid, tipo text, documento uuid, numero text, codigo_interno text, cantidad numeric, estado text, unidad text)
+language plpgsql
+stable
+rows 20
+set search_path to 'public'
+as $function$
+begin
+  if cardinality(coalesce(p_materiales, '{}'::uuid[])) = 0 then
+    return;
+  end if;
+  if cardinality(p_materiales) > 200 then
+    raise exception 'Se pregunta por hasta 200 materiales a la vez.' using errcode = 'check_violation';
+  end if;
+  return query
+  (select l.material_id, 'REQUERIMIENTO'::text, r.id, r.numero, r.codigo_interno,
+          (l.cantidad - coalesce(l.cantidad_en_stock, 0))::numeric, r.estado, u.codigo
+     from public.requerimiento_lineas l
+     join public.requerimientos r on r.id = l.requerimiento_id
+     join public.unidades_medida u on u.id = l.unidad_medida_id
+    where l.material_id = any (p_materiales)
+      and r.estado in ('POR_ATENDER', 'SIN_STOCK', 'EN_ATENCION')
+      and coalesce(l.cantidad_en_stock, 0) < l.cantidad
+      and (l.orden_compra_id is null
+           or exists (select 1 from public.ordenes_compra_materiales c
+                       where c.id = l.orden_compra_id and c.aprobacion in ('RECHAZADA', 'ANULADA')))
+    order by r.creado_en
+    limit 50)
+  union all
+  (select d.material_id, 'ORDEN_COMPRA'::text, c.id, public.nombre_de_oc(c.numero, c.referencia), c.codigo_interno,
+          v.cantidad_pendiente::numeric, c.aprobacion, u.codigo
+     from public.v_orden_compra_material_pendiente v
+     join public.orden_compra_material_detalles d on d.id = v.id
+     join public.ordenes_compra_materiales c on c.id = d.orden_compra_id
+     join public.materiales m on m.id = d.material_id
+     join public.unidades_medida u on u.id = m.unidad_medida_id
+    where d.material_id = any (p_materiales)
+      and c.aprobacion in ('APROBADA', 'NO_REQUERIDA')
+      and v.cantidad_pendiente > 0
+    order by c.creado_en
+    limit 50);
+end;
+$function$;
+comment on function public.abiertos_del_material(uuid[]) is
+  'El RQ abierto que todavía pide ese material sin compra viva, y la OC aprobada que todavía no termina de llegar, cada uno en su unidad. Con el RLS de quien llama. La usan la compra directa, «Llegó material» y el ingreso general para unirse a ellos.';
+revoke all on function public.abiertos_del_material(uuid[]) from public, anon;
+grant execute on function public.abiertos_del_material(uuid[]) to authenticated;

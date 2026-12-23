@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {cantidadDeLaLinea,escribirEn,igvCompra,importeDeLinea,lineasGuardadas,loEscrito,montosCompra,notaDeLaLinea,precioConIgv,precioEnTexto,precioSinIgv,precioValido,unidadDeCompra,unidadesDelRechazo} from './compra-materiales.ts'
+import {cantidadDeLaLinea,escribirEn,igvCompra,importeDeLinea,lineasGuardadas,loEscrito,montosCompra,notaDeLaLinea,precioConIgv,precioEnTexto,precioSinIgv,precioValido,seVacio,unidadDeCompra,unidadesDelRechazo} from './compra-materiales.ts'
 
 test('cada línea se redondea al céntimo y la que no tiene precio no suma',()=>{
  assert.equal(importeDeLinea({cantidad:0.005,precio:1},true),0.01)
@@ -146,6 +146,12 @@ test('la cantidad y el precio valen en la unidad en que se escribieron',()=>{
  assert.equal(loEscrito(escribirEn(enKg,'6'),enUnd),'')
  assert.equal(loEscrito(escribirEn(enKg,'6'),enKg),'6')
  assert.equal(loEscrito(null,enKg),null)
+ assert.equal(seVacio(escribirEn(enKg,'6'),enUnd),'KG')
+ for(const e of [null,escribirEn(enKg,''),escribirEn(enUnd,'6')])assert.equal(seVacio(e,enUnd),null)
+ // Al quitar el material de la directa lo escrito se queda; vale o se vacía con el que se elija.
+ const ninguno=unidadDeCompra(undefined,[]),en=(u)=>unidadDeCompra({unidad:u},[]),noventa=escribirEn(en('KG'),'90')
+ assert.deepEqual([ninguno,en('KG'),en('UND')].map((va)=>loEscrito(noventa,va)),['90','90',''])
+ assert.equal(notaDeLaLinea(ninguno,noventa,noventa),null)
  // Borrarla la deja vacía: no vuelve a salir lo que se pidió.
  assert.equal(cantidadDeLaLinea(escribirEn(enKg,''),enKg,'110'),'')
  // En la directa se puede escribir antes de elegir el material.
@@ -178,5 +184,7 @@ test('del rechazo de la base salen los materiales que cambiaron y su unidad de a
  // Tal como lo escribe `exigir_la_unidad_de_la_pantalla` (check 663).
  assert.deepEqual([...unidadesDelRechazo('La orden no salió: «Plancha (1/8)» (PL-1) se cuenta en UND y aquí la cantidad estaba en KG. Escribe otra vez la cantidad y el precio.')],[['PL-1','UND']])
  assert.deepEqual([...unidadesDelRechazo('La orden no salió: «Perfil» (PE-2) se cuenta en KG y aquí la cantidad estaba en UND; «Tubo» (TU-3) se cuenta en M2. Escribe otra vez la cantidad y el precio.')],[['PE-2','KG'],['TU-3','M2']])
+ // El código lo escribe Diseño: con paréntesis propios también se lee, y la descripción con «» no confunde.
+ assert.deepEqual([...unidadesDelRechazo('La orden no salió: «Tubo «liviano» (2)» (TU(1/2)) se cuenta en KG y aquí la cantidad estaba en UND; «Perfil» (PE 2) se cuenta en M. Escribe otra vez la cantidad y el precio.')],[['TU(1/2)','KG'],['PE 2','M']])
  for(const otro of [null,'','El insumo 1 del RQ-0001-2026 se pidió en KG y «Plancha» (PL-1) sigue en UND: hay 5 UND en el almacén.'])assert.equal(unidadesDelRechazo(otro).size,0)
 })
