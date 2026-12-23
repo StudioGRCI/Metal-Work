@@ -117,7 +117,7 @@ const puesto = {
       titulo: 'Decidir lo que te espera',
       cuando: 'Cada día, empezando por «Por decidir».',
       pasos: [
-        'Entra a **Por decidir**: cotizaciones, compras y servicios, pagos detenidos por una OC sin aprobar, reportes diarios, trabajos sin orden y cierre de códigos, lo más antiguo primero y con sus días.',
+        'Entra a **Por decidir**: cotizaciones, órdenes de trabajo, compras y servicios, pagos detenidos por una OC sin aprobar, reportes diarios, trabajos sin orden y cierre de códigos, lo más antiguo primero y con sus días.',
         'Toca cada fila: te lleva a su pantalla, donde apruebas o rechazas. En «Por decidir» no se aprueba.',
         'Lo que ya decidiste queda abajo, en lectura.',
       ],
@@ -144,7 +144,7 @@ const puesto = {
       titulo: 'Validar el reporte diario y los trabajos sin orden',
       cuando: 'Cuando los supervisores reportan su día.',
       pasos: [
-        'En **Reporte diario**, revisa cada reporte, con lo que se hará el día siguiente, y da el visto de Gerencia, u obsérvalo para que el supervisor lo corrija. Vale el primero que lo da: tú o Gerencia de Producción.',
+        'En **Reporte diario**, revisa cada reporte de «Esperan tu visto», arriba, con lo que se hará el día siguiente, y da el visto de Gerencia, u obsérvalo para que el supervisor lo corrija. Vale el primero que lo da: tú o Gerencia de Producción.',
         'Con el visto de Gerencia y el de RR. HH., las horas pasan a la planilla diaria.',
         'En **Trabajos sin orden**, aprueba lo que el taller hace sin OT.',
       ],

@@ -76,7 +76,7 @@ const puesto = {
       pasos: [
         'Entra a **EPP por persona** y abre la vista de salidas de Almacén.',
         'En la salida, anota a quién: elige hasta cuándo dura, marca a cada persona y su cantidad.',
-        'En «Por renovar» sale lo vencido y lo que vence en 15 días. Una entrega anotada no se edita: si quedó mal, se anula con su motivo.',
+        'En «Por renovar» sale lo vencido y lo que vence en 15 días. Si Almacén ya sacó otro igual, **Anotar a quién** está en la misma fila, con la persona marcada; si no, pídeselo a Almacén. **No se renueva** es solo para quien ya no usa ese equipo. Una entrega anotada no se edita: si quedó mal, se anula con su motivo.',
       ],
     },
   ],

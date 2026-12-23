@@ -284,6 +284,7 @@ export function PagarServicio({
   cuentas,
   paraPagar,
   paraLaDetraccion,
+  principal = true,
 }: {
   ordenServicioId: string
   numero: string
@@ -296,6 +297,8 @@ export function PagarServicio({
   paraPagar?: ReactNode
   /** Lo mismo con su cuenta del Banco de la Nación, cuando se deposita la detracción. */
   paraLaDetraccion?: ReactNode
+  /** Lleno solo en la que ya le toca a Tesorería; la que espera a otro también se paga, con contorno. */
+  principal?: boolean
 }) {
   const conDetraccion = saldo.detraccion > 0
   // Si Contabilidad le quita la detracción con la ventana abierta, se sigue viendo qué parte se eligió: mandaba «al
@@ -383,6 +386,7 @@ export function PagarServicio({
     <>
       <Boton
         type="button"
+        variante={principal ? 'primario' : 'contorno'}
         tamano="sm"
         onClick={() => {
           avisar(null)

@@ -125,7 +125,7 @@ const puesto = {
       titulo: 'Recibir una compra que Logística no marcó',
       cuando: 'Cuando llega una OC aprobada y Logística todavía no marcó su entrega.',
       pasos: [
-        'En **Control de compras**, busca la OC. La fila dice que Logística no marcó la entrega y ofrece [[Recibir]].',
+        'En **Control de compras**, busca la OC. La fila dice «Por llegar», que el conductor todavía no la trajo, y ofrece [[Recibir]].',
         'Toca Recibir: la ventana dice qué falta y de quién. Tu recepción deja hecha la entrega.',
         'Escribe cuánto llegó, con su guía, y junto al botón, en una línea, por qué sigues sin esperar. Toca Recibir.',
         'El material entra al kardex. En tu Dashboard, «Te toca» lo cuenta como algo que hiciste seguir, hasta que Logística lo da por revisado.',
@@ -141,7 +141,7 @@ const puesto = {
       cuando: 'Cuando buscas un material, y una vez por semana para el mínimo.',
       pasos: [
         'En **Stock en almacén**, elige la familia y, dentro de ella, la subfamilia. También puedes escribir lo que buscas: «neumáticos» encuentra NEUMATICO.',
-        'En **Reposición de stock**: «Hay» es la existencia del kardex, «libre» lo que no está separado y «En camino» lo que una OC ya pidió.',
+        'En **Reposición de stock**: «Hay» es la existencia del kardex, «libre» lo que no está separado y «En camino» lo que una OC ya pidió. «Sin contar todavía» junta lo que nadie contó: haz su conteo inicial en el Kardex.',
         'Cambia el mínimo de un material con [[Cambiar]]. Lo que baja del mínimo le avisa a Almacén y a Logística.',
       ],
       captura: { ruta: '/almacen/stock', pie: 'Stock en almacén, con las pastillas de familia y subfamilia arriba.' },

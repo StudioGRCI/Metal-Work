@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { diaLima } from '../format.ts'
-import { destinoDeCompra, enlaceAlMapa, pasosDelDia, puedeIrARecojo, situacionCompra, telefonoDiceMas, telefonosParaLlamar } from './logistica.ts'
+import { comprasDelDia, destinoDeCompra, enlaceAlMapa, pasosDelDia, puedeIrARecojo, sigueObservada, situacionCompra, telefonoDiceMas, telefonosParaLlamar } from './logistica.ts'
 
 // El teléfono del padrón es texto libre. Antes se juntaban todos sus dígitos en
 // un solo tel:, y con dos números el conductor marcaba uno que no existe.
@@ -115,6 +115,29 @@ test('el «No se pudo recoger» de hoy sale con su hora; el de ayer, no', () => 
   )
 })
 
+// La recogida y la entrega de la misma compra son una fila; el intento que no se pudo, otra.
+test('lo de hoy va en una fila por compra, con sus dos horas', () => {
+  const paso = (compra, paso, en) => ({ compra, nombre: compra, proveedor: 'ACEROS', paso, en })
+  const filas = comprasDelDia([
+    paso('OC-1', 'NO_LOGRADO', '08:00'),
+    paso('OC-3', 'DEJADO', '08:30'),
+    paso('OC-1', 'RECOGIDO', '09:00'),
+    paso('OC-2', 'RECOGIDO', '09:30'),
+    paso('OC-1', 'DEJADO', '11:00'),
+  ])
+  assert.deepEqual(
+    filas.map((f) => [f.nombre, f.paso, f.recogido_en, f.dejado_en]),
+    [
+      ['OC-1', 'NO_LOGRADO', null, null],
+      // Recogida ayer y dejada hoy: solo la hora de hoy.
+      ['OC-3', 'DEJADO', null, '08:30'],
+      ['OC-1', 'DEJADO', '09:00', '11:00'],
+      ['OC-2', 'RECOGIDO', '09:30', null],
+    ],
+  )
+  assert.deepEqual(comprasDelDia([]), [])
+})
+
 // El día es el del taller, no el de UTC: a las 8 de la noche en Lima ya es mañana en UTC.
 test('lo de hoy cuenta por el día de Lima, también de noche', () => {
   const compras = [
@@ -148,4 +171,22 @@ test('la OC de un área no va a recojo y dice quién la recibe', () => {
   const directa = { tipo: 'OC', origen: 'DIRECTA', requerimientos: [], codigos: [], codigo_interno: 'OFICINA', ordenes: [], unidades: [] }
   assert.equal(destinoDeCompra(directa), 'Para el almacén')
   assert.equal(destinoDeCompra({ ...directa, area_que_compra: 'Contabilidad' }), 'Oficina de Contabilidad: la recibe el área')
+})
+
+test('lo que Almacén observó sigue observado mientras falte algo, o si llegó entero y con una nota', () => {
+  const faltaba = { recojo: 'DEJADO', validacion: 'OBSERVADO', observada_entera: false }
+  assert.equal(sigueObservada(faltaba, false), true)
+  assert.equal(sigueObservada(faltaba, true), false)
+  assert.equal(sigueObservada({ ...faltaba, observada_entera: true }, true), true)
+  assert.equal(sigueObservada({ ...faltaba, validacion: 'VALIDADO' }, false), false)
+  assert.equal(sigueObservada({ ...faltaba, recojo: 'POR_RECOGER' }, false), false)
+})
+
+test('para qué es una orden de servicio: su código interno sale una sola vez', () => {
+  const os = { tipo: 'OS', origen: 'OT', requerimientos: [], codigos: [], codigo_interno: 'FUL_10_26/43', ordenes: ['0003-2026'], unidades: ['F3P-772 · FUL_10_26/43'] }
+  assert.equal(destinoDeCompra(os), 'OT 0003-2026 · F3P-772 · FUL_10_26/43')
+  // El código 4 no es el 43: la unidad de otro código no se calla el suyo.
+  assert.equal(destinoDeCompra({ ...os, codigo_interno: 'FUL_10_26/4' }), 'FUL_10_26/4 · OT 0003-2026 · F3P-772 · FUL_10_26/43')
+  assert.equal(destinoDeCompra({ ...os, ordenes: [], unidades: [] }), 'FUL_10_26/43')
+  assert.equal(destinoDeCompra({ ...os, codigo_interno: null, ordenes: [], unidades: [] }), 'Sin OT')
 })

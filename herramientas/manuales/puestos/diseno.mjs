@@ -61,7 +61,7 @@ const puesto = {
       titulo: 'Cargar lo de un código',
       cuando: 'Cuando entra una OT nueva.',
       pasos: [
-        'En **Planos** toca [[Abrir código]] y sube los planos revisados: el supervisor de cada área los abre y marca «Recibido».',
+        'En **Planos** abre la unidad y sube los planos revisados: el supervisor de cada área los abre y marca «Recibido». Si su código todavía no está en la lista, ábrelo abajo, con [[Abrir un código nuevo]].',
         'En **Gestión de materiales**, carga lo que lleva la unidad: contra esa lista se mira lo pedido, lo comprado y lo salido del almacén, y lo que se pasa pide el visto de Requerimientos.',
         'Adjunta la **ficha técnica** en la OT: las medidas generales y las vistas.',
         'En **Archivos DXF**, sube los archivos para el corte en plasma de Maestranza.',

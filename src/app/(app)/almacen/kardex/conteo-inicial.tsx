@@ -28,10 +28,13 @@ const MAXIMO_MB_EXCEL = 8
  * descarga el formato con todo el catálogo, se cuenta, se carga, se revisa qué
  * entra como saldo inicial y qué como ajuste, y se registra por tandas.
  * Cargar el mismo archivo otra vez no duplica nada.
+ *
+ * `abierto`: la ventana nace abierta. Lo pide «Sin contar todavía» de Reposición
+ * de stock (`/almacen/kardex?conteo=inicial`).
  */
-export function ConteoInicial() {
+export function ConteoInicial({ abierto = false }: { abierto?: boolean }) {
   const router = useRouter()
-  const [abierta, setAbierta] = useState(false)
+  const [abierta, setAbierta] = useState(abierto)
   const [fecha, setFecha] = useState(() => hoyLima())
   const [archivo, setArchivo] = useState<File | null>(null)
   // Por qué el formato elegido no se pudo leer, sea del navegador o del servidor: va en su campo.

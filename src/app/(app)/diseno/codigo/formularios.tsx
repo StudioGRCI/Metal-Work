@@ -106,7 +106,12 @@ async function pdfElegido(datos: FormData): Promise<File | string> {
  * se escribe tal cual. Diseño puede empezar los planos antes de que llegue el
  * primer requerimiento de la unidad.
  */
-export function AbrirCodigo({ codigos, vista }: { codigos: string[]; vista: VistaDiseno }) {
+export function AbrirCodigo({ codigos, vista, inicial = '' }: {
+  codigos: string[]
+  vista: VistaDiseno
+  /** Lo que se buscó sin encontrarlo, para no escribirlo dos veces. */
+  inicial?: string
+}) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   return (
@@ -122,10 +127,10 @@ export function AbrirCodigo({ codigos, vista }: { codigos: string[]; vista: Vist
         setError(null)
         router.push(enlaceDisenoCodigo(codigo, vista))
       }}
-      className="grid gap-2 sm:grid-cols-[minmax(0,24rem)_auto] sm:items-end"
+      className="grid gap-2 sm:grid-cols-[minmax(0,24rem)_auto] sm:items-end sm:justify-start"
     >
-      <Campo etiqueta="Código interno de la unidad" htmlFor="abrir-codigo" ayuda="Elige uno de la lista o escribe uno nuevo.">
-        <Entrada id="abrir-codigo" name="codigo" list="codigos-conocidos" autoComplete="off" autoCapitalize="characters" placeholder="PLA_SR_O4_1_26/28" />
+      <Campo etiqueta="Código interno de la unidad" htmlFor="abrir-codigo" ayudaEnIcono ayuda="Escríbelo tal cual: aparece en la lista apenas cargues algo. Si ya existe, elígelo de los que salen al escribir.">
+        <Entrada id="abrir-codigo" name="codigo" defaultValue={inicial} list="codigos-conocidos" autoComplete="off" autoCapitalize="characters" placeholder="PLA_SR_O4_1_26/28" />
       </Campo>
       <datalist id="codigos-conocidos">
         {codigos.map((c) => (

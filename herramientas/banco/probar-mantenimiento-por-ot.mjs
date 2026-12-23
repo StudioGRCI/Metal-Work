@@ -422,7 +422,9 @@ if (SOLA) {
   const fila = pagina.locator('tbody tr', { hasText: CODIGO_OT })
   await fila.first().waitFor({ timeout: 15000 }).catch(() => {})
   const situacion = limpio(await fila.locator('[data-garantia-salida]:visible').first().innerText().catch(() => ''))
-  comprobar(situacion.includes('terminado, falta Tesorería'), `la fila dice «${situacion}»`)
+  // Lo que detiene la salida con el trabajo hecho va aparte, en la insignia ámbar.
+  const detiene = limpio(await fila.locator('[data-falta-para-salir]:visible').first().innerText().catch(() => ''))
+  comprobar(situacion.endsWith('· terminado') && detiene === 'Falta Tesorería', `la fila dice «${situacion}» y «${detiene}»`)
 
   await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
   await pagina.getByRole('button', { name: 'Nuevo requerimiento', exact: true }).click()

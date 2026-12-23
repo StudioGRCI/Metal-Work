@@ -14,9 +14,14 @@
  *   2. Con la misma cuenta, a 390: «Te toca» empieza en la primera pantalla,
  *      cada fila mide 44 px para el dedo, «Tus módulos» va al final y nada se
  *      sale por el costado.
- *   3. Con el rol de Gerencia y de Contabilidad, tres cuentas son las de la
- *      base (y el monto de las compras por aprobar, «sin IGV»), y tocar su
- *      fila abre su pantalla.
+ *   3. Con el rol de Gerencia, Contabilidad, Diseño y el Tramitador, seis
+ *      cuentas son las de la base (y el monto de las compras por aprobar, «sin
+ *      IGV»), y tocar su fila abre su pantalla; la de Diseño, con la pastilla
+ *      que dice la misma cifra.
+ *  3b. «Te toca» cuenta lo mismo que la pantalla adonde lleva: Tesorería no ve
+ *      la factura trabada por su OC (se traba una y se destraba al terminar),
+ *      Logística ve lo observado que abre su pastilla (también lo que llegó
+ *      entero y con una nota) y quien da un visto cae en su bandeja.
  *   4. Una cuenta que no se puede leer (una política que le da error a la
  *      cuenta de RR. HH., y se quita al terminar) sale como «No se pudo
  *      contar», nunca como «Nada te espera».
@@ -235,6 +240,29 @@ const CRUCES = [
             from public.documentos_por_aprobar() where aprobacion = 'POR_APROBAR'`,
   },
   {
+    // Los planos van por código interno; los de la OT histórica (`ot_planos`) también valen.
+    puesto: 'diseno', fila: /OT abiertas? sin planos/,
+    sql: `select count(distinct upper(u.codigo_interno))::int as n, null::numeric as pen
+            from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
+           where o.estado in ('APROBADA','PROGRAMADA','EN_PROCESO','PAUSADA','CONTROL_CALIDAD') and u.codigo_interno is not null
+             and not exists (select 1 from public.codigos_internos_de_diseno() c where c.codigo = upper(u.codigo_interno) and c.planos > 0)
+             and not exists (select 1 from public.v_cumplimiento_ot v where v.orden_id = o.id and v.planos > 0)`,
+  },
+  {
+    puesto: 'diseno', fila: /códigos? con un plano vencido/,
+    sql: `select count(distinct d.codigo)::int as n, null::numeric as pen
+            from public.lo_que_debe_diseno(array(
+              select upper(u.codigo_interno) from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
+               where o.estado in ('APROBADA','PROGRAMADA','EN_PROCESO','PAUSADA','CONTROL_CALIDAD') and u.codigo_interno is not null)) d
+           where d.situacion = 'VENCIDO'`,
+  },
+  {
+    // El observado que además está por vencer va solo en los observados.
+    puesto: 'tramitador', fila: /trámites? por vencer/,
+    sql: `select count(*)::int as n, null::numeric as pen from public.tramites_visibles(null)
+           where puede_actualizar and por_vencer and not vencido and estado <> 'OBSERVADO'`,
+  },
+  {
     puesto: 'contabilidad', fila: /sin factura/,
     sql: `select count(*)::int as n, null::numeric as pen from public.compras_sin_factura()`,
   },
@@ -253,9 +281,85 @@ for (const cruce of CRUCES) {
     await pagina.locator(`[data-te-toca] a[href="${fila.href}"]`).click()
     await pagina.waitForURL((u) => u.pathname === fila.href.split(/[?#]/)[0], { timeout: 30000 }).catch(() => {})
     comprobar(new URL(pagina.url()).pathname === fila.href.split(/[?#]/)[0], `${cruce.puesto}: tocar la fila abre ${fila.href}`)
+    if (cruce.puesto === 'diseno') {
+      const puesta = pagina.locator('[aria-label="Qué códigos mostrar"] a[aria-current="page"]')
+      await puesta.filter({ hasText: `(${n})` }).waitFor({ timeout: 15000 }).catch(() => {})
+      const dice = (await puesta.innerText().catch(() => '')).trim()
+      const filas = await pagina.locator('main [data-codigo]').count()
+      comprobar(dice.endsWith(`(${n})`) && filas === Math.min(n, 50), `diseno: la pastilla puesta es «${dice}» y la lista trae ${filas}`)
+    }
   }
   comprobar(errores.length === 0, `${cruce.puesto}: sin errores en la consola${errores.length ? `: ${errores[0]}` : ''}`)
   await contexto.close()
+}
+
+// ---------------------------------------------------------------- 3b. la misma cuenta que la pantalla
+console.log('3b. Lo que «Te toca» pide es lo que su pantalla deja hacer')
+{
+  const siembra = async (sql, valores) => {
+    await base.query('begin')
+    await base.query('set local session_replication_role = replica')
+    const { rows } = await base.query(sql, valores)
+    await base.query('commit')
+    return rows
+  }
+  const suma = (te, patron) => (te?.filas ?? []).filter((f) => patron.test(f.texto)).reduce((n, f) => n + f.cantidad, 0)
+
+  // Tesorería: la factura trabada por una OC sin aprobar espera a Gerencia, no a Tesorería.
+  const [trabada] = (await base.query(`
+    select c.id, c.aprobacion, v.id as factura from public.v_cuentas_pagar v
+      join public.adquisiciones_ordenes_compra a on a.adquisicion_id = v.id and a.quitada_en is null
+      join public.ordenes_compra_materiales c on c.id = a.orden_compra_id
+     where v.saldo > 0 and c.aprobacion in ('APROBADA','NO_REQUERIDA') order by v.fecha_vencimiento limit 1`)).rows
+  if (trabada) await siembra(`update public.ordenes_compra_materiales set aprobacion = 'POR_APROBAR', aprobacion_pedida_en = now() where id = $1`, [trabada.id])
+  try {
+    const [{ n, trabadas }] = await conSuRol('tesoreria', `
+      with f as (select id from public.v_cuentas_pagar where saldo > 0),
+           t as (select adquisicion_id from public.ocs_que_traban_las_facturas(array(select id from f)))
+      select count(*) filter (where f.id not in (select adquisicion_id from t)
+                                and f.id not in (select adquisicion_id from public.facturas_en_espera()))::int as n,
+             (select count(*) from t)::int as trabadas from f`)
+    comprobar(trabadas > 0, `tesoreria: hay una factura trabada con que probar (${trabadas})`)
+    const { pagina, contexto } = await entrar('tesoreria', { width: 1440, height: 900 })
+    const dice = suma(await leerTeToca(pagina), /facturas? de compra (vencidas? )?por pagar/)
+    comprobar(dice === n, `tesoreria: «Te toca» pide pagar ${dice} facturas y se pueden pagar ${n}: la trabada por su OC no se pide`)
+    await contexto.close()
+  } finally {
+    if (trabada) await siembra(`update public.ordenes_compra_materiales set aprobacion = $2, aprobacion_pedida_en = null where id = $1`, [trabada.id, trabada.aprobacion])
+  }
+
+  // Logística: lo observado por Almacén, también lo que llegó entero y con una nota, es lo que abre su pastilla.
+  const [observada] = (await base.query(`select id, cantidad_validada from public.ingresos_pendientes_almacen where estado = 'OBSERVADO' order by id limit 1`)).rows
+  if (observada) await siembra(`update public.ingresos_pendientes_almacen set cantidad_validada = cantidad where id = $1`, [observada.id])
+  try {
+    const { pagina, contexto } = await entrar('logistica', { width: 1440, height: 900 })
+    const fila = (await leerTeToca(pagina))?.filas.find((f) => /compras? observadas? por Almacén/.test(f.texto))
+    comprobar(Boolean(fila), 'logistica: «Te toca» avisa lo que observó Almacén')
+    if (fila) {
+      await pagina.locator(`[data-te-toca] a[href="${fila.href}"]`).click()
+      const puesta = pagina.locator('a[aria-current="page"]', { hasText: 'Observadas por Almacén' })
+      await puesta.waitFor({ timeout: 30000 }).catch(() => {})
+      const dice = (await puesta.innerText().catch(() => '')).trim()
+      comprobar(dice.endsWith(`(${fila.cantidad})`), `logistica: «Te toca» dice ${fila.cantidad} y su pastilla, «${dice}»`)
+    }
+    await contexto.close()
+  } finally {
+    if (observada) await siembra(`update public.ingresos_pendientes_almacen set cantidad_validada = $2 where id = $1`, [observada.id, observada.cantidad_validada])
+  }
+
+  // Gerencia y Recursos Humanos: la fila abre la bandeja de lo que espera su visto, de cualquier mes.
+  for (const puesto of ['gerencia', 'gerencia.produccion', 'rrhh']) {
+    const { pagina, contexto } = await entrar(puesto, { width: 1440, height: 900 })
+    const fila = (await leerTeToca(pagina))?.filas.find((f) => /reportes? diarios? esperan? tu visto/.test(f.texto))
+    if (fila) {
+      await pagina.locator(`[data-te-toca] a[href="${fila.href}"]`).click()
+      const bandeja = pagina.locator('[data-esperan-tu-visto]')
+      await bandeja.waitFor({ timeout: 30000 }).catch(() => {})
+      const dice = Number(await bandeja.getAttribute('data-esperan-tu-visto').catch(() => NaN))
+      comprobar(dice === fila.cantidad, `${puesto}: «Te toca» dice ${fila.cantidad} y la bandeja de arriba trae ${dice}`)
+    }
+    await contexto.close()
+  }
 }
 
 // ---------------------------------------------------------------- 4. una cuenta que falla

@@ -58,10 +58,20 @@ export function validacionDeCompra(estados: string[]): ValidacionIngreso {
   return 'VALIDADO'
 }
 
+/**
+ * Almacén la observó y sigue sin resolverse: falta que llegue algo, o llegó
+ * entera y con una nota. `completa` es que a su plazo ya no le falta nada
+ * (`completa_en`). Con esta regla se cuentan «Te toca», la pastilla
+ * «Observadas por Almacén» y la Gestión de compras.
+ */
+export function sigueObservada(c: { recojo: string | null; validacion: string | null; observada_entera: boolean }, completa: boolean): boolean {
+  return c.recojo === 'DEJADO' && c.validacion === 'OBSERVADO' && (!completa || c.observada_entera)
+}
+
 /** Lo que hizo Almacén con lo que dejó el conductor, una vez dejado. */
 export const VALIDACION_INGRESO: Record<string, Def> = {
   PENDIENTE: { etiqueta: 'Por validar en almacén', tono: 'aviso', descripcion: 'El conductor la dejó; Almacén tiene que validar el ingreso en su kardex.' },
-  OBSERVADO: { etiqueta: 'Observada por Almacén', tono: 'peligro', descripcion: 'Almacén no la recibió completa: lee su observación en el kardex.' },
+  OBSERVADO: { etiqueta: 'Observada por Almacén', tono: 'peligro', descripcion: 'Almacén no la recibió completa: lo que anotó está en su fila de Órdenes de compra.' },
   VALIDADO: { etiqueta: 'Validada por Almacén', tono: 'exito', descripcion: 'Entró al kardex y ya se puede despachar.' },
 }
 
@@ -280,6 +290,36 @@ export function pasosDelDia(
   return pasos.sort((a, b) => new Date(a.en).getTime() - new Date(b.en).getTime())
 }
 
+/** Una compra en lo de hoy: lo último que pasó con ella y a qué hora se recogió y se dejó. */
+export type CompraDelDia = { compra: string; nombre: string; proveedor: string; paso: PasoDelDia['paso']; recogido_en: string | null; dejado_en: string | null; en: string }
+
+/**
+ * Los pasos del día, una fila por compra: la recogida y la entrega salían en dos
+ * filas y el día del conductor parecía el doble. El «No se pudo recoger» va
+ * aparte, porque después de él la compra pudo volver a la lista y recogerse.
+ */
+export function comprasDelDia(pasos: readonly PasoDelDia[]): CompraDelDia[] {
+  const filas: CompraDelDia[] = []
+  for (const p of pasos) {
+    const suya = p.paso === 'DEJADO' ? filas.find((f) => f.compra === p.compra && f.paso === 'RECOGIDO') : undefined
+    if (suya) {
+      suya.paso = 'DEJADO'
+      suya.dejado_en = p.en
+      continue
+    }
+    filas.push({
+      compra: p.compra,
+      nombre: p.nombre,
+      proveedor: p.proveedor,
+      paso: p.paso,
+      recogido_en: p.paso === 'RECOGIDO' ? p.en : null,
+      dejado_en: p.paso === 'DEJADO' ? p.en : null,
+      en: p.en,
+    })
+  }
+  return filas
+}
+
 /**
  * Para qué es una compra por aprobar: el código y el RQ de cada insumo, la OT y
  * su unidad, o el almacén en la compra directa. Lo dicen igual Aprobación de
@@ -300,6 +340,8 @@ export function destinoDeCompra(c: {
   if (c.requerimientos.length > 0) return [c.codigos.join(', '), c.requerimientos.join(', ')].filter(Boolean).join(' · ')
   if (c.area_que_compra) return `Oficina de ${c.area_que_compra}: la recibe el área`
   if (c.origen === 'DIRECTA') return 'Para el almacén'
-  const partes = [c.codigo_interno, c.ordenes.length ? `OT ${c.ordenes.join(', ')}` : null, ...c.unidades].filter(Boolean)
+  // La unidad ya llega como «placa · código»: con el código delante se leía dos veces.
+  const yaLoDiceLaUnidad = c.unidades.some((u) => u.split(' · ').includes(c.codigo_interno ?? ''))
+  const partes = [yaLoDiceLaUnidad ? null : c.codigo_interno, c.ordenes.length ? `OT ${c.ordenes.join(', ')}` : null, ...c.unidades].filter(Boolean)
   return partes.length ? partes.join(' · ') : c.tipo === 'OS' ? 'Sin OT' : 'OT —'
 }

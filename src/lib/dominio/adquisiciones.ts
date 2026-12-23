@@ -177,6 +177,47 @@ export function enSituacion(f: FilaParaFiltrar, situacion: Situacion): boolean {
   }
 }
 
+/** Lo que muestra la lista: una situación, todas las que siguen en pie, o todas sin excepción (al buscar). */
+export type VistaDeCompras = Situacion | 'todas' | 'sin-excepcion'
+
+/**
+ * Qué se ve según la dirección. Sin `situacion` ni búsqueda, cada puesto abre en
+ * lo suyo (`propia`: Contabilidad, las que esperan su factura; Tesorería, las
+ * por pagar) y los demás en todas. Al buscar se busca en todas, también las
+ * rechazadas y las pagadas: una orden no puede faltar por su propio número.
+ */
+export function vistaDeCompras(
+  { pedida, busca, propia }: { pedida: string | null; busca: boolean; propia: Situacion | null },
+  ofrecidas: readonly { valor: Situacion }[] = SITUACIONES,
+): VistaDeCompras {
+  const elegida = ofrecidas.find((s) => s.valor === pedida)
+  if (elegida) return elegida.valor
+  if (busca) return 'sin-excepcion'
+  return pedida === 'todas' ? 'todas' : (propia ?? 'todas')
+}
+
+/** Las rechazadas y las anuladas no esperan a nadie: salen solo en su filtro y al buscar. */
+export function enLaVista(f: FilaParaFiltrar, vista: VistaDeCompras): boolean {
+  if (vista === 'sin-excepcion') return true
+  return vista === 'todas' ? f.pago !== 'NO_SE_PAGA' : enSituacion(f, vista)
+}
+
+/**
+ * Si los documentos de la orden ya no le piden nada a nadie: en la ficha del
+ * teléfono van plegados con su origen. Con algo que falta, la guía por cargar, un
+ * anexo por revisar o sin poder leer qué falta (`sePudoLeer`), quedan a la vista.
+ */
+export function documentosAlDia(
+  f: FilaParaFiltrar & { papeles: readonly DocumentoDeLaCompra[]; comprobantes: number },
+  sePudoLeer: boolean,
+): boolean {
+  if (!sePudoLeer || guiaPorCargar(f) || f.pago === 'ANEXO_POR_REVISAR' || documentosQueFaltan(f.papeles).length > 0) return false
+  const aprobada = f.aprobacion === 'APROBADA' || f.aprobacion === 'NO_REQUERIDA'
+  if (f.tipo !== 'OC' || !aprobada) return true
+  // Lo mismo que dicen sus líneas «Falta facturar» y «Falta la boleta».
+  return f.con_factura === false ? f.comprobantes > 0 || f.pago === 'SIN_FACTURA' : Boolean(f.facturada_entera)
+}
+
 /**
  * Por qué Adquisiciones no ofrece «Anular» la factura que Logística anexó a una
  * OC con boleta, con la misma regla de `anular_documento_compra` (migración

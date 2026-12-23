@@ -41,7 +41,8 @@ type Vista = (typeof VISTAS)[number]['valor']
 const MATERIAL: Record<MaterialDeLaCompra, { texto: string; tono: 'exito' | 'aviso' | 'peligro' | 'neutro' }> = {
   // Es de Gerencia, no de Almacén: sin el ámbar de lo que le toca.
   POR_APROBAR: { texto: 'Por aprobar', tono: 'neutro' },
-  EN_CAMINO: { texto: 'En camino', tono: 'neutro' },
+  // La vista no sabe si el conductor ya salió: «En camino» lo decía también de la que espera su recojo.
+  EN_CAMINO: { texto: 'Por llegar', tono: 'neutro' },
   POR_VALIDAR: { texto: 'Por verificar', tono: 'aviso' },
   OBSERVADO: { texto: 'Observado', tono: 'peligro' },
   PARCIAL: { texto: 'Llegó una parte', tono: 'aviso' },
@@ -160,7 +161,7 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
           <Indicador titulo="Sin factura recibida" valor={sinFactura} icono={FileWarning} tono={sinFactura > 0 ? 'aviso' : 'neutro'}
             pie="Almacén todavía no anotó su comprobante" />
           <Indicador titulo="Material por llegar" valor={enCamino} icono={Truck} tono={enCamino > 0 ? 'acento' : 'neutro'}
-            pie="en camino, por verificar, una parte u observado" />
+            pie="sin llegar, por verificar, una parte u observado" />
         </div>
 
         <div className="space-y-3">
@@ -341,7 +342,7 @@ function Fila({
             <p className="text-xs text-texto-suave" data-espera-entrega>
               {porRecibir.some((l) => l.yaRecibida)
                 ? 'Cuando llegue lo que falta, recíbelo aquí.'
-                : 'Logística no marcó la entrega: puedes recibirla igual.'}
+                : 'El conductor todavía no la trajo. Si ya llegó, recíbela igual.'}
             </p>
           )}
           {anota && (

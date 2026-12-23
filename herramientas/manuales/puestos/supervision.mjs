@@ -70,7 +70,7 @@ const puesto = {
         'Arma las actividades de tu área dentro del plazo que puso RR. HH., cada una con su inicio y su fin, y únele sus planos.',
         'Si RR. HH. todavía no le dio una etapa a tu área, la tarjeta del código lo dice: toca «Armar la etapa de mi área», escribe su nombre y cuándo empieza y termina tu área. Queda por confirmar y ya puedes armar tus actividades.',
         'Si una actividad no cabe en el plazo, entra igual, marcada «Fuera del plazo del área». RR. HH. decide si amplía el plazo.',
-        'Producción y Maestranza dan aquí el V°B° de los pasos de verificación de la ficha. Maestranza descarga los DXF.',
+        'Producción y Maestranza dan aquí el V°B° de los pasos de verificación de la ficha: los códigos que lo esperan salen arriba, en «Esperan tu V°B°». Maestranza descarga los DXF.',
       ],
       captura: { ruta: '/planos', pie: 'Planos y etapas: los códigos de tu área con sus planos y su cronograma.' },
     },

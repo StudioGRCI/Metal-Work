@@ -10,6 +10,7 @@ import { listarTrabajadores, recargoExtrasDelMes, tareosDelMes, type RecargoExtr
 import { HORAS_DEL_MES, fechaValida, horasCortas, mesDeLima, mesValido, mesVecino } from '@/lib/dominio/rrhh'
 import { fecha, fechaLarga, hoyLima, mesLargo, moneda, parteDe, porcentaje } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
+import { cn } from '@/lib/utils'
 
 import { AnularTareo, CargarHoras } from './formulario'
 
@@ -222,7 +223,7 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                     </span>
                   </summary>
                   <div className="border-t border-borde">
-                    <Tabla>
+                    <Tabla apilada>
                       <TablaCabecera>
                         <tr>
                           <TH>Persona</TH>
@@ -242,11 +243,13 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                                   {p.labores.size > 0 && ` · ${[...p.labores].join(', ')}`}
                                 </p>
                               </TD>
-                              <TD className="tabular text-right">{horasCortas(p.horas)}</TD>
-                              <TD className="tabular text-right">
+                              <TD className="tabular max-md:inline-block max-md:w-1/3 max-md:align-top md:text-right" data-rotulo="Horas">
+                                {horasCortas(p.horas)}
+                              </TD>
+                              <TD className="tabular max-md:inline-block max-md:w-2/3 max-md:align-top md:text-right" data-rotulo="Costo">
                                 <Link
                                   href={enlaceImporte(g.codigo, p.id)}
-                                  className="inline-flex min-h-11 items-center justify-end font-medium whitespace-nowrap text-acento hover:underline sm:min-h-0"
+                                  className="inline-flex min-h-11 items-center font-medium whitespace-nowrap text-acento hover:underline max-sm:-my-3 sm:min-h-0 md:justify-end"
                                   aria-label={`De dónde salen los ${moneda(p.costo)} de ${p.nombre} en ${g.codigo}`}
                                   data-importe-persona={p.id}
                                 >
@@ -271,7 +274,9 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                         className="inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0"
                         data-importe-codigo={g.codigo}
                       >
-                        Ver las {g.cargas} {g.cargas === 1 ? 'carga' : 'cargas'} que suman <span className="tabular whitespace-nowrap">{moneda(g.costo)}</span>
+                        <span>
+                          Ver las {g.cargas} {g.cargas === 1 ? 'carga' : 'cargas'} que suman <span className="tabular whitespace-nowrap">{moneda(g.costo)}</span>
+                        </span>
                       </Link>
                     </div>
                   </div>
@@ -388,7 +393,8 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
               ))}
             </nav>
           )}
-          <Tabla>
+          {/* Apilada: en columnas, la persona quedaba en 132 px y el código se partía en el teléfono. */}
+          <Tabla apilada>
             <TablaCabecera>
               <tr>
                 <TH>Persona</TH>
@@ -416,7 +422,7 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                         <p className="font-mono text-xs text-texto-suave md:hidden">{t.codigo_interno}</p>
                         {t.labor && <p className="text-xs text-texto-suave">{t.labor}</p>}
                         {t.reporte ? (
-                          <Link href={`/reportes-diarios/${t.reporte.id}`} className="text-xs text-acento hover:underline" data-reporte-de-la-carga={t.reporte.id}>
+                          <Link href={`/reportes-diarios/${t.reporte.id}`} className="flex min-h-11 items-center text-xs text-acento hover:underline sm:inline sm:min-h-0" data-reporte-de-la-carga={t.reporte.id}>
                             Del reporte diario{t.reporte.area ? ` de ${t.reporte.area}` : ''}: {t.reporte.asunto}
                           </Link>
                         ) : (
@@ -425,13 +431,15 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                         {anulado && <p className="text-xs text-texto-suave">Anulado: {t.motivo_anulacion}</p>}
                       </TD>
                       <TD className="hidden align-top font-mono text-xs md:table-cell">{t.codigo_interno}</TD>
-                      <TD className={`tabular text-right align-top ${anulado ? 'line-through' : ''}`}>{horasCortas(t.horas)}</TD>
-                      <TD className={`tabular text-right align-top ${anulado ? 'line-through' : ''}`}>
+                      <TD className={cn('tabular align-top max-md:inline-block max-md:w-1/4 md:text-right', anulado && 'line-through')} data-rotulo="Horas">
+                        {horasCortas(t.horas)}
+                      </TD>
+                      <TD className={cn('tabular align-top max-md:inline-block max-md:w-1/2 md:text-right', anulado && 'line-through')} data-rotulo="Costo">
                         {/* El nowrap solo en los montos: en toda la línea corría la tabla de costado en el teléfono. */}
                         <span className="whitespace-nowrap">{moneda(t.costo)}</span>
                         <p className="text-xs text-texto-suave"><span className="whitespace-nowrap">{moneda(t.costo_hora)}</span> la hora</p>
                       </TD>
-                      <TD className="text-right align-top">
+                      <TD className="text-right align-top max-md:inline-block max-md:w-1/4">
                         {edita && !anulado && (
                           <AnularTareo id={t.id} descripcion={`${horasCortas(t.horas)} de ${nombre} en ${t.codigo_interno} el ${fecha(t.fecha)}`} />
                         )}

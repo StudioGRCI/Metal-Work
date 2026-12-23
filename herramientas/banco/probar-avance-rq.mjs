@@ -65,8 +65,8 @@ async function entrar(correo) {
 }
 
 const texto = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ')
-/** La tarjeta de la OC en Recojos (una por compra, dentro de su sección). */
-const tarjetaDe = (pagina) => pagina.locator('main section > div', { hasText: oc })
+/** La tarjeta de la OC en Recojos: una por compra. */
+const tarjetaDe = (pagina) => pagina.locator('main [data-fila-de]', { hasText: oc })
 /**
  * El RQ en la pantalla: en Requerimientos, su tarjeta (rehecha el 2026-10-20,
  * con «Avance N %» en texto); en Atención, su fila con la barra de avance.
@@ -270,6 +270,7 @@ async function mirarRq(cuenta, ruta, captura) {
   await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
   const tarjeta = tarjetaDe(pagina)
   await tarjeta.getByRole('button', { name: 'Ya la recogí' }).click()
+  await pagina.getByRole('button', { name: 'Sí, ya la recogí' }).click()
   await tarjeta.getByRole('button', { name: 'La dejé en almacén' }).waitFor({ timeout: 20000 })
   comprobar((await texto(tarjeta)).includes('Recogida'), 'la tarjeta dice «Recogida»')
   await contexto.close()

@@ -5041,6 +5041,7 @@ if (corre('1za-lo-que-enviaste')) {
   const { pagina, contexto, errores, corte } = await entrar(CUENTAS.rrhh, { width: 1280, height: 900 }, { compilacion: true })
   await ir(pagina, `${BASE}/rrhh/tardanzas`)
   await marcarDocumento(pagina)
+  await pagina.locator('summary', { hasText: 'Cambiar la regla' }).click()
   corte.marca = 'tolerancia_minutos'
   await pagina.getByRole('button', { name: 'Guardar la regla' }).click()
   await hasta(() => corte.retenidas, (n) => n > 0, 30000)
@@ -6064,7 +6065,7 @@ if (corre('1zc-otro-codigo')) {
 }
 
 // El mínimo de un material que no se guarda con la persona ya en la lista del
-// kardex, y el de otro material, elegido en «bajo su stock mínimo»: la misma
+// kardex, y el de otro material, elegido en «por reponer»: la misma
 // ruta con otra búsqueda (?material=), y el que entraba se llevaba la línea
 // del primero (R13 de realización, cuadragésima quinta pasada). Cada material
 // dice cuál es, y solo su propio envío se la lleva. La base dice que no por un

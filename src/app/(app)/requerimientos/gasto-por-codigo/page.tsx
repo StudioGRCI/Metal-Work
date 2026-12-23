@@ -42,6 +42,8 @@ export default async function PaginaGastoPorCodigo({ searchParams }: PageProps<'
   const codigos = filtro ? buscados.filter((c) => FILTROS[filtro](c, parecidosDe.has(c.codigo))) : buscados
 
   const materiales = codigos.reduce((n, c) => n + c.materiales_pen, 0)
+  // El porcentaje es de lo gastado: un código que terminó en negativo achicaba el total y los demás sumaban más de 100 %.
+  const gastado = codigos.reduce((n, c) => n + Math.max(c.materiales_pen, 0), 0)
   const dolares = codigos.reduce((n, c) => n + c.materiales_usd, 0)
   const compras = codigos.reduce((n, c) => n + c.compras_pen, 0)
 
@@ -98,7 +100,7 @@ export default async function PaginaGastoPorCodigo({ searchParams }: PageProps<'
         <ul className="space-y-3">
           {codigos.map((c) => (
             <li key={c.codigo}>
-              <FilaGasto codigo={c} parecidos={parecidosDe.get(c.codigo) ?? []} total={materiales} />
+              <FilaGasto codigo={c} parecidos={parecidosDe.get(c.codigo) ?? []} total={gastado} />
             </li>
           ))}
         </ul>
@@ -110,7 +112,7 @@ export default async function PaginaGastoPorCodigo({ searchParams }: PageProps<'
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 function FilaGasto({ codigo: c, parecidos, total }: { codigo: GastoDeCodigo; parecidos: string[]; total: number }) {
-  // Qué parte del total de materiales en soles es este código (DKS, 27/10/2026: porcentaje y costo).
+  // Qué parte del gasto en materiales, en soles, es este código (DKS, 27/10/2026: porcentaje y costo).
   const parte = c.materiales_pen > 0 ? parteDe(c.materiales_pen, total) : null
   const donde = [
     c.requerimientos > 0 && plural(c.requerimientos, 'RQ', 'RQ'),
@@ -137,9 +139,20 @@ function FilaGasto({ codigo: c, parecidos, total }: { codigo: GastoDeCodigo; par
             {faltaElPrecio(c.materiales_pen + c.materiales_usd, c.materiales_sin_precio) ?? moneda(c.materiales_pen)}
           </p>
           {c.materiales_usd > 0 && <p className="tabular text-xs text-texto">+ {moneda(c.materiales_usd, 'USD')}</p>}
-          <p className="text-xs text-texto-suave">en materiales{parte !== null ? ` · ${porcentaje(parte)} del total` : ''}</p>
+          <p className="text-xs text-texto-suave">en materiales{parte !== null ? ` · ${porcentaje(parte)} del gasto` : ''}</p>
+          {c.materiales_sin_precio > 0 && (
+            <Insignia tono="aviso" className="mt-1">
+              {c.materiales_sin_precio} {c.materiales_sin_precio === 1 ? 'salida sin precio' : 'salidas sin precio'}
+            </Insignia>
+          )}
         </div>
       </div>
+
+      {c.materiales_pen < 0 && (
+        <p className="mt-1 text-xs text-texto-suave" data-en-negativo>
+          Las notas de crédito y devoluciones restan más que lo que salió con precio.
+        </p>
+      )}
 
       {parecidos.length > 0 && (
         <p className="mt-1 text-xs text-aviso">
@@ -147,18 +160,13 @@ function FilaGasto({ codigo: c, parecidos, total }: { codigo: GastoDeCodigo; par
         </p>
       )}
 
-      {(c.compras > 0 || c.materiales_sin_precio > 0 || c.compras_sin_precio > 0) && (
+      {(c.compras > 0 || c.compras_sin_precio > 0) && (
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-texto-suave">
           {c.compras > 0 && (
             <span>
               Compras <span className="tabular text-texto">{moneda(c.compras_pen)}</span>
               {c.compras_usd > 0 && <span className="tabular text-texto"> + {moneda(c.compras_usd, 'USD')}</span>} sin IGV, aparte
             </span>
-          )}
-          {c.materiales_sin_precio > 0 && (
-            <Insignia tono="aviso">
-              {c.materiales_sin_precio} {c.materiales_sin_precio === 1 ? 'salida sin precio' : 'salidas sin precio'}
-            </Insignia>
           )}
           {c.compras_sin_precio > 0 && (
             <Insignia tono="aviso">

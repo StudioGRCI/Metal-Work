@@ -309,7 +309,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                 <TD className="font-medium">
                   {veCodigos ? (
                     <Link href={`/codigos-internos/detalle?${new URLSearchParams({ codigo: r.codigo, vista: 'costeo' })}`}
-                      className="text-acento hover:underline">{r.codigo}</Link>
+                      className="inline-flex min-h-11 items-center text-acento hover:underline sm:min-h-0">{r.codigo}</Link>
                   ) : r.codigo}
                 </TD>
                 <TD className="hidden tabular text-right sm:table-cell">{cantidad(r.horas)}</TD>

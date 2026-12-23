@@ -61,7 +61,7 @@ const puesto = {
       titulo: 'Validar el reporte diario y decidir las horas extras',
       cuando: 'Cada día.',
       pasos: [
-        'En **Reporte diario**, da el visto de RR. HH. a cada reporte, u obsérvalo.',
+        'En **Reporte diario**, da el visto de RR. HH. a cada reporte de «Esperan tu visto», arriba, u obsérvalo.',
         'En **Horas extras**, lo que pasa de 8 horas en un día: [[Pagar]] (entra a la próxima planilla con su recargo) o [[Reservar]] (pasa al saldo de la persona).',
       ],
     },
@@ -78,7 +78,7 @@ const puesto = {
       titulo: 'Repartir las etapas de un código y ampliar un plazo',
       cuando: 'Cuando entra un código nuevo, y cuando un área necesita más días.',
       pasos: [
-        'En **Tiempos de entrega**, abre el código y da a cada área su etapa, con su inicio y su fecha comprometida. Al área le llega el aviso.',
+        'En **Tiempos de entrega**, abre el código que dice «Te toca repartir sus etapas» y da a cada área la suya, con su inicio y su fecha comprometida. Al área le llega el aviso.',
         'Cada supervisor arma dentro su cronograma de actividades. A ti te llega el aviso de cada etapa terminada.',
         'Si un área necesita más días, toca «Ampliar plazo» en su etapa: por días hábiles o hasta una fecha, con el motivo. Revisa la vista previa y confirma: las áreas siguientes se corren solas.',
         'La etapa que un área armó sin esperarte dice quién la armó y con qué fechas, y que está por confirmar. Decide el plazo: amplíalo si hace falta; si el área tiene actividades fuera del plazo y la entrega no se mueve, toca «No ampliar» y escribe el motivo en una línea. Después toca «Confirmar»: al supervisor le llega el aviso.',

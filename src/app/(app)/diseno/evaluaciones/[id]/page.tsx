@@ -29,7 +29,41 @@ export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/ev
   const estado = definir(ESTADO_EVALUACION_DISENO, e.estado)
   const esSuya = e.evaluador_id === perfil.id && puede(perfil, [...PERMISOS_DE_EVALUAR])
   const corregible = esSuya && (e.estado === 'BORRADOR' || e.estado === 'OBSERVADA')
+  const recibe = puede(perfil, PERMISO_DE_RECIBIR)
   const total = puntajeDiseno(e.respuestas)
+
+  // A quien la envía o la recibe, su estado y sus botones van primero, también para el
+  // teclado; en el monitor la tarjeta va siempre a la derecha. No depende del estado:
+  // al marcarla recibida, la tarjeta que lo dice se iba al final de la página.
+  const estadoPrimero = esSuya || recibe
+  const tarjetaEstado = (
+    <Tarjeta className="lg:col-start-2 lg:row-start-1">
+      <TarjetaCabecera titulo="Estado" acciones={<Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>} />
+      <TarjetaCuerpo className="space-y-4">
+        {e.estado === 'OBSERVADA' && e.observacion && (
+          <div role="note" className="rounded-[var(--radius-base)] border border-aviso/40 bg-aviso-suave p-3 text-sm">
+            <p className="font-medium text-aviso">Se devolvió para corregir</p>
+            <p className="mt-1 whitespace-pre-wrap text-texto">{e.observacion}</p>
+          </div>
+        )}
+        <ol className="space-y-2 text-sm">
+          <Paso hecho texto={`Hecha por ${e.evaluador_nombre ?? 'quien evalúa'}`} cuando={e.creado_en} />
+          <Paso hecho={Boolean(e.enviada_en)} texto="Enviada" cuando={e.enviada_en} />
+          {e.observada_en && e.estado !== 'OBSERVADA' && (
+            <Paso hecho texto={`Se devolvió una vez para corregir: «${e.observacion ?? ''}»`} cuando={e.observada_en} />
+          )}
+          <Paso hecho={Boolean(e.recibida_en)} texto="Recibida" cuando={e.recibida_en} />
+        </ol>
+        <AccionesEvaluacion
+          id={e.id}
+          puedeEnviar={corregible}
+          puedeBorrar={esSuya && e.estado === 'BORRADOR' && !e.enviada_en}
+          puedeRecibir={recibe && e.estado === 'ENVIADA' && e.evaluador_id !== perfil.id}
+          reenvio={e.estado === 'OBSERVADA'}
+        />
+      </TarjetaCuerpo>
+    </Tarjeta>
+  )
 
   return (
     <>
@@ -50,7 +84,8 @@ export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/ev
       />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <Tarjeta className="min-w-0">
+        {estadoPrimero && tarjetaEstado}
+        <Tarjeta className="min-w-0 lg:col-start-1 lg:row-start-1">
           <TarjetaCabecera
             titulo="Formato de evaluación del desempeño laboral"
             ayuda="Veinte comportamientos de 1 (muy bajo) a 5 (muy alto). El puntaje total es sobre 100 %."
@@ -65,8 +100,9 @@ export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/ev
               <Dato titulo="Fecha de evaluación" valor={fecha(e.fecha_evaluacion)} />
             </dl>
 
-            {/* Cabe entera en un teléfono de 360 px: las cinco columnas de la
-                escala se angostan y el nombre del nivel se ve desde tableta. */}
+            {/* En el teléfono va la frase con su puntaje; las cinco columnas de la
+                escala, como en el papel, desde tableta: dejaban 111 px para la frase
+                y repetían el mismo número con una X. */}
             <div className="tabla-con-corte overflow-x-auto">
               <table className="w-full border-collapse text-sm">
                 <caption className="sr-only">Puntaje de cada comportamiento</caption>
@@ -74,20 +110,24 @@ export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/ev
                   <tr>
                     <th scope="col" className="px-2 py-2 text-left sm:px-3">Área del desempeño</th>
                     {ESCALA_DISENO.map((n) => (
-                      <th key={n.valor} scope="col" className="w-7 px-0.5 py-2 text-center sm:w-12 sm:px-1" title={n.nivel}>
+                      <th key={n.valor} scope="col" className="hidden w-12 px-1 py-2 text-center sm:table-cell" title={n.nivel}>
                         <span className="tabular block text-xs text-texto">{n.valor}</span>
-                        <span className="hidden text-xs leading-tight font-medium normal-case sm:block">{n.nivel}</span>
+                        <span className="block text-xs leading-tight font-medium normal-case">{n.nivel}</span>
                       </th>
                     ))}
-                    <th scope="col" className="w-12 px-2 py-2 text-right sm:w-16 sm:px-3">Puntaje</th>
+                    <th scope="col" className="w-16 px-2 py-2 text-right sm:px-3">
+                      Puntaje <span className="block font-medium normal-case sm:hidden">de {ESCALA_DISENO.length}</span>
+                    </th>
                   </tr>
                 </thead>
                 {GRUPOS.map((g) => (
                   <tbody key={g.grupo} className="border-b border-borde">
                     <tr>
-                      <th scope="colgroup" colSpan={7} className="bg-superficie-2/60 px-2 pt-3 pb-1 text-left text-xs font-semibold tracking-wide text-acento uppercase sm:px-3">
+                      <th scope="rowgroup" className="bg-superficie-2/60 px-2 pt-3 pb-1 text-left text-xs font-semibold tracking-wide text-acento uppercase sm:px-3">
                         {g.grupo}
                       </th>
+                      <SinEscala className="bg-superficie-2/60" />
+                      <td className="bg-superficie-2/60" />
                     </tr>
                     {g.criterios.map(({ indice, nombre }) => {
                       const valor = e.respuestas[indice]
@@ -97,7 +137,7 @@ export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/ev
                             <span className="tabular mr-1 text-texto-tenue">{indice + 1}.</span>{nombre}
                           </th>
                           {ESCALA_DISENO.map((n) => (
-                            <td key={n.valor} className="px-0.5 py-2 text-center sm:px-1">
+                            <td key={n.valor} className="hidden px-1 py-2 text-center sm:table-cell">
                               {valor === n.valor
                                 ? <span aria-label={`Marcado ${n.valor}, ${n.nivel.toLowerCase()}`} className="inline-flex size-6 items-center justify-center rounded-full bg-acento text-xs font-bold text-acento-texto">X</span>
                                 : <span aria-hidden className="text-texto-tenue">·</span>}
@@ -111,11 +151,13 @@ export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/ev
                 ))}
                 <tfoot>
                   <tr className="border-t-2 border-borde-fuerte">
-                    <th scope="row" colSpan={6} className="px-2 py-2 text-right font-semibold text-texto sm:px-3">Puntaje total</th>
+                    <th scope="row" className="px-2 py-2 text-left font-semibold text-texto sm:px-3">Puntaje total</th>
+                    <SinEscala />
                     <td className="tabular px-2 py-2 text-right text-base font-semibold whitespace-nowrap text-texto sm:px-3">{porcentaje(total)}</td>
                   </tr>
                   <tr>
-                    <th scope="row" colSpan={6} className="px-2 pb-2 text-right font-normal text-texto-suave sm:px-3">Rendimiento deseado</th>
+                    <th scope="row" className="px-2 pb-2 text-left font-normal text-texto-suave sm:px-3">Rendimiento deseado</th>
+                    <SinEscala />
                     <td className="tabular px-2 pb-2 text-right whitespace-nowrap text-texto-suave sm:px-3">100 %</td>
                   </tr>
                 </tfoot>
@@ -129,35 +171,15 @@ export default async function PaginaEvaluacion({ params }: PageProps<'/diseno/ev
           </TarjetaCuerpo>
         </Tarjeta>
 
-        <Tarjeta>
-          <TarjetaCabecera titulo="Estado" acciones={<Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>} />
-          <TarjetaCuerpo className="space-y-4">
-            {e.estado === 'OBSERVADA' && e.observacion && (
-              <div role="note" className="rounded-[var(--radius-base)] border border-aviso/40 bg-aviso-suave p-3 text-sm">
-                <p className="font-medium text-aviso">Se devolvió para corregir</p>
-                <p className="mt-1 whitespace-pre-wrap text-texto">{e.observacion}</p>
-              </div>
-            )}
-            <ol className="space-y-2 text-sm">
-              <Paso hecho texto={`Hecha por ${e.evaluador_nombre ?? 'quien evalúa'}`} cuando={e.creado_en} />
-              <Paso hecho={Boolean(e.enviada_en)} texto="Enviada" cuando={e.enviada_en} />
-              {e.observada_en && e.estado !== 'OBSERVADA' && (
-                <Paso hecho texto={`Se devolvió una vez para corregir: «${e.observacion ?? ''}»`} cuando={e.observada_en} />
-              )}
-              <Paso hecho={Boolean(e.recibida_en)} texto="Recibida" cuando={e.recibida_en} />
-            </ol>
-            <AccionesEvaluacion
-              id={e.id}
-              puedeEnviar={corregible}
-              puedeBorrar={esSuya && e.estado === 'BORRADOR' && !e.enviada_en}
-              puedeRecibir={puede(perfil, PERMISO_DE_RECIBIR) && e.estado === 'ENVIADA' && e.evaluador_id !== perfil.id}
-              reenvio={e.estado === 'OBSERVADA'}
-            />
-          </TarjetaCuerpo>
-        </Tarjeta>
+        {!estadoPrimero && tarjetaEstado}
       </div>
     </>
   )
+}
+
+/** El hueco de las cinco columnas de la escala, que en el teléfono no están. */
+function SinEscala({ className }: { className?: string }) {
+  return <td colSpan={ESCALA_DISENO.length} className={cn('hidden sm:table-cell', className)} />
 }
 
 function Dato({ titulo, valor }: { titulo: string; valor: string }) {

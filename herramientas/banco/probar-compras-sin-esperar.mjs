@@ -218,7 +218,7 @@ async function recibir(ancho, oc) {
   const boton = alm.locator(`[data-recibir-sin-entrega="${oc.numero}"]`)
   comprobar((await boton.count()) >= 1, `«Recibir» aparece en la ${oc.numero}`)
   const nota = alm.locator('[data-espera-entrega]').first()
-  comprobar((await nota.count()) >= 1 && /Logística no marcó la entrega/.test(await nota.innerText()), 'la fila dice que Logística no marcó la entrega')
+  comprobar((await nota.count()) >= 1 && /El conductor todavía no la trajo/.test(await nota.innerText()), 'la fila dice que el conductor todavía no la trajo')
   await capturar(alm, `compras-sin-esperar-${ancho}-01-almacen-lista.png`, boton.first())
   await sinDesborde(alm, 'Control de compras')
   await boton.first().click()

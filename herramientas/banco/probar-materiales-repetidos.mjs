@@ -462,7 +462,8 @@ for (const viewport of [MONITOR, CELULAR]) {
   const { pagina, contexto, errores } = await entrar('logistica.local@metalwork.test', viewport)
   await ir(pagina, '/almacen/inventario')
   comprobar(pagina.url().includes('/sin-permiso'), `Logística no entra al inventario (${px})`)
-  await ir(pagina, '/almacen/reposicion')
+  // En «Todos»: «Por reponer» puede salir vacía si nada con kardex falta.
+  await ir(pagina, '/almacen/reposicion?vista=todos')
   const lineas = await pagina.locator('[data-proveedor]').allInnerTexts()
   comprobar(lineas.length > 0 && lineas.every((l) => l.startsWith('Proveedor: ')), `y en Reposición ve el proveedor de ${lineas.length} materiales (${px})`)
   comprobar((await ancho(pagina)) <= px, `Reposición no se sale de costado (${px})`)

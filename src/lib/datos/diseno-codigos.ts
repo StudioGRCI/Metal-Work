@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { cache } from 'react'
+
 import { ESTADOS_ABIERTOS } from '@/lib/datos/ordenes'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { tramosDeLasEtapas } from '@/lib/dominio/cronograma'
@@ -61,13 +63,16 @@ export function codigoDeDiseno(f: FilaDeDiseno): CodigoDeDiseno[] {
     : []
 }
 
-/** Todos los códigos de unidad del sistema, con los que Diseño movió hace poco primero. */
-export async function codigosDeDiseno(): Promise<CodigoDeDiseno[]> {
+/**
+ * Todos los códigos de unidad del sistema, con los que Diseño movió hace poco
+ * primero. Una vez por pedido (`cache`): lo leen los globos del menú y la lista.
+ */
+export const codigosDeDiseno = cache(async (): Promise<CodigoDeDiseno[]> => {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(() => supabase.rpc('codigos_internos_de_diseno'), ['ultimo_cambio.desc.nullslast', 'codigo'])
   if (error) throw new Error(`No se pudieron leer los códigos internos de Diseño: ${error.message}`)
   return (data ?? []).flatMap(codigoDeDiseno)
-}
+})
 
 /** Un plano con su revisión vigente. */
 export type PlanoDeCodigo = {
@@ -523,8 +528,9 @@ export type OtDeCodigo = {
  * La OT de cada código, como la nombra «Unidades en taller»: la abierta que
  * entró primero; si no tiene abierta, la última que tuvo. Las listas de Diseño
  * van en el orden en que entraron las OT (observaciones de Diseño, 2026-11-06).
+ * Una vez por pedido (`cache`), como `codigosDeDiseno`.
  */
-export async function otPorCodigo(): Promise<Map<string, OtDeCodigo>> {
+export const otPorCodigo = cache(async (): Promise<Map<string, OtDeCodigo>> => {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(
     () =>
@@ -559,7 +565,7 @@ export async function otPorCodigo(): Promise<Map<string, OtDeCodigo>> {
     if (!antes?.abierta) porCodigo.set(codigo, ot)
   }
   return porCodigo
-}
+})
 
 /** Un DXF de un código (el .dxf o el comprimido), con su enlace de descarga. */
 export type DxfDeCodigo = {

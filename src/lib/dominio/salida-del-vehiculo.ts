@@ -38,3 +38,19 @@ export function loQueSigueAlAvance(estado: { avance: number | null; falta_para_p
   if (estado.avance !== 100 || !estado.falta_para_salir) return ''
   return estado.falta_para_pedir ? 'faltan etapas por cerrar' : 'falta Tesorería'
 }
+
+/**
+ * Lo que detiene la salida cuando el trabajo ya está hecho: es la excepción, y lo
+ * único que la lista pinta en ámbar. Con el trabajo a medias devuelve vacío: así
+ * está toda fabricación en planta, y un aviso en todas las filas deja de avisar.
+ */
+export function loQueDetieneLaSalida(estado: {
+  avance: number | null
+  falta_para_pedir: string | null
+  falta_para_salir: string | null
+  garantia_ot: string | null
+}): string {
+  if (!estado.falta_para_salir) return ''
+  if (estado.garantia_ot) return estado.falta_para_pedir ? '' : 'falta Tesorería'
+  return loQueSigueAlAvance(estado)
+}

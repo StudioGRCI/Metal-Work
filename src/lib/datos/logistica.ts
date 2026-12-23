@@ -4,8 +4,11 @@ import type { DetraccionDeServicio, OrigenDelCambio, TipoDetraccion } from '@/li
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { igvCompra, lineasGuardadas, montosCompra } from '@/lib/dominio/compra-materiales'
 import { BUCKET_DOCUMENTOS_SERVICIO } from '@/lib/dominio/finanzas'
-import { BUCKET_FOTOS_RECOJO, validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
+import { BUCKET_FOTOS_RECOJO, sigueObservada, validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
+import { esCompraDeOficina, type DeQuienEsLaCompra } from '@/lib/dominio/filtros-de-compras'
+import { estaCerrada } from '@/lib/dominio/filtros-de-ordenes'
 import { cuentaDePago } from '@/lib/dominio/proveedores'
+import { plazosDeCompras } from '@/lib/datos/plazos-compras'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { diaLima } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
@@ -97,16 +100,79 @@ export async function insumosPorCompra(supabase: Awaited<ReturnType<typeof creat
   return porCompra
 }
 
+/** Lo que Almacén hizo con lo que dejó el conductor, por compra. */
+type LoQueValidoAlmacen = { validacion: ValidacionIngreso; observaciones: string[]; observada_entera: boolean }
+
+/** Quien no lee los ingresos (el conductor) recibe el mapa vacío: su lista dice «En almacén», sin la observación. */
+async function loQueValidoAlmacen(supabase: Awaited<ReturnType<typeof createClient>>, dejadas: string[]): Promise<Map<string, LoQueValidoAlmacen>> {
+  if (dejadas.length === 0) return new Map()
+  const { data, error } = await supabase
+    .from('ingresos_pendientes_almacen')
+    .select('orden_compra_id, estado, cantidad, cantidad_validada, observacion')
+    .in('orden_compra_id', dejadas)
+  if (error) throw new Error(`No se pudo leer lo que validó Almacén: ${error.message}`)
+  const filas = new Map<string, NonNullable<typeof data>>()
+  for (const f of data ?? []) filas.set(f.orden_compra_id, [...(filas.get(f.orden_compra_id) ?? []), f])
+  return new Map(
+    [...filas].map(([id, lineas]) => {
+      const observadas = lineas.filter((l) => l.estado === 'OBSERVADO')
+      return [
+        id,
+        {
+          validacion: validacionDeCompra(lineas.map((l) => l.estado)),
+          observaciones: [...new Set(observadas.flatMap((l) => (l.observacion ? [l.observacion.trim()] : [])))],
+          observada_entera: observadas.some((l) => Number(l.cantidad_validada ?? 0) >= Number(l.cantidad)),
+        },
+      ]
+    }),
+  )
+}
+
+/**
+ * Cuántas compras observó Almacén y siguen sin resolverse: las mismas que
+ * muestra Órdenes de compra con «Observadas por Almacén» en las de planta, que
+ * resuelve Logística, o en las de oficina, que lleva Administración.
+ */
+export async function comprasObservadasPorResolver(de: DeQuienEsLaCompra): Promise<number> {
+  const supabase = await createClient()
+  const observados = await todasLasFilas(
+    () => supabase.from('ingresos_pendientes_almacen').select('id, orden_compra_id').eq('estado', 'OBSERVADO'),
+    ['id'],
+  )
+  if (observados.error) throw new Error(`No se pudo leer lo que observó Almacén: ${observados.error.message}`)
+  const ids = [...new Set(observados.data.map((f) => f.orden_compra_id))]
+  const cuantas = await Promise.all(
+    Array.from({ length: Math.ceil(ids.length / 150) }, async (_, i) => {
+      const tanda = ids.slice(i * 150, i * 150 + 150)
+      const [compras, validadas, plazos, insumos] = await Promise.all([
+        supabase.from('ordenes_compra_materiales').select('id, recojo, aprobacion, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)').in('id', tanda),
+        loQueValidoAlmacen(supabase, tanda),
+        plazosDeCompras(tanda),
+        insumosPorCompra(supabase, tanda),
+      ])
+      if (compras.error) throw new Error(`No se pudieron leer las compras que observó Almacén: ${compras.error.message}`)
+      return (compras.data ?? []).filter((c) => {
+        const almacen = validadas.get(c.id)
+        const deOficina = esCompraDeOficina({ area: c.area?.nombre ?? null, requerimientos: insumos.get(c.id)?.requerimientos ?? [] })
+        return (
+          almacen !== undefined &&
+          !estaCerrada({ aprobacion: c.aprobacion }) &&
+          (de === 'oficina') === deOficina &&
+          sigueObservada({ recojo: c.recojo, validacion: almacen.validacion, observada_entera: almacen.observada_entera }, Boolean(plazos.get(c.id)?.completa_en))
+        )
+      }).length
+    }),
+  )
+  return cuantas.reduce((a, b) => a + b, 0)
+}
+
 export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('ordenes_compra_listado')
   if (error) throw new Error(`No se pudieron leer las órdenes de compra: ${error.message}`)
   // Lo que el conductor dejó y si Almacén ya lo validó.
   const dejadas = (data ?? []).filter((c) => c.recojo === 'DEJADO' && c.id).map((c) => c.id as string)
-  const pendientes = dejadas.length > 0
-    ? await supabase.from('ingresos_pendientes_almacen').select('orden_compra_id, estado, cantidad, cantidad_validada, observacion').in('orden_compra_id', dejadas)
-    : { data: [], error: null }
-  if (pendientes.error) throw new Error(`No se pudo leer lo que validó Almacén: ${pendientes.error.message}`)
+  const validadas = await loQueValidoAlmacen(supabase, dejadas)
   // El listado de la base no trae estos dos datos (su forma no cambia sin
   // borrarla); se leen aparte, de a tandas para no alargar la URL.
   const ids = (data ?? []).map((c) => c.id).filter((id): id is string => Boolean(id))
@@ -175,12 +241,6 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
   // los permisos de quien llama. Esa fila lleva el monto que da la lista, con
   // el IGV de siempre, como antes de 20261203510000; lanzar un error aquí
   // tumbaba la pantalla entera para ese puesto.
-  const estadosPorCompra = new Map<string, string[]>()
-  const observadasPorCompra = new Map<string, { cantidad: number; cantidad_validada: number | null; observacion: string | null }[]>()
-  for (const fila of pendientes.data ?? []) {
-    estadosPorCompra.set(fila.orden_compra_id, [...(estadosPorCompra.get(fila.orden_compra_id) ?? []), fila.estado])
-    if (fila.estado === 'OBSERVADO') observadasPorCompra.set(fila.orden_compra_id, [...(observadasPorCompra.get(fila.orden_compra_id) ?? []), fila])
-  }
   return (data ?? []).map((c) => {
     const datos = datosCompra.get(c.id ?? '')
     const conFactura = datos?.con_factura ?? true
@@ -227,9 +287,9 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
     codigo_por_insumo: insumos.get(c.id ?? '')?.porInsumo ?? false,
     facturas: facturasDe.get(c.id ?? '') ?? [],
     registradas: (registradasDe.get(c.id ?? '') ?? []).filter((n) => !(facturasDe.get(c.id ?? '') ?? []).some((f) => f.numero === n)),
-    validacion: validacionDeCompra(estadosPorCompra.get(c.id ?? '') ?? []),
-    observaciones: [...new Set((observadasPorCompra.get(c.id ?? '') ?? []).flatMap((o) => (o.observacion ? [o.observacion.trim()] : [])))],
-    observada_entera: (observadasPorCompra.get(c.id ?? '') ?? []).some((o) => Number(o.cantidad_validada ?? 0) >= Number(o.cantidad)),
+    validacion: validadas.get(c.id ?? '')?.validacion ?? null,
+    observaciones: validadas.get(c.id ?? '')?.observaciones ?? [],
+    observada_entera: validadas.get(c.id ?? '')?.observada_entera ?? false,
     }
   })
 }
@@ -291,6 +351,11 @@ export type CompraParaRecojo = {
   fotos: FotoDeRecojo[]
   /** Si alguna vez no se pudo recoger: lo último que dijo el conductor. */
   no_logrado: RecojoNoLogrado | null
+  /** De la que dejó, lo que hizo Almacén; `null` si no la dejó o si quien mira no lee los ingresos. */
+  validacion: ValidacionIngreso
+  /** Lo que Almacén anotó al observarla. */
+  observaciones: string[]
+  observada_entera: boolean
 }
 
 /**
@@ -315,8 +380,9 @@ export async function cargarRecojos(): Promise<CompraParaRecojo[]> {
   // sigue viendo sin fotos ni intentos, en vez de caerse la pantalla entera.
   if (fotos.error && !faltaLaFuncion(fotos.error)) throw new Error(`No se pudieron leer las fotos de los recojos: ${fotos.error.message}`)
   if (intentos.error && !faltaLaFuncion(intentos.error)) throw new Error(`No se pudo leer qué recojos no se lograron: ${intentos.error.message}`)
-  const [insumos, enlaces] = await Promise.all([
+  const [insumos, validadas, enlaces] = await Promise.all([
     insumosPorCompra(supabase, (data ?? []).flatMap((c) => (c.id && !c.codigo_interno ? [c.id] : []))),
+    loQueValidoAlmacen(supabase, (data ?? []).flatMap((c) => (c.id && c.recojo === 'DEJADO' ? [c.id] : []))),
     enlacesDeFotosDeRecojo(supabase, (fotos.data ?? []).flatMap((f) => (f.ruta ? [f.ruta] : []))),
   ])
   const fotosDe = new Map<string, FotoDeRecojo[]>()
@@ -376,6 +442,9 @@ export async function cargarRecojos(): Promise<CompraParaRecojo[]> {
     guias_anuladas: c.guias_anuladas ?? 0,
     fotos: fotosDe.get(c.id ?? '') ?? [],
     no_logrado: noLogradoDe.get(c.id ?? '') ?? null,
+    validacion: validadas.get(c.id ?? '')?.validacion ?? null,
+    observaciones: validadas.get(c.id ?? '')?.observaciones ?? [],
+    observada_entera: validadas.get(c.id ?? '')?.observada_entera ?? false,
   }))
 }
 

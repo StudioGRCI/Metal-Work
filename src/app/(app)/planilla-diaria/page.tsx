@@ -166,11 +166,11 @@ export default async function PaginaPlanillaDiaria() {
             {porDecidir.length > 0 && (
               <p className="border-b border-borde bg-aviso-suave px-4 py-2 text-sm text-texto">
                 Hay {porDecidir.length} {porDecidir.length === 1 ? 'jornada' : 'jornadas'} con horas extras por decidir: entran a la planilla solo las que
-                decidas pagar, en{' '}
-                <Link href="/rrhh/horas-extras" className="font-medium text-acento underline">
-                  Horas extras
+                decidas pagar.{' '}
+                {/* En su renglón en el teléfono: con 44 px para el dedo, metido en la frase la partía. */}
+                <Link href="/rrhh/horas-extras" className="flex min-h-11 items-center font-medium text-acento underline sm:inline sm:min-h-0">
+                  Decidirlas en Horas extras
                 </Link>
-                .
               </p>
             )}
             {sinRemuneracion.length > 0 && (

@@ -803,6 +803,7 @@ export type SalidaDeEpp = {
   /** El número de la salida de Almacén (SA-0001-2026). */
   numero: string | null
   fecha: string
+  material_id: string | null
   material: string
   unidad: string | null
   cantidad: number
@@ -855,6 +856,7 @@ export async function salidasDeEpp(): Promise<SalidaDeEpp[]> {
             movimiento_id: s.movimiento_id,
             numero: s.numero,
             fecha: s.fecha,
+            material_id: s.material_id,
             material: s.material,
             unidad: s.unidad,
             cantidad: Number(s.cantidad ?? 0),
@@ -912,6 +914,7 @@ export type EntregaDeEpp = {
   en_planta: boolean
   movimiento_id: string
   numero_salida: string | null
+  material_id: string | null
   material: string
   unidad: string | null
   cantidad: number
@@ -964,6 +967,7 @@ export async function entregasDeEpp({
             en_planta: e.en_planta !== false,
             movimiento_id: e.movimiento_id,
             numero_salida: e.numero_salida,
+            material_id: e.material_id,
             material: e.material,
             unidad: e.unidad,
             cantidad: Number(e.cantidad ?? 0),

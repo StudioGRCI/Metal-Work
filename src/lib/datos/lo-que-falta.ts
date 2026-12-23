@@ -67,6 +67,21 @@ export async function ocsQueTrabanLasFacturas(ids: string[]): Promise<Map<string
 }
 
 /**
+ * De las facturas con saldo, las que Tesorería todavía no puede pagar: la que
+ * espera a Contabilidad (pudo pagarse fuera, migración 20261022175000) y la
+ * trabada por una OC sin aprobar. De aquí salen la cifra «Por pagar» del
+ * Dashboard y las facturas de «Te toca»: con una regla cada una, «Te toca»
+ * pedía pagar la trabada.
+ */
+export async function facturasQueNoSePagan(ids: string[]): Promise<Set<string>> {
+  const supabase = await createClient()
+  const [espera, trabas] = await Promise.all([supabase.rpc('facturas_en_espera', {}), ocsQueTrabanLasFacturas(ids)])
+  if (espera.error) throw new Error(`No se pudo leer qué facturas esperan a Contabilidad: ${espera.error.message}`)
+  if (trabas === 'error') throw new Error('No se pudo leer qué facturas esperan a que se apruebe su OC.')
+  return new Set([...(espera.data ?? []).flatMap((e) => (e.adquisicion_id ? [e.adquisicion_id] : [])), ...trabas.keys()])
+}
+
+/**
  * La regla vigente que hace esperar a Gerencia (`regla_aprobacion_compras`), tal
  * como está: esta pantalla la muestra, no la cambia. `null` si quien mira no la
  * lee (su política pide `compras.ver`); `'error'` si la lectura falló, para que
