@@ -44,7 +44,7 @@ const puesto = {
   },
   nuevo: [
     'El RQ de un área nace como **pedido** y te llega a «Por validar». Lo validas, lo corriges o lo rechazas; solo validado pasa a Almacén.',
-    'Si **no validas un pedido en 2 días hábiles**, Almacén lo revisa sin esperar, con un motivo corto. El RQ sale «Sin validar» y te queda en «Te toca» con ese motivo; al validarlo se cierra el pendiente, y la nota ya va para quien lo pidió.',
+    'Si **no validas un pedido en 2 días hábiles**, Almacén lo revisa sin esperar, con un motivo corto. El RQ sale «Sin validar» y te queda en «Te toca» con ese motivo; al validarlo se cierra el pendiente, y lo que corrijas al validar le llega a quien lo pidió.',
     'Lo que se pasa del metrado lo **autorizas tú** en «Insumos por autorizar» (antes era Diseño, que ahora solo consulta).',
     'El colaborador de Diseño pide **solo los insumos y su cantidad** desde la OT. Al validarlo, tú pones el área que lo necesita, la justificación y, si quieres, la fecha.',
     'El colaborador ya no corrige ni anula sus RQ: si algo salió mal, te lo pide a ti.',
@@ -99,7 +99,7 @@ const puesto = {
       pasos: [
         'En **Vehículos**, toca [[Registrar ingreso]].',
         'Elige el motivo: fabricación (con su código interno), mantenimiento o garantía (con el N.º de su OT), o vuelta del arenado. Pon la fecha y hora y las fotos de cómo entró.',
-        'Si un chasis de fabricación todavía no tiene su código ni su OT, elige «Todavía no tiene código ni OT» y escribe la placa, la unidad y la empresa. Entra «OT por enlazar» y Administración recibe el aviso.',
+        'Si un chasis de fabricación todavía no tiene su código ni su OT, elige «Todavía no tiene código ni OT» y escribe la placa o el N.º de chasis, la unidad y la empresa. Entra «OT por enlazar» y Administración recibe el aviso.',
         'Al salir, registra su salida con fotos. En planta va primero el que lleva más días, y cada uno dice qué le falta para salir.',
       ],
     },

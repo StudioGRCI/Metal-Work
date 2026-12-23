@@ -42,7 +42,7 @@ const puesto = {
   },
   nuevo: [
     '**Personal por confirmar**: Portería marca y el supervisor reporta a quien todavía no tiene ficha, y te llega en la bandeja «Por confirmar» de Personal, con de dónde vino y sus marcas y horas. Lo confirmas con su ficha (sus marcas pasan a su asistencia y sus horas al tareo con su costo) o lo descartas con su motivo: no se borra.',
-    '**La etapa que arma un área**: si un área no espera tu etapa, la arma por confirmar. En **Entre áreas** ves cuál, con el enlace a la etapa en Tiempos de entrega: decides el plazo (ampliar o «No ampliar», con su motivo) y la confirmas. Una actividad que sale del plazo del área también espera tu decisión.',
+    '**La etapa que arma un área**: si un área no espera tu etapa, la arma por confirmar. Desde «Te toca» del Dashboard entras a **Entre áreas**, que dice cuál, con el enlace a la etapa en Tiempos de entrega: decides el plazo y la confirmas. Una actividad que sale del plazo del área también espera tu decisión.',
     '**Costo del subcontrato por Gerencia**: cada subcontrato de mano de obra que registras espera que Gerencia apruebe su costo; Tesorería paga sus recibos después. Si Gerencia lo observa, lo corriges y le respondes desde el subcontrato; el filtro «Costo observado» los junta.',
     '**Ficha del contratista**: su foto, su cuenta, sus trabajos y sus recibos con el archivo y el voucher; el buscador encuentra por nombre, apellido, RUC o número, y el reporte de sus trabajos sale por año, mes, semana o día, en Excel o PDF.',
     '**Etapas por área**: en Tiempos de entrega das a cada área su etapa del código, con inicio y fecha comprometida; la mueves con su motivo y queda el historial. Diseño solo consulta.',
@@ -76,7 +76,7 @@ const puesto = {
         'En **Tiempos de entrega**, abre el código y da a cada área su etapa, con su inicio y su fecha comprometida. Al área le llega el aviso.',
         'Cada supervisor arma dentro su cronograma de actividades. A ti te llega el aviso de cada etapa terminada.',
         'Si un área necesita más días, toca «Ampliar plazo» en su etapa: por días hábiles o hasta una fecha, con el motivo. Revisa la vista previa y confirma: las áreas siguientes se corren solas.',
-        'La etapa que un área armó sin esperarte dice quién la armó y con qué fechas, y que está por confirmar. Decide el plazo (amplíalo, o «No ampliar» con el motivo en una línea) y toca «Confirmar»: al supervisor le llega el aviso.',
+        'La etapa que un área armó sin esperarte dice quién la armó y con qué fechas, y que está por confirmar. Decide el plazo: amplíalo si hace falta; si el área tiene actividades fuera del plazo y la entrega no se mueve, toca «No ampliar» y escribe el motivo en una línea. Después toca «Confirmar»: al supervisor le llega el aviso.',
       ],
       captura: { ruta: '/rrhh/tiempos-de-entrega', pie: 'Tiempos de entrega: cada código con su semáforo, sus etapas y su término.' },
     },

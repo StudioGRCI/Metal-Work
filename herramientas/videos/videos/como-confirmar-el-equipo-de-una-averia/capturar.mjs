@@ -15,7 +15,7 @@
  */
 import pg from 'pg'
 
-import { abrir, cenido, cerrar, formatoPedido } from '../../scripts/captura.mjs'
+import { abrir, cenido, cerrar, formatoPedido, IMPORTES, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
 const ESCRITO = 'Amoladora vieja del patio de Maestranza'
@@ -40,7 +40,11 @@ if (!averia) throw new Error(`No está la avería de «${ESCRITO}» por confirma
 if (!equipo) throw new Error('El banco no tiene equipos en el padrón: prepáralo de nuevo.')
 
 // ------------------------------------------------------------ la pantalla
-const { pagina, ir, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'mantenimiento' })
+const { pagina, ir, tomar: tomarEntera } = await abrir({ video: import.meta.url, formato, cuenta: 'mantenimiento', tapar: (p) => p.locator('[data-tapar]') })
+// La hora del reporte («22/12/2026, 10:00 a. m.») la lee el OCR de la revisión como un monto («10.00»):
+// va borrosa, y la fecha se sigue leyendo.
+const HORA = String.raw`\b\d{1,2}:\d{2}\s?[ap]\.\s?m\.`
+const tomar = tapando(pagina, tomarEntera, { patron: `${IMPORTES}|${HORA}` })
 const principal = pagina.locator('main')
 const ventana = pagina.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
 const quieto = () => pagina.evaluate(() => document.activeElement?.blur())

@@ -4,7 +4,7 @@
   "puesto": "Recursos Humanos",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Entre áreas, Tiempos de entrega, Recursos Humanos, Supervisión, etapa, plazo, por confirmar, Ampliar plazo, No ampliar el plazo, Confirmar.",
+  "pista_whisper": "Metal Work. Entre áreas, Tiempos de entrega, Recursos Humanos, Supervisión, etapa, plazo, por confirmar, Ampliar plazo, No ampliar el plazo, Confirmar, Dashboard, Te toca.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -26,7 +26,7 @@
       "rotulo": "Míralo en «Entre áreas»",
       "tomas": [{ "captura": "01-entre-areas", "resalte": ["fila", "enlace"] }],
       "frases": [
-        "En Entre áreas ves lo que el área hizo seguir sin tu paso.",
+        "Desde Te toca, en tu Dashboard, entras a Entre áreas: ahí ves lo que el área hizo seguir sin tu paso.",
         "El enlace te lleva directo a la etapa, en su código."
       ]
     },

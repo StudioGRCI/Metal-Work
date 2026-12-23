@@ -62,16 +62,19 @@ for (const p of [ELMER, VISITA]) {
 }
 const [ficha] = await consulta(`select id from public.trabajadores where nombres = $1 and apellidos = $2`, [ELMER.nombres, ELMER.apellidos])
 if (!ficha) {
-  // La ficha de taller de Elmer, en Maestranza, con su costo: lo que deja «Registrar persona».
-  await consulta(
-    `with nueva as (
-       insert into public.trabajadores (nombres, apellidos, dni, cargo, area_id, creado_por, planilla)
-       values ($1, $2, '6' || lpad((floor(random() * 9999999))::int::text, 7, '0'), 'Ayudante', (select id from public.areas where codigo = 'MTZ'),
-               (select id from public.usuarios where correo = 'rrhh.local@metalwork.test'), 'TALLER')
-       returning id)
-     insert into public.trabajador_costos (trabajador_id, costo_mensual) select id, 1900 from nueva`,
-    [ELMER.nombres, ELMER.apellidos],
+  // La ficha de taller de Elmer, en Maestranza, con su costo: lo que deja «Registrar persona», con la
+  // sesión de RR. HH. y las mismas funciones. El DNI es inventado, de la serie de la demostración
+  // (999999xx), que el RENIEC no asigna; en la pantalla sale borroso.
+  const id = randomUUID()
+  await comoPuesto(
+    'rrhh',
+    `select public.rrhh_guardar_trabajador(p_id => $1::uuid, p_nombres => $2, p_apellidos => $3, p_dni => '99999956', p_cargo => 'Ayudante',
+       p_area_id => (select id from public.areas where codigo = 'MTZ'), p_hora_entrada => '08:00', p_hora_salida => '17:00',
+       p_banco => null, p_tipo_cuenta => 'EFECTIVO', p_numero_cuenta => null, p_cci => null)`,
+    [id, ELMER.nombres, ELMER.apellidos],
   )
+  await comoPuesto('rrhh', `select public.rrhh_guardar_planilla_trabajador(p_trabajador_id => $1::uuid, p_planilla => 'TALLER')`, [id])
+  await comoPuesto('rrhh', `select public.rrhh_guardar_costo_trabajador(p_trabajador_id => $1::uuid, p_costo_mensual => 1900)`, [id])
 }
 await base.end()
 

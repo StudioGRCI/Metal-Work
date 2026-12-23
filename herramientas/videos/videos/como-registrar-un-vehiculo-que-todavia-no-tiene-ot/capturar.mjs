@@ -44,7 +44,7 @@ const { pagina, ir, tomar: tomarEntera } = await abrir({
   cuenta: 'requerimientos',
   tapar: (p) => p.locator('[data-tapar]').or(p.getByText(/^Chasis\s+[0-9A-Z]{10,}$/)),
 })
-// Solo los números largos (los RUC): el código interno que se enlaza es de la tarea y se lee.
+// Solo los números largos (los RUC de las empresas de la lista); el chasis va con `tapar`.
 const tomar = tapando(pagina, tomarEntera, { patron: String.raw`\b\d{7,}\b` })
 const menu = pagina.locator('nav[aria-label="Menú principal"]')
 const campo = (l) => l.locator('xpath=ancestor::div[contains(@class,"space-y-1.5")][1]')
