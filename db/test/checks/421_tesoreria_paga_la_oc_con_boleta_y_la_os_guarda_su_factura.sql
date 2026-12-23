@@ -451,13 +451,25 @@ select test.afirmar((select cancelada from public.compras_con_boleta_por_pagar()
   'y la OC queda pagada con S/ 50 por debajo de su total');
 select test.debe_fallar($$ select pg_temp.pagar('p3', 'oc4', 1, false, pg_temp.subir('pagos-compras', 'oc4')) $$,
   'ya no se le paga más', 'ya está pagada');
-select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo');
-select test.afirmar((select cancelada from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
-  'anulado otro pago, sigue pagada: la dio por cancelada un pago vigente');
+-- El pago que la dio por pagada con menos se registró contando el anterior: si
+-- se anulaba ese anterior, la OC seguía pagada debiéndolo y la base rechazaba
+-- pagar lo que faltaba (supervisión del 2026-12-23, informe 04). Primero se
+-- anula el que la dio por pagada (migración 20270116100000).
+select test.debe_fallar($$ select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo') $$,
+  'el pago anterior al que la dio por pagada con menos no se anula antes que ese', 'anula primero ese');
+select test.afirmar((select count(*) = 2 from public.pagos_orden_compra
+                      where id in (pg_temp.id('p4b'), pg_temp.id('p4c')) and anulado_en is null)
+                    and (select cancelada from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
+  'y los dos siguen vigentes: la OC sigue pagada como la dejó Tesorería');
 select public.anular_pago_compra(pg_temp.id('p4c'), 'Se registró en la OC que no era');
+select test.afirmar((select pagos_vigentes = 1 and not cancelada and saldo = 100
+                       from public.situacion_de_pago_de_compra(pg_temp.id('oc4')))
+                    and pg_temp.pago('oc4') = 'PAGO_PARCIAL',
+  'anulado primero el que la dio por pagada, vuelve a deber lo que falta y se le puede pagar');
+select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo');
 select test.afirmar((select pagos_vigentes = 0 and not cancelada and saldo = current_setting('prueba.total1')::numeric
                        from public.situacion_de_pago_de_compra(pg_temp.id('oc4'))),
-  'anulado ese también, vuelve a deberse entera');
+  'y anulado después el anterior, vuelve a deberse entera');
 -- Dada por cancelada con menos y devuelto todo lo pagado, la OC vuelve a deberse
 -- y se paga: la lista la cobraba y la base decía «ya está pagada», sin salida
 -- (lo cobró la undécima auditoría). Se deshace al final.
