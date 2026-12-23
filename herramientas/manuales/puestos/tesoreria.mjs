@@ -5,6 +5,8 @@
 const puesto = {
   archivo: 'Manual-de-Tesoreria',
   cuenta: 'tesoreria',
+  // Sale en la ventana de un cobro o de un pago, solo si en esa cuenta ya hay un movimiento igual anotado a mano.
+  botonesSinVer: ['Es este que ya anoté'],
   titulo: 'Tesorería',
   subtitulo: 'Cobrar, pagar, la planilla diaria y la caja de cada día',
   ficha: [
@@ -14,10 +16,10 @@ const puesto = {
     ['Contraseña', 'En el PDF «Accesos por puesto»', 'Se puede cambiar con «Restablecer contraseña»'],
   ],
   intro:
-    'Tesorería cobra las facturas de venta, paga las facturas de compra, la OC de cada área, los servicios, los recibos por honorarios y la planilla diaria, y lleva la caja diaria de cada cuenta, con su cierre contra el estado de cuenta del banco. Registra además cada gasto del mes que paga, con su comprobante.',
+    'Tesorería cobra las facturas de venta, paga las facturas de compra, la OC de cada área, los servicios, los recibos por honorarios, la planilla diaria y los sueldos de la oficina, y lleva la caja diaria de cada cuenta, con su cierre contra el estado de cuenta del banco. Registra además cada gasto del mes que paga, con su comprobante.',
   columnas: {
     ves: [
-      '**Tesorería**: Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios, Gastos del mes, Control de activos y Planilla diaria.',
+      '**Tesorería**: Adquisiciones, Caja diaria, Cuentas por cobrar, Cuentas por pagar, Pagos de servicio, Recibos por honorarios, Pago de tributos, Gastos del mes, Control de activos, Planilla diaria y Sueldos de la oficina.',
       '**Consultas**: Cotización y Control de compras.',
       '**Reportar**: Reportar incidente y Reportar avería.',
     ],
@@ -25,12 +27,14 @@ const puesto = {
       'Cada **cobro** y cada **pago**, con su voucher.',
       'Los ingresos, egresos y transferencias de la **caja diaria**, y el cierre de cada día.',
       'El pago de la **planilla diaria**, con su comprobante y su boleta.',
+      'El depósito de los **sueldos de la oficina** que registra RR. HH.',
       'Los **gastos del mes** que pagas (luz, agua, internet…), con su comprobante.',
       'El pago del **SOAT, el seguro y la notaría** de cada activo, y el cobro de su venta, con su comprobante.',
     ],
     noTeToca: ['Registrar las facturas: Contabilidad (o el área que anexó la suya).', 'Aprobar compras: Gerencia General.', 'Armar la planilla: RR. HH.', 'Registrar el tipo de cambio: Contabilidad.'],
   },
   nuevo: [
+    '**Sueldos de la oficina**: cuando RR. HH. registra el sueldo de una persona de la oficina te llega el aviso y sale en esta pantalla, con su cuenta de banco. Registras de qué cuenta salió, qué día y cuánto se depositó, y su egreso sale solo en la **Caja diaria**, sin el nombre de la persona. No lo anotes a mano.',
     'Gerencia puede aprobar una **OS sin la cuenta bancaria del proveedor**: el pago al proveedor se rechaza hasta que Logística registre la cuenta, y lo dice al registrarlo.',
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     '**Control de activos**: cuando Administración carga el SOAT o el seguro de un vehículo, te llega el aviso y sale en «SOAT y seguro por pagar»; registras el pago con su comprobante. También el cobro de una venta y los pagos de la notaría.',
@@ -86,6 +90,17 @@ const puesto = {
       titulo: 'Pagar la planilla diaria',
       cuando: 'Cuando RR. HH. te manda la planilla.',
       pasos: ['En **Planilla diaria**, paga a cada persona a su cuenta.', 'Adjunta el comprobante y su boleta de pago.'],
+    },
+    {
+      titulo: 'Pagar los sueldos de la oficina',
+      cuando: 'Cuando RR. HH. registra el sueldo y te llega el aviso.',
+      pasos: [
+        'En **Sueldos de la oficina**, toca [[Registrar pago]] en la persona. La ventana repite su cuenta; si cobra en efectivo o no tiene cuenta, lo dice.',
+        'Pon el día, el N.º de operación, lo que se depositó y la cuenta de la que salió. Si se le retuvo AFP, ONP o renta, pon lo que recibió, que es menos que el sueldo.',
+        'Su egreso entra solo a la **Caja diaria** y RR. HH. recibe el aviso. Si ya lo habías anotado a mano, elige [[Es este que ya anoté]] y no se suma otra vez.',
+        'Uno mal registrado se anula con su motivo en «Pagados», y el sueldo vuelve a quedar por pagar.',
+      ],
+      captura: { ruta: '/tesoreria/sueldos-oficina', pie: 'Los sueldos de la oficina por pagar, con la cuenta de cada persona.' },
     },
     {
       titulo: 'Llevar y cerrar la caja del día',

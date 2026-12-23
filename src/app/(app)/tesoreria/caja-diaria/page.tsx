@@ -51,7 +51,7 @@ export default async function PaginaCajaDiaria({ searchParams }: PageProps<'/tes
   const lleva = puede(perfil, 'tesoreria.caja')
   const hoy = hoyLima()
   const dia = diaPedido((await searchParams).fecha, hoy)
-  const caja = await cajaDelDia(dia, { conCodigos: lleva })
+  const caja = await cajaDelDia(dia, { conCodigos: lleva, conSueldos: puede(perfil, 'tesoreria.registrar_pagos') })
 
   // Una cuenta desactivada sigue a la vista mientras tenga saldo, o el consolidado bajaría sin que nadie moviera la plata.
   const visibles = caja.cuentas.filter((c) => c.activa || c.movimientos > 0 || c.cierre_id || (c.saldo_final ?? 0) !== 0)
