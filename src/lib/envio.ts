@@ -859,22 +859,32 @@ type Opciones = {
  * pantalla que nace de la recarga lo dice arriba (`anotarLaPuestaAlDia`, G1 de
  * la crítica, quincuagésima quinta pasada).
  */
-async function sePuedePonerAlDia(): Promise<boolean> {
-  if (typeof window === 'undefined' || !navigator.onLine || laPestanaEsDeOtroDespliegue()) return false
+export const sePuedePonerAlDia = async (): Promise<boolean> => !laPestanaEsDeOtroDespliegue() && (await porQueNoSePoneAlDia()) === null
+
+/** Por qué no: el servidor no contesta, la sesión se cerró, o es de otro despliegue. */
+export type SinPonerseAlDia = 'sin-respuesta' | 'sin-sesion' | 'otro-despliegue'
+
+/**
+ * Lo mismo, con el motivo: `null` si se puede. Para quien se lo dice a la
+ * persona, que en cada caso tiene que hacer otra cosa; «revisa la conexión» con
+ * la sesión cerrada o el sistema actualizado la dejaba repitiendo un botón que
+ * no iba a salir nunca (etapas de la OT, 2026-12-23). `otro-despliegue` solo si
+ * el servidor contesta: recargar entera la pantalla sin él la perdería.
+ */
+export async function porQueNoSePoneAlDia(): Promise<SinPonerseAlDia | null> {
+  if (typeof window === 'undefined' || !navigator.onLine) return 'sin-respuesta'
   const corte = new AbortController()
   const tope = setTimeout(() => corte.abort(), 3000)
   try {
     const respuesta = await fetch('/auth/sesion?comprobar', { cache: 'no-store', signal: corte.signal })
-    if (respuesta.status !== 204) return false
+    if (respuesta.status === 401) return 'sin-sesion'
+    if (respuesta.status !== 204) return 'sin-respuesta'
     const delServidor = respuesta.headers.get('x-compilacion')
     const deLaPestana = laCompilacionDeLaPestana()
-    if (delServidor && deLaPestana && delServidor !== deLaPestana) {
-      anotarQueHuboUnDespliegue()
-      return false
-    }
-    return !laPestanaEsDeOtroDespliegue()
+    if (delServidor && deLaPestana && delServidor !== deLaPestana) anotarQueHuboUnDespliegue()
+    return laPestanaEsDeOtroDespliegue() ? 'otro-despliegue' : null
   } catch {
-    return false
+    return 'sin-respuesta'
   } finally {
     clearTimeout(tope)
   }
