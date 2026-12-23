@@ -563,7 +563,7 @@ function FormularioTipo({ id, tipo, alCancelar, alTerminar }: {
             <Campo
               etiqueta="Días hábiles hasta la fecha límite, al terminar la unidad"
               htmlFor={`tipo-dias-ot-${id}`}
-              ayuda={`Días hábiles desde que la unidad de una OT de fabricación llega al 100 % de avance hasta la fecha límite. Con un número, el sistema abre el trámite solo ese día; vacío, se registra a mano. De ${MINIMO_DIAS_DESDE_TERMINO_OT} a ${MAXIMO_DIAS_DESDE_TERMINO_OT}.`}
+              ayuda={`Días hábiles desde que termina la unidad de una OT de fabricación hasta la fecha límite. Con un número, el sistema abre el trámite solo ese día; vacío, se registra a mano. De ${MINIMO_DIAS_DESDE_TERMINO_OT} a ${MAXIMO_DIAS_DESDE_TERMINO_OT}.`}
               ayudaEnIcono={false}
               error={errorOt ?? undefined}
             >
