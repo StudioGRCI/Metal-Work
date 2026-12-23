@@ -1,6 +1,7 @@
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
@@ -112,6 +113,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
           ) : undefined
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="El recibo del aviso no está en lo que se ve aquí: cambió de estado. Míralo en las otras pestañas." />
 
       <div className="space-y-5">
         <PastillaFiltro
@@ -267,7 +269,7 @@ function FilaRxh({
     lleva && enQueVa !== 'ANULADO' && enQueVa !== 'PAGADO' && <AnularRxh key="anular" id={r.id} numero={r.numero} trabajadorId={r.trabajador_id} />,
   ].filter(Boolean)
   return (
-    <li id={`rxh-${r.id}`} className="scroll-mt-20 space-y-2 px-4 py-3 target:bg-acento-suave" data-rxh={r.numero} data-en-que-va={enQueVa}>
+    <li id={`rxh-${r.id}`} data-fila-de={r.id} className="scroll-mt-20 space-y-2 px-4 py-3 target:bg-acento-suave" data-rxh={r.numero} data-en-que-va={enQueVa}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <p className="font-medium text-texto">

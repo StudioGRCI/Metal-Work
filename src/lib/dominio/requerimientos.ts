@@ -518,7 +518,7 @@ export function motivoExigeCodigo(motivo: string): boolean {
  * Los que no tienen código interno: entran eligiendo su OT por el número, su
  * código es «OT 2921-2026» y salen cuando Administración da por terminado el
  * trabajo (migración 20261120500000). Fabricación y retorno del arenado entran
- * por el código de la unidad y salen con el 100 % de su avance.
+ * por el código de la unidad y salen con el 100 % de su avance y sus etapas cerradas.
  */
 const MOTIVOS_POR_OT = new Set(['MANTENIMIENTO', 'GARANTIA'])
 export function motivoPorOt(motivo: string): boolean {

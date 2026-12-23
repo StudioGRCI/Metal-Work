@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { FileText, Receipt, ShoppingCart } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { GruposPorVencimiento } from '@/components/finanzas/grupos-por-vencimiento'
 import { LoQueFaltaDeLaFila } from '@/components/finanzas/lo-que-falta'
@@ -311,6 +312,7 @@ export default async function PaginaPorPagar() {
         }
         ayuda="Las facturas de compra que registró Contabilidad, al contado o a crédito, y las OC con boleta, que se pagan directo, como las boletas de una parte de la OC que llega en partes. Van de la que vence antes a la que vence después; cada pago va con su voucher. Al pagar se ven la OC, su factura o boleta y las cuentas del proveedor."
       />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso ya no está por pagar: ya se pagó, se anuló o cambió de comprobante." />
 
       <Tarjeta id="facturas-por-pagar" className="scroll-mt-20">
         <TarjetaCabecera
@@ -618,7 +620,7 @@ function ParteConBoletaFila({
   ]
   const condicion = x.condicion_pago === 'CREDITO' ? `crédito a ${x.dias_credito ?? 0} días` : 'contado'
   return (
-    <article id={`parte-${x.documento_id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento">
+    <article id={`parte-${x.documento_id}`} data-fila-de={`${x.documento_id} ${x.orden_compra_id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0 sm:flex-1">
           <p className="flex flex-wrap items-center gap-2">
@@ -1248,7 +1250,7 @@ function Factura({
     ) : null
   return (
     // El id es el ancla con que Adquisiciones salta a esta factura.
-    <article id={`factura-${c.id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento">
+    <article id={`factura-${c.id}`} data-fila-de={[c.id, ...c.codigosPorOc.keys()].join(' ')} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         {/* Con un aviso largo, el monto sigue en su columna de la derecha. */}
         <div className="min-w-0 sm:flex-1">
@@ -1636,6 +1638,7 @@ function CompraConBoletaFila({
   return (
     <article
       id={`compra-${b.id}`}
+      data-fila-de={b.id ?? undefined}
       data-devuelta={devuelta || undefined}
       className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento"
     >
@@ -1930,6 +1933,7 @@ function NotasAFavor({
             <article
               key={n.id}
               id={`nota-credito-${n.id}`}
+              data-fila-de={n.id}
               data-nota-a-favor={n.numero}
               aria-labelledby={`titulo-nota-${n.id}`}
               className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento"
@@ -2043,7 +2047,7 @@ function CompraACuentaFila({
   // es el total, el total una sola vez.
   const conFalta = saldo > 0 && Math.abs(saldo - total) > 0.005 && !c.factura_otra_moneda && !c.factura_comun
   return (
-    <article id={`a-cuenta-${c.id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento" data-compra-a-cuenta={nombre}>
+    <article id={`a-cuenta-${c.id}`} data-fila-de={c.id} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento" data-compra-a-cuenta={nombre}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0 sm:flex-1">
           <p className="flex flex-wrap items-center gap-2">

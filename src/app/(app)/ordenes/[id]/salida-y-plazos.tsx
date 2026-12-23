@@ -538,7 +538,7 @@ export function TramitesDeLaOt({ tramites }: { tramites: TramiteDeLaOrden[] | nu
     <Tarjeta>
       <TarjetaCabecera
         titulo="Trámites de la OT"
-        ayuda="Los lleva el Tramitador. Cuando la unidad llega al 100 % de avance (o la OT se termina) se abren solos la tarjeta de propiedad y, si la unidad no tiene placa, las placas, con la fecha límite que fija su tipo en días hábiles desde el término; se cumplen cuando todos concluyen."
+        ayuda="Los lleva el Tramitador. Cuando la unidad completa su avance y sus áreas cierran sus etapas (o la OT se termina) se abren solos la tarjeta de propiedad y, si la unidad no tiene placa, las placas, con la fecha límite que fija su tipo en días hábiles desde el término; se cumplen cuando todos concluyen."
       />
       <TarjetaCuerpo className="space-y-3">
         {(deLaRegla.length > 0 || sinTramitar) && (

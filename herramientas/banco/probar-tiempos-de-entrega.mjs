@@ -155,6 +155,17 @@ const fila = (pagina, codigo) => pagina.locator(`[data-codigo="${codigo}"]`)
 const etapa = (pagina, nombre) => pagina.locator(`[data-etapa="${nombre}"]`)
 const desborda = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const RUTA = '/rrhh/tiempos-de-entrega'
+/**
+ * El grupo del menú puede nacer plegado (decisión 7 del plan de orden y diseño):
+ * se abren hasta que su enlace queda a la vista. Hasta que hidrata, el botón no responde.
+ */
+async function abrirSuGrupo(pagina, enlace) {
+  const plegado = pagina.locator('nav[aria-label="Menú principal"] button[aria-expanded="false"]')
+  for (let i = 0; i < 20 && !(await enlace.isVisible()) && (await plegado.count()) > 0; i++) {
+    await plegado.first().click()
+    await pagina.waitForTimeout(300)
+  }
+}
 const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codigo })}`
 
 // ------------------------------------------------------------------ 1 a 3. Recursos Humanos, monitor
@@ -162,6 +173,7 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
   const { pagina, contexto, errores } = await entrar('rrhh.local@metalwork.test')
   const enMenu = pagina.locator('nav[aria-label="Menú principal"] a', { hasText: 'Tiempos de entrega' })
   comprobar((await enMenu.count()) === 1, 'RR. HH. tiene «Tiempos de entrega» en su menú')
+  await abrirSuGrupo(pagina, enMenu)
   await enMenu.click()
   await pagina.waitForURL((u) => u.pathname === RUTA, { timeout: 60000 })
   await fila(pagina, 'TDE_VENCIDO').waitFor({ timeout: 60000 })
@@ -276,17 +288,9 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
 // ------------------------------------------------------------------ 5. Gerencia consulta
 {
   const { pagina, contexto, errores } = await entrar('gerencia.local@metalwork.test')
-  // «Consultas» nace plegado (entrega 2 del plan de orden y diseño): se abre antes de tocar su enlace.
-  {
-    // Hasta que hidrata el botón no responde: se toca hasta que se abre.
-    const grupo = pagina.locator('nav[aria-label="Menú principal"] button[aria-expanded]', { hasText: 'Consultas' })
-    for (let i = 0; i < 20 && (await grupo.getAttribute('aria-expanded').catch(() => null)) === 'false'; i++) {
-      await grupo.click()
-      await pagina.waitForTimeout(300)
-    }
-  }
   const enMenu = pagina.locator('nav[aria-label="Menú principal"] a', { hasText: 'Tiempos de entrega' })
   comprobar((await enMenu.count()) === 1, 'Gerencia tiene «Tiempos de entrega» en su menú')
+  await abrirSuGrupo(pagina, enMenu)
   await enMenu.click()
   await fila(pagina, 'TDE_VENCIDO').waitFor({ timeout: 60000 })
   comprobar((await pagina.locator('[data-codigo^="TDE_"]').count()) === 5, 'Gerencia ve los cinco códigos')

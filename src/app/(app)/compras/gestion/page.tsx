@@ -3,6 +3,7 @@ import Link from 'next/link'
 
 import { FotosDelRecojo, NoSeLogroRecoger } from '@/components/compras/evidencia-del-recojo'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
@@ -54,6 +55,7 @@ export default async function PaginaGestionCompras() {
               : 'Las órdenes de compra que Logística programa para el conductor, en su orden y con su peso, las que ya salió a recoger y las que dejó en el almacén. Con ese peso Contabilidad emite la guía de remisión.'
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="La compra del aviso ya no está en esta lista: ya llegó al almacén, se anuló o no va con el conductor." />
 
       {/* El resumen y cada sección, a 20 px: bloques de la pantalla (escala de
           separaciones, entrega 4 del plan de orden y diseño). Eran 16 y 32. */}
@@ -144,7 +146,7 @@ function TarjetaGestion({ compra: c, quien, cuantas }: { compra: CompraParaRecoj
   // La OC de antes de la serie no tiene número: «OC sin número», y su referencia abajo.
   const titulo = `${c.lugar ? `${c.lugar}.º · ` : ''}${c.numero ?? 'OC sin número'} · ${c.proveedor}`
   return (
-    <Tarjeta>
+    <Tarjeta data-fila-de={c.id}>
       <TarjetaCabecera
         titulo={titulo}
         descripcion={[

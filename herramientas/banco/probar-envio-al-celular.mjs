@@ -12,6 +12,8 @@
  *     falla por otra cosa (500) se queda, con un motivo corto (nunca lo que
  *     contestó el servicio); el que recibió, con la hora del envío. Todos,
  *     con la hora del intento.
+ *   - Un tropiezo que se pasa solo (503) se intenta otra vez, una sola; si
+ *     sale, el aparato queda sin error.
  *   - A una dirección que no es de un servicio de avisos no le escribe.
  *   - A la cuenta que ya no está activa no le manda nada.
  *
@@ -90,7 +92,9 @@ const servicio = createServer({ key: readFileSync(join(dir, 'llave.pem')), cert:
   pedido.on('data', (p) => partes.push(p))
   pedido.on('end', () => {
     recibidos.push({ ruta: pedido.url, cabeceras: pedido.headers, cuerpo: Buffer.concat(partes) })
-    const estado = pedido.url.endsWith('/vencido') ? 410 : pedido.url.endsWith('/caido') ? 500 : 201
+    // El que tropieza contesta 503 la primera vez y acepta la segunda.
+    const tropieza = pedido.url.endsWith('/tropieza') && recibidos.filter((x) => x.ruta === '/tropieza').length === 1
+    const estado = pedido.url.endsWith('/vencido') ? 410 : pedido.url.endsWith('/caido') ? 500 : tropieza ? 503 : 201
     res.writeHead(estado).end(estado === 500 ? 'servicio caído' : '')
   })
 })
@@ -196,7 +200,7 @@ try {
     `insert into public.aparatos_de_avisos (usuario_id, endpoint, p256dh, auth, aparato) values ($1, 'https://otro.ejemplo.test/x', $2, $3, 'Prueba del banco')`,
     [yo.id, aparato.getPublicKey().toString('base64url'), AUTH.toString('base64url')],
   )
-  for (const ruta of ['vivo', 'vencido', 'caido']) {
+  for (const ruta of ['vivo', 'vencido', 'caido', 'tropieza']) {
     await base.query(
       `insert into public.aparatos_de_avisos (usuario_id, endpoint, p256dh, auth, aparato) values ($1, $2, $3, $4, 'Prueba del banco')`,
       [yo.id, `${PUSH}/${ruta}`, p256dh, auth],
@@ -217,9 +221,12 @@ try {
   const r = await llamar(SECRETO, { notificacion: aviso.id })
   const cuenta = await r.json()
   ok(r.status === 200, `Con la clave responde 200 (${r.status}).`)
-  ok(cuenta.enviados === 1 && cuenta.quitados === 1 && cuenta.fallidos === 2,
-    `Uno entregado, uno quitado y dos fallidos (el caído y el que no es un servicio): ${JSON.stringify(cuenta)}.`)
-  ok(recibidos.length === 3, `El servicio recibió tres envíos, no el de la otra dirección (${recibidos.length}).`)
+  ok(cuenta.enviados === 2 && cuenta.quitados === 1 && cuenta.fallidos === 2,
+    `Dos entregados (uno al segundo intento), uno quitado y dos fallidos (el caído y el que no es un servicio): ${JSON.stringify(cuenta)}.`)
+  const veces = (ruta) => recibidos.filter((x) => x.ruta === `/${ruta}`).length
+  ok(veces('vivo') === 1 && veces('vencido') === 1, 'Al que recibió y al que ya no existe se les manda una sola vez.')
+  ok(veces('caido') === 2 && veces('tropieza') === 2, 'Al que falló por un tropiezo del servicio, una segunda, y no más.')
+  ok(recibidos.length === 6, `Y nada a la otra dirección (${recibidos.length} envíos).`)
 
   const vivo = recibidos.find((x) => x.ruta === '/vivo')
   ok(vivo?.cabeceras['content-encoding'] === 'aes128gcm', 'Va cifrado (aes128gcm).')
@@ -245,6 +252,7 @@ try {
   )
   const de = (ruta) => rows.find((x) => x.endpoint.endsWith(`/${ruta}`))
   ok(de('vivo')?.ultimo_envio_en && !de('vivo')?.ultimo_error, 'El que recibió queda con la hora del envío.')
+  ok(de('tropieza')?.ultimo_envio_en && !de('tropieza')?.ultimo_error, 'El que tropezó y salió al segundo intento queda sin error.')
   ok(!de('vencido'), 'El que el servicio dio por desaparecido (410) se quitó.')
   ok(de('caido')?.ultimo_error === 'El servicio de avisos no lo aceptó (500).' && !de('caido').ultimo_envio_en,
     `El que falló por otra cosa se queda, con un motivo corto y sin lo que contestó el servicio: «${de('caido')?.ultimo_error}».`)
