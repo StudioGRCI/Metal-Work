@@ -181,7 +181,8 @@ const partes = {
     console.log('3. Al ponerse la pantalla al día')
     const menu = 'aside nav[aria-label="Menú principal"]'
     const { pagina, contexto, errores } = await entrar('tesoreria', { width: 1440, height: 900 })
-    const { despues } = await abrir(pagina, menu)
+    // En «Avisos», que no espera a las cuentas: el Dashboard trae «Te toca» y, al ponerse al día, llegan juntos.
+    const { despues } = await abrir(pagina, menu, '/avisos')
     await pagina.waitForLoadState('networkidle')
     // Lo que se vio en el menú desde ahora: si alguna vez vuelve a decir que cuenta, queda anotado.
     await pagina.evaluate((menu) => {
