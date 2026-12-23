@@ -90,7 +90,9 @@ npx tsc --noEmit && npx eslint && npx next build
 - **El estado de la OT no se pone a mano: sale de lo registrado** (migración
   `20261221100000`). La OT pasa sola a «En proceso» con el primer registro del
   taller (la etapa del código que marca su área, el reporte diario, un visto
-  bueno de la ficha) y a «Terminada» cuando su código llega al 100 %; el acta,
+  bueno de la ficha) y a «Terminada» cuando Maestranza, Producción y Acabados
+  cierran su etapa con el código al 100 % (migración `20270101100000`; sin
+  etapas, con `dar_por_terminada_la_ot` de Administración); el acta,
   la confirmación de la salida y la salida física las registra Administración
   (`ordenes.entregar`). Con la sesión del administrador quedan solo
   «Programada» (la OT que todavía no empieza) y el reporte de la hoja de la OT,

@@ -5,10 +5,13 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
+import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { ConfirmarAccion, Ventana } from '@/components/ui/ventana'
 import { yaEntroLaPrimeraVez, yaEntroSinVentana } from '@/lib/acciones'
+import { loQueReabreLaPrimeraEtapa } from '@/lib/dominio/tiempos-entrega'
 import { useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { cn } from '@/lib/utils'
 
 import { guardarEtapa, moverEtapa, quitarEtapa } from './acciones'
 
@@ -89,12 +92,18 @@ export function FormularioEtapaDelCodigo({
   codigo,
   areas,
   etapa,
+  soloPara,
+  alCancelar,
   alTerminar,
 }: {
   codigo: string
   areas: AreaParaEtapa[]
   etapa?: EtapaQueSeCorrige
-  alTerminar?: () => void
+  /** La etapa es para esta área, la de la fila desde donde se abre: la ventana ya la nombra y no se elige otra. */
+  soloPara?: AreaParaEtapa
+  /** Con `soloPara`, cierra su ventana. */
+  alCancelar?: () => void
+  alTerminar?: (mensaje: string) => void
 }) {
   const decir = useContext(DecirLoQuePaso)
   const [vuelta, setVuelta] = useState(0)
@@ -102,12 +111,14 @@ export function FormularioEtapaDelCodigo({
     guardarEtapa,
     (r) => {
       decir(r.mensaje ?? '')
-      if (alTerminar) return alTerminar()
+      if (alTerminar) return alTerminar(r.mensaje ?? '')
       setVuelta((v) => v + 1)
     },
-    { corrige: Boolean(etapa), documento: etapa?.id ?? codigo },
+    // Desde la fila del área también corrige lo que se ve: la fila que la pedía se va.
+    { corrige: Boolean(etapa || soloPara), documento: etapa?.id ?? (soloPara ? `${codigo}/${soloPara.id}` : codigo) },
   )
-  const id = etapa?.id ?? 'nueva'
+  // Con la ventana de un área abierta, el formulario de «Repartir» sigue en la página: no comparten los `id`.
+  const id = etapa?.id ?? soloPara?.id ?? 'nueva'
   // El área que ya tiene la etapa sigue elegible aunque ya no salga en la lista
   // (se fue su supervisor): sin ella no se podía mover la fecha. La base acepta
   // el área de siempre y revisa solo la que cambia.
@@ -120,6 +131,7 @@ export function FormularioEtapaDelCodigo({
   const errorDeMotivo = error && /por qué se mueve/i.test(error) ? error : null
   const errorSuelto = errorDeFecha || errorDeMotivo ? null : error
   useCursorAlRechazo(enviando, error, () =>
+    // En la ventana del área, el aviso suelto lo lleva su pie, que también toma el cursor.
     document.getElementById(
       errorDeFecha ? `rrhh-etapa-fin-${id}` : errorDeMotivo ? `rrhh-etapa-motivo-${id}` : `rrhh-etapa-aviso-${id}`,
     ),
@@ -131,34 +143,42 @@ export function FormularioEtapaDelCodigo({
         decir('')
         alEnviar(e)
       }}
-      className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_13rem_10rem_10rem_auto] lg:items-end"
+      // Las cinco en un renglón piden el ancho de la página: en la ventana, el nombre quedaba de 129 px.
+      className={cn('grid gap-3 sm:grid-cols-2', !soloPara && 'lg:grid-cols-[minmax(0,1fr)_13rem_10rem_10rem_auto] lg:items-end')}
       data-formulario-etapa={etapa ? 'corregir' : 'agregar'}
     >
       {etapa ? <input type="hidden" name="id" value={etapa.id} /> : <input type="hidden" name="codigo" value={codigo} />}
-      <Campo etiqueta="Etapa" htmlFor={`rrhh-etapa-nombre-${id}`} requerido>
+      <Campo etiqueta="Etapa" htmlFor={`rrhh-etapa-nombre-${id}`} requerido className={soloPara ? 'sm:col-span-2' : undefined}>
         <Entrada
           id={`rrhh-etapa-nombre-${id}`}
           name="nombre"
           maxLength={120}
           autoComplete="off"
-          placeholder="Habilitado"
+          placeholder={soloPara ? `Ej.: ${soloPara.nombre}` : 'Habilitado'}
           defaultValue={etapa?.nombre ?? ''}
           required
           disabled={enviando}
         />
       </Campo>
-      <Campo etiqueta="Área que la hace" htmlFor={`rrhh-etapa-area-${id}`} requerido>
-        <Seleccion id={`rrhh-etapa-area-${id}`} name="area" defaultValue={etapa?.area_id ?? ''} required disabled={enviando}>
-          <option value="" disabled>
-            Elige el área
-          </option>
-          {opciones.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.nombre}
+      {soloPara ? (
+        <>
+          <input type="hidden" name="area" value={soloPara.id} />
+          <input type="hidden" name="solo_si_falta" value="1" />
+        </>
+      ) : (
+        <Campo etiqueta="Área que la hace" htmlFor={`rrhh-etapa-area-${id}`} requerido>
+          <Seleccion id={`rrhh-etapa-area-${id}`} name="area" defaultValue={etapa?.area_id ?? ''} required disabled={enviando}>
+            <option value="" disabled>
+              Elige el área
             </option>
-          ))}
-        </Seleccion>
-      </Campo>
+            {opciones.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.nombre}
+              </option>
+            ))}
+          </Seleccion>
+        </Campo>
+      )}
       <Campo etiqueta="Empieza" htmlFor={`rrhh-etapa-inicio-${id}`}>
         <Entrada id={`rrhh-etapa-inicio-${id}`} name="inicio_plan" type="date" defaultValue={etapa?.inicio_plan ?? ''} disabled={enviando} />
       </Campo>
@@ -176,13 +196,21 @@ export function FormularioEtapaDelCodigo({
           <Entrada id={`rrhh-etapa-motivo-${id}`} name="motivo" maxLength={500} autoComplete="off" placeholder="Por ejemplo, falta material" disabled={enviando} />
         </Campo>
       )}
-      <Boton type="submit" cargando={enviando}>
-        {etapa ? <Pencil aria-hidden className="size-4" /> : <ListPlus aria-hidden className="size-4" />}
-        {etapa ? 'Guardar' : 'Agregar etapa'}
-      </Boton>
-      <div className="sm:col-span-2 lg:col-span-5">
-        <Aviso error={errorSuelto} id={`rrhh-etapa-aviso-${id}`} />
-      </div>
+      {soloPara ? (
+        <div className="sm:col-span-2">
+          <PieDeVentana error={errorSuelto} enviando={enviando} alCancelar={alCancelar ?? (() => {})} texto="Agregar etapa" />
+        </div>
+      ) : (
+        <>
+          <Boton type="submit" cargando={enviando}>
+            {etapa ? <Pencil aria-hidden className="size-4" /> : <ListPlus aria-hidden className="size-4" />}
+            {etapa ? 'Guardar' : 'Agregar etapa'}
+          </Boton>
+          <div className="sm:col-span-2 lg:col-span-5">
+            <Aviso error={errorSuelto} id={`rrhh-etapa-aviso-${id}`} />
+          </div>
+        </>
+      )}
     </form>
   )
 }
@@ -193,10 +221,29 @@ export function FormularioEtapaDelCodigo({
  * cerrada se fija al cargar, con `useState`: al agregar la primera, la sección
  * no se le cierra en la cara a quien sigue repartiendo.
  */
-export function SeccionAgregarEtapa({ codigo, areas, hayEtapas, ayuda }: { codigo: string; areas: AreaParaEtapa[]; hayEtapas: boolean; ayuda: string }) {
+export function SeccionAgregarEtapa({
+  codigo,
+  areas,
+  hayEtapas,
+  ayuda,
+  otTerminadas,
+}: {
+  codigo: string
+  areas: AreaParaEtapa[]
+  hayEtapas: boolean
+  ayuda: string
+  /** Sin etapas, las OT que Administración ya dio por terminadas: la primera etapa las vuelve a abrir. `null` si no se pudo leer. */
+  otTerminadas: readonly string[] | null
+}) {
   const [abierta] = useState(!hayEtapas)
+  const reabre = hayEtapas ? null : loQueReabreLaPrimeraEtapa(otTerminadas)
   return (
     <SeccionDesplegable id="repartir" abierta={abierta} titulo={hayEtapas ? 'Agregar otra etapa' : 'Repartir el trabajo entre las áreas'} descripcion={ayuda}>
+      {reabre && (
+        <p className="mb-3 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-pretty text-aviso" data-vuelve-a-abrir="">
+          {reabre}
+        </p>
+      )}
       <FormularioEtapaDelCodigo codigo={codigo} areas={areas} />
     </SeccionDesplegable>
   )

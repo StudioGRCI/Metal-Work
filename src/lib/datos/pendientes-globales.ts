@@ -27,6 +27,7 @@ import { pedidoPorUnArea } from '@/lib/dominio/metrado-rq'
 import { devueltaEntera } from '@/lib/dominio/pago-de-boleta'
 import { estadoDePlanilla } from '@/lib/dominio/planilla-diaria'
 import { ESTADOS_RQ_ABIERTOS, leTocaAtender, loTieneQuienAtiende, quienAtiende, tieneParaRecoger, tipoDeRequerimiento } from '@/lib/dominio/requerimientos'
+import { esperaEtapas } from '@/lib/dominio/tiempos-entrega'
 import { hoyLima, sumarDias } from '@/lib/format'
 import { PERMISO_ENTRE_AREAS, rutasDeTrabajo } from '@/lib/navegacion'
 import { apruebaSinOrden, cierraElCostoDeLaOt, editaComoRrhh, puede, type PerfilSesion } from '@/lib/sesion'
@@ -1431,7 +1432,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     tareas.push({
       clave: 'codigos_sin_etapas_rrhh', ruta: '/rrhh/tiempos-de-entrega?ver=sin-etapas', tono: 'aviso',
       texto: n => plural(n, 'código sin etapas repartidas', 'códigos sin etapas repartidas'),
-      contar: async () => (await deRrhh()).filter((c) => c.etapas === 0).length,
+      contar: async () => (await deRrhh()).filter(esperaEtapas).length,
     })
     tareas.push({
       clave: 'codigos_vencidos_rrhh', ruta: '/rrhh/tiempos-de-entrega?ver=vencidos', tono: 'peligro',

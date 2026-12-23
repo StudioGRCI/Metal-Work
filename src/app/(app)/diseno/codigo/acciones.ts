@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { lasQueReabreLaEtapa, lasQueVolvieronAAbrirse } from '@/lib/datos/tiempos-entrega'
 import { BUCKET_PLANOS_CODIGO, MAXIMO_MB_PLANO, extensionDxf, rutaPlanoCodigo } from '@/lib/dominio/diseno-codigos'
+import { loQueSeReabrio } from '@/lib/dominio/tiempos-entrega'
 import { cantidad } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -376,7 +378,7 @@ const ETAPA_DE_AREA = z.object({
  * «Frena», la base lo rechaza como antes. Una etapa de antes que agregó el área
  * se corrige sin planos, por la función de siempre.
  */
-export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData): Promise<ResultadoAccion<{ reabiertas: string[] }>> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'codigos_internos.area')) return { ok: false, error: 'Las etapas de un área las agrega su supervisor.' }
   const datos = ETAPA_DE_AREA.safeParse({
@@ -430,6 +432,7 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
     repintar()
     return { ok: true, mensaje: datos.data.id ? 'Actividad corregida.' : 'Actividad agregada al cronograma.' }
   }
+  const primera = !datos.data.id && !datos.data.padre && datos.data.codigo ? await lasQueReabreLaEtapa(datos.data.codigo) : []
   const { error } = await supabase.rpc('guardar_etapa_de_area', {
     p_id: datos.data.id as string,
     p_codigo: datos.data.codigo as string,
@@ -440,14 +443,16 @@ export async function guardarEtapaDeArea(_previo: unknown, formulario: FormData)
     p_fin_plan: datos.data.fin_plan as string,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
+  const reabiertas = await lasQueVolvieronAAbrirse(primera)
   repintar()
   return {
     ok: true,
+    datos: { reabiertas },
     mensaje: datos.data.id
       ? 'Corregida.'
       : datos.data.padre
         ? 'Actividad agregada al cronograma.'
-        : `Etapa «${datos.data.nombre}» armada, por confirmar por Recursos Humanos. Ya puedes armar tu cronograma debajo.`,
+        : `Etapa «${datos.data.nombre}» armada, por confirmar por Recursos Humanos. Ya puedes armar tu cronograma debajo.${loQueSeReabrio(reabiertas)}`,
   }
 }
 

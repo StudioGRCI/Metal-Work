@@ -110,3 +110,76 @@ export function terminaDespuesEnPalabras(dias: number): string {
   if (dias <= 0) return 'Termina después de la entrega'
   return `Termina ${dias} ${dias === 1 ? 'día hábil' : 'días hábiles'} después de la entrega`
 }
+
+/**
+ * Cómo está en un código cada una de las tres áreas que hacen la unidad
+ * (`areas_de_la_unidad`, migración 20270101100000): con su etapa, sin ella, o
+ * marcada por Recursos Humanos como que esta unidad no la lleva.
+ */
+export type AreaDeLaUnidad = {
+  area_id: string
+  area: string
+  con_etapa: boolean
+  /** Qué porcentaje de la unidad suman sus planos: con alguno, no se marca que no la lleva. */
+  peso_de_sus_planos: number
+  marca: { id: string; motivo: string; en: string; puesto: string | null } | null
+}
+
+/** «Producción», «Producción y Acabados», «Maestranza, Producción y Acabados». */
+function enumerar(nombres: readonly string[]): string {
+  return nombres.length < 2 ? (nombres[0] ?? '') : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`
+}
+
+/**
+ * Por qué la OT todavía no puede terminar, dicho a quien reparte las etapas o a
+ * quien consulta. Si todas las que faltan tienen planos con porcentaje de la
+ * unidad, ninguna se puede marcar y no se ofrece.
+ */
+export function loQueEsperaLaOt(faltan: readonly Pick<AreaDeLaUnidad, 'area' | 'peso_de_sus_planos'>[], asigna: boolean): string {
+  const una = faltan.length === 1
+  const quienes = `${enumerar(faltan.map((a) => a.area))} ${una ? 'tenga' : 'tengan'} su etapa`
+  if (faltan.every((a) => a.peso_de_sus_planos > 0)) return `La OT no termina hasta que ${quienes}.`
+  return asigna
+    ? `La OT no termina hasta que ${quienes}, o marques que esta unidad no ${una ? 'la' : 'las'} lleva.`
+    : `La OT no termina hasta que ${quienes}, o Recursos Humanos marque que esta unidad no ${una ? 'la' : 'las'} lleva.`
+}
+
+/**
+ * El código sin etapas cuya única OT ya está terminada —casi siempre la dio
+ * Administración— y no espera que Recursos Humanos reparta nada. Con otra OT
+ * abierta del mismo código, sí.
+ */
+export function yaNoEsperaEtapas(c: { etapas: number; ot_estado: string | null; ots_abiertas: number }): boolean {
+  return c.etapas === 0 && c.ot_estado === 'TERMINADA' && c.ots_abiertas <= 1
+}
+
+/** Sin etapas y por repartir. El tablero y «Te toca» cuentan lo mismo con esto. */
+export function esperaEtapas(c: Parameters<typeof yaNoEsperaEtapas>[0]): boolean {
+  return c.etapas === 0 && !yaNoEsperaEtapas(c)
+}
+
+/** Los números de OT por código interno normalizado. */
+export type OtsPorCodigo = Readonly<Record<string, readonly string[]>>
+
+/**
+ * Lo que le pasa a la OT que Administración ya dio por terminada cuando su
+ * código recibe la primera etapa: vuelve a abrirse. Lo lee quien la da, Recursos
+ * Humanos o el supervisor que arma la de su área; `null` si no hay ninguna.
+ * Con `ots` en `null` no se pudo leer, y se dice.
+ */
+export function loQueReabreLaPrimeraEtapa(ots: readonly string[] | null): string | null {
+  if (ots === null) {
+    return 'No se pudo leer si Administración ya dio por terminada la OT de este código: si la dio, al recibir su primera etapa vuelve a abrirse.'
+  }
+  if (ots.length === 0) return null
+  const una = ots.length === 1
+  return `Administración ya dio por ${una ? 'terminada la OT' : 'terminadas las OT'} ${enumerar(ots)}: con la primera etapa ${
+    una ? 'vuelve a abrirse' : 'vuelven a abrirse'
+  } hasta que Maestranza, Producción y Acabados cierren la suya.`
+}
+
+/** Lo que se dice después de darla, con las que de verdad volvieron a abrirse; vacío si ninguna. */
+export function loQueSeReabrio(ots: readonly string[]): string {
+  if (ots.length === 0) return ''
+  return ots.length === 1 ? ` La OT ${ots[0]} volvió a abrirse.` : ` Las OT ${enumerar(ots)} volvieron a abrirse.`
+}

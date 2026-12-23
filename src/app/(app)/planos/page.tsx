@@ -17,7 +17,7 @@ import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
 import { fichasTecnicasDeCodigos, puedeVerFichaTecnica } from '@/lib/datos/ficha-tecnica'
 import { esDiaDeTaller } from '@/lib/datos/reportes-diarios'
 import { cronogramaSigueSinEsperar } from '@/lib/datos/reglas-entre-areas'
-import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, etapasEntreAreas, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
+import { codigosPausadosDeMiArea, etapasAbiertasDeMiArea, etapasEntreAreas, otTerminadasSinEtapas, responsablesDeEtapas, type EtapaAbiertaDelArea } from '@/lib/datos/tiempos-entrega'
 import {
   areasParaEtapas,
   diasDeTallerDeLosTramos,
@@ -37,7 +37,7 @@ import { llaveParecido, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { REGLAS_DEL_CRONOGRAMA } from '@/lib/dominio/seguir-sin-esperar'
-import { pideReporteHoy } from '@/lib/dominio/tiempos-entrega'
+import { loQueSeReabrio, pideReporteHoy } from '@/lib/dominio/tiempos-entrega'
 import { nombreDeUnidadOCodigo } from '@/lib/dominio/unidades'
 import { cantidad, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede, puedeHojaDeArea } from '@/lib/sesion'
@@ -101,6 +101,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
   // la pantalla dice qué pasó solo en ese código, y abajo se mira que la etapa
   // siga por confirmar (otra búsqueda o una recarga días después no lo repiten).
   const codigoArmado = typeof params.armada === 'string' && q !== '' ? normalizarCodigo(params.armada) : ''
+  const reabrio = codigoArmado !== '' && typeof params.reabrio === 'string' ? params.reabrio.split(',').filter((n) => /^\d{1,6}-\d{4}$/.test(n)) : []
   // Como en Códigos internos: sin tildes ni orden de palabras, y «0» por «O».
   const palabras = palabrasDeBusqueda(q)
   const llave = llaveParecido(q)
@@ -131,6 +132,15 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
     console.error('Planos y etapas: no se pudo leer qué espera cada etapa entre áreas.', e)
     return null
   })
+  // Si el supervisor arma la primera etapa de un código que Administración ya dio por terminado, su OT vuelve a abrirse: se le dice antes.
+  const leerTerminadas = leerReglas.then(([arma]) =>
+    arma && !cualquierArea
+      ? otTerminadasSinEtapas(null).catch((e: unknown) => {
+          console.error('Planos y etapas: no se pudo leer qué OT dio por terminadas Administración.', e)
+          return null
+        })
+      : {},
+  )
   const [limite, responsables, planos, todasLasEtapas, dxf, ots, todasLasAreas, hayTaller, abiertasDelArea, pausados, porVerificar, veFicha] = await Promise.all([
     limitePorVencer(),
     responsablesDeEtapas(null),
@@ -177,7 +187,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
     puedeVerFichaTecnica(),
   ])
   const misAreas = todasLasAreas.filter((a) => puedeHojaDeArea(perfil, a.id))
-  const [[armaSinEsperar, plazoFlexible], entreAreas] = await Promise.all([leerReglas, leerEntreAreas])
+  const [[armaSinEsperar, plazoFlexible], entreAreas, otTerminadas] = await Promise.all([leerReglas, leerEntreAreas, leerTerminadas])
   // El código de la ventana del encabezado sale escrito solo si lo buscado es un código con OT.
   const codigoBuscado = q && ots.has(normalizarCodigo(q)) ? normalizarCodigo(q) : undefined
 
@@ -308,7 +318,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
         migas={[{ titulo: 'Supervisión' }, { titulo: 'Planos y etapas' }]}
         acciones={
           armaSinEsperar && misAreas.length > 0 ? (
-            <ArmarEtapaDeMiArea areas={misAreas} codigoSugerido={codigoBuscado} codigos={[...ots.keys()].sort()} />
+            <ArmarEtapaDeMiArea areas={misAreas} codigoSugerido={codigoBuscado} codigos={[...ots.keys()].sort()} otTerminadas={otTerminadas} />
           ) : undefined
         }
       />
@@ -343,7 +353,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       {/* Donde está su tarjeta: en otra pestaña («Terminados») no señalaría a nada. */}
       {recienArmada && enPagina.some(([codigo]) => codigo === codigoArmado) && (
         <AvisoEnfocado className="mb-5">
-          Etapa armada en {codigoArmado}, por confirmar por Recursos Humanos. Ya puedes armar el cronograma de tu área en ella.
+          Etapa armada en {codigoArmado}, por confirmar por Recursos Humanos. Ya puedes armar el cronograma de tu área en ella.{loQueSeReabrio(reabrio)}
         </AvisoEnfocado>
       )}
       {entreAreas === null && enPagina.length > 0 && (
@@ -464,6 +474,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                       areas={misAreas.filter((a) => !susEtapas.some((e) => !e.padre_id && e.area_id === a.id))}
                       enLaTarjeta
                       irAlCodigo={vista === 'terminados'}
+                      otTerminadas={otTerminadas}
                     />
                   )}
                   {susDxf.length > 0 && (
