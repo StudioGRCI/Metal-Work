@@ -416,16 +416,22 @@ export async function catalogosOrden() {
   }
 }
 
-/** Personas que Administración puede elegir como responsables de una OT. */
-export async function responsablesDeOrden() {
+/**
+ * Personas que Administración puede elegir como responsables de una OT, y la
+ * que ya lo es aunque su cuenta esté de baja: sin ella, corregir el modelo del
+ * vehículo guardaba la OT sin responsable (migración 20270127100000).
+ */
+export async function responsablesDeOrden(actual: string | null) {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('usuarios')
-    .select('id, nombres, apellidos, cargo, correo')
-    .eq('activo', true)
-    .eq('es_operario', false)
-    .order('cargo')
-  if (error) throw new Error('No se pudieron cargar los responsables disponibles.')
-  return data ?? []
+  const columnas = 'id, nombres, apellidos, cargo, correo, activo'
+  const [disponibles, elDeAhora] = await Promise.all([
+    supabase.from('usuarios').select(columnas).eq('activo', true).eq('es_operario', false).order('cargo'),
+    actual ? supabase.from('usuarios').select(columnas).eq('id', actual).maybeSingle() : null,
+  ])
+  if (disponibles.error || elDeAhora?.error) throw new Error('No se pudieron cargar los responsables disponibles.')
+  const lista = (disponibles.data ?? []).map((persona) => ({ ...persona, seElige: true }))
+  const deAntes = elDeAhora?.data
+  return deAntes && !lista.some((persona) => persona.id === deAntes.id) ? [{ ...deAntes, seElige: false }, ...lista] : lista
 }
 
 export async function unidadesDeCliente(clienteId: string) {

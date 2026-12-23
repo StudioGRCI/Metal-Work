@@ -13,6 +13,7 @@ import { SeleccionBuscable, type OpcionBuscable } from '@/components/ui/seleccio
 import { ConfirmarAccion, Ventana } from '@/components/ui/ventana'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, yaEntroSinVentana } from '@/lib/acciones'
 import { MAXIMO_ADJUNTO_MB, subirParteDeFicha } from '@/lib/adjuntos'
+import type { LineaDeMaterial } from '@/lib/datos/diseno-codigos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { fueraDelPlazo } from '@/lib/dominio/cronograma'
 import { esParteDeFicha, ORDEN_DE_PARTES, PARTES_DE_FICHA } from '@/lib/dominio/ficha-tecnica'
@@ -403,6 +404,8 @@ export function RecibirPlano({ revision, numero }: { revision: string; numero: s
 
 type PlanoParaElegir = { id: string; etiqueta: string }
 
+type LineaPorCorregir = Pick<LineaDeMaterial, 'id' | 'material_id' | 'material_codigo' | 'material' | 'unidad' | 'cantidad' | 'plano_id' | 'plano' | 'observacion'>
+
 /** Agregar una línea a la lista, o corregir una (con `linea`). */
 export function FormularioMaterial({
   codigo,
@@ -415,14 +418,23 @@ export function FormularioMaterial({
   codigo: string
   materiales: OpcionBuscable[]
   planos: PlanoParaElegir[]
-  linea?: { id: string; material_id: string; cantidad: number; plano_id: string | null; observacion: string | null }
+  linea?: LineaPorCorregir
   alTerminar?: () => void
   /** Qué hacer si el material no está en el catálogo (depende de quién busca). */
   sinCoincidencias?: string
 }) {
   const [material, setMaterial] = useState(linea?.material_id ?? '')
+  const [plano, setPlano] = useState(linea?.plano_id ?? '')
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [vuelta, setVuelta] = useState(0)
+  // Lo que la línea ya tenía se queda aunque el material se haya dado de baja o
+  // el plano se haya anulado: sin ofrecerlo, corregir la cantidad obligaba a
+  // cambiar el material y perdía el plano sin decirlo (migración 20270127100000).
+  const materialDeAntes = linea && !materiales.some((m) => m.valor === linea.material_id) ? linea : null
+  const planoDeAntes = linea?.plano_id && !planos.some((p) => p.id === linea.plano_id) ? linea.plano_id : null
+  const opciones = materialDeAntes
+    ? [{ valor: materialDeAntes.material_id, etiqueta: materialDeAntes.material, detalle: [materialDeAntes.material_codigo, materialDeAntes.unidad].filter(Boolean).join(' · ') }, ...materiales]
+    : materiales
   // Con `linea` corrige lo que la lista muestra y se cierra con la lista ya al
   // día; el alta se rehace al contestar para la siguiente (`corrige`).
   const { alEnviar, enviando, error } = useEnvio(
@@ -431,6 +443,7 @@ export function FormularioMaterial({
       if (alTerminar) return alTerminar()
       setMensaje(r.mensaje ?? null)
       setMaterial('')
+      setPlano('')
       setVuelta((v) => v + 1)
     },
     { corrige: Boolean(linea) },
@@ -447,11 +460,17 @@ export function FormularioMaterial({
     >
       {linea && <input type="hidden" name="id" value={linea.id} />}
       <input type="hidden" name="codigo" value={codigo} />
-      <Campo etiqueta="Material" htmlFor={`material-${id}`} requerido className="sm:col-span-2 lg:col-span-1">
+      <Campo
+        etiqueta="Material"
+        htmlFor={`material-${id}`}
+        requerido
+        className="sm:col-span-2 lg:col-span-1"
+        ayuda={materialDeAntes && material === materialDeAntes.material_id ? 'Ya no se ofrece para la lista: puedes dejarlo o elegir otro.' : undefined}
+      >
         <SeleccionBuscable
           id={`material-${id}`}
           name="material"
-          opciones={materiales}
+          opciones={opciones}
           valor={material}
           onChange={setMaterial}
           marcador="Elige el material del catálogo"
@@ -473,9 +492,14 @@ export function FormularioMaterial({
           disabled={enviando}
         />
       </Campo>
-      <Campo etiqueta="Sale del plano" htmlFor={`plano-${id}`}>
-        <Seleccion id={`plano-${id}`} name="plano" defaultValue={linea?.plano_id ?? ''} disabled={enviando}>
+      <Campo
+        etiqueta="Sale del plano"
+        htmlFor={`plano-${id}`}
+        ayuda={planoDeAntes && plano === planoDeAntes ? 'Ese plano se anuló: puedes dejarlo o elegir otro.' : undefined}
+      >
+        <Seleccion id={`plano-${id}`} name="plano" value={plano} onChange={(e) => setPlano(e.target.value)} disabled={enviando}>
           <option value="">De la unidad entera</option>
+          {planoDeAntes && <option value={planoDeAntes}>Anulado · {linea?.plano}</option>}
           {planos.map((p) => (
             <option key={p.id} value={p.id}>
               {p.etiqueta}
@@ -518,7 +542,7 @@ export function CorregirMaterial({
   codigo: string
   materiales: OpcionBuscable[]
   planos: PlanoParaElegir[]
-  linea: { id: string; material_id: string; cantidad: number; plano_id: string | null; observacion: string | null }
+  linea: LineaPorCorregir
   nombre: string
 }) {
   const [abierta, setAbierta] = useState(false)

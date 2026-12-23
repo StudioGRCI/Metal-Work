@@ -115,7 +115,9 @@ export function TablaListaDiseno({ lineas, acciones }: { lineas: LineaDeMaterial
                   {l.material_codigo}
                   {l.observacion && ` · ${l.observacion}`}
                 </p>
-                <p className="text-xs text-texto-suave md:hidden">{l.plano ?? 'De la unidad entera'}</p>
+                <p className={cn('text-xs md:hidden', l.plano && l.plano_anulado ? 'text-aviso' : 'text-texto-suave')}>
+                  {l.plano ? `${l.plano}${l.plano_anulado ? ' · anulado' : ''}` : 'De la unidad entera'}
+                </p>
               </TD>
               <TD className="tabular text-right align-top whitespace-nowrap">
                 {cantidad(l.cantidad)} {l.unidad}
