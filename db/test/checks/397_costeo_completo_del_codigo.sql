@@ -508,8 +508,9 @@ end $$;
 -- Con horas en el mes en curso no se cierra: los gastos del mes y la oficina se
 -- reparten por las horas de todo el mes (migración 20261020110000). Para cerrar,
 -- sus horas pasan al mes anterior, como si ese mes ya hubiera terminado; y ese
--- mes lleva cerrada su planilla de taller, que el cierre pide desde noviembre de
--- 2026 (migración 20261230100000). Va sin personas: no mueve el costo.
+-- mes lleva cerrada su planilla de taller, que el cierre pide (migración
+-- 20261026210000) desde noviembre de 2026 (20261026230000). Va sin personas: no
+-- mueve el costo.
 do $$
 begin
   if exists (select 1 from public.horas_por_codigo_del_mes((now() at time zone 'America/Lima')::date) h where h.codigo = 'CHK397_A_26/01') then

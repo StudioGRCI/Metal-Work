@@ -28,6 +28,14 @@ select set_config('prueba.p1', gen_random_uuid()::text, true);
 select set_config('prueba.j1', gen_random_uuid()::text, true);
 select set_config('prueba.j2', gen_random_uuid()::text, true);
 
+-- El mes de la prueba es el antepasado, y no uno fijo: RR. HH. no registra
+-- permisos de hace más de un año, y con las fechas de septiembre de 2026 el check
+-- dejaba de pasar el 12 de septiembre de 2027. El mes que le sigue también pasó.
+create function pg_temp.dia(n int) returns date language sql stable as
+  $$ select (date_trunc('month', now() at time zone 'America/Lima') - interval '2 months')::date + n - 1 $$;
+create function pg_temp.mes_siguiente() returns date language sql stable as
+  $$ select (date_trunc('month', now() at time zone 'America/Lima') - interval '1 month')::date $$;
+
 -- ------------------------------------------------------ RR. HH. registra
 do $$
 declare v_id uuid;
@@ -51,8 +59,8 @@ begin
   reset role;
 end $$;
 
--- Septiembre: Ana llega tarde 7 veces y una de ellas se anuló; Beto, 2. Un
--- ingreso a tiempo no cuenta. Una tardanza de octubre no entra en septiembre.
+-- En el mes: Ana llega tarde 8 veces y una de ellas se anuló; Beto, 2. Un
+-- ingreso a tiempo no cuenta. Una tardanza del mes siguiente no entra.
 -- Se cargan a mano (marcar_asistencia pone la fecha de hoy).
 do $$
 declare
@@ -63,16 +71,16 @@ begin
   perform test.como_usuario(current_setting('prueba.rrhh')::uuid);
   for d in 1..7 loop
     insert into public.asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza)
-    values (a, make_date(2026, 9, d), 'INGRESO', '08:20', 20, true);
+    values (a, pg_temp.dia(d), 'INGRESO', '08:20', 20, true);
   end loop;
   insert into public.asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza)
-  values (a, date '2026-09-08', 'INGRESO', '07:55', 0, false);
+  values (a, pg_temp.dia(8), 'INGRESO', '07:55', 0, false);
   insert into public.asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, anulado_por, anulado_en, motivo_anulacion)
-  values (a, date '2026-09-09', 'INGRESO', '08:30', 30, true, current_setting('prueba.rrhh')::uuid, now(), 'se marcó a otra persona');
+  values (a, pg_temp.dia(9), 'INGRESO', '08:30', 30, true, current_setting('prueba.rrhh')::uuid, now(), 'se marcó a otra persona');
   insert into public.asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza)
-  values (a, date '2026-10-01', 'INGRESO', '08:30', 30, true);
+  values (a, pg_temp.mes_siguiente(), 'INGRESO', '08:30', 30, true);
   insert into public.asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza)
-  values (b, date '2026-09-01', 'INGRESO', '08:10', 10, true), (b, date '2026-09-02', 'INGRESO', '08:10', 10, true);
+  values (b, pg_temp.dia(1), 'INGRESO', '08:10', 10, true), (b, pg_temp.dia(2), 'INGRESO', '08:10', 10, true);
 end $$;
 
 -- ------------------------------------------------- el portero, en la tolerancia
@@ -98,19 +106,19 @@ declare
 begin
   perform test.como_usuario(current_setting('prueba.rrhh')::uuid);
   set local role authenticated;
-  select * into v_a from public.rrhh_tardanzas_del_mes('2026-09-15') where trabajador_id = current_setting('prueba.a')::uuid;
-  select * into v_b from public.rrhh_tardanzas_del_mes('2026-09-01') where trabajador_id = current_setting('prueba.b')::uuid;
+  select * into v_a from public.rrhh_tardanzas_del_mes(pg_temp.dia(15)) where trabajador_id = current_setting('prueba.a')::uuid;
+  select * into v_b from public.rrhh_tardanzas_del_mes(pg_temp.dia(1)) where trabajador_id = current_setting('prueba.b')::uuid;
   perform test.afirmar(v_a.dias_con_ingreso = 8 and v_a.tardanzas = 7 and v_a.minutos = 140,
-    'cuenta los ingresos vigentes del mes: ni la anulada ni la de octubre');
+    'cuenta los ingresos vigentes del mes: ni la anulada ni la del mes siguiente');
   perform test.afirmar(v_a.grupos = 2 and v_a.porcentaje = 10, 'siete tardanzas son dos grupos de tres: 10 %');
   perform test.afirmar(v_a.remuneracion_mensual = 3000 and v_a.descuento = 300, 'el 10 % de S/ 3 000 son S/ 300');
   perform test.afirmar(v_b.tardanzas = 2 and v_b.grupos = 0 and v_b.porcentaje = 0 and v_b.descuento = 0, 'dos tardanzas no descuentan');
-  perform test.afirmar((select tardanzas from public.rrhh_tardanzas_del_mes('2026-10-01') where trabajador_id = current_setting('prueba.a')::uuid) = 1,
+  perform test.afirmar((select tardanzas from public.rrhh_tardanzas_del_mes(pg_temp.mes_siguiente()) where trabajador_id = current_setting('prueba.a')::uuid) = 1,
     'el mes siguiente empieza de cero');
 
   -- La regla la ajusta RR. HH.: cada 2, el 4 %.
   perform public.rrhh_guardar_regla_tardanza(5, 2, 4);
-  select * into v_a from public.rrhh_tardanzas_del_mes('2026-09-01') where trabajador_id = current_setting('prueba.a')::uuid;
+  select * into v_a from public.rrhh_tardanzas_del_mes(pg_temp.dia(1)) where trabajador_id = current_setting('prueba.a')::uuid;
   perform test.afirmar(v_a.grupos = 3 and v_a.porcentaje = 12 and v_a.descuento = 360, 'con la regla nueva: tres grupos de dos, 12 %');
   perform public.rrhh_guardar_regla_tardanza(5, 3, 5);
   perform test.debe_fallar('select public.rrhh_guardar_regla_tardanza(5, 0, 5)', 'hace falta al menos una tardanza por descuento');
@@ -120,19 +128,19 @@ begin
   -- Gerencia y Administración ven las veces y el porcentaje, no el sueldo.
   perform test.como_usuario(current_setting('prueba.gerente')::uuid);
   set local role authenticated;
-  select * into v_a from public.rrhh_tardanzas_del_mes('2026-09-01') where trabajador_id = current_setting('prueba.a')::uuid;
+  select * into v_a from public.rrhh_tardanzas_del_mes(pg_temp.dia(1)) where trabajador_id = current_setting('prueba.a')::uuid;
   perform test.afirmar(v_a.tardanzas = 7 and v_a.porcentaje = 10, 'Gerencia ve las tardanzas y el porcentaje');
   perform test.afirmar(v_a.remuneracion_mensual is null and v_a.descuento is null, 'Gerencia no ve la remuneración ni el monto');
   perform test.debe_fallar('select public.rrhh_guardar_regla_tardanza(5, 3, 5)', 'Gerencia no cambia la regla');
   reset role;
   perform test.como_usuario(current_setting('prueba.admin')::uuid);
   set local role authenticated;
-  select * into v_a from public.rrhh_tardanzas_del_mes('2026-09-01') where trabajador_id = current_setting('prueba.a')::uuid;
+  select * into v_a from public.rrhh_tardanzas_del_mes(pg_temp.dia(1)) where trabajador_id = current_setting('prueba.a')::uuid;
   perform test.afirmar(v_a.porcentaje = 10 and v_a.descuento is null, 'Administración ve el porcentaje sin el monto');
   reset role;
   perform test.como_usuario(current_setting('prueba.operario')::uuid);
   set local role authenticated;
-  perform test.debe_fallar('select * from public.rrhh_tardanzas_del_mes(''2026-09-01'')', 'un operario no ve las tardanzas');
+  perform test.debe_fallar('select * from public.rrhh_tardanzas_del_mes(pg_temp.dia(1))', 'un operario no ve las tardanzas');
   reset role;
 end $$;
 
@@ -147,22 +155,22 @@ begin
   perform test.como_usuario(current_setting('prueba.rrhh')::uuid);
   set local role authenticated;
 
-  v_id := public.rrhh_registrar_permiso(p1, a, date '2026-09-10', 4, 'trámite en el banco por la mañana');
+  v_id := public.rrhh_registrar_permiso(p1, a, pg_temp.dia(10), 4, 'trámite en el banco por la mañana');
   -- Un reintento con el mismo id no duplica.
-  v_id := public.rrhh_registrar_permiso(p1, a, date '2026-09-10', 4, 'trámite en el banco por la mañana');
+  v_id := public.rrhh_registrar_permiso(p1, a, pg_temp.dia(10), 4, 'trámite en el banco por la mañana');
   perform test.afirmar((select count(*) from public.permisos_personal where trabajador_id = a) = 1, 'el reintento no duplica el permiso');
   -- Con algo cambiado ya no es el mismo envío (20261023200000).
-  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, ''2026-09-10'', 3, ''trámite en el banco por la mañana'')', p1, a),
+  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, pg_temp.dia(10), 3, ''trámite en el banco por la mañana'')', p1, a),
     'otras horas con el mismo id dicen que el primero ya quedó', 'Este permiso ya quedó registrado la primera vez que lo enviaste');
-  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, ''2026-09-11'', 4, ''trámite en el banco por la mañana'')', p1, a),
+  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, pg_temp.dia(11), 4, ''trámite en el banco por la mañana'')', p1, a),
     'otro día con el mismo id tampoco', 'ya quedó registrado la primera vez');
-  perform test.afirmar((select horas = 4 and fecha = date '2026-09-10' from public.permisos_personal where id = p1),
+  perform test.afirmar((select horas = 4 and fecha = pg_temp.dia(10) from public.permisos_personal where id = p1),
     'el permiso sigue como la primera vez');
-  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, ''2026-09-10'', 5, ''cita médica por la tarde'')', gen_random_uuid(), a),
+  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, pg_temp.dia(10), 5, ''cita médica por la tarde'')', gen_random_uuid(), a),
     'en un día no pasa de las 8 horas de la jornada', 'pasaría de las 8 horas');
-  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, ''2026-09-11'', 9, ''dos días de viaje familiar'')', gen_random_uuid(), a),
+  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, pg_temp.dia(11), 9, ''dos días de viaje familiar'')', gen_random_uuid(), a),
     'un permiso no pasa de 8 horas');
-  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, ''2026-09-11'', 2, ''corto'')', gen_random_uuid(), a),
+  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, pg_temp.dia(11), 2, ''corto'')', gen_random_uuid(), a),
     'el motivo lleva al menos 10 caracteres');
 
   -- Sin horas reservadas no hay con qué justificar.
@@ -175,7 +183,7 @@ begin
   -- Ana hace 3 horas extras y RR. HH. las reserva (cargadas a mano: el
   -- circuito de los reportes validados lo prueba el check 343).
   insert into public.horas_extras_decisiones (trabajador_id, fecha, horas, horas_tramo1, horas_tramo2, decision, registrado_por)
-  values (a, date '2026-09-12', 3, 2, 1, 'RESERVAR', current_setting('prueba.rrhh')::uuid);
+  values (a, pg_temp.dia(12), 3, 2, 1, 'RESERVAR', current_setting('prueba.rrhh')::uuid);
 
   perform test.como_usuario(current_setting('prueba.rrhh')::uuid);
   set local role authenticated;
@@ -185,7 +193,7 @@ begin
   select * into v_p from public.rrhh_permisos_personal(null) where id = p1;
   perform test.afirmar(v_p.justificadas = 3 and v_p.por_justificar = 1 and v_p.saldo = 0, 'justificado por partes: 3 h, falta 1 h');
   perform test.afirmar((select permiso_id from public.horas_compensadas where id = current_setting('prueba.j1')::uuid) = p1
-                       and (select fecha from public.horas_compensadas where id = current_setting('prueba.j1')::uuid) = date '2026-09-10',
+                       and (select fecha from public.horas_compensadas where id = current_setting('prueba.j1')::uuid) = pg_temp.dia(10),
     'la justificación es un uso del saldo que nombra al permiso, en su día');
   perform test.afirmar((select usadas from public.saldo_horas_por_persona(a)) = 3, 'Horas extras ve las 3 horas usadas');
   -- Sin horas escritas, la primera vez justificó lo que alcanzaba: lo mismo
@@ -199,14 +207,14 @@ begin
   reset role;
 
   insert into public.horas_extras_decisiones (trabajador_id, fecha, horas, horas_tramo1, horas_tramo2, decision, registrado_por)
-  values (a, date '2026-09-13', 2, 2, 0, 'RESERVAR', current_setting('prueba.rrhh')::uuid);
+  values (a, pg_temp.dia(13), 2, 2, 0, 'RESERVAR', current_setting('prueba.rrhh')::uuid);
 
   perform test.como_usuario(current_setting('prueba.rrhh')::uuid);
   set local role authenticated;
   perform test.debe_fallar(format('select public.rrhh_justificar_permiso(%L, %L, 2)', gen_random_uuid(), p1),
     'no se justifica más de lo que falta', 'le faltan 1 h');
   v_id := public.rrhh_justificar_permiso(current_setting('prueba.j2')::uuid, p1, 1);
-  select * into v_p from public.rrhh_permisos_personal('2026-09-01') where id = p1;
+  select * into v_p from public.rrhh_permisos_personal(pg_temp.dia(1)) where id = p1;
   perform test.afirmar(v_p.justificadas = 4 and v_p.por_justificar = 0 and v_p.saldo = 1, 'justificado entero; le queda 1 h de saldo');
   perform test.afirmar(not exists (select 1 from public.rrhh_permisos_personal(null) where id = p1), 'ya no está entre los que deben horas');
   perform test.debe_fallar(format('select public.rrhh_justificar_permiso(%L, %L)', gen_random_uuid(), p1), 'un permiso justificado no se justifica de nuevo');
@@ -232,9 +240,9 @@ begin
   perform test.como_usuario(current_setting('prueba.admin')::uuid);
   set local role authenticated;
   perform test.afirmar((select count(*) from public.horas_compensadas) = 0, 'Administración no lee el uso del saldo');
-  select * into v_p from public.rrhh_permisos_personal('2026-09-01') where id = p1;
+  select * into v_p from public.rrhh_permisos_personal(pg_temp.dia(1)) where id = p1;
   perform test.afirmar(v_p.justificadas = 3 and v_p.por_justificar = 1, 'Administración ve lo justificado igual que RR. HH.');
-  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, ''2026-09-20'', 1, ''permiso que no le toca registrar'')',
+  perform test.debe_fallar(format('select public.rrhh_registrar_permiso(%L, %L, pg_temp.dia(20), 1, ''permiso que no le toca registrar'')',
     gen_random_uuid(), current_setting('prueba.b')), 'Administración no registra permisos');
   reset role;
 
@@ -264,13 +272,13 @@ begin
   set local role authenticated;
   perform test.debe_fallar(format('select public.rrhh_anular_permiso(%L, ''corto'')', p1), 'anular pide motivo');
   v_id := public.rrhh_anular_permiso(p1, 'la persona no salió: se quedó a trabajar');
-  select * into v_p from public.rrhh_permisos_personal('2026-09-01') where id = p1;
+  select * into v_p from public.rrhh_permisos_personal(pg_temp.dia(1)) where id = p1;
   perform test.afirmar(v_p.anulado_en is not null and v_p.por_justificar = 0, 'el permiso queda anulado, sin deber nada');
   perform test.afirmar((select saldo from public.saldo_horas_por_persona(a)) = 5, 'lo justificado vuelve al saldo: 5 h');
   perform test.afirmar(not exists (select 1 from public.rrhh_permisos_personal(null) where id = p1), 'un anulado no está entre los que deben');
   perform test.debe_fallar(format('select public.rrhh_justificar_permiso(%L, %L)', gen_random_uuid(), p1), 'un anulado no se justifica');
   -- Anulado, el día queda libre para otro permiso.
-  v_id := public.rrhh_registrar_permiso(gen_random_uuid(), a, date '2026-09-10', 8, 'día completo por mudanza familiar');
+  v_id := public.rrhh_registrar_permiso(gen_random_uuid(), a, pg_temp.dia(10), 8, 'día completo por mudanza familiar');
   reset role;
 end $$;
 
