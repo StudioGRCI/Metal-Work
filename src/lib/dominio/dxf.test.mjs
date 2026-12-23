@@ -102,13 +102,16 @@ test('un DXF dañado o disparatado no deja la pantalla sin responder', () => {
     'un texto con fracciones sin cerrar': dxf({ entidades: [linea(0, 0, 1, 1), [0, 'MTEXT', 8, '0', 10, 0, 20, 0, 40, 1, 1, '\\S'.repeat(200000)]] }),
   }
   for (const [caso, contenido] of Object.entries(disparatados)) {
-    const desde = performance.now()
+    // El tiempo de procesador, no el del reloj: con la máquina ocupada el reloj corre sin que esto trabaje.
+    const desde = process.cpuUsage()
     try {
       leerDxf(contenido)
     } catch (e) {
       assert.ok(e instanceof DxfIlegible, `${caso}: ${e.message}`)
     }
-    assert.ok(performance.now() - desde < 3000, `${caso}: tardó ${Math.round(performance.now() - desde)} ms`)
+    const { user, system } = process.cpuUsage(desde)
+    const ms = Math.round((user + system) / 1000)
+    assert.ok(ms < 3000, `${caso}: tardó ${ms} ms`)
   }
 })
 
