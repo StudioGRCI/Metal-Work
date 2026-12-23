@@ -346,6 +346,9 @@ const [pagoDe100, pagoDe92] = [await pagar(100, false), await pagar(Math.round((
   await pagina.screenshot({ path: join(CAPTURAS, 'boleta-con-menos-1440-devolucion.png'), fullPage: false })
   // Con «No» entra: la OC queda debiendo el resto.
   await deja.selectOption('no')
+  // Con lo pagado cambiado no dice un importe de antes («queda debiendo S/ 20.00» cuando eran 120).
+  const enVivo = limpio(await v.locator('p[role="status"]').first().textContent().catch(() => ''))
+  comprobar(!/S\/\s?\d/.test(enVivo), `con «No» no muestra lo que quedaría con los importes de antes («${enVivo}»)`)
   await v.locator('button[type="submit"]').last().click()
   // El aviso de antes sigue a la vista hasta que contesta: se espera a que la ventana se cierre o cambie de aviso.
   await pagina.waitForFunction(() => {

@@ -58,6 +58,9 @@ export const QUEDA_PAGADO_CAMBIO = 'Lo que queda pagado cambió mientras tenías
 /** Qué hacer en una pestaña de otro despliegue: la ventana sigue con lo de antes, y registrarlo otra vez ahí daría lo mismo. */
 export const VUELVE_A_CARGAR = 'Copia lo escrito, vuelve a cargar la pantalla y regístralo otra vez.'
 
+/** Lo mismo cuando la pantalla es de antes de una actualización y no manda lo que mostraba. */
+export const PANTALLA_DE_ANTES = `Esta pantalla es de antes de una actualización del sistema. ${VUELVE_A_CARGAR}`
+
 /** Cómo empieza ese aviso: la ventana del pago de la OC con boleta lo reconoce y vuelve a preguntar si queda pagada. */
 export const FALTA_CAMBIO = 'Lo que falta cambió mientras tenías esta ventana abierta:'
 

@@ -190,7 +190,8 @@ export function RegistrarDevolucion({
   const valido = escrito > 0 && escrito <= tope
   const pregunta = valido && preguntaSiQuedaPagada(vigente, escrito)
   const queda = Math.round((boleta.neto - escrito) * 100) / 100
-  const enVivo = valido ? queQuedaTrasLaDevolucion(vigente, -escrito, codigoMoneda, deja === '' ? undefined : deja === 'si') : null
+  // Con lo pagado cambiado, la tarjeta de atrás tiene los importes de antes: no se dice cuánto queda hasta reabrirla.
+  const enVivo = valido && !pagadoCambio ? queQuedaTrasLaDevolucion(vigente, -escrito, codigoMoneda, deja === '' ? undefined : deja === 'si') : null
 
   return (
     <>
@@ -202,7 +203,7 @@ export function RegistrarDevolucion({
         abierta={abierta}
         alCerrar={cerrar}
         titulo={`Devolución de la ${numero}`}
-        descripcion={`${conPunto(proveedor)} Lo que el proveedor te devolvió de lo pagado por la boleta: entra a la cuenta que elijas en la caja diaria. Como mucho, ${moneda(tope, codigoMoneda)}.`}
+        descripcion={`${conPunto(proveedor)} Lo que el proveedor te devolvió de lo pagado por la boleta: entra a la cuenta que elijas en la caja diaria. ${pagadoCambio ? 'Lo pagado cambió: el tope y lo que queda, al volver a abrirla.' : `Como mucho, ${moneda(tope, codigoMoneda)}.`}`}
         ancho="md"
       >
         <EnvioAnterior texto={devolucion.anterior} />

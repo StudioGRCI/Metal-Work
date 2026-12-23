@@ -11,7 +11,7 @@ import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/c
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { nombreMoneda, PAGO_A_CUENTA_SIN_LEER, SE_DESCONTO_DE_OTRA } from '@/lib/dominio/caja'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
-import { cambioDesdeQueAbrio, cambioLoQueFalta, faltaMasQueAlAbrir, QUEDA_PAGADO_CAMBIO, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
+import { cambioDesdeQueAbrio, cambioLoQueFalta, faltaMasQueAlAbrir, PANTALLA_DE_ANTES, QUEDA_PAGADO_CAMBIO, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
 import { moneda } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -413,7 +413,7 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
     const s = await situacionDeLaCompra(supabase, d.orden_compra_id)
     if (!s) return { ok: false, error: 'No se pudo leer lo que falta pagar de la OC. Vuelve a intentarlo.' }
     // Sin lo que mostraba (una pestaña de antes de esto), no se sabe con qué decidió: se vuelve a cargar.
-    if (d.falta_al_abrir === '') return { ok: false, error: VUELVE_A_CARGAR }
+    if (d.falta_al_abrir === '') return { ok: false, error: PANTALLA_DE_ANTES }
     if (!s.cancelada && faltaMasQueAlAbrir(Number(s.saldo ?? 0), d.falta_al_abrir)) {
       const alDia = seRepinta(formulario, true)
       if (alDia) repintarPagosDeCompra()
@@ -631,7 +631,7 @@ export async function registrarDevolucionCompra(_previo: unknown, formulario: Fo
     if (!s) return { ok: false, error: 'No se pudo leer lo pagado de la OC. Vuelve a intentarlo.' }
     const quedaria = Math.round((Number(s.neto ?? 0) - d.monto) * 100) / 100
     // Sin lo que mostraba (una pestaña de antes de esto), no se sabe qué decidió: se vuelve a cargar.
-    if (d.queda_al_abrir === '') return { ok: false, error: VUELVE_A_CARGAR }
+    if (d.queda_al_abrir === '') return { ok: false, error: PANTALLA_DE_ANTES }
     if (quedaria < Number(d.queda_al_abrir) - 0.005) {
       // No se repinta: la tarjeta pasaría de «pagadas» a «por pagar» y se llevaría la ventana con el aviso. La
       // ventana deja de ofrecer el «Sí» y se pone al día al cerrarla.
