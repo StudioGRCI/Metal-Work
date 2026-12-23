@@ -352,7 +352,7 @@ export function VentanaDeFoto({
                 <p role="status" className="sr-only" data-estado-de-la-subida="">
                   {subiendo ? `Preparando ${textos.la}…` : lista ? textos.lista : ''}
                 </p>
-                {hayPorReintentar(fotos) && !subiendo && <p className="pt-2 text-sm text-texto-suave">{textos.noSubio}</p>}
+                {hayPorReintentar(fotos) && !subiendo && <p className="text-xs text-texto-suave">{textos.noSubio}</p>}
               </fieldset>
               <PieDeVentana
                 error={envio.error}

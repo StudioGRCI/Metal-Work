@@ -88,6 +88,8 @@ const retiradas = new WeakSet<FotoLista>()
 const quitadas = new WeakSet<FotoLista>()
 // Las que se eligieron y todavía no se achicaron: «Reintentar» las achica antes de subirlas.
 const sinAchicar = new WeakSet<FotoLista>()
+// Las que ya se volvieron a intentar: tres toques en el mismo instante la subían tres veces.
+const reintentadas = new WeakSet<FotoLista>()
 
 const NO_SUBIO_OTRA_CUENTA = 'No se subió: en otra pestaña entró otra cuenta. Cuando vuelva la tuya, usa «Reintentar».'
 // La pestaña ya se sabe de antes del último despliegue: lo que se envíe desde
@@ -811,7 +813,8 @@ export function SelectorFotos({
 
   /** Volver a intentar con el mismo archivo: solo tiene sentido si falló la subida, no el tipo o el peso. */
   function reintentar(foto: FotoLista) {
-    if (laPestanaEsDeOtraCuenta()) return
+    if (reintentadas.has(foto) || laPestanaEsDeOtraCuenta()) return
+    reintentadas.add(foto)
     const otraVez: FotoLista = { ...foto, subiendo: true, error: undefined, sinAbrir: undefined }
     if (sinAchicar.has(foto)) sinAchicar.add(otraVez)
     alCambiar((f) => f.map((item) => (item === foto ? otraVez : item)))
@@ -941,7 +944,7 @@ export function SelectorFotos({
             // El PDF que todavía se abre es el archivo mismo.
             const pdf = f.pdf?.archivo ?? (esPdf(f.archivo) ? f.archivo : null)
             return (
-              <p key={`${nombreDe(f)}-nombre-${i}`} className="mt-1 text-xs break-all text-texto" data-archivo-elegido="">
+              <p key={`${nombreDe(f)}-nombre-${i}`} className="mt-1 text-xs break-words text-texto" data-archivo-elegido="">
                 {nombreDe(f)}
                 {pdf && ` · ${tamanoArchivo(pdf.size)}`}
               </p>

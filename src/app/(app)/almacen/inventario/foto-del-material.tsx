@@ -36,8 +36,8 @@ export function FotoDelMaterial({
   /** Almacén (`almacen.recibir`): pone, cambia y quita la foto. */
   pone: boolean
   cuentaId: string
-  /** Lo que se guardó, para la región de la lista. */
-  alDecir: (texto: string) => void
+  /** Lo que se guardó, para la región de la lista; con `enDuda`, que no llegó la respuesta. */
+  alDecir: (texto: string, enDuda?: boolean) => void
 }) {
   // Solo guarda el ancho, para que los nombres queden en columna: con alto y
   // fondo, cada fila crecía y se leía como una foto que no cargó.

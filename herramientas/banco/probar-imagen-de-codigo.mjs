@@ -445,7 +445,7 @@ let pdfDeUna = ''
 
   // Se pierde la respuesta con un filtro puesto: la tarjeta sale de la lista con su ventana, y la lista lo dice a la
   // vista y con el cursor. En una pantalla baja, para que la lista esté rodada cuando pasa.
-  const enDuda = pagina.locator('[data-diseno-en-duda]')
+  const enDuda = pagina.locator('[data-sin-respuesta]')
   await pagina.setViewportSize({ width: 390, height: 480 })
   for (const [ver, que, quedan, tocar] of [
     ['con', 'se quitó', 0, async () => {
@@ -474,6 +474,12 @@ let pdfDeUna = ''
     if (ver === 'sin') {
       await pagina.setViewportSize(MONITOR)
       await capturar(pagina, 'en-duda-1440.png')
+      // Quien pone diseños en fila sigue con el siguiente: el aviso no se va al abrirlo.
+      await pagina.locator('[data-imagen-codigo]').first().click()
+      await pagina.getByRole('dialog').waitFor()
+      await pagina.keyboard.press('Escape')
+      await pagina.getByRole('dialog').waitFor({ state: 'detached' })
+      comprobar(await enDuda.isVisible(), 'abrir y cerrar la ventana de otro código no se lleva el aviso')
       await enDuda.getByRole('link', { name: 'Ver cómo quedó' }).click()
       await tarjeta(pagina, otra.codigo).locator('[data-imagen-codigo="con"]').waitFor({ timeout: 15000 })
       comprobar((await pagina.locator('li[data-codigo]').count()) === 1 && (await enDuda.count()) === 0, 'y «Ver cómo quedó» lleva a su tarjeta')
@@ -599,6 +605,35 @@ for (const tanda of [
   [() => miraEnPlanos(CELULAR)],
 ]) {
   await Promise.all(tanda.map((f) => f()))
+}
+
+// La descarga de lo que abre el PDF se queda muda: ni llega ni falla. Se corta a los 45 s, que aquí se adelantan.
+{
+  const { pagina, contexto } = await entrar('tramitador')
+  await pagina.clock.install()
+  await ir(pagina, '/tramites/disenos')
+  await cuadro(pagina, otra.codigo).click()
+  await ventana(pagina, otra.codigo).waitFor()
+  const cambiar = ventana(pagina, otra.codigo).locator('[data-cambiar-foto]')
+  if (await cambiar.count()) await cambiar.click()
+  const suelto = await sueltas()
+  const mudos = []
+  await pagina.route('**/_next/static/chunks/**', (r) => void mudos.push(r))
+  await campo(pagina, otra.codigo).setInputFiles(ESCANEADO_EN_BLANCO_Y_NEGRO)
+  await ventana(pagina, otra.codigo).getByText('abriendo el PDF…').waitFor()
+  while (mudos.length === 0) await new Promise((r) => setTimeout(r, 50))
+  await pagina.clock.fastForward(46_000)
+  const deNuevo = ventana(pagina, otra.codigo).getByRole('button', { name: `Volver a abrir ${ESCANEADO_EN_BLANCO_Y_NEGRO.name}` })
+  await deNuevo.waitFor({ timeout: 10000 })
+  comprobar((await ventana(pagina, otra.codigo).getByText('vuelve a cargar la pantalla').isVisible()) && (await sueltas()) === suelto, 'si la descarga se queda muda, también corta y lo dice')
+  for (const r of mudos) await r.continue()
+  await pagina.unroute('**/_next/static/chunks/**')
+  await deNuevo.click()
+  await ventana(pagina, otra.codigo).getByAltText(ESCANEADO_EN_BLANCO_Y_NEGRO.name).waitFor({ timeout: 20000 })
+  comprobar(true, 'y cuando por fin llega, el mismo PDF entra con «Reintentar»')
+  await ventana(pagina, otra.codigo).getByRole('button', { name: `Quitar ${ESCANEADO_EN_BLANCO_Y_NEGRO.name}` }).click()
+  await ventana(pagina, otra.codigo).getByAltText(ESCANEADO_EN_BLANCO_Y_NEGRO.name).waitFor({ state: 'detached', timeout: 15000 })
+  await contexto.close()
 }
 
 // Lo que el navegador guardó con una cuenta no se le da a la que entra después en la misma computadora.

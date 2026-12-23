@@ -25,16 +25,14 @@ const SIN_CONTESTAR = 45_000
  * se descomprime en un `Worker`, y la hoja se pinta por tramos: un plano de
  * varios megas no traba la ventana.
  *
- * El programa del `Worker` y los lectores de escaneos se bajan recién aquí, con
- * la señal del taller. Si uno no llega, pdf.js no lo dice: sin el programa,
+ * pdf.js, el programa del `Worker` y los lectores de escaneos se bajan recién
+ * aquí, con la señal del taller, y si uno no llega nadie lo dice: sin el programa,
  * «abriendo el PDF…» no terminaba nunca; sin el lector, el plano se guardaba con
- * su marco y sin su dibujo. Cualquiera de los dos corta con `SinLectorDePdf`.
+ * su marco y sin su dibujo. Cualquiera de los tres corta con `SinLectorDePdf`.
  */
 export async function primeraHojaDelPdf(archivo: File, { ladoMaximo = 2000, calidad = 0.85 } = {}): Promise<File> {
   const datos = new Uint8Array(await archivo.arrayBuffer())
-  const { getDocument, PDFWorker } = await import('pdfjs-dist/legacy/build/pdf.mjs').catch((e) => {
-    throw new SinLectorDePdf('Sin pdf.js', { cause: e })
-  })
+  const { getDocument, PDFWorker } = await bajarPdfJs()
   const port = new Worker(new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url), { type: 'module' })
   const lector = vigilar(port)
   const worker = PDFWorker.create({ port })
@@ -79,28 +77,48 @@ export async function primeraHojaDelPdf(archivo: File, { ladoMaximo = 2000, cali
   }
 }
 
+/**
+ * Una descarga que se queda muda no falla nunca, y `import` tampoco: ningún PDF se
+ * abría en esa pestaña. «Reintentar» espera la misma descarga: si no llega, solo
+ * volver a cargar la pantalla la pide otra vez, y el aviso lo dice.
+ */
+function bajarPdfJs() {
+  return new Promise<typeof import('pdfjs-dist/legacy/build/pdf.mjs')>((listo, falla) => {
+    const reloj = relojDeSilencio(() => falla(new SinLectorDePdf('pdf.js no terminó de bajar')))
+    import('pdfjs-dist/legacy/build/pdf.mjs')
+      .then(listo, (e) => falla(new SinLectorDePdf('Sin pdf.js', { cause: e })))
+      .finally(reloj.parar)
+  })
+}
+
+/** Corre `alCallar` si pasa `SIN_CONTESTAR` sin que nadie llame a `avanza`. */
+function relojDeSilencio(alCallar: () => void) {
+  let reloj: ReturnType<typeof setTimeout>
+  function avanza() {
+    clearTimeout(reloj)
+    // Con la pantalla apagada, o en otra pestaña, el navegador deja de pintar: esa espera no cuenta.
+    reloj = setTimeout(() => (document.hidden ? avanza() : alCallar()), SIN_CONTESTAR)
+  }
+  avanza()
+  return { avanza, parar: () => clearTimeout(reloj) }
+}
+
 /** Avisa si el `Worker` no llega, se cae o deja de contestar: pdf.js no mira ninguna de las tres. */
 function vigilar(port: Worker) {
   let cortar: (motivo: string) => void = () => {}
   const seCorto = new Promise<never>((_, falla) => {
     cortar = (motivo) => falla(new SinLectorDePdf(motivo))
   })
-  let reloj: ReturnType<typeof setTimeout>
-  function avanza() {
-    clearTimeout(reloj)
-    // Con la pantalla apagada, o en otra pestaña, el navegador deja de pintar: esa espera no cuenta.
-    reloj = setTimeout(() => (document.hidden ? avanza() : cortar('El lector dejó de contestar')), SIN_CONTESTAR)
-  }
+  const { avanza, parar: pararReloj } = relojDeSilencio(() => cortar('El lector dejó de contestar'))
   const seCayo = () => cortar('El lector no llegó o se cayó')
   port.addEventListener('message', avanza)
   port.addEventListener('error', seCayo)
-  avanza()
   return {
     seCorto,
     avanza,
     cortar,
     parar() {
-      clearTimeout(reloj)
+      pararReloj()
       port.removeEventListener('message', avanza)
       port.removeEventListener('error', seCayo)
     },

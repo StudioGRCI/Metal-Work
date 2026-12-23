@@ -1,10 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { Fragment, useState, type ReactNode } from 'react'
 
 import { ImagenDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
-import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
+import { AvisosSinRespuesta, useEnDuda } from '@/components/ui/aviso-sin-respuesta'
 import type { ImagenDeCodigo } from '@/lib/dominio/imagen-de-codigo'
 
 /** Un código en la galería, con sus textos ya armados en el servidor. */
@@ -53,24 +52,13 @@ export function Galeria({
   // Lo de la lista y no de cada tarjeta: con «Sin diseño», la que recibe el suyo
   // sale del filtro y se llevaría lo dicho.
   const [dicho, setDicho] = useState('')
-  // No llegó la respuesta. Mientras la tarjeta siga, lo dice su ventana; si salió
-  // del filtro, parecía guardado: se dice aquí, a la vista y con el cursor.
-  const [enDuda, setEnDuda] = useState<{ codigo: string; texto: string } | null>(null)
+  const { enDuda, anotar } = useEnDuda()
   return (
     <>
       <p role="status" className="sr-only" data-dicho-de-imagen="">
         {dicho}
       </p>
-      {enDuda && !codigos.some((c) => c.codigo === enDuda.codigo) && (
-        <div className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2" data-diseno-en-duda="">
-          <AvisoEnfocado aviso className="text-texto">
-            {enDuda.texto}{' '}
-            <Link href={`${ruta}?q=${encodeURIComponent(enDuda.codigo)}`} className="font-medium text-acento underline">
-              Ver cómo quedó
-            </Link>
-          </AvisoEnfocado>
-        </div>
-      )}
+      <AvisosSinRespuesta enDuda={enDuda} enLaLista={(codigo) => codigos.some((c) => c.codigo === codigo)} />
       {codigos.length === 0 ? (
         vacia
       ) : (
@@ -84,9 +72,9 @@ export function Galeria({
                 pone
                 cuentaId={cuentaId}
                 forma="tarjeta"
-                alDecir={(texto, enDuda = false) => {
-                  setDicho(enDuda ? '' : texto)
-                  setEnDuda(enDuda ? { codigo: c.codigo, texto } : null)
+                alDecir={(texto, sinRespuesta = false) => {
+                  setDicho(sinRespuesta ? '' : texto)
+                  anotar(c.codigo, sinRespuesta ? { texto, href: `${ruta}?q=${encodeURIComponent(c.codigo)}` } : null)
                 }}
               />
               <div className="min-w-0 space-y-1 pb-1 sm:px-1">
