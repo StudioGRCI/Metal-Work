@@ -1616,6 +1616,19 @@ y quien lo haya recibido). La cuenta (`lo_que_lleva_el_codigo`) lee por encima d
 RLS y no la llama nadie desde la API. Comprobado con el check `630` y con clic por
 puesto en el banco (`probar-codigo-con-trabajo.mjs`).
 
+Desde la `20270103110000`, cargar o mover la OT tampoco parte la unidad:
+
+| Quién | Qué puede |
+| --- | --- |
+| Administración (`ordenes.crear`), en «Crear la OT» y «Subir el PDF de la OT» | Antes de cargarla, confirma con una casilla lo que la base le pregunta (`antes_de_dar_el_codigo`): la OT anulada tenía otro código, y con trabajo; el código ya tiene algo y no es de ninguna unidad; o es de otra unidad del mismo cliente, a la que se suma. No es un candado: solo quien carga la OT sabe si es el mismo vehículo. Escrito con otro separador (`/45` por `_45`) es el mismo código, y vale como ya está (`como_se_escribe_el_codigo`). Con la factura de antes de la OT, de esa unidad o de toda la cotización (`unidades_libres_con_factura_de_todas`), las dos pantallas lo avisan. |
+| Administración (`ordenes.editar`), con «Poner cliente» | Como siempre. Si el cliente ya tenía una unidad con esa placa, la OT pasa a esa unidad con su código, y las otras OT del taller de ese vehículo van con ella; la pantalla dice qué pasó. No las junta, y dice qué hacer, si las dos unidades tienen trabajo en su código, si el costo de ese código está cerrado (lo reabre Gerencia) o si la del cliente cerró su costo en la OT. |
+| Administración (`ordenes.editar`), en «Editar OT», con un código que ya tiene otra unidad | El rechazo dice de qué OT y de qué cliente es (`de_quien_es_el_codigo`). |
+
+La pregunta pide el mismo permiso que la carga. A quien no carga ni edita OT,
+`como_se_escribe_el_codigo` le devuelve lo que escribió y la de las facturas, nada:
+no sirven para averiguar qué códigos hay. Comprobado con el check `631` y
+con clic en el banco (`probar-cargar-la-ot-sin-partir-la-unidad.mjs`).
+
 ## La garantía sin esperar
 
 Desde la migración `20261229700000` (plan «áreas conectadas pero

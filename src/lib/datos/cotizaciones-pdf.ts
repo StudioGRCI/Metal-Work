@@ -407,24 +407,47 @@ export async function catalogosDeCotizacion() {
 }
 
 /**
+ * Una unidad sin OT que ya tiene factura. `codigo` es con el que se facturó (de
+ * una OT que se anuló), o nulo si Contabilidad la registró antes de su OT: toma
+ * el código que se ponga al cargarla. `deTodas`: la factura es de toda la
+ * cotización, no de esa unidad, así que no ayuda a elegir cuál es.
+ */
+export type UnidadFacturada = { unidad: number; codigo: string | null; deTodas?: boolean }
+
+/**
  * De las cotizaciones de varias unidades a las que les falta más de una OT: las
  * unidades libres que ya tienen una factura propia (se facturaron y después se
  * anuló su OT), con el código con que se facturaron; o nulo si Contabilidad la
  * registró antes de su OT (regla 2 en «Avisa», migración 20261229600000). La factura sigue al número
  * de la unidad, así que la OT que ocupe ese número se queda con ella: la
- * ventana de la OT lo avisa (migración 20261126998000). Solo responde a quien
- * carga órdenes; sin montos.
+ * ventana de la OT lo avisa (migración 20261126998000). Y las que esperan código
+ * en la factura de toda la cotización (`deTodas`, migración 20270103110000).
+ * Solo responde a quien carga órdenes; sin montos.
  */
-export async function unidadesLibresYaFacturadas(ids: string[]): Promise<Map<string, { unidad: number; codigo: string | null }[]>> {
-  const mapa = new Map<string, { unidad: number; codigo: string | null }[]>()
+export async function unidadesLibresYaFacturadas(ids: string[]): Promise<Map<string, UnidadFacturada[]>> {
+  const mapa = new Map<string, UnidadFacturada[]>()
   const unicos = [...new Set(ids)]
   if (unicos.length === 0) return mapa
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('unidades_libres_ya_facturadas', { p_ids: unicos })
-  if (error) throw new Error(`No se pudo leer qué unidades sin OT ya tienen factura: ${error.message}`)
-  for (const f of data ?? []) {
+  const [propias, deTodas] = await Promise.all([
+    supabase.rpc('unidades_libres_ya_facturadas', { p_ids: unicos }),
+    supabase.rpc('unidades_libres_con_factura_de_todas', { p_ids: unicos }),
+  ])
+  if (propias.error) throw new Error(`No se pudo leer qué unidades sin OT ya tienen factura: ${propias.error.message}`)
+  // Una base sin la migración 20270103110000 no la conoce (PGRST202): sigue con las otras.
+  if (deTodas.error && deTodas.error.code !== 'PGRST202') {
+    throw new Error(`No se pudo leer si la factura de toda la cotización espera el código: ${deTodas.error.message}`)
+  }
+  for (const f of propias.data ?? []) {
     if (!f.cotizacion || f.numero_de_unidad == null) continue
     mapa.set(f.cotizacion, [...(mapa.get(f.cotizacion) ?? []), { unidad: Number(f.numero_de_unidad), codigo: f.codigo_facturado }])
+  }
+  for (const f of deTodas.data ?? []) {
+    if (!f.cotizacion || f.numero_de_unidad == null) continue
+    const suyas = mapa.get(f.cotizacion) ?? []
+    // La unidad que además tiene la suya: vale esa, que dice de qué vehículo es.
+    if (suyas.some((s) => s.unidad === Number(f.numero_de_unidad))) continue
+    mapa.set(f.cotizacion, [...suyas, { unidad: Number(f.numero_de_unidad), codigo: null, deTodas: true }])
   }
   return mapa
 }
@@ -446,6 +469,12 @@ export type CodigoSugerido = {
   deDonde: 'ANTERIOR' | 'CATALOGO' | 'NINGUNO' | 'SU_OT_ANULADA'
   /** El código del que sale la sugerencia, o el de la OT anulada. */
   anterior: string | null
+  /**
+   * Con SU_OT_ANULADA, de qué unidad de la cotización era cada OT anulada y su
+   * código: el de la unidad 1 no se ofrece para la 2, que es otro vehículo. Sin
+   * él, no se pudo leer.
+   */
+  anuladas?: { unidad: number; codigo: string }[]
   /** Cuándo la calculó la base: al guardar se pregunta qué unidad nació después. */
   calculadoEn: string | null
 }
@@ -475,7 +504,44 @@ export async function codigosSugeridos(ids: string[]): Promise<Map<string, Codig
       calculadoEn: f.calculado_en,
     })
   }
+  await decirDeQueUnidadEran(supabase, mapa)
   return mapa
+}
+
+/** Le pone a cada sugerencia SU_OT_ANULADA la unidad de cada OT anulada. Es una ayuda: si no se lee, sigue sin ella. */
+async function decirDeQueUnidadEran(supabase: Awaited<ReturnType<typeof createClient>>, mapa: Map<string, CodigoSugerido>) {
+  const conAnulada = [...mapa].flatMap(([id, s]) => (s.deDonde === 'SU_OT_ANULADA' ? [id] : []))
+  if (conAnulada.length === 0) return
+  const { data, error } = await supabase
+    .from('ordenes_trabajo')
+    .select('cotizacion_pdf_id, numero_de_unidad, estado, unidad_id, unidad:unidades(codigo_interno)')
+    .in('cotizacion_pdf_id', conAnulada)
+    .order('actualizado_en', { ascending: false })
+  if (error) {
+    console.error('Código sugerido: no se pudo leer de qué unidad era la OT anulada.', error.message)
+    return
+  }
+  const ots = (data ?? []) as unknown as {
+    cotizacion_pdf_id: string | null
+    numero_de_unidad: number | null
+    estado: string
+    unidad_id: string | null
+    unidad: { codigo_interno: string | null } | null
+  }[]
+  for (const id of conAnulada) {
+    const suyas = ots.filter((o) => o.cotizacion_pdf_id === id)
+    const vigentes = new Set(suyas.flatMap((o) => (o.estado !== 'ANULADA' && o.unidad_id ? [o.unidad_id] : [])))
+    const anuladas: { unidad: number; codigo: string }[] = []
+    // La última anulada de cada unidad, como la sugerencia (la más nueva viene primero).
+    for (const o of suyas) {
+      const unidad = o.numero_de_unidad ?? 1
+      const codigo = o.unidad?.codigo_interno?.trim()
+      if (o.estado !== 'ANULADA' || !codigo || (o.unidad_id && vigentes.has(o.unidad_id)) || anuladas.some((a) => a.unidad === unidad)) continue
+      anuladas.push({ unidad, codigo })
+    }
+    const sugerido = mapa.get(id)
+    if (sugerido) mapa.set(id, { ...sugerido, anuladas: anuladas.sort((a, b) => a.unidad - b.unidad) })
+  }
 }
 
 /** Una OT ya registrada sin cotización que Administración puede enganchar a una. */

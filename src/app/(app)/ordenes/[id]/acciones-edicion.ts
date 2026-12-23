@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { comoSeEscribe } from '@/lib/datos/codigo-al-cargar'
 import { codigoConRegistros } from '@/lib/dominio/codigo-interno'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -43,15 +44,25 @@ export async function editarOrdenConHistorial(_previo: unknown, datos: FormData)
   const supabase = await createClient()
   // El código que todavía no es de ninguna unidad y ya tiene algo se confirma
   // antes: dado, ya no se cambia. Solo pregunta; lo que no se puede lo dice la base.
-  const codigo = normalizarCodigo(cambios.codigo_interno)
-  if (codigo && ![codigo_confirmado, codigo_de_antes].some((c) => normalizarCodigo(c ?? '') === codigo)) {
-    const { data: lleva, error: sinLeer } = await supabase.rpc('lo_que_ya_tiene_el_codigo_nuevo', { p_orden: orden_id, p_codigo: codigo })
-    // Una base sin la migración 20270103100000 no la conoce (PGRST202): se guarda como antes.
-    if (sinLeer && sinLeer.code !== 'PGRST202' && sinLeer.code !== '42883') {
-      console.error('No se pudo preguntar qué tiene el código nuevo:', sinLeer.message)
-      return { ok: false, error: `No se pudo comprobar si el código ${codigo} ya tiene algo registrado. No se guardó nada: vuelve a guardar en un momento.` }
+  const escrito = normalizarCodigo(cambios.codigo_interno)
+  let comoEstaba = ''
+  if (escrito && escrito !== normalizarCodigo(codigo_de_antes ?? '')) {
+    // Con otro separador (/45 por _45) es el mismo: se guarda como ya está escrito.
+    const codigo = await comoSeEscribe(supabase, escrito, orden_id)
+    if (!codigo) return { ok: false, error: `No se pudo comprobar si el código ${escrito} ya tiene algo registrado. No se guardó nada: vuelve a guardar en un momento.` }
+    if (codigo !== escrito) {
+      cambios.codigo_interno = codigo
+      comoEstaba = ` El código quedó ${codigo}, como ya estaba escrito en lo registrado.`
     }
-    if (lleva) return { ok: false, error: codigoConRegistros(codigo, lleva) }
+    if (normalizarCodigo(codigo_confirmado ?? '') !== codigo) {
+      const { data: lleva, error: sinLeer } = await supabase.rpc('lo_que_ya_tiene_el_codigo_nuevo', { p_orden: orden_id, p_codigo: codigo })
+      // Una base sin la migración 20270103100000 no la conoce (PGRST202): se guarda como antes.
+      if (sinLeer && sinLeer.code !== 'PGRST202' && sinLeer.code !== '42883') {
+        console.error('No se pudo preguntar qué tiene el código nuevo:', sinLeer.message)
+        return { ok: false, error: `No se pudo comprobar si el código ${codigo} ya tiene algo registrado. No se guardó nada: vuelve a guardar en un momento.` }
+      }
+      if (lleva) return { ok: false, error: codigoConRegistros(codigo, lleva) }
+    }
   }
   const { data, error } = await supabase.rpc('editar_ot_con_historial', {
     p_orden: orden_id, p_version: version, p_motivo: motivo, p_datos: cambios,
@@ -59,7 +70,7 @@ export async function editarOrdenConHistorial(_previo: unknown, datos: FormData)
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (!data) return { ok: false, error: NO_TOCO_NADA }
   for (const ruta of ['/ordenes', '/avance', '/cotizaciones/pdf', `/ordenes/${orden_id}`]) revalidatePath(ruta)
-  return { ok: true, mensaje: 'OT actualizada. El cambio quedó en su historial.' }
+  return { ok: true, mensaje: `OT actualizada. El cambio quedó en su historial.${comoEstaba}` }
 }
 
 export async function editarResumenAdministracion(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
