@@ -13,22 +13,22 @@ import { createClient } from '@/lib/supabase/client'
  * `redirigir` viene de la dirección, así que lo elige quien arma el enlace. Sin
  * mirarlo, un `?redirigir=https://otro-sitio` mandaría a la gente fuera del
  * sistema justo después de escribir su contraseña, con la confianza de venir de
- * la pantalla de la empresa. Solo se aceptan rutas de la casa: empiezan con una
- * barra y no con dos —`//otro-sitio` es una dirección externa disfrazada.
+ * la pantalla de la empresa.
+ *
+ * Se devuelve la dirección completa que se comprobó, no solo su ruta: la ruta la
+ * volvía a leer el navegador, y `/.//otro-sitio`, que resuelta es de la casa, da
+ * la ruta `//otro-sitio`, que sola es otro sitio (auditoría del 2026-12-23). Por
+ * lo mismo no se mira cómo empieza el texto: `/\otro-sitio` se lee igual.
  */
 function destinoSeguro(ruta: string): string {
-  // Se resuelve contra un origen que no existe y se exige que el resultado siga
-  // en él. Mirar solo que empiece por una barra y no por dos no bastaba:
-  // `/\otro-sitio` pasaba el filtro y el navegador lo lee como `//otro-sitio`,
-  // es decir, sale de la casa.
+  const casa = window.location.origin
   try {
-    const casa = 'https://metal-work.invalid'
     const destino = new URL(ruta, casa)
-    if (destino.origin !== casa) return '/'
-    return `${destino.pathname}${destino.search}${destino.hash}`
+    if (destino.origin === casa && !destino.pathname.startsWith('//')) return destino.href
   } catch {
-    return '/'
+    // Lo que no es una dirección lleva al inicio.
   }
+  return `${casa}/`
 }
 
 export function FormularioIngreso({ redirigir }: { redirigir: string }) {
