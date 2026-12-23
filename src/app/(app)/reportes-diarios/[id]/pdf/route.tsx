@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { fotosParaElPdf, reporteDiario, type ReporteDetalle } from '@/lib/datos/reportes-diarios'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporteDiario, type CodigoReportePdf } from '@/lib/documentos/reporte-diario'
+import { verOBajar } from '@/lib/dominio/archivos'
 import { AREA_QUE_VALIDA, ESTADO_REPORTE, estadoDeReporte } from '@/lib/dominio/reporte-diario'
 import { fechaHora } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
@@ -52,7 +53,7 @@ function codigoParaElPdf(r: ReporteDetalle, fotos: { fotos: Buffer[]; fuera: num
  * mismo permiso que la pantalla del reporte, y el RLS decide: quien no lo puede
  * ver recibe «no está disponible», igual que si no existiera.
  */
-export async function GET(_request: Request, context: RouteContext<'/reportes-diarios/[id]/pdf'>) {
+export async function GET(request: Request, context: RouteContext<'/reportes-diarios/[id]/pdf'>) {
   await exigirPermiso(['reporte_diario.registrar', 'reporte_diario.ver'])
   const { id } = await context.params
   const noEsta = () => NextResponse.json({ error: 'El reporte no está disponible.' }, { status: 404 })
@@ -97,7 +98,7 @@ export async function GET(_request: Request, context: RouteContext<'/reportes-di
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="MW-Reporte-diario-${area || 'supervision'}-${r.fecha}-${codigo}.pdf"`,
+      'Content-Disposition': `${verOBajar(request.url)}; filename="MW-Reporte-diario-${area || 'supervision'}-${r.fecha}-${codigo}.pdf"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

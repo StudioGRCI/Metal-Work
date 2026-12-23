@@ -904,7 +904,7 @@ async function elCaminoNuevo(ancho) {
   await boton(adm, 'Registrar acta').click()
   const ventana = await llenarActa(adm, 'Persona de Prueba')
   const dice = limpio(await ventana.innerText())
-  comprobar(dice.includes(`${frase} El acta lleva la fecha de esa salida y la garantía corre desde ese día.`),
+  comprobar(dice.includes(`${frase} El acta lleva esa fecha y la garantía corre desde ese día.`),
     `la ventana del acta dice de qué fecha queda: «${dice.slice(0, 230)}»`)
   // Ya liberada, la ventana no vuelve a pedir la liberación de Tesorería.
   comprobar(!dice.includes('liberada por Tesorería'), 'y, con la salida ya liberada, no vuelve a pedir la liberación')
@@ -949,7 +949,7 @@ async function elCaminoNuevo(ancho) {
   await boton(adm, 'Avisar a portería').click()
   await adm.getByText('3 de 4 pasos registrados').waitFor({ timeout: 30000 }).catch(() => {})
   pasos = limpio(await adm.locator('#salida-de-la-unidad').innerText())
-  comprobar(pasos.includes('La salida del vehículo ya está registrada. Falta la constancia de quien entregó.') && !pasos.includes('quien entregó: quién retiró'),
+  comprobar(pasos.includes('La unidad ya salió. Falta la constancia de quien entregó.') && !pasos.includes('quien entregó: quién retiró'),
     'el paso 4 pide solo la constancia de quien entregó, sin repetir lo que pregunta su campo')
   // El paso no vuelve a registrar una salida que ya consta: se llama «Constancia
   // de salida», su campo pregunta quién retiró la unidad y su botón la registra.

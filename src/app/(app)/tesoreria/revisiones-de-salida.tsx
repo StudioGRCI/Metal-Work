@@ -131,7 +131,7 @@ function RevisionPorResponder({
         </div>
         <span className="flex flex-wrap gap-3 text-sm">
           {v.escaneo ? (
-            <a href={v.escaneo} target="_blank" rel="noreferrer" className="text-acento hover:underline">
+            <a href={v.escaneo} target="_blank" rel="noreferrer" data-visor-nombre={`Ficha firmada de ${v.vehiculo}`} className="text-acento hover:underline">
               Ver ficha firmada
             </a>
           ) : (

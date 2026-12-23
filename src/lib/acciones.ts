@@ -52,6 +52,14 @@ export const NO_TOCO_NADA =
   'No se pudo guardar: vuelve a cargar la pantalla y comprueba que el registro sigue a la vista.'
 
 /**
+ * Aprobar o rechazar lleva lo que la persona tiene en la pantalla (la versión, el
+ * monto, el código). Una pestaña de antes de ese cambio no lo manda: se le pide
+ * recargar, porque aprobar sin decir qué se vio aprueba lo que haya cambiado.
+ */
+export const FALTA_LO_QUE_SE_VIO =
+  'El sistema se actualizó mientras tenías la pantalla abierta: vuelve a cargarla y revisa lo que vas a decidir.'
+
+/**
  * El rechazo que en realidad dice que el envío ya entró: la respuesta de la
  * primera vez se perdió, se volvió a pulsar y la base contesta «Este pago ya
  * quedó registrado la primera vez que lo enviaste…». Lo que se quería ya está,
@@ -130,6 +138,8 @@ export function mensajeDeError(error: { message: string; code?: string }): strin
   // un fallo del sistema, no del dato: en inglés no le sirve a nadie. Pasó con
   // la regla de las horas extras (2026-10-20).
   if (error.code?.startsWith('42')) return 'El sistema no pudo guardar esto. Avisa al administrador.'
+  // La aplicación se publicó antes que su migración: la función todavía no está.
+  if (error.code === 'PGRST202') return 'El sistema se está actualizando y esto no se guardó: vuelve a intentar en unos minutos.'
 
   // Los fallos de paso del motor llegaban en inglés («canceling statement due
   // to statement timeout»), justo en los avisos que piden volver a intentar

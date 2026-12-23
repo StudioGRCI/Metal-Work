@@ -205,7 +205,7 @@ export default async function PaginaAveria({ params }: PageProps<'/averias/[id]'
             {a.fotosDelReporte.length === 0 ? (
               <SinDatos compacto titulo="Sin fotos" descripcion="El reporte se envió sin fotos." />
             ) : (
-              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" data-visor-grupo="">
                 {a.fotosDelReporte.map((f) => (
                   <li key={f.id}>
                     {f.enlace ? (

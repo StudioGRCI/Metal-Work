@@ -42,6 +42,7 @@ import {
   navegarSiEsDeLaPestana,
   OtraCuentaEnLaPestana,
   SE_ACTUALIZO_EL_SISTEMA,
+  SesionCerrada,
   useCursorAlRechazo,
   useEnvio,
   usePestanaDeLaVersionAnterior,
@@ -386,8 +387,8 @@ export function FormularioReporteDiario({
         salida = await (corrige ? registrarReporteCorregido : registrarReportesDiarios)(previo, datos)
       } catch (e) {
         if (!esDeLaVersionAnterior(e)) {
-          // Lo cortó la traba antes de salir: no se envió nada. Lo demás no se sabe.
-          if (!(e instanceof OtraCuentaEnLaPestana)) dudar()
+          // Lo cortó la traba antes de salir, o la sesión se cerró: no se envió nada. Lo demás no se sabe.
+          if (!(e instanceof OtraCuentaEnLaPestana || e instanceof SesionCerrada)) dudar()
           throw e
         }
         // Una pestaña de antes del último despliegue: la acción no corrió, y al

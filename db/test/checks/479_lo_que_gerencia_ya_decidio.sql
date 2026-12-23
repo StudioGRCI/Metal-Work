@@ -17,6 +17,12 @@
 -- devuelve y después anula (la anulación escribe su motivo encima de la
 -- observación), y la OC aprobada que sube de monto y vuelve a pedir aprobación.
 --
+-- Los cuatro que llegaron después a «Por decidir» —tributos, costo de los
+-- subcontratos, recibos por honorarios y anulación de trámites (migración
+-- 20270110110000)— van al final por su circuito entero, con la cuenta de cada
+-- puesto: lo que se devuelve y se vuelve a pedir borra su columna, y la
+-- devolución tiene que seguir en la lista.
+--
 -- Las horas se cuentan desde las 10 de la mañana de hoy, si todavía no son:
 -- el día 1 de madrugada, «hace 9 horas» caía en el mes anterior.
 \set ON_ERROR_STOP on
@@ -292,5 +298,163 @@ begin
   perform test.afirmar(not has_function_privilege('anon', 'public.decisiones_tomadas(date, date)', 'execute'),
     'anon no ejecuta decisiones_tomadas');
 end $$;
+
+-- ============================================ Tributos, subcontratos, recibos del personal y trámites
+alter table storage.objects enable row level security;
+grant select, insert on storage.objects to authenticated;
+
+do $$
+declare v text; v_id uuid;
+begin
+  foreach v in array array['CONTABILIDAD', 'RECURSOS_HUMANOS', 'TRAMITADOR', 'TESORERIA'] loop
+    v_id := gen_random_uuid();
+    insert into auth.users (id, email) values (v_id, lower(v) || '.479@prueba.local');
+    insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
+    select v_id, v, 'Check 479', lower(v) || '.479@prueba.local', r.id, (select id from public.areas where codigo = 'ADM')
+      from public.roles r where r.codigo = v;
+    perform set_config('prueba.' || lower(v), v_id::text, true);
+  end loop;
+  perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
+  foreach v in array array['opt1', 'opt2', 'contratista', 'sc', 'rxh', 'tramite', 'otro_tramite'] loop
+    perform set_config('prueba.' || v, gen_random_uuid()::text, true);
+  end loop;
+  insert into public.trabajadores (nombres, apellidos, dni, planilla, creado_por)
+  values ('Rita', 'Recibos Check', '45479001', 'ADMINISTRATIVA', current_setting('prueba.recursos_humanos')::uuid) returning id into v_id;
+  perform set_config('prueba.persona', v_id::text, true);
+  perform set_config('prueba.tipo_soat', (select id::text from public.tramite_tipos where nombre = 'SOAT'), true);
+end $$;
+create or replace function pg_temp.id(p text) returns uuid language sql as $$ select current_setting('prueba.' || p)::uuid $$;
+create or replace function pg_temp.como(p text) returns void language plpgsql as $$ begin perform test.como_usuario(pg_temp.id(p)); end $$;
+create or replace function pg_temp.subir(p_bucket text, p_carpeta uuid) returns text language plpgsql as $$
+declare v_ruta text := p_carpeta || '/' || gen_random_uuid() || '.pdf';
+begin
+  insert into storage.objects (bucket_id, name, owner_id, metadata)
+  values (p_bucket, v_ruta, public.usuario_actual()::text, '{"mimetype": "application/pdf", "size": 84000}');
+  return v_ruta;
+end $$;
+-- Un RUC de persona natural que pasa el dígito de control, por su decena.
+create or replace function pg_temp.ruc(p_base text) returns text language sql as $$
+  select p_base || d from generate_series(0, 9) d where public.ruc_es_valido(p_base || d) limit 1
+$$;
+
+do $$
+declare
+  v_hoy date := current_setting('prueba.hoy')::date;
+  v_mes date := (date_trunc('month', current_setting('prueba.hoy')::date) - interval '1 month')::date;
+begin
+  -- Contabilidad emite dos órdenes de tributos; RR. HH. pide un costo y carga un recibo; el Tramitador pide anular dos.
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform public.tributos_emitir(pg_temp.id('opt1'), 'IGV', null, v_mes, 1000, v_hoy + 20, null, pg_temp.subir('tributos', pg_temp.id('opt1')), null);
+  perform public.tributos_emitir(pg_temp.id('opt2'), 'RENTA_MENSUAL', null, v_mes, 500, v_hoy + 20, null, pg_temp.subir('tributos', pg_temp.id('opt2')), null);
+  reset role;
+
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.guardar_subcontratista_mano_obra(pg_temp.id('contratista'), pg_temp.ruc('1071234479'), 'Soldador Check 479', null, 'BCP', '1911234567479', null, true);
+  perform public.registrar_subcontrato_mano_obra(pg_temp.id('sc'), pg_temp.id('contratista'), 'PLANTA', 'Soldadura de la tolva', 'PEN', 3000, null, null, 'PRD');
+  perform public.rrhh_guardar_rxh_trabajador(pg_temp.id('persona'), pg_temp.ruc('1045479000'), 1500, 'MENSUAL', false, true);
+  perform public.rrhh_registrar_rxh_personal(pg_temp.id('rxh'), pg_temp.id('persona'), 'E001-479', v_hoy, v_mes, (v_mes + interval '1 month - 1 day')::date,
+    1500, false, 'Servicios del mes', pg_temp.subir('rxh-personal', pg_temp.id('persona')));
+  reset role;
+
+  perform pg_temp.como('tramitador');
+  set local role authenticated;
+  perform public.tramites_registrar(pg_temp.id('tramite'), pg_temp.id('tipo_soat'), null, null, 'SOAT de la camioneta', null, null, null, null, null);
+  perform public.tramites_registrar(pg_temp.id('otro_tramite'), pg_temp.id('tipo_soat'), null, null, 'SOAT del montacargas', null, null, null, null, null);
+  perform public.tramites_pedir_anulacion(pg_temp.id('tramite'), 'Se registró dos veces el mismo SOAT.');
+  reset role;
+
+  -- Gerencia aprueba una orden y rechaza la otra; observa el costo y el recibo; no aprueba la anulación.
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.tributos_decidir(pg_temp.id('opt1'), true, null);
+  perform public.tributos_decidir(pg_temp.id('opt2'), false, 'El monto no es el de la declaración.');
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc'), false, 3000, 'El precio del metro está alto');
+  perform public.gerencia_decidir_rxh_personal(pg_temp.id('rxh'), false, 'El periodo no calza con su contrato.');
+  perform public.tramites_resolver_anulacion(pg_temp.id('tramite'), false, 'El otro SOAT es de otra camioneta.',
+    (select anulacion_pedida_en from public.tramites where id = pg_temp.id('tramite')));
+  reset role;
+
+  -- Cada puesto responde o vuelve a pedir: la base deja en nulo quién y cuándo lo había devuelto.
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.subcontratos_reenviar_costo(pg_temp.id('sc'), 'Es el precio de mercado: lo cotizamos con tres soldadores');
+  perform public.rrhh_responder_rxh_personal(pg_temp.id('rxh'), 'Es el mes completo, como dice su contrato.');
+  reset role;
+  perform pg_temp.como('tramitador');
+  set local role authenticated;
+  perform public.tramites_pedir_anulacion(pg_temp.id('tramite'), 'La aseguradora devolvió la solicitud.');
+  reset role;
+  perform test.afirmar(
+    (select decidido_en is null from public.rxh_personal where id = pg_temp.id('rxh'))
+    and (select anulacion_rechazada_en is null from public.tramites where id = pg_temp.id('tramite')),
+    'el recibo respondido y el trámite pedido otra vez ya no guardan en su fila que Gerencia los devolvió');
+end $$;
+
+-- Lo que Gerencia lee con lo suyo en ese punto: todo devuelto o aprobado una vez.
+select pg_temp.como('gerente');
+set local role authenticated;
+create temp table g2 as
+  select * from public.decisiones_tomadas(current_setting('prueba.hoy')::date - 1, current_setting('prueba.hoy')::date)
+   where documento in (pg_temp.id('opt1'), pg_temp.id('opt2'), pg_temp.id('sc'), pg_temp.id('rxh'), pg_temp.id('tramite'), pg_temp.id('otro_tramite'));
+reset role;
+do $$
+declare v_numero text;
+begin
+  perform test.afirmar((select count(*) from g2) = 5, 'cinco decisiones: dos órdenes de tributos, un costo, un recibo y una anulación que no pasó');
+  select numero into v_numero from public.ordenes_tributo where id = pg_temp.id('opt1');
+  perform test.afirmar(exists (select 1 from g2 where tipo = 'TRIBUTO' and nombre = v_numero and decision = 'APROBADO' and motivo is null and detalle like 'IGV%'),
+    'la orden de tributos aprobada sale con su número y qué tributo es');
+  perform test.afirmar(exists (select 1 from g2 where tipo = 'TRIBUTO' and documento = pg_temp.id('opt2') and decision = 'DEVUELTO' and motivo = 'El monto no es el de la declaración.'),
+    'la rechazada lleva su motivo');
+  perform test.afirmar(exists (select 1 from g2 where tipo = 'SUBCONTRATO' and nombre like 'SC-%' and decision = 'DEVUELTO' and motivo = 'El precio del metro está alto'
+                                and detalle ilike 'Soldador Check 479' and codigo = 'PLANTA'),
+    'el costo observado sale con el contratista, su código y el motivo, aunque RR. HH. ya respondió');
+  perform test.afirmar(exists (select 1 from g2 where tipo = 'RXH' and nombre = 'E001-479' and decision = 'DEVUELTO' and motivo = 'El periodo no calza con su contrato.'
+                                and enlace = 'POR_APROBAR'),
+    'el recibo observado sale con su motivo aunque RR. HH. ya respondió, y el enlace dice que hoy espera otra vez');
+  perform test.afirmar(exists (select 1 from g2 where tipo = 'TRAMITE' and nombre like 'TR-%' and detalle = 'SOAT de la camioneta' and decision = 'DEVUELTO'
+                                and motivo = 'El otro SOAT es de otra camioneta.'),
+    'la anulación que Gerencia no aprobó sigue, con su respuesta, aunque el Tramitador la pidió otra vez');
+  perform test.afirmar(not exists (select 1 from g2 where documento = pg_temp.id('otro_tramite')), 'el trámite que nadie pidió anular no sale');
+  perform test.afirmar(not exists (select 1 from g2 where puesto is distinct from public.puesto_de(pg_temp.id('gerente')) or decidido_en is null),
+    'todas dicen el puesto y la hora');
+end $$;
+
+-- Ahora Gerencia aprueba lo que volvió.
+do $$
+begin
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  perform public.subcontratos_decidir_costo(pg_temp.id('sc'), true, 3000, null);
+  perform public.gerencia_decidir_rxh_personal(pg_temp.id('rxh'), true, null);
+  perform public.tramites_resolver_anulacion(pg_temp.id('tramite'), true, null, (select anulacion_pedida_en from public.tramites where id = pg_temp.id('tramite')));
+  reset role;
+end $$;
+select pg_temp.como('gerente');
+set local role authenticated;
+create temp table g3 as
+  select * from public.decisiones_tomadas(current_setting('prueba.hoy')::date - 1, current_setting('prueba.hoy')::date)
+   where documento in (pg_temp.id('opt1'), pg_temp.id('opt2'), pg_temp.id('sc'), pg_temp.id('rxh'), pg_temp.id('tramite'));
+reset role;
+do $$
+begin
+  perform test.afirmar(
+    (select array_agg(tipo || ' ' || decision order by tipo, decision) from g3)
+      = array['RXH APROBADO', 'RXH DEVUELTO', 'SUBCONTRATO APROBADO', 'SUBCONTRATO DEVUELTO', 'TRAMITE ANULADO', 'TRAMITE DEVUELTO', 'TRIBUTO APROBADO', 'TRIBUTO DEVUELTO'],
+    'cada uno queda con las dos decisiones que Gerencia tomó, una vez cada una');
+  perform test.afirmar(not exists (select 1 from g3 where tipo in ('RXH', 'SUBCONTRATO') and decision = 'APROBADO' and motivo is not null),
+    'lo aprobado no arrastra el motivo de la devolución');
+  perform test.afirmar((select bool_and(enlace = 'POR_PAGAR') from g3 where tipo = 'RXH'), 'el recibo aprobado y sin pagar abre en «Por pagar»');
+  perform test.afirmar(exists (select 1 from g3 where tipo = 'TRAMITE' and decision = 'ANULADO' and motivo = 'La aseguradora devolvió la solicitud.'),
+    'el trámite anulado lleva el motivo con que se pidió');
+end $$;
+
+-- Tesorería paga esos recibos y órdenes, pero no lee lo que Gerencia decidió.
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.debe_fallar($q$select * from public.decisiones_tomadas(current_date - 1, current_date)$q$, 'Tesorería no lee las decisiones de Gerencia');
+reset role;
 
 rollback;

@@ -1,4 +1,4 @@
-import { CircleCheck, CircleDashed, ExternalLink } from 'lucide-react'
+import { CircleCheck, CircleDashed, Eye } from 'lucide-react'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 
@@ -259,7 +259,7 @@ function ListaDeDocumentos({
             <div className="flex flex-wrap items-center gap-2">
               {retirado && <Insignia tono="neutro">Retirado</Insignia>}
               <EnlaceBoton href={`/tramites/documentacion/archivo/${d.id}`} target="_blank" rel="noopener" variante="contorno" tamano="sm" aria-label={`Ver ${nombre}`}>
-                <ExternalLink aria-hidden className="size-4" />
+                <Eye aria-hidden className="size-4" />
                 Ver
               </EnlaceBoton>
               {!retirado && esClaseDocumento(d.clase) && subeLaClase(d.clase, permisos) && <RetirarDocumento id={d.id} nombre={nombre} />}

@@ -226,6 +226,7 @@ function FichaTecnicaDeLaOt({
                             href={f.url}
                             target="_blank"
                             rel="noreferrer"
+                            data-visor-nombre={f.nombre}
                             className="group flex min-h-11 min-w-0 flex-1 flex-col justify-center sm:min-h-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-start sm:gap-x-2 sm:pointer-coarse:min-h-11"
                           >
                             <span className="break-all text-acento group-hover:underline">{f.nombre}</span>
@@ -293,7 +294,7 @@ function OrdenesDelCodigo({ ordenes, yo, puedeAdjuntar }: { ordenes: OrdenDelCod
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
                   {o.url ? (
-                    <a href={o.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-acento hover:underline sm:min-h-0">
+                    <a href={o.url} target="_blank" rel="noreferrer" data-visor-nombre={`OT ${o.numero}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-acento hover:underline sm:min-h-0">
                       <FileText aria-hidden className="size-4 shrink-0" />
                       Abrir el PDF de la OT
                     </a>

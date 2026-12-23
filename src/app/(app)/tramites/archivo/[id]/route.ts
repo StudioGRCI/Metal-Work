@@ -12,8 +12,9 @@ import { createClient } from '@/lib/supabase/server'
  * abriría. Quién lo ve lo deciden la política de `tramite_archivos` y la de su
  * archivo en Storage (migración 20261127002000): quien ve el trámite; los
  * retirados, solo quien ve todos. Si no se puede, vuelve a la lista con un
- * aviso: «Ver» abre otra pestaña, y responder el error tal cual dejaba ahí un
- * texto suelto sin decir qué pasó ni cómo seguir (como la cotización).
+ * aviso: el visor de archivos lo entiende y dice que no está disponible, y quien lo
+ * abrió aparte (Ctrl y clic) no se queda con un texto suelto sin saber qué pasó
+ * ni cómo seguir (como la cotización).
  */
 export async function GET(request: Request, context: RouteContext<'/tramites/archivo/[id]'>) {
   // Los mismos permisos que la lista a la que vuelve si falla.
