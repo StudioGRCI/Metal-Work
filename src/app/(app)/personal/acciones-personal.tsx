@@ -240,7 +240,9 @@ export function FilaDePersona({
   // Corrige la ficha que la fila muestra: «Cerrar» espera a que la fila esté al
   // día, para no volver a abrir con los datos de antes (`corrige`).
   const edicion = useEnvio(guardarPersona, undefined, { corrige: true })
-  const clave = useEnvio(cambiarClave)
+  // El administrador que cambia la suya sale también de aquí: ponerse al día lo
+  // llevaba al ingreso antes de que alcanzara a leer que se cambió.
+  const clave = useEnvio(cambiarClave, undefined, { refrescar: !propia })
   // Dada de baja, la fila se va de «Activos» y con ella el botón para
   // deshacerlo: se lleva a la lista donde quedó, con el botón a la vista.
   const estado = useEnvio(
@@ -310,7 +312,10 @@ export function FilaDePersona({
               </button>
               <button
                 type="button"
-                onClick={() => setVentana('clave')}
+                onClick={() => {
+                  clave.limpiar()
+                  setVentana('clave')
+                }}
                 title="Cambiar la contraseña"
                 aria-label={`Cambiar la contraseña de ${persona.nombres}`}
                 className={BOTON_ICONO}
@@ -414,13 +419,19 @@ export function FilaDePersona({
         descripcion={`${persona.nombres} ${persona.apellidos} · ${persona.correo}`}
         ancho="sm"
       >
-        <form onSubmit={clave.alEnviar} className="space-y-3">
+        {/* Otro envío, también con Enter, sacaba a quien ya había entrado con la nueva. */}
+        <form onSubmit={(e) => (clave.resultado?.ok ? e.preventDefault() : clave.alEnviar(e))} className="space-y-3">
           <input type="hidden" name="id" value={persona.id} />
           <Campo
             etiqueta="Contraseña nueva"
             htmlFor={`clave-${persona.id}`}
             requerido
-            ayuda="Anótala y entrégasela: no se vuelve a mostrar"
+            ayuda={
+              propia
+                ? 'Anótala antes: no se vuelve a mostrar. Al cambiarla sales de todos tus aparatos, también de este, y entras con la nueva.'
+                : 'Anótala y entrégasela: no se vuelve a mostrar. Al cambiarla, la persona sale de todos sus aparatos, entra con la nueva y vuelve a activar los avisos en su celular.'
+            }
+            ayudaEnIcono={false}
           >
             <Entrada
               id={`clave-${persona.id}`}
@@ -436,9 +447,11 @@ export function FilaDePersona({
             <Boton type="button" variante="contorno" onClick={() => setVentana(null)}>
               {clave.resultado?.ok ? 'Cerrar' : 'Cancelar'}
             </Boton>
-            <Boton type="submit" cargando={clave.enviando}>
-              Cambiar la contraseña
-            </Boton>
+            {!clave.resultado?.ok && (
+              <Boton type="submit" cargando={clave.enviando}>
+                Cambiar la contraseña
+              </Boton>
+            )}
           </div>
         </form>
       </Ventana>

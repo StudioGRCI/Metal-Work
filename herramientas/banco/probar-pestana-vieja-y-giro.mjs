@@ -8214,7 +8214,11 @@ async function ordenConEtapasDelBanco() {
     const [{ id: area }] = (await base.query(`select id from areas where codigo = 'PRD' and activo`)).rows
     // Solo A y B: las QA-ZDE de vueltas anteriores, sin avance, salen de la orden.
     const config = [{ id: a, nombre: nombreA, area_id: area, peso_pct: 20 }, { id: b, nombre: nombreB, area_id: area, peso_pct: 20 }]
-    await base.query(`select guardar_etapas_libres($1, $2::jsonb, null)`, [orden.id, JSON.stringify(config)])
+    // Para quitar hay que decir qué etapas se tenían a la vista (migración 20270111200000).
+    await base.query(`select guardar_etapas_libres($1, $2::jsonb,
+                               (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'nombre', e.nombre, 'area_id', e.area_id, 'peso_pct', e.peso_pct,
+                                                                             'inicio', e.fecha_inicio_programada, 'fin', e.fecha_fin_programada) order by e.orden_secuencia), '[]')
+                                  from ot_etapas e where e.orden_id = $1), null)`, [orden.id, JSON.stringify(config)])
   })
   return { orden, a, b, nombreA, nombreB }
 }
