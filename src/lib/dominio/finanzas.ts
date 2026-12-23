@@ -4,6 +4,7 @@
  * las exige la base (migraciones 20261015120000 a 20261015124000).
  */
 
+import { mensajeDeError, pudoHaberEntrado, SIN_RESPUESTA_DE_LA_BASE, yaEntroLaPrimeraVez } from '@/lib/acciones'
 import { moneda, parteDe, porcentaje } from '@/lib/format'
 
 type Tono = 'neutro' | 'exito' | 'aviso' | 'peligro' | 'info' | 'acento'
@@ -28,6 +29,58 @@ export const BUCKET_NOTAS_CREDITO = 'notas-credito'
 
 /** El bucket privado de la factura, el contrato y demás documentos de la OS: la ruta es `{orden de servicio}/{archivo}`. */
 export const BUCKET_DOCUMENTOS_SERVICIO = 'documentos-servicio'
+
+/**
+ * El cobro o el pago vigente que dejó cerrado el documento contando este. Sin
+ * este, el documento seguiría cerrado aunque se deba: la base pide anular
+ * primero ese (migración 20270104100000), y la ventana lo dice antes de pedir el
+ * motivo. `null` si este se puede anular.
+ */
+export function elQueCerroContandoEste<T extends { id: string; cancela: boolean; anulado_en: string | null }>(todos: readonly T[], este: T): T | null {
+  if (este.cancela) return null
+  return todos.find((x) => x.id !== este.id && x.cancela && !x.anulado_en) ?? null
+}
+
+/**
+ * «Queda pagada» se decide mirando lo que falta, y una ventana abierta de antes
+ * puede mostrar menos: si mientras tanto se anuló un pago, cerraría el documento
+ * con plata pendiente. La ventana manda lo que mostraba (`falta_al_abrir`) y la
+ * acción lo compara con la base antes de cerrar. Pagar menos a sabiendas sigue
+ * valiendo.
+ */
+export function faltaMasQueAlAbrir(ahora: number, alAbrir: string): boolean {
+  return alAbrir !== '' && ahora > Number(alAbrir) + 0.005
+}
+
+/** Qué hacer en una pestaña de otro despliegue: la ventana sigue con lo de antes, y registrarlo otra vez ahí daría lo mismo. */
+export const VUELVE_A_CARGAR = 'Copia lo escrito, vuelve a cargar la pantalla y regístralo otra vez.'
+
+/**
+ * Lo que se dice entonces. La pantalla ya vuelve con lo de ahora: `ahora` es
+ * «faltan S/ 1,180.00 para el proveedor», y el importe no se parte entre renglones.
+ * Si la ventana no se puede poner al día, `consejo` dice qué hacer.
+ */
+export const cambioLoQueFalta = (ahora: string, queda: 'pagada' | 'cobrada', consejo?: string) =>
+  `Lo que falta cambió mientras tenías esta ventana abierta: ahora ${ahora.replace(/(S\/|US\$) /g, '$1\u00a0')}. ${
+    consejo ?? `Revisa el importe y si queda ${queda}, y vuelve a registrarlo.`
+  }`
+
+/**
+ * El rechazo de la base en una ventana que no se pone al día y ya muestra otra
+ * cosa: corregido ahí el importe que dice el aviso, la ventana lo proponía «a
+ * cuenta» y la orden quedaba pagada sin cerrar (auditoría del 2026-12-23). Si el
+ * envío entró o pudo entrar no lleva consejo: lo que falta cambió por ese mismo
+ * pago, y registrarlo otra vez lo duplicaba. La base siempre contesta con un
+ * código; sin él contestó la pasarela (un 502 o un 504, con su página en inglés).
+ */
+export function rechazoConConsejo(error: { message: string; code?: string }, consejo: string | null): string {
+  if (!error.code) return SIN_RESPUESTA_DE_LA_BASE
+  const motivo = mensajeDeError(error)
+  return consejo && !pudoHaberEntrado(motivo) && !yaEntroLaPrimeraVez(motivo) ? `${motivo} ${consejo}` : motivo
+}
+
+/** Si lo que muestra la ventana (`alAbrir`) ya no es lo de ahora, más o menos; vacío, no se sabe y se da por igual. */
+export const cambioDesdeQueAbrio = (ahora: number, alAbrir: string) => alAbrir !== '' && Math.abs(ahora - Number(alAbrir)) > 0.005
 
 /** Lo que puede pesar una factura o un comprobante. */
 export const MAXIMO_MB_FINANZAS = 10
