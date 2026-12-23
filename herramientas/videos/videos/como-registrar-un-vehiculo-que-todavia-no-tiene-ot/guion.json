@@ -1,0 +1,92 @@
+{
+  "id": "como-registrar-un-vehiculo-que-todavia-no-tiene-ot",
+  "tarea": "Cómo registrar un vehículo que todavía no tiene OT",
+  "puesto": "Requerimientos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Vehículos, Registrar ingreso, Requerimientos, Administración, fabricación, código interno, OT, OT por enlazar, placa, chasis.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Deja entrar el chasis **aunque todavía no tenga su OT**",
+      "frases": ["Registra el ingreso de un chasis, aunque todavía no tenga su código ni su OT."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Sin OT, el chasis no podía entrar", "Se quedaba esperando en la puerta"],
+      "ahora": { "captura": "02-sin-ot", "resalte": ["opcion", "aviso"], "puntos": ["Entra por enlazar", "Administración pone su OT"] },
+      "frases": [
+        "Antes, si el chasis no tenía su OT, no se podía registrar, y se quedaba esperando en la puerta.",
+        "Ahora entra por enlazar, y Administración le pone su OT después."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Registra el ingreso por fabricación",
+      "tomas": [{ "captura": "01-motivo", "resalte": ["motivo", "opcion"] }],
+      "frases": [
+        "En Vehículos, toca Registrar ingreso y elige el motivo Fabricación.",
+        "La ventana te pregunta si ya tiene su código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige «Todavía no tiene código ni OT»",
+      "tomas": [
+        { "captura": "02-sin-ot", "resalte": "opcion" },
+        { "captura": "02-sin-ot", "resalte": "aviso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Si todavía no lo tiene, elige Todavía no tiene código ni OT.",
+        "Junto al botón se dice que Administración lo enlaza con su OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon la placa, la unidad y la foto",
+      "tomas": [
+        { "captura": "03-datos", "resalte": ["placa", "unidad"] },
+        { "captura": "03-datos", "resalte": "boton", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe la placa, la unidad y la empresa, y sube la foto como en cualquier ingreso.",
+        "Toca Registrar ingreso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra «OT por enlazar»",
+      "tomas": [
+        { "captura": "04-por-enlazar", "resalte": ["entrada", "fila"] },
+        { "captura": "04-por-enlazar", "resalte": "marca", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El vehículo ya está en la planta.",
+        "Su fila dice OT por enlazar, y Administración recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El chasis no espera en la puerta", "Administración sabe qué enlazar"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el chasis no se queda esperando en la puerta por un papel.",
+        "Y Administración sabe qué vehículo le falta enlazar con su OT.",
+        "El sistema te avisa qué falta; tú lo dejas entrar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Ingreso por fabricación", "«Todavía no tiene código ni OT»", "Administración lo enlaza"],
+      "frases": [
+        "En resumen.",
+        "Uno: registra el ingreso por fabricación.",
+        "Dos: elige Todavía no tiene código ni OT.",
+        "Tres: Administración lo enlaza con su OT."
+      ]
+    }
+  ]
+}

@@ -72,7 +72,7 @@ const puesto = {
       pasos: [
         'En la tarjeta de la OT toca [[Reportar el día]]. El reporte ya trae el N.º de la OT.',
         'Escribe el asunto, lo que se hizo, la tarea y en cuánto va (%).',
-        'En «Personal del trabajo» elige a cada persona y sus horas.',
+        'En «Personal del trabajo» elige a cada persona y sus horas. Quien marcó Portería sin ficha sale dicho por confirmar; si alguien no está en ninguna lista, toca «No está en la lista» y escribe sus nombres, sus apellidos y sus horas: RR. HH. lo confirma después.',
         'Pon las fotos del trabajo y súbelo. Lo validan Gerencia y RR. HH., como a las demás áreas.',
       ],
     },

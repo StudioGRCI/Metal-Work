@@ -1,0 +1,99 @@
+{
+  "id": "como-confirmar-al-personal-por-confirmar",
+  "tarea": "Cómo confirmar al personal por confirmar",
+  "puesto": "Recursos Humanos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Personal, Recursos Humanos, Portería, reporte diario, Por confirmar, ficha, Confirmar con esta ficha, Descartar, asistencia, tareo, Registrar persona.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Confirma **en un toque** a quien llegó sin ficha",
+      "frases": ["Confirma en un toque a quien llegó a trabajar sin ficha."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Portería y el taller esperaban la ficha", "Las horas de la gente nueva se perdían"],
+      "ahora": { "captura": "01-bandeja", "resalte": "bandeja", "puntos": ["Ellos registran por confirmar", "Tú confirmas o descartas"] },
+      "frases": [
+        "Antes, Portería y el taller esperaban la ficha para registrar a alguien nuevo, y sus horas se perdían.",
+        "Ahora lo registran por confirmar, y a ti te llega en una bandeja para confirmarlo o descartarlo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Por confirmar» en Personal",
+      "tomas": [
+        { "captura": "01-bandeja", "resalte": ["entrada", "cabecera"] },
+        { "captura": "02-fila", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En Personal, arriba, está la bandeja Por confirmar.",
+        "Cada fila dice de dónde vino la persona, y qué marcas y horas tiene."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Confírmala con su ficha",
+      "tomas": [
+        { "captura": "03-confirmar", "resalte": "ficha" },
+        { "captura": "03-confirmar", "resalte": "boton", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Confirmar: va elegida la ficha con su mismo nombre.",
+        "Si es ella, toca Confirmar con esta ficha. Si todavía no tiene ficha, regístrala primero con Registrar persona."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sus marcas y horas pasan",
+      "tomas": [{ "captura": "04-confirmado", "resalte": "aviso" }],
+      "frases": [
+        "Listo: sus marcas pasan a su asistencia, y sus horas al tareo con su costo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Descarta a quien no es del personal",
+      "tomas": [
+        { "captura": "05-descartar", "resalte": "motivo" },
+        { "captura": "05-descartar", "resalte": "boton", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Si no es del personal, como un visitante, toca Descartar y escribe el motivo.",
+        "No se borra: queda con su motivo, y sus marcas no pasan a nadie."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo que queda, espera su ficha",
+      "tomas": [{ "captura": "06-queda", "resalte": "bandeja" }],
+      "frases": [
+        "Lo que queda en la bandeja espera su ficha. Tu pendiente se cierra con cada confirmación."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Nadie trabaja sin quedar anotado", "La planilla sale con todos"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque nadie trabaja sin quedar anotado, y nadie espera tu ficha para empezar.",
+        "Y la planilla y el costo salen con todos, cuando tú lo confirmas.",
+        "El sistema te avisa qué falta; tú decides quién es del personal."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre «Por confirmar»", "Confirma con su ficha", "Descarta con motivo"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre la bandeja Por confirmar en Personal.",
+        "Dos: confirma a cada persona con su ficha.",
+        "Tres: a quien no es del personal, descártalo con su motivo."
+      ]
+    }
+  ]
+}

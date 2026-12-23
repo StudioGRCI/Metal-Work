@@ -1,7 +1,7 @@
 // Administración (ADMINISTRACION). Desde el 28/11: los subcontratos de mano de obra pasan a RR. HH.
 // (PR 326), la OC de su oficina (PR 348, 352, 354, 358) y el aviso del código que pasa la entrega (PR 353).
 // Áreas conectadas, entrega 2 (PR 394): el acta de conformidad la registra Administración y el estado de la OT
-// sale de lo registrado.
+// sale de lo registrado. Entrega 5C (PR 407): enlaza con su OT el vehículo que entró «por enlazar» (regla 14).
 const puesto = {
   archivo: 'Manual-de-Administracion',
   // En el banco no hay activos: estos tres salen en la ficha de cada uno (activos/formularios.tsx).
@@ -62,6 +62,7 @@ const puesto = {
     'Al cargar el código y la OT de una cotización aprobada, el **código interno sale armado** desde el último de esa carrocería, con el correlativo que sigue; lo puedes corregir antes de guardar, y si otra unidad ya lo tomó te lo dice.',
     'En la **OT** subes la **OC del cliente**, descargas la OT en PDF, Word o Excel con el logo y bajas el reporte de OT por periodo. La pestaña **Documentos** junta la OT, la OC del cliente, la cotización, la ficha técnica y el cronograma.',
     'En **Subcontratos**, «Estado de cuenta» baja en Excel lo que se debe a cada contratista a una fecha de corte, con el modelo de la empresa.',
+    '**El vehículo que entra sin OT lo enlazas tú**: Requerimientos registra el chasis que llega a fabricación sin código ni OT, y en **Vehículos** su fila dice «OT por enlazar». Con «Enlazar con su OT» eliges su código, entre los que ya tienen OT y esperan su vehículo.',
   ],
   tareas: [
     {
@@ -91,6 +92,15 @@ const puesto = {
         'Si la OT ya está hecha en papel, **Subir el PDF de la OT** sigue en la misma tarjeta, por si pasa algo.',
         'Sin la OT, el código y la fecha, Diseño, el taller y el seguimiento de entregas no tienen con qué trabajar.',
         'Si hay que detener una OT, páusala con su motivo; reanúdala igual. La supervisión del taller recibe el aviso.',
+      ],
+    },
+    {
+      titulo: 'Enlazar un vehículo con su OT',
+      cuando: 'Cuando Requerimientos registra un chasis que entró a fabricación sin su código ni OT.',
+      pasos: [
+        'En **Vehículos**, arriba se dice cuántos vehículos esperan su OT. Su fila dice «OT por enlazar».',
+        'Toca «Enlazar con su OT». Solo salen los códigos que ya tienen su OT y esperan su vehículo: elige el suyo y toca «Enlazar».',
+        'El vehículo queda con su OT y el código entra a la planta. Tu pendiente se cierra.',
       ],
     },
     {

@@ -2,6 +2,8 @@
 // (PR 339), la OC con IGV que pasa a boleta (PR 344), la OC de las áreas en consulta (PR 348 y 352) y el PDF de
 // la OC por aprobar con la marca POR APROBAR (PR 358). Áreas conectadas, entrega 3 (PR 398): Almacén recibe
 // sin la entrega marcada y Gerencia aprueba la OS sin la cuenta; a Logística le queda revisar y registrar.
+// Entrega 4 (PR 399): compra el RQ que Almacén no revisó en 2 días hábiles (regla 17), el material con la
+// unidad por confirmar (regla 20) y ve lo abierto del mismo material en la OC directa.
 const puesto = {
   // Sale solo en la OC que Almacén recibió sin la entrega marcada: el banco de hoy no tiene ninguna.
   botonesSinVer: ['Dar por revisada'],
@@ -37,6 +39,9 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Compras el RQ que Almacén no revisó en 2 días hábiles**: la fila de Atención lo dice y ofrece [[Generar OC]]. La orden pide un motivo corto, llega a Gerencia marcada «Sin revisión de stock» y Almacén recibe el aviso para revisarlo. Si Almacén revisa tarde, lo que tenía queda separado y Gerencia lo ve.',
+    'El material con la **unidad por confirmar** se compra igual, sin motivo: la orden lo dice, y Almacén confirma la unidad al recibirlo.',
+    'En la **OC directa**, si el material ya tiene un RQ o una OC abiertos, la ventana te los muestra para unirte a ellos (se abren en otra pestaña, sin perder lo escrito). No frena la orden.',
     'Si **Almacén recibe una compra que no marcaste como entregada**, te llega a «Te toca» con su motivo. La OC dice cuándo y por qué, y que la entrega quedó hecha con su recepción. La cierras con [[Dar por revisada]].',
     'Si **Gerencia aprueba una OS sin la cuenta del proveedor**, te queda registrarla en el padrón de proveedores: el pendiente se cierra solo al registrarla, y Tesorería no paga hasta entonces.',
     'En **«Te toca»** ves lo que otra área hizo seguir sin esperar tu paso, con el paso que debes y desde cuándo; tócalo para verlo en Entre áreas.',
@@ -57,6 +62,7 @@ const puesto = {
       pasos: [
         'En **Atención de requerimiento**, toca [[Lo estoy comprando]] en el insumo, o [[Generar OC]].',
         'Emite su orden de compra: sale con su número OC-…-MW y su código interno. El precio de cada línea, con o sin IGV.',
+        'Si Almacén no revisó el stock en 2 días hábiles, la fila lo dice y la orden pide, junto al botón, un motivo corto: va a Gerencia marcada «Sin revisión de stock».',
         'Si necesita aprobación, espera a Gerencia. Mientras tanto ya puedes descargar su [[PDF]] con la marca POR APROBAR, para revisarlo: no se envía al proveedor.',
         'En **Órdenes de compra** ves si espera a Gerencia, si el conductor ya la recogió y si falta el comprobante; adjunta lo que falte.',
       ],
@@ -70,6 +76,7 @@ const puesto = {
         'Pon el comprobante, la entrega estimada, la moneda, el pago y los días de crédito, y cada material con su cantidad y su precio, con o sin IGV.',
         'Bajo cada material sale a quién se le compró la última vez. Si todavía no elegiste proveedor, «Elegirlo para esta orden» lo pone.',
         'Si el material no está en el catálogo, dalo de alta desde la lista: Almacén lo revisa después.',
+        'Si su unidad está por confirmar, la orden lo dice y se compra igual: Almacén la confirma al recibirlo. Si ya hay un RQ o una OC abiertos de ese material, la ventana te los muestra para unirte.',
       ],
       captura: {
         ruta: '/compras/ordenes',

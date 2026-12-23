@@ -1,6 +1,8 @@
 // Supervisión de área (SUPERVISION de Maestranza, Producción y Acabados). Desde el 28/11: el V°B° de la ficha
 // (PR 315), el RQ pasa por Requerimientos (PR 320), Producción sin DXF y el % del plano (PR 330), el reporte con
 // el plan del día siguiente y su PDF (PR 346), el cronograma de actividades (PR 347) y Acabados por cronograma (PR 351).
+// Áreas conectadas, entrega 5 (PR 404 y 405): el reporte con quien no está en la lista (regla 11), la etapa del área
+// sin esperar a RR. HH. (regla 9) y la actividad que sale del plazo (regla 10).
 const puesto = {
   archivo: 'Manual-de-Supervision',
   cuenta: 'sup.mtz',
@@ -44,6 +46,9 @@ const puesto = {
     'Tu **RQ** nace como pedido y pasa primero por **Requerimientos**, que lo valida. Lo que se pasa del metrado lo autoriza Requerimientos, no Diseño.',
     'Los **DXF** los descarga solo Maestranza. Supervisión de Producción y de Maestranza da el **V°B° de la ficha** desde Planos y etapas.',
     'Consultas las **órdenes de trabajo** (Resumen, Cotización aprobada, Expediente y Planos) y la **ficha técnica** de cada unidad. Los subcontratos de mano de obra los encarga RR. HH.',
+    '**Pones en el reporte a quien no está en la lista**: quien marcó Portería sin ficha ya sale, dicho por confirmar; y con «No está en la lista» escribes a cualquier otro con sus horas. Sus horas quedan en el reporte, pero no van a planilla ni a costos hasta que RR. HH. lo confirma.',
+    '**Armas la etapa de tu área sin esperar a RR. HH.**: si RR. HH. todavía no le dio una etapa a tu área en un código, la tarjeta ofrece «Armar la etapa de mi área», con su nombre y sus fechas. Queda «Por confirmar» y RR. HH. recibe el aviso.',
+    'Una **actividad que no cabe en el plazo** ya no se frena: entra marcada «Fuera del plazo del área» y RR. HH. decide si amplía el plazo o no, con su motivo, que te llega en el aviso.',
   ],
   tareas: [
     {
@@ -52,6 +57,7 @@ const puesto = {
       pasos: [
         'Entra a **Reporte diario** y crea el reporte de cada código interno donde trabajó tu área.',
         'Anota los trabajos con su avance (Acabados, cada actividad de su cronograma), quién trabajó y cuántas horas, y las fotos. Para un subcontrato, elígelo en «Sobre qué».',
+        'Quien marcó Portería sin ficha sale en la lista dicho por confirmar: elígelo como a cualquiera. Si alguien no está en ninguna lista, toca «No está en la lista» y escribe sus nombres, sus apellidos y sus horas.',
         'Al final escribe lo que se hará el día siguiente y envíalo. Las horas pasan solas al costeo.',
         'Gerencia y RR. HH. lo validan, o te lo observan: lo corriges y lo vuelves a enviar.',
       ],
@@ -62,6 +68,8 @@ const puesto = {
       pasos: [
         'En **Planos y etapas**, abre el plano y marca «Recibido».',
         'Arma las actividades de tu área dentro del plazo que puso RR. HH., cada una con su inicio y su fin, y únele sus planos.',
+        'Si RR. HH. todavía no le dio una etapa a tu área, la tarjeta del código lo dice: toca «Armar la etapa de mi área», escribe su nombre y cuándo empieza y termina tu área. Queda por confirmar y ya puedes armar tus actividades.',
+        'Si una actividad no cabe en el plazo, entra igual, marcada «Fuera del plazo del área». RR. HH. decide si amplía el plazo.',
         'Producción y Maestranza dan aquí el V°B° de los pasos de verificación de la ficha. Maestranza descarga los DXF.',
       ],
       captura: { ruta: '/planos', pie: 'Planos y etapas: los códigos de tu área con sus planos y su cronograma.' },

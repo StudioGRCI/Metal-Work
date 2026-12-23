@@ -1,0 +1,83 @@
+{
+  "id": "como-confirmar-el-equipo-de-una-averia",
+  "tarea": "Cómo confirmar el equipo de una avería",
+  "puesto": "Mantenimiento",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Averías, Mantenimiento, padrón, equipo, Equipo por confirmar, Confirmar el equipo, Atender.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Confirma el equipo **y atiende la avería** sin perder el reporte",
+      "frases": ["Confirma qué equipo es, y atiende la avería que reportaron sin la lista."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Sin el equipo en el padrón, no había reporte", "Te enterabas tarde de la falla"],
+      "ahora": { "captura": "02-ficha", "resalte": ["escrito", "boton"], "puntos": ["El reporte llega igual", "Tú confirmas el equipo"] },
+      "frases": [
+        "Antes, si el equipo no estaba en el padrón, no había reporte, y te enterabas tarde de la falla.",
+        "Ahora el reporte te llega igual, con el equipo escrito, y tú confirmas cuál es."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Míralo en la lista",
+      "tomas": [{ "captura": "01-lista", "resalte": ["fila", "marca"] }],
+      "frases": [
+        "En Averías, el reporte dice Equipo por confirmar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Primero, el equipo",
+      "tomas": [
+        { "captura": "02-ficha", "resalte": ["quien", "escrito"] },
+        { "captura": "02-ficha", "resalte": "boton", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En su ficha ves lo que escribió quien lo reportó, y arriba se dice que primero confirmes el equipo.",
+        "Toca Confirmar el equipo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige cuál es del padrón",
+      "tomas": [{ "captura": "03-confirmar", "resalte": ["equipo", "boton"] }],
+      "frases": [
+        "Elige cuál es en el padrón, y toca Confirmar. Si todavía no está, dalo de alta primero."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ya puedes atenderla",
+      "tomas": [{ "captura": "04-confirmado", "resalte": ["verde", "atender"] }],
+      "frases": [
+        "Listo: el reporte queda con su equipo, tu pendiente se cierra, y ya puedes atenderla."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Ninguna falla se te escapa", "Cada avería queda en la historia de su equipo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ninguna falla se te escapa porque falte un equipo en la lista.",
+        "Y cada avería queda en la historia de su equipo, cuando tú lo confirmas.",
+        "El sistema te avisa qué falta; tú decides cuál es."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre el reporte por confirmar", "Confirma el equipo del padrón", "Atiéndela"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el reporte con el equipo por confirmar.",
+        "Dos: confirma cuál es en el padrón.",
+        "Tres: atiéndela como siempre."
+      ]
+    }
+  ]
+}

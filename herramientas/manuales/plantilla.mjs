@@ -126,7 +126,7 @@ export function pagina({ puesto, menu, dashboard, tareas, pantallas, averias }) 
       <p>Al final de tu menú, en el grupo Reportar, tienes dos pantallas que tienen todos los puestos.</p>
       <ol class="pasos">
         <li><b>Reportar incidente</b>: un accidente, un casi accidente o una condición insegura. Toca [[Reportar incidente]], cuenta qué pasó, dónde y pon fotos si puedes. Le llega a SSOMA al instante con su número. Quién reportó lo ven solo SSOMA y Gerencia: tu área ve el hecho, no tu nombre.</li>
-        <li><b>Reportar avería</b>: una máquina o herramienta que falla o está por fallar. Toca [[Reportar avería]], elige el equipo y cuenta qué hace. Le llega a Mantenimiento y al responsable del área del equipo; si es un riesgo para las personas, también a SSOMA.</li>
+        <li><b>Reportar avería</b>: una máquina o herramienta que falla o está por fallar. Toca [[Reportar avería]], elige el equipo y cuenta qué hace. Si el equipo no sale en la lista, toca «No está en la lista», escribe qué equipo es y elige su área: Mantenimiento confirma cuál es al atenderlo. Le llega a Mantenimiento y al responsable del área del equipo; si es un riesgo para las personas, también a SSOMA.</li>
         <li>En las dos pantallas ves abajo tus reportes y en qué va cada uno. Cuando Mantenimiento cierra tu avería, te toca decir si quedó bien o si sigue fallando.</li>
       </ol>
       <div class="nota"><b>Si eres el jefe de tu área</b>, en el mismo grupo aparece <b>Mi informe mensual</b>: cada mes anotas el resultado de cada objetivo que fijó RR. HH. (el logro sale solo), si se cumplió cada función del MOF, las dificultades, tu plan y la evidencia. Guardas el borrador y lo envías a RR. HH.; vence el día 5 del mes siguiente y «Te toca» te lo recuerda.</div>
