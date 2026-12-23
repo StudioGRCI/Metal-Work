@@ -1,7 +1,10 @@
 // Logística (LOGISTICA). Desde el 28/11: da de alta el material que falta (PR 328), el precio con o sin IGV
 // (PR 339), la OC con IGV que pasa a boleta (PR 344), la OC de las áreas en consulta (PR 348 y 352) y el PDF de
-// la OC por aprobar con la marca POR APROBAR (PR 358).
+// la OC por aprobar con la marca POR APROBAR (PR 358). Áreas conectadas, entrega 3 (PR 398): Almacén recibe
+// sin la entrega marcada y Gerencia aprueba la OS sin la cuenta; a Logística le queda revisar y registrar.
 const puesto = {
+  // Sale solo en la OC que Almacén recibió sin la entrega marcada: el banco de hoy no tiene ninguna.
+  botonesSinVer: ['Dar por revisada'],
   archivo: 'Manual-de-Logistica',
   cuenta: 'logistica',
   titulo: 'Logística',
@@ -34,6 +37,9 @@ const puesto = {
     ],
   },
   nuevo: [
+    'Si **Almacén recibe una compra que no marcaste como entregada**, te llega a «Te toca» con su motivo. La OC dice cuándo y por qué, y que la entrega quedó hecha con su recepción. La cierras con [[Dar por revisada]].',
+    'Si **Gerencia aprueba una OS sin la cuenta del proveedor**, te queda registrarla en el padrón de proveedores: el pendiente se cierra solo al registrarla, y Tesorería no paga hasta entonces.',
+    'En **«Te toca»** ves lo que otra área hizo seguir sin esperar tu paso, con el paso que debes y desde cuándo; tócalo para verlo en Entre áreas.',
     'El **PDF de la OC que espera a Gerencia** ya se descarga, con la marca **POR APROBAR** en cada hoja, «NO ENVIAR AL PROVEEDOR» en el pie y «PENDIENTE DE GERENCIA» en la firma. La rechazada sigue sin papel.',
     'El formato lleva la franja **COMPRA PARA**: PRODUCCIÓN, OFICINA o PRODUCCIÓN Y OFICINA, según el código interno de la OC o de sus insumos.',
     'El precio de cada línea se escribe **con IGV o sin IGV**, como lo da el proveedor, con hasta diez decimales; el sistema saca el otro y el total de la OC es el de la factura.',
@@ -81,6 +87,25 @@ const puesto = {
         'En **Órdenes de servicio**, toca [[Nueva orden de servicio]].',
         'Elige el proveedor, escribe qué se hace, el código interno, el monto y la detracción.',
         'Gerencia la aprueba. Márcala en ejecución cuando empieza y conforme cuando vuelve bien.',
+      ],
+    },
+    {
+      titulo: 'Revisar una compra que Almacén recibió sin tu entrega',
+      cuando: 'Cuando «Te toca» dice que otra área siguió sin esperar tu paso.',
+      pasos: [
+        'En tu Dashboard, toca la fila de «Te toca»: en Entre áreas ves el documento, quién siguió sin esperarte, su motivo y desde cuándo.',
+        'Abre la OC en **Órdenes de compra**: dice que Almacén la recibió sin tu entrega marcada, cuándo y con qué motivo.',
+        'Si todo está en orden, toca [[Dar por revisada]]: el aviso se va de la OC y el pendiente se cierra con sus días.',
+      ],
+    },
+    {
+      titulo: 'Registrar la cuenta de un proveedor que Gerencia aprobó sin ella',
+      cuando: 'Cuando «Te toca» dice que Gerencia aprobó una OS sin la cuenta bancaria del proveedor.',
+      pasos: [
+        'En tu Dashboard, toca la fila de «Te toca»: en Entre áreas ves la OS, el motivo de Gerencia y que te toca registrar la cuenta.',
+        'Entra a **Proveedores** y busca al proveedor: su fila dice «Sin cuenta». Toca [[Editar]].',
+        'En sus cuentas bancarias, escribe el banco, el número de cuenta o CCI y la moneda, y el titular si no es el mismo proveedor; guarda.',
+        'El pendiente se cierra solo, con sus días, y Tesorería ya puede pagar la OS.',
       ],
     },
     {

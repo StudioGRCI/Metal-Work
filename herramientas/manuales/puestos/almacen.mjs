@@ -1,5 +1,6 @@
 // Almacén (ALMACEN). Desde el 28/11: no recibe el RQ que espera el visto (PR 340 y 343), revisa
 // el material que Logística dio de alta (PR 328) y filtra su stock por familia y subfamilia (PR 359).
+// Áreas conectadas, entrega 3 (PR 398): recibe la compra que llegó aunque Logística no marcara la entrega.
 const puesto = {
   archivo: 'Manual-de-Almacen',
   cuenta: 'almacen',
@@ -22,7 +23,7 @@ const puesto = {
     registras: [
       'La **revisión de stock** de cada RQ, «Listo en almacén» y la entrega.',
       'Los **ingresos, salidas, devoluciones y conteos** del kardex.',
-      'Lo que llegó de cada OC y OS en **Control de compras**: factura y guía.',
+      'Lo que llegó de cada OC y OS en **Control de compras**: factura y guía, y la **recepción** de la OC que Logística no marcó.',
       'La **revisión del material nuevo** que dio de alta Logística.',
       'El **stock mínimo** de cada material y quién tiene cada equipo.',
     ],
@@ -34,6 +35,8 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Recibes la compra que llegó aunque Logística no haya marcado la entrega**: en Control de compras, esa OC ofrece [[Recibir]]. La ventana dice qué falta y de quién, y pide la guía, la cantidad y un motivo corto. El material entra al kardex y Logística recibe el aviso para revisarla.',
+    'En **«Te toca»** del Dashboard ves lo que hiciste seguir sin esperar a otra área, con tu motivo, hasta que esa área lo revisa. Y lo que otra área espera de ti, con el paso que debes.',
     'Solo te llega el RQ que **Requerimientos ya validó**. El que espera el visto por pasarse del metrado no te llega, ni sus avisos de «corregido» o «anulado», hasta que lo autoricen.',
     '**Materiales por revisar**, en el Kardex: el material que Logística dio de alta porque no estaba en el catálogo. Lo confirmas, lo corriges o lo unes al que ya estaba.',
     '**Stock en almacén** se filtra por familia (la del catálogo, como CONSUMIBLES E INSUMOS) y, dentro de ella, por subfamilia (PERNERIA, PINTURA, NEUMATICO…). «Sin subfamilia» es lo que todavía falta clasificar.',
@@ -98,6 +101,16 @@ const puesto = {
         'En **Kardex**, abre la tarjeta «Materiales por revisar».',
         'Si está bien, confírmalo; si tiene un error, corrígelo; si ya existía con otro nombre, únelo al que ya estaba.',
         'A quien hizo la OC donde está ese material le llega el aviso.',
+      ],
+    },
+    {
+      titulo: 'Recibir una compra que Logística no marcó',
+      cuando: 'Cuando llega una OC aprobada y Logística todavía no marcó su entrega.',
+      pasos: [
+        'En **Control de compras**, busca la OC. La fila dice que Logística no marcó la entrega y ofrece [[Recibir]].',
+        'Toca Recibir: la ventana dice qué falta y de quién. Tu recepción deja hecha la entrega.',
+        'Escribe cuánto llegó, con su guía, y junto al botón, en una línea, por qué sigues sin esperar. Toca Recibir.',
+        'El material entra al kardex. En tu Dashboard, «Te toca» lo cuenta como algo que hiciste seguir, hasta que Logística lo da por revisado.',
       ],
     },
     {

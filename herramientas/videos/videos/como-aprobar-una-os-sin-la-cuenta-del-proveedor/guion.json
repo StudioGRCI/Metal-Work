@@ -1,0 +1,94 @@
+{
+  "id": "como-aprobar-una-os-sin-la-cuenta-del-proveedor",
+  "tarea": "Cómo aprobar una OS sin la cuenta del proveedor",
+  "puesto": "Gerencia",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia, Logística, Tesorería, orden de servicio, Aprobación de compras, Aprobar sin la cuenta, cuenta bancaria, proveedor, Entre áreas.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Aprueba el servicio **aunque falte la cuenta del proveedor**",
+      "frases": ["Aprueba el servicio que urge, aunque todavía falte la cuenta del proveedor."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Faltaba la cuenta del proveedor", "No podías aprobar el servicio"],
+      "ahora": { "captura": "03-motivo", "resalte": ["motivo", "aprobar"], "puntos": ["La apruebas con un motivo", "Logística registra la cuenta"] },
+      "frases": [
+        "Antes, si el proveedor no tenía su cuenta registrada, no podías aprobar el servicio.",
+        "Ahora lo apruebas con un motivo, y Logística recibe el aviso para registrar la cuenta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Aprobación de compras",
+      "tomas": [{ "captura": "01-entrada", "resalte": ["entrada", "os"] }],
+      "frases": [
+        "Entra a Aprobación de compras y busca la orden de servicio.",
+        "Lee qué se hace, para qué unidad, y la entrega del servicio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee lo que falta",
+      "tomas": [{ "captura": "02-nota", "resalte": "nota" }],
+      "frases": [
+        "La tarjeta te dice que el proveedor no tiene una cuenta para el pago.",
+        "Puedes aprobarla igual, porque la cuenta se pide recién al pagar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe el motivo y aprueba",
+      "tomas": [
+        { "captura": "03-motivo", "resalte": "motivo" },
+        { "captura": "03-motivo", "resalte": "aprobar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Junto al botón, escribe en una línea por qué la apruebas sin la cuenta.",
+        "Toca Aprobar sin la cuenta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La orden sale de tu lista",
+      "tomas": [{ "captura": "04-aprobada", "resalte": "titulo" }],
+      "frases": [
+        "La orden queda aprobada, y sale de lo que espera tu firma."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira lo que le queda a Logística",
+      "tomas": [{ "captura": "05-logistica", "resalte": "fila" }],
+      "frases": [
+        "En Entre áreas, a Logística le queda registrar la cuenta, con tu motivo.",
+        "El pendiente se cierra solo cuando la registre."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El servicio no se detiene", "La plata sigue cuidada"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el servicio que urge no se detiene por un dato de otra área.",
+        "Y la plata sigue cuidada: Tesorería no paga sin la cuenta.",
+        "El sistema te avisa qué falta; tú decides si apruebas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Lee lo que falta", "Aprueba con un motivo", "Logística registra la cuenta"],
+      "frases": [
+        "En resumen.",
+        "Uno: lee lo que falta en la tarjeta.",
+        "Dos: aprueba con un motivo corto.",
+        "Tres: Logística registra la cuenta antes del pago."
+      ]
+    }
+  ]
+}

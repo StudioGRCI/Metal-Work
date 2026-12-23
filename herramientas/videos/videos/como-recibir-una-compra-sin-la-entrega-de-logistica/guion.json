@@ -1,0 +1,104 @@
+{
+  "id": "como-recibir-una-compra-sin-la-entrega-de-logistica",
+  "tarea": "Cómo recibir una compra sin la entrega de Logística",
+  "puesto": "Almacén",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Almacén, Logística, Control de compras, orden de compra, guía, kardex, Recibir, Entre áreas, Dashboard.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Recibe lo que llegó **aunque Logística no lo haya marcado**",
+      "frases": ["Recibe la compra que llegó, aunque Logística todavía no la haya marcado."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La compra llegaba al almacén", "No podías recibirla hasta que Logística marcara la entrega"],
+      "ahora": { "captura": "04-motivo", "resalte": ["motivo"], "puntos": ["La recibes con un motivo corto", "Logística recibe el aviso"] },
+      "frases": [
+        "Antes, la compra llegaba al almacén, pero no podías recibirla hasta que Logística marcara la entrega.",
+        "Ahora la recibes con un motivo corto, y Logística recibe el aviso para revisarla."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca la compra en Control de compras",
+      "tomas": [
+        { "captura": "01-lista", "resalte": ["entrada", "oc"] },
+        { "captura": "02-fila", "resalte": ["nota", "recibir"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Control de compras y busca la orden que llegó.",
+        "La fila te dice que Logística no marcó la entrega, y te ofrece Recibir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué falta y de quién",
+      "tomas": [{ "captura": "03-ventana", "resalte": "aviso" }],
+      "frases": [
+        "Toca Recibir. La ventana te dice qué falta y de quién.",
+        "Puedes seguir sin esperar: tu recepción deja hecha la entrega."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon la guía, la cantidad y el motivo",
+      "tomas": [
+        { "captura": "04-motivo", "resalte": ["cantidades", "guia"] },
+        { "captura": "04-motivo", "resalte": "motivo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe cuánto llegó, con la guía con que vino.",
+        "Junto al botón, escribe en una línea por qué sigues sin esperar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Recibir»",
+      "tomas": [
+        { "captura": "05-enviar", "resalte": "enviar" },
+        { "captura": "06-recibida", "resalte": "verde", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Recibir.",
+        "El material entra al kardex, y la fila dice que ya está recibido."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Míralo en «Te toca»",
+      "tomas": [
+        { "captura": "07-te-toca", "resalte": "fila" },
+        { "captura": "08-hiciste-seguir", "resalte": ["lista", "fila"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En tu Dashboard, Te toca cuenta lo que hiciste seguir.",
+        "Ahí ves tu motivo, y queda abierto hasta que Logística lo revise."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El material no se queda en la puerta", "Logística sabe qué falta revisar"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el material que llegó no se queda esperando en la puerta.",
+        "Y Logística sabe qué le toca revisar, con tu motivo.",
+        "El sistema te avisa qué falta; tú decides si sigues."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca la compra que llegó", "Recíbela con un motivo corto", "Logística la revisa"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca la compra que llegó.",
+        "Dos: recíbela con la guía y un motivo corto.",
+        "Tres: Logística recibe el aviso y la revisa."
+      ]
+    }
+  ]
+}

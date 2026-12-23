@@ -30,6 +30,7 @@ const puesto = {
     noTeToca: ['Registrar las facturas: Contabilidad (o el área que anexó la suya).', 'Aprobar compras: Gerencia General.', 'Armar la planilla: RR. HH.', 'Registrar el tipo de cambio: Contabilidad.'],
   },
   nuevo: [
+    'Gerencia puede aprobar una **OS sin la cuenta bancaria del proveedor**: el pago al proveedor se rechaza hasta que Logística registre la cuenta, y lo dice al registrarlo.',
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     '**Control de activos**: cuando Administración carga el SOAT o el seguro de un vehículo, te llega el aviso y sale en «SOAT y seguro por pagar»; registras el pago con su comprobante. También el cobro de una venta y los pagos de la notaría.',
     '**Gastos del mes**: ahora los registras tú al pagarlos, con su comprobante; antes los registraba Administración. Pones el día del pago y el mes del consumo: la luz de noviembre pagada en diciembre es de noviembre.',

@@ -2,7 +2,11 @@
 // la OC de cada área (PR 348), la OC por aprobar en PDF (PR 358), el término del código (PR 353), los informes
 // mensuales (PR 318 y 323) y el reporte diario con el plan del día siguiente (PR 346). Desde la entrega 6 de
 // Administración: aprueba el costo de cada subcontrato de mano de obra antes de que Tesorería pague.
+// Áreas conectadas (entregas 1, 2, 3 y 7, PR 393, 394, 398 y 411): «Entre áreas», el estado de la OT que sale
+// de lo registrado, la OS sin la cuenta del proveedor y las reglas a la vista.
 const puesto = {
+  // Sale solo cuando una OS espera tu firma y su proveedor no tiene cuenta: el banco de hoy no tiene ninguna.
+  botonesSinVer: ['Aprobar sin la cuenta'],
   archivo: 'Manual-de-Gerencia-General',
   cuenta: 'gerencia',
   titulo: 'Gerencia General',
@@ -33,6 +37,11 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Entre áreas**, en tu menú: cada documento que espera el paso de un área, con el paso que falta y hace cuántos días. Arriba, cuántos pendientes hay y cuál es el más antiguo; el resumen por responsable baja a su tarjeta, y el filtro «2 días hábiles o más» deja solo lo detenido. Es de consulta: cada documento se atiende en su pantalla.',
+    'Cuando un área sigue sin esperar a otra (con un **motivo**, si la regla lo pide), el pendiente queda a nombre del área que debe hasta que da su paso. Lo ves en Entre áreas con sus días. Solo siguen frenando la firma, la plata y la evidencia.',
+    'El **estado de la OT sale de lo registrado**: el primer registro del taller la pasa a «En proceso», el avance al 100 % a «Terminada», y el acta o la salida del vehículo a «Entregada». La cabecera dice desde cuándo y por qué. Iniciarla ya no pide etapas.',
+    'Apruebas una **OS aunque su proveedor no tenga cuenta bancaria**, con un motivo corto: a Logística le queda registrar la cuenta, y Tesorería no paga sin ella.',
+    '**Las reglas entre áreas**: en Entre áreas, [[Las reglas]] muestra cada una con su modo de hoy (Frena, Espera, Avisa o Se quita), lo aprobado en el plan y su historial. Las cambia solo el administrador del sistema, con motivo; tú las consultas.',
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     'Al aprobar una cotización ves su **forma de pago** en su tarjeta: la escribe Ventas al subirla, y cambiarla es una corrección que vuelve a ti.',
     '**Costo de la mano de obra subcontratada**: cada subcontrato de mano de obra que RR. HH. registra espera tu aprobación antes de que Tesorería pague sus recibos. Lo apruebas o lo observas con su motivo desde «Por decidir»; si sus recibos pasan lo que aprobaste, vuelve a pedírtela.',
@@ -49,6 +58,36 @@ const puesto = {
     'La **mano de obra subcontratada** entra al costeo de cada código, aparte de la mano de obra propia y de los otros subcontratos. En Subcontratos, «Estado de cuenta» baja en Excel lo que se debe a cada contratista.',
   ],
   tareas: [
+    {
+      titulo: 'Ver lo que espera entre áreas',
+      cuando: 'Cuando quieres saber qué está detenido y por quién; una vez al día, con «2 días hábiles o más».',
+      pasos: [
+        'Entra a **Entre áreas**: arriba, cuántos pendientes hay, de cuántos responsables y cuál es el más antiguo.',
+        'En el **resumen por responsable**, toca un área: baja a su tarjeta, con cada documento, el paso que falta y hace cuántos días.',
+        'Para ver solo lo detenido, toca «2 días hábiles o más»; para un área, elígela en «Responsable».',
+        'Toca **Abrir** en una fila para ir a la pantalla donde se atiende. Aquí no se resuelve nada.',
+      ],
+      captura: { ruta: '/entre-areas', pie: 'Entre áreas: lo que espera a cada área, con sus días.' },
+    },
+    {
+      titulo: 'Aprobar una OS sin la cuenta del proveedor',
+      cuando: 'Cuando un servicio urge y su proveedor todavía no tiene cuenta bancaria registrada.',
+      pasos: [
+        'En **Aprobación de compras**, la tarjeta de la OS dice que el proveedor no tiene una cuenta para el pago.',
+        'Junto al botón, escribe en una línea por qué la apruebas sin la cuenta y toca [[Aprobar sin la cuenta]].',
+        'La OS queda aprobada. A Logística le queda registrar la cuenta: lo ves en Entre áreas, y se cierra solo cuando la registra. Tesorería no paga hasta entonces.',
+      ],
+    },
+    {
+      titulo: 'Consultar las reglas entre áreas',
+      cuando: 'Cuando quieres saber qué frena, qué avisa y quién cambió una regla.',
+      pasos: [
+        'En **Entre áreas**, toca [[Las reglas]]: arriba, cuántas frenan, esperan, avisan o se quitaron, y el último cambio.',
+        'Cada regla dice qué área espera a cuál, qué dice cuando frena y lo aprobado en el plan. Filtra por «Modo de hoy».',
+        'Abre su **historial**: de qué modo a cuál, quién, cuándo y por qué. Si alguna quedó distinta de lo aprobado, un aviso en ámbar lo dice arriba.',
+      ],
+      captura: { ruta: '/configuracion/reglas-entre-areas', pie: 'Las reglas entre áreas, con su modo de hoy y lo aprobado.' },
+    },
     {
       titulo: 'Decidir lo que te espera',
       cuando: 'Cada día, empezando por «Por decidir».',

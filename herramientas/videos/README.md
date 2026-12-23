@@ -401,6 +401,42 @@ ciento» como «8 %» y la revisión lo cuenta como dos palabras que faltan; y u
 el enlace del subcontrato pisa el número del recibo de arriba, que el OCR lee como el importe
 «001.27»: se resalta el recibo entero.
 
+### Los de las áreas conectadas (entrega 8A)
+
+El plan «áreas conectadas pero independientes» (16/12/2026) cambió lo que hacen varios puestos en
+sus entregas 1, 2, 3 y 7. Uno por tarea y por puesto, en este orden y sobre el banco que se indica:
+
+| Entrega | Video (puesto) | Banco |
+| --- | --- | --- |
+| 1 | `como-ver-lo-que-espera-entre-areas` (Gerencia) | cualquiera: solo mira |
+| 2 | `como-registrar-el-acta-de-conformidad` (Administración) | recién preparado y `preparar/salida-de-la-unidad.sql` encima; deja el acta |
+| 3 | `como-recibir-una-compra-sin-la-entrega-de-logistica` (Almacén) | recién preparado; deja la OC recibida |
+| 3 | `como-revisar-una-compra-que-almacen-recibio-sin-tu-entrega` (Logística) | el mismo, detrás del de Almacén; cierra el pendiente |
+| 3 | `como-aprobar-una-os-sin-la-cuenta-del-proveedor` (Gerencia) | recién preparado; deja la OS aprobada y su proveedor sin cuentas activas |
+| 3 | `como-registrar-la-cuenta-de-un-proveedor-aprobado-sin-ella` (Logística) | recién preparado, o detrás del de Gerencia; si la OS sigue por aprobar, la aprueba Gerencia fuera de cámara; deja la cuenta registrada |
+| 7 | `como-cambiar-el-modo-de-una-regla-entre-areas` (Administrador del sistema) | preparado con `BANCO_CORREO=admin.local@metalwork.test`; deja la regla como estaba |
+| 7 | `como-consultar-las-reglas-entre-areas` (Gerencia) | cualquiera con las reglas como las aprobó el plan; mejor detrás del anterior, que deja historial |
+
+- Los dos de la regla 18 buscan la OC en el banco (la primera que ofrece «Recibir» sin la entrega, y
+  la del pendiente que quedó abierto), o toman la de `OC=`: el número no va escrito, porque la serie
+  de la demostración es la de producción.
+- La cuenta bancaria del proveedor es inventada y va borrosa: lo escrito en un campo no es texto de la
+  página y `tapando` no lo ve, así que la captura emborrona aparte los campos con números, el
+  teléfono y el correo.
+- Se tapan los importes, los RUC de demostración y lo que dice una regla con un monto («desde S/
+  0.00», la regla 22): no son de la tarea. El proveedor de la OS pierde su cuenta fuera de cámara,
+  en la base del banco.
+- El administrador sale como «Administrador del sistema»: fuera de cámara se le cambian el nombre
+  **y el cargo**, porque el menú muestra el cargo y no el rol (con solo el nombre decía «Gerencia /
+  Administrador»).
+- Whisper escribe «cien por ciento» como «100%» y la revisión lo cuenta como palabras que faltan:
+  el acta dice «cuando el taller completó el avance».
+- **Quedan viejos dos videos de antes**, porque la pantalla de `main` todavía dice lo de antes:
+  `como-llevar-el-control-documental-de-una-os` (Logística: «Sin cuenta, Gerencia no aprueba»; la
+  OS de `compras/servicios` dice lo mismo) y `como-cerrar-el-costeo-de-un-codigo-interno` (Gerencia:
+  «si el taller ya registró el acta»; el detalle del código dice «El taller todavía no registró la
+  entrega»). Se rehacen cuando se corrijan esos dos textos de la aplicación.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la

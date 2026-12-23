@@ -1,9 +1,12 @@
 // Administración (ADMINISTRACION). Desde el 28/11: los subcontratos de mano de obra pasan a RR. HH.
 // (PR 326), la OC de su oficina (PR 348, 352, 354, 358) y el aviso del código que pasa la entrega (PR 353).
+// Áreas conectadas, entrega 2 (PR 394): el acta de conformidad la registra Administración y el estado de la OT
+// sale de lo registrado.
 const puesto = {
   archivo: 'Manual-de-Administracion',
   // En el banco no hay activos: estos tres salen en la ficha de cada uno (activos/formularios.tsx).
-  botonesSinVer: ['Cargar SOAT o seguro', 'Vender o traspasar', 'Adjuntar documento notarial'],
+  // «Registrar entrega» sale en la cabecera de una OT terminada con la salida liberada.
+  botonesSinVer: ['Cargar SOAT o seguro', 'Vender o traspasar', 'Adjuntar documento notarial', 'Registrar entrega'],
   cuenta: 'administracion',
   titulo: 'Administración',
   subtitulo: 'La OT de cada unidad, las garantías, los gastos y lo que compra la oficina',
@@ -23,6 +26,7 @@ const puesto = {
     ],
     registras: [
       'La **OT** de cada unidad aprobada, con su código interno y su fecha de entrega; la pausas o la reanudas con su motivo.',
+      'El **acta de conformidad** de la unidad que se entrega, y el aviso a Portería de que puede salir.',
       'La OT de **garantía** de un reclamo, o «No procede» con su motivo, y la garantía terminada.',
       'Los **subcontratos de otros terceros** y sus recibos; el **tipo de cambio**.',
       'Los **requerimientos de Administración** y la **OC de tu oficina**, que marcas «Recibido».',
@@ -38,10 +42,13 @@ const puesto = {
     ],
   },
   nuevo: [
+    'El **acta de conformidad la registras tú**: cuando la OT está terminada y su salida liberada, toca [[Registrar entrega]] en su cabecera, con quién recibe, su cargo, los meses de garantía y tus observaciones. La OT pasa sola a «Entregada». Si ya la entregó la salida del vehículo, el botón se llama «Registrar acta»: sin acta no se marca «Facturada».',
+    'El **estado de la OT sale de lo registrado**: el primer registro del taller la pasa a «En proceso», el avance al 100 % a «Terminada», y el acta o la salida del vehículo a «Entregada». La cabecera dice desde cuándo y por qué. Iniciarla ya no pide etapas.',
+    'En **Órdenes de trabajo**, el filtro «Falta el acta» junta las terminadas que esperan su acta y las entregadas sin ella (por la salida del vehículo), estas con su marca «Sin acta».',
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     '**Control de activos**: registras cada vehículo y equipo de la empresa con su placa, modelo y VIN, cargas su SOAT y su seguro con el vencimiento (te avisa a ti y a Gerencia a los 30, 15 y 7 días) y registras su venta o traspaso con los documentos notariales. Tesorería sube el pago; Contabilidad y Gerencia lo consultan. Bajas su reporte en Excel o PDF.',
     '**Gastos del mes**: los registra Tesorería al pagarlos, con su comprobante. Ves cuánto se va gastando en el año, el mes, la semana y el día, y bajas el reporte en Excel o PDF.',
-    '**Órdenes de servicio** (en Consultas): cada OS con la cuenta del proveedor, que también sale en su PDF, y su control documental: la conformidad del supervisor, la factura, la guía, el informe y el voucher de la detracción. Sin cuenta, Gerencia no la puede aprobar.',
+    '**Órdenes de servicio** (en Consultas): cada OS con la cuenta del proveedor, que también sale en su PDF, y su control documental: la conformidad del supervisor, la factura, la guía, el informe y el voucher de la detracción. Sin cuenta, Gerencia la aprueba con un motivo, y Tesorería no la paga hasta que Logística la registre.',
     '**Mis órdenes de compra**: haces la OC de lo de tu oficina sin requerimiento. Gerencia la aprueba, Tesorería la paga y te avisa a ti y a tu área, y cuando llega la marcas «Recibido». No pasa por el almacén ni por el conductor.',
     'El PDF de una OC que espera a Gerencia ya se descarga, con la marca **POR APROBAR** en cada hoja: no se envía al proveedor. La franja «COMPRA PARA» dice si es para PRODUCCIÓN u OFICINA.',
     'En **Órdenes de compra** ves solo las OC que te tocan, ya no las de las otras áreas.',
@@ -87,13 +94,23 @@ const puesto = {
       ],
     },
     {
+      titulo: 'Registrar el acta de conformidad',
+      cuando: 'Cuando la OT está terminada y su salida liberada: te llega a «Te toca».',
+      pasos: [
+        'En **Órdenes de trabajo**, abre la OT terminada. La cabecera dice desde cuándo está terminada y por qué: nadie la pasó a mano.',
+        'Ve a la pestaña **Entrega**: la tarjeta «Salida de la unidad» dice que la salida ya está liberada y que el siguiente paso es tuyo.',
+        'Toca [[Registrar entrega]], arriba a la derecha en la cabecera: quién recibe la unidad, su cargo, los meses de garantía y tus observaciones. Guárdala: la OT pasa a «Entregada».',
+        'Sigue con el aviso a Portería de que la unidad puede salir. El acta queda con su número y no se borra.',
+      ],
+    },
+    {
       titulo: 'Atender un reclamo de garantía',
       cuando: 'Cuando Ventas registra un reclamo: te llega el aviso y espera su OT.',
       pasos: [
         'Entra a **Garantías** y abre el reclamo que dice «Espera su OT».',
         'Si procede, abre su OT de garantía: es la OT de garantía de siempre, que aprueba Gerencia.',
         'Si no es una garantía, ciérralo como «No procede» y escribe por qué.',
-        'Cuando el taller termina, en la OT da por terminada la garantía con lo que se hizo. Eso le avisa a Calidad, que anota la causa y lo cierra.',
+        'Cuando el taller termina, en la OT da por terminada la garantía con lo que se hizo: la OT pasa sola a «Terminada». Eso le avisa a Calidad, que anota la causa y lo cierra.',
       ],
     },
     {
