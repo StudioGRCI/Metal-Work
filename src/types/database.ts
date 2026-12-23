@@ -24344,6 +24344,12 @@ export type Database = {
         }
         Returns: string
       }
+      oc_con_devolucion_por_resolver: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
       oc_nace_de_un_rqa: {
         Args: {
           p_orden_compra: string | null
@@ -25646,6 +25652,16 @@ export type Database = {
           p_etapa: string | null
         }
         Returns: boolean
+      }
+      reabrir_avisos_del_metrado: {
+        Args: {
+          p_requerimiento: string | null
+          p_material: string | null
+          p_metrado_que_bajo: number | null
+          p_cantidad_que_subio: number | null
+          p_linea?: string | null
+        }
+        Returns: null
       }
       reabrir_costeo_codigo: {
         Args: {

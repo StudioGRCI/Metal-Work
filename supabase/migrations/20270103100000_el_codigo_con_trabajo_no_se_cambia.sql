@@ -30,6 +30,14 @@
 -- instante de la corrección, entra con el código de antes como con cualquier otro
 -- que todavía no es de una unidad.
 -- Idempotente: funciones y disparadores se vuelven a crear.
+-- Va después de la 20270101100000, que trae la marca «No la lleva»: sin su tabla,
+-- esta entraría y todo cambio de código caería con un error del motor.
+do $$
+begin
+  if to_regclass('public.codigo_areas_que_no_lleva') is null then
+    raise exception 'Falta la migración 20270101100000 (codigo_areas_que_no_lleva): se aplica antes que esta.';
+  end if;
+end $$;
 
 -- 1. Qué lleva un código -------------------------------------------------------------
 -- «5 requerimientos», «2 órdenes de compra», «3 etapas», o null si no lleva nada
