@@ -49,7 +49,7 @@ begin
   returning id::text into v;
   perform set_config('prueba.prov_os', v, true);
   foreach v in array array['rq', 'oc18', 'oc18b', 'oc18c', 'oc18d', 'i4', 'oc24', 'oc24b', 'os28', 'os28b',
-                           'i1', 'i1b', 'i2', 'i3', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'pf', 'f24', 'f24x', 'f24y', 'f24p', 'f24c', 'd24a', 'c24a', 'c24b', 'ps1', 'ps2'] loop
+                           'i1', 'i1b', 'i2', 'i3', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'pf', 'f24', 'f24z', 'f24x', 'f24y', 'f24p', 'f24c', 'd24a', 'c24a', 'c24b', 'ps1', 'ps2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
@@ -145,14 +145,11 @@ select test.afirmar(
      from public.reglas_entre_areas_cambios c
     where c.regla_codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'CUENTA_BANCARIA_PARA_APROBAR')),
   'cada una con su fila en el historial, como entrega del sistema');
--- La 24 (pago a cuenta) sigue frenando en esta entrega y nadie la pasa a «Avisa»:
--- una regla que no gobierna su candado solo puede frenar.
+-- La 24 (pago a cuenta) no se entregó aquí: se gobierna y pasa a «Avisa» en
+-- su propia entrega, la 24A (migración 20270112100000, check 594).
 select test.afirmar(
-  (select modo = 'FRENA' and not gobernada from public.reglas_entre_areas where codigo = 'FACTURA_REGISTRADA_PARA_PAGAR')
-  and not exists (select 1 from public.reglas_entre_areas_cambios c where c.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR'),
-  'la regla 24 sigue en «Frena», sin gobernar su candado');
-select test.debe_fallar($$ select pg_temp.regla('FACTURA_REGISTRADA_PARA_PAGAR', 'AVISA', 'Check 582: ensayo') $$,
-  'ni el administrador la pasa a «Avisa» en esta entrega', 'todavía no gobierna su candado');
+  (select modo = 'AVISA' and gobernada from public.reglas_entre_areas where codigo = 'FACTURA_REGISTRADA_PARA_PAGAR'),
+  'la regla 24 avisa desde su propia entrega, la 24A');
 select test.afirmar(
   (select array_agg(r.codigo || ':' || r.permiso_que_espera || ':' || r.permiso_que_debe || ':' || r.documento_tipo || ':' || r.funcion_que_ve
                     order by r.numero)
@@ -357,23 +354,9 @@ select test.afirmar((select estado = 'SIN_USAR' from pg_temp.pendiente('ENTREGA_
   'la OC anulada suelta el motivo de Almacén: no queda nada abierto a su nombre');
 
 -- ============================================ 3. Regla 24: Tesorería paga a cuenta antes de la factura
--- Queda en «Frena» en esta entrega (sección 0). Lo que la base ya tiene para
--- cuando se entregue se prueba aquí gobernándola dentro de esta transacción,
--- como la gobernaba la migración. Antes, lo que vale en esta entrega: Tesorería
--- no paga a cuenta la OC con factura ni con un motivo.
-select pg_temp.como('tesoreria');
-set local role authenticated;
-select test.debe_fallar($$ select public.entre_areas_seguir('FACTURA_REGISTRADA_PARA_PAGAR', 'ORDEN_COMPRA', pg_temp.id('oc24'),
-  'El proveedor no despacha sin el adelanto') $$, 'con la regla 24 en «Frena», ningún motivo deja seguir', 'todavía no se puede seguir');
-select test.debe_fallar($$ select pg_temp.pagar('p0', 'oc24', 100) $$,
-  'y la OC con factura se paga por su factura, como antes', 'va con factura');
-reset role;
-update public.reglas_entre_areas
-   set gobernada = true, pide_motivo = true, permiso_que_debe = 'adquisiciones.registrar',
-       paso = 'Registra la factura de la compra.', documento_tipo = 'ORDEN_COMPRA', documento_tabla = 'ordenes_compra_materiales',
-       permiso_que_espera = 'tesoreria.registrar_pagos', funcion_que_ve = 've_la_orden_de_compra'
- where codigo = 'FACTURA_REGISTRADA_PARA_PAGAR';
-select pg_temp.regla('FACTURA_REGISTRADA_PARA_PAGAR', 'AVISA', 'Check 582: se ensaya el pago a cuenta.');
+-- Gobernada y en «Avisa» desde la entrega 24A (migración 20270112100000): aquí,
+-- lo de la OC con su factura; lo del RUC (la factura sin OC, la de otra OC del
+-- mismo proveedor), en el check 594.
 select set_config('prueba.total24', public.total_orden_compra(pg_temp.id('oc24'))::text, true);
 select pg_temp.como('comprador');
 set local role authenticated;
@@ -695,6 +678,19 @@ select test.afirmar(
   not exists (select 1 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24') and anulado_en is null)
   and (select sum(monto) = 100 from public.pagos_adquisicion where adquisicion_id = pg_temp.id('f24p') and anulado_en is null),
   'anular un pago a cuenta lo suelta de la factura: vuelve a deberse');
+
+-- Tesorería paga lo que falta de la factura de la OC 24. Desde la entrega 24A,
+-- lo pagado a cuenta lo toma cualquier factura del RUC del proveedor: con esta
+-- debiendo algo, el pago a cuenta de la OC 24b (del mismo proveedor) se
+-- descontaría de ella, y lo de abajo es lo de una OC que espera su factura.
+select set_config('prueba.saldo24', (select (a.total - coalesce((select sum(x.monto) from public.pagos_adquisicion x
+                                                                   where x.adquisicion_id = a.id and x.anulado_en is null), 0))::text
+                                       from public.adquisiciones a where a.id = pg_temp.id('f24')), true);
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select public.registrar_pago_factura(pg_temp.id('f24z'), pg_temp.id('f24'), current_setting('prueba.hoy')::date,
+  current_setting('prueba.saldo24')::numeric, 'OP-582-F2', pg_temp.subir('pagos-facturas', 'f24'), current_setting('prueba.caja')::uuid, null);
+reset role;
 
 -- 3.3 Vuelve a «Frena».
 select pg_temp.regla('FACTURA_REGISTRADA_PARA_PAGAR', 'FRENA', 'Check 582: la OC con factura vuelve a esperar a Contabilidad.');

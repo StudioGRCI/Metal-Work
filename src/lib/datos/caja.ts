@@ -1,9 +1,9 @@
 import 'server-only'
 
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
-import { CAJA_NO_SE_MOVIO, CAJA_SIN_LEER, monedaDeCuenta, tipoPropioDelOrigen, type CuentaParaPagar, type TipoDeLaCaja } from '@/lib/dominio/caja'
+import { CAJA_NO_SE_MOVIO, CAJA_SIN_LEER, DIAS_DE_LO_ANOTADO, monedaDeCuenta, tipoPropioDelOrigen, type CuentaParaPagar, type TipoDeLaCaja } from '@/lib/dominio/caja'
 import type { CodigoParaElegir } from '@/lib/dominio/codigos-internos'
-import { fecha as textoFecha, hoyLima, type CodigoMoneda } from '@/lib/format'
+import { fecha as textoFecha, hoyLima, sumarDias, type CodigoMoneda } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
 /*
@@ -206,8 +206,21 @@ export async function cajaDelDia(dia: string, { conCodigos = true }: { conCodigo
  */
 export async function cuentasParaPagar(): Promise<CuentaParaPagar[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('caja_del_dia', { p_fecha: hoyLima() })
+  const hoy = hoyLima()
+  const [{ data, error }, aMano] = await Promise.all([
+    supabase.rpc('caja_del_dia', { p_fecha: hoy }),
+    supabase
+      .from('movimientos_caja')
+      .select('caja_id, tipo, monto, fecha, descripcion')
+      .eq('origen', 'MANUAL')
+      .is('anulado_en', null)
+      .gte('fecha', sumarDias(hoy, -DIAS_DE_LO_ANOTADO))
+      .order('fecha', { ascending: false })
+      .limit(1000),
+  ])
   if (error) throw new Error(`No se pudieron leer las cuentas de la caja: ${error.message}`)
+  // Sin esto se paga igual, y la ventana dice que no se pudo leer (`a_mano: null`).
+  if (aMano.error) console.error(`No se pudo leer lo anotado a mano en la caja: ${aMano.error.message}`)
   return (data ?? []).flatMap((c) =>
     c.caja_id && c.activa
       ? [
@@ -219,6 +232,11 @@ export async function cuentasParaPagar(): Promise<CuentaParaPagar[]> {
             moneda: monedaDeCuenta(c.moneda),
             fecha_inicio: c.fecha_inicio ?? '',
             cerrada_hasta: c.ultimo_cierre,
+            a_mano: aMano.error
+              ? null
+              : aMano.data
+              .filter((m) => m.caja_id === c.caja_id)
+              .map((m) => ({ tipo: m.tipo === 'INGRESO' ? 'INGRESO' : 'EGRESO', monto: Number(m.monto), fecha: m.fecha, descripcion: m.descripcion })),
           },
         ]
       : [],

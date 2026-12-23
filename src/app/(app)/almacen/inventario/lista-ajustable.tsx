@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { AbiertosDelMaterial } from '@/components/compras/abiertos-del-material'
+import { AvisosSinRespuesta, useEnDuda } from '@/components/ui/aviso-sin-respuesta'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
@@ -172,6 +173,7 @@ export function ListaAjustable({
   const conCuadro = fotos.pone || materiales.some((m) => m.foto)
   // Lo que se guardó de una foto, para el lector: una región para toda la lista.
   const [dichoDeFoto, setDichoDeFoto] = useState('')
+  const { enDuda, anotar } = useEnDuda()
   const guardado = useSyncExternalStore(suscribir, () => leerGuardado(clave), () => '{}')
   const editados = useMemo(() => aEditados(guardado), [guardado])
   const setEditados = useCallback(
@@ -310,6 +312,7 @@ export function ListaAjustable({
       <p role="status" className="sr-only" data-dicho-de-foto="">
         {dichoDeFoto}
       </p>
+      <AvisosSinRespuesta enDuda={enDuda} enLaLista={(id) => materiales.some((m) => m.id === id)} />
       <Tabla apilada>
         <TablaCabecera>
           <tr>
@@ -335,7 +338,18 @@ export function ListaAjustable({
                   <TD className="align-top">
                     <div className="flex items-start gap-3">
                     {conCuadro && (
-                      <FotoDelMaterial material={m.id} descripcion={m.descripcion} codigo={m.codigo} foto={m.foto} pone={fotos.pone} cuentaId={fotos.cuentaId} alDecir={setDichoDeFoto} />
+                      <FotoDelMaterial
+                        material={m.id}
+                        descripcion={m.descripcion}
+                        codigo={m.codigo}
+                        foto={m.foto}
+                        pone={fotos.pone}
+                        cuentaId={fotos.cuentaId}
+                        alDecir={(texto, sinRespuesta = false) => {
+                          setDichoDeFoto(sinRespuesta ? '' : texto)
+                          anotar(m.id, sinRespuesta ? { texto, href: `/almacen/inventario?q=${encodeURIComponent(m.codigo)}` } : null)
+                        }}
+                      />
                     )}
                     <div className="min-w-0 flex-1">
                     <p className="font-medium text-texto">{m.descripcion}</p>

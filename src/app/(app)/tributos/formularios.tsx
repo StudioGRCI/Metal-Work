@@ -605,6 +605,7 @@ export function PagarOrden({
             key={`${vez}:${pago.id}`}
             id={pago.id}
             ordenId={orden.id}
+            monto={orden.monto}
             emitida={emitida}
             hoy={hoy}
             cuentas={cuentas}
@@ -622,6 +623,7 @@ export function PagarOrden({
 function FormularioPago({
   id,
   ordenId,
+  monto,
   emitida,
   hoy,
   cuentas,
@@ -632,6 +634,8 @@ function FormularioPago({
 }: {
   id: string
   ordenId: string
+  /** Lo que se paga: el total de la orden. */
+  monto: number
   emitida: string
   hoy: string
   cuentas: CuentaParaPagar[]
@@ -665,7 +669,7 @@ function FormularioPago({
           <Campo etiqueta="N.º de operación" htmlFor={`${prefijo}-operacion`} requerido ayuda="El que sale en la constancia.">
             <Entrada id={`${prefijo}-operacion`} name="operacion" required maxLength={60} autoComplete="off" className="tabular" />
           </Campo>
-          <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} prefijo={prefijo} />
+          <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} monto={monto} prefijo={prefijo} />
         </div>
         <Campo etiqueta="Constancia del pago" htmlFor={`${prefijo}-archivo`} requerido>
           <ElegirArchivo id={`${prefijo}-archivo`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_SUBCONTRATOS} required />

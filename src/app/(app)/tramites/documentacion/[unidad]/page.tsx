@@ -2,6 +2,7 @@ import { CircleCheck, CircleDashed, ExternalLink } from 'lucide-react'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 
+import { ImagenDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { ConRotulo } from '@/components/ui/con-rotulo'
@@ -10,6 +11,8 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cargarHoja, documentosDeLaUnidad, type DocumentoDeUnidad, type HojaDeUnidad } from '@/lib/datos/documentacion-unidad'
+import { imagenDelCodigo } from '@/lib/datos/imagenes-de-codigo'
+import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import {
   ACTIVIDAD,
   CLASE_DOCUMENTO,
@@ -55,6 +58,9 @@ export default async function PaginaDocumentacionDeLaUnidad({ params, searchPara
   const clases = CLASES_DOCUMENTO.filter((c) => subeLaClase(c, permisos))
   const faltan = documentosQueFaltan(hoja.actividad, hoja.documentos, hoja.facturas_mwp)
   const nombre = nombreDeLaUnidadDocumentada(hoja)
+  // El diseño va por el código: sin él, la unidad todavía no puede llevarlo.
+  const codigo = hoja.codigo_interno && esUnidadDeDiseno(normalizarCodigo(hoja.codigo_interno)) ? normalizarCodigo(hoja.codigo_interno) : null
+  const imagen = codigo ? await imagenDelCodigo(codigo) : null
 
   return (
     <>
@@ -64,6 +70,11 @@ export default async function PaginaDocumentacionDeLaUnidad({ params, searchPara
         migas={[{ titulo: 'Trámites', ruta: '/tramites' }, { titulo: 'Documentación de unidades', ruta: '/tramites/documentacion' }, { titulo: nombre }]}
         acciones={registra ? <EditarHoja hoja={hoja} hoy={hoyLima()} /> : undefined}
         estado={<AvisoDeLaUnidad donde="hoja" />}
+        imagen={
+          codigo && (imagen || registra) ? (
+            <ImagenDelCodigo codigo={codigo} unidad={hoja.placa} imagen={imagen} pone={registra} cuentaId={perfil.id} />
+          ) : undefined
+        }
       />
       {consulta.archivo === 'fallo' && (
         <AvisoEnfocado rol="alert" className="mb-4">
