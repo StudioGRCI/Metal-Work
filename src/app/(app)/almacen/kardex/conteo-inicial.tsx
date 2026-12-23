@@ -216,7 +216,8 @@ export function ConteoInicial() {
           cosa: 'ningún material',
           cosas: 'materiales',
           entraron: yaEstaban + pendientes.length - fallaron.length,
-          total: yaEstaban + pendientes.length,
+          // También las filas con errores: tampoco entraron.
+          total: yaEstaban + pendientes.length + (filas ?? []).filter((f) => f.estado === 'ERROR').length,
           motivos: fallaron,
           sinSaber: sinRespuesta,
           // Con otra fecha es otro conteo, y la ventana vuelve a abrirse con la de hoy.

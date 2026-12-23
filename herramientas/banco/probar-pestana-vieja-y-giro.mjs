@@ -913,7 +913,7 @@ if (!(await consulta(`select 1 from ordenes_trabajo where cotizacion_pdf_id is n
  * «de antes» con los disparadores apagados.
  */
 async function ordenParaElCronograma() {
-  const [orden] = await consulta(`select id, plan_etapas_manual from ordenes_trabajo
+  const [orden] = await consulta(`select id, numero, plan_etapas_manual from ordenes_trabajo
                                   where cotizacion_pdf_id is null and estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA', 'BORRADOR') order by numero limit 1`)
   if (orden.plan_etapas_manual) {
     await base.query('begin')
@@ -8843,7 +8843,7 @@ if (corre('1ze-cronograma')) {
   await pagina.waitForTimeout(600)
   const aLaVista = await lineaALaVista(pagina)
   await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1ze-cronograma.png') })
-  comprobar(new URL(pagina.url()).pathname === '/' && dice.startsWith('El cronograma no se guardó. ') && dice.endsWith(VOLVER) && aLaVista,
+  comprobar(new URL(pagina.url()).pathname === '/' && dice.startsWith(`El cronograma de la orden ${orden.numero} no se guardó. `) && dice.endsWith(VOLVER) && aLaVista,
     `[Diseño 390] 1ze-cronograma. en el Dashboard, la línea dice que el cronograma no entró y por qué (a la vista ${aLaVista}, «${dice}»)`)
   await pagina.locator('[data-ida-que-no-salio] a').click()
   await pagina.waitForURL((u) => u.pathname === `/ordenes/${orden.id}`, { timeout: 20000 }).catch(() => {})

@@ -280,8 +280,8 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
           cosa: 'ningún movimiento',
           cosas: 'movimientos',
           entraron: yaEstaban + orden.length - fallaron.length,
-          // También las salidas sin foto y los ingresos por elegir: tampoco entraron.
-          total: yaEstaban + listas.filter((f) => resultados[f.id]?.estado !== 'ok').length + sinElegir.length,
+          // También las salidas sin foto, los ingresos por elegir y las filas con errores: tampoco entraron.
+          total: yaEstaban + (filas ?? []).filter((f) => f.estado === 'ERROR').length + listas.filter((f) => resultados[f.id]?.estado !== 'ok').length + sinElegir.length,
           motivos: fallaron,
           sinSaber: fallaron.some((m) => m === NO_SE_CONFIRMO || quedoEnDuda(m)),
           otraVez: 'Vuelve a cargarla, con sus fotos: lo registrado no se duplica.',

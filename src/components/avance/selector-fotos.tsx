@@ -551,7 +551,7 @@ export function useEnvioDeLaVentana(
       if (dicho !== motivo) return decir({ tono: 'no-entro', motivo: dicho })
       // Sin respuesta, o el servidor cayó a medio camino: pudo entrar.
       const enDuda = pudoHaberEntrado(motivo) || motivo === FALLO_DEL_SERVIDOR
-      decir({ tono: enDuda ? 'en-duda' : 'no-entro', motivo })
+      decir({ tono: enDuda ? 'en-duda' : 'no-entro', motivo: sinPedirRecargar(motivo) })
     }
   }
 
