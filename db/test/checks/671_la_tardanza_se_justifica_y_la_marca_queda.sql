@@ -19,10 +19,11 @@ select test.crear_usuario('Rosa', 'Humanos', 'rrhh671@demo.pe', 'RECURSOS_HUMANO
 select test.crear_usuario('Raúl', 'Humanos', 'rrhh2.671@demo.pe', 'RECURSOS_HUMANOS', :'sede_id') as rrhh2_id \gset
 select test.crear_usuario('Pedro', 'Portón', 'porteria671@demo.pe', 'PORTERO', :'sede_id') as portero_id \gset
 select test.crear_usuario('Gema', 'Gerente', 'gerencia671@demo.pe', 'GERENTE', :'sede_id') as gerente_id \gset
+select test.crear_usuario('Sergio', 'General', 'general671@demo.pe', 'SUPERVISOR_GENERAL', :'sede_id') as general_id \gset
 select test.crear_usuario('Ada', 'Admin', 'admin671@demo.pe', 'ADMIN', :'sede_id') as admin_id \gset
 select set_config('prueba.rrhh', :'rrhh_id', true), set_config('prueba.rrhh2', :'rrhh2_id', true),
        set_config('prueba.portero', :'portero_id', true), set_config('prueba.gerente', :'gerente_id', true),
-       set_config('prueba.admin', :'admin_id', true);
+       set_config('prueba.admin', :'admin_id', true), set_config('prueba.general', :'general_id', true);
 select set_config('prueba.' || k, gen_random_uuid()::text, true)
   from unnest(array['olga', 'm1', 'm2', 'm3', 'm4', 'salida', 'pago']) k;
 -- Cuatro días pasados del mismo mes, desde que los descuentos se restan.
@@ -170,6 +171,14 @@ begin
   perform test.afirmar((pg_temp.marca('m1')).tardanza_minutos = 150, 'Portería ve la marca que tomó');
   select count(*) into n from public.tardanzas_justificadas;
   perform test.afirmar(n = 0, format('pero no por qué se justificó: ve %s', n));
+  reset role;
+  -- Quien lee la auditoría tampoco lo encuentra ahí.
+  perform pg_temp.como('general');
+  set local role authenticated;
+  perform test.afirmar(public.tiene_permiso('auditoria.ver') and exists (select 1 from public.audit_log), 'Supervisión General lee la auditoría');
+  perform test.afirmar((select count(*) from public.tardanzas_justificadas) = 0
+                       and not exists (select 1 from public.audit_log a where a.tabla = 'tardanzas_justificadas' or a::text like '%Tenía permiso por la mañana%'),
+    'y no el motivo: ni en su tabla ni en la auditoría');
   reset role;
   foreach k in array array['rrhh', 'gerente'] loop
     perform pg_temp.como(k);

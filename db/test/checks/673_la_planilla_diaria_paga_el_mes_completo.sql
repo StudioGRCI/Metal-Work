@@ -10,7 +10,8 @@
 --   4. Entre su ingreso y su baja; tampoco lo que ya paga un recibo por honorarios
 --      o un pago de la oficina.
 --   5. Quien entra o se va a mitad de mes cobra sus días de calendario, cualquiera
---      sea el día; una semana de cierre se paga; faltar cuesta igual en toda semana.
+--      sea el día; una semana de cierre se paga; faltar cuesta igual en toda semana. Y
+--      a quien un recibo le pagó una quincena, la planilla le completa el mes de 30 días.
 --   6. RR. HH. manda la planilla: cobra su remuneración entera, una sola vez;
 --      anulada, el descanso vuelve a esperar. Al costo de los códigos no va.
 -- Los reportes se ponen a mano, ya validados: el supervisor solo registra los de
@@ -31,7 +32,7 @@ select set_config('prueba.' || k, gen_random_uuid()::text, true)
 -- un feriado entre semana y otro en domingo.
 update public.empresa set dias_laborables = '{1,2,3,4,5,6}';
 delete from public.dias_de_taller_anteriores;
-update public.feriados set laborable = true where fecha between date '2026-01-01' and date '2026-12-20';
+update public.feriados set laborable = true where fecha between date '2025-12-01' and date '2026-12-20';
 insert into public.feriados (fecha, nombre, laborable)
 values (date '2026-10-08', 'Feriado de la prueba', false), (date '2026-11-01', 'Feriado en domingo', false)
 on conflict (fecha) do update set laborable = false;
@@ -164,20 +165,28 @@ end $$;
 -- ------------------------------------------------- 5. Entradas, salidas, cierres y semanas sin ir
 -- Una persona por cada día de entrada y otra por cada día de salida de febrero,
 -- octubre y noviembre, sin ninguna falta entre sus fechas; y otra por cada semana
--- entera que se puede faltar. Lo esperado se cuenta aparte: 8 horas por cada día de
+-- entera que se puede faltar. Mayo termina en domingo. Lo esperado se cuenta aparte: 8 horas por cada día de
 -- calendario, y 240 a quien estuvo todo el mes.
 savepoint fechas;
 set local session_replication_role = replica;
-create temporary table quien (id uuid primary key default gen_random_uuid(), mes date, ingreso date, baja date, falta date, esperado numeric) on commit drop;
+create temporary table quien (id uuid primary key default gen_random_uuid(), mes date, ingreso date, baja date, falta date, recibo_de date, recibo_a date, esperado numeric) on commit drop;
 insert into quien (mes, ingreso, baja)
-select m, d::date, null from unnest(array['2026-02-01', '2026-10-01', '2026-11-01']::date[]) m, generate_series(m, m + interval '1 month - 1 day', interval '1 day') d
+select m, d::date, null from unnest(array['2026-02-01', '2026-05-01', '2026-10-01', '2026-11-01']::date[]) m, generate_series(m, m + interval '1 month - 1 day', interval '1 day') d
 union all
-select m, date '2025-01-01', d::date from unnest(array['2026-02-01', '2026-10-01', '2026-11-01']::date[]) m, generate_series(m, m + interval '1 month - 1 day', interval '1 day') d;
+select m, date '2025-01-01', d::date from unnest(array['2026-02-01', '2026-05-01', '2026-10-01', '2026-11-01']::date[]) m, generate_series(m, m + interval '1 month - 1 day', interval '1 day') d;
 -- Las semanas de lunes a domingo que caen enteras en el mes.
 insert into quien (mes, ingreso, falta)
 select m, date '2025-01-01', d::date from unnest(array['2026-02-01', '2026-11-01']::date[]) m, generate_series(m, m + interval '1 month - 7 days', interval '1 day') d
  where extract(isodow from d) = 1;
+-- Una quincena, la primera o la segunda, la paga un recibo.
+insert into quien (mes, ingreso, recibo_de, recibo_a)
+select m, date '2025-01-01', q.de, q.a from unnest(array['2026-02-01', '2026-05-01', '2026-10-01', '2026-11-01']::date[]) m,
+       lateral (values (m, m + 14), (m + 15, (m + interval '1 month - 1 day')::date)) q(de, a);
 update quien set esperado = case
+  -- Lo que al mes de 30 días le falta fuera de los días del recibo.
+  when recibo_de = mes then 240 - 15 * 8
+  -- La segunda quincena del recibo cierra el mes: a la planilla le quedan los 15 primeros días.
+  when recibo_de is not null then 15 * 8
   when ingreso <= mes and coalesce(baja, 'infinity') >= mes + interval '1 month - 1 day'
        then 240 - case when falta is null then 0 else 56 end
   else 8 * (least(coalesce(baja, 'infinity'), (mes + interval '1 month - 1 day')::date) - greatest(ingreso, mes) + 1) end;
@@ -185,6 +194,11 @@ insert into public.trabajadores (id, nombres, apellidos, dni, planilla, fecha_in
 select q.id, 'Prueba', 'Fechas 673', '7' || lpad(row_number() over ()::text, 7, '0'), 'TALLER', q.ingreso, q.baja, q.baja is null, (select id from public.areas where codigo = 'MTZ')
   from quien q;
 insert into public.trabajador_remuneraciones (trabajador_id, remuneracion_mensual) select id, 2400 from quien;
+insert into public.rxh_personal (trabajador_id, nombre, ruc, numero, fecha_emision, periodo_desde, periodo_hasta, monto_fijo, monto_bruto,
+                                 archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
+select q.id, 'Fechas 673', '10700006731', 'E001-' || row_number() over (order by q.mes, q.recibo_de), q.recibo_a, q.recibo_de, q.recibo_a, 1200, 1200,
+       'prueba/673-' || q.id || '.pdf', 'application/pdf', 1000, pg_temp.id('rrhh')
+  from quien q where q.recibo_de is not null;
 insert into public.reportes_diarios (id, fecha, codigo_interno, asunto, descripcion, registrado_por, visto_gerencia_por, visto_gerencia_en, visto_rrhh_por, visto_rrhh_en)
 select md5('673' || d::date)::uuid, d::date, 'PLANTA', 'Fechas de la prueba 673', 'Trabajo del día, para la prueba.', pg_temp.id('sup'),
        pg_temp.id('sup'), now(), pg_temp.id('rrhh'), now()
@@ -199,12 +213,12 @@ set local session_replication_role = origin;
 do $$
 declare v_mal text;
 begin
-  select string_agg(format('%s al %s%s: %s h y debían ser %s', q.ingreso, coalesce(q.baja::text, 'hoy'), coalesce(', faltó la semana del ' || q.falta, ''), q.da, q.esperado), '; ')
+  select string_agg(format('%s, %s al %s%s: %s h y debían ser %s', q.mes, q.ingreso, coalesce(q.baja::text, 'hoy'), coalesce(', faltó la semana del ' || q.falta, '') || coalesce(', recibo desde el ' || q.recibo_de, ''), q.da, q.esperado), '; ')
     into v_mal
     from (select q.*, coalesce((select sum(p.horas) from public.planilla_diaria_pendiente() p
                                  where p.trabajador_id = q.id and date_trunc('month', p.fecha) = q.mes), 0) as da from quien q) q
    where q.da <> q.esperado;
-  perform test.afirmar(v_mal is null, format('quien entra o se va a mitad de mes cobra sus días, y la semana que falta cuesta 56 horas cualquiera sea (%s)', coalesce(v_mal, 'bien')));
+  perform test.afirmar(v_mal is null, format('quien entra o se va a mitad de mes cobra sus días, y la semana que falta cuesta 56 horas cualquiera sea; con una quincena en un recibo, la otra (%s)', coalesce(v_mal, 'bien')));
 end $$;
 rollback to savepoint fechas;
 

@@ -19,8 +19,12 @@
 --     horas si tiene 28 días). Con sus días de taller completos son 240 horas justas,
 --     tenga los feriados que tenga. Quien entra o se va a mitad de mes cobra 8 horas
 --     por cada día de calendario que estuvo.
+--   * Una semana sin ningún día de taller al que ir (un cierre, o entró ese domingo)
+--     la cobra quien fue algún día de ese mes o de las semanas vecinas.
 --   * Lo que cubre un pago de la oficina o un recibo por honorarios no entra: ni el
---     descanso ni las horas. Quien pasó del taller a la oficina cobra por la planilla
+--     descanso ni las horas. El mes de 30 días se cuenta igual: a quien un recibo le
+--     pagó la primera quincena de febrero, la planilla le paga la otra con lo que le
+--     falta al mes. Quien pasó del taller a la oficina cobra por la planilla
 --     hasta su último día de taller, con el domingo que le sigue. Y el pago de la
 --     oficina no acepta días que ya están en una planilla (20270107120000).
 --   * Las horas trabajadas un domingo o un feriado se siguen pagando aparte, a la
@@ -40,7 +44,7 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "planilla_diaria_pendiente()": ["4c4d84bec5760e3ab374ddd7e41d8534", "a8846c4371be1fcd849f67d579d518b2"],
+    "planilla_diaria_pendiente()": ["12bd6f4a8f1044b1c64ac8c2e679e345", "681683b3f9da255a9de3651623afc4be"],
     "planilla_diaria_por_enviar()": ["a4dcdc0f893e773be2aee980a1634a5c", "ff634a33a57a071d791599ed39923e0f"],
     "enviar_planilla_diaria(uuid)": ["4bb907b618b59f345407bc7043d56cb4", "23fdfd01b23b867fd3fad5dae8b27e21"]
   }';
@@ -82,7 +86,9 @@ alter table public.planilla_diaria_detalle add constraint ck_planilla_diaria_det
 );
 
 -- 2. Qué domingos y feriados faltan pagarle a cada persona -------------------------------------------
-create or replace function public.descansos_sin_pagar()
+-- `p_con_ficha`: también los de quien hoy cobra con recibo por honorarios, para decir
+-- cuántas horas deja fuera la planilla (sección 4).
+create or replace function public.descansos_sin_pagar(p_con_ficha boolean default false)
 returns table (trabajador_id uuid, fecha date, horas numeric)
 language plpgsql
 stable
@@ -100,7 +106,7 @@ begin
     -- El calendario de los meses que tocan esas semanas, con las semanas enteras de sus bordes.
     select d::date as fecha, public.es_laborable(d::date) as laborable,
            d::date - extract(isodow from d)::int + 1 as lunes, date_trunc('month', d)::date as mes
-      from (select min(p.fecha) - 6 as de, max(p.fecha) + 6 as a from presente p) r
+      from (select min(p.fecha) - 7 as de, max(p.fecha) + 7 as a from presente p) r
       cross join generate_series(date_trunc('month', r.de) - interval '6 days',
                                  date_trunc('month', r.a) + interval '1 month 14 days', interval '1 day') d
      where r.de is not null
@@ -115,33 +121,38 @@ begin
       join public.trabajadores w on w.id = u.trabajador_id
   ), meses as materialized (
     select distinct f.trabajador_id, date_trunc('month', x.d)::date as mes
-      from fue f cross join lateral (values (f.lunes), (f.lunes + 6)) x(d)
+      from fue f cross join lateral (values (f.lunes - 1), (f.lunes), (f.lunes + 6), (f.lunes + 7)) x(d)
   ), de_alta as materialized (
-    -- Los días que le tocan a la planilla diaria: entre su ingreso y su baja (o en un
-    -- periodo anterior) y sin un pago de la oficina ni un recibo que los cubra.
-    select m.trabajador_id, m.mes, d.fecha, d.laborable, d.lunes, d.mes = m.mes as del_mes
+    -- Sus días entre el ingreso y la baja (o en un periodo anterior). Los que cubre un pago
+    -- de la oficina o un recibo cuentan para saber si estuvo todo el mes, y no se pagan.
+    select m.trabajador_id, m.mes, d.fecha, d.laborable, d.lunes, d.mes = m.mes as del_mes,
+           exists (select 1 from public.oficina_pagos o
+                    where o.trabajador_id = m.trabajador_id and o.anulado_en is null and d.fecha between o.desde and o.hasta)
+           or exists (select 1 from public.dias_que_paga_un_recibo() q
+                       where q.trabajador_id = m.trabajador_id and d.fecha between q.desde and q.hasta
+                         and not (p_con_ficha and q.desde = '-infinity')) as cubierto
       from meses m
       join persona w on w.id = m.trabajador_id
       join dia d on d.fecha between m.mes - 6 and (m.mes + interval '1 month')::date + 5 and d.fecha <= w.hasta
      where ((d.fecha >= coalesce(w.fecha_ingreso, d.fecha) and d.fecha <= coalesce(w.fecha_baja, d.fecha))
             or exists (select 1 from public.trabajador_periodos e
                         where e.trabajador_id = m.trabajador_id and d.fecha between coalesce(e.ingreso, d.fecha) and e.baja))
-       and not exists (select 1 from public.oficina_pagos o
-                        where o.trabajador_id = m.trabajador_id and o.anulado_en is null and d.fecha between o.desde and o.hasta)
-       and not exists (select 1 from public.dias_que_paga_un_recibo() q
-                        where q.trabajador_id = m.trabajador_id and d.fecha between q.desde and q.hasta)
   ), cuenta as (
     select a.*, extract(day from a.mes + interval '1 month - 1 day')::int as dias_del_mes,
            count(*) filter (where a.del_mes) over (partition by a.trabajador_id, a.mes)
              = extract(day from a.mes + interval '1 month - 1 day')::int as todo_el_mes,
            max(a.fecha) filter (where a.del_mes and not a.laborable) over (partition by a.trabajador_id, a.mes) as ultimo_descanso,
-           bool_or(a.laborable) over (partition by a.trabajador_id, a.mes, a.lunes) as semana_con_taller
+           bool_or(a.laborable and not a.cubierto) over (partition by a.trabajador_id, a.mes, a.lunes) as semana_con_taller
       from de_alta a
   ), toca as (
     select c.trabajador_id, c.fecha,
            -- El descanso de la semana en que fue; si esa semana no tuvo ningún día de
-           -- taller al que ir (un cierre, o entró ese domingo), el de quien fue ese mes.
-           case when not c.laborable and (s.lunes is not null or (not c.semana_con_taller and v.mes is not null))
+           -- taller al que ir (un cierre, o entró ese domingo), el de quien fue ese mes, la
+           -- semana de antes o la de después.
+           case when not c.laborable
+                     and (s.lunes is not null
+                          or (not c.semana_con_taller
+                              and (v.mes is not null or exists (select 1 from fue f where f.trabajador_id = c.trabajador_id and f.lunes in (c.lunes - 7, c.lunes + 7)))))
                      and not (c.todo_el_mes and c.dias_del_mes = 31 and c.fecha = c.ultimo_descanso)
                 then 8 else 0 end
            -- Un febrero se completa a 30 días en su último día.
@@ -150,7 +161,7 @@ begin
       from cuenta c
       left join (select distinct f.trabajador_id, f.lunes from fue f) s on s.trabajador_id = c.trabajador_id and s.lunes = c.lunes
       left join (select distinct f.trabajador_id, f.mes from fue f) v on v.trabajador_id = c.trabajador_id and v.mes = c.mes
-     where c.del_mes and c.fecha <= (now() at time zone 'America/Lima')::date
+     where c.del_mes and not c.cubierto and c.fecha <= (now() at time zone 'America/Lima')::date
   ), pagado as (
     select x.trabajador_id, x.fecha, sum(x.horas) as horas
       from public.planilla_diaria_detalle x
@@ -165,8 +176,8 @@ begin
    where t.horas > coalesce(g.horas, 0);
 end;
 $$;
-revoke all on function public.descansos_sin_pagar() from public, anon, authenticated;
-comment on function public.descansos_sin_pagar() is
+revoke all on function public.descansos_sin_pagar(boolean) from public, anon, authenticated;
+comment on function public.descansos_sin_pagar(boolean) is
   'Los domingos y feriados que faltan pagar a cada persona, con sus 8 horas. Los cobra quien fue al menos un día de taller de esa semana. A quien estuvo todo el mes le cuenta 30 días: en uno de 31 el último no suma y en febrero el último día lleva lo que falta.';
 
 -- 3. La planilla los paga ----------------------------------------------------------------------------
@@ -183,12 +194,14 @@ AS $function$
     select x.trabajador_id, x.fecha, 'DESCANSO', x.horas, 0::numeric, 0::numeric, null::uuid
       from public.descansos_sin_pagar() x
   )
-  -- Lo que paga un recibo por honorarios no lo paga también la planilla diaria. Lo
-  -- que cubre un pago de la oficina, tampoco: solo las extras, que van aparte del sueldo.
+  -- Lo que paga un recibo por honorarios no lo paga también la planilla diaria. Lo que
+  -- cubre un pago de la oficina, tampoco. Las extras no van por día: con sueldo se pagan
+  -- aparte, y a quien cobra con recibo se las paga el que dice que las suma.
   select v.trabajador_id, v.fecha, v.concepto, v.horas, v.horas_tramo1, v.horas_tramo2, v.decision_id
     from todo v
    where not exists (select 1 from public.dias_que_paga_un_recibo() q
-                      where q.trabajador_id = v.trabajador_id and v.fecha between q.desde and q.hasta)
+                      where q.trabajador_id = v.trabajador_id
+                        and case when v.concepto = 'EXTRAS' then q.desde = '-infinity' else v.fecha between q.desde and q.hasta end)
      and (v.concepto = 'EXTRAS'
           or not exists (select 1 from public.oficina_pagos o
                           where o.trabajador_id = v.trabajador_id and o.anulado_en is null
@@ -399,3 +412,32 @@ begin
   return p_id;
 end;
 $function$;
+
+-- 4. A quién deja fuera la planilla -----------------------------------------------------------------
+create or replace function public.planilla_diaria_fuera_por_recibo()
+returns table (trabajador_id uuid, nombre text, horas numeric, desde date, hasta date)
+language plpgsql
+stable security definer
+set search_path to 'public'
+as $$
+begin
+  perform public.exigir_permiso('planilla_diaria.preparar');
+  -- Sus extras no van aquí: las lista la ventana que carga el recibo.
+  return query
+    select v.trabajador_id, t.nombres || ' ' || t.apellidos, sum(v.horas), min(v.fecha), max(v.fecha)
+      from (select x.trabajador_id, x.fecha, x.horas from public.planilla_diaria_validado_sin_pagar() x where x.concepto <> 'EXTRAS'
+            union all
+            select d.trabajador_id, d.fecha, d.horas from public.descansos_sin_pagar(true) d) v
+      join public.trabajador_rxh f on f.trabajador_id = v.trabajador_id and f.activo
+      join public.trabajadores t on t.id = v.trabajador_id
+     where not exists (select 1 from public.rxh_personal x
+                        where x.trabajador_id = v.trabajador_id and x.anulado_en is null
+                          and v.fecha between x.periodo_desde and x.periodo_hasta)
+     group by v.trabajador_id, t.nombres, t.apellidos
+     order by t.apellidos, t.nombres;
+end;
+$$;
+revoke all on function public.planilla_diaria_fuera_por_recibo() from public, anon;
+grant execute on function public.planilla_diaria_fuera_por_recibo() to authenticated;
+comment on function public.planilla_diaria_fuera_por_recibo() is
+  'Quién queda fuera de la planilla diaria porque cobra con recibo por honorarios, con las horas validadas y los domingos y feriados que ningún recibo cubre todavía. Exige planilla_diaria.preparar.';

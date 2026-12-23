@@ -77,9 +77,12 @@ begin
       using ((select public.es_admin()) or (select public.tiene_permiso('rrhh.permisos')) or (select public.tiene_permiso('asistencia.ver'))
              or (select public.tiene_permiso('rrhh.personal')));
   end if;
-  perform public.activar_auditoria('tardanzas_justificadas');
   perform public.activar_registro_de_prueba('tardanzas_justificadas');
 end $$;
+-- Sin auditoría a propósito: copiaría el motivo a `audit_log`, que lee quien no lee los
+-- permisos. No hace falta: la fila no se corrige ni se borra, y quién y cuándo están en
+-- la marca, que sí se audita.
+drop trigger if exists trg_auditoria on public.tardanzas_justificadas;
 
 create or replace function public.fn_tardanza_justificada_inmutable()
 returns trigger

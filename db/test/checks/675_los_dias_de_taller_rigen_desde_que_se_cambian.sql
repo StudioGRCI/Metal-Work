@@ -49,6 +49,7 @@ declare
   v_hoy date := (now() at time zone 'America/Lima')::date;
   v_sabado date := v_hoy + 13 - extract(isodow from v_hoy)::int;
 begin
+  delete from public.feriados where fecha = v_sabado;
   perform test.como_usuario(pg_temp.id('rrhh'));
   set local role authenticated;
   perform test.afirmar(pg_temp.horas('2026-02-01') = 240 and pg_temp.horas('2026-10-01') = 240, 'los dos meses, completos');
@@ -65,7 +66,7 @@ begin
   perform test.afirmar((select array_agg(a.hasta || ' ' || a.dias::text) from public.dias_de_taller_anteriores a) = array[(v_hoy - 1) || ' {1,2,3,4,5,6}'],
     'queda lo que rigió hasta ayer, una vez, aunque se cambie varias veces en el día');
   perform test.afirmar(public.es_laborable(date '2026-10-31') and not public.es_laborable(date '2026-10-25'), 'un sábado pasado sigue siendo de taller');
-  perform test.afirmar(not exists (select 1 from public.feriados where fecha = v_sabado) and not public.es_laborable(v_sabado), 'y los que vienen ya no');
+  perform test.afirmar(not public.es_laborable(v_sabado), 'y los que vienen ya no');
   reset role;
 
   -- 2. Lo que espera no cambia; lo pagado no vuelve.
