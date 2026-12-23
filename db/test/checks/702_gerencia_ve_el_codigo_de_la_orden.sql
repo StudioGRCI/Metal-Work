@@ -83,10 +83,12 @@ select pg_temp.como('almacenero'); set local role authenticated;
 select test.metrado_autorizado();
 select public.rq_revisar_stock(pg_temp.id(x), '[{"item": 1, "en_stock": 0}]', null) from unnest(array['rq1', 'rq2']) x;
 reset role;
-select pg_temp.como('comprador'); set local role authenticated;
--- La de antes del 2026-10-16: enlaza el RQ sin decir qué insumo cubre cada línea.
+select pg_temp.como('comprador');
+-- La de antes del 2026-10-16: enlaza el RQ sin decir qué insumo cubre cada línea. Va con la
+-- sesión de Logística pero sin su rol: ninguna pantalla llama ya a esa función.
 select public.emitir_compra_del_requerimiento(pg_temp.id('rq_oc'), pg_temp.id('rq1'), null, pg_temp.id('proveedor'), null,
   jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('disco'), 'cantidad', 4, 'precio', 20)), null, 'CONTADO', 0, 'PEN', true);
+set local role authenticated;
 select public.emitir_compra_de_requerimientos(pg_temp.id('rq_rech'),
   (select jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('disco'), 'cantidad', 4, 'precio', 20, 'insumos', jsonb_build_array(l.id)))
      from public.requerimiento_lineas l where l.requerimiento_id = pg_temp.id('rq2')),
