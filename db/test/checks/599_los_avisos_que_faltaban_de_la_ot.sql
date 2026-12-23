@@ -2,10 +2,11 @@
 -- StudioGRCI, 2026-12-23). El dinero va en el 600 y el taller en el 601.
 --   1. La venta tiene su OT con código: Contabilidad se entera de que ya se
 --      factura, y el aviso se cierra cuando la factura cubre la unidad entera,
---      no con el adelanto; anulada la factura, vuelve a avisar. También cuando
---      el código llega después de la OT.
+--      no con el adelanto; anulada la factura, vuelve a avisar y lo dice. También
+--      cuando el código llega después de la OT o se corrige.
 --   2. La OT termina con el vehículo en la planta: Requerimientos lo sabe, y su
---      aviso se cierra cuando Tesorería revisa la salida.
+--      aviso se cierra cuando se pide la revisión de la salida, o cuando deja de
+--      ser cierto (la OT se reabrió, o la anulada ya tiene la que la reemplaza).
 --   3. Tesorería libera la salida: a quien registra el acta le llega que falta,
 --      hasta que la registra.
 --   4. Gerencia anula la OT: a cada cuenta un solo aviso, con lo que a ella le
@@ -219,7 +220,8 @@ select public.anular_factura_venta(pg_temp.id('f2'), 'Salió con el RUC equivoca
 reset role;
 select test.afirmar(pg_temp.sin_leer('conta', 'Por facturar: ' || pg_temp.txt('cod_ot1')) = 0
     and (select count(*) from public.notificaciones where usuario_id = pg_temp.id('admin') and leida_en is null
-          and titulo = 'Por facturar: ' || pg_temp.txt('cod_ot1')) = 1,
+          and titulo = 'Por facturar: ' || pg_temp.txt('cod_ot1')
+          and cuerpo = 'Se anuló la factura E001-5992: su código espera otra. Motivo: Salió con el RUC equivocado. Es de la cotización QA-599-c1, de QA CLIENTE 599 S.A.C.') = 1,
   'anulada la factura, el saldo vuelve a esperar la suya: no se le repite a quien la anuló, y al resto le llega');
 
 -- El código que llega después de la OT, y la venta de dos unidades.
@@ -235,6 +237,14 @@ do $$ begin
   update public.unidades set codigo_interno = 'QA599B SR/2' where id = (select unidad_id from public.ordenes_trabajo where id = pg_temp.id('ot2'));
 end $$;
 select pg_temp.le_llega('conta', 'Por facturar: ' || pg_temp.txt('cod_ot2'), '/contabilidad/facturacion', '%QA-599-c2 (unidad 1 de 2), de QA CLIENTE 599 S.A.C.');
+
+-- El código que se corrige: queda por facturar con el nuevo, no con los dos.
+savepoint corregido;
+select pg_temp.como('admin');
+update public.unidades set codigo_interno = 'QA599H SR/2' where id = (select unidad_id from public.ordenes_trabajo where id = pg_temp.id('ot2'));
+select test.afirmar((select array_agg(titulo) from public.notificaciones where usuario_id = pg_temp.id('conta') and leida_en is null and origen_id = pg_temp.id('c2'))
+    = array['Por facturar: ' || public.normalizar_codigo_interno('QA599H SR/2')], 'corregido el código, a Contabilidad le queda por facturar solo el nuevo');
+rollback to savepoint corregido;
 
 -- La OT que pasa a otro comprador: lo que falta facturar es de la venta nueva.
 insert into public.clientes (tipo_documento, numero_documento, razon_social) values ('RUC', '20990000598', 'QA OTRO COMPRADOR 599 S.A.C.');
@@ -275,6 +285,57 @@ select pg_temp.cierre();
 reset role;
 select test.afirmar(pg_temp.llegaron('req', 'La OT ' || pg_temp.txt('num_ot2') || ' está terminada') = 1, 'la que termina Administración llega una sola vez');
 
+-- La OT se reabre con una etapa más: el vehículo vuelve a esperar, y el aviso que decía lo
+-- contrario se da por leído. Al terminar otra vez le llega uno, no dos.
+savepoint reabierta;
+select pg_temp.como('rrhh');
+set local role authenticated;
+select set_config('prueba.etapa_mas', public.guardar_etapa_codigo(null, 'QA599A SR/1', 'Retoque', pg_temp.id('area_MTZ'), pg_temp.txt('hoy')::date, pg_temp.txt('hoy')::date + 60)::text, true);
+select pg_temp.cierre();
+reset role;
+select test.afirmar((select estado = 'EN_PROCESO' from public.ordenes_trabajo where id = pg_temp.id('ot1'))
+    and pg_temp.sin_leer('req', 'La OT ' || pg_temp.txt('num_ot1') || ' está terminada') = 0
+    and pg_temp.sin_leer('req', 'La OT ' || pg_temp.txt('num_ot2') || ' está terminada') = 1,
+  'la OT se reabrió: «está terminada» se da por leído, y el de la otra sigue');
+select pg_temp.como('mtz');
+set local role authenticated;
+select public.marcar_etapa_codigo(pg_temp.id('etapa_mas'), 'FIN', pg_temp.txt('hoy')::date, null);
+select pg_temp.cierre();
+reset role;
+select test.afirmar(pg_temp.sin_leer('req', 'La OT ' || pg_temp.txt('num_ot1') || ' está terminada') = 1, 'terminada otra vez, le llega uno');
+rollback to savepoint reabierta;
+
+-- El que ya estaba revisado dice que ya puede salir, y espera hasta que salga; con la revisión
+-- pedida y sin responder, no hay nada nuevo que hacer.
+create function pg_temp.revision(p_reg text, p_estado text) returns void language plpgsql as $$
+begin
+  set local session_replication_role = replica;
+  insert into public.registro_vehiculo_revisiones (registro_id, concepto, solicitado_por, estado, respuesta, atendido_por, atendido_en, creado_en)
+  values (pg_temp.id(p_reg), 'Revisar si el cliente pagó', pg_temp.id('req'), p_estado, case when p_estado <> 'PENDIENTE' then 'Está al día' end,
+          case when p_estado <> 'PENDIENTE' then pg_temp.id('tes') end, case when p_estado <> 'PENDIENTE' then now() end, now() - interval '1 day');
+  set local session_replication_role = origin;
+end $$;
+savepoint ya_revisado;
+select pg_temp.cotizar('c9', 1), pg_temp.cotizar('c10', 1);
+select pg_temp.emitir('c9', 'ot9', 'QA599I SR/9');
+select pg_temp.emitir('c10', 'ot10', 'QA599J SR/10');
+select pg_temp.entra('v9', 'QA599I SR/9');
+select pg_temp.entra('v10', 'QA599J SR/10');
+select pg_temp.revision('v9', 'ATENDIDA'), pg_temp.revision('v10', 'PENDIENTE');
+select pg_temp.anula_gerencia('ot9', 'El cliente la retira sin carrocería'), pg_temp.anula_gerencia('ot10', 'El cliente la retira sin carrocería');
+select public.cerrar_avisos_cumplidos('registro_vehiculos', pg_temp.id('v9'));
+select pg_temp.le_llega('req', 'Se anuló la OT ' || pg_temp.txt('num_ot9') || ': su vehículo ya puede salir', '/vehiculos/' || pg_temp.txt('v9'),
+  'Ya no hay trabajo que esperar. Tesorería ya revisó la salida, así que ya puede salir el vehículo QA599I SR/9.');
+select pg_temp.no_le_llega('req', '%' || pg_temp.txt('num_ot10') || '%', 'su revisión ya está pedida');
+do $$ begin
+  set local session_replication_role = replica;
+  update public.registro_vehiculos set salida_en = now(), salida_por = pg_temp.id('req') where id = pg_temp.id('v9');
+  set local session_replication_role = origin;
+  perform public.cerrar_avisos_cumplidos('registro_vehiculos', pg_temp.id('v9'));
+end $$;
+select test.afirmar(pg_temp.sin_leer('req', 'Se anuló la OT ' || pg_temp.txt('num_ot9') || ': su vehículo ya puede salir') = 0, 'cuando sale, se da por leído');
+rollback to savepoint ya_revisado;
+
 -- La revisión de Tesorería lo cierra. La ficha firmada no es de esta prueba.
 select pg_temp.como('tes');
 do $$ begin
@@ -307,6 +368,21 @@ reset role;
 select test.afirmar(pg_temp.llegaron('ofi', 'Orden ' || pg_temp.txt('num_ot1') || ' con la salida liberada: falta el acta') = 1
     and pg_temp.sin_leer('ofi', 'Orden ' || pg_temp.txt('num_ot1') || ' con la salida liberada: falta el acta') = 0,
   'registrada el acta, el aviso se da por leído');
+-- Con el acta ya registrada no hay nada que pedir (la que se entregó con permiso y se libera después).
+select set_config('prueba.lib_antes', (select count(*)::text from public.notificaciones where titulo like '%salida liberada%'), true);
+savepoint con_acta;
+do $$ begin
+  set local session_replication_role = replica;
+  delete from public.liberaciones_tesoreria where orden_id = pg_temp.id('ot1');
+  set local session_replication_role = origin;
+end $$;
+select pg_temp.como('tes');
+set local role authenticated;
+insert into public.liberaciones_tesoreria (orden_id) values (pg_temp.id('ot1'));
+reset role;
+select test.afirmar((select count(*)::text from public.notificaciones where titulo like '%salida liberada%') = pg_temp.txt('lib_antes'),
+  'con el acta registrada, la liberación no la vuelve a pedir');
+rollback to savepoint con_acta;
 -- La que se libera antes de terminar no lo dice todavía: lo dirá al terminar.
 select pg_temp.cotizar('c3', 1);
 select pg_temp.emitir('c3', 'ot3', 'QA599C SR/3');
@@ -326,7 +402,7 @@ select pg_temp.le_llega('ven', 'Se anuló la OT de tu venta QA-599-c3', '/cotiza
   '%Motivo: El cliente cambió de unidad. Administración sube otra si la venta sigue.');
 select pg_temp.le_llega(q, 'Orden ' || pg_temp.txt('num_ot3') || ' anulada · ' || pg_temp.txt('cod_ot3'), '/ordenes/' || pg_temp.txt('ot3'),
   'Gerencia la anuló: ya no se trabaja. Motivo: El cliente cambió de unidad.') from unnest(array['mtz', 'dis', 'admin']) q;
-select pg_temp.le_llega('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3') || ': su vehículo ya puede salir', '/vehiculos/' || pg_temp.txt('v3'),
+select pg_temp.le_llega('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3') || ': pide la revisión de su salida', '/vehiculos/' || pg_temp.txt('v3'),
   'Ya no hay trabajo que esperar. Pídele a Tesorería la revisión de la salida del vehículo QA599C SR/3.');
 select test.afirmar(pg_temp.sin_leer('ger', 'OT ' || pg_temp.txt('num_ot3') || ' emitida en el sistema') = 0
     and pg_temp.llegaron('ger', 'OT ' || pg_temp.txt('num_ot3') || ' emitida en el sistema') = 1,
@@ -343,9 +419,31 @@ select pg_temp.como('tes');
 set local role authenticated;
 select public.responder_revision_salida((select id from public.registro_vehiculo_revisiones where registro_id = pg_temp.id('v3')), 'ATENDIDA', 'Está al día');
 reset role;
-select test.afirmar(pg_temp.sin_leer('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3') || ': su vehículo ya puede salir') = 0,
+select test.afirmar(pg_temp.sin_leer('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3') || ': pide la revisión de su salida') = 0,
   'revisada la salida del vehículo de la OT anulada, su aviso se da por leído');
 rollback to savepoint revisado;
+-- Administración sube la que la reemplaza, con el mismo código: el vehículo la espera a ella. Si
+-- también se anula, otra vez puede salir, aunque siga enlazado a la primera.
+savepoint reemplazo;
+select pg_temp.emitir('c3', 'ot3b', 'QA599C SR/3');
+select test.afirmar(pg_temp.sin_leer('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3') || ': pide la revisión de su salida') = 0
+    and public.vehiculo_lo_que_falta_para_salir(pg_temp.id('v3'), false) is not null,
+  'con la OT que la reemplaza, el vehículo vuelve a esperar y su aviso se da por leído');
+-- La que se anula de la misma unidad, con esa otra por terminar: el vehículo sigue esperando.
+select pg_temp.como('admin');
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+select '9593-2026', pg_temp.id('cliente'), o.unidad_id, o.sede_id, 'MANTENIMIENTO', 'NORMAL', 'Mantenimiento 599', 'APROBADA'
+  from public.ordenes_trabajo o where o.id = pg_temp.id('ot3b');
+select set_config('prueba.man3', (select id::text from public.ordenes_trabajo where numero = '9593-2026'), true);
+select pg_temp.anula_gerencia('man3', 'Se registró dos veces');
+select pg_temp.no_le_llega('req', '%9593-2026%', 'la unidad tiene otra OT por terminar');
+select pg_temp.anula_gerencia('ot3b', 'El cliente desistió de la compra');
+select pg_temp.le_llega('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3b') || ': pide la revisión de su salida', '/vehiculos/' || pg_temp.txt('v3'),
+  'Ya no hay trabajo que esperar. %');
+rollback to savepoint reemplazo;
+select test.afirmar((select count(*) = 1 and bool_and(leida_en is not null) from public.notificaciones
+                       where usuario_id = pg_temp.id('ven') and origen_id = pg_temp.id('c3') and titulo = 'Tu cotización ya tiene su código'),
+  'y a Ventas, el que decía que su cotización ya tenía OT se da por leído');
 select pg_temp.no_le_llega('ger', '%' || pg_temp.txt('num_ot3') || ' anulada%', 'la anuló Gerencia'),
        pg_temp.no_le_llega('gco', '%QA-599-c3%', 'la venta es del vendedor, que sigue'),
        pg_temp.no_le_llega('alm', '%' || pg_temp.txt('num_ot3') || ' anulada%', 'Almacén no la seguía');
@@ -418,6 +516,7 @@ reset role;
 select pg_temp.anula_gerencia('gar1', 'Se abrió con el número equivocado');
 select pg_temp.le_llega('ofi', 'Reclamo ' || pg_temp.txt('num_rg') || ': falta otra OT de garantía', '/garantias/' || pg_temp.txt('rg'),
   'Se anuló la OT 9591-2026, que lo atendía. Motivo: Se abrió con el número equivocado. Ábrele otra o di que no procede.');
+select pg_temp.le_llega('mtz', 'Orden 9591-2026 anulada', '/ordenes/' || pg_temp.txt('gar1'), 'Gerencia la anuló: ya no se trabaja. %');
 select pg_temp.le_llega('ven', 'Se anuló la OT de tu reclamo ' || pg_temp.txt('num_rg'), '/garantias/' || pg_temp.txt('rg'), '%Administración le abre otra.');
 select test.afirmar((select count(*) = 1 and bool_and(leida_en is not null) from public.notificaciones
                        where usuario_id = pg_temp.id('ven') and origen_id = pg_temp.id('rg') and titulo like 'Tu reclamo % ya tiene su OT de garantía %'),

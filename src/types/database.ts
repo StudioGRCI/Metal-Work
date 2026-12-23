@@ -19193,6 +19193,7 @@ export type Database = {
       avisar_por_facturar: {
         Args: {
           p_orden: string | null
+          p_factura_anulada: string | null
         }
         Returns: null
       }
@@ -21603,6 +21604,12 @@ export type Database = {
           sin_fecha: number | null
           nuestras: number | null
         }[]
+      }
+      dar_por_leidos: {
+        Args: {
+          p_avisos: string[] | null
+        }
+        Returns: null
       }
       dar_por_revisada_la_recepcion: {
         Args: {

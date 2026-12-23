@@ -129,7 +129,7 @@ set local role authenticated;
 select public.anular_subcontrato(pg_temp.id('sc'), 'Se registró dos veces por error');
 reset role;
 select pg_temp.le_llega('acb', 'Subcontrato anulado: ' || pg_temp.txt('num_sc'), '/subcontratos/area',
-  'Pintor de prueba 601 ya no hará «Pintura del portón de la planta» en PLANTA. Motivo: Se registró dos veces por error.');
+  'Pintor de prueba 601 ya no hará «Pintura del portón de la planta» en PLANTA. Ya no tienes que seguirlo.');
 select pg_temp.no_le_llega(q, 'Subcontrato anulado: ' || pg_temp.txt('num_sc'), 'no lo tenía') from unnest(array['mtz', 'ofi', 'ger']) q;
 -- El de mano de obra con su costo por aprobar.
 select pg_temp.como('rrhh');
@@ -175,17 +175,17 @@ begin
   return (select numero from public.averias where id = pg_temp.id(p_averia));
 end $$;
 select set_config('prueba.num_av', pg_temp.vuelve('av', 'equipo', true), true);
-select pg_temp.le_llega('ssoma', 'Riesgo para las personas: no quedó bien ' || pg_temp.txt('num_av'), '/averias/' || pg_temp.txt('av'),
-  'AM-04-601 Amoladora de prueba 601. La guarda se volvió a soltar.');
-select pg_temp.no_le_llega('ger', 'Riesgo para las personas: no quedó bien%', 'hay quien reciba el riesgo');
+select pg_temp.le_llega('ssoma', 'Riesgo para las personas: la avería ' || pg_temp.txt('num_av') || ' no quedó bien', '/averias/' || pg_temp.txt('av'),
+  'AM-04-601 Amoladora de prueba 601. La guarda se volvió a soltar. Volvió a Mantenimiento.');
+select pg_temp.no_le_llega('ger', 'Riesgo para las personas: % no quedó bien', 'hay quien reciba el riesgo');
 select test.afirmar((select count(*) = 2 and count(*) filter (where leida_en is null) = 1 from public.notificaciones
                        where usuario_id = pg_temp.id('ssoma') and origen_id = pg_temp.id('av') and titulo like 'Riesgo para las personas: %'),
   'es el mismo riesgo: el nuevo reemplaza al de cuando se reportó');
 select pg_temp.como('admin');
 update public.usuarios set activo = false where id = pg_temp.id('ssoma');
 select set_config('prueba.num_av2', pg_temp.vuelve('av2', 'equipo2', true), true);
-select pg_temp.le_llega('ger', 'Riesgo para las personas: no quedó bien ' || pg_temp.txt('num_av2') || ' (no hay cuenta de SSOMA que reciba el riesgo)',
-  '/averias/' || pg_temp.txt('av2'), '%');
+select pg_temp.le_llega('ger', 'Riesgo para las personas: la avería ' || pg_temp.txt('num_av2') || ' no quedó bien', '/averias/' || pg_temp.txt('av2'),
+  '% Volvió a Mantenimiento. No hay cuenta de SSOMA que reciba el riesgo.');
 select pg_temp.como('admin');
 update public.usuarios set activo = true where id = pg_temp.id('ssoma');
 savepoint sin_riesgo;
