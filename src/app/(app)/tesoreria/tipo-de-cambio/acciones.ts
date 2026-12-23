@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { fecha } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -43,6 +44,8 @@ export async function registrarTipoDeCambio(_previo: unknown, datos: FormData): 
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (!data) return { ok: false, error: NO_TOCO_NADA }
 
-  revalidatePath('/tesoreria/tipo-de-cambio')
-  return { ok: true, mensaje: previo ? 'Cambio del día corregido.' : 'Cambio del día registrado.' }
+  // Todo el sistema y no solo esta pantalla: el globo del menú y «Te toca» dejan
+  // de pedirlo, y Resultados, el Costeo y la caja lo usan desde ya.
+  revalidatePath('/', 'layout')
+  return { ok: true, mensaje: `Cambio del ${fecha(v.fecha)} ${previo ? 'corregido' : 'registrado'}.` }
 }

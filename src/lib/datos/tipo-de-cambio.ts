@@ -1,0 +1,47 @@
+import 'server-only'
+
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
+import { esDiaDeCambio, type DiaSinCambio } from '@/lib/dominio/tipo-de-cambio'
+import { createClient } from '@/lib/supabase/server'
+
+/**
+ * Si hoy todavía espera su cambio: de lunes a viernes, sin contar feriados. La
+ * base solo se consulta el día en que se pide, y el feriado solo si falta.
+ */
+export async function faltaElCambioDe(hoy: string): Promise<boolean> {
+  if (!esDiaDeCambio(hoy)) return false
+  const supabase = await createClient()
+  const { count, error } = await supabase.from('tipos_de_cambio').select('id', { count: 'exact', head: true }).eq('fecha', hoy)
+  if (error) throw new Error(`No se pudo leer el cambio de hoy: ${error.message}`)
+  if ((count ?? 0) > 0) return false
+  const laborable = await supabase.rpc('es_laborable', { p_fecha: hoy })
+  if (laborable.error) throw new Error(`No se pudo saber si hoy es feriado: ${laborable.error.message}`)
+  return laborable.data === true
+}
+
+/**
+ * Los días pasados con documentos en dólares y sin cambio, del más antiguo al
+ * más reciente (migración 20270109100000). La función pide
+ * `tesoreria.tipo_cambio`: quien solo lo consulta no la llama.
+ */
+export async function diasSinCambio(): Promise<DiaSinCambio[]> {
+  const supabase = await createClient()
+  const { data, error } = await todasLasFilas(() => supabase.rpc('dias_sin_cambio'), ['fecha'])
+  if (error) throw new Error(`No se pudo leer qué días esperan su cambio: ${error.message}`)
+  return data.flatMap((d) =>
+    d.fecha
+      ? [{ fecha: d.fecha, facturas: d.facturas ?? 0, cotizaciones: d.cotizaciones ?? 0, ordenes: d.ordenes ?? 0, compras: d.compras ?? 0 }]
+      : [],
+  )
+}
+
+/** Todos los cambios registrados, del más reciente al más antiguo. */
+export async function cambiosRegistrados() {
+  const supabase = await createClient()
+  const { data, error } = await todasLasFilas(
+    () => supabase.from('tipos_de_cambio').select('id, fecha, compra, venta, fuente'),
+    ['fecha.desc', 'id'],
+  )
+  if (error) throw new Error(`No se pudo leer el tipo de cambio: ${error.message}`)
+  return data
+}

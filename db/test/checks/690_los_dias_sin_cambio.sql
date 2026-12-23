@@ -1,0 +1,155 @@
+-- Los días sin cambio del dólar se dicen (migración 20270109100000), con el rol
+-- real y `set local role authenticated`. Termina en rollback.
+--
+-- Lo que se arma, todo sin ningún cambio registrado (d = días antes de hoy):
+--   d40  una factura en dólares y la cotización en dólares aprobada ese día;
+--   d38  otra factura en dólares y la OT de esa cotización;
+--   d25  una factura en soles de una cotización en dólares, y una OC en dólares;
+--   d15  una OS en dólares sin su monto en soles;
+--   hoy  una factura en dólares: no es de los días pasados.
+-- Y lo que no cuenta: la factura anulada, la de soles con cotización en soles,
+-- la cotización sin aprobar, la archivada, la OC rechazada, la OS que ya tiene
+-- su monto en soles y la OS anulada (d5 a d8).
+--
+-- 1. Contabilidad y Administración reciben la misma lista, aunque Administración
+--    no lea alguna de esas tablas; en orden y con sus cuentas.
+-- 2. Tesorería, Gerencia (que lo consulta) y Almacén no la reciben.
+-- 3. Contabilidad registra el cambio del d40 con su sesión: salen el d40 y el
+--    d38, que toma el de nueve días atrás o menos, y quedan los demás.
+-- 4. El límite: el cambio de diez días antes ya no alcanza; el de nueve, sí.
+-- 5. Con todos registrados no queda ninguno.
+\set ON_ERROR_STOP on
+begin;
+
+insert into public.empresa (ruc, razon_social)
+select '20100000690', 'PRUEBAS 690 S.A.C.' where not exists (select 1 from public.empresa);
+insert into public.sedes (codigo, nombre) values ('QA690', 'Taller prueba de los días sin cambio') on conflict (codigo) do nothing;
+
+do $$
+declare v text; v_id uuid;
+begin
+  foreach v in array array['CONTABILIDAD', 'ADMINISTRACION', 'TESORERIA', 'GERENTE', 'ALMACENERO'] loop
+    v_id := test.crear_usuario(initcap(v), 'Check 690', lower(v) || '.690@prueba.local', v, (select id from public.sedes where codigo = 'QA690'));
+    perform set_config('prueba.' || lower(v), v_id::text, true);
+  end loop;
+end $$;
+
+create or replace function pg_temp.como(p_clave text) returns void language plpgsql as $$
+begin
+  perform test.como_usuario(current_setting('prueba.' || p_clave)::uuid);
+end $$;
+create or replace function pg_temp.hace(p_dias integer) returns date language sql as $$
+  select (now() at time zone 'America/Lima')::date - p_dias;
+$$;
+/** El mediodía de Lima de hace tantos días. */
+create or replace function pg_temp.mediodia(p_dias integer) returns timestamptz language sql as $$
+  select (pg_temp.hace(p_dias) + time '12:00') at time zone 'America/Lima';
+$$;
+
+-- El armazón, sin disparadores: aquí se prueba qué día espera su cambio, no cómo
+-- nace cada documento.
+set local session_replication_role = replica;
+do $$
+declare
+  v_autor uuid := current_setting('prueba.contabilidad')::uuid;
+  v_sede uuid := (select id from public.sedes where codigo = 'QA690');
+  v_carroceria uuid := (select id from public.tipos_carroceria where activo order by orden_secuencia limit 1);
+  v_cliente uuid;
+  v_proveedor uuid := gen_random_uuid();
+  v_usd uuid := gen_random_uuid();
+  v_pen uuid := gen_random_uuid();
+  v_sin uuid := gen_random_uuid();
+  v_arc uuid := gen_random_uuid();
+begin
+  delete from public.tipos_de_cambio;
+  insert into public.clientes (tipo_documento, numero_documento, razon_social)
+  values ('RUC', '20990000690', 'QA CLIENTE DE LOS DÍAS SIN CAMBIO S.A.C.') returning id into v_cliente;
+
+  insert into public.proveedores (id, numero_documento, razon_social) values (v_proveedor, '20100006902', 'PROVEEDOR 690 S.A.C.');
+
+  insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, estado, moneda, monto_venta, nombre_archivo, ruta_storage, creado_en, revisado_en)
+  values (v_usd, 'QA-690-USD', v_cliente, v_carroceria, 'APROBADA', 'USD', 1180, 'a.pdf', 'cot/' || v_usd || '/a.pdf', pg_temp.mediodia(44), pg_temp.mediodia(40)),
+         (v_pen, 'QA-690-PEN', v_cliente, v_carroceria, 'APROBADA', 'PEN', 1180, 'b.pdf', 'cot/' || v_pen || '/b.pdf', pg_temp.mediodia(8), pg_temp.mediodia(8)),
+         (v_sin, 'QA-690-SIN', v_cliente, v_carroceria, 'POR_REVISAR', 'USD', 1180, 'c.pdf', 'cot/' || v_sin || '/c.pdf', pg_temp.mediodia(7), null),
+         (v_arc, 'QA-690-ARC', v_cliente, v_carroceria, 'APROBADA', 'USD', 1180, 'd.pdf', 'cot/' || v_arc || '/d.pdf', pg_temp.mediodia(6), pg_temp.mediodia(6));
+  update public.cotizaciones_pdf set archivada_en = now(), archivada_por = v_autor, motivo_archivo = 'Archivada en el check 690' where id = v_arc;
+
+  insert into public.facturas_venta (codigo_interno, cotizacion_pdf_id, cotizacion_numero, cliente_id, cliente, numero, fecha_emision, fecha_vencimiento,
+                                     moneda, total, ruta_storage, nombre_archivo, tamano_bytes, registrado_por, anulada_en, anulada_por, motivo_anulacion)
+  select 'QA-690', c.cot, c.numero, v_cliente, 'QA CLIENTE DE LOS DÍAS SIN CAMBIO S.A.C.', 'F690-' || c.n, pg_temp.hace(c.dias), pg_temp.hace(c.dias),
+         c.moneda, 100, 'qa690/f' || c.n || '.pdf', 'f.pdf', 1024, v_autor,
+         case when c.anulada then now() end, case when c.anulada then v_autor end, case when c.anulada then 'Anulada en el check 690' end
+    from (values (1, v_usd, 'QA-690-USD', 40, 'USD', false),
+                 (2, v_usd, 'QA-690-USD', 38, 'USD', false),
+                 (3, v_usd, 'QA-690-USD', 25, 'PEN', false),
+                 (4, v_usd, 'QA-690-USD', 0, 'USD', false),
+                 (5, v_usd, 'QA-690-USD', 5, 'USD', true),
+                 (6, v_pen, 'QA-690-PEN', 8, 'PEN', false)) as c(n, cot, numero, dias, moneda, anulada);
+
+  insert into public.ordenes_trabajo (numero, sede_id, cliente_id, estado, descripcion, fecha_registro, cotizacion_pdf_id)
+  values ('QA-690-1', v_sede, v_cliente, 'EN_PROCESO', 'Fabricación del check 690', pg_temp.hace(38), v_usd);
+
+  insert into public.ordenes_compra_materiales (numero, referencia, proveedor, moneda, origen, motivo, creado_por, creado_en, aprobacion)
+  values ('OC-CHK690-1', 'OC del check 690', 'PROVEEDOR 690 S.A.C.', 'USD', 'DIRECTA', 'Compra directa del check 690', v_autor, pg_temp.mediodia(25), 'NO_REQUERIDA');
+  -- Rechazada: su CHECK pide quién, cuándo y por qué.
+  insert into public.ordenes_compra_materiales (numero, referencia, proveedor, moneda, origen, motivo, creado_por, creado_en, aprobacion, rechazado_por, rechazado_en, motivo_rechazo)
+  values ('OC-CHK690-2', 'OC rechazada del check 690', 'PROVEEDOR 690 S.A.C.', 'USD', 'DIRECTA', 'Compra directa del check 690', v_autor, pg_temp.mediodia(5), 'RECHAZADA', v_autor, now(), 'Rechazada en el check 690');
+
+  insert into public.ordenes_servicio (numero, proveedor_id, proveedor, descripcion, moneda, monto, monto_pen, estado, creado_por, creado_en, anulado_por, anulado_en, motivo_anulacion)
+  values ('OS-CHK690-1', v_proveedor, 'PROVEEDOR 690 S.A.C.', 'Servicio en dólares sin cambio', 'USD', 100, null, 'EMITIDA', v_autor, pg_temp.mediodia(15), null, null, null),
+         ('OS-CHK690-2', v_proveedor, 'PROVEEDOR 690 S.A.C.', 'Servicio en dólares ya en soles', 'USD', 100, 375, 'EMITIDA', v_autor, pg_temp.mediodia(7), null, null, null),
+         ('OS-CHK690-3', v_proveedor, 'PROVEEDOR 690 S.A.C.', 'Servicio en dólares anulado', 'USD', 100, null, 'ANULADA', v_autor, pg_temp.mediodia(6), v_autor, now(), 'Anulado en el check 690');
+end $$;
+set local session_replication_role = origin;
+
+/** La lista entera en una línea: «d40 1f 1c 0o 0k». */
+create or replace function pg_temp.lista() returns text language sql as $$
+  select coalesce(string_agg(format('d%s %sf %sc %so %sk', pg_temp.hace(0) - x.fecha, x.facturas, x.cotizaciones, x.ordenes, x.compras), ' | ' order by x.n), '')
+    from (select s.*, row_number() over () as n from public.dias_sin_cambio() s) x;
+$$;
+
+set local role authenticated;
+
+-- 1. La misma lista para los dos que lo registran -------------------------------------
+select pg_temp.como('contabilidad');
+select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0k | d38 1f 0c 1o 0k | d25 1f 0c 0o 1k | d15 0f 0c 0o 1k',
+  'Contabilidad recibe los cuatro días que esperan, del más antiguo al más reciente, y nada más («' || pg_temp.lista() || '»)');
+select pg_temp.como('administracion');
+select test.afirmar(pg_temp.lista() = 'd40 1f 1c 0o 0k | d38 1f 0c 1o 0k | d25 1f 0c 0o 1k | d15 0f 0c 0o 1k',
+  'Administración recibe la misma lista («' || pg_temp.lista() || '»)');
+
+-- 2. Quien no lo registra, no ----------------------------------------------------------
+select pg_temp.como('tesoreria');
+select test.debe_fallar('select * from public.dias_sin_cambio()', 'Tesorería no recibe la lista', 'tesoreria.tipo_cambio');
+select pg_temp.como('gerente');
+select test.debe_fallar('select * from public.dias_sin_cambio()', 'Gerencia consulta el cambio y no lo registra: no recibe la lista', 'tesoreria.tipo_cambio');
+select pg_temp.como('almacenero');
+select test.debe_fallar('select * from public.dias_sin_cambio()', 'Almacén no recibe la lista', 'tesoreria.tipo_cambio');
+
+-- 3. Un cambio cubre su día y los nueve siguientes ---------------------------------------
+select pg_temp.como('contabilidad');
+insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
+values (pg_temp.hace(40), 3.70, 3.71, 'SUNAT', public.usuario_actual());
+select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 1k | d15 0f 0c 0o 1k',
+  'con el cambio del primer día salen ese y el de dos días después («' || pg_temp.lista() || '»)');
+
+-- 4. El límite de los nueve días ---------------------------------------------------------
+insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
+values (pg_temp.hace(35), 3.70, 3.71, 'SUNAT', public.usuario_actual());
+select test.afirmar(pg_temp.lista() = 'd25 1f 0c 0o 1k | d15 0f 0c 0o 1k', 'el cambio de diez días antes no alcanza («' || pg_temp.lista() || '»)');
+insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
+values (pg_temp.hace(34), 3.70, 3.71, 'SUNAT', public.usuario_actual());
+select test.afirmar(pg_temp.lista() = 'd15 0f 0c 0o 1k', 'el de nueve días antes sí («' || pg_temp.lista() || '»)');
+
+-- 5. Con todos registrados, ninguno -------------------------------------------------------
+insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
+values (pg_temp.hace(15), 3.70, 3.71, 'SUNAT', public.usuario_actual());
+select test.afirmar(pg_temp.lista() = '', 'con todos los días registrados no espera ninguno («' || pg_temp.lista() || '»)');
+
+reset role;
+
+-- 6. La puerta: nadie sin sesión la llama ----------------------------------------------------
+select test.afirmar(not has_function_privilege('anon', 'public.dias_sin_cambio()', 'execute')
+  and has_function_privilege('authenticated', 'public.dias_sin_cambio()', 'execute'), 'la función es solo para quien inició sesión');
+
+rollback;

@@ -21685,6 +21685,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      dias_sin_cambio: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          fecha: string | null
+          facturas: number | null
+          cotizaciones: number | null
+          ordenes: number | null
+          compras: number | null
+        }[]
+      }
       documentacion_de_unidades: {
         Args: {
           p_unidad?: string | null
