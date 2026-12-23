@@ -26472,6 +26472,16 @@ export type Database = {
           fuera_seguro: number | null
         }[]
       }
+      prestado_de_requerimientos: {
+        Args: {
+          p_ids: string[] | null
+        }
+        Returns: {
+          requerimiento_id: string | null
+          item: number | null
+          prestado: number | null
+        }[]
+      }
       prestamo_cerrar_con_su_rq: {
         Args: {
           p_rq: string | null

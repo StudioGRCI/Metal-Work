@@ -140,6 +140,7 @@ export function EntregaDelInsumo({ linea: l, estadoRq }: { linea: LineaRequerimi
   const vencida = l.fecha_esperada !== null && l.fecha_esperada < hoyLima()
   const todas = [
     c.separado > 0 && { clave: 'separado', texto: `Separado ${cantidad(c.separado)}`, clase: 'text-exito' },
+    c.prestado > 0 && { clave: 'prestado', texto: `Prestado ${cantidad(c.prestado)} a otro código`, clase: 'text-aviso' },
     c.porLlegar > 0 && {
       clave: 'por-llegar',
       texto: `Por llegar ${cantidad(c.porLlegar)}${l.fecha_esperada ? ` (${vencida ? 'se esperaba' : 'se espera'} el ${fecha(l.fecha_esperada)})` : ''}`,
@@ -162,6 +163,7 @@ export function EntregaDelInsumo({ linea: l, estadoRq }: { linea: LineaRequerimi
       data-pedido={c.pedido}
       data-entregado={c.entregado}
       data-separado={c.separado}
+      data-prestado={c.prestado}
       data-por-llegar={c.porLlegar}
       data-por-comprar={c.porComprar}
       data-por-revisar={c.porRevisar}

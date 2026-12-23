@@ -629,6 +629,7 @@ function InsumosConPartes({
   const cuenta = (k: keyof PartesDelInsumo) => partes.filter((p) => p && p[k] > 0).length
   const fichas = [
     { n: cuenta('recoger'), texto: 'para recoger', tono: 'exito' as Tono },
+    { n: cuenta('prestado'), texto: cuenta('prestado') === 1 ? 'prestado a otro código' : 'prestados a otro código', tono: 'aviso' as Tono },
     { n: cuenta('porLlegar'), texto: 'por llegar', tono: 'aviso' as Tono },
     { n: cuenta('revisar'), texto: 'por revisar', tono: 'neutro' as Tono },
     { n: cuenta('entregado'), texto: cuenta('entregado') === 1 ? 'entregado' : 'entregados', tono: 'neutro' as Tono },
@@ -742,6 +743,12 @@ function InsumoConPartes({
                 {rq.estado === 'LISTO_EN_ALMACEN' && rq.listo_en_almacen_en && (
                   <span className="text-texto-suave"> desde {fechaHora(rq.listo_en_almacen_en)}</span>
                 )}
+              </Parte>
+            )}
+            {partes.prestado > 0 && (
+              <Parte color="bg-aviso" cifra={`${cantidad(partes.prestado)} ${u}`} data-parte="prestado">
+                <span className="font-medium text-aviso">{partes.prestado === 1 ? 'prestado a otro código' : 'prestados a otro código'}</span>
+                <span className="text-texto-suave"> · {partes.prestado === 1 ? 'espera' : 'esperan'} su reposición</span>
               </Parte>
             )}
             {partes.porLlegar > 0 && (
@@ -932,6 +939,7 @@ function BarraDePartes({ partes, tonoPorLlegar, noSalio }: { partes: PartesDelIn
   const tramos = [
     { n: partes.entregado, clase: 'bg-texto-suave' },
     { n: partes.recoger, clase: 'bg-exito' },
+    { n: partes.prestado, clase: 'bg-aviso' },
     { n: partes.porLlegar, clase: BARRA[tonoPorLlegar] },
     { n: partes.revisar, clase: 'bg-borde-fuerte' },
     { n: noSalio, clase: 'bg-aviso' },
