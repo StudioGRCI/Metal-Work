@@ -25,6 +25,7 @@ import {
   PERMISOS_DOCUMENTACION,
   subeLaClase,
 } from '@/lib/dominio/documentacion-unidad'
+import { PERMISOS_TRAMITES } from '@/lib/dominio/tramites'
 import { fecha, fechaHora, hoyLima, numero, tamanoArchivo } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
@@ -46,6 +47,8 @@ const o = (v: string | number | null | undefined) => (v === null || v === undefi
 export default async function PaginaDocumentacionDeLaUnidad({ params, searchParams }: PageProps<'/tramites/documentacion/[unidad]'>) {
   const perfil = await exigirSesion()
   if (!puede(perfil, [...PERMISOS_DOCUMENTACION])) redirect('/sin-permiso')
+  // Contabilidad entra a la documentación y no a los trámites: su ruta no lleva a «Trámites», que la dejaba en «sin permiso».
+  const tramites = { titulo: 'Trámites', ...(puede(perfil, [...PERMISOS_TRAMITES]) && { ruta: '/tramites' }) }
   const { unidad } = await params
   if (!z.guid().safeParse(unidad).success) notFound()
   const [hoja, documentos] = await Promise.all([cargarHoja(unidad), documentosDeLaUnidad(unidad)])
@@ -67,7 +70,7 @@ export default async function PaginaDocumentacionDeLaUnidad({ params, searchPara
       <EncabezadoPagina
         titulo={nombre}
         descripcion={[hoja.cliente ?? 'Sin cliente', hoja.documento ? `${hoja.tipo_documento ?? ''} ${hoja.documento}`.trim() : null].filter(Boolean).join(' · ')}
-        migas={[{ titulo: 'Trámites', ruta: '/tramites' }, { titulo: 'Documentación de unidades', ruta: '/tramites/documentacion' }, { titulo: nombre }]}
+        migas={[tramites, { titulo: 'Documentación de unidades', ruta: '/tramites/documentacion' }, { titulo: nombre }]}
         acciones={registra ? <EditarHoja hoja={hoja} hoy={hoyLima()} /> : undefined}
         estado={<AvisoDeLaUnidad donde="hoja" />}
         imagen={

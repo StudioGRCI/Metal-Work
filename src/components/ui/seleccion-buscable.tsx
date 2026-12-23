@@ -252,6 +252,9 @@ export function SeleccionBuscable({
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'Enter') {
             e.preventDefault()
+            // Con Enter sostenido sobre la × o sobre una opción, el foco llega
+            // aquí con la tecla apretada: abría la lista y elegía otra cosa.
+            if (e.key === 'Enter' && e.repeat) return
             abrir()
           }
         }}

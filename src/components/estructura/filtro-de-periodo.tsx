@@ -25,6 +25,7 @@ export function FiltroDePeriodo({ ruta, etiqueta, hoy }: { ruta: string; etiquet
   const params = useSearchParams()
   const [pendiente, iniciar] = useTransition()
   const id = useId()
+  const primero = useRef<HTMLSelectElement>(null)
   const enLaUrl = { periodo: params.get('periodo') ?? '', dia: params.get('dia') ?? '' }
   const clave = `${enLaUrl.periodo}|${enLaUrl.dia}`
   const [vigente, setVigente] = useState(clave)
@@ -83,6 +84,7 @@ export function FiltroDePeriodo({ ruta, etiqueta, hoy }: { ruta: string; etiquet
           Periodo
         </label>
         <Seleccion
+          ref={primero}
           id={`${id}-periodo`}
           className="w-auto"
           value={elegido.periodo}
@@ -125,7 +127,17 @@ export function FiltroDePeriodo({ ruta, etiqueta, hoy }: { ruta: string; etiquet
               }}
               data-filtro-dia
             />
-            <Boton type="button" variante="fantasma" tamano="sm" onClick={() => ir({ periodo: '', dia: '' })} aria-label={`Quitar el filtro de ${etiqueta.toLowerCase()}`}>
+            <Boton
+              type="button"
+              variante="fantasma"
+              tamano="sm"
+              onClick={() => {
+                // «Quitar» se va con el filtro: el foco queda en el periodo, no en la página.
+                primero.current?.focus()
+                ir({ periodo: '', dia: '' })
+              }}
+              aria-label={`Quitar el filtro de ${etiqueta.toLowerCase()}`}
+            >
               <X className="size-4" aria-hidden />
               Quitar
             </Boton>

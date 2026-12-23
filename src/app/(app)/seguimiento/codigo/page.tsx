@@ -94,8 +94,9 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
           : vistaSeguimientoValida(params.vista)
   const secciones = [
     ...VISTAS_SEGUIMIENTO.map((v) => ({ valor: v.valor as string, etiqueta: v.etiqueta as string })),
-    ...(esUnidad ? [{ valor: 'cotizacion', etiqueta: 'Cotización aprobada' }] : []),
+    // La ficha antes que la cotización: es la que se usa en el taller, y al revés quedaba fuera de la pantalla del teléfono.
     ...(conFicha ? [{ valor: 'ficha', etiqueta: 'Ficha técnica' }] : []),
+    ...(esUnidad ? [{ valor: 'cotizacion', etiqueta: 'Cotización aprobada' }] : []),
     ...(daVobo ? [{ valor: 'verificacion', etiqueta: 'Verificación' }] : []),
   ]
 
