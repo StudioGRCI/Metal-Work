@@ -649,7 +649,7 @@ export type EventoTimeline = {
   automatico: boolean
   /**
    * El cambio de estado lo dio el sistema con lo que alguien registró (el
-   * primer reporte, el avance al 100 %, la salida del vehículo): no lleva
+   * primer reporte, las etapas cerradas, la salida del vehículo): no lleva
    * persona, y la pantalla lo dice en su lugar.
    */
   porLoRegistrado?: boolean
