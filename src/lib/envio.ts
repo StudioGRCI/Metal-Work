@@ -55,7 +55,7 @@ export const esPorSesionCerrada = (motivo: string | null | undefined) => motivo 
 
 /**
  * La pestaña es de antes del último despliegue y el servidor ya no conoce el id
- * de la acción que manda esta pantalla (404 con `x-nextjs-action-not-found`). Ese
+ * de la acción que manda esta pantalla (409 con `x-nextjs-action-not-found`). Ese
  * id no cambia en cada despliegue: es un hash con una clave que Next guarda en
  * `.next/cache` y rota cada catorce días, y cambia también si la acción cambia
  * de archivo o de nombre. La acción no corrió, así que no entró, y reintentar
@@ -477,6 +477,7 @@ export function useFormularioMontado(documento?: string) {
  * Lo que entró y adónde lleva, cuando su ida no salió (`navegarSiEsDeLaPestana`).
  * `dichaEn`: la dirección del formulario de página entera que ya lo dice junto
  * a su botón (`YaQuedo`); mientras la persona siga ahí, arriba no se repite.
+ * `dichaPor`: ese formulario; vuelto a montar está vacío, y arriba sí se dice.
  * `porOmision`: lo que la pantalla toma cuando su dirección no lo dice
  * (/personal sin «estado» es Activos), para saber que la persona llegó.
  * `rechazo`: lo que no entró, y su enlace vuelve al formulario
@@ -494,6 +495,7 @@ export type IdaQueNoSalio = {
   enlace: string
   url: string
   dichaEn?: string
+  dichaPor?: DeFormulario
   porOmision?: Record<string, string>
   rechazo?: boolean
   de?: DeFormulario
@@ -1884,7 +1886,9 @@ export function refrescarSiEsDeLaPestana(router: { refresh(): void }) {
  * calla mientras la persona siga en él. Solo si es el mismo que lo envió
  * (`Partida.de`): vuelto a montar (Atrás y Adelante con «Más» abierto) está
  * vacío y sin trabar, y nada decía que el trabajo había entrado; escrito otra
- * vez, quedaba doble (T1 de la crítica, quincuagésima pasada).
+ * vez, quedaba doble (T1 de la crítica, quincuagésima pasada). Con «Atrás» en
+ * vuelo todavía está montado al volver el envío y se va enseguida: arriba lo
+ * mira cada vez (`dichaPor`).
  *
  * La ida que sí sale a otro documento se lleva la línea de antes: quedaba sobre
  * la pantalla del segundo subcontrato hablando del primero, y se leía como suya
@@ -1906,7 +1910,8 @@ export function navegarSiEsDeLaPestana(
     }
     if (siNoVa) {
       const { juntoAlBoton, ...dicho } = siNoVa
-      ponerIdaQueNoSalio({ ...dicho, url, dichaEn: juntoAlBoton && (desde.de === undefined || sigueMontado(desde.de)) ? desde.direccion : undefined })
+      const loDiceEl = juntoAlBoton && (desde.de === undefined || sigueMontado(desde.de))
+      ponerIdaQueNoSalio({ ...dicho, url, ...(loDiceEl && { dichaEn: desde.direccion, dichaPor: desde.de }) })
     }
     return false
   }
