@@ -1,5 +1,5 @@
 // Cambiarle la clave a alguien lo saca de todos sus aparatos (migración
-// 20270112100000, supervisión del 2026-12-23), con clic real: Almacén tiene la
+// 20270112120000, supervisión del 2026-12-23), con clic real: Almacén tiene la
 // cuenta abierta en el teléfono y en el monitor, el administrador le cambia la
 // clave en Personal, y los dos aparatos piden entrar otra vez. La clave de antes
 // ya no entra, la nueva sí, y a Logística, que también estaba dentro, no la saca.

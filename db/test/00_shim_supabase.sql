@@ -46,7 +46,7 @@ create table if not exists auth.users (
 );
 
 -- La sesión abierta en cada aparato y los pases con que se renueva, que caen con
--- ella: cambiar la clave de alguien las cierra (migración 20270112100000).
+-- ella: cambiar la clave de alguien las cierra (migración 20270112120000).
 create table if not exists auth.sessions (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null references auth.users(id) on delete cascade,
