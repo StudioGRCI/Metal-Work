@@ -10,7 +10,8 @@
 --      que estén el plano y la lista de materiales;
 --   6. el insumo no autorizado sigue mientras no se corrija, aunque otro del
 --      mismo RQ se sustente después y espere su visto; y si Diseño amplía el
---      metrado a lo que pide, ni él ni el que espera su visto piden ya nada;
+--      metrado a lo que pide, ni él ni el que espera su visto piden ya nada, hasta
+--      que el metrado vuelva a lo de antes;
 --   7. lo que se deshace vuelve a avisar en la revisión diaria: la venta de un
 --      activo o la póliza nueva que se anulan, el plazo de un trámite que vuelve a
 --      su fecha, el trámite concluido que se reabre, la renovación que se anula y
@@ -370,6 +371,37 @@ set local role authenticated;
 select public.guardar_material_codigo(pg_temp.id('metrado'), 'CHK598_A', pg_temp.id('m2'), 12, null, 'Metrado de la prueba 598');
 reset role;
 select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 0, 'con el metrado ampliado a lo que pide');
+-- Lo había ampliado por error y lo devuelve: vuelve a esperar el visto, y una sola vez.
+select pg_temp.como('diseno');
+set local role authenticated;
+select public.guardar_material_codigo(pg_temp.id('metrado'), 'CHK598_A', pg_temp.id('m2'), 10, null, 'Metrado de la prueba 598');
+reset role;
+select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 1, 'con el metrado devuelto a lo de antes');
+-- La persona lo lee, y Diseño baja otra vez el metrado de lo que ya no entraba: no se le reabre.
+update public.notificaciones set leida_en = now() where usuario_id = pg_temp.id('requerimientos2') and origen_id = pg_temp.id('rqm');
+select pg_temp.como('diseno');
+set local role authenticated;
+select public.guardar_material_codigo(pg_temp.id('metrado'), 'CHK598_A', pg_temp.id('m2'), 9, null, 'Metrado de la prueba 598');
+reset role;
+select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 0, 'leído, y el insumo sigue igual');
+-- Lo mismo si quien pidió baja la cantidad y la vuelve a subir.
+select pg_temp.como('diseno');
+set local role authenticated;
+select public.guardar_material_codigo(pg_temp.id('metrado'), 'CHK598_A', pg_temp.id('m2'), 10, null, 'Metrado de la prueba 598');
+reset role;
+create or replace function pg_temp.corregir_cantidad(p_cantidad text) returns void language plpgsql as $$
+declare v uuid := gen_random_uuid();
+begin
+  perform pg_temp.como('requerimientos');
+  set local role authenticated;
+  perform public.corregir_requerimiento(v, pg_temp.id('rqm'), 'La cantidad del refuerzo cambió en el plano',
+    pg_temp.subir('justificantes-correccion', pg_temp.id('rqm') || '/' || v || '.pdf'), 'justificante.pdf',
+    jsonb_build_object('lineas', jsonb_build_array(jsonb_build_object('item', 1, 'cantidad', p_cantidad))));
+  reset role;
+end $$;
+select pg_temp.corregir_cantidad('10');
+select pg_temp.corregir_cantidad('12');
+select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 1, 'con la cantidad otra vez arriba');
 rollback to savepoint antes_de_ampliar;
 -- El mismo aviso no sale dos veces en una transacción, y todo el check es una: el de antes queda con su hora.
 update public.notificaciones set creado_en = now() - interval '1 hour' where origen_id = pg_temp.id('rqm');
@@ -384,6 +416,12 @@ set local role authenticated;
 select public.guardar_material_codigo(pg_temp.id('metrado'), 'CHK598_A', pg_temp.id('m2'), 12, null, 'Metrado de la prueba 598');
 reset role;
 select pg_temp.quedan('requerimientos', 'rqm', 'No autorizado', 0, 'con el metrado ampliado a lo que pide');
+select pg_temp.como('diseno');
+set local role authenticated;
+select public.guardar_material_codigo(pg_temp.id('metrado'), 'CHK598_A', pg_temp.id('m2'), 10, null, 'Metrado de la prueba 598');
+reset role;
+select pg_temp.quedan('requerimientos', 'rqm', 'No autorizado', 1, 'con el metrado devuelto a lo de antes');
+select pg_temp.quedan('requerimientos2', 'rqm', 'Por autorizar', 0, 'el rechazado no espera otro visto');
 
 -- 7. Lo que se deshace vuelve a avisar en la revisión diaria ---------------------------------------------
 -- El SOAT vencido de un activo cuya venta se anuló.

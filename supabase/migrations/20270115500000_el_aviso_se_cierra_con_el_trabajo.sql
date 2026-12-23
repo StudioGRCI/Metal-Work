@@ -21,6 +21,9 @@
 --     ese estado. No toca ninguna función existente. Sin avisos sin leer de ese
 --     documento, sale en una búsqueda por índice. Si el cierre falla, avisa en el
 --     registro del servidor y el trabajo de la persona entra igual.
+--   · Lo que se deshace vuelve a pedir: la revisión diaria avisa otra vez del
+--     plazo que vuelve a correr, y el visto que dejó de hacer falta porque el
+--     insumo entraba en el metrado vuelve a salir si deja de entrar.
 --   · El aviso nuevo reemplaza al anterior de lo mismo («Vence en 3 días» y
 --     después «Vence hoy», «Sigue vencida» cada dos días): los de antes se dan
 --     por leídos y queda el último (`familia_del_aviso`).
@@ -760,6 +763,49 @@ comment on function public.cerrar_avisos_cumplidos(text, uuid) is
   'Da por leídos los avisos de un documento cuyo trabajo ya está hecho, para quien los recibió. Mira el estado del documento, no quién lo cambió. Una clase de aviso nueva que pida algo se agrega aquí con su condición.';
 revoke all on function public.cerrar_avisos_cumplidos(text, uuid) from public, anon, authenticated;
 
+-- El insumo que ya entraba en el metrado y dejó de entrar (Diseño lo amplió por error y lo
+-- devolvió, o quien pidió subió otra vez la cantidad) vuelve a esperar su visto o su corrección:
+-- el aviso que se había cerrado por eso vuelve a quedar sin leer. Solo si antes entraba: el que
+-- la persona ya leyó y sigue igual no se le reabre.
+create or replace function public.reabrir_avisos_del_metrado(
+  p_requerimiento uuid, p_material uuid, p_metrado_que_bajo numeric, p_cantidad_que_subio numeric, p_linea uuid default null)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_titulos text[];
+begin
+  if not exists (select 1 from public.notificaciones n
+                  where n.origen_id = p_requerimiento and n.origen_tabla = 'requerimientos' and n.leida_en is not null
+                    and (n.titulo like 'Por autorizar: %' or n.titulo like 'No autorizado: %')) then
+    return;
+  end if;
+  select array_agg(distinct case m.estado when 'POR_AUTORIZAR' then 'Por autorizar: %' else 'No autorizado: %' end)
+    into v_titulos
+    from public.metrado_por_linea(array[p_requerimiento]) m
+    join public.requerimiento_lineas l on l.id = m.linea_id
+   where m.estado in ('POR_AUTORIZAR', 'RECHAZADO')
+     and l.material_id = p_material and (p_linea is null or l.id = p_linea)
+     and m.pedido_antes + l.cantidad - p_cantidad_que_subio <= coalesce(m.metrado, 0) + p_metrado_que_bajo;
+  update public.notificaciones a
+     set leida_en = null
+   where a.leida_en is not null
+     and a.id in (
+       select distinct on (n.usuario_id, t.titulo) n.id
+         from unnest(v_titulos) t(titulo)
+         join public.notificaciones n on n.titulo like t.titulo
+         join public.usuarios u on u.id = n.usuario_id and u.activo
+        where n.origen_tabla = 'requerimientos' and n.origen_id = p_requerimiento
+          and n.usuario_id is distinct from public.usuario_actual()
+        order by n.usuario_id, t.titulo, n.creado_en desc);
+end;
+$$;
+comment on function public.reabrir_avisos_del_metrado(uuid, uuid, numeric, numeric, uuid) is
+  'Deja otra vez sin leer «Por autorizar» o «No autorizado» de un RQ cuando un insumo que ya entraba en el metrado deja de entrar. La llama fn_avisos_cumplidos.';
+revoke all on function public.reabrir_avisos_del_metrado(uuid, uuid, numeric, numeric, uuid) from public, anon, authenticated;
+
 -- 4. Quién la llama: cada tabla de donde sale ese estado --------------------------------------
 
 create or replace function public.fn_avisos_cumplidos()
@@ -771,6 +817,7 @@ as $$
 declare
   f record;
   x record;
+  v_bajo numeric;
 begin
   if tg_op = 'UPDATE' then
     if new is not distinct from old then return null; end if;
@@ -792,6 +839,9 @@ begin
   -- Requerimientos
   when 'requerimiento_lineas' then
     perform public.cerrar_avisos_cumplidos('requerimientos', f.requerimiento_id);
+    if tg_op = 'UPDATE' and new.material_id = old.material_id and new.cantidad > old.cantidad then
+      perform public.reabrir_avisos_del_metrado(new.requerimiento_id, new.material_id, 0, new.cantidad - old.cantidad, new.id);
+    end if;
   when 'requerimiento_sustentos' then
     perform public.cerrar_avisos_cumplidos('requerimientos', l.requerimiento_id)
        from public.requerimiento_lineas l where l.id = f.requerimiento_linea_id;
@@ -867,7 +917,7 @@ begin
   -- La revisión diaria avisa una vez de cada plazo y lo deja anotado. Si lo que cerró ese
   -- aviso se deshace, se borra lo anotado de ese plazo y la revisión siguiente avisa otra vez.
   when 'ordenes_tributo' then
-    -- La que la corregía se anuló: la de antes vuelve a esperar su pago.
+    -- La que la corregía se anuló: la rechazada vuelve a esperar que Contabilidad la emita bien.
     if tg_op = 'UPDATE' and new.anulada_en is not null and old.anulada_en is null then
       delete from public.orden_tributo_avisos a where a.orden_id = new.corrige_a;
     end if;
@@ -948,6 +998,16 @@ begin
           and exists (select 1 from public.notificaciones n
                        where n.origen_id = r.id and n.origen_tabla = 'requerimientos' and n.leida_en is null
                          and (n.titulo like 'Por autorizar: %' or n.titulo like 'No autorizado: %'));
+      -- Y si lo bajó, lo quitó o lo cambió por otro material, el que dejó de entrar vuelve a esperar.
+      if tg_op = 'UPDATE' and old.quitado_en is null then
+        v_bajo := old.cantidad - case when new.quitado_en is null and new.material_id = old.material_id then new.cantidad else 0 end;
+        if v_bajo > 0 then
+          perform public.reabrir_avisos_del_metrado(r.id, old.material_id, v_bajo, 0)
+             from public.requerimientos r
+            where public.normalizar_codigo_interno(r.codigo_interno) = old.codigo_interno
+              and r.estado not in ('ENTREGADO', 'ANULADO');
+        end if;
+      end if;
     end if;
     -- El plano o el material del código: su OT ya no lo espera.
     if tg_op = 'INSERT' and tg_table_name <> 'codigo_etapas' then
@@ -1042,7 +1102,7 @@ comment on table public.tramite_avisos is
 comment on table public.activo_avisos is
   'Cada aviso de SOAT o seguro por vencer (a 30, 15 y 7 días) o vencido que salió, para no repetirlo. Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de la póliza que vuelve a regir (se anuló la que la renovaba, o la venta de su activo), para que se avise otra vez. Migraciones 20261213100000 y 20270115500000.';
 comment on table public.orden_tributo_avisos is
-  'Cada aviso de una orden de tributos por vencer (a 5, 3 y 1 días y el mismo día) o vencida que salió, para no repetirlo. Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de la orden que vuelve a esperar su pago (se anuló el pago, o la que la corregía), para que se avise otra vez. Migraciones 20261230601000 y 20270115500000.';
+  'Cada aviso de una orden de tributos por vencer (a 5, 3 y 1 días y el mismo día) o vencida que salió, para no repetirlo. Lo escribe la revisión diaria; fn_avisos_cumplidos borra lo de la orden que vuelve a estar pendiente (se anuló su pago, o la que corregía a la rechazada), para que se avise otra vez. Migraciones 20261230601000 y 20270115500000.';
 
 -- 5. Lo que ya estaba hecho antes de hoy ------------------------------------------------------
 
