@@ -20,22 +20,22 @@ const YaLlego = createContext<() => void>(() => undefined)
  * de lo que va adentro, dice que ya está.
  */
 export function SiNoLlega({ falta, children }: { /** Lo que no llegó, para «No se pudo …»: «contar lo que te espera». */ falta: string; children: ReactNode }) {
-  const [estado, setEstado] = useState<'esperando' | 'llego' | 'se corto'>('esperando')
+  const [estado, setEstado] = useState<'esperando' | 'llego' | 'no llego'>('esperando')
   const llego = useCallback(() => setEstado('llego'), [])
 
   useEffect(() => {
     if (estado !== 'esperando') return
-    const seCorto = setTimeout(() => setEstado('se corto'), SE_ESPERA_MS)
-    return () => clearTimeout(seCorto)
+    const espera = setTimeout(() => setEstado((e) => (e === 'esperando' ? 'no llego' : e)), SE_ESPERA_MS)
+    return () => clearTimeout(espera)
   }, [estado])
 
-  const cortado = estado === 'se corto'
+  const noLlego = estado === 'no llego'
   return (
     <YaLlego value={llego}>
-      {cortado && (
+      {noLlego && (
         <Tarjeta role="alert" data-no-llego="" className="flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="min-w-0 flex-1 basis-60 text-sm text-texto">
-            No se pudo {falta}: se cortó la conexión a media carga.
+            No se pudo {falta}: no llegó la respuesta.
           </p>
           <Boton type="button" variante="secundario" onClick={() => window.location.reload()}>
             <RotateCw aria-hidden className="size-4" />
@@ -43,7 +43,7 @@ export function SiNoLlega({ falta, children }: { /** Lo que no llegó, para «No
           </Boton>
         </Tarjeta>
       )}
-      <div hidden={cortado} className="space-y-5">
+      <div hidden={noLlego} className="space-y-5">
         {children}
       </div>
     </YaLlego>

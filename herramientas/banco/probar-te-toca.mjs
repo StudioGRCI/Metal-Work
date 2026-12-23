@@ -194,7 +194,10 @@ for (const puesto of PUESTOS) {
   const te = await leerTeToca(pagina)
   const orden = await pagina.evaluate(() => {
     const bloques = [...(document.querySelector('[data-te-toca]')?.parentElement ?? document.querySelector('main section')?.parentElement ?? document.body).children]
-    return { ultimo: bloques.at(-1)?.getAttribute('aria-label') ?? null, ancho: document.documentElement.scrollWidth }
+    // Las cifras y lo que sigue llegan en su propia caja (`SiNoLlega`): el último es el último de adentro.
+    let ultimo = bloques.at(-1)
+    while (ultimo?.tagName === 'DIV' && !ultimo.hasAttribute('aria-label') && ultimo.lastElementChild) ultimo = ultimo.lastElementChild
+    return { ultimo: ultimo?.getAttribute('aria-label') ?? null, ancho: document.documentElement.scrollWidth }
   })
   if (te) {
     comprobar(te.arriba < 400, `${puesto}: «Te toca» empieza en la primera pantalla (${te.arriba} px)`)
