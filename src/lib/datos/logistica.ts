@@ -7,6 +7,7 @@ import { BUCKET_DOCUMENTOS_SERVICIO } from '@/lib/dominio/finanzas'
 import { BUCKET_FOTOS_RECOJO, validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
 import { cuentaDePago } from '@/lib/dominio/proveedores'
 import { diaLima } from '@/lib/format'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 /** Una orden de compra en el listado de Logística: número, para qué y en qué va. */
@@ -305,7 +306,7 @@ export async function cargarRecojos(): Promise<CompraParaRecojo[]> {
   const supabase = await createClient()
   // Las fotos y los intentos van en sus funciones, con el mismo permiso: no cambian las columnas de compras_en_gestion.
   const [{ data, error }, fotos, intentos] = await Promise.all([
-    supabase.rpc('compras_en_gestion'),
+    unaVez('compras_en_gestion'),
     supabase.rpc('recojo_fotos_en_gestion'),
     supabase.rpc('recojos_no_logrados_en_gestion'),
   ])

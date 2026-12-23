@@ -51,6 +51,23 @@ export async function avisosSinLeer(): Promise<number> {
   return count ?? 0
 }
 
+export type AvisosDeLaCampana = { lista: Notificacion[]; sinLeer: number }
+
+/**
+ * Los últimos avisos y cuántos hay sin leer, para el marco de toda pantalla. Si
+ * no se pueden leer devuelve `null`: la campana lo dice, y la pantalla que la
+ * persona abrió sale igual.
+ */
+export async function avisosDeLaCampana(): Promise<AvisosDeLaCampana | null> {
+  try {
+    const [lista, sinLeer] = await Promise.all([misNotificaciones(), avisosSinLeer()])
+    return { lista, sinLeer }
+  } catch (e) {
+    console.error('Campana:', e)
+    return null
+  }
+}
+
 export type AparatoDeAvisos = {
   id: string
   aparato: string | null

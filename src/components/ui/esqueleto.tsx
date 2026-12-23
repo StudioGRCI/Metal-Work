@@ -119,6 +119,24 @@ export function EsqueletoTarjeta({ lineas = 4, className }: { lineas?: number; c
   )
 }
 
+/** Las cifras del Dashboard mientras se leen: su título y una fila de tarjetas. */
+export function EsqueletoCifras() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Cargando las cifras">
+      <Esqueleto className="mb-2 h-6 w-32" />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="rounded-[var(--radius-base)] border border-borde bg-superficie p-4 shadow-[var(--sombra)]">
+            <Esqueleto className="h-3.5 w-24" />
+            <Esqueleto className="mt-3 h-7 w-12" />
+            <Esqueleto className="mt-2.5 h-3 w-4/5" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Dashboard: la fila de indicadores y las dos tarjetas de abajo. */
 export function EsqueletoTablero() {
   return (

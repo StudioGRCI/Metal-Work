@@ -5,16 +5,17 @@ import { ContextoMenu } from '@/components/estructura/contexto-menu'
 import { BarraLateral } from '@/components/estructura/barra-lateral'
 import { BarraSuperior } from '@/components/estructura/barra-superior'
 import { CuentaDeLaPestana } from '@/components/estructura/cuenta-de-la-pestana'
+import { PendientesDelMenu, type CuentasDelMenu } from '@/components/estructura/pendientes-del-menu'
 import { PerfilMenu } from '@/components/estructura/perfil-menu'
 import { IdaQueNoSalio } from '@/components/estructura/ida-que-no-salio'
 import { AbrirAvisoDelCelular, AvisoActivarAvisos } from '@/components/estructura/avisos-en-el-celular'
 import { AvisoInstalar } from '@/components/estructura/instalar-app'
 import { RefrescoAlVolver } from '@/components/estructura/refresco-al-volver'
 import { compilacionDelServidor } from '@/lib/compilacion'
-import { avisosSinLeer } from '@/lib/datos/notificaciones'
-import { pendientesGlobales } from '@/lib/datos/pendientes-globales'
+import { avisosDeLaCampana } from '@/lib/datos/notificaciones'
+import { pendientesGlobales, rutasConCuenta } from '@/lib/datos/pendientes-globales'
 import { cookieDelMenu } from '@/lib/navegacion'
-import { exigirSesion } from '@/lib/sesion'
+import { exigirSesion, type PerfilSesion } from '@/lib/sesion'
 
 import { contarAvisosYDespliegue } from './acciones-avisos'
 
@@ -22,23 +23,27 @@ export default async function LayoutAplicacion({ children }: LayoutProps<'/'>) {
   const perfil = await exigirSesion()
   const esAdmin = perfil.rol.codigo === 'ADMIN'
 
-  // Lo que le toca a este puesto, contado una vez por carga: los globos del
-  // menú salen de aquí y se ponen al día con el refresco al volver.
-  const [pendientes, sinLeer, galletas] = await Promise.all([pendientesGlobales(perfil), avisosSinLeer(), cookies()])
+  const [galletas, rutas] = await Promise.all([cookies(), rutasConCuenta(perfil)])
   // Los grupos que esta persona plegó: el menú sale así desde el servidor, sin saltar al hidratar.
   const plegado = leerPlegado(galletas.get(cookieDelMenu(perfil.rol.codigo))?.value)
 
+  // Lo que le toca a este puesto y sus avisos se empiezan a leer y no se
+  // esperan: son hasta treinta cuentas, y la pantalla no salía hasta la última.
+  // El menú dice «contando» mientras llegan (`PendientesDelMenu`).
+  const cuentas = cuentasParaElMenu(perfil)
+  const avisos = avisosDeLaCampana()
+
   return (
-    <ContextoMenu><div className="flex min-h-dvh flex-col">
+    <ContextoMenu><PendientesDelMenu cuentas={cuentas} rutas={rutas}><div className="flex min-h-dvh flex-col">
       <CuentaDeLaPestana usuario={perfil.id} puesto={perfil.puesto} nombre={`${perfil.nombres} ${perfil.apellidos}`} />
-      <BarraSuperior />
+      <BarraSuperior avisos={avisos} />
       <AvisoInstalar />
       <AvisoActivarAvisos usuario={perfil.id} />
       <AbrirAvisoDelCelular usuario={perfil.id} />
-      <RefrescoAlVolver sinLeer={sinLeer} compilacion={compilacionDelServidor()} contar={contarAvisosYDespliegue} />
+      <RefrescoAlVolver avisos={avisos} compilacion={compilacionDelServidor()} contar={contarAvisosYDespliegue} />
       <IdaQueNoSalio />
       <div className="flex flex-1">
-        <BarraLateral plegado={plegado} permisos={perfil.permisos} esAdmin={esAdmin} rolCodigo={perfil.rol.codigo} pendientes={pendientes.porRuta} sinComprobar={pendientes.sinComprobar}>
+        <BarraLateral plegado={plegado} permisos={perfil.permisos} esAdmin={esAdmin} rolCodigo={perfil.rol.codigo}>
           <PerfilMenu puesto={perfil.puesto} rol={perfil.rol.nombre} />
         </BarraLateral>
         {/* En el teléfono el contenido deja abajo el alto de la barra de
@@ -51,11 +56,22 @@ export default async function LayoutAplicacion({ children }: LayoutProps<'/'>) {
           <div className="mx-auto w-full max-w-[100rem]">{children}</div>
         </main>
       </div>
-      <BarraInferior plegado={plegado} usuario={perfil.id} permisos={perfil.permisos} esAdmin={esAdmin} rolCodigo={perfil.rol.codigo} pendientes={pendientes.porRuta} sinComprobar={pendientes.sinComprobar}>
+      <BarraInferior plegado={plegado} usuario={perfil.id} permisos={perfil.permisos} esAdmin={esAdmin} rolCodigo={perfil.rol.codigo}>
         <PerfilMenu puesto={perfil.puesto} rol={perfil.rol.nombre} />
       </BarraInferior>
-    </div></ContextoMenu>
+    </div></PendientesDelMenu></ContextoMenu>
   )
+}
+
+/** Solo lo que pinta el menú: el resto de `pendientesGlobales` es del Dashboard y no viaja al navegador. */
+async function cuentasParaElMenu(perfil: PerfilSesion): Promise<CuentasDelMenu | null> {
+  try {
+    const { porRuta, sinComprobar } = await pendientesGlobales(perfil)
+    return { porRuta, sinComprobar }
+  } catch (e) {
+    console.error('Menú: no se pudo contar lo pendiente.', e)
+    return null
+  }
 }
 
 /** El valor de la cookie del menú, con o sin codificar: una cookie dañada deja el menú como lo fija el puesto. */

@@ -4,6 +4,7 @@ import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { CAJA_NO_SE_MOVIO, CAJA_SIN_LEER, DIAS_DE_LO_ANOTADO, monedaDeCuenta, tipoPropioDelOrigen, type CuentaParaPagar, type TipoDeLaCaja } from '@/lib/dominio/caja'
 import type { CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import { fecha as textoFecha, hoyLima, sumarDias, type CodigoMoneda } from '@/lib/format'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 /*
@@ -95,7 +96,7 @@ const o = (v: number | null | undefined) => (v === null || v === undefined ? nul
 export async function cajaDelDia(dia: string, { conCodigos = true }: { conCodigos?: boolean } = {}): Promise<CajaDelDia> {
   const supabase = await createClient()
   const [cuentas, movimientos, reabiertos, cambio, codigos, capturas] = await Promise.all([
-    supabase.rpc('caja_del_dia', { p_fecha: dia }),
+    unaVez('caja_del_dia', { p_fecha: dia }),
     supabase.rpc('movimientos_caja_del_dia', { p_fecha: dia }),
     supabase.rpc('cierres_caja_reabiertos', { p_fecha: dia }),
     supabase.rpc('cambio_del_dia', { p_fecha: dia, p_operacion: 'COMPRA' }),
@@ -208,7 +209,7 @@ export async function cuentasParaPagar(): Promise<CuentaParaPagar[]> {
   const supabase = await createClient()
   const hoy = hoyLima()
   const [{ data, error }, aMano] = await Promise.all([
-    supabase.rpc('caja_del_dia', { p_fecha: hoy }),
+    unaVez('caja_del_dia', { p_fecha: hoy }),
     supabase
       .from('movimientos_caja')
       .select('caja_id, tipo, monto, fecha, descripcion')

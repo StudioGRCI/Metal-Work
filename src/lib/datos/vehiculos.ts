@@ -4,6 +4,7 @@ import { bajarComo } from '@/lib/descarga'
 import { BUCKET_FICHAS_VEHICULO } from '@/lib/dominio/ficha-vehiculo'
 import { BUCKET_FOTOS_VEHICULO } from '@/lib/dominio/requerimientos'
 import { FILAS_POR_CONSULTA } from '@/lib/datos/todas-las-filas'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 import type { Json } from '@/types/database'
 
@@ -470,7 +471,7 @@ const faltaLaFuncion = (e: { code?: string }) => e.code === 'PGRST202' || e.code
 export async function revisionesDeSalidaPendientes(): Promise<RevisionPendiente[]> {
   const supabase = await createClient()
   const [{ data, error }, anuladas] = await Promise.all([
-    supabase.rpc('revisiones_de_salida_pendientes'),
+    unaVez('revisiones_de_salida_pendientes'),
     supabase.rpc('salidas_por_revisar_de_ot_anulada'),
   ])
   if (error) throw new Error(`No se pudieron leer las salidas por revisar: ${error.message}`)
