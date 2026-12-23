@@ -17,7 +17,8 @@
 --      código de otra unidad o por un RQ de la unidad va donde dice. Si esa OT se
 --      anula, el material queda en la unidad.
 --   8. Lo mismo con un vehículo sin código interno: lo que sale para él va a «OT N»
---      (antes no iba a ningún código), y ahí sigue si la OT se anula.
+--      (antes no iba a ningún código), y ahí sigue si la OT se anula, sin cargar
+--      una parte de lo que se reparte entre todos los activos.
 --
 -- Cada paso con la cuenta del puesto —nunca ADMIN— y `set local role
 -- authenticated`; el armazón (las OT y el kardex) se pone como dueño. Termina en
@@ -252,13 +253,32 @@ begin
   reset role;
   perform test.afirmar(v_ot = '14.00 · 154.00 · 500.00 · t', 'y entra al costo del mantenimiento, con su merma: ' || v_ot);
 
+  -- Otro vehículo sin código, y S/ 600 para todos los activos en el mismo mes.
   perform pg_temp.como('admin');
-  update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'El cliente desistió' where id = pg_temp.id('man');
+  set local session_replication_role = replica;
+  insert into public.unidades (cliente_id, placa, tipo_vehiculo)
+  select cliente_id, 'QD1-621', 'CAMION' from public.unidades where codigo_interno = 'QA621_A_27/01' returning id into v_uni;
+  insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+  select '62107-2027', u.cliente_id, u.id, (select id from public.sedes where codigo = 'QA621'), 'GARANTIA', 'NORMAL', 'Prueba 621', 'APROBADA'
+    from public.unidades u where u.id = v_uni;
+  insert into public.movimientos_materiales (id, tipo, material_id, cantidad, origen, documento_referencia, registrado_por, recibido_por_nombre,
+                                             codigo_unidad, codigo_interno, cantidad_de_stock, precio_unitario, moneda)
+  values (gen_random_uuid(), 'SALIDA', pg_temp.id('material'), 60, 'SALIDA_GENERAL', 'Para todos', current_setting('prueba.administracion')::uuid,
+          'Área de Maestranza', 'TODOS LOS ACTIVOS', 'TODOS LOS ACTIVOS', 0, 10, 'PEN');
+  set local session_replication_role = origin;
+  perform pg_temp.sacar(5, v_uni, null, null);
   perform pg_temp.como('gerente');
   set local role authenticated;
-  v_ot := pg_temp.de('OT 62103-2027');
+  perform test.afirmar((select count(*) = 2 and min(l.monto) = 50 from public.codigo_interno_costeo() l where l.codigo = 'OT 62107-2027'),
+    'la garantía abierta carga lo suyo y su parte de lo de todos');
   reset role;
-  perform test.afirmar(v_ot = '0 · 140.00 · sin presupuesto · f', 'anulado, su material sigue con el número de la OT: ' || coalesce(v_ot, 'nada'));
+  perform pg_temp.como('admin');
+  update public.ordenes_trabajo set estado = 'ANULADA', motivo_anulacion = 'El cliente desistió' where numero = '62107-2027';
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  v_ot := pg_temp.de('OT 62107-2027');
+  reset role;
+  perform test.afirmar(v_ot = '0 · 50.00 · sin presupuesto · f', 'anulada, su material sigue con el número de la OT y no carga lo de todos: ' || coalesce(v_ot, 'nada'));
 end $$;
 
 -- El plan de las líneas del costeo es uno solo desde la primera llamada. Un
