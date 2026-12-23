@@ -54,6 +54,7 @@ export function RevisionesDeSalida({
   revisiones,
   paraTi,
   cobros,
+  cobrosDeOtAnulada,
   porCobrarDeFacturas,
   abreVehiculos,
 }: {
@@ -61,6 +62,8 @@ export function RevisionesDeSalida({
   paraTi: boolean
   /** Por código interno: lo facturado y lo cobrado de su cotización. Null para quien no lee las cotizaciones aprobadas. */
   cobros: Record<string, CobroDelCodigo> | null
+  /** Por revisión: lo de la cotización de la OT que se anuló con el vehículo adentro. */
+  cobrosDeOtAnulada: Record<string, CobroDelCodigo>
   /** Para quien no lee las cotizaciones: lo que falta cobrar de las facturas de cada código con saldo. */
   porCobrarDeFacturas: Record<string, PorCobrarDelCodigo>
   /** Si quien mira puede abrir la ficha del vehículo; si no, el enlace terminaba en «No tienes acceso». */
@@ -81,7 +84,9 @@ export function RevisionesDeSalida({
           <RevisionPorResponder
             key={v.id}
             revision={v}
-            cobro={v.codigo_interno && cobros ? cobros[v.codigo_interno] : undefined}
+            cobro={
+              !cobros ? undefined : v.ot_anulada?.cotizacion_id ? cobrosDeOtAnulada[v.id] : v.codigo_interno ? cobros[v.codigo_interno] : undefined
+            }
             veCobros={cobros !== null}
             porCobrar={v.codigo_interno ? porCobrarDeFacturas[v.codigo_interno] : undefined}
             abreVehiculos={abreVehiculos}
@@ -112,7 +117,7 @@ function RevisionPorResponder({
   const otra = cobro?.otraMoneda ?? null
   const mOtra: CodigoMoneda = cobro?.moneda === 'USD' ? 'PEN' : 'USD'
   return (
-    <article className="rounded-[var(--radius-base)] border border-borde p-4" data-revision={v.id}>
+    <article className="rounded-[var(--radius-base)] border border-borde p-4" data-revision={v.id} data-fila-de={v.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-semibold text-texto">
@@ -140,6 +145,12 @@ function RevisionPorResponder({
         </span>
       </div>
       <p className="mt-2 whitespace-pre-wrap text-sm text-texto">{v.concepto}</p>
+      {/* Sin decirlo, quien responde busca el avance de una unidad que ya nadie va a terminar. */}
+      {v.ot_anulada && (
+        <p className="mt-1 text-sm text-aviso" data-ot-anulada>
+          Gerencia anuló su OT {v.ot_anulada.numero}: el vehículo sale sin esperar el avance, solo con esta revisión.
+        </p>
+      )}
       {/* Lo que hay que mirar para decidir, sin ir a otra pantalla: la auditoría del 27/10/2026 halló que la tarjeta pedía revisar el saldo y no lo traía. */}
       {cobro && (
         <p className="mt-1 tabular text-xs text-texto-suave" data-cobro-del-codigo>
@@ -197,7 +208,9 @@ function RevisionPorResponder({
       )}
       {!cobro && veCobros && v.codigo_interno && (
         <p className="mt-1 text-xs text-texto-suave" data-cobro-del-codigo>
-          Este código no tiene cotización aprobada: no hay cobro que revisar aquí.
+          {v.ot_anulada?.cotizacion_id
+            ? 'La cotización de su OT ya no está entre las aprobadas: antes de responder, mira si quedó una factura o un cobro de esa venta.'
+            : 'Este código no tiene cotización aprobada: no hay cobro que revisar aquí.'}
         </p>
       )}
       {/* Sin leer la cotización no se sabe cuánto falta facturar, pero sí lo que falta cobrar de lo facturado: con la tarjeta muda se liberaba a ciegas. */}
@@ -205,7 +218,10 @@ function RevisionPorResponder({
         <p className="mt-1 tabular text-xs text-texto-suave" data-por-cobrar-de-facturas>
           {!deFacturas || deFacturas.facturas === 0 ? (
             // Sin facturas no hay nada cobrado: decir «no tienen saldo» se leía como cobrado.
-            'Este código no tiene facturas registradas: pregúntale a Tesorería si falta facturar.'
+            // Las de una venta cuya OT se anuló pueden ir ya con otro código: no se afirma que no hay.
+            v.ot_anulada?.cotizacion_id
+              ? 'No se ven facturas con este código, pero su OT se anuló y la venta pudo quedar con otro: pregúntale a Tesorería antes de responder.'
+              : 'Este código no tiene facturas registradas: pregúntale a Tesorería si falta facturar.'
           ) : deFacturas.conSaldo > 0 ? (
             <>
               Por cobrar en {deFacturas.conSaldo === 1 ? '1 factura' : `${deFacturas.conSaldo} facturas`}:{' '}

@@ -39,13 +39,13 @@ begin
   delete from public.ot_salidas where entrega_id in (select id from public.ot_entregas where orden_id = v_orden);
   delete from public.ot_entregas where orden_id = v_orden;
   delete from public.liberaciones_tesoreria where orden_id = v_orden;
-  -- «Terminada», como la dejó el sistema cuando su código llegó al 100 %
-  -- (migración 20261221100000): con su porqué y desde cuándo. Sin eso la OT
+  -- «Terminada», como la dejó el sistema cuando sus tres áreas cerraron su
+  -- etapa (migración 20270101100000): con su porqué y desde cuándo. Sin eso la OT
   -- seguiría diciendo que se entregó con su acta.
   update public.ordenes_trabajo o
      set estado = 'TERMINADA',
          estado_segun = 'AVANCE_COMPLETO',
-         estado_segun_detalle = (select format('El avance del código %s llegó al 100 %% el %s.', h.codigo, to_char(h.termino_el, 'DD/MM/YYYY'))
+         estado_segun_detalle = (select format('El código %s completó su avance y sus áreas cerraron sus etapas el %s.', h.codigo, to_char(h.termino_el, 'DD/MM/YYYY'))
                                    from public.ot_lo_registrado(o.id) h where h.termino),
          estado_desde = o.fecha_fin_real
    where o.id = v_orden;

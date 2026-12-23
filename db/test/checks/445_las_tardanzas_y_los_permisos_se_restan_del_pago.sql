@@ -282,7 +282,8 @@ begin
                           from public.observaciones_personal where permiso_id = current_setting('prueba.p4')::uuid),
     'reportar deja una observación con el motivo del permiso sin justificar');
   perform test.afirmar(exists (select 1 from public.notificaciones where usuario_id = current_setting('prueba.gerente')::uuid
-                                  and titulo = 'Permiso sin justificar: Lucía Contable' and ruta = '/rrhh/observaciones'),
+                                  and titulo = 'Permiso sin justificar: Lucía Contable' 
+                                  and ruta = '/rrhh/observaciones?mes=' || to_char(current_setting('prueba.d2')::date, 'YYYY-MM')),
     'Gerencia recibe el aviso del permiso reportado');
   perform test.afirmar(not exists (select 1 from public.notificaciones where usuario_id = current_setting('prueba.rrhh')::uuid
                                       and titulo like 'Permiso sin justificar%'),

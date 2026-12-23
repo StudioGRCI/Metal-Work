@@ -388,6 +388,18 @@ html:has([data-barra-de-cambios]) {
   }
 }
 
+/* La fila que anuncia el aviso con que se llegó (`IrALaTarjetaDelAviso`). Una
+   sola regla para todas: con el anillo hacia adentro vale igual para una fila de
+   tabla, un renglón de una lista y una tarjeta. */
+[data-fila-de] {
+  scroll-margin-top: 5rem;
+}
+[data-fila-de][data-del-aviso] {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+  border-radius: var(--radius-base);
+}
+
 /* `relative` porque el `sr-only` de una cabecera sin título visible —la
    columna «Acciones»— se posiciona en absoluto: sin una caja que lo contenga
    se medía contra la página, la ensanchaba hasta 682 px en un teléfono de 390
