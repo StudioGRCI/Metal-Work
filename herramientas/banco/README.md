@@ -110,6 +110,7 @@ tiene esas cuentas ni esa OT. Si vuelve a caerse, es que una migración nueva o
 | Archivo | Qué hace |
 | --- | --- |
 | `preparar.sh` | Rehace la base: esquema, migraciones, empresa, cuenta de administración y datos de demostración. |
+| `probar-falla-del-servicio-de-cuentas.mjs` | El servicio de cuentas falla (429, 500, 503, 504 o un corte) y nadie va a parar al ingreso, con la cuenta de Administración: al abrir una pantalla sale la de error con «Reintentar» en su misma dirección, con sus filtros, y al volver el servicio la abre; si falla solo la consulta de la pantalla no dice que la cuenta no tiene un perfil, y si falla solo la del proxy abre igual; con el pase vencido la sesión no se borra y el error sale en segundos, no en 51; por el menú falla solo el módulo; lo que se envía mientras tanto sigue en el formulario y después entra una vez; el sondeo de cada minuto no saca a quien no hace nada; «Cerrar sesión» cierra aunque el servicio falle; y la pestaña que renueva su pase por su cuenta no pierde la sesión. La sesión que el servicio sí rechaza, y la que falta, llevan al ingreso, y al entrar se vuelve a la dirección completa. Las fallas las pide el recorrido con `PUT /falla-de-cuentas`, que solo tiene el banco. Registra un cliente QA_CUENTAS_…. La parte 6 espera el sondeo, algo más de un minuto; `SOLO=1,3` corre esas partes. |
 | `servidor.mjs` | El servicio: sesión, datos y archivos, en un solo puerto. |
 | `rest.mjs` | Traduce las peticiones de datos a SQL. |
 | `esquema.mjs` | Lee las claves foráneas para resolver las incrustaciones. |
