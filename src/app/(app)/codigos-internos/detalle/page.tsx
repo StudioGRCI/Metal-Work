@@ -1879,6 +1879,8 @@ async function VistaFacturacion({ codigo, perfil }: { codigo: string; perfil: Pe
                           href={c.url}
                           target={pdf ? '_blank' : undefined}
                           rel="noreferrer"
+                          data-visor-nombre={`Cotización ${c.numero ?? 'sin número'}`}
+                          data-visor-detalle={c.cliente ?? undefined}
                           className="inline-flex min-h-11 items-center gap-1 text-xs text-acento hover:underline sm:min-h-0"
                         >
                           {pdf ? <FileText aria-hidden className="size-3.5" /> : <Download aria-hidden className="size-3.5" />}

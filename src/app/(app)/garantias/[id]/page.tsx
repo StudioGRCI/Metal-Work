@@ -182,7 +182,7 @@ export default async function PaginaReclamo({ params }: PageProps<'/garantias/[i
             {r.fotosDelReclamo.length === 0 ? (
               <SinDatos compacto titulo="Sin fotos" descripcion="El reclamo se registró sin fotos." />
             ) : (
-              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" data-visor-grupo="">
                 {r.fotosDelReclamo.map((f) => (
                   <li key={f.id}>
                     {f.enlace ? (

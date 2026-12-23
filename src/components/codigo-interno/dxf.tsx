@@ -1,7 +1,9 @@
-import { Download, FileArchive, FileCode } from 'lucide-react'
+import { Download, FileArchive } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { MiniaturaDxf } from '@/components/archivos/miniatura-dxf'
 import { LecturaDelAviso, subidoPor } from '@/components/codigo-interno/quien-subio-y-quien-leyo'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import type { DxfDeCodigo } from '@/lib/datos/diseno-codigos'
 import type { QuienSubioYQuienLeyo } from '@/lib/datos/quien-subio-y-quien-leyo'
 import { fechaHora, tamanoArchivo } from '@/lib/format'
@@ -19,8 +21,9 @@ function llegada(grupo: DxfDeCodigo[]) {
 }
 
 /**
- * Los DXF de un código para el corte (migración 20261106100000): qué traen, el
- * archivo para descargarlo con su nombre y cuándo se subió. Los que Diseño
+ * Los DXF de un código para el corte (migración 20261106100000): qué traen, cada
+ * pieza dibujada —al tocarla se ve en grande (`VisorDeArchivos`)—, su descarga
+ * con su nombre y cuándo se subió. Los que Diseño
  * subió juntos van bajo una sola descripción. Diseño pone en `acciones` el
  * botón para quitarlo; Maestranza solo los descarga. Diseño
  * pasa `lecturas`: quién subió cada envío y si cada área leyó su aviso.
@@ -65,30 +68,61 @@ export function ListaDxf({
               </div>
             </div>
           )}
-          <ul className="mt-2 grid gap-1">
-            {grupo.map((d) => {
-              const Icono = /\.dxf$/i.test(d.nombre_archivo) ? FileCode : FileArchive
-              return (
-                <li key={d.id} className="flex items-center gap-3 rounded-[var(--radius-base)] hover:bg-superficie-2" data-dxf={d.nombre_archivo}>
-                  <Icono aria-hidden className="size-5 shrink-0 text-texto-suave" />
-                  <p className="min-w-0 flex-1 text-sm text-texto">
-                    <span className="wrap-anywhere">{d.nombre_archivo}</span>{' '}
-                    <span className="text-xs whitespace-nowrap text-texto-suave">· {tamanoArchivo(d.tamano_bytes)}</span>
-                  </p>
-                  <a
-                    href={d.url}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm text-acento hover:underline sm:min-h-0"
-                    aria-label={`Descargar ${d.nombre_archivo}`}
-                  >
-                    <Download aria-hidden className="size-4" />
-                    Descargar
-                  </a>
-                  {acciones?.(d)}
-                </li>
-              )
-            })}
-          </ul>
+          {/* Se pasa de una pieza a otra sin salir del visor, también a las que están plegadas. */}
+          <div className="mt-2" data-visor-grupo={grupo[0].descripcion}>
+            <Piezas archivos={grupo.slice(0, A_LA_VISTA)} acciones={acciones} />
+            {grupo.length > A_LA_VISTA && (
+              <Pliegue titulo={`Ver ${grupo.length - A_LA_VISTA === 1 ? 'el que falta' : `los ${grupo.length - A_LA_VISTA} que faltan`}`}>
+                <Piezas archivos={grupo.slice(A_LA_VISTA)} acciones={acciones} />
+              </Pliegue>
+            )}
+          </div>
         </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** Cuántas piezas de un envío se ven sin abrir el pliegue: con 48, la página de Maestranza medía 6 000 px en el teléfono. */
+const A_LA_VISTA = 6
+
+function Piezas({ archivos, acciones }: { archivos: DxfDeCodigo[]; acciones?: (d: DxfDeCodigo) => ReactNode }) {
+  return (
+    <ul className="grid gap-x-4 gap-y-1 lg:grid-cols-2 min-[1700px]:grid-cols-3">
+      {archivos.map((d) => {
+        const seDibuja = /\.dxf$/i.test(d.nombre_archivo)
+        const nombre = (
+          <span className="min-w-0 flex-1 py-1">
+            <span className="block text-xs wrap-anywhere text-texto group-hover/pieza:text-acento sm:text-sm">{d.nombre_archivo}</span>
+            <span className="tabular block text-xs text-texto-suave">{tamanoArchivo(d.tamano_bytes)}</span>
+          </span>
+        )
+        return (
+          <li key={d.id} className="flex items-center gap-2 rounded-[var(--radius-base)] hover:bg-superficie-2" data-dxf={d.nombre_archivo}>
+            {seDibuja ? (
+              <a href={d.url} data-visor="" data-visor-nombre={d.nombre_archivo} className="group/pieza flex min-h-14 min-w-0 flex-1 items-center gap-3" title="Ver el dibujo">
+                <MiniaturaDxf url={d.url} nombre={d.nombre_archivo} bytes={d.tamano_bytes} />
+                {nombre}
+              </a>
+            ) : (
+              <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3">
+                <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-[var(--radius-base)] border border-borde bg-superficie-2 text-texto-suave">
+                  <FileArchive className="size-5" />
+                </span>
+                {nombre}
+              </div>
+            )}
+            <a
+              href={d.url}
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-base)] text-sm text-acento hover:underline"
+              aria-label={`Descargar ${d.nombre_archivo}`}
+            >
+              <Download aria-hidden className="size-4" />
+              <span className="hidden sm:inline">Descargar</span>
+            </a>
+            {acciones?.(d)}
+          </li>
         )
       })}
     </ul>

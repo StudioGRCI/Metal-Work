@@ -605,13 +605,13 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
                   )}
                   {/* Enlaces de 12 px de alto no se tocan con el guante: 24 px, como pide WCAG 2.5.8 (auditoría del 27/10/2026). */}
                   {f.con_foto && (
-                    <a href={`/almacen/movimientos/${f.id}/evidencia`} target="_blank" rel="noopener" className="ml-2 inline-flex min-h-6 items-center text-xs text-acento hover:underline">Ver foto</a>
+                    <a href={`/almacen/movimientos/${f.id}/evidencia`} target="_blank" rel="noopener" data-visor-nombre={`Foto: ${f.material ?? 'movimiento'}`} className="ml-2 inline-flex min-h-6 items-center text-xs text-acento hover:underline">Ver foto</a>
                   )}
                   {f.formato_pendiente && (
                     <Link href={`/almacen/movimientos/${f.id}/formato`} target="_blank" className="ml-2 inline-flex min-h-6 items-center text-xs font-medium text-aviso hover:underline">Formato pendiente</Link>
                   )}
                   {f.con_formato && exigeFormato(f.almacen) && (
-                    <a href={`/almacen/movimientos/${f.id}/formato-firmado`} target="_blank" rel="noopener" className="ml-2 text-xs text-acento hover:underline">Ver formato</a>
+                    <a href={`/almacen/movimientos/${f.id}/formato-firmado`} target="_blank" rel="noopener" data-visor-nombre={`Formato firmado: ${f.material ?? 'movimiento'}`} className="ml-2 text-xs text-acento hover:underline">Ver formato</a>
                   )}
                 </>
               )

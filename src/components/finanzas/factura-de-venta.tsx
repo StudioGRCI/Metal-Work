@@ -175,7 +175,7 @@ export function FacturaDeVenta({
 
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
         {f.url ? (
-          <a href={f.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-acento hover:underline sm:min-h-0">
+          <a href={f.url} target="_blank" rel="noreferrer" data-visor-nombre={`Factura ${f.numero}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-acento hover:underline sm:min-h-0">
             <FileText aria-hidden className="size-4" />
             Abrir la factura
           </a>
@@ -200,7 +200,7 @@ export function FacturaDeVenta({
                 <CajaDeLaLinea cajas={cajas} id={b.id} tipo="cobro" monedaDocumento={m} />
               </span>
               {b.url ? (
-                <a href={b.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                <a href={b.url} target="_blank" rel="noreferrer" data-visor-nombre={`Voucher del cobro del ${fecha(b.fecha)}`} data-visor-detalle={`Factura ${f.numero}`} className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                   <Paperclip aria-hidden className="size-3.5" />
                   Voucher
                 </a>

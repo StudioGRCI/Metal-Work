@@ -150,10 +150,10 @@ function Fila({
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {pago ? <Insignia tono="exito">Pagado el {fecha(pago.fecha_pago)}</Insignia> : <Insignia tono="aviso">Por pagar</Insignia>}
-        <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
+        <EnlaceArchivo enlace={r.enlace} texto="Recibo" de={`${r.numero} · ${nombre}`} />
         {pago && (
           <>
-            <EnlaceArchivo enlace={pago.enlace} texto="Voucher" />
+            <EnlaceArchivo enlace={pago.enlace} texto="Voucher" de={`${r.numero} · ${nombre}`} />
             {pago.operacion && <span className="tabular text-texto-suave">Op. {pago.operacion}</span>}
             {cajas && (
               <span className="text-texto-suave">

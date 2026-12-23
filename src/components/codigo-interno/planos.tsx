@@ -1,12 +1,14 @@
 import { FileText } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { BASE_BOTON, TAMANOS, VARIANTES } from '@/components/ui/boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { LecturaDelAviso, avisoEnPalabras, subidoPor } from '@/components/codigo-interno/quien-subio-y-quien-leyo'
 import type { PlanoDeCodigo, RevisionDePlano } from '@/lib/datos/diseno-codigos'
 import type { QuienSubioYQuienLeyo } from '@/lib/datos/quien-subio-y-quien-leyo'
-import { cantidad, fecha, fechaHora, tamanoArchivo, porcentajeCorto } from '@/lib/format'
+import { fecha, fechaHora, tamanoArchivo, porcentajeCorto } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 /** El PDF se abre por la ruta que pide el enlace firmado en el momento del toque. */
 export function enlacePdfPlano(revision: string) {
@@ -103,7 +105,8 @@ function FilaPlano({
   const vigente = p.revision_id ? lecturas?.get(p.revision_id) : undefined
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 p-3" data-plano={p.id}>
-      <div className="min-w-0 flex-1 space-y-1">
+      {/* Con su ancho: en el teléfono los botones bajan, en vez de dejarle al nombre una palabra por renglón. */}
+      <div className="min-w-0 flex-1 basis-64 space-y-1">
         <p className="font-medium text-texto">
           <span className="font-mono">{p.numero}</span> · {p.nombre}{' '}
           <span className="text-xs font-normal text-texto-suave">
@@ -126,13 +129,10 @@ function FilaPlano({
           ) : (
             <Insignia tono="aviso">{p.revision > 1 ? `R${p.revision} por recibir` : 'Por recibir'}</Insignia>
           )}
-          {p.revision_id && (
-            <a href={enlacePdfPlano(p.revision_id)} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-acento hover:underline">
-              <FileText aria-hidden className="size-3.5" />
-              Abrir PDF{p.tamano_bytes ? ` (${tamanoArchivo(p.tamano_bytes)})` : ''}
-            </a>
-          )}
-          <span className="text-texto-suave">{vigente ? subidoPor(vigente) : `Subido el ${fechaHora(p.subido_en)}`}</span>
+          <span className="text-texto-suave">
+            {vigente ? subidoPor(vigente) : `Subido el ${fechaHora(p.subido_en)}`}
+            {p.revision_id && p.tamano_bytes ? ` · ${tamanoArchivo(p.tamano_bytes)}` : ''}
+          </span>
           {vigente && <LecturaDelAviso areas={vigente.areas} />}
         </div>
         {p.cambios && <p className="text-xs text-texto">Cambió: {p.cambios}</p>}
@@ -144,7 +144,7 @@ function FilaPlano({
                 const v = lecturas?.get(r.id)
                 return (
                   <li key={r.id} data-revision={r.revision}>
-                    <a href={enlacePdfPlano(r.id)} target="_blank" rel="noopener" className="text-acento hover:underline">
+                    <a href={enlacePdfPlano(r.id)} target="_blank" rel="noopener" data-visor-nombre={`Plano ${p.numero} · ${p.nombre}`} data-visor-detalle={`Revisión anterior: R${r.revision}`} className="inline-flex min-h-11 min-w-8 items-center text-acento hover:underline pointer-fine:min-h-0">
                       R{r.revision}
                     </a>{' '}
                     <span className="text-texto-suave">
@@ -160,7 +160,25 @@ function FilaPlano({
           </Pliegue>
         )}
       </div>
-      {acciones && <div className="flex flex-wrap items-center gap-1">{acciones}</div>}
+      {(p.revision_id || acciones) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Un <a>, no `EnlaceBoton`: el <Link> de Next pediría el PDF al ver la fila. */}
+          {p.revision_id && (
+            <a
+              href={enlacePdfPlano(p.revision_id)}
+              target="_blank"
+              rel="noopener"
+              data-visor-nombre={`Plano ${p.numero} · ${p.nombre}`}
+              data-visor-detalle={`Revisión ${p.revision} · ${p.area}`}
+              className={cn(BASE_BOTON, VARIANTES.contorno, TAMANOS.sm)}
+            >
+              <FileText aria-hidden className="size-4" />
+              Abrir PDF
+            </a>
+          )}
+          {acciones}
+        </div>
+      )}
     </li>
   )
 }

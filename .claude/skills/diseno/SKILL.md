@@ -128,6 +128,28 @@ En `src/components/ui/`:
   mismas palabras, y con ratón una sola entrada («Elegir fotos»).
 - `Boton` (`variante` primario/secundario/peligro, `tamano`, `cargando`)
 - `Insignia` y `Punto` con `tono` (exito/aviso/peligro/neutro), `Progreso`
+- `VisorDeArchivos` (`src/components/archivos/`, montado una vez en el marco)
+  abre los PDF, las fotos y los DXF encima de la pantalla, sin otra pestaña
+  (DKS, 2026-12-23). **No se llama: se deja un enlace normal**
+  (`<a href target="_blank" rel="noopener noreferrer">`) y el visor toma el
+  clic si el `href` es de Storage o de una ruta de
+  `src/lib/dominio/archivos.ts` (`RUTAS_DE_ARCHIVO`: una `route.ts` nueva que
+  devuelve un archivo para ver se suma ahí, y `archivos.test.mjs` avisa si
+  falta). Así Ctrl y clic, el dedo sostenido y un teléfono sin JavaScript
+  siguen abriendo el archivo. Lo que se le dice con atributos: `data-visor-nombre`
+  («Plano P-01 · Chasis», no «Abrir PDF») y `data-visor-detalle`; en la caja que
+  los junta, `data-visor-grupo="Para pagar"` para pasar de uno a otro (vacío, si
+  «1 de 4» basta); `data-visor` si el visor no lo reconoce solo;
+  `data-visor-archivo` con el nombre del archivo donde puede ser un Excel o un
+  Word, que bajan; y `data-abrir-aparte` en el que tiene que ir a otra pestaña.
+  El enlace se firma para ver, sin `bajarComo`: con él bajaba («Ver escaneo
+  firmado» en Vehículos). El vencido se firma otra vez pidiendo la página
+  aparte, nunca refrescando la que está abierta: se llevaba lo escrito en la
+  ventana del pago. El que dice
+  «Descargar…» se descarga. El ícono es el del archivo (`FileText`,
+  `ImageIcon`), no `ExternalLink`. Una lista de DXF lleva `MiniaturaDxf`, que
+  dibuja cada pieza al llegar a la vista. `VisorDeDocumentos` (lista con la
+  vista previa al lado, en la OT) usa lo mismo y en el teléfono abre de frente.
 - `SeccionDesplegable` (una tarjeta que se abre: «Agregar una etapa», lo
   pagado, la configuración que se toca poco) y `Pliegue` (el chico, dentro de
   una tarjeta o un formulario: «Ver los días», «Revisiones anteriores», una
@@ -1120,7 +1142,22 @@ en un check con `set local role authenticated`.
   local puede quedar blanco en el navegador integrado aunque la lectura del
   archivo y el formulario funcionen. Para PDF elegido por la persona, reutilizar
   `VistaPreviaPdf` y comprobar visualmente al menos dos páginas en el despliegue.
+  El PDF ya guardado se ve con `VisorDeArchivos` (arriba, en los componentes).
   Contar el elemento o verificar solo el texto extraído no prueba que se vea.
+
+- **En la pantalla, un PDF se abre con `abrirPdf`
+  (`src/components/archivos/pdf.ts`), nunca con `unpdf`.** `unpdf` lee el
+  texto (cotizaciones, órdenes y facturas), pero viene sin los descifradores de
+  CCITT, JBIG2 y JPEG 2000: la hoja escaneada salía en blanco y se daba por
+  lista, sin error (2026-12-23; la vista previa del PDF que se sube lo tenía
+  desde antes). Esos tres lectores todavía dibujan con él la hoja que mandan a
+  reconocer: un escaneo así les llega en blanco. Y al leer deja el suyo en
+  `globalThis.pdfjsWorker`, que `pdfjs-dist` toma sin preguntar: tras «Subir
+  cotización» volvían a salir en blanco todos los escaneos de la pestaña, por
+  eso `abrirPdf` arranca su propio `Worker`. Lo mismo vale para
+  probarlo: una hoja «lista» no prueba nada, se cuentan sus píxeles oscuros
+  (`probar-visor-de-archivos.mjs`, con los escaneos de
+  `herramientas/banco/escaneos/`).
 
 - **El menú no es el límite de acceso.** Los permisos de lectura amplios de
   Gerencia o Tesorería pueden llenar el menú de enlaces ajenos a su trabajo.

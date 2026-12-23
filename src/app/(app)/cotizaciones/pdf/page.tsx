@@ -54,7 +54,7 @@ const COMO_QUEDO: Record<string, string> = { APROBADA: 'aprobada', RECHAZADA: 'r
  * el nombre interno del archivo, una serie de letras y números (observación de
  * Gerencia, 27/10). `descarga` es la ruta que lo pide en el momento del toque.
  */
-function EnlaceArchivo({ url, mime, nombre, descarga }: { url: string; mime: string | null; nombre: string | null; descarga: string }) {
+function EnlaceArchivo({ url, mime, nombre, descarga, titulo, cliente }: { url: string; mime: string | null; nombre: string | null; descarga: string; titulo: string; cliente: string | null }) {
   const word = etiquetaDeMime(mime) === 'Word'
   const Icono = word ? Download : FileText
   return (
@@ -63,6 +63,8 @@ function EnlaceArchivo({ url, mime, nombre, descarga }: { url: string; mime: str
         href={url}
         target={word ? undefined : '_blank'}
         rel="noreferrer"
+        data-visor-nombre={titulo}
+        data-visor-detalle={cliente ?? 'Cliente reservado'}
         className="inline-flex min-h-11 items-center gap-1.5 text-sm text-acento hover:underline sm:min-h-0"
       >
         <Icono aria-hidden className="size-4 shrink-0" />
@@ -543,7 +545,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                       </p>
                     )}
 
-                    {c.url ? <EnlaceArchivo url={c.url} mime={c.mime_type} nombre={c.nombre_archivo} descarga={`/cotizaciones/pdf/archivo/${c.id}`} /> : (
+                    {c.url ? <EnlaceArchivo titulo={`Cotización ${c.numero ?? 'sin número'}`} cliente={c.cliente} url={c.url} mime={c.mime_type} nombre={c.nombre_archivo} descarga={`/cotizaciones/pdf/archivo/${c.id}`} /> : (
                       <p role="alert" className="text-sm text-aviso">No se pudo abrir el archivo de esta cotización. Recarga la página; si continúa, avisa al administrador.</p>
                     )}
 
@@ -613,7 +615,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                                 </span>
                               </p>
                               <p className="text-texto-suave">«{v.observacion}»</p>
-                              {v.url ? <EnlaceArchivo url={v.url} mime={v.mime_type} nombre={v.nombre_archivo} descarga={`/cotizaciones/pdf/archivo/${c.id}?version=${v.id}`} /> : (
+                              {v.url ? <EnlaceArchivo titulo={`Cotización ${c.numero ?? 'sin número'} · Versión ${v.version}`} cliente={c.cliente} url={v.url} mime={v.mime_type} nombre={v.nombre_archivo} descarga={`/cotizaciones/pdf/archivo/${c.id}?version=${v.id}`} /> : (
                                 <p className="text-aviso">Archivo no disponible. Recarga la página o avisa al administrador.</p>
                               )}
                             </li>

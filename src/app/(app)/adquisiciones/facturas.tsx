@@ -837,7 +837,7 @@ function DatosDeFactura({
 
 function NumeroDeFactura({ factura: f }: { factura: FacturaEnTabla }) {
   return f.url ? (
-    <a href={f.url} target="_blank" rel="noreferrer" className={`tabular ${enlace}`}>
+    <a href={f.url} target="_blank" rel="noreferrer" data-visor-nombre={`Factura ${f.numero_documento}`} className={`tabular ${enlace}`}>
       {f.numero_documento}
     </a>
   ) : (
@@ -977,7 +977,7 @@ function Pago({ factura: f, acceso }: { factura: FacturaEnTabla; acceso: Acceso 
             <li key={p.id}>
               {/* Lo que tomó de lo pagado por la boleta de una OC lleva el voucher de ese pago; el que Tesorería pasó a mano dice cómo. */}
               {p.url ? (
-                <a href={p.url} target="_blank" rel="noreferrer" className={enlace}>
+                <a href={p.url} target="_blank" rel="noreferrer" data-visor-detalle={`Factura ${f.numero_documento}`} className={enlace}>
                   {/* Lo que bajó una nota de crédito no es un pago: se nombra por su nota (migración 20261022190000). */}
                   {p.notaCredito
                     ? `Nota de crédito ${p.notaCredito.numero}`
