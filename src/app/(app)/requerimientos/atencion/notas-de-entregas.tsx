@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react'
+import { Image as ImageIcon } from 'lucide-react'
 import Link from 'next/link'
 
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
@@ -84,11 +84,11 @@ function Nota({ nota: n }: { nota: NotaParaAlmacen }) {
                 href={`/requerimientos/salidas/${n.movimientoId}/foto`}
                 target="_blank"
                 rel="noopener"
+                data-visor-nombre={`Foto de la entrega${n.numeroSalida ? ` ${n.numeroSalida}` : ''}`}
                 className="inline-flex min-h-11 items-center gap-1 px-1 font-medium text-acento hover:underline pointer-fine:min-h-0"
               >
+                <ImageIcon aria-hidden className="size-3.5" />
                 Ver foto
-                <ExternalLink aria-hidden className="size-3.5" />
-                <span className="sr-only"> (se abre en otra pestaña)</span>
               </a>
             </>
           )}

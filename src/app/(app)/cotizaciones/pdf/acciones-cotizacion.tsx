@@ -8,6 +8,7 @@ import { EstadoDelEnvio, useEnvioDeLaVentana } from '@/components/avance/selecto
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo, revisarArchivo } from '@/components/ui/elegir-archivo'
+import { RechazoDeLaDecision, useLoQueSeVio } from '@/components/ui/rechazo-de-la-decision'
 import { Ventana } from '@/components/ui/ventana'
 import { VistaPreviaPdf } from '@/components/ui/vista-previa-pdf'
 import { motivoDeSubida } from '@/lib/acciones'
@@ -42,19 +43,35 @@ function Falla({ texto, ref }: { texto: string | null; ref?: Ref<HTMLParagraphEl
  * Gerencia: aprobar la cotización con un toque, o rechazarla diciendo por qué.
  * El código interno y la OT los carga después Administración (migración
  * 20261027200000); la corrección de una que ya tiene OT los conserva.
+ * `version`: la que se ve en la tarjeta. Si Ventas la corrigió entretanto, la
+ * decisión no entra y la pantalla lo dice.
  */
-export function RevisarCotizacion({ id, conOrden }: { id: string; conOrden: boolean }) {
+export function RevisarCotizacion({ id, version, conOrden }: { id: string; version: number; conOrden: boolean }) {
   const [rechazando, setRechazando] = useState(false)
+  // Vive aquí y no en el formulario: se cancela para mirar la tarjeta y lo escrito sigue.
+  const [observacion, setObservacion] = useState('')
   const aprobar = useEnvio(revisarCotizacionPdf, undefined, { documento: id })
   const rechazar = useEnvio(revisarCotizacionPdf, () => setRechazando(false), { documento: id })
+  const visto = String(version)
+  const alAprobar = useLoQueSeVio(visto, null)
+  const alRechazar = useLoQueSeVio(visto, rechazar.error)
 
   if (rechazando) {
     return (
-      <form onSubmit={rechazar.alEnviar} className="w-full space-y-2">
+      <form
+        onSubmit={(e) => {
+          alRechazar.fijar()
+          rechazar.alEnviar(e)
+        }}
+        className="w-full space-y-2"
+      >
         <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="version" value={alRechazar.manda} />
         <input type="hidden" name="decision" value="RECHAZADA" />
         <AreaTexto
           name="observacion"
+          value={observacion}
+          onChange={(e) => setObservacion(e.target.value)}
           rows={2}
           required
           minLength={3}
@@ -63,12 +80,27 @@ export function RevisarCotizacion({ id, conOrden }: { id: string; conOrden: bool
           aria-label="Por qué se rechaza"
           placeholder="Por qué se rechaza: el precio, el plazo, falta una condición…"
         />
-        <Falla texto={rechazar.error} />
+        {rechazar.error && (
+          <RechazoDeLaDecision
+            error={rechazar.error}
+            vio={alRechazar.vio}
+            visto={visto}
+            alDia="La tarjeta ya muestra lo de ahora: si lo que escribiste sigue valiendo, recházala."
+          />
+        )}
         <div className="flex flex-wrap gap-2">
           <Boton type="submit" tamano="sm" variante="peligro" cargando={rechazar.enviando}>
             Rechazar la cotización
           </Boton>
-          <Boton type="button" tamano="sm" variante="fantasma" onClick={() => setRechazando(false)}>
+          <Boton
+            type="button"
+            tamano="sm"
+            variante="fantasma"
+            onClick={() => {
+              alRechazar.fijar()
+              setRechazando(false)
+            }}
+          >
             Cancelar
           </Boton>
         </div>
@@ -77,9 +109,17 @@ export function RevisarCotizacion({ id, conOrden }: { id: string; conOrden: bool
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <form onSubmit={aprobar.alEnviar} className="contents">
+    // `contents`: los botones van en el renglón de la tarjeta, y el aviso, debajo de todos.
+    <div className="contents">
+      <form
+        onSubmit={(e) => {
+          alAprobar.empezar()
+          aprobar.alEnviar(e)
+        }}
+        className="contents"
+      >
         <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="version" value={version} />
         <input type="hidden" name="decision" value="APROBADA" />
         <Boton type="submit" tamano="sm" cargando={aprobar.enviando}>
           <Check aria-hidden className="size-3.5" />
@@ -91,14 +131,16 @@ export function RevisarCotizacion({ id, conOrden }: { id: string; conOrden: bool
         tamano="sm"
         variante="fantasma"
         onClick={() => {
+          aprobar.limpiar()
           rechazar.limpiar()
+          alRechazar.empezar(observacion.trim() !== '')
           setRechazando(true)
         }}
       >
         <MessageSquareWarning aria-hidden className="size-3.5" />
         Rechazar
       </Boton>
-      <Falla texto={aprobar.error} />
+      {aprobar.error && <RechazoDeLaDecision error={aprobar.error} vio={alAprobar.vio} visto={visto} />}
     </div>
   )
 }

@@ -38,6 +38,7 @@ src/lib/datos/<modulo>.ts     las consultas; el select es explícito
 src/lib/dominio/              estados y reglas que no son consulta
 src/lib/supabase/server.ts    server-only — la clave de servicio nunca llega al navegador
 src/components/ui/            Tarjeta, Tabla, Campo, Boton, Insignia… no reinventarlos
+src/components/archivos/      el visor de PDF, fotos y DXF: basta un <a target="_blank"> normal
 src/types/database.ts         generado por ./scripts/generar-tipos.sh
 supabase/migrations/          idempotentes, 202601010000NN_nombre.sql
 db/test/checks/               checks en begin/rollback

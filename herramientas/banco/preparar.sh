@@ -194,8 +194,13 @@ if command -v convert >/dev/null 2>&1; then
   convert -size 1240x1754 xc:white -gravity north -pointsize 48 -fill '#3b4350' \
     -annotate +0+200 'Documento de muestra\nbanco local' "$MUESTRAS/muestra.pdf" 2>/dev/null || true
 fi
-# Un DXF vacío (sin entidades), para que «Descargar el DXF» de Diseño baje algo.
-printf '0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n' > "$MUESTRAS/muestra.dxf"
+# Un DXF con una plancha de 400 × 200 y dos huecos, para que el visor lo dibuje y «Descargar el DXF» baje algo.
+{
+  printf '0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n'
+  printf '0\nLWPOLYLINE\n8\nCORTE\n90\n4\n70\n1\n10\n0\n20\n0\n10\n400\n20\n0\n10\n400\n20\n200\n10\n0\n20\n200\n'
+  printf '0\nCIRCLE\n8\nCORTE\n10\n%s\n20\n100\n40\n15\n' 80 320
+  printf '0\nENDSEC\n0\nEOF\n'
+} > "$MUESTRAS/muestra.dxf"
 [ -s "$MUESTRAS/muestra.jpg" ] || echo "→ sin ImageMagick que escriba JPG: las fotos de la demostración no tendrán archivo"
 [ -s "$MUESTRAS/muestra.pdf" ] || echo "→ sin ImageMagick que escriba PDF: los PDF de la demostración no tendrán archivo"
 echo "→ fotos y PDF de muestra"

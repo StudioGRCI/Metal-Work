@@ -18501,20 +18501,6 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
-      antes_de_dar_el_codigo: {
-        Args: {
-          p_cotizacion: string | null
-          p_unidad: number | null
-          p_codigo: string | null
-          p_orden: string | null
-        }
-        Returns: {
-          que: string | null
-          codigo: string | null
-          ot: string | null
-          lleva: string | null
-        }[]
-      }
       anticipo_sin_descontar_del_ruc: {
         Args: {
           p_ruc: string | null
@@ -20936,13 +20922,6 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
-      como_se_escribe_el_codigo: {
-        Args: {
-          p_codigo: string | null
-          p_orden?: string | null
-        }
-        Returns: string
-      }
       completar_cuenta_acceso: {
         Args: {
           p_cuenta: string | null
@@ -21886,16 +21865,21 @@ export type Database = {
           codigo_interno: string | null
         }[]
       }
-      de_quien_es_el_codigo: {
+      decidir_compra_segun_lo_visto: {
         Args: {
-          p_codigo: string | null
-          p_menos: string | null
+          p_compra: string | null
+          p_aprueba: boolean | null
+          p_motivo: string | null
+          p_visto: Json | null
         }
         Returns: string
       }
-      decir_lo_del_codigo: {
+      decidir_servicio_segun_lo_visto: {
         Args: {
-          p_codigo: string | null
+          p_id: string | null
+          p_aprueba: boolean | null
+          p_motivo: string | null
+          p_visto: Json | null
         }
         Returns: string
       }
@@ -22761,14 +22745,6 @@ export type Database = {
           p_ruta: string | null
         }
         Returns: boolean
-      }
-      escrituras_con_trabajo: {
-        Args: {
-          p_codigo: string | null
-        }
-        Returns: {
-          codigo: string | null
-        }[]
       }
       estado_de_cuenta_contratistas: {
         Args: {
@@ -25908,6 +25884,20 @@ export type Database = {
       puesto_de: {
         Args: {
           p_usuario: string | null
+        }
+        Returns: string
+      }
+      que_cambio_en_el_servicio: {
+        Args: {
+          p_id: string | null
+          p_visto: Json | null
+        }
+        Returns: string
+      }
+      que_cambio_en_la_compra: {
+        Args: {
+          p_compra: string | null
+          p_visto: Json | null
         }
         Returns: string
       }
@@ -29982,15 +29972,6 @@ export type Database = {
           p_n: number | null
         }
         Returns: string
-      }
-      unidades_libres_con_factura_de_todas: {
-        Args: {
-          p_ids: string[] | null
-        }
-        Returns: {
-          cotizacion: string | null
-          numero_de_unidad: number | null
-        }[]
       }
       unidades_libres_ya_facturadas: {
         Args: {

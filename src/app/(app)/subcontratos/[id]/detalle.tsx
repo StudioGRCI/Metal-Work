@@ -511,10 +511,10 @@ function Recibo({
         ) : (
           <Insignia tono={ESTADO_RECIBO[estado].tono}>{pago ? `Pagado el ${fecha(pago.fecha_pago)}` : ESTADO_RECIBO[estado].etiqueta}</Insignia>
         )}
-        <EnlaceArchivo enlace={r.enlace} texto="Recibo" />
+        <EnlaceArchivo enlace={r.enlace} texto="Recibo" de={`Recibo ${r.numero}`} />
         {pago && (
           <>
-            <EnlaceArchivo enlace={pago.enlace} texto="Voucher" />
+            <EnlaceArchivo enlace={pago.enlace} texto="Voucher" de={`Recibo ${r.numero}`} />
             {pago.operacion && <span className="tabular text-texto-suave">Op. {pago.operacion}</span>}
           </>
         )}

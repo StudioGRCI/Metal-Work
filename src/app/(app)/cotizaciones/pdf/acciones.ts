@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { FALTA_LO_QUE_SE_VIO, mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
 import { revisarElCodigo } from '@/lib/datos/codigo-al-cargar'
+import { moneda } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -124,9 +125,37 @@ export async function registrarCotizacionPdf(_previo: unknown, datos: FormData):
 
 const esquemaRevisar = z.object({
   id: z.guid(),
+  /** La que Gerencia tiene en la pantalla: Ventas puede corregirla mientras la mira. */
+  version: z.coerce.number().int().min(1),
   decision: z.enum(['APROBADA', 'RECHAZADA']),
   observacion: z.string().trim().max(500).optional(),
 })
+
+/** Por qué la decisión no tocó la fila: Ventas la corrigió entretanto (y si cambió su total o su IGV), o ya no espera. */
+async function porQueNoSeDecidio(supabase: Awaited<ReturnType<typeof createClient>>, id: string, vista: number) {
+  const { data: hoy } = await supabase.from('cotizaciones_pdf').select('numero, version, monto_venta, moneda').eq('id', id).maybeSingle()
+  if (!hoy || hoy.version === vista) return NO_TOCO_NADA
+  const [{ data: antes }, { data: igv }] = await Promise.all([
+    supabase.from('cotizaciones_pdf_versiones').select('monto_venta, moneda, incluye_igv').eq('cotizacion_id', id).eq('version', vista).maybeSingle(),
+    // Se anota después de subir la corrección: puede ser todavía el de la versión de antes.
+    supabase.from('cotizaciones_pdf_igv').select('version, incluye_igv').eq('cotizacion_id', id).maybeSingle(),
+  ])
+  const incluye = igv && igv.version === hoy.version ? igv.incluye_igv : null
+  const monto = (c: { monto_venta: number | null; moneda: 'PEN' | 'USD' | null }) =>
+    c.monto_venta === null ? 'no tener monto' : moneda(c.monto_venta, c.moneda ?? 'PEN')
+  // Sin poder leer la de antes, no se dice nada de su total. El mismo monto con IGV y
+  // sin él no es el mismo total: se dice, y si no se sabe, tampoco se afirma.
+  let cambio = ''
+  if (antes) {
+    const pasoElIgv = incluye !== null && antes.incluye_igv !== null && incluye !== antes.incluye_igv
+    const elIgv = pasoElIgv ? (incluye ? ', que ahora incluye IGV' : ', que ahora no incluye IGV') : ''
+    cambio =
+      monto(antes) !== monto(hoy)
+        ? ` y el total de venta pasó de ${monto(antes)} a ${monto(hoy)}${elIgv}`
+        : `, con el mismo monto de venta${elIgv}`
+  }
+  return `La cotización ${hoy.numero} cambió mientras la mirabas: ya va en la versión ${hoy.version}${cambio}. Mira lo de ahora antes de decidir.`
+}
 
 export async function revisarCotizacionPdf(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -134,6 +163,7 @@ export async function revisarCotizacionPdf(_previo: unknown, datos: FormData): P
     return { ok: false, error: 'No tienes permiso para aprobar ni rechazar la cotización.' }
   }
 
+  if (!datos.has('version')) return { ok: false, error: FALTA_LO_QUE_SE_VIO }
   const analisis = esquemaRevisar.safeParse(Object.fromEntries(datos))
   if (!analisis.success) return { ok: false, error: 'No se pudo identificar la cotización.' }
   const v = analisis.data
@@ -152,11 +182,14 @@ export async function revisarCotizacionPdf(_previo: unknown, datos: FormData): P
         : { estado: 'APROBADA' as const },
     )
     .eq('id', v.id)
+    // Solo la versión que se vio: aprobaba el monto que Ventas acababa de cambiar,
+    // o la rechazaba con una observación que ya no era de esa (supervisión, punto 10).
+    .eq('version', v.version)
     .select('id')
     .maybeSingle()
 
   if (error) return { ok: false, error: mensajeDeError(error) }
-  if (!data) return { ok: false, error: NO_TOCO_NADA }
+  if (!data) return { ok: false, error: await porQueNoSeDecidio(supabase, v.id, v.version) }
 
   revalidatePath('/cotizaciones/pdf')
   // La tarjeta se repinta con lo que sigue: la nueva espera a Administración y
