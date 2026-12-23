@@ -83,6 +83,12 @@ begin
           9000, 'PEN', p_unidades);
 end $$;
 
+-- El número que el sistema le da a una OT cargada: el del papel con el año de Lima.
+create function pg_temp.ot(p_papel text) returns text
+language sql stable as $$
+  select p_papel || '-' || extract(year from now() at time zone 'America/Lima')
+$$;
+
 -- El intercambio, como lo manda la pantalla.
 create function pg_temp.intercambiar(p_a text, p_b text, p_motivo text default 'El cliente B la necesita antes (prueba 577)')
 returns uuid language plpgsql as $$
@@ -149,7 +155,7 @@ begin
   perform set_config('session_replication_role', 'origin', true);
   perform pg_temp.como('prueba.oficina');
   perform test.debe_fallar($q$select pg_temp.intercambiar('prueba.ot_a', 'prueba.ot_b')$q$,
-    'Con la otra OT cerrada no se intercambia, y se dice cuál', 'OT 57702-2026 ya está cerrada: elige otra OT');
+    'Con la otra OT cerrada no se intercambia, y se dice cuál', 'OT ' || pg_temp.ot('57702') || ' ya está cerrada: elige otra OT');
   reset role;
   perform set_config('session_replication_role', 'replica', true);
   update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = current_setting('prueba.ot_b')::uuid;
@@ -301,7 +307,7 @@ begin
     'El aviso de Almacén quedó leído');
   perform pg_temp.como('prueba.almacen');
   perform test.afirmar((select orden_numero from public.parejas_de_cambios_de_cliente(
-                           array[current_setting('prueba.cambio')::uuid])) = '57702-2026',
+                           array[current_setting('prueba.cambio')::uuid])) = pg_temp.ot('57702'),
     'Almacén ve con qué OT se intercambió la unidad, para nombrarla en la franja');
   perform pg_temp.como('prueba.rq');
   perform test.afirmar((select cantidad from public.cambios_de_cliente_por_enterarme()) = 1,
@@ -326,7 +332,8 @@ begin
   reset role;
   perform test.afirmar((select count(*) from public.notificaciones
                          where usuario_id = current_setting('prueba.oficina')::uuid
-                           and titulo like 'Todas las áreas se alinearon con el intercambio de las OT 57701-2026 y 57702-2026%') = 1,
+                           and titulo like 'Todas las áreas se alinearon con el intercambio de las OT ' || pg_temp.ot('57701')
+                                       || ' y ' || pg_temp.ot('57702') || '%') = 1,
     'Administración recibe un aviso cuando se alineó el último de las dos OT');
   perform test.afirmar(not exists (select 1 from public.ot_cambio_de_cliente_frentes
                                     where cambio_id in (current_setting('prueba.cambio')::uuid, current_setting('prueba.pareja')::uuid)
