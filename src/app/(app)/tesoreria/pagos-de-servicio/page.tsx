@@ -284,7 +284,7 @@ function Servicio({
               <span className="flex flex-wrap items-center gap-2">
                 {p.anulado_en && <span className="text-peligro">Anulado: {p.motivo_anulacion}</span>}
                 {p.url && (
-                  <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                  <a href={p.url} target="_blank" rel="noreferrer" data-visor-nombre={`Voucher del pago del ${fecha(p.fecha_pago)}`} className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                     <FileText aria-hidden className="size-3.5" />
                     Voucher
                   </a>

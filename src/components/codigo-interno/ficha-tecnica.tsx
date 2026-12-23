@@ -9,7 +9,7 @@ import { fechaHora, tamanoArchivo } from '@/lib/format'
  * (migración 20261203300000): el Tramitador en su trámite, los supervisores de
  * área en «Planos y etapas» y la Gerencia de Producción, y quien ya la veía, en
  * «Seguimiento por código». Parte por parte, cada archivo
- * se abre en otra pestaña. Solo lectura: la adjunta y la quita Diseño, desde el
+ * se abre en el visor. Solo lectura: la adjunta y la quita Diseño, desde el
  * código interno.
  */
 export function FichaTecnicaDeLaUnidad({ archivos }: { archivos: ArchivoDeFicha[] }) {
@@ -34,6 +34,7 @@ export function FichaTecnicaDeLaUnidad({ archivos }: { archivos: ArchivoDeFicha[
                         href={a.url}
                         target="_blank"
                         rel="noreferrer"
+                        data-visor-nombre={a.nombre}
                         className="group flex min-h-11 min-w-0 flex-1 flex-col justify-center sm:min-h-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-start sm:gap-x-2 sm:pointer-coarse:min-h-11"
                       >
                         <span className="break-all text-acento group-hover:underline">{a.nombre}</span>
@@ -41,7 +42,6 @@ export function FichaTecnicaDeLaUnidad({ archivos }: { archivos: ArchivoDeFicha[
                           {a.tamano_bytes ? `${tamanoArchivo(a.tamano_bytes)} · ` : ''}
                           {fechaHora(a.subido_en)}
                         </span>
-                        <span className="sr-only"> (se abre en otra pestaña)</span>
                       </a>
                     </li>
                   ))}

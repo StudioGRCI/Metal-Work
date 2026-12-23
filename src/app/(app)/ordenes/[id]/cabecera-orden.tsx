@@ -459,7 +459,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
               </div>
             </div>
             {ocDelCliente&&(ocDelCliente.ultima||ocDelCliente.falta)&&<div className="sm:border-l sm:border-borde sm:pl-4" data-oc-en-la-cabecera={ocDelCliente.ultima?'si':'falta'}><p className="text-xs text-texto-suave">OC del cliente</p>
-              {ocDelCliente.ultima?.url?<a href={ocDelCliente.ultima.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><ReceiptText aria-hidden className="size-4"/>{ocDelCliente.ultima.cuantas>1?`Abrir la última (${ocDelCliente.ultima.cuantas})`:'Abrir OC'}</a>
+              {ocDelCliente.ultima?.url?<a href={ocDelCliente.ultima.url} target="_blank" rel="noreferrer" data-visor-nombre="OC del cliente" data-visor-detalle={`OT ${orden.numero}`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><ReceiptText aria-hidden className="size-4"/>{ocDelCliente.ultima.cuantas>1?`Abrir la última (${ocDelCliente.ultima.cuantas})`:'Abrir OC'}</a>
                 :ocDelCliente.ultima?<p className="text-xs text-aviso">Archivo no disponible</p>
                 :<Link href={`/ordenes/${orden.id}#oc-del-cliente`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><Upload aria-hidden className="size-4"/>Subir OC</Link>}
             </div>}
@@ -467,7 +467,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
               {/* El monto de la venta, a quien ve lo comercial de la OT (pedido 5 de
                   Administración): la planta no llega aquí, `cotizacionPdf` le llega vacío. */}
               {cotizacionPdf.venta&&<p className="tabular text-sm font-semibold text-texto" data-monto-de-la-ot>{moneda(cotizacionPdf.venta.monto,cotizacionPdf.venta.moneda)}{(cotizacionPdf.venta.unidades??1)>1&&<span className="font-normal text-texto-suave"> · por {cotizacionPdf.venta.unidades} unidades</span>}</p>}
-              {cotizacionPdf.url?<a href={cotizacionPdf.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><FileText aria-hidden className="size-4"/>{cotizacionPdf.revisionPendiente?'Abrir la versión aprobada':'Abrir cotización'}</a>:<p className="text-xs text-aviso">PDF no disponible</p>}
+              {cotizacionPdf.url?<a href={cotizacionPdf.url} target="_blank" rel="noreferrer" data-visor-nombre={`Cotización ${cotizacionPdf.numero}`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-acento hover:underline"><FileText aria-hidden className="size-4"/>{cotizacionPdf.revisionPendiente?'Abrir la versión aprobada':'Abrir cotización'}</a>:<p className="text-xs text-aviso">PDF no disponible</p>}
             </div>}
           </div>
         </TarjetaCuerpo>

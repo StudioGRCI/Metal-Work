@@ -2,19 +2,15 @@ import { FileText, Landmark } from 'lucide-react'
 
 import type { CodigoMoneda } from '@/lib/format'
 
-/**
- * Un documento que Tesorería mira antes de pagar: la OC, la factura, la boleta,
- * el contrato. `descarga`, para el PDF que arma la aplicación (la OC): viene como
- * adjunto del mismo dominio, y en otra pestaña solo deja una pestaña en blanco.
- */
-export type DocumentoParaPagar = { clave: string; etiqueta: string; url: string | null; descarga?: boolean }
+/** Un documento que Tesorería mira antes de pagar: la OC, la factura, la boleta, el contrato. */
+export type DocumentoParaPagar = { clave: string; etiqueta: string; url: string | null }
 /** Una cuenta activa del proveedor, como la registró Logística en Proveedores. */
 export type CuentaParaTransferir = { id: string; banco: string; numero_cuenta: string; titular: string; moneda: string }
 
 /**
  * Lo que Tesorería mira para saber cuánto y a dónde pagar (DKS, 20/10: «visualizar
  * la OC y la factura para ver cuánto pagar, aparte de la cuenta de banco»): los
- * documentos, que se abren en otra pestaña, y las cuentas del proveedor, la de la
+ * documentos, que se abren en el visor y se pasa de uno a otro, y las cuentas del proveedor, la de la
  * moneda del documento primero. Va en la tarjeta y dentro de la ventana del pago.
  *
  * `sinCuentas` dice por qué no hay cuentas; sin él, y sin cuentas, no se pinta
@@ -36,13 +32,14 @@ export function ParaPagar({
   return (
     <div className="space-y-1.5 rounded-[var(--radius-base)] bg-superficie-2 p-2 text-xs text-texto-suave" data-para-pagar>
       {documentos.length > 0 && (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1" data-visor-grupo="Para pagar">
           {documentos.map((d) => (
             <li key={d.clave}>
               {d.url ? (
                 <a
                   href={d.url}
-                  {...(d.descarga ? { download: '' } : { target: '_blank', rel: 'noreferrer' })}
+                  target="_blank"
+                  rel="noreferrer"
                   className="inline-flex min-h-11 items-center gap-1 font-medium text-acento hover:underline sm:min-h-0"
                 >
                   <FileText aria-hidden className="size-3.5 shrink-0" />

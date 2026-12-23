@@ -246,6 +246,21 @@ demostración con su fecha y su leído, o `datos-demo.sql` se detiene.
   `update` sobre la tabla: lo que se le escribe después (el aviso a portería)
   va por una función que corre como dueña y sella quién y cuándo.
 
+- **Una OT puede tener varias actas: la vigente es la que no está anulada.**
+  Desde la migración 20270120100000 el acta mal registrada se anula
+  (`anular_acta_de_conformidad`) y se registra otra, así que toda lectura de
+  `ot_entregas` por su OT lleva `anulada_en is null`, en SQL y en `src/lib/datos`
+  (con PostgREST, `.is('anulada_en', null)`; en un embebido desde `ot_salidas`,
+  `.is('entrega.anulada_en', null)`). Sin eso la anulada seguía facturando la
+  OT o dando garantía a la unidad. La llave única es un índice parcial con el
+  nombre de antes (`uq_ot_entregas_orden`): un `on conflict (orden_id)` sobre
+  esa tabla lleva `where anulada_en is null` o cae, y el embebido `ot_entregas`
+  desde la OT llega como lista.
+- **En un disparador BEFORE, la columna `generated` llega vacía en `new`.**
+  `garantia_vence` se calcula después de los BEFORE: comparar `to_jsonb(new)`
+  con `to_jsonb(old)` para congelar una fila la daba siempre por cambiada. Se
+  deja fuera de la comparación, como `actualizado_en`.
+
 *(Sección viva: aquí se anota lo que salió mal al tocar el esquema. Ver `aprender`.)*
 
 - **Una OT anulada no acepta ningún UPDATE que cambie algo** (migración

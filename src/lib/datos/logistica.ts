@@ -6,6 +6,7 @@ import { igvCompra, lineasGuardadas, montosCompra } from '@/lib/dominio/compra-m
 import { BUCKET_DOCUMENTOS_SERVICIO } from '@/lib/dominio/finanzas'
 import { BUCKET_FOTOS_RECOJO, validacionDeCompra, type ValidacionIngreso } from '@/lib/dominio/logistica'
 import { cuentaDePago } from '@/lib/dominio/proveedores'
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { diaLima } from '@/lib/format'
 import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
@@ -80,10 +81,10 @@ type InsumosDeLaCompra = { requerimientos: string[]; codigos: string[]; porInsum
 export async function insumosPorCompra(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
   const porCompra = new Map<string, InsumosDeLaCompra>()
   if (ids.length === 0) return porCompra
-  const { data, error } = await supabase.rpc('insumos_de_compras', { p_ids: ids })
+  const { data, error } = await todasLasFilas(() => supabase.rpc('insumos_de_compras', { p_ids: ids }), ['orden_compra_id', 'requerimiento', 'item', 'detalle_id'])
   if (error) throw new Error(`No se pudo leer qué requerimiento atiende cada compra: ${error.message}`)
   const juntos = new Map<string, { requerimientos: Set<string>; codigos: Set<string>; porInsumo: boolean }>()
-  for (const fila of data ?? []) {
+  for (const fila of data) {
     if (!fila.orden_compra_id) continue
     const j = juntos.get(fila.orden_compra_id) ?? { requerimientos: new Set<string>(), codigos: new Set<string>(), porInsumo: false }
     if (fila.requerimiento) j.requerimientos.add(fila.requerimiento)

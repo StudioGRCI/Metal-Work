@@ -283,7 +283,7 @@ export default async function PaginaReporteDiario({ params, searchParams }: Page
             {r.fotos.length === 0 ? (
               <p className="text-sm text-texto-suave">Este reporte se subió sin fotos.</p>
             ) : (
-              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-visor-grupo="">
                 {r.fotos.map((f) => (
                   <li key={f.id}>
                     {f.enlace ? (
