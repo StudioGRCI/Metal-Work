@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 
 import { JEFE_DE_AREA } from '@/lib/dominio/informes'
@@ -6,6 +7,7 @@ import { areaTieneObjetivos } from '@/lib/dominio/objetivos'
 import { sumarDias } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 import { esFallaDelServicio } from '@/lib/supabase/servicio-de-cuentas'
+import { DIRECCION_PEDIDA } from '@/lib/supabase/sesion-proxy'
 
 export type PerfilSesion = {
   id: string
@@ -99,6 +101,17 @@ function esJefeDeUnAreaConInforme(areas: unknown): boolean {
   return lista.some((a) => a.activo && areaTieneObjetivos(a.codigo))
 }
 
+/**
+ * La pantalla de ingreso, con la dirección que se pidió para volver a ella. Lo
+ * hace el proxy cuando no hay sesión; esto es para la que se cerró en el
+ * servicio (le cambiaron la clave, salió en otro aparato) y cuyo pase todavía
+ * vale por su firma.
+ */
+async function ingresarYVolver() {
+  const pedida = (await headers()).get(DIRECCION_PEDIDA)
+  return pedida ? `/ingresar?redirigir=${encodeURIComponent(pedida)}` : '/ingresar'
+}
+
 /** Igual que obtenerSesion, pero corta la petición si no hay sesión válida. */
 export async function exigirSesion(): Promise<PerfilSesion> {
   const perfil = await obtenerSesion()
@@ -109,7 +122,7 @@ export async function exigirSesion(): Promise<PerfilSesion> {
   // usuario dando vueltas sin poder hacer nada, ni siquiera cerrar sesión.
   // Sin sesión no hay bucle, y decirle que le falta el perfil sería falso: pasa
   // cuando el proxy no pudo comprobarla y la pantalla sí, y ya no valía.
-  if (!perfil) redirect((await cuentaDeLaSesion()) ? '/ingresar?motivo=sin-perfil' : '/ingresar')
+  if (!perfil) redirect((await cuentaDeLaSesion()) ? '/ingresar?motivo=sin-perfil' : await ingresarYVolver())
   if (!perfil.activo) redirect('/ingresar?motivo=inactivo')
 
   return perfil

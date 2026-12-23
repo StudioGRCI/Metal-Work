@@ -13,7 +13,7 @@
  */
 
 import { createServer } from 'node:http'
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHmac, generateKeyPairSync, randomUUID, sign, timingSafeEqual, verify } from 'node:crypto'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
@@ -60,14 +60,40 @@ function firmar(carga) {
   return `${cabecera}.${cuerpo}.${firma}`
 }
 
+/**
+ * El pase de las personas va firmado como en producción: ES256, con la llave
+ * pública en `/.well-known/jwks.json`. Con ella la aplicación comprueba la
+ * firma por su cuenta (`haySesion`, en `sesion-proxy.ts`); con el secreto
+ * compartido, la biblioteca vuelve a preguntar quién es en cada pedido y el
+ * banco mediría algo que producción no hace. La llave nace con el banco: no se
+ * guarda en ningún lado, y tras reiniciarlo hay que volver a ingresar.
+ */
+const LLAVE = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+const LLAVE_PUBLICA = { ...LLAVE.publicKey.export({ format: 'jwk' }), kid: randomUUID(), alg: 'ES256', use: 'sig', key_ops: ['verify'] }
+
+function firmarPase(carga) {
+  const cabecera = base64url(JSON.stringify({ alg: 'ES256', kid: LLAVE_PUBLICA.kid, typ: 'JWT' }))
+  const cuerpo = base64url(JSON.stringify(carga))
+  const firma = sign('sha256', Buffer.from(`${cabecera}.${cuerpo}`), { key: LLAVE.privateKey, dsaEncoding: 'ieee-p1363' })
+  return `${cabecera}.${cuerpo}.${firma.toString('base64url')}`
+}
+
+function firmaValida([cabecera, cuerpo, firma]) {
+  const { alg } = JSON.parse(Buffer.from(cabecera, 'base64url').toString())
+  const dato = `${cabecera}.${cuerpo}`
+  if (alg === 'ES256') {
+    return verify('sha256', Buffer.from(dato), { key: LLAVE.publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(firma, 'base64url'))
+  }
+  const a = Buffer.from(firma)
+  const b = Buffer.from(createHmac('sha256', SECRETO).update(dato).digest('base64url'))
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
 function verificar(credencial) {
   const partes = credencial.split('.')
   if (partes.length !== 3) return null
-  const esperada = createHmac('sha256', SECRETO).update(`${partes[0]}.${partes[1]}`).digest('base64url')
-  const a = Buffer.from(partes[2])
-  const b = Buffer.from(esperada)
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null
   try {
+    if (!firmaValida(partes)) return null
     const carga = JSON.parse(Buffer.from(partes[1], 'base64url').toString())
     if (carga.exp && carga.exp * 1000 < Date.now()) return null
     return carga
@@ -209,7 +235,7 @@ function usuarioDeFila(fila) {
 
 function sesionParaUsuario(usuario) {
   const ahora = Math.floor(Date.now() / 1000)
-  const acceso = firmar({
+  const acceso = firmarPase({
     aud: 'authenticated',
     exp: ahora + 3600,
     iat: ahora,
@@ -320,8 +346,7 @@ async function manejarSesion(req, res, url) {
   }
 
   if (ruta === '/.well-known/jwks.json') {
-    // Sin claves publicadas, la biblioteca verifica contra el servidor.
-    return responder(res, 200, { keys: [] })
+    return responder(res, 200, { keys: [LLAVE_PUBLICA] })
   }
 
   return responder(res, 404, { message: `Ruta de sesión no soportada: ${ruta}` })
