@@ -45,7 +45,8 @@ type ComoQuedo = { estado: string | null; texto: string | null; cambio: boolean 
  * nunca estuvo entra abajo.
  *
  * Y la que se tocó sigue debajo del dedo aunque otra de más arriba cambie de alto: la que
- * vuelve a esperar lo dice en un renglón más (`SujetaLaTocada`).
+ * vuelve a esperar lo dice en un renglón más (`SujetaLaTocada`). Las que por eso sí se
+ * corren no toman el toque que ya venía (`frenarElToque`).
  *
  * La que vuelve a esperar (Logística le subió el precio a una ya aprobada) trae otro
  * `pedido`, y con él vuelven sus botones. No basta con que llegue otra vez: la lista
@@ -192,6 +193,62 @@ const soltarLaTocada = () => {
   laTocada = null
 }
 
+/** Las cajas de todas las filas a la vista, de todas las listas de la pantalla. */
+const cajas = new Set<HTMLElement>()
+
+/** Dónde estaba cada una justo antes de ponerse al día; se mide una vez aunque cambien dos listas a la vez. */
+let estaban: ReadonlyMap<HTMLElement, number> | null = null
+
+/** Las que quedaron en otro sitio, las que entraron y las que vuelven a tener botones, hasta cuándo no se dejan tocar. */
+const recienCorridas = new Map<HTMLElement, number>()
+
+/** Milisegundos. Lo que tarda en frenar un dedo que ya iba: el toque era para lo que había ahí. */
+const DEDO_EN_CAMINO = 700
+
+/** Menos que la separación entre dos botones: el toque cae en el mismo, o en ninguno. */
+const CASI_NADA = 8
+
+const correrla = (caja: HTMLElement) => recienCorridas.set(caja, performance.now() + DEDO_EN_CAMINO)
+
+const medirAntes = () => {
+  estaban ??= new Map([...cajas].map((caja) => [caja, caja.getBoundingClientRect().top]))
+}
+
+/** Al terminar el cambio, con las dos listas ya en su sitio. */
+const verCualesSeCorrieron = () => {
+  const antes = estaban
+  estaban = null
+  if (!antes) return
+  const seCorrio = (caja: HTMLElement) => {
+    const estaba = antes.get(caja)
+    return estaba === undefined || Math.abs(caja.getBoundingClientRect().top - estaba) >= CASI_NADA
+  }
+  queueMicrotask(() => {
+    const ahora = performance.now()
+    for (const [caja, hasta] of recienCorridas) if (ahora > hasta) recienCorridas.delete(caja)
+    const estas = [...cajas].filter((caja) => !recienCorridas.has(caja) && seCorrio(caja))
+    estas.forEach(correrla)
+    // Chrome ajusta el desplazamiento por su cuenta en el cuadro siguiente: la que volvió a su sitio se puede tocar.
+    if (estas.length > 0) requestAnimationFrame(() => requestAnimationFrame(() => estas.forEach((caja) => seCorrio(caja) || recienCorridas.delete(caja))))
+  })
+}
+
+/**
+ * El toque que cae en una fila recién corrida no cuenta. Sujetar la tocada corre las demás, y
+ * quien ya iba con el dedo a otra más arriba validaba la compra que acababa de entrar en su
+ * lugar. Con el teclado (`detail` 0) el botón es el que tiene el cursor, esté donde esté.
+ */
+const frenarElToque = (e: MouseEvent) => {
+  if (e.detail === 0 || !(e.target instanceof Node)) return
+  for (const [caja, hasta] of recienCorridas) {
+    if (performance.now() > hasta) recienCorridas.delete(caja)
+    else if (caja.contains(e.target)) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+}
+
 /**
  * La fila que se acaba de tocar no se mueve de la pantalla cuando la lista se pone al día. Si
  * una de más arriba vuelve a esperar, crece lo que mide su aviso (48 px en el teléfono), las
@@ -200,7 +257,7 @@ const soltarLaTocada = () => {
  * y Safari no se sujeta. Es una clase por lo mismo que `Sitio`: mide justo antes del cambio.
  *
  * Un toque en otra parte la suelta, y también el dedo que solo la apoyó para desplazar
- * (`pointercancel`). En `window` y al bajar: antes que el `onPointerDownCapture` de la fila,
+ * (`pointercancel`) o la rueda. En `window` y al bajar: antes que el `onPointerDownCapture` de la fila,
  * que la vuelve a poner.
  */
 class SujetaLaTocada extends Component<{ lista: string }> {
@@ -210,15 +267,20 @@ class SujetaLaTocada extends Component<{ lista: string }> {
   componentDidMount() {
     window.addEventListener('pointerdown', this.soltar, true)
     window.addEventListener('pointercancel', this.soltar, true)
+    window.addEventListener('wheel', this.soltar, { capture: true, passive: true })
+    // La misma función para todas las listas: `window` la pone una vez, y sin filas corridas no hace nada.
+    window.addEventListener('click', frenarElToque, true)
   }
 
   componentWillUnmount() {
     window.removeEventListener('pointerdown', this.soltar, true)
     window.removeEventListener('pointercancel', this.soltar, true)
+    window.removeEventListener('wheel', this.soltar, true)
     if (laTocada?.lista === this.props.lista) soltarLaTocada()
   }
 
   getSnapshotBeforeUpdate(): number | null {
+    medirAntes()
     if (laTocada?.lista !== this.props.lista) return null
     // Con la conexión lenta la respuesta tarda más que eso: mientras su botón gira, cuenta de nuevo.
     if (laTocada.caja.querySelector('.animate-spin')) laTocada.hasta = performance.now() + ENTRE_TOQUES
@@ -229,9 +291,11 @@ class SujetaLaTocada extends Component<{ lista: string }> {
   }
 
   componentDidUpdate(_antes: unknown, _estado: unknown, estaba: number | null) {
-    if (estaba === null || !laTocada?.caja.isConnected) return
-    const corrida = laTocada.caja.getBoundingClientRect().top - estaba
-    if (Math.abs(corrida) >= 1) window.scrollBy({ top: corrida, behavior: 'instant' })
+    if (estaba !== null && laTocada?.caja.isConnected) {
+      const corrida = laTocada.caja.getBoundingClientRect().top - estaba
+      if (Math.abs(corrida) >= 1) window.scrollBy({ top: corrida, behavior: 'instant' })
+    }
+    verCualesSeCorrieron()
   }
 
   render() {
@@ -250,6 +314,8 @@ class Sitio extends Component<{ decidida: boolean; enTabla: boolean; datos?: Fil
   caja: HTMLElement | null = null
   mira: ResizeObserver | null = null
   ponerCaja = (caja: HTMLElement | null) => {
+    if (caja) cajas.add(caja)
+    else if (this.caja) cajas.delete(this.caja)
     this.caja = caja
   }
 
@@ -264,7 +330,9 @@ class Sitio extends Component<{ decidida: boolean; enTabla: boolean; datos?: Fil
   componentDidUpdate(antes: { decidida: boolean }, _estado: unknown, alto: number | null) {
     if (this.props.decidida === antes.decidida) return
     this.soltar()
-    if (this.caja && alto !== null) this.guardar(this.caja, alto)
+    if (!this.caja) return
+    if (alto !== null) this.guardar(this.caja, alto)
+    if (antes.decidida) correrla(this.caja)
   }
 
   componentWillUnmount() {

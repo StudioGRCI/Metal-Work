@@ -996,7 +996,11 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   esperar crece un aviso y corría las de abajo entre los dos toques, así que la
   lista sujeta la fila que se tocó (`SujetaLaTocada`), una sola para toda la
   pantalla: con una por lista, la de abajo corría la página y el segundo toque
-  validaba la compra que acababa de entrar en la de arriba; el botón que envía cambia
+  validaba la compra que acababa de entrar en la de arriba. Sujetar una corre las
+  demás: la que cambió de sitio, la que entra y la que recupera sus botones no
+  toman toques por 0,7 s (`frenarElToque`), porque quien iba con el dedo a otra
+  validaba esa. Y dentro de una fila con casillas, lo que llega con la pantalla
+  abierta entra sin marcar (Insumos por autorizar); el botón que envía cambia
   su ícono por la rueda, o a 360 px empuja a los demás a otro renglón y la fila
   guarda ese alto; lo de un pedido anterior (su error, su ventana) se suelta al
   volver a esperar, con `key={pedido}` o `useAlVolverAEsperar`; y `comoQuedaron`

@@ -154,6 +154,20 @@ async function dosToques(pagina, filas, boton, cuando) {
   return seMovio(antes, await sitios(filas))
 }
 /**
+ * Un toque en `alPie` y uno en `boton`, y antes del segundo `vuelve()` trae una fila arriba: sujetar la primera corre el
+ * botón. Lo que quede en ese punto no se decide. Dice cuánto se corrió el botón.
+ */
+async function unToqueEnCadaUna(pagina, boton, vuelve, alPie) {
+  await alPie.evaluate((el) => el.scrollIntoView({ block: 'end' }))
+  const punto = await puntoDe(boton)
+  await tocar(pagina, await puntoDe(alPie))
+  await vuelve()
+  await tocar(pagina, punto)
+  const corrido = (await puntoDe(boton)).y - punto.y
+  await esperar(1500)
+  return corrido
+}
+/**
  * Los dos toques, y entre ellos `vuelve()` cambia la lista (una de más arriba vuelve a esperar, entra otra). Dice cuánto
  * se corrió la tocada en la pantalla. `alPie`: una fila de la lista de abajo que se tocó antes y sigue a la vista.
  */
@@ -487,7 +501,7 @@ if (corre('metrado')) {
       JSON.stringify({ lineas: [{ item, cantidad }] }),
     ])
   }
-  const [a, b, c, d, e, f, g, h, i, j, k, l] = [
+  const [a, b, c, d, e, f, g, h, i, j, k, l, n] = [
     await pedido(1),
     await pedido(2),
     await pedido(3),
@@ -500,6 +514,7 @@ if (corre('metrado')) {
     await pedido(2),
     await pedido(2),
     await pedido(3),
+    await pedido(2),
   ]
   const estados = async (rq) =>
     (await comoPuesto('requerimientos', 'select item, estado from public.metrado_de_requerimientos(array[$1::uuid]) order by item', [rq.id])).map((x) => x.estado).join()
@@ -569,7 +584,7 @@ if (corre('metrado')) {
   await sustentar(f.id, [1, 2])
   await alVolver(pagina)
   await boton(f).waitFor({ timeout: 15000 })
-  comprobar((await tarjeta(f).locator('[data-vuelve-a-esperar]').count()) === 1 && (await tarjeta(f).locator('input:checked').count()) === 2, 'sustentado otra vez, vuelve con sus botones, todo marcado, y lo dice')
+  comprobar((await tarjeta(f).locator('[data-vuelve-a-esperar]').count()) === 1 && (await tarjeta(f).locator('input:checked').count()) === 0 && (await boton(f).isDisabled()), 'sustentado otra vez, vuelve con sus botones, sin marcar, y lo dice')
   await foto(pagina, 'metrado-vuelve')
 
   // Otra persona decide la de arriba mientras se toca la siguiente
@@ -617,7 +632,7 @@ if (corre('metrado')) {
   await alVolver(pagina)
   const vuelveUna = await hasta(() => deParte(j), (t) => t.includes('vuelve'))
   comprobar(vuelveUna === 'El ítem 1 vuelve a esperar tu visto: mira el sustento de ahora.', `y sustentado otra vez, lo dice («${vuelveUna}»)`)
-  comprobar((await insumo(j, 1).locator('input').isChecked()) && !(await insumo(j, 2).locator('input').isChecked()), 'marcado, y el que se había apartado sigue apartado')
+  comprobar((await tarjeta(j).locator('input:checked').count()) === 0, 'sin marcar, como el que se había apartado')
   await foto(pagina, 'metrado-parte-vuelve')
 
   // En dos partes, y vuelve la primera: lo dice aunque la última siga valiendo, y también al cancelar un «No autorizar»
@@ -637,9 +652,25 @@ if (corre('metrado')) {
   await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Cancelar' }).click()
   const trasCancelar = limpio(await tarjeta(l).locator('[data-vuelve-a-esperar]').textContent({ timeout: 2000 }).catch(() => ''))
   comprobar(trasCancelar === 'El ítem 1 vuelve a esperar tu visto: mira el sustento de ahora.', `y lo sigue diciendo si se cancela «No autorizar» («${trasCancelar}»)`)
-  await insumo(l, 3).locator('input[type="checkbox"]').check()
+  for (const item of [1, 3]) await insumo(l, item).locator('input[type="checkbox"]').check()
   await boton(l).click()
   comprobar((await hasta(() => dice(l), Boolean)).includes('autorizados') && (await estados(l)) === 'AUTORIZADO,AUTORIZADO,AUTORIZADO', `y se autoriza lo que faltaba (${await estados(l)})`)
+
+  // Vuelve el que ya se autorizó, con otra cantidad, entre los dos toques al que faltaba: el segundo no lo autoriza
+  await insumo(n, 2).locator('input[type="checkbox"]').uncheck()
+  await boton(n).click()
+  await tarjeta(n).locator('[data-marca="AUTORIZADO"]').waitFor({ timeout: 15000 })
+  await esperar(1000)
+  await corregir(n, 1, 77)
+  await sustentar(n.id, [1])
+  await insumo(n, 2).locator('input[type="checkbox"]').check()
+  await dosToques(pagina, todas, boton(n), 900)
+  const deN = limpio(await tarjeta(n).locator('[data-vuelve-a-esperar]').textContent({ timeout: 2000 }).catch(() => ''))
+  comprobar((await estados(n)) === 'POR_AUTORIZAR,AUTORIZADO' && (await boton(n).isDisabled()), `el que vuelve con otra cantidad entra sin marcar: el segundo toque no lo autoriza (${await estados(n)})`)
+  comprobar(deN === 'El ítem 1 vuelve a esperar tu visto: mira el sustento de ahora.', `y lo dice («${deN}»)`)
+  await insumo(n, 1).locator('input[type="checkbox"]').check()
+  await boton(n).click()
+  await hasta(() => dice(n), Boolean)
 
   // Corrigen el sustento del que se apartó entre los dos toques: sigue apartado
   await insumo(k, 2).locator('input[type="checkbox"]').uncheck()
@@ -658,7 +689,7 @@ if (corre('metrado')) {
   comprobar(anulado === `${g.numero}: Ítem 1: ya no espera tu visto.`, `ni la del requerimiento anulado («${anulado}»)`)
 
   // La última: lo que quedó y, debajo, el vacío
-  await insumo(j, 2).locator('input[type="checkbox"]').check()
+  for (const item of [1, 2]) for (const rq of [j, f]) await insumo(rq, item).locator('input[type="checkbox"]').check()
   await boton(j).click()
   await hasta(() => dice(j), Boolean)
   const ajenas = (await cuentan()) - 1
@@ -806,8 +837,23 @@ if (corre('ingresos')) {
   )
   comprobar((await estados(h)) === 'VALIDADO' && (await estados(tarde)) === 'PENDIENTE', `entra otra compra entre los dos toques, con un material tocado antes: valida solo la ${h.numero} (la nueva, ${await estados(tarde)})`)
   comprobar(conDosBandejas < 1, `y su bloque sigue debajo del dedo (${conDosBandejas.toFixed(2)} px)`)
-  await boton(tarde).click()
-  await hasta(() => dice(tarde), Boolean)
+  // Un toque en un material y otro en «Validar ingreso», y entra una compra entre los dos: no se valida la que nadie contó
+  let nueva
+  const corrido = await unToqueEnCadaUna(
+    pagina,
+    boton(tarde),
+    async () => {
+      nueva = await dejada(10, [[m2, 9]])
+      await alVolver(pagina)
+      await bloque(nueva).waitFor({ timeout: 15000 })
+    },
+    pagina.locator('#materiales-por-revisar [data-por-revisar] h3').first(),
+  )
+  comprobar((await estados(nueva)) === 'PENDIENTE', `la compra que entra donde iba el dedo no se valida (el botón se corrió ${corrido.toFixed(0)} px)`)
+  await boton(nueva).click()
+  await hasta(() => dice(nueva), Boolean)
+  if ((await estados(tarde)) === 'PENDIENTE') await boton(tarde).click()
+  comprobar((await hasta(() => dice(tarde), Boolean)) !== '', 'y el toque siguiente sí valida')
   await esperar(1000)
   if (ajenas === 0) comprobar(await bandeja.getByText('Nada por validar').isVisible(), 'validada la última, debajo dice que no queda nada')
   comprobar((await pagina.evaluate(() => document.documentElement.scrollWidth)) <= ANCHO, 'la página no se sale de costado')
