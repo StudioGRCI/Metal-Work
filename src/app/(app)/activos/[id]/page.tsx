@@ -22,6 +22,7 @@ import {
   polizaVigente,
   vigenciaDePoliza,
 } from '@/lib/dominio/activos'
+import { elQueCerroContandoEste } from '@/lib/dominio/finanzas'
 import { fecha, fechaHora, hoyLima, moneda, puesto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -31,6 +32,14 @@ export const metadata = { title: 'Activo' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const monedaDe = (m: string | null) => (m === 'USD' ? 'USD' : 'PEN')
+
+/** El pago que dejó pagada la póliza contó los de antes: se anula primero (migración 20270104100000). */
+function porQueNoSeAnula(g: FichaDeActivo['pagos'][number], pagos: FichaDeActivo['pagos']): string | undefined {
+  const c = g.poliza_id ? elQueCerroContandoEste(pagos.filter((x) => x.poliza_id === g.poliza_id), g) : null
+  return c
+    ? `El pago de ${moneda(c.monto, monedaDe(c.moneda))} del ${fecha(c.fecha)} dejó pagado ${c.concepto === 'SOAT' ? 'el SOAT' : 'el seguro'} contando este. Anula primero ese; después anula este y vuelve a registrar lo que de verdad quedó pagado.`
+    : undefined
+}
 
 /** El enlace a un archivo del activo, o por qué no se abre. */
 function EnlaceArchivo({ archivo, vacio = 'Sin archivo' }: { archivo: Archivo | null; vacio?: string }) {
@@ -392,7 +401,8 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                         {!anulado && (
                           <AccionesDeFila>
                             <AnularConMotivo que="pago" id={g.id} nombre={`el pago del ${fecha(g.fecha)}`}
-                              descripcion="Deja de contar y queda a la vista con su motivo y su comprobante." />
+                              descripcion="Deja de contar y queda a la vista con su motivo y su comprobante."
+                              impide={porQueNoSeAnula(g, f.pagos)} />
                           </AccionesDeFila>
                         )}
                       </TD>

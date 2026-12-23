@@ -266,8 +266,11 @@ Cuando haga falta tocar datos —no esquema— de producción:
 - Dentro de `begin; … rollback;` para ensayar; solo entonces `commit`.
 - Nunca un `update` o `delete` sin `where`. Nunca un `delete` sobre un documento
   numerado: se anula (ver `esquema`).
-- Las migraciones sí se aplican directamente al proyecto con `apply_migration`,
-  y son idempotentes por convención: reaplicar no rompe.
+- Una migración se aplica como dice `docs/DESPLIEGUE.md`, «Aplicar una migración
+  en producción»: ese archivo solo, con el «ok» del dueño, fuera del horario del
+  taller, y anotada con su mismo número. `apply_migration` la anota con la hora
+  en que corre, y por eso los números de producción no coinciden con los del
+  repositorio. `supabase db push` no se usa nunca.
 
 ## Después de tocar el esquema
 
