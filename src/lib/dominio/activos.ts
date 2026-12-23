@@ -72,6 +72,20 @@ export function polizaVigente<T extends { tipo: string; vigente_hasta: string; a
 }
 
 /**
+ * La póliza que «SOAT y seguro por pagar» ofrece de ese tipo: la que vale, sin
+ * vencer, de un activo en uso. Si ya se pagó lo dice `pagoDePoliza`. La usan la
+ * lista y el pago hecho desde ella, que mira si su fila sigue ahí.
+ */
+export function polizaDeLaLista<T extends { tipo: string; vigente_hasta: string; anulada_en: string | null }>(a: { estado: string; polizas: T[] }, tipo: TipoPoliza, hoy: string): T | null {
+  const p = a.estado === 'EN_USO' ? polizaVigente(a.polizas, tipo) : null
+  return p && p.vigente_hasta >= hoy ? p : null
+}
+
+/** Qué hacer con la póliza que se debe y ya no sale ahí: al volver a cargar, la lista ofrece la renovada y el voucher terminaba en ella. */
+export const YA_NO_ESTA_EN_LA_LISTA =
+  'Esa póliza ya no sale en esta lista, porque venció, se renovó o el activo dejó de estar en uso: regístralo desde la ficha del activo.'
+
+/**
  * Si la póliza ya se pagó: un pago que Tesorería marcó como el que la paga
  * (`cancela`: la prima en dólares pagada en soles no se suma sin tipo de
  * cambio); si no, con prima, lo pagado en su moneda la cubre; sin prima, basta
