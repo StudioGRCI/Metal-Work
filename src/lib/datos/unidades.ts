@@ -76,6 +76,7 @@ export async function historiaDeUnidad(unidad: Pick<Unidad, 'id' | 'placa' | 'co
         .from('ot_entregas')
         .select('orden_id, numero, fecha_entrega, garantia_meses, garantia_vence')
         .in('orden_id', ids)
+        .is('anulada_en', null)
     : { data: [], error: null }
   if (actas.error) throw new Error(`No se pudieron leer las actas de entrega: ${actas.error.message}`)
 

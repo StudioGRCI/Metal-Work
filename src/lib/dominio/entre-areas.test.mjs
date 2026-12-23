@@ -320,6 +320,8 @@ test('mientras falte la liberación de Tesorería, la OT que espera su acta la t
     loQueEsperaLaOt({ ...terminada, liberada: true, liberadaEn: '2026-12-11T08:00:00-05:00' }, CON_QUIEN_LIBERA, SOLA)?.desde,
     '2026-12-11T08:00:00-05:00',
   )
+  // Su acta se anuló: vuelve a faltar desde ese día, no desde que la unidad salió.
+  assert.equal(loQueEsperaLaOt({ ...liberada, actaAnuladaEn: '2026-12-20T10:00:00-05:00' }, CON_QUIEN_LIBERA, SOLA)?.desde, '2026-12-20T10:00:00-05:00')
   // Sin el dato de la liberación (no se pudo leer, o no se pidió) no se afirma que falta.
   assert.equal(loQueEsperaLaOt({ ...salio, liberada: null }, CON_QUIEN_LIBERA, SOLA)?.tiene, 'Administración')
   assert.equal(loQueEsperaLaOt({ ...salio, liberada: undefined }, CON_QUIEN_LIBERA, SOLA)?.tiene, 'Administración')
