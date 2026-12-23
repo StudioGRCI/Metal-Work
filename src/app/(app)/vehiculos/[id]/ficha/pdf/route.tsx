@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { DocumentoControlVehicular } from '@/lib/documentos/control-vehicular'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
+import { verOBajar } from '@/lib/dominio/archivos'
 import { esCodigoDeOt } from '@/lib/dominio/codigos-internos'
 import { exigirPermiso } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -21,7 +22,7 @@ const FICHA_EN_BLANCO = {
  * con lo que esté llenado: vacía, sirve para llenarla a mano en la puerta. Quién
  * la ve lo decide el RLS del registro y de la ficha.
  */
-export async function GET(_request: Request, context: RouteContext<'/vehiculos/[id]/ficha/pdf'>) {
+export async function GET(request: Request, context: RouteContext<'/vehiculos/[id]/ficha/pdf'>) {
   await exigirPermiso(['vehiculos.registrar', 'vehiculos.ver'])
   const { id } = await context.params
   if (!z.guid().safeParse(id).success) return NextResponse.json({ error: 'El vehículo no está disponible.' }, { status: 404 })
@@ -61,7 +62,7 @@ export async function GET(_request: Request, context: RouteContext<'/vehiculos/[
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="MW-Ficha-Vehicular-${nombre}.pdf"`,
+      'Content-Disposition': `${verOBajar(request.url)}; filename="MW-Ficha-Vehicular-${nombre}.pdf"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

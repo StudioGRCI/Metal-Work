@@ -53,7 +53,7 @@ const menu = pagina.locator('nav[aria-label="Menú principal"]')
 
 // 1. Códigos internos: el código, con lo que se lleva cada parte del costo.
 await ir('/codigos-internos')
-const tarjeta = pagina.locator(`a[data-codigo="${CODIGO}"]`)
+const tarjeta = pagina.locator(`article[data-codigo="${CODIGO}"]`)
 await tarjeta.waitFor()
 const parte = tarjeta.locator('[data-costo-parte="mano-obra-subcontratada"]')
 await tomar('01-lista', { entrada: menu.getByRole('link', { name: /^Códigos internos/ }), codigo: cenido(tarjeta.getByText(CODIGO, { exact: true })), parte: cenido(parte) }, { arriba: tarjeta })

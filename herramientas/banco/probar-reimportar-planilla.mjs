@@ -198,8 +198,8 @@ try {
   await pagina.goto(`${BASE}/rrhh`, { waitUntil: 'networkidle' })
   const resumen = limpio(await pagina.getByText(`Planilla de taller · ${titulo}`).locator('xpath=..').textContent())
   comprobar(resumen.includes('4 personas'), `la planilla dice que tiene cuatro personas (${resumen.slice(0, 80)})`)
-  // En su fila: arriba, plegada en «Lo que falta para cerrar», también sale su nombre, porque no tiene ficha.
-  comprobar(await pagina.locator('summary', { hasText: NUEVA }).isVisible(), 'la persona nueva se ve en la planilla')
+  // En su fila, no en el pliegue «N personas sin ficha en Personal», que va cerrado y también la nombra.
+  comprobar(await pagina.locator('summary', { hasText: NUEVA }).first().isVisible(), 'la persona nueva se ve en la planilla')
   await pagina.screenshot({ path: `${CAPTURAS}/rrhh-excel-corregido-importado.png`, fullPage: false, caret: 'initial' })
 
   // 3. El nombre corregido en el libro: avisa antes de elegir.

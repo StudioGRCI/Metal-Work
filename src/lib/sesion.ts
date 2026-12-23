@@ -5,6 +5,7 @@ import { JEFE_DE_AREA } from '@/lib/dominio/informes'
 import { areaTieneObjetivos } from '@/lib/dominio/objetivos'
 import { sumarDias } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
+import { esFallaDelServicio } from '@/lib/supabase/servicio-de-cuentas'
 
 export type PerfilSesion = {
   id: string
@@ -23,19 +24,30 @@ export type PerfilSesion = {
   permisos: string[]
 }
 
+/** La cuenta de la sesión, sin su perfil; `null` si no hay sesión o ya no vale. */
+const cuentaDeLaSesion = cache(async () => {
+  const supabase = await createClient()
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser()
+
+  // Si el servicio de cuentas no pudo contestar, no es que no haya sesión: sin
+  // esto, un tropiezo suyo sacaba a la persona a la pantalla de ingreso, con «tu
+  // cuenta todavía no tiene un perfil». Lo mismo que abajo con su perfil.
+  if (!user && esFallaDelServicio(error)) throw new Error(`No se pudo comprobar tu sesión: ${error?.message}`)
+  return user
+})
+
 /**
  * Perfil del usuario autenticado con su rol y permisos.
  * cache() lo resuelve una sola vez por petición aunque lo pidan varios componentes.
  */
 export const obtenerSesion = cache(async (): Promise<PerfilSesion | null> => {
-  const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
+  const user = await cuentaDeLaSesion()
   if (!user) return null
 
+  const supabase = await createClient()
   const { data, error } = await supabase
     .from('usuarios')
     .select(
@@ -87,6 +99,20 @@ function esJefeDeUnAreaConInforme(areas: unknown): boolean {
   return lista.some((a) => a.activo && areaTieneObjetivos(a.codigo))
 }
 
+/**
+ * Por qué la cuenta de la sesión no lee su perfil. A la dada de baja el RLS le
+ * esconde su propia fila, así que llega igual que la que nunca lo tuvo, y se le
+ * pregunta a la base (migración 20270112110000).
+ */
+async function motivoSinPerfil(): Promise<'inactivo' | 'sin-perfil'> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('mi_cuenta_esta_de_baja')
+  // La base todavía no conoce la función: se dice lo de antes, que trae su «Cerrar sesión».
+  if (error?.code === 'PGRST202' || error?.code === '42883') return 'sin-perfil'
+  if (error) throw new Error(`No se pudo comprobar tu cuenta: ${error.message}`)
+  return data ? 'inactivo' : 'sin-perfil'
+}
+
 /** Igual que obtenerSesion, pero corta la petición si no hay sesión válida. */
 export async function exigirSesion(): Promise<PerfilSesion> {
   const perfil = await obtenerSesion()
@@ -95,7 +121,9 @@ export async function exigirSesion(): Promise<PerfilSesion> {
   // esta persona a la aplicación. Sin él se forma un bucle -la aplicación manda
   // a ingresar, el proxy ve la sesión de Supabase y manda de vuelta- que deja al
   // usuario dando vueltas sin poder hacer nada, ni siquiera cerrar sesión.
-  if (!perfil) redirect('/ingresar?motivo=sin-perfil')
+  // Sin sesión no hay bucle, y decirle que le falta el perfil sería falso: pasa
+  // cuando el proxy no pudo comprobarla y la pantalla sí, y ya no valía.
+  if (!perfil) redirect((await cuentaDeLaSesion()) ? `/ingresar?motivo=${await motivoSinPerfil()}` : '/ingresar')
   if (!perfil.activo) redirect('/ingresar?motivo=inactivo')
 
   return perfil

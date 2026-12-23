@@ -525,8 +525,8 @@ try {
       yaRestado.includes(soles(140)) && yaRestado.includes(`tardanzas ${soles(120)}`) && yaRestado.includes(`permisos ${soles(20)}`),
       `la fila dice lo que el sistema ya le restó en el mes: «${yaRestado}»`,
     )
-    // «Lo que falta para cerrar» también lo nombra, dentro de su pliegue (#224): su fila es la que lo dice en el título.
-    const filaSinFicha = tarjeta.locator('details', { has: pagina.locator('summary', { hasText: `Pedro Sinficha ${sello}` }) })
+    // La fila, no el pliegue «N personas sin ficha en Personal», que también lo nombra.
+    const filaSinFicha = tarjeta.locator('details').filter({ has: pagina.locator('> summary', { hasText: `Pedro Sinficha ${sello}` }) })
     comprobar((await texto(filaSinFicha.locator('summary'))).includes('sin ficha en Personal'), 'quien no tiene ficha lo dice')
 
     // Se quita al de sin ficha (iría por las horas de todo el banco) y se cierra.

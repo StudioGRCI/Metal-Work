@@ -5,6 +5,7 @@ import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { tramosDeLasEtapas } from '@/lib/dominio/cronograma'
 import { AREAS_DE_PLANOS } from '@/lib/dominio/diseno-codigos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
+import { enlazarReemplazos, type ConReemplazos } from '@/lib/dominio/reemplazos-de-material'
 import { createClient } from '@/lib/supabase/server'
 import { filtroSinInsumosDeOficina } from '@/lib/datos/materiales'
 import type { Database } from '@/types/database'
@@ -226,13 +227,20 @@ export type MaterialComparado = {
   comprado: number
   salido: number
   en_la_lista: boolean
-}
+  /** Lo que va en requerimientos vivos y todavía no está en una OC. */
+  pedido: number
+} & ConReemplazos
 
 export async function materialesComparados(codigo: string): Promise<MaterialComparado[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('codigo_interno_materiales_comparados', { p_codigo: codigo })
-  if (error) throw new Error(`No se pudo comparar los materiales: ${error.message}`)
-  return (data ?? []).flatMap((m) =>
+  const [comparados, reemplazos] = await Promise.all([
+    supabase.rpc('codigo_interno_materiales_comparados', { p_codigo: codigo }),
+    // Lo comprado con otra marca u otra medida (migración 20270111200000).
+    supabase.rpc('codigo_interno_reemplazos_de_material', { p_codigo: codigo }),
+  ])
+  if (comparados.error) throw new Error(`No se pudo comparar los materiales: ${comparados.error.message}`)
+  if (reemplazos.error) throw new Error(`No se pudo leer qué material va en lugar de otro: ${reemplazos.error.message}`)
+  const materiales = (comparados.data ?? []).flatMap((m) =>
     m.material_id
       ? [
           {
@@ -244,9 +252,14 @@ export async function materialesComparados(codigo: string): Promise<MaterialComp
             comprado: n(m.comprado),
             salido: n(m.salido),
             en_la_lista: m.en_la_lista === true,
+            pedido: n(m.pedido),
           },
         ]
       : [],
+  )
+  return enlazarReemplazos(
+    materiales,
+    (reemplazos.data ?? []).flatMap((p) => (p.pedido_id && p.puesto_id ? [{ pedido_id: p.pedido_id, puesto_id: p.puesto_id, cantidad: n(p.cantidad) }] : [])),
   )
 }
 
@@ -592,6 +605,18 @@ export async function dxfDeCodigo(codigo: string | null): Promise<DxfDeCodigo[]>
     subido_en: f.subido_en,
     url: `/planos/dxf/${f.id}`,
   }))
+}
+
+/** Cuántos DXF vigentes tiene un código; `undefined` si no se pudo contar: la pestaña sale sin su cuenta. */
+export async function cuantosDxf(codigo: string): Promise<number | undefined> {
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('codigo_dxf')
+    .select('id', { count: 'exact', head: true })
+    .eq('codigo_interno', normalizarCodigo(codigo))
+    .is('quitado_en', null)
+  if (error) console.error(`No se pudieron contar los DXF de un código: ${error.message}`)
+  return count ?? undefined
 }
 
 /** Un plano de Diseño conectado a una actividad del cronograma del área. */

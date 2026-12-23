@@ -10,7 +10,7 @@ import { ElegirArchivo, revisarArchivo } from '@/components/ui/elegir-archivo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { subirAdjunto, MAXIMO_ADJUNTO_MB } from '@/lib/adjuntos'
-import { decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeOtraCuenta, mientrasSeEnvia, OtraCuentaEnLaPestana, partida, refrescarSiEsDeLaPestana, type SiSeVa, useEnvio, useFormularioMontado, yaSeResolvio } from '@/lib/envio'
+import { decirElRechazoSiSeFue, type DeFormulario, laPestanaEsDeOtraCuenta, mientrasSeEnvia, motivoDelFallo, OtraCuentaEnLaPestana, partida, refrescarSiEsDeLaPestana, type SiSeVa, useEnvio, useFormularioMontado, yaSeResolvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { etiquetaDeFicha, loQueFaltaDeLaFicha, ORDEN_DE_PARTES } from '@/lib/dominio/ficha-tecnica'
 import { fechaHora } from '@/lib/format'
@@ -193,7 +193,7 @@ export function ArchivosDeOrden({
         setAviso(tieneOrden ? 'PDF corregido guardado.' : (r.mensaje ?? 'PDF guardado en la orden.'))
         iniciar(() => refrescarSiEsDeLaPestana(router))
       } catch (e) {
-        const motivo = e instanceof OtraCuentaEnLaPestana ? NO_SUBIO_OTRA_CUENTA : 'No se pudo guardar. Revisa la señal y vuelve a elegirlo.'
+        const motivo = e instanceof OtraCuentaEnLaPestana ? NO_SUBIO_OTRA_CUENTA : motivoDelFallo(e, 'No se pudo guardar. Revisa la señal y vuelve a elegirlo.')
         setAvisoSubida(motivo)
         decirElRechazoSiSeFue(desde, motivo, SI_SE_VA, { de, documento: `pdf-orden:${ordenId}` })
       } finally {
@@ -238,7 +238,7 @@ export function ArchivosDeOrden({
               Todavía no se subió el PDF de la orden.{!sube && ' Lo sube la oficina o el supervisor.'}
             </p>
           ) : (
-            <ul className="divide-y divide-borde">
+            <ul className="divide-y divide-borde" data-visor-grupo="Orden de trabajo">
               {lista.map((a) => (
                 <FilaAdjunto
                   key={a.id}

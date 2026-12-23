@@ -16,7 +16,7 @@ import { etiquetaDocumentoServicio } from '@/lib/dominio/adquisiciones'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import { cambioDeLaVispera, diaDelCambio, faltaDelServicio, resumenDetraccion } from '@/lib/dominio/detraccion'
 import { faltaDelServicio as queLeFaltaAlServicio } from '@/lib/dominio/lo-que-falta'
-import { resumenPorMoneda } from '@/lib/dominio/finanzas'
+import { elQueCerroContandoEste, resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { ESTADO_SERVICIO } from '@/lib/dominio/logistica'
 import { esCuentaDeDetracciones } from '@/lib/dominio/proveedores'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
@@ -101,6 +101,12 @@ export default async function PaginaPagosDeServicio() {
       )}
     </AvisoDeLaCaja>
   )
+}
+
+/** «S/ 142.00 del 12/12/2026»: el pago que dejó pagada la orden contando este, que se anula antes. */
+function pagoPrimero(s: ServicioPorPagar, p: ServicioPorPagar['pagos'][number]): string | undefined {
+  const c = elQueCerroContandoEste(s.pagos, p)
+  return c ? `${moneda(c.monto, codigoMoneda(c.moneda))} del ${fecha(c.fecha_pago)}` : undefined
 }
 
 function Servicio({
@@ -278,12 +284,12 @@ function Servicio({
               <span className="flex flex-wrap items-center gap-2">
                 {p.anulado_en && <span className="text-peligro">Anulado: {p.motivo_anulacion}</span>}
                 {p.url && (
-                  <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                  <a href={p.url} target="_blank" rel="noreferrer" data-visor-nombre={`Voucher del pago del ${fecha(p.fecha_pago)}`} className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                     <FileText aria-hidden className="size-3.5" />
                     Voucher
                   </a>
                 )}
-                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} />}
+                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} primero={pagoPrimero(s, p)} />}
               </span>
             </li>
           ))}

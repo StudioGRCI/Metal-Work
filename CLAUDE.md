@@ -38,6 +38,7 @@ src/lib/datos/<modulo>.ts     las consultas; el select es explícito
 src/lib/dominio/              estados y reglas que no son consulta
 src/lib/supabase/server.ts    server-only — la clave de servicio nunca llega al navegador
 src/components/ui/            Tarjeta, Tabla, Campo, Boton, Insignia… no reinventarlos
+src/components/archivos/      el visor de PDF, fotos y DXF: basta un <a target="_blank"> normal
 src/types/database.ts         generado por ./scripts/generar-tipos.sh
 supabase/migrations/          idempotentes, 202601010000NN_nombre.sql
 db/test/checks/               checks en begin/rollback
@@ -76,10 +77,10 @@ declarar terminado lo que no se probó es el fallo más caro que se puede comete
 aquí, porque la base tiene datos reales de la empresa.
 
 El código se comprueba con una sola orden, que resuelve `node` sola aunque no
-esté en el PATH y da los tres pasos en el orden correcto:
+esté en el PATH y da los pasos en el orden correcto:
 
 ```bash
-./scripts/verificar.sh    # tipos de Next, TypeScript, ESLint
+./scripts/verificar.sh    # tipos de Next, TypeScript, ESLint, números de migración
 ```
 
 Su veredicto es su código de salida: no se lee por `| tail` encadenado con `&&`
@@ -120,6 +121,6 @@ Next 16 y React 19 cambiaron cosas que el entrenamiento puede tener viejas.
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+Este bloque lo escribió `next dev` y ya no lo toca: con Next 16.5 iría en un `AGENTS.md`, apagado con `agentRules: false` en `next.config.ts`. Se edita aquí a mano, como el resto del archivo.
 
 <!-- END:nextjs-agent-rules -->

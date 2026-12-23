@@ -127,33 +127,46 @@ export function dolaresAlCambio(c: { usd_al_cambio: number; usd_en_soles: number
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
+type DondeAparece = {
+  reportes: number
+  salidas: number
+  requerimientos: number
+  compras: number
+  unidades: number
+  ordenes: number
+  servicios: number
+  subcontratos: number
+  vehiculos: number
+  horas: number
+  /** Del costo completo: un código que solo está en la caja o en un gasto de la OT no está «solo en anulados». */
+  egresos_caja?: number
+  gastos_ot_pen?: number
+  gastos_ot_usd?: number
+  /** Los subcontratos de mano de obra de RR. HH.: cuestan desde que se registran, con recibo o sin él. */
+  mano_obra_subcontratada?: { subcontratos: number }
+}
+
+/**
+ * Lo que Diseño cargó en el código: un código puede tener planos antes que
+ * cualquier documento. `ultimo_cambio` sale solo de lo vigente, DXF incluidos.
+ */
+type DeDiseno = { planos: number; materiales: number; etapas: number; ultimo_cambio: string | null }
+
 /** Dónde aparece un código, en una línea: «4 reportes · 3 salidas del almacén · 1 RQ». */
-export function dondeAparece(
-  c: {
-    reportes: number
-    salidas: number
-    requerimientos: number
-    compras: number
-    unidades: number
-    ordenes: number
-    servicios: number
-    subcontratos: number
-    vehiculos: number
-    horas: number
-    /** Del costo completo: un código que solo está en la caja o en un gasto de la OT no está «solo en anulados». */
-    egresos_caja?: number
-    gastos_ot_pen?: number
-    gastos_ot_usd?: number
-    /** Los subcontratos de mano de obra de RR. HH.: cuestan desde que se registran, con recibo o sin él. */
-    mano_obra_subcontratada?: { subcontratos: number }
-  },
-  /** Lo que Diseño cargó en el código: un código puede tener planos antes que cualquier documento. */
-  diseno?: { planos: number; materiales: number; etapas: number },
-): string {
-  const partes = [
+export function dondeAparece(c: DondeAparece, diseno?: DeDiseno): string {
+  const partes = lugaresDelCodigo(c, diseno)
+  return partes.length > 0 ? partes.join(' · ') : 'Solo en documentos anulados'
+}
+
+/** Cada lugar vigente donde está escrito el código; ninguno si solo quedó en documentos anulados. */
+export function lugaresDelCodigo(c: DondeAparece, diseno?: DeDiseno): string[] {
+  // La lista no trae cuántos DXF hay: se sabe porque algo vigente hay, y no es lo demás.
+  const soloDxf = Boolean(diseno?.ultimo_cambio) && diseno!.planos + diseno!.materiales + diseno!.etapas === 0
+  return [
     diseno && diseno.planos > 0 && plural(diseno.planos, 'plano', 'planos'),
     diseno && diseno.etapas > 0 && plural(diseno.etapas, 'etapa', 'etapas'),
     diseno && diseno.materiales > 0 && 'lista de materiales',
+    soloDxf && 'archivos DXF',
     c.reportes > 0 && plural(c.reportes, 'reporte diario', 'reportes diarios'),
     c.reportes === 0 && c.horas > 0 && 'horas de RR. HH.',
     c.salidas > 0 && plural(c.salidas, 'salida del almacén', 'salidas del almacén'),
@@ -168,8 +181,7 @@ export function dondeAparece(
     c.vehiculos > 0 && plural(c.vehiculos, 'ingreso a la planta', 'ingresos a la planta'),
     (c.gastos_ot_pen ?? 0) + (c.gastos_ot_usd ?? 0) > 0 && 'gastos aprobados en la OT',
     (c.egresos_caja ?? 0) > 0 && plural(c.egresos_caja ?? 0, 'egreso de caja', 'egresos de caja'),
-  ].filter(Boolean)
-  return partes.length > 0 ? partes.join(' · ') : 'Solo en documentos anulados'
+  ].filter((parte): parte is string => Boolean(parte))
 }
 
 /**
@@ -288,6 +300,8 @@ export const ESTADO_SERVICIO_CODIGO: Record<string, Def> = {
 /** Las pestañas del detalle de un código. */
 export const VISTAS_CODIGO = [
   { valor: 'avance', etiqueta: 'Avance' },
+  // Planos, DXF, la OT, la cotización, la factura y las fotos, juntos (2026-12-23).
+  { valor: 'archivos', etiqueta: 'Archivos' },
   // Lo que carga Diseño por código (migración 20261015200000).
   { valor: 'etapas', etiqueta: 'Etapas' },
   // La ficha de taller de la unidad se llena desde el código (2026-10-26); se guarda en su OT.

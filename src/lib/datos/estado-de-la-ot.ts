@@ -33,13 +33,13 @@ export const reglasDeLaOt = cache(async (): Promise<ReglasDeLaOt | null> => {
 })
 
 /**
- * Si la OT ya tiene su acta de conformidad. La ve todo el que abre la OT
- * (`ver_ot_entregas` pide `ordenes.ver`, lo mismo que su pantalla). `null` si
- * no se pudo leer: entonces no se dice que falta.
+ * Si la OT ya tiene su acta de conformidad vigente: la anulada no cuenta. La
+ * ve todo el que abre la OT (`ver_ot_entregas` pide `ordenes.ver`, lo mismo que
+ * su pantalla). `null` si no se pudo leer: entonces no se dice que falta.
  */
 export const laOtTieneActa = cache(async (ordenId: string): Promise<boolean | null> => {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('ot_entregas').select('id').eq('orden_id', ordenId).limit(1)
+  const { data, error } = await supabase.from('ot_entregas').select('id').eq('orden_id', ordenId).is('anulada_en', null).limit(1)
   if (error) {
     console.error(`No se pudo leer si la OT tiene acta de conformidad: ${error.message}`)
     return null
@@ -180,7 +180,7 @@ export const ordenesQueEsperanElActa = cache(async (): Promise<OtQueEsperaElActa
   for (let i = 0; i < ids.length; i += 200) tandas.push(ids.slice(i, i + 200))
   const [liberaciones, actas] = await Promise.all([
     Promise.all(tandas.map((tanda) => supabase.from('liberaciones_tesoreria').select('orden_id').in('orden_id', tanda))),
-    Promise.all(tandas.map((tanda) => supabase.from('ot_entregas').select('orden_id').in('orden_id', tanda))),
+    Promise.all(tandas.map((tanda) => supabase.from('ot_entregas').select('orden_id').in('orden_id', tanda).is('anulada_en', null))),
   ])
   const liberadas = new Set<string>()
   const conActa = new Set<string>()

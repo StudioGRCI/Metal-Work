@@ -1,6 +1,6 @@
 import { AvisoSinCronograma, AvisoSinEntreAreas } from '@/components/codigo-interno/cronograma'
 import { ListaEtapas, resumenEtapas } from '@/components/codigo-interno/etapas'
-import { TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/codigo-interno/materiales'
+import { AyudaDeComoVa, TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/codigo-interno/materiales'
 import { ListaPlanos } from '@/components/codigo-interno/planos'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SinDatos } from '@/components/ui/tabla'
@@ -119,7 +119,7 @@ export async function VistaMateriales({ codigo }: { codigo: string }) {
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="Lo que lleva la unidad contra lo comprado y lo salido"
-          ayuda="La lista de Diseño, material por material, frente a las OC para este código (también las que esperan a Gerencia, menos las rechazadas y las anuladas) y a lo que salió del almacén para él (menos lo devuelto). De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales."
+          ayuda={<>La lista de Diseño, material por material, frente a las OC para este código (también las que esperan a Gerencia, menos las rechazadas, las anuladas y lo devuelto al proveedor que no se repone) y a lo que salió del almacén para él (menos lo devuelto). De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales.<AyudaDeComoVa /></>}
         />
         <TablaComparada materiales={comparados} />
       </Tarjeta>

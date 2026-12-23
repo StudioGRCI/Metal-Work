@@ -11,6 +11,7 @@ import {
   type CompromisoDelPlano,
   type LoQueDebeDiseno,
 } from '@/lib/dominio/lo-que-debe-diseno'
+import { fecha } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 /**
@@ -28,6 +29,7 @@ export function LineaLoQueDebeDiseno({
   d,
   areas,
   propia = false,
+  conFecha = false,
   className,
 }: {
   d: LoQueDebeDiseno | undefined | null
@@ -35,6 +37,13 @@ export function LineaLoQueDebeDiseno({
   areas?: readonly string[]
   /** La lee Diseño en sus propias listas: «Falta cargar», no «Diseño todavía no carga». */
   propia?: boolean
+  /**
+   * Con el día del plano vencido o por vencer escrito al lado. En Códigos
+   * internos el enlace cubre la fila entera y nadie llega a la insignia con el
+   * puntero; en las demás listas sale al pasarlo, que escrita se leía como la
+   * de la etapa.
+   */
+  conFecha?: boolean
   className?: string
 }) {
   if (d === null) return <NoSeLeyo className={className} />
@@ -77,11 +86,13 @@ export function LineaLoQueDebeDiseno({
           </li>
         ))}
         {urgente && (
-          <li data-compromiso={urgente.compromiso.area} data-situacion={urgente.compromiso.situacion}>
-            {/* La fecha, al pasar el puntero: en la lista se leía como la de la etapa. */}
+          <li className="flex flex-wrap items-center gap-x-2" data-compromiso={urgente.compromiso.area} data-situacion={urgente.compromiso.situacion}>
             <Insignia tono={urgente.tono} title={`Plano de ${urgente.compromiso.areaNombre}: ${compromisoEnPalabras(urgente.compromiso).texto}`}>
               {urgente.insignia}
             </Insignia>
+            {conFecha && urgente.compromiso.comprometido && (
+              <span className="text-xs text-texto-suave">lo necesita el {fecha(urgente.compromiso.comprometido)}</span>
+            )}
           </li>
         )}
       </ul>
@@ -90,7 +101,7 @@ export function LineaLoQueDebeDiseno({
 }
 
 /**
- * La tarjeta del código en Diseño, junto a sus cifras: los cuatro puntos en una
+ * La tarjeta del código en Diseño, al final de su pantalla: los cuatro puntos en una
  * fila, el plano de cada área contra el día en que lo necesita, y el detalle de
  * cada punto plegado.
  */

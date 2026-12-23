@@ -293,8 +293,9 @@ begin
 end $$;
 
 -- 6b. Las partes suman el total, céntimo por céntimo, y mientras una corrección espera a
--- Gerencia el precio es el de la versión que se cobra, total y unidades juntos: nunca el
--- total corregido entre las unidades de antes (entrega 3, 20261127010000).
+-- Gerencia el precio es el de la versión que Gerencia aprobó, total y unidades juntos:
+-- nunca el total corregido, ni entre las unidades de antes ni entre las nuevas
+-- (entrega 3, 20261127010000; lo aprobado, desde la 20270102100000).
 savepoint el_precio_de_cada_unidad;
 do $$
 declare v record;
@@ -313,17 +314,33 @@ begin
     (select sum(c.precio_venta_pen) from public.codigos_internos_costo_calculado(null) c where c.codigo like 'QA-474 _' and c.codigo <> 'QA-474 S')
       = 30000.01,
     'el precio de cada código es el mismo con la sesión de un puesto que no ve los códigos de la cotización');
-  -- Ventas sube una corrección a 37 500 en 5 unidades y Gerencia todavía no la aprueba.
-  set local session_replication_role = replica;
-  update public.cotizaciones_pdf set monto_venta = 37500, cantidad_unidades = 5, estado = 'POR_REVISAR'
+  -- Ventas sube una corrección a 50 000 en 5 unidades y Gerencia todavía no la aprueba.
+  perform test.como_usuario(current_setting('prueba.vendedor')::uuid);
+  set local role authenticated;
+  update public.cotizaciones_pdf
+     set monto_venta = 50000, cantidad_unidades = 5, ruta_storage = 'cot/' || id || '/v3.pdf', nombre_archivo = 'v3.pdf',
+         motivo_correccion = 'El cliente pide otra camabaja', estado = 'POR_REVISAR'
    where id = current_setting('prueba.cot3')::uuid;
-  set local session_replication_role = origin;
+  perform public.confirmar_igv_cotizacion(current_setting('prueba.cot3')::uuid, false);
+  reset role;
   perform test.como_usuario(current_setting('prueba.gerente')::uuid);
   set local role authenticated;
   select * into v from public.margen_ot(current_setting('prueba.ot2')::uuid);
   reset role;
-  perform test.afirmar(v.precio_venta = 7500.00,
-    format('con la corrección sin aprobar, la OT 2 tiene su parte de la versión que se cobra: 37 500 entre 5, no 37 500 entre 4 (%s)', v.precio_venta));
+  perform test.afirmar(v.precio_venta = 7500.01,
+    format('con la corrección sin aprobar, la OT 2 sigue con su parte de lo aprobado: 30 000.01 entre 4, no 50 000 entre 5 ni entre 4 (%s)', v.precio_venta));
+  perform test.afirmar(
+    (select sum(c.precio_venta_pen) from public.codigos_internos_costo_calculado(null) c where c.codigo like 'QA-474 _' and c.codigo <> 'QA-474 S')
+      = 30000.01,
+    'y los cuatro códigos siguen sumando lo aprobado');
+  -- Aprobada, vale lo nuevo entre las unidades nuevas.
+  perform test.como_usuario(current_setting('prueba.gerente')::uuid);
+  set local role authenticated;
+  update public.cotizaciones_pdf set estado = 'APROBADA' where id = current_setting('prueba.cot3')::uuid;
+  select * into v from public.margen_ot(current_setting('prueba.ot2')::uuid);
+  reset role;
+  perform test.afirmar(v.precio_venta = 10000.00,
+    format('aprobada la corrección, la OT 2 pasa a 50 000 entre 5 (%s)', v.precio_venta));
 end $$;
 rollback to savepoint el_precio_de_cada_unidad;
 

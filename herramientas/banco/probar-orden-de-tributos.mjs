@@ -207,7 +207,10 @@ let igv, renta, otro
   await emitir.click()
   await v.waitFor()
   await v.locator('select[name="tributo"]').selectOption('OTRO')
-  comprobar(!/declara|SUNAT/i.test(limpio(await v.locator('form').innerText())), 'con «Otro» la ventana no habla de declaración ni de SUNAT')
+  // La opción de las retenciones sí nombra a SUNAT: solo vale para lo que ella cobra.
+  const deRetenciones = limpio(await v.locator('label:has(input[name="forma"][value="retenciones"])').innerText())
+  comprobar(deRetenciones.includes('Solo si lo cobra SUNAT'), 'con «Otro», las retenciones dicen que solo valen para lo que cobra SUNAT')
+  comprobar(!/declara|SUNAT/i.test(limpio(await v.locator('form').innerText()).replace(deRetenciones, '')), 'y el resto de la ventana no habla de declaración ni de SUNAT')
   await llenar(v, { tributo: 'OTRO', detalle: 'arbitrios de la municipalidad', monto: '890.5', vence: mas(-1), nota: 'Cuota del trimestre' })
   comprobar(limpio(await v.locator('[data-ya-vencio]').innerText()) !== '', 'un vencimiento pasado se avisa')
   await boton.click()
@@ -441,6 +444,7 @@ let nueva
   // Sin conexión, cerrando la ventana y pasando a otra pestaña: al volver, la fila dice cómo terminó.
   const sinRed = (ruta) => (ruta.request().headers()['next-action'] ? ruta.abort() : ruta.continue())
   await llenarElPago()
+  comprobar(limpio(await v.locator('[data-nota-de-la-orden]').innerText()) === 'Nota de Contabilidad: INTERESES', 'la ventana del pago dice la nota de Contabilidad')
   await pagina.route('**/tributos**', sinRed)
   await v.locator('button[type="submit"]').click()
   await v.getByRole('button', { name: 'Cancelar' }).click()

@@ -333,6 +333,20 @@ h1, h2, h3 {
 :root[data-tema='claro'] .marca-en-fondo-oscuro { display: none; }
 
 /* -----------------------------------------------------------------------------
+   EL ÍCONO DE LA FECHA EN OSCURO
+   El calendario y el reloj de un campo de fecha u hora los dibuja el navegador,
+   no el tema: sin esto los pinta para fondo claro, casi negros sobre el campo
+   oscuro, y no se ven. Solo esos campos, y con las mismas reglas del tema.
+   -------------------------------------------------------------------------- */
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-tema='claro']) input:is([type='date'], [type='time'], [type='month'], [type='week'], [type='datetime-local']) { color-scheme: dark; }
+}
+
+@media screen {
+  :root[data-tema='oscuro'] input:is([type='date'], [type='time'], [type='month'], [type='week'], [type='datetime-local']) { color-scheme: dark; }
+}
+
+/* -----------------------------------------------------------------------------
    UNA TABLA QUE SIGUE, Y SE NOTA
    En el teléfono una tabla de ocho columnas entra a medias y el corte no se ve:
    la fila termina en el borde de la pantalla como si ahí se acabara. En el

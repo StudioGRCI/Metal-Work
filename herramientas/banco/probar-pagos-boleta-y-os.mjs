@@ -355,7 +355,7 @@ let pagoId
   const textoFila = limpio(await enFila.innerText().catch(() => ''))
   console.log(`       la fila: ${textoFila}`)
   const enlaceOc = enFila.getByRole('link', { name: `PDF de la ${nombre(oc[0])}` })
-  comprobar((await enlaceOc.count()) === 1 && (await enlaceOc.getAttribute('download')) !== null, 'muestra el PDF de la OC, como descarga')
+  comprobar((await enlaceOc.count()) === 1 && (await enlaceOc.getAttribute('download')) === null, 'muestra el PDF de la OC, para verlo en el visor')
   comprobar((await enFila.getByRole('link', { name: `Boleta B001-${SUFIJO}` }).count()) === 1, 'y la boleta que adjuntó Logística')
   comprobar(textoFila.includes(CUENTA_PROVEEDOR) && textoFila.includes('BCP'), 'y la cuenta del proveedor para transferir')
   // La factura muestra lo mismo en su tarjeta, no solo dentro de la ventana de pago.

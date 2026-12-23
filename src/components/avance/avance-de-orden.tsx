@@ -96,7 +96,7 @@ export async function AvanceDeOrden({
                   )}
 
                   {suyas.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2" data-visor-grupo={`Avance del ${formatearFecha(a.fecha)}`}>
                       {suyas.map((f) => {
                         const url = enlaces[f.ruta_storage]
                         if (!url) return null

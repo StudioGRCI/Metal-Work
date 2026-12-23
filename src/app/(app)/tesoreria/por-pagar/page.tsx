@@ -108,7 +108,7 @@ export default async function PaginaPorPagar() {
   // Las correcciones de cada factura, con su justificante: Tesorería paga lo que quedó.
   // Y, para quien lleva la caja, de qué cuenta salió cada pago.
   const verCaja = puede(perfil, 'tesoreria.caja')
-  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta] = await Promise.all([
+  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta, cajasNota] = await Promise.all([
     correccionesDe('FACTURA_COMPRA', cuentas.flatMap((c) => (c.id ? [c.id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ADQUISICION', cuentas.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
     verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', boletas.flatMap((b) => b.pagos.map((p) => p.id))) : undefined,
@@ -118,6 +118,7 @@ export default async function PaginaPorPagar() {
     // El código interno de cada compra a crédito sin comprobante, como en Adquisiciones.
     codigosDeOcs((pendientes.data ?? []).flatMap((c) => (c.orden_compra_id ? [c.orden_compra_id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', aCuenta.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
+    verCaja ? cajaDeLosPagos('REEMBOLSO_NOTA_CREDITO', notas.flatMap((n) => n.usado.flatMap((u) => (u.que === 'DESCUENTO' ? [] : [u.id])))) : undefined,
   ])
   // La factura en otra moneda que espera lo pagado por la boleta no se paga encima: primero se le pasa al cambio.
   // Lo que espera a Gerencia, con los días desde que se pidió su aprobación (plan 11.2), y la regla que la pide.
@@ -359,7 +360,7 @@ export default async function PaginaPorPagar() {
         </TarjetaCuerpo>
       </Tarjeta>
 
-      {notas.length > 0 && <NotasAFavor notas={notas} pasa={pasa} paga={paga} hoy={hoy} cuentas={cuentasCaja} />}
+      {notas.length > 0 && <NotasAFavor notas={notas} pasa={pasa} paga={paga} hoy={hoy} cuentas={cuentasCaja} cajas={cajasNota} />}
 
       {/* El id es el ancla con que Adquisiciones salta a las OC con boleta. */}
       <Tarjeta id="compras-con-boleta" className="mt-5 scroll-mt-20">
@@ -408,8 +409,8 @@ export default async function PaginaPorPagar() {
           className="mt-5 scroll-mt-20"
           descripcion={
             pagaACuenta
-              ? 'Si hay que pagarle antes de que la registre, págala a cuenta con el voucher: al registrarla, el pago ya figura descontado.'
-              : 'Lo pagado a cuenta antes de registrarse la factura: al registrarla, figura descontado.'
+              ? 'Si hay que pagarle antes de que la registre, págala a cuenta con el voucher: es un adelanto al proveedor, y la primera factura suya con saldo, de esa OC o de otra, ya lo trae descontado.'
+              : 'Lo pagado a cuenta antes de registrarse la factura: es un adelanto al proveedor, y la primera factura suya con saldo lo trae descontado.'
           }
         >
           <div className="space-y-3">
@@ -615,7 +616,7 @@ function ParteConBoletaFila({
   const nombre = nombreDeOc(x)
   const boleta = x.boleta ?? 'sin número'
   const documentos: DocumentoParaPagar[] = [
-    ...(verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(x.orden_compra_id), descarga: true }] : []),
+    ...(verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(x.orden_compra_id) }] : []),
     { clave: x.documento_id, etiqueta: `Boleta ${boleta}`, url: x.url },
   ]
   const condicion = x.condicion_pago === 'CREDITO' ? `crédito a ${x.dias_credito ?? 0} días` : 'contado'
@@ -703,7 +704,7 @@ function ParteConBoletaFila({
               <span className="flex flex-wrap items-center gap-2">
                 {p.anulado_en && <span className="text-peligro">Anulado: {p.motivo_anulacion}</span>}
                 {p.url && (
-                  <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                  <a href={p.url} target="_blank" rel="noreferrer" data-visor-nombre={`Voucher del pago del ${fecha(p.fecha_pago)}`} className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                     <FileText aria-hidden className="size-3.5" />
                     Voucher
                   </a>
@@ -1197,7 +1198,7 @@ function Factura({
   // Lo que Tesorería mira al pagar: la factura, sus OC y a dónde transferir.
   const documentos: DocumentoParaPagar[] = [
     ...(c.url ? [{ clave: 'factura', etiqueta: `Factura ${c.numero_documento ?? ''}`.trim(), url: c.url }] : []),
-    ...(verOc ? ordenes.map((o) => ({ clave: o.id, etiqueta: `PDF de la ${nombreDeOc(o)}`, url: pdfDeLaOc(o.id), descarga: true })) : []),
+    ...(verOc ? ordenes.map((o) => ({ clave: o.id, etiqueta: `PDF de la ${nombreDeOc(o)}`, url: pdfDeLaOc(o.id) })) : []),
   ]
   // Lo que Tesorería le pasó a mano de cada OC con boleta se deshace junto: el botón va en la última línea de esa OC.
   const aManoVigentes = c.pagos.filter((p) => p.monto_de_la_boleta !== null && !p.anulado_en && p.ordenCompraDeLaBoleta)
@@ -1458,7 +1459,7 @@ function Factura({
                 <span className="flex flex-wrap items-center gap-2">
                   {p.anulado_en && <span className="text-peligro">Anulado: {p.motivo_anulacion}</span>}
                   {p.url && (
-                    <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                    <a href={p.url} target="_blank" rel="noreferrer" data-visor-detalle={`Pago del ${fecha(p.fecha)}`} className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                       <FileText aria-hidden className="size-3.5" />
                       {/* El descuento lleva su nota de crédito (DKS, 2026-10-21); lo que tomó sola, el voucher de la boleta. */}
                       {deLaBoleta
@@ -1481,8 +1482,8 @@ function Factura({
                       etiqueta={`el pago a cuenta del ${fecha(p.fecha)} por ${moneda(p.montoDeLaBoletaEntero ?? p.monto, codigoMoneda(p.monedaDeLaBoleta ?? m))}`}
                       queQueda={
                         p.montoDeLaBoletaEntero !== null && Math.abs(p.montoDeLaBoletaEntero - Number(p.monto)) > 0.005
-                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}). Cada factura de la OC que lo tomaba lo vuelve a tomar de lo que quede pagado a cuenta, y lo que no alcance lo debe aquí.`
-                          : 'La factura lo vuelve a tomar de lo que quede pagado a cuenta de la OC, y lo que no alcance lo debe aquí.'
+                          ? `Se anula el pago entero, no solo lo que tomaba esta factura (${moneda(p.monto, m)}). Cada factura que lo tomaba lo vuelve a tomar de lo que quede pagado a cuenta al proveedor, y lo que no alcance lo debe aquí.`
+                          : 'La factura lo vuelve a tomar de lo que quede pagado a cuenta al proveedor, y lo que no alcance lo debe aquí.'
                       }
                       aCuenta
                       puedeDevolver={false}
@@ -1561,7 +1562,7 @@ function CompraConBoletaFila({
   const devuelto = Number(b.devuelto ?? 0)
   const nombre = nombreDeOc(b)
   const documentos: DocumentoParaPagar[] = [
-    ...(verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(b.id), descarga: true }] : []),
+    ...(verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(b.id) }] : []),
     ...b.comprobantes.map((d) => ({ clave: d.id, etiqueta: etiquetaDelComprobante(d), url: d.url })),
   ]
   const sinBoleta = !b.comprobantes.some((d) => d.tipo === 'COMPROBANTE')
@@ -1841,7 +1842,7 @@ function CompraConBoletaFila({
               <span className="flex flex-wrap items-center gap-2">
                 {p.anulado_en && <span className="text-peligro">Anulado: {p.motivo_anulacion}</span>}
                 {p.url && (
-                  <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                  <a href={p.url} target="_blank" rel="noreferrer" data-visor-nombre={`Voucher del pago del ${fecha(p.fecha_pago)}`} className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                     <FileText aria-hidden className="size-3.5" />
                     Voucher
                   </a>
@@ -1877,7 +1878,7 @@ function CompraConBoletaFila({
               <span className="flex flex-wrap items-center gap-2">
                 {d.anulado_en && <span className="text-peligro">Anulada: {d.motivo_anulacion}</span>}
                 {d.url && (
-                  <a href={d.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                  <a href={d.url} target="_blank" rel="noreferrer" data-visor-nombre={`Constancia de la devolución del ${fecha(d.fecha)}`} className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                     <FileText aria-hidden className="size-3.5" />
                     Constancia
                   </a>
@@ -1912,12 +1913,14 @@ function NotasAFavor({
   paga,
   hoy,
   cuentas,
+  cajas,
 }: {
   notas: NotaAFavor[]
   pasa: boolean
   paga: boolean
   hoy: string
   cuentas: CuentaParaPagar[]
+  cajas: Map<string, CajaDelPago> | undefined
 }) {
   return (
     <Tarjeta id="notas-credito" className="mt-5 scroll-mt-20">
@@ -1975,6 +1978,7 @@ function NotasAFavor({
                       <li key={u.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                         <span className="text-texto-suave">
                           {fecha(u.fecha)} · <span className="tabular text-texto">{moneda(u.monto, m)}</span> · {que}
+                          {u.que !== 'DESCUENTO' && <CajaDeLaLinea cajas={cajas} id={u.id} tipo="devolucion" monedaDocumento={m} />}
                         </span>
                         {pasa && (u.que === 'DESCUENTO' || paga) && <DeshacerUsoDeLaNota uso={u} etiqueta={conArticulo} />}
                       </li>
@@ -2041,7 +2045,7 @@ function CompraACuentaFila({
   // Lo que sus facturas parciales todavía esperan de esta OC: lo toma primero el próximo pago a cuenta.
   const debe = Number(c.parciales_deben ?? 0)
   const condicion = c.condicion_pago === 'CREDITO' ? `crédito a ${c.dias_credito ?? 0} días` : 'contado'
-  const documentos: DocumentoParaPagar[] = verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(c.id), descarga: true }] : []
+  const documentos: DocumentoParaPagar[] = verOc ? [{ clave: 'oc', etiqueta: `PDF de la ${nombre}`, url: pdfDeLaOc(c.id) }] : []
   const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_otra_moneda && !c.factura_comun
   // Con una factura en otra moneda o de varias OC no se paga a cuenta: la cabecera dice el total. Si lo que falta
   // es el total, el total una sola vez.
@@ -2076,7 +2080,7 @@ function CompraACuentaFila({
             <p className="text-xs text-texto-suave">
               Logística anexó la factura {c.factura_anexada}
               {pagado > 0
-                ? ': cuando Contabilidad la registre para esta OC, toma lo pagado a cuenta, y lo que falte se paga por ella en «Facturas por pagar».'
+                ? ': cuando Contabilidad la registre, toma lo que quede pagado a cuenta al proveedor, y lo que falte se paga por ella en «Facturas por pagar».'
                 : '; falta que Contabilidad la registre para esta OC.'}
             </p>
           )}
@@ -2105,12 +2109,12 @@ function CompraACuentaFila({
                   <a href="#facturas-por-pagar" className="font-medium text-acento underline-offset-2 hover:underline">
                     «Facturas por pagar»
                   </a>
-                  . Lo demás queda para la factura del resto.
+                  . Lo demás queda a cuenta del proveedor: lo descuenta la primera factura suya con saldo, de esta OC o de otra.
                 </>
               ) : c.cancelada ? (
                 `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}.`
               ) : (
-                `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}: lo que se pague a cuenta queda para la factura del resto.`
+                `${varias ? 'Ya están cubiertas' : 'Ya está cubierta'}: lo que se pague ahora queda a cuenta del proveedor, y lo descuenta la primera factura suya con saldo, de esta OC o de otra.`
               )}
             </p>
           )}
@@ -2209,7 +2213,7 @@ function CompraACuentaFila({
               <span className="flex flex-wrap items-center gap-2">
                 {p.anulado_en && <span className="text-peligro">Anulado: {p.motivo_anulacion}</span>}
                 {p.url && (
-                  <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
+                  <a href={p.url} target="_blank" rel="noreferrer" data-visor-nombre={`Voucher del pago del ${fecha(p.fecha_pago)}`} className="inline-flex min-h-11 items-center gap-1 text-acento hover:underline sm:min-h-0">
                     <FileText aria-hidden className="size-3.5" />
                     Voucher
                   </a>

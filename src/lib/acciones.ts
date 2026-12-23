@@ -1,3 +1,5 @@
+import type { PorConfirmarDelCodigo } from '@/lib/dominio/codigo-interno'
+
 /**
  * Lo que devuelve una acción de servidor.
  *
@@ -23,7 +25,27 @@ export type ResultadoAccion<T = never> =
        * (`yaSeResolvio`).
        */
       documento?: string
+      /**
+       * El documento ya no está como lo muestra la pantalla de detrás (otra
+       * persona terminó de pagarlo o lo anuló): se pone al día cuando la persona
+       * cierra la ventana. Antes seguía ofreciendo pagar lo que ya no se paga;
+       * con la ventana abierta no, que su botón se va y se la lleva con el motivo.
+       */
+      alCerrarSePoneAlDia?: boolean
+      /**
+       * No es un rechazo: falta confirmar algo antes de guardar (el código
+       * interno que ya tiene registros, al cargar la OT). El formulario lo
+       * pregunta con su casilla; `error` lo dice para quien ya no está en él.
+       */
+      porConfirmar?: PorConfirmarDelCodigo[]
     }
+
+/**
+ * La etapa elegida no está en la OT: la pantalla la mostraba y Diseño la quitó
+ * mientras tanto. «Elige una etapa de esta orden» no decía por qué, con la etapa
+ * elegida a la vista. El mismo texto que da la base (`validar_vinculo_etapa`).
+ */
+export const ETAPA_QUE_NO_ESTA = 'Esa etapa no está en esta OT. Si Diseño la acaba de quitar, vuelve a cargar la pantalla y elige otra.'
 
 /**
  * Lo que se le dice al usuario cuando la escritura no tocó ninguna fila.
@@ -36,6 +58,14 @@ export type ResultadoAccion<T = never> =
  */
 export const NO_TOCO_NADA =
   'No se pudo guardar: vuelve a cargar la pantalla y comprueba que el registro sigue a la vista.'
+
+/**
+ * Aprobar o rechazar lleva lo que la persona tiene en la pantalla (la versión, el
+ * monto, el código). Una pestaña de antes de ese cambio no lo manda: se le pide
+ * recargar, porque aprobar sin decir qué se vio aprueba lo que haya cambiado.
+ */
+export const FALTA_LO_QUE_SE_VIO =
+  'El sistema se actualizó mientras tenías la pantalla abierta: vuelve a cargarla y revisa lo que vas a decidir.'
 
 /**
  * El rechazo que en realidad dice que el envío ya entró: la respuesta de la
@@ -75,6 +105,9 @@ export const yaEntroSinVentana = (mensaje: string, donde = 'la lista ya muestra 
 export const pudoHaberEntrado = (mensaje: string) =>
   mensaje.startsWith('No llegó la respuesta') || /^Antes ya se subió .* y no se sabe si quedó/.test(mensaje)
 
+/** El pedido pudo llegar a la base y la respuesta se perdió: `pudoHaberEntrado` la reconoce. */
+export const SIN_RESPUESTA_DE_LA_BASE = 'No llegó la respuesta de la base; recarga la pantalla y mira si se guardó.'
+
 /**
  * Traduce los errores de Postgres a algo que el usuario del taller entienda.
  * Los triggers del esquema ya lanzan mensajes redactados en español, así que se
@@ -113,6 +146,8 @@ export function mensajeDeError(error: { message: string; code?: string }): strin
   // un fallo del sistema, no del dato: en inglés no le sirve a nadie. Pasó con
   // la regla de las horas extras (2026-10-20).
   if (error.code?.startsWith('42')) return 'El sistema no pudo guardar esto. Avisa al administrador.'
+  // La aplicación se publicó antes que su migración: la función todavía no está.
+  if (error.code === 'PGRST202') return 'El sistema se está actualizando y esto no se guardó: vuelve a intentar en unos minutos.'
 
   // Los fallos de paso del motor llegaban en inglés («canceling statement due
   // to statement timeout»), justo en los avisos que piden volver a intentar
@@ -124,7 +159,7 @@ export function mensajeDeError(error: { message: string; code?: string }): strin
   }
   // Con estos, en cambio, el pedido pudo llegar y la respuesta perderse.
   if (error.code?.startsWith('08') || error.code === 'PGRST001' || (!error.code && /fetch failed|network|ECONNRESET|socket hang up|other side closed/i.test(m))) {
-    return 'No llegó la respuesta de la base; recarga la pantalla y mira si se guardó.'
+    return SIN_RESPUESTA_DE_LA_BASE
   }
 
   const check = /violates check constraint "([^"]+)"/.exec(m)

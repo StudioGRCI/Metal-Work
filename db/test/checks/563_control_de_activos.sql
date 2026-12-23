@@ -31,6 +31,8 @@ select test.crear_usuario('QA563', 'Gerencia', 'qa-563-ger@demo.pe', 'GERENTE', 
 select test.crear_usuario('QA563', 'Almacen', 'qa-563-alm@demo.pe', 'ALMACENERO', :'sede_id') as alm_id \gset
 select set_config('prueba.adm', :'adm_id', true);
 select set_config('prueba.teso', :'teso_id', true);
+-- La cuenta de la caja que mueve cada pago y el cobro de la venta (migración 20270104300000; el detalle, en el check 644).
+select set_config('prueba.caja', test.crear_caja('PEN')::text, true);
 select set_config('prueba.cont', :'cont_id', true);
 select set_config('prueba.ger', :'ger_id', true);
 select set_config('prueba.alm', :'alm_id', true);
@@ -131,23 +133,23 @@ select test.debe_fallar(
 
 -- 3. El pago de Tesorería ---------------------------------------------------------------------------
 select test.debe_fallar(
-  $q$set local role authenticated; select public.activos_registrar_pago(gen_random_uuid(), current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null, 'SOAT', current_date, 180, 'PEN', null, current_setting('prueba.ruta_ajena'), 'x.pdf', false)$q$,
+  $q$set local role authenticated; select public.activos_registrar_pago(gen_random_uuid(), current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null, 'SOAT', current_date, 180, 'PEN', null, current_setting('prueba.ruta_ajena'), 'x.pdf', false, current_setting('prueba.caja')::uuid, null)$q$,
   'Administración no registra pagos', 'Tesorería');
 select pg_temp.como('teso');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.activos_registrar_pago(current_setting('prueba.pago')::uuid, current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null, 'SOAT', current_date, 180, 'PEN', null, null, null, false)$q$,
+  $q$set local role authenticated; select public.activos_registrar_pago(current_setting('prueba.pago')::uuid, current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null, 'SOAT', current_date, 180, 'PEN', null, null, null, false, current_setting('prueba.caja')::uuid, null)$q$,
   'Sin comprobante el pago no entra', 'Falta el comprobante');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.activos_registrar_pago(current_setting('prueba.pago')::uuid, current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null, 'SOAT', current_date, 180, 'PEN', null, current_setting('prueba.ruta_ajena'), 'x.pdf', false)$q$,
+  $q$set local role authenticated; select public.activos_registrar_pago(current_setting('prueba.pago')::uuid, current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null, 'SOAT', current_date, 180, 'PEN', null, current_setting('prueba.ruta_ajena'), 'x.pdf', false, current_setting('prueba.caja')::uuid, null)$q$,
   'Con un comprobante que subió otra cuenta, no entra', 'no terminó de subir');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.activos_registrar_pago(current_setting('prueba.pago')::uuid, current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null, 'SEGURO', current_date, 180, 'PEN', null, current_setting('prueba.ruta_pago'), 'v.pdf', false)$q$,
+  $q$set local role authenticated; select public.activos_registrar_pago(current_setting('prueba.pago')::uuid, current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null, 'SEGURO', current_date, 180, 'PEN', null, current_setting('prueba.ruta_pago'), 'v.pdf', false, current_setting('prueba.caja')::uuid, null)$q$,
   'El pago del seguro no va con la póliza del SOAT', 'no el seguro');
 set local role authenticated;
 select public.activos_registrar_pago(current_setting('prueba.pago')::uuid, current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null,
-  'SOAT', current_date, 180, 'PEN', null, current_setting('prueba.ruta_pago'), 'voucher.pdf', false) as pago \gset
+  'SOAT', current_date, 180, 'PEN', null, current_setting('prueba.ruta_pago'), 'voucher.pdf', false, current_setting('prueba.caja')::uuid, null) as pago \gset
 select public.activos_registrar_pago(current_setting('prueba.pago')::uuid, current_setting('prueba.activo')::uuid, current_setting('prueba.soat')::uuid, null,
-  'SOAT', current_date, 180, 'PEN', null, current_setting('prueba.ruta_pago'), 'voucher.pdf', false) as pago_otra_vez \gset
+  'SOAT', current_date, 180, 'PEN', null, current_setting('prueba.ruta_pago'), 'voucher.pdf', false, current_setting('prueba.caja')::uuid, null) as pago_otra_vez \gset
 reset role;
 select test.afirmar(:'pago' = current_setting('prueba.pago') and :'pago_otra_vez' = :'pago', 'Tesorería registra el pago del SOAT con su comprobante, y el mismo envío no lo repite');
 select test.afirmar((select comprobante_mime = 'application/pdf' and comprobante_tamano = 2048 and registrado_por = current_setting('prueba.teso')::uuid
@@ -250,13 +252,13 @@ select count(*) as ve_archivo from storage.objects where bucket_id = 'activos' a
 reset role;
 select test.afirmar(:'ve_venta' = 1 and :'ve_doc' = 1 and :'ve_archivo' = 1, 'Contabilidad ve la venta, el documento notarial y su archivo');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.activos_registrar_pago(gen_random_uuid(), current_setting('prueba.activo')::uuid, null, current_setting('prueba.venta')::uuid, 'COBRO_DE_VENTA', current_date, 98000, 'PEN', null, current_setting('prueba.ruta_cobro'), 'c.jpg', false)$q$,
+  $q$set local role authenticated; select public.activos_registrar_pago(gen_random_uuid(), current_setting('prueba.activo')::uuid, null, current_setting('prueba.venta')::uuid, 'COBRO_DE_VENTA', current_date, 98000, 'PEN', null, current_setting('prueba.ruta_cobro'), 'c.jpg', false, current_setting('prueba.caja')::uuid, null)$q$,
   'Contabilidad no registra pagos', 'Tesorería');
 
 select pg_temp.como('teso');
 set local role authenticated;
 select public.activos_registrar_pago(current_setting('prueba.cobro')::uuid, current_setting('prueba.activo')::uuid, null, current_setting('prueba.venta')::uuid,
-  'COBRO_DE_VENTA', current_date, 98000, 'PEN', 'Depósito del comprador', current_setting('prueba.ruta_cobro'), 'deposito.jpg', false) as cobro \gset
+  'COBRO_DE_VENTA', current_date, 98000, 'PEN', 'Depósito del comprador', current_setting('prueba.ruta_cobro'), 'deposito.jpg', false, current_setting('prueba.caja')::uuid, null) as cobro \gset
 reset role;
 select test.afirmar((select concepto = 'COBRO_DE_VENTA' and comprobante_mime = 'image/jpeg' from public.activo_pagos where id = current_setting('prueba.cobro')::uuid),
   'Tesorería registra el cobro de la venta con su comprobante');
@@ -286,7 +288,7 @@ reset role;
 select set_config('prueba.traspaso', :'traspaso', true);
 select pg_temp.como('teso');
 select test.debe_fallar(
-  $q$set local role authenticated; select public.activos_registrar_pago(gen_random_uuid(), current_setting('prueba.activo')::uuid, null, current_setting('prueba.traspaso')::uuid, 'COBRO_DE_VENTA', current_date, 10, 'PEN', null, current_setting('prueba.ruta_cobro'), 'c.jpg', false)$q$,
+  $q$set local role authenticated; select public.activos_registrar_pago(gen_random_uuid(), current_setting('prueba.activo')::uuid, null, current_setting('prueba.traspaso')::uuid, 'COBRO_DE_VENTA', current_date, 10, 'PEN', null, current_setting('prueba.ruta_cobro'), 'c.jpg', false, current_setting('prueba.caja')::uuid, null)$q$,
   'Un traspaso no se cobra', 'no se cobra');
 
 -- 6. Quien no es del módulo no ve nada, y nada se borra -------------------------------------------------
@@ -376,9 +378,9 @@ set local session_replication_role = origin;
 select pg_temp.como('teso');
 set local role authenticated;
 select public.activos_registrar_pago(current_setting('prueba.pago2')::uuid, current_setting('prueba.activo2')::uuid, current_setting('prueba.seguro2')::uuid, null,
-  'SEGURO', current_date, 1900, 'PEN', null, current_setting('prueba.ruta_pago2'), 'voucher.pdf', true) as pago2 \gset
+  'SEGURO', current_date, 1900, 'PEN', null, current_setting('prueba.ruta_pago2'), 'voucher.pdf', true, current_setting('prueba.caja')::uuid, null) as pago2 \gset
 select test.debe_fallar(
-  $q$select public.activos_registrar_pago(gen_random_uuid(), current_setting('prueba.activo2')::uuid, null, null, 'IMPUESTO', current_date, 10, 'PEN', 'Impuesto vehicular', current_setting('prueba.ruta_pago2'), 'x.pdf', true)$q$,
+  $q$select public.activos_registrar_pago(gen_random_uuid(), current_setting('prueba.activo2')::uuid, null, null, 'IMPUESTO', current_date, 10, 'PEN', 'Impuesto vehicular', current_setting('prueba.ruta_pago2'), 'x.pdf', true, current_setting('prueba.caja')::uuid, null)$q$,
   'Solo el pago de una póliza la deja pagada', 'Solo el pago del SOAT');
 reset role;
 select test.afirmar((select cancela and moneda = 'PEN' from public.activo_pagos where id = current_setting('prueba.pago2')::uuid),

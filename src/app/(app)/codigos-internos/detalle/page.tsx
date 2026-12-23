@@ -5,7 +5,9 @@ import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { notFound } from 'next/navigation'
 
 import { Download, FileText } from 'lucide-react'
+import type { ReactNode } from 'react'
 
+import { ImagenDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { LineaDeDiseno } from '@/components/codigo-interno/linea-diseno'
 import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
 import { DelDocumento } from '@/components/estructura/del-documento'
@@ -15,6 +17,7 @@ import { FacturaDeVenta } from '@/components/finanzas/factura-de-venta'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { Progreso } from '@/components/ui/progreso'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
@@ -38,6 +41,7 @@ import {
   type ResumenCodigo,
 } from '@/lib/datos/codigos-internos'
 import { etapasDeCodigo } from '@/lib/datos/diseno-codigos'
+import { imagenDelCodigo } from '@/lib/datos/imagenes-de-codigo'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { cotizacionesAprobadas, facturadoDelCodigo, facturasDelCodigo, type FacturadoDelCodigo } from '@/lib/datos/facturacion'
 import { mesesSinPagosDeOficina, mesesSinPlanillaDeTaller, repartoDelMes } from '@/lib/datos/gastos-generales'
@@ -73,7 +77,8 @@ import {
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { totalConIgv } from '@/lib/dominio/finanzas'
 import { situacionCompra, validacionDeCompra } from '@/lib/dominio/logistica'
-import { describirRecorridoDeLaCotizacion, recorridoDeLaUnidad, type PasoDescrito } from '@/lib/dominio/recorrido'
+import { margenDelCodigo } from '@/lib/dominio/margen-del-cierre'
+import { describirRecorridoDeLaCotizacion, quienTieneLaCorreccion, recorridoDeLaUnidad, type PasoDescrito } from '@/lib/dominio/recorrido'
 import { ESTADO_REPORTE, type EstadoReporte } from '@/lib/dominio/reporte-diario'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { horasCortas } from '@/lib/dominio/rrhh'
@@ -83,6 +88,7 @@ import { exigirPermiso, puede, type PerfilSesion } from '@/lib/sesion'
 import { CerrarCosteo, ReabrirCosteo } from './cierre-costeo'
 import { VistaEtapas, VistaMateriales, VistaPlanos } from './vistas-diseno'
 import { RecorridoDelCodigo } from './recorrido-del-codigo'
+import { VistaArchivos } from './vista-archivos'
 import { VistaFicha } from './vista-ficha'
 
 export const metadata = { title: 'Código interno' }
@@ -116,6 +122,8 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
   const vista = vistas.some((v) => v.valor === pedida) ? pedida : 'avance'
   // El último cambio de cliente de la unidad, para su franja (entrega 3), a la par de lo demás.
   const elCambio = aTodos ? Promise.resolve(null) : ultimoCambioDeCliente({ codigo })
+  // Su diseño, que pone el Tramitador.
+  const laImagen = esUnidadDeDiseno(codigo) ? imagenDelCodigo(codigo) : Promise.resolve(null)
 
   const [{ codigos: conDocumentos, diseno: deDiseno, avances }, facturado, reparto, horasDelMes, faltaOficina, faltaPlanilla, lineas, delRecorrido, debe] = await Promise.all([
     leerListaDeCodigos(),
@@ -154,6 +162,7 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
   // Un código que no está en el sistema puede ser uno mal escrito: se ofrecen los parecidos.
   const sugeridos = resumen ? [] : (parecidos([...todos.map((c) => c.codigo), codigo]).get(codigo) ?? [])
   const cambioDeCliente = await elCambio
+  const imagen = await laImagen
 
   return (
     <>
@@ -161,6 +170,7 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
         titulo={<span className="font-mono break-all">{codigo}</span>}
         descripcion={resumen ? `${diseno?.unidad ? `${diseno.unidad} · ` : ''}Aparece en ${dondeAparece(resumen, diseno)}.` : undefined}
         migas={[{ titulo: 'Códigos internos', ruta: '/codigos-internos' }, { titulo: codigo }]}
+        imagen={imagen && <ImagenDelCodigo codigo={codigo} unidad={diseno?.unidad} imagen={imagen} />}
       />
 
       {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
@@ -171,8 +181,8 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
           <TarjetaCuerpo>
             <p className="text-sm font-medium text-texto">Este código no aparece en el sistema</p>
             <p className="text-sm text-texto-suave">
-              Ningún reporte diario, salida del almacén, requerimiento, compra, unidad ni carga de horas lo lleva, Diseño no le cargó planos ni
-              materiales, y Recursos Humanos no le repartió etapas.
+              Ningún reporte diario, salida del almacén, requerimiento, compra, unidad ni carga de horas lo lleva, Diseño no le cargó planos, DXF
+              ni materiales, y Recursos Humanos no le repartió etapas.
             </p>
             {sugeridos.length > 0 && (
               <p className="mt-2 text-sm text-texto">
@@ -225,18 +235,19 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
               etiqueta={`Secciones del código ${codigo}`}
               activa={vista}
               pegada
-              className="-mb-1"
+              className="mb-4"
               secciones={vistas.map((v) => ({
                 clave: v.valor,
                 titulo: aTodos && v.valor === 'avance' ? 'Reparto' : v.etiqueta,
-                href: `${enlaceCodigo(codigo, v.valor)}#seccion-elegida`,
+                // Con las cifras enteras arriba, baja a la sección; con ellas plegadas, la sección ya está a la vista.
+                href: `${enlaceCodigo(codigo, v.valor)}${!aTodos && conCifras(v.valor) ? '#seccion-elegida' : ''}`,
               }))}
             />
 
             {aTodos ? (
               <CifrasDelReparto filas={reparto} />
             ) : (
-              <>
+              <CifrasDeLaUnidad enteras={conCifras(vista)} avance={avance} c={resumen} codigo={codigo}>
                 {/* De la cotización al cobro, en una fila: cada paso lleva a donde se ve entero (plan 12, entrega 12.3). */}
                 {/* PLANTA, OFICINA y el código de una OT no se cotizan ni se facturan: no tienen recorrido. */}
                 {tieneRecorrido && (
@@ -267,7 +278,7 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
                     <LineaLoQueDebeDiseno d={debe} />
                   </div>
                 )}
-              </>
+              </CifrasDeLaUnidad>
             )}
 
             <div id="seccion-elegida" className="space-y-5">
@@ -281,6 +292,53 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
         </DelDocumento>
       )}
     </>
+  )
+}
+
+/** Las secciones que se leen con las cifras de la unidad delante; en las demás van plegadas. */
+const conCifras = (vista: VistaCodigo) => vista === 'avance' || vista === 'costeo'
+
+/**
+ * El recorrido y las cifras de la unidad. Van enteras en «Avance» y «Costeo»; en
+ * las demás secciones, en una línea que se abre: eran unos 850 px entre la fila
+ * de secciones y lo que se había pedido, en el teléfono casi dos pantallas.
+ */
+function CifrasDeLaUnidad({
+  enteras,
+  avance,
+  c,
+  codigo,
+  children,
+}: {
+  enteras: boolean
+  avance: AvanceDeCodigo | undefined
+  c: ResumenCodigo
+  codigo: string
+  children: ReactNode
+}) {
+  if (enteras) return children
+  const esUnidad = esUnidadDeDiseno(codigo)
+  const costo = costoDelCodigo(c)
+  // Lo mismo que dicen la lista y la cifra entera: sin precio no es lo mismo que sin costo.
+  const sinPrecio = faltaElPrecio(costo.pen + costo.usd, c.materiales_sin_precio + c.horas_sin_costo) !== null
+  const enCorto = [
+    esUnidad && `Avance ${porcentaje(avance?.avance ?? 0)}`,
+    // PLANTA, OFICINA y «todos los activos» solo llevan su costo: el título ya dice de qué es la cifra.
+    sinPrecio ? `${esUnidad ? 'costo hasta hoy ' : ''}sin precio` : `${esUnidad ? 'costo hasta hoy ' : ''}${montoMixto(costo.pen, costo.usd)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <Pliegue
+      data-como-va=""
+      titulo={
+        <>
+          {esUnidad ? 'Cómo va la unidad' : 'Costo hasta hoy'} <span className="tabular block font-normal text-texto-suave sm:inline">{enCorto}</span>
+        </>
+      }
+    >
+      <div className="space-y-5">{children}</div>
+    </Pliegue>
   )
 }
 
@@ -620,6 +678,34 @@ function IndicadorMargen({ c, codigo }: { c: ResumenCodigo; codigo: string }) {
   const v = c.venta
   if (codigo === CODIGO_SIN_AVANCE) return <Indicador titulo="Margen" valor="No aplica" pie="PLANTA no se vende" />
   if (codigo === CODIGO_TODOS_LOS_ACTIVOS) return <Indicador titulo="Margen" valor="No aplica" pie="No se vende: se reparte entre las unidades" />
+  const z = c.cierre
+  if (z) {
+    // Cerrado, manda lo congelado, aunque la cotización o el costo hayan cambiado después.
+    const m = margenDelCodigo({ pct: v?.margen_pct ?? null, pen: v?.margen_pen ?? null }, { pct: z.margen_pct, pen: z.margen_pen })
+    const hoy = m.hoy && `hoy sería ${porcentaje(m.hoy.pct, 1)}`
+    if (m.pct === null || m.pen === null) {
+      return (
+        <Indicador
+          titulo="Margen al cierre"
+          valor={<span data-margen="sin-margen">—</span>}
+          pie={['Se cerró sin margen: el código no tenía cotización aprobada con precio', hoy].filter(Boolean).join(' · ')}
+        />
+      )
+    }
+    // El margen se congeló con su costo: los dos dan la venta de ese día.
+    const venta = m.pen + z.costo_pen
+    // El presupuesto de ese día no se guarda, y el fijado a mano se puede cambiar después: vale solo el de la cotización, si la venta es la misma.
+    const presupuesto = v && !v.presupuesto_fijado && Math.abs((v.precio_neto_pen ?? 0) - venta) < 0.01 ? v.presupuesto_pen : null
+    const sePaso = presupuesto !== null && z.costo_pen > presupuesto
+    return (
+      <Indicador
+        titulo="Margen al cierre"
+        valor={<span data-margen={m.pct}>{porcentaje(m.pct, 1)}</span>}
+        tono={m.pct < 0 || sePaso ? 'peligro' : 'exito'}
+        pie={[`${moneda(m.pen)} de ${moneda(venta)} sin IGV`, sePaso && 'se pasó del presupuesto', hoy].filter(Boolean).join(' · ')}
+      />
+    )
+  }
   if (!v) return <Indicador titulo="Margen" valor="Sin cotización" pie="Sale cuando Gerencia aprueba la cotización con este código" />
   if (v.precio_neto_pen !== null && c.costo_pen <= 0) {
     // Sin nada costeado saldría 100 %: la base no da margen hasta que algo cueste.
@@ -648,20 +734,20 @@ function IndicadorMargen({ c, codigo }: { c: ResumenCodigo; codigo: string }) {
     )
   }
   const incompleto = c.materiales_sin_precio > 0 || c.horas_sin_costo > 0 || c.lineas_sin_cambio > 0
-  // Verde solo al cierre: con el costeo abierto un 98 % no es una buena noticia, es que falta costear (auditoría 27/10/2026).
-  const tono = v.margen_pct < 0 || v.semaforo === 'EXCEDIDO' ? 'peligro' : v.semaforo === 'AJUSTADO' || incompleto ? 'aviso' : c.cierre ? 'exito' : 'neutro'
+  // Sin verde: con el costeo abierto un 98 % no es una buena noticia, es que falta costear (auditoría 27/10/2026).
+  const tono = v.margen_pct < 0 || v.semaforo === 'EXCEDIDO' ? 'peligro' : v.semaforo === 'AJUSTADO' || incompleto ? 'aviso' : 'neutro'
   // Lo que se espera dejar si se gasta el presupuesto entero: ancla el margen a hoy.
   const previsto = v.presupuesto_pen === null ? null : parteDe(v.precio_neto_pen - v.presupuesto_pen, v.precio_neto_pen)
   return (
     <Indicador
       // «A hoy»: es la venta menos lo costado hasta ahora, no lo que va a dejar la unidad (auditoría 27/10/2026).
-      titulo={c.cierre ? 'Margen al cierre' : 'Margen a hoy'}
+      titulo="Margen a hoy"
       valor={<span data-margen={v.margen_pct}>{porcentaje(v.margen_pct, 1)}</span>}
       tono={tono}
       pie={[
         `${moneda(v.margen_pen)} de ${moneda(v.precio_neto_pen)} sin IGV`,
         v.consumido_pct !== null && `${porcentaje(v.consumido_pct, 0)} gastado del presupuesto${v.presupuesto_fijado ? ' fijado en la OT' : ''}`,
-        !c.cierre && previsto !== null && `previsto al cotizar: ${porcentaje(previsto, 1)}`,
+        previsto !== null && `previsto al cotizar: ${porcentaje(previsto, 1)}`,
         incompleto && 'con el costo incompleto',
       ]
         .filter(Boolean)
@@ -837,6 +923,7 @@ async function Vista({
   perfil: PerfilSesion
   avance: AvanceDeCodigo | undefined
 }) {
+  if (vista === 'archivos') return <VistaArchivos codigo={codigo} perfil={perfil} />
   if (vista === 'etapas') return <VistaEtapas codigo={codigo} />
   if (vista === 'ficha') return <VistaFicha codigo={codigo} perfil={perfil} />
   if (vista === 'planos') return <VistaPlanos codigo={codigo} />
@@ -1193,6 +1280,9 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
     (l) => l.fuente === 'MANO_OBRA_SUBCONTRATADA' || l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_PAGAR' || l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_RECIBIR',
   )
   const gastos = lineas.filter((l) => l.fuente === 'GASTOS_DEL_MES' || l.fuente === 'GASTOS_OT' || l.fuente === 'CAJA')
+  // La nota de cada OC la da su línea del costeo («Sin lo devuelto al proveedor que no se repone»): sin
+  // ella, su importe no cuadraba con el del PDF y nada decía por qué.
+  const notaDeLaCompra = new Map(lineas.flatMap((l) => (l.fuente === 'COMPRAS' && l.referencia_id && l.detalle ? [[l.referencia_id, l.detalle] as const] : [])))
   const suma = (ls: typeof lineas, m: 'PEN' | 'USD') => ls.reduce((n, l) => n + (l.moneda === m ? (l.monto ?? 0) : 0), 0)
   // Lo que los servicios aprobados pesan en el costo: los soles de cada OS (la que está en dólares,
   // con el monto en soles que guarda) y, aparte, los dólares de las que todavía no lo tienen. Null
@@ -1661,6 +1751,8 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                         {oc.requerimientos && ` · ${oc.requerimientos}`}
                       </p>
                       <p className="text-xs text-texto sm:hidden">{oc.proveedor}</p>
+                      {/* En el teléfono, aquí: la columna del importe la partía en seis renglones. */}
+                      {notaDeLaCompra.has(oc.id) && <p className="text-xs text-texto-suave sm:hidden">{notaDeLaCompra.get(oc.id)}</p>}
                     </TD>
                     <TD className="hidden align-top sm:table-cell">{oc.proveedor}</TD>
                     <TD className="align-top">
@@ -1671,6 +1763,11 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                       {oc.sin_precio > 0 && (
                         <p className="text-xs text-aviso">
                           {oc.sin_precio} de {oc.lineas} {oc.lineas === 1 ? 'línea' : 'líneas'} sin precio
+                        </p>
+                      )}
+                      {notaDeLaCompra.has(oc.id) && (
+                        <p className="hidden text-xs text-texto-suave sm:block" data-nota-de-la-compra>
+                          {notaDeLaCompra.get(oc.id)}
                         </p>
                       )}
                     </TD>
@@ -1809,6 +1906,12 @@ async function VistaDocumentos({ codigo, perfil }: { codigo: string; perfil: Per
   )
 }
 
+const ESTADO_DE_LA_CORRECCION = {
+  VENTAS: 'Gerencia rechazó la corrección y Ventas tiene que subir otra',
+  GERENCIA: 'Ventas la corrigió y Gerencia todavía no aprueba la versión nueva',
+  SIN_SABER: 'Tiene una corrección sin aprobar',
+}
+
 /**
  * La cotización aprobada de este código y sus facturas de venta con cada cobro
  * y su voucher (migración 20261015124000). Solo lectura: factura Contabilidad y
@@ -1817,6 +1920,15 @@ async function VistaDocumentos({ codigo, perfil }: { codigo: string; perfil: Per
 async function VistaFacturacion({ codigo, perfil }: { codigo: string; perfil: PerfilSesion }) {
   const puedeBajar = puede(perfil, PERMISOS_BAJAR_COTIZACION)
   const [cotizaciones, facturas] = await Promise.all([cotizacionesAprobadas(codigo), facturasDelCodigo(codigo)])
+  // Quién tiene la corrección abierta lo dice el recorrido; sin él, solo que hay una.
+  const enCorreccion = cotizaciones.flatMap((c) => (c.en_correccion && c.cotizacion_id ? [c.cotizacion_id] : []))
+  const recorridos =
+    enCorreccion.length === 0
+      ? null
+      : await recorridoDeCotizaciones(enCorreccion).catch((e: unknown) => {
+          console.error('Código interno: no se pudo leer quién tiene la corrección de la cotización.', e)
+          return null
+        })
   const deMoneda = (m: string | null): CodigoMoneda => (m === 'USD' ? 'USD' : 'PEN')
   const otraMoneda = (m: CodigoMoneda): CodigoMoneda => (m === 'USD' ? 'PEN' : 'USD')
   return (
@@ -1860,6 +1972,12 @@ async function VistaFacturacion({ codigo, perfil }: { codigo: string; perfil: Pe
                         )}
                       </p>
                       <p className="text-xs text-texto-suave">{c.cliente ?? 'Cliente sin registrar'}</p>
+                      {c.en_correccion && (
+                        <p className="text-xs text-aviso" data-correccion>
+                          {ESTADO_DE_LA_CORRECCION[quienTieneLaCorreccion((c.cotizacion_id && recorridos?.get(c.cotizacion_id)) || []) ?? 'SIN_SABER']}: el
+                          monto es el último aprobado y puede cambiar.
+                        </p>
+                      )}
                       {/* Lo facturado en la otra moneda va aparte: sumarlo mezclaba soles con dólares (20261126960000).
                           Facturada solo en la otra moneda, no se pinta «Facturado US$ 0.00»: diría que no se facturó nada. */}
                       {(facturas === 0 || facturado > 0 || facturadoOtra === 0) && (
@@ -1879,6 +1997,8 @@ async function VistaFacturacion({ codigo, perfil }: { codigo: string; perfil: Pe
                           href={c.url}
                           target={pdf ? '_blank' : undefined}
                           rel="noreferrer"
+                          data-visor-nombre={`Cotización ${c.numero ?? 'sin número'}`}
+                          data-visor-detalle={c.cliente ?? undefined}
                           className="inline-flex min-h-11 items-center gap-1 text-xs text-acento hover:underline sm:min-h-0"
                         >
                           {pdf ? <FileText aria-hidden className="size-3.5" /> : <Download aria-hidden className="size-3.5" />}

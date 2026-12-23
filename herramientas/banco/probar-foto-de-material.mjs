@@ -233,6 +233,32 @@ const imagenCargada = (loc) => loc.evaluate((img) => img.complete && img.natural
   await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}&ver=sin-foto`, { waitUntil: 'networkidle' })
   const codigos = await pagina.locator('tr[data-material]').evaluateAll((trs) => trs.map((t) => t.dataset.material))
   comprobar(codigos.length === cuentas.sin && !codigos.includes(material.codigo), 'y lista solo esos, sin el que ya tiene')
+
+  // Se pierde la respuesta al quitarla con «Con foto»: la fila se va con su ventana, y la lista lo dice a la vista.
+  await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
+  const perder = async (r) => {
+    if (r.request().method() !== 'POST') return r.continue()
+    await r.fetch()
+    await r.abort()
+  }
+  await pagina.route('**/almacen/inventario**', perder)
+  await cuadro(pagina).click()
+  await ventana(pagina).locator('[data-quitar-foto]').click()
+  await ventana(pagina).locator('[data-confirmar-quitar-foto]').click()
+  await fila(pagina).waitFor({ state: 'detached', timeout: 20000 })
+  await pagina.unroute('**/almacen/inventario**', perder)
+  const enDuda = pagina.locator('[data-sin-respuesta]')
+  await enDuda.waitFor({ timeout: 5000 })
+  await pagina.waitForTimeout(300)
+  comprobar((await enDuda.innerText()).startsWith('No se sabe si la foto de') && (await enDuda.evaluate((e) => e.contains(document.activeElement))), 'si se pierde la respuesta y la fila sale del filtro, la lista lo dice a la vista y con el cursor')
+  await enDuda.getByRole('link', { name: 'Ver cómo quedó' }).click()
+  await fila(pagina).locator('[data-foto-material="sin"]').waitFor({ timeout: 15000 })
+  comprobar((await enDuda.count()) === 0, 'y «Ver cómo quedó» lleva a su fila')
+  await fila(pagina).locator('[data-foto-material="sin"]').click()
+  await (await elegirFoto(pagina, 'foto-1.jpg')).click()
+  await ventana(pagina).waitFor({ state: 'detached', timeout: 20000 })
+  // El corte lo puso la prueba.
+  errores.splice(0, errores.length, ...errores.filter((e) => !/ERR_FAILED|Failed to fetch/.test(e)))
   await pagina.goto(`${BASE}/almacen/inventario?familia=${familia.id}`, { waitUntil: 'networkidle' })
   await capturar(pagina, 'foto-material-lista-1440.png')
   comprobar(errores.length === 0, `sin errores en la consola de Almacén${errores.length ? `: ${errores.join(' | ')}` : ''}`)

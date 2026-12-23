@@ -225,7 +225,7 @@ function FilaServicio({
         {s.motivo_rechazo && <p className="mt-1 text-xs text-peligro">Rechazada: {s.motivo_rechazo}</p>}
         {s.motivo_anulacion && <p className="mt-1 text-xs text-peligro">Anulada: {s.motivo_anulacion}</p>}
         {s.observacion_conformidad && <p className="mt-1 text-xs text-texto-suave">Conformidad: {s.observacion_conformidad}</p>}
-        <ListaDocumentosServicio documentos={s.documentos} anula={adjunta && vigente} enOtraMoneda={s.moneda !== 'PEN'} />
+        <ListaDocumentosServicio documentos={s.documentos} de={`${s.numero} · ${s.proveedor}`} anula={adjunta && vigente} enOtraMoneda={s.moneda !== 'PEN'} />
         {/* Lo que pide el control documental de Administración (pedido 17), plegado,
             junto a los documentos: una sola vez, en el teléfono y en el monitor, porque
             «No aplica» envía y no se pinta dos veces. */}
@@ -304,10 +304,12 @@ function FilaServicio({
               tipos={tipos}
               codigos={codigos}
               cambiaCodigo={emite && abierta}
+              detraccionFija={s.detraccion_fija}
+              pagada={s.pagada === 'TODA'}
             />
           )}
           {emite && s.aprobacion !== 'RECHAZADA' && abierta && (
-            <AvanceServicio id={s.id} numero={s.numero} iniciar={false} conformar={false} anular />
+            <AvanceServicio id={s.id} numero={s.numero} iniciar={false} conformar={false} anular pagada={s.pagada} />
           )}
         </AccionesDeFila>
       </TD>

@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation'
 import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-de-accesorios'
 import { FranjaCambioDeCliente } from '@/components/documentos/franja-cambio-de-cliente'
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
+import { imagenDelCodigo } from '@/lib/datos/imagenes-de-codigo'
+import { ImagenDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { SeccionesDelDocumento } from '@/components/estructura/secciones-del-documento'
 import { CotizacionDelCodigo } from '@/components/documentos/cotizacion-del-codigo'
@@ -64,7 +66,7 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
   const esUnidad = esUnidadDeDiseno(codigo)
   // La lista de códigos es de quien sigue todos; el supervisor llega desde lo de su área.
   // La cotización, solo en su sección (las demás no la piden) y a la par de lo demás.
-  const [areaDelVobo, veFicha, codigos, cotizacion, cambioDeCliente] = await Promise.all([
+  const [areaDelVobo, veFicha, codigos, cotizacion, cambioDeCliente, imagen] = await Promise.all([
     esUnidad && puede(perfil, 'codigos_internos.area') ? areaDelVoboDeVerificacion() : null,
     esUnidad && puede(perfil, [...PERMISOS_VER_FICHA]) ? puedeVerFichaTecnica() : false,
     sigue ? codigosDeDiseno() : null,
@@ -76,6 +78,8 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
       : null,
     // El último cambio de cliente de la unidad, para su franja (entrega 3).
     esUnidad ? ultimoCambioDeCliente({ codigo }) : null,
+    // Su diseño, que pone el Tramitador.
+    esUnidad ? imagenDelCodigo(codigo) : null,
   ])
   const daVobo = areaDelVobo !== null
   // `null`: no se pudo saber. La sección sale y lo dice, en vez de faltar como si no tocara.
@@ -106,6 +110,7 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
         titulo={<span className="font-mono break-all">{codigo}</span>}
         descripcion={resumen?.unidad ?? undefined}
         migas={[volver, { titulo: codigo }]}
+        imagen={imagen && <ImagenDelCodigo codigo={codigo} unidad={resumen?.unidad} imagen={imagen} />}
       />
 
       {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}
@@ -119,7 +124,7 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
           etiqueta={`Secciones del código ${codigo}`}
           activa={vista}
           pegada
-          className="-mb-1"
+          className="mb-4"
           secciones={secciones.map((v) => ({
             clave: v.valor,
             titulo: v.etiqueta,

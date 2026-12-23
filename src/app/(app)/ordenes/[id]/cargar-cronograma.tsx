@@ -12,7 +12,7 @@ import { ElegirArchivo, revisarArchivo } from '@/components/ui/elegir-archivo'
 import { useTrabaDeLaVentana, Ventana } from '@/components/ui/ventana'
 import { MAXIMO_ADJUNTO_MB, NO_SE_SABE_SI_QUEDO, subirAdjunto } from '@/lib/adjuntos'
 import { leerCronograma, type AreaDelTaller, type LecturaCronograma } from '@/lib/cronograma'
-import { ENTRO_OTRA_CUENTA, explicarFallo, laPestanaEsDeOtraCuenta, mientrasSeEnvia, pasoTrasLoQueQuedo, refrescarSiEsDeLaPestana } from '@/lib/envio'
+import { ENTRO_OTRA_CUENTA, explicarFallo, laPestanaEsDeOtraCuenta, mientrasSeEnvia, pasoTrasLoQueQuedo, refrescarSiEsDeLaPestana, SE_CERRO_TU_SESION } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { fecha as fmtFecha, numero } from '@/lib/format'
 import { NO_QUEDO_SIN_RESPUESTA } from '@/lib/subida-privada'
@@ -97,8 +97,8 @@ function motivoDelExcel(error: string): string {
   // Sin respuesta dos veces y el Excel retirado: no quedó, y se sube otra vez igual.
   if (motivo.startsWith('Revisa la señal') || motivo === NO_QUEDO_SIN_RESPUESTA) return `Revisa la señal y ${otraVez}`
   if (motivo.startsWith('Inténtalo de nuevo')) return `Para guardarlo, ${otraVez} Si vuelve a pasar, avisa al administrador.`
-  // Entró otra cuenta antes de subirlo: no salió a su nombre, y se sube igual cuando vuelva la tuya.
-  if (motivo === ENTRO_OTRA_CUENTA) return `${motivo} Para guardarlo, ${otraVez}`
+  // Entró otra cuenta antes de subirlo, o se cerró tu sesión: no salió, y se sube igual al volver la tuya.
+  if (motivo === ENTRO_OTRA_CUENTA || motivo === SE_CERRO_TU_SESION) return `${motivo} Para guardarlo, ${otraVez}`
   return motivo
 }
 

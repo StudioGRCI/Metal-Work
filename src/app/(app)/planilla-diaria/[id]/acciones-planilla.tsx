@@ -137,7 +137,7 @@ export function RegistrarPago({
             <Campo etiqueta="N.º de operación" htmlFor={`pago-operacion-${pagoId}`} ayuda="El que da el banco, si lo hay.">
               <Entrada id={`pago-operacion-${pagoId}`} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} prefijo={`planilla-${pagoId}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento="PEN" tipo="pago" dia={dia} monto={total} prefijo={`planilla-${pagoId}`} costeo="horas" />
           </div>
           <Campo etiqueta="Comprobante" htmlFor={`pago-archivo-${pagoId}`} requerido>
             <ElegirArchivo id={`pago-archivo-${pagoId}`} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_PLANILLA} required />

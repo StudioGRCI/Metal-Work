@@ -3,12 +3,15 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { mensajeDeError, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
+import { esDeOtroDespliegue } from '@/lib/compilacion'
 import { seguirSinEsperar } from '@/lib/entre-areas/seguir'
-import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
+import { camposDeLaCuenta, leerCuenta, loAnotadoEntretanto, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
-import { nombreMoneda } from '@/lib/dominio/caja'
+import { nombreMoneda, PAGO_A_CUENTA_SIN_LEER, SE_DESCONTO_DE_OTRA } from '@/lib/dominio/caja'
+import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { cambioDesdeQueAbrio, cambioLoQueFalta, faltaMasQueAlAbrir, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
 import { moneda } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -20,6 +23,8 @@ function dato(formulario: FormData, nombre: string) {
 }
 
 const NO_COBRA = 'Los cobros los registra Tesorería.'
+/** Lo que la ventana mostraba por pagar o por cobrar; vacío, desde una pestaña de antes de que se mandara. */
+const LO_QUE_FALTABA = z.string().regex(/^(\d+(\.\d+)?)?$/, 'Vuelve a cargar la pantalla.')
 const MOTIVO = z.string().min(10, 'Cuenta por qué se anula, en al menos 10 caracteres.').max(500, 'El motivo pasa de 500 caracteres.')
 
 function repintarCobros() {
@@ -28,6 +33,33 @@ function repintarCobros() {
   revalidatePath('/contabilidad/facturacion')
   revalidatePath('/cotizaciones/pdf')
   revalidatePath('/codigos-internos')
+}
+
+/**
+ * Si un rechazo puede poner la pantalla al día con la ventana abierta. Sin eso,
+ * la ventana seguía con lo que faltaba antes: escrito el importe que decía el
+ * aviso, proponía «a cuenta» y la orden quedaba pagada sin cerrar. Pero si el
+ * documento ya no está por pagar, su botón se va de la pantalla y se lleva la
+ * ventana con el motivo a medio leer, como si el pago hubiera entrado: ahí
+ * contesta la base y la ventana se queda. Lo mismo con el envío que ya había
+ * entrado, que se pone al día al cerrar, y desde una pestaña de otro
+ * despliegue, donde Next recargaría el documento entero (auditoría del 2026-12-23).
+ */
+const seRepinta = (formulario: FormData, porPagar: boolean, rechazo = '') =>
+  porPagar && !yaEntroLaPrimeraVez(rechazo) && !esDeOtroDespliegue(formulario.get('compilacion'))
+
+/**
+ * Lo que devuelve un rechazo de la base: lo que ya no está por pagar se va de la
+ * pantalla al cerrar la ventana. Desde otro despliegue la ventana no se pone al
+ * día: si lo que falta ya no es lo que muestra (`cambio`), se dice qué hacer.
+ */
+function rechazoDeLaBase(formulario: FormData, porPagar: boolean, cambio: boolean, error: { message: string; code?: string }) {
+  const deOtro = esDeOtroDespliegue(formulario.get('compilacion'))
+  return {
+    ok: false as const,
+    error: rechazoConConsejo(error, deOtro && porPagar && cambio ? VUELVE_A_CARGAR : null),
+    alCerrarSePoneAlDia: !porPagar && !deOtro,
+  }
 }
 
 /**
@@ -50,6 +82,7 @@ export async function registrarCobroFactura(_previo: unknown, formulario: FormDa
       cancela: z.enum(['si', 'no'], 'Indica si con este cobro la factura queda cancelada.'),
       operacion: z.string().max(60, 'El número de operación pasa de 60 caracteres.'),
       ruta: z.string().min(1, 'Adjunta el voucher del cobro.').max(200),
+      falta_al_abrir: LO_QUE_FALTABA,
       ...camposDeLaCuenta('cobro'),
     })
     .safeParse({
@@ -60,12 +93,28 @@ export async function registrarCobroFactura(_previo: unknown, formulario: FormDa
       cancela: dato(formulario, 'cancela'),
       operacion: dato(formulario, 'operacion'),
       ruta: dato(formulario, 'ruta'),
+      falta_al_abrir: dato(formulario, 'falta_al_abrir'),
       ...leerCuenta(formulario),
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el cobro.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'cobro')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
+  // La anulada y la ya cobrada tienen saldo cero: solo la que sigue por cobrar tiene algo que faltar.
+  const leerSaldo = () => supabase.from('v_facturas_venta').select('moneda, saldo').eq('id', d.factura_id).maybeSingle()
+  // «Sí, queda cobrada» con lo que faltaba al abrir la ventana: si falta más, dejaría una deuda como cobrada.
+  if (d.cancela === 'si') {
+    const { data: f, error: sinSaldo } = await leerSaldo()
+    if (sinSaldo) return { ok: false, error: mensajeDeError(sinSaldo) }
+    if (f && faltaMasQueAlAbrir(Number(f.saldo ?? 0), d.falta_al_abrir)) {
+      const alDia = seRepinta(formulario, true)
+      if (alDia) repintarCobros()
+      return { ok: false, error: cambioLoQueFalta(`faltan ${moneda(Number(f.saldo), f.moneda === 'USD' ? 'USD' : 'PEN')} por cobrar`, 'cobrada', alDia ? undefined : VUELVE_A_CARGAR) }
+    }
+  }
   const { data, error } = await supabase.rpc('registrar_cobro_factura', {
     p_id: d.id,
     p_factura: d.factura_id,
@@ -77,7 +126,13 @@ export async function registrarCobroFactura(_previo: unknown, formulario: FormDa
     p_caja: d.caja_id,
     p_monto_cuenta: montoDeLaCuenta(d.monto_cuenta),
   })
-  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (error) {
+    // Si no se puede leer cómo quedó, no se repinta: el motivo de la base es lo que hay que decir.
+    const { data: f } = await leerSaldo()
+    const porCobrar = Number(f?.saldo ?? 0) > 0
+    if (seRepinta(formulario, porCobrar, error.message)) repintarCobros()
+    return rechazoDeLaBase(formulario, porCobrar, cambioDesdeQueAbrio(Number(f?.saldo ?? 0), d.falta_al_abrir), error)
+  }
   if (data !== d.id) return { ok: false, error: 'El cobro no se registró. Recarga la pantalla.' }
 
   const caja = await cajaTrasElPago('COBRO_FACTURA_VENTA', d.id, d.caja_id, d.fecha, 'cobro')
@@ -85,7 +140,19 @@ export async function registrarCobroFactura(_previo: unknown, formulario: FormDa
   return { ok: true, mensaje: `Cobro registrado con su voucher. ${caja}`.trim() }
 }
 
-/** Anular con su motivo un cobro mal registrado: la factura vuelve a su saldo. Mismo permiso que `anular_cobro_factura`. */
+/** Lo que la factura de ese cobro volvió a deber, leído de la base y no supuesto; vacío si no se pudo leer. */
+async function loQueDebeSuFactura(cobroId: string): Promise<string> {
+  const supabase = await createClient()
+  const { data: cobro, error: sinCobro } = await supabase.from('cobros_factura_venta').select('factura_id').eq('id', cobroId).maybeSingle()
+  if (sinCobro) console.error('No se pudo leer la factura del cobro anulado:', sinCobro.message)
+  if (!cobro) return ''
+  const { data: f, error: sinSaldo } = await supabase.from('v_facturas_venta').select('numero, moneda, saldo').eq('id', cobro.factura_id).maybeSingle()
+  if (sinSaldo) console.error('No se pudo leer lo que debe la factura del cobro anulado:', sinSaldo.message)
+  if (!f || f.saldo === null) return ''
+  return `: a la factura ${f.numero} le faltan ${moneda(Number(f.saldo), f.moneda === 'USD' ? 'USD' : 'PEN')} por cobrar`
+}
+
+/** Anular con su motivo un cobro mal registrado: la factura vuelve a deber lo que falta. Mismo permiso que `anular_cobro_factura`. */
 export async function anularCobroFactura(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'tesoreria.registrar_cobros')) return { ok: false, error: NO_COBRA }
@@ -96,9 +163,9 @@ export async function anularCobroFactura(_previo: unknown, formulario: FormData)
   const { data, error } = await supabase.rpc('anular_cobro_factura', { p_id: analisis.data.id, p_motivo: analisis.data.motivo })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== analisis.data.id) return { ok: false, error: 'El cobro no se anuló. Recarga la pantalla.' }
-  const caja = await cajaTrasAnular('COBRO_FACTURA_VENTA', analisis.data.id, 'cobro')
+  const [caja, debe] = await Promise.all([cajaTrasAnular('COBRO_FACTURA_VENTA', analisis.data.id, 'cobro'), loQueDebeSuFactura(analisis.data.id)])
   repintarCobros()
-  return { ok: true, mensaje: `Cobro anulado: la factura vuelve a su saldo. ${caja}`.trim() }
+  return { ok: true, mensaje: `Cobro anulado${debe}. ${caja}`.trim() }
 }
 
 const NO_PAGA_FACTURAS = 'Los pagos de las facturas los registra Tesorería.'
@@ -136,6 +203,9 @@ export async function registrarPagoFactura(_previo: unknown, formulario: FormDat
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el pago.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'pago')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('registrar_pago_factura', {
@@ -196,9 +266,10 @@ async function comoQuedaLaFactura(supabase: Awaited<ReturnType<typeof createClie
   }
   const [cuenta, deLaBoleta] = await Promise.all([
     supabase.from('v_cuentas_pagar').select('saldo, moneda').eq('id', pago.adquisicion_id).maybeSingle(),
+    // La referencia la escribe la base al tomar el pago: «Pago a cuenta de la …» o «Pago por la boleta de la …».
     supabase
       .from('pagos_adquisicion')
-      .select('id', { count: 'exact', head: true })
+      .select('referencia')
       .eq('adquisicion_id', pago.adquisicion_id)
       .not('pago_orden_compra_id', 'is', null)
       .is('anulado_en', null),
@@ -210,12 +281,85 @@ async function comoQuedaLaFactura(supabase: Awaited<ReturnType<typeof createClie
   const saldo = Number(cuenta.data.saldo ?? 0)
   const m = cuenta.data.moneda === 'USD' ? 'USD' : 'PEN'
   const falta = saldo > 0 ? `le faltan ${moneda(saldo, m)}` : 'queda pagada'
-  return (deLaBoleta.count ?? 0) > 0
-    ? `Pago anulado: la factura toma lo que se pagó por la boleta de su OC y ${falta}.`
+  const tomas = deLaBoleta.data ?? []
+  const aCuenta = tomas.some((t) => t.referencia?.startsWith('Pago a cuenta'))
+  const porBoleta = tomas.some((t) => !t.referencia?.startsWith('Pago a cuenta'))
+  const que =
+    aCuenta && porBoleta
+      ? 'lo pagado a cuenta al proveedor y lo pagado por la boleta de su OC'
+      : aCuenta
+        ? 'lo pagado a cuenta al proveedor'
+        : 'lo pagado por la boleta de su OC'
+  return tomas.length > 0
+    ? `Pago anulado: la factura toma ${que}, y ${falta}.`
     : `Pago anulado: a la factura ${saldo > 0 ? `le faltan ${moneda(saldo, m)}` : 'no le falta nada'}.`
 }
 
 const NO_PAGA_COMPRAS = 'Los pagos de las OC con boleta los registra Tesorería.'
+
+/**
+ * Lo que la base hizo con el pago a cuenta (regla 24, entrega 24A): es un adelanto al proveedor, y
+ * la base lo descuenta en el acto de sus facturas registradas con saldo, de esa OC o de otra. Se
+ * lee de las tomas guardadas, no se supone: «lo toma la factura de la OC» dejaba esperar un
+ * descuento en la factura propia que ya se había hecho en otra. Si lo tomó la factura de otra OC,
+ * lo dice con su OC (`SE_DESCONTO_DE_OTRA`) y `AvisoDeLaCaja` se abre solo: quien pagaba la OC A
+ * leía «F001-…» y la tomaba por la suya.
+ */
+async function dondeQuedoElPagoACuenta(supabase: Awaited<ReturnType<typeof createClient>>, pago: string): Promise<string> {
+  const sinLeer = `Pago a cuenta registrado. ${PAGO_A_CUENTA_SIN_LEER} de una factura del proveedor: míralo en «Facturas por pagar».`
+  const [suPago, tomas] = await Promise.all([
+    supabase.from('pagos_orden_compra').select('monto, moneda, orden_compra_id').eq('id', pago).maybeSingle(),
+    supabase.from('pagos_adquisicion').select('adquisicion_id, monto').eq('pago_orden_compra_id', pago).is('anulado_en', null),
+  ])
+  if (suPago.error || !suPago.data || tomas.error) {
+    console.error('No se pudo leer de qué facturas se descontó el pago a cuenta', suPago.error ?? tomas.error)
+    return sinLeer
+  }
+  const filas = tomas.data ?? []
+  if (filas.length === 0) {
+    return 'Pago a cuenta registrado: queda a cuenta del proveedor, y lo descuenta la primera factura suya que registre Contabilidad.'
+  }
+  const ids = filas.map((f) => f.adquisicion_id)
+  const [facturas, enlaces] = await Promise.all([
+    supabase.from('adquisiciones').select('id, numero_documento').in('id', ids),
+    supabase
+      .from('adquisiciones_ordenes_compra')
+      .select('adquisicion_id, orden_compra_id, orden:ordenes_compra_materiales(numero, referencia)')
+      .in('adquisicion_id', ids)
+      .is('quitada_en', null),
+  ])
+  if (facturas.error || enlaces.error) {
+    console.error('No se pudo leer de qué facturas se descontó el pago a cuenta', facturas.error ?? enlaces.error)
+    return sinLeer
+  }
+  const m = suPago.data.moneda === 'USD' ? 'USD' : 'PEN'
+  const suOc = suPago.data.orden_compra_id
+  const numero = new Map((facturas.data ?? []).map((f) => [f.id, f.numero_documento ?? 'sin número']))
+  const ocsDe = new Map<string, { id: string; nombre: string }[]>()
+  for (const e of enlaces.data ?? []) {
+    const lista = ocsDe.get(e.adquisicion_id) ?? []
+    lista.push({ id: e.orden_compra_id, nombre: e.orden ? nombreDeOc(e.orden) : 'otra OC' })
+    ocsDe.set(e.adquisicion_id, lista)
+  }
+  const propias: string[] = []
+  const ajenas: string[] = []
+  for (const f of filas) {
+    const ocs = ocsDe.get(f.adquisicion_id) ?? []
+    const importe = moneda(Number(f.monto), m)
+    const num = numero.get(f.adquisicion_id) ?? 'una factura'
+    if (ocs.some((o) => o.id === suOc)) propias.push(`${num} (${importe})`)
+    else ajenas.push(`la ${num} ${ocs.length > 0 ? `de la ${ocs.map((o) => o.nombre).join(' y la ')}` : 'sin OC'} (${importe})`)
+  }
+  const tomado = filas.reduce((t, f) => t + Number(f.monto), 0)
+  const queda = Math.round((Number(suPago.data.monto) - tomado) * 100) / 100
+  const deSus = propias.length > 0 ? `${propias.length > 1 ? 'sus facturas' : 'su factura'} ${propias.join(', ')}` : ''
+  const y = (lista: string[]) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} y ${lista[lista.length - 1]}` : lista[0])
+  const donde =
+    ajenas.length > 0
+      ? `${SE_DESCONTO_DE_OTRA}${ajenas.length > 1 ? 's facturas' : ' factura'} del proveedor, ${y(ajenas)}${deSus ? `, y de ${deSus}` : ''}`
+      : `Se descontó de ${deSus}`
+  return `Pago a cuenta registrado. ${donde}.${queda > 0.005 ? ` ${moneda(queda, m)} quedan a cuenta para su próxima factura.` : ''}`
+}
 
 function repintarPagosDeCompra() {
   revalidatePath('/tesoreria/por-pagar')
@@ -260,12 +404,14 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el pago.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'pago')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
   // La OC con factura que Contabilidad todavía no registra se paga a cuenta con
-  // un motivo cuando la regla 24 esté en «Avisa» (en la entrega 3 sigue en
-  // «Frena» y esto no deja seguir): se anota antes del pago, que lo
-  // usa para abrir el pendiente de Contabilidad. Si falla, el voucher se quita.
+  // un motivo (regla 24 en «Avisa» desde la entrega 24A): se anota antes del
+  // pago, que lo usa para abrir el pendiente de Contabilidad. Si falla, el voucher se quita.
   const sinSeguir = await seguirSinEsperar(supabase, formulario, REGLAS_DE_COMPRAS.pagarACuenta, 'ORDEN_COMPRA', d.orden_compra_id, 'Contabilidad')
   if (sinSeguir) return { ok: false, error: sinSeguir }
   const { data, error } = await supabase.rpc('registrar_pago_compra', {
@@ -285,16 +431,17 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
 
   // El pago que completa el total cancela la OC aunque se marcara «a cuenta»: lo dice la fila guardada.
   // Si no se pudo leer, no se adivina con lo que marcó el formulario.
-  const [guardado, caja] = await Promise.all([
+  const [guardado, caja, aCuenta] = await Promise.all([
     supabase.from('pagos_orden_compra').select('cancela').eq('id', d.id).maybeSingle(),
     cajaTrasElPago('PAGO_ORDEN_COMPRA', d.id, d.caja_id, d.fecha_pago, 'pago'),
+    dato(formulario, 'con_factura') === 'si' ? dondeQuedoElPagoACuenta(supabase, d.id) : Promise.resolve(null),
   ])
   repintarPagosDeCompra()
   const pagado =
     guardado.error || !guardado.data
       ? 'Pago registrado.'
-      : dato(formulario, 'con_factura') === 'si'
-        ? 'Pago a cuenta registrado: lo toma la factura de la OC.'
+      : aCuenta !== null
+        ? aCuenta
         : guardado.data.cancela
           ? 'Pago registrado: la OC queda pagada.'
           : 'Pago a cuenta registrado.'
@@ -464,6 +611,9 @@ export async function registrarDevolucionCompra(_previo: unknown, formulario: Fo
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa la devolución.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'devolucion')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('registrar_devolucion_compra', {
@@ -683,6 +833,30 @@ export async function soltarPagoDeLaBoleta(_previo: unknown, formulario: FormDat
 const NO_PAGA_SERVICIOS = 'Los pagos de servicio los registra Tesorería.'
 
 /**
+ * Lo que falta de la orden de servicio, y si «Pagos de servicio» la sigue
+ * ofreciendo para pagar: aprobada, sin cerrar, con algo por pagar y, si lleva
+ * detracción, con el tipo de cambio con que se calcula.
+ */
+async function loQueFaltaDelServicio(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
+  const [saldos, orden] = await Promise.all([
+    supabase.rpc('saldos_de_servicios', { p_ids: [id] }),
+    supabase.from('ordenes_servicio').select('estado, aprobacion, detraccion_afecta, total_con_igv_pen').eq('id', id).maybeSingle(),
+  ])
+  const s = saldos.data?.[0]
+  const os = orden.data
+  const alProveedor = Number(s?.saldo_proveedor ?? 0)
+  const deDetraccion = Number(s?.saldo_detraccion ?? 0)
+  const vigente = os !== null && os.estado !== 'ANULADA' && os.aprobacion === 'APROBADA' && !(os.detraccion_afecta && os.total_con_igv_pen === null)
+  return {
+    error: saldos.error ?? orden.error,
+    alProveedor,
+    deDetraccion,
+    moneda: s?.moneda === 'USD' ? ('USD' as const) : ('PEN' as const),
+    porPagar: vigente && s !== undefined && !s.cancelada && (alProveedor > 0 || deDetraccion > 0),
+  }
+}
+
+/**
  * Tesorería paga una orden de servicio aprobada, con su comprobante ya subido a
  * `pagos-servicio/{orden de servicio}/…`, desde la cuenta de la caja que eligió:
  * la base deja ahí su egreso (migración 20261019100000). Mismo permiso que
@@ -704,6 +878,8 @@ export async function registrarPagoServicio(_previo: unknown, formulario: FormDa
       operacion: z.string().max(60, 'El número de operación pasa de 60 caracteres.'),
       comprobante: z.string().max(30, 'El número del comprobante del proveedor pasa de 30 caracteres.'),
       ruta: z.string().min(1, 'Adjunta el comprobante del pago.').max(200),
+      falta_al_abrir: LO_QUE_FALTABA,
+      detraccion_al_abrir: LO_QUE_FALTABA,
       ...camposDeLaCuenta('pago'),
     })
     .safeParse({
@@ -716,12 +892,28 @@ export async function registrarPagoServicio(_previo: unknown, formulario: FormDa
       operacion: dato(formulario, 'operacion'),
       comprobante: dato(formulario, 'comprobante'),
       ruta: dato(formulario, 'ruta'),
+      falta_al_abrir: dato(formulario, 'falta_al_abrir'),
+      detraccion_al_abrir: dato(formulario, 'detraccion_al_abrir'),
       ...leerCuenta(formulario),
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el pago.' }
   const d = analisis.data
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, 'pago')
+  if (entretanto) return { ok: false, error: entretanto }
 
   const supabase = await createClient()
+  // «Sí, queda pagada» sale sola del importe: con la orden de antes, cerraría una que todavía se debe.
+  if (d.cancela === 'si') {
+    const falta = await loQueFaltaDelServicio(supabase, d.orden_servicio_id)
+    if (falta.error) return { ok: false, error: mensajeDeError(falta.error) }
+    // La que ya se cerró con menos, o se anuló, no «falta más»: por qué no se paga lo dice la base.
+    if (falta.porPagar && faltaMasQueAlAbrir(falta.alProveedor, d.falta_al_abrir)) {
+      const alDia = seRepinta(formulario, true)
+      if (alDia) revalidatePath('/tesoreria/pagos-de-servicio')
+      return { ok: false, error: cambioLoQueFalta(`faltan ${moneda(falta.alProveedor, falta.moneda)} para el proveedor`, 'pagada', alDia ? undefined : VUELVE_A_CARGAR) }
+    }
+  }
   const { data, error } = await supabase.rpc('registrar_pago_servicio', {
     p_id: d.id,
     p_orden_servicio: d.orden_servicio_id,
@@ -735,7 +927,12 @@ export async function registrarPagoServicio(_previo: unknown, formulario: FormDa
     p_monto_cuenta: montoDeLaCuenta(d.monto_cuenta),
     p_destino: d.destino,
   })
-  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (error) {
+    const falta = await loQueFaltaDelServicio(supabase, d.orden_servicio_id)
+    if (seRepinta(formulario, falta.porPagar, error.message)) revalidatePath('/tesoreria/pagos-de-servicio')
+    const cambio = cambioDesdeQueAbrio(falta.alProveedor, d.falta_al_abrir) || cambioDesdeQueAbrio(falta.deDetraccion, d.detraccion_al_abrir)
+    return rechazoDeLaBase(formulario, falta.porPagar, cambio, error)
+  }
   if (data !== d.id) return { ok: false, error: 'El pago no se registró. Recarga la pantalla.' }
 
   const caja = await cajaTrasElPago('PAGO_ORDEN_SERVICIO', d.id, d.caja_id, d.fecha_pago, 'pago')

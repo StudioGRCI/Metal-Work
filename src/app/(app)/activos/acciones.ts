@@ -3,7 +3,13 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { mensajeDeError, NO_TOCO_NADA, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
+import { camposDeLaCuenta, leerCuenta, loAnotadoEntretanto, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
+import { esDeOtroDespliegue } from '@/lib/compilacion'
+import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
+import { pagadoEnOtraMoneda, pagadoEnSuMoneda, pagoDePoliza, polizaDeLaLista, YA_NO_ESTA_EN_LA_LISTA, type TipoPoliza } from '@/lib/dominio/activos'
+import { cambioDesdeQueAbrio, cambioLoQueFalta, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
+import { hoyLima, moneda } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -13,6 +19,8 @@ import { createClient } from '@/lib/supabase/server'
  * que llama: `activos.gestionar` (Administración) para el activo, sus pólizas,
  * su venta y sus documentos; `activos.pagar` (Tesorería) para los pagos. Las
  * tablas no tienen políticas de escritura: todo pasa por esas funciones.
+ * Cada pago sale de una cuenta de la caja diaria, y el cobro de la venta entra a
+ * una (migración 20270104300000): piden también `tesoreria.caja`.
  */
 
 const SOLO_ADMINISTRACION = 'Los activos los registra Administración.'
@@ -30,6 +38,11 @@ const ruta = z.string().max(300)
 
 function alDia() {
   revalidatePath('/activos', 'layout')
+}
+
+function alDiaConLaCaja() {
+  alDia()
+  revalidatePath('/tesoreria/caja-diaria')
 }
 
 /** Da de alta un activo (con `alta`) o corrige uno en uso. Devuelve su id para ir a su ficha. */
@@ -193,10 +206,33 @@ export async function adjuntarDocumento(_previo: unknown, formulario: FormData):
   return { ok: true, mensaje: 'Documento adjunto.' }
 }
 
+/**
+ * Lo pagado de la póliza, si todavía se debe (sin anular y sin un pago que la
+ * deje pagada) y si la pantalla de detrás la sigue ofreciendo: la ficha, mientras
+ * se deba; la lista de «Control de activos», además, mientras sea la que vale de
+ * un activo en uso. Si no, su fila se va y se lleva la ventana.
+ */
+async function loPagadoDeLaPoliza(db: Awaited<ReturnType<typeof createClient>>, id: string, desdeLaLista: boolean) {
+  const { data: p, error } = await db.from('activo_polizas')
+    .select('tipo,monto,moneda,anulada_en,pagos:activo_pagos!activo_pagos_poliza_id_fkey(monto,moneda,cancela,anulado_en),activo:activos!activo_polizas_activo_id_fkey(estado,polizas:activo_polizas!activo_polizas_activo_id_fkey(id,tipo,vigente_hasta,anulada_en))').eq('id', id).maybeSingle()
+  const vivos = (p?.pagos ?? []).filter((g) => !g.anulado_en)
+  const porPagar = p !== null && !p.anulada_en && pagoDePoliza(p, vivos).etiqueta !== 'Pagado'
+  const enLaLista = Boolean(p?.activo && polizaDeLaLista(p.activo, p.tipo as TipoPoliza, hoyLima())?.id === id)
+  return {
+    error,
+    p,
+    pagado: p ? pagadoEnSuMoneda(p, vivos) : 0,
+    pagadoOtra: p ? pagadoEnOtraMoneda(p, vivos) : 0,
+    porPagar,
+    aLaVista: porPagar && (!desdeLaLista || enLaLista),
+  }
+}
+
 /** Tesorería registra un pago (o el cobro de la venta) con su comprobante, que ya subió a `activos/{id}/…`. */
 export async function registrarPagoDeActivo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'activos.pagar')) return { ok: false, error: SOLO_TESORERIA }
+  if (!puede(perfil, 'tesoreria.caja')) return { ok: false, error: SIN_CAJA }
   const v = z.object({
     id: z.guid(),
     activo: z.guid(),
@@ -209,7 +245,10 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
     ruta: ruta.min(1),
     nombre: z.string().max(200),
     cancela: z.enum(['', 'si']),
-  }).safeParse(Object.fromEntries(['id', 'activo', 'destino', 'fecha', 'monto', 'moneda', 'descripcion', 'ruta', 'nombre', 'cancela'].map((k) => [k, dato(formulario, k)])))
+    // Lo que la ventana mostraba pagado de la póliza, en la moneda de la prima y en la otra; vacío, desde una pestaña de antes de que se mandara.
+    pagado_al_abrir: z.string().regex(/^(\d+(\.\d+)?)?$/),
+    pagado_otra_al_abrir: z.string().regex(/^(\d+(\.\d+)?)?$/),
+  }).safeParse(Object.fromEntries(['id', 'activo', 'destino', 'fecha', 'monto', 'moneda', 'descripcion', 'ruta', 'nombre', 'cancela', 'pagado_al_abrir', 'pagado_otra_al_abrir'].map((k) => [k, dato(formulario, k)])))
   if (!v.success) return { ok: false, error: 'Revisa qué se pagó, el día, el importe (hasta dos decimales) y el comprobante.' }
   const d = v.data
   const [clase, enlace, conceptoDeVenta] = d.destino.split(':')
@@ -228,7 +267,30 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
   } else {
     return { ok: false, error: 'Elige qué se pagó.' }
   }
+  const tipo = concepto === 'COBRO_DE_VENTA' ? 'cobro' : 'pago'
+  const c = z.object(camposDeLaCuenta(tipo)).safeParse(leerCuenta(formulario))
+  if (!c.success) return { ok: false, error: c.error.issues[0]?.message ?? 'Elige la cuenta de la caja.' }
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, tipo)
+  if (entretanto) return { ok: false, error: entretanto }
   const db = await createClient()
+  // Desde una pestaña de otro despliegue no se repinta tras un rechazo: Next recargaría el documento entero, con el motivo.
+  const deOtroDespliegue = esDeOtroDespliegue(formulario.get('compilacion'))
+  const desdeLaLista = formulario.get('desde_la_lista') === 'si'
+  // La marca «queda pagada» sale sola del importe: con la póliza de antes, cerraría una que todavía se debe.
+  if (poliza !== null && d.cancela === 'si') {
+    const { error: sinLeer, p, pagado, pagadoOtra, porPagar, aLaVista } = await loPagadoDeLaPoliza(db, poliza, desdeLaLista)
+    if (sinLeer) return { ok: false, error: mensajeDeError(sinLeer) }
+    // Cada moneda por su lado: sumadas, un pago en dólares anulado se tapaba con uno en soles registrado después.
+    // La que ya quedó pagada con menos, o se anuló, no «falta más»: por qué no se paga lo dice la base.
+    if (p && porPagar && (pagado < Number(d.pagado_al_abrir) - 0.005 || pagadoOtra < Number(d.pagado_otra_al_abrir) - 0.005)) {
+      const sePone = aLaVista && !deOtroDespliegue
+      if (sePone) alDia()
+      const consejo = sePone ? undefined : aLaVista ? VUELVE_A_CARGAR : YA_NO_ESTA_EN_LA_LISTA
+      const falta = moneda(Math.max(0, Number(p.monto ?? 0) - pagado), p.moneda === 'USD' ? 'USD' : 'PEN')
+      return { ok: false, error: cambioLoQueFalta(`faltan ${falta} de la prima`, 'pagada', consejo), alCerrarSePoneAlDia: !aLaVista && !deOtroDespliegue }
+    }
+  }
   const { data, error } = await db.rpc('activos_registrar_pago', {
     p_id: d.id,
     p_activo: d.activo,
@@ -242,11 +304,27 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
     p_ruta: d.ruta,
     p_nombre: d.nombre || 'comprobante',
     p_cancela: poliza !== null && d.cancela === 'si',
+    p_caja: c.data.caja_id,
+    p_monto_cuenta: montoDeLaCuenta(c.data.monto_cuenta),
   })
-  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (error) {
+    if (poliza === null) return { ok: false, error: rechazoConConsejo(error, null), alCerrarSePoneAlDia: !deOtroDespliegue }
+    // La ventana sigue abierta con lo que faltaba antes: se pone al día si la póliza todavía se paga. Si ya no, su
+    // fila se va de la pantalla y se llevaba la ventana con el motivo a medio leer (auditoría del 2026-12-23): al cerrarla.
+    const { pagado, pagadoOtra, porPagar, aLaVista } = await loPagadoDeLaPoliza(db, poliza, desdeLaLista)
+    if (aLaVista && !deOtroDespliegue && !yaEntroLaPrimeraVez(error.message)) alDia()
+    const cambio = cambioDesdeQueAbrio(pagado, d.pagado_al_abrir) || cambioDesdeQueAbrio(pagadoOtra, d.pagado_otra_al_abrir)
+    const consejo = !porPagar ? null : !aLaVista ? YA_NO_ESTA_EN_LA_LISTA : deOtroDespliegue && cambio ? VUELVE_A_CARGAR : null
+    return {
+      ok: false,
+      error: rechazoConConsejo(error, consejo),
+      alCerrarSePoneAlDia: !aLaVista && !deOtroDespliegue,
+    }
+  }
   if (data !== d.id) return { ok: false, error: NO_TOCO_NADA }
-  alDia()
-  return { ok: true, mensaje: concepto === 'COBRO_DE_VENTA' ? 'Cobro registrado con su comprobante.' : 'Pago registrado con su comprobante.' }
+  const caja = await cajaTrasElPago(tipo === 'cobro' ? 'COBRO_VENTA_ACTIVO' : 'PAGO_ACTIVO', d.id, c.data.caja_id, d.fecha, tipo)
+  alDiaConLaCaja()
+  return { ok: true, mensaje: `${tipo === 'cobro' ? 'Cobro registrado con su comprobante.' : 'Pago registrado con su comprobante.'} ${caja}`.trim() }
 }
 
 /*
@@ -257,7 +335,7 @@ const ANULAR = {
   poliza: { permiso: 'activos.gestionar', funcion: 'activos_anular_poliza', listo: 'Póliza anulada: queda a la vista con su motivo.' },
   transferencia: { permiso: 'activos.gestionar', funcion: 'activos_anular_transferencia', listo: 'Venta o traspaso anulado: el activo vuelve a estar en uso.' },
   documento: { permiso: 'activos.gestionar', funcion: 'activos_quitar_documento', listo: 'Documento quitado: queda a la vista con su motivo.' },
-  pago: { permiso: 'activos.pagar', funcion: 'activos_anular_pago', listo: 'Pago anulado: queda a la vista con su motivo.' },
+  pago: { permiso: 'activos.pagar', funcion: 'activos_anular_pago', listo: 'Anulado: queda a la vista con su motivo.' },
   baja: { permiso: 'activos.gestionar', funcion: 'activos_dar_de_baja', listo: 'Activo dado de baja.' },
 } as const
 
@@ -267,16 +345,26 @@ export async function anularEnActivos(_previo: unknown, formulario: FormData): P
     que: z.enum(['poliza', 'transferencia', 'documento', 'pago', 'baja']),
     id: z.guid(),
     motivo: z.string().min(5).max(300),
-  }).safeParse({ que: dato(formulario, 'que'), id: dato(formulario, 'id'), motivo: dato(formulario, 'motivo') })
-  if (!v.success) return { ok: false, error: 'Escribe el motivo (de 5 a 300 caracteres).' }
+  }).refine((d) => d.que !== 'pago' || d.motivo.length >= 10).safeParse({ que: dato(formulario, 'que'), id: dato(formulario, 'id'), motivo: dato(formulario, 'motivo') })
+  // El del pago anula también su movimiento de caja, que pide un motivo de 10.
+  if (!v.success) return { ok: false, error: `Escribe el motivo (de ${dato(formulario, 'que') === 'pago' ? 10 : 5} a 300 caracteres).` }
   const a = ANULAR[v.data.que]
   if (!puede(perfil, a.permiso)) return { ok: false, error: a.permiso === 'activos.pagar' ? SOLO_TESORERIA : SOLO_ADMINISTRACION }
   const db = await createClient()
   const { data, error } = await db.rpc(a.funcion, { p_id: v.data.id, p_motivo: v.data.motivo })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== v.data.id) return { ok: false, error: NO_TOCO_NADA }
-  alDia()
-  return { ok: true, mensaje: a.listo }
+  if (v.data.que !== 'pago') {
+    alDia()
+    return { ok: true, mensaje: a.listo }
+  }
+  // Un pago o el cobro de la venta: el id es de uno solo de los dos orígenes.
+  const [delPago, delCobro] = await Promise.all([
+    cajaTrasAnular('PAGO_ACTIVO', v.data.id, 'pago'),
+    cajaTrasAnular('COBRO_VENTA_ACTIVO', v.data.id, 'cobro'),
+  ])
+  alDiaConLaCaja()
+  return { ok: true, mensaje: `${a.listo} ${delPago || delCobro}`.trim() }
 }
 
 /** Si la baja fue un error. */

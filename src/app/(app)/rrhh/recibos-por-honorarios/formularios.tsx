@@ -8,10 +8,12 @@ import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo } from '@/components/ui/elegir-archivo'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoRxhPersonal } from '@/lib/archivos-rxh-personal'
-import { CADA_CUANTO_RXH, FRECUENCIA_RXH, periodoSiguiente } from '@/lib/dominio/rxh-personal'
+import { horasCortas } from '@/lib/dominio/rrhh'
+import { avisoDeLoQueSuma, CADA_CUANTO_RXH, FRECUENCIA_RXH, loQueSuma, periodoSiguiente, type PorSumar } from '@/lib/dominio/rxh-personal'
 import { AYUDA_RETENCION, MAXIMO_MB_SUBCONTRATOS, RETENCION_PORCENTAJE, UMBRAL_RETENCION_PEN, retencionYNeto } from '@/lib/dominio/subcontratos'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
@@ -40,7 +42,18 @@ export type FichaParaEditar = {
  * su RUC y su monto fijo, o lo corrige, o marca que ya no emite (migración
  * 20261214200000). Corrige lo que la tarjeta muestra: espera a la pantalla al día.
  */
-export function FichaRxhDeLaPersona({ trabajadorId, nombre, ficha }: { trabajadorId: string; nombre: string; ficha: FichaParaEditar }) {
+export function FichaRxhDeLaPersona({
+  trabajadorId,
+  nombre,
+  deTaller,
+  ficha,
+}: {
+  trabajadorId: string
+  nombre: string
+  /** De planilla de taller: con la marca puesta no entra en la planilla diaria (migración 20270107100000). */
+  deTaller: boolean
+  ficha: FichaParaEditar
+}) {
   const [abierta, setAbierta] = useState<'guardar' | 'dejar' | null>(null)
   const { alEnviar, enviando, error } = useEnvio(guardarFichaRxh, () => setAbierta(null), { corrige: true })
   const activa = ficha?.activo ?? false
@@ -64,8 +77,16 @@ export function FichaRxhDeLaPersona({ trabajadorId, nombre, ficha }: { trabajado
         titulo={dejar ? 'Ya no emite recibo por honorarios' : 'Recibo por honorarios de la persona'}
         descripcion={
           dejar
-            ? `${nombre}: deja de salir para cargar recibos. Los que ya tiene siguen como están, y su monto fijo queda guardado.`
-            : `${nombre}: cada periodo cargas su recibo con este monto fijo; Gerencia lo aprueba y Tesorería lo paga.`
+            ? `${nombre}: deja de salir para cargar recibos. Los que ya tiene siguen como están, y su monto fijo queda guardado. ${
+                deTaller
+                  ? 'Vuelve a la planilla diaria, que le paga las horas, las extras y lo restado de más que ningún recibo lleva.'
+                  : 'Vuelve a sus pagos de la oficina, que le devuelven lo restado de más que ningún recibo lleva.'
+              }`
+            : `${nombre}: cada periodo cargas su recibo con este monto fijo; Gerencia lo aprueba y Tesorería lo paga.${
+                deTaller
+                  ? ` Mientras cobre así no entra en la planilla diaria: sus horas extras se suman a su recibo.${activa ? '' : ' Tampoco las horas que ya están validadas y nadie le pagó: si esas van por la planilla, envíala antes de marcarla.'}`
+                  : ''
+              } Su recibo no resta tardanzas ni permisos.`
         }
         ancho="md"
       >
@@ -141,6 +162,8 @@ export type PersonaParaCargar = {
   frecuencia: string
   suspension_cuarta: boolean
   ultimo_hasta: string | null
+  /** Sus horas extras sin reservar y lo que se le restó de más: esperan a un recibo que diga que las suma. */
+  porSumar: PorSumar[]
 }
 
 /**
@@ -199,6 +222,7 @@ export function CargarRxh({
             personas={personas}
             hoy={hoy}
             elegida={elegida}
+            veMontos={!avisaARrhh}
             alSalir={recibo.salio}
             alYaEntrar={recibo.otro}
             alTerminar={() => {
@@ -213,11 +237,96 @@ export function CargarRxh({
   )
 }
 
+/** El periodo que se le sugiere a una persona: el que sigue a su último recibo. */
+function periodoDe(persona: PersonaParaCargar | null, hoy: string) {
+  return persona ? periodoSiguiente(persona.frecuencia, persona.ultimo_hasta, hoy) : null
+}
+
+/** Hasta cuántas cosas por sumar van a la vista: un mes de extras tapaba el formulario. */
+const POR_SUMAR_A_LA_VISTA = 4
+
+/**
+ * Lo que hay por sumar al recibo hasta su último día, y la casilla que dice que el
+ * monto ya lo lleva (migración 20270107100000). Solo lo marcado queda anotado con el
+ * recibo; lo demás sigue esperando al siguiente.
+ */
+function LoQueSumaElRecibo({
+  id,
+  suma,
+  marcada,
+  alMarcar,
+  veMontos,
+  aviso,
+}: {
+  id: string
+  suma: ReturnType<typeof loQueSuma>
+  marcada: boolean
+  alMarcar: (si: boolean) => void
+  /** Contabilidad ve qué hay por sumar, no cuánto vale: sale de la remuneración. */
+  veMontos: boolean
+  /** El monto escrito y la marca no dicen lo mismo: en qué. */
+  aviso: string | null
+}) {
+  const hay = suma.items.length > 0
+  const renglones = (
+    <ul className="space-y-1 text-xs text-texto">
+      {suma.items.map((x) => (
+        <li key={x.clave}>
+          {/* Las horas, como en el resto de la pantalla; lo devuelto lo cuenta la base. */}
+          {x.concepto === 'EXTRAS' && x.horas !== null ? `${horasCortas(x.horas)} extras del ${fecha(x.fecha)}` : x.detalle}
+          {x.monto !== null && (
+            <>
+              {' '}
+              · <span className="tabular whitespace-nowrap">{moneda(x.monto)}</span>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+  return (
+    <div className={hay ? 'space-y-2 rounded-lg border border-aviso bg-aviso-suave p-3' : 'sr-only'} data-por-sumar>
+      <p role="status" className="text-sm font-medium text-texto">
+        {hay && (suma.monto === null ? 'Tiene por sumar a su recibo:' : `Tiene ${moneda(suma.monto)} por sumar a su recibo:`)}
+      </p>
+      {hay && (
+        <>
+          {suma.items.length > POR_SUMAR_A_LA_VISTA ? (
+            <Pliegue titulo={<span className="text-xs font-normal text-texto">Ver los {suma.items.length} renglones</span>}>{renglones}</Pliegue>
+          ) : (
+            renglones
+          )}
+          <label className="flex min-h-11 cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              checked={marcada}
+              onChange={(e) => alMarcar(e.target.checked)}
+              className="size-5 shrink-0 accent-[var(--acento)]"
+              aria-describedby={`${id}-ayuda`}
+            />
+            <span className="text-sm text-texto">El monto de este recibo ya lo suma</span>
+          </label>
+          <p id={`${id}-ayuda`} className={`text-xs ${aviso ? 'text-aviso' : 'text-texto-suave'}`} role="status">
+            {aviso ??
+              (marcada ? 'Queda anotado con este recibo y deja de esperar.' : 'Sin marcar, este recibo no lo lleva y sigue esperando al siguiente.')}
+            {suma.monto === null &&
+              (veMontos
+                ? ' Falta su remuneración en la ficha: por eso no se sabe cuánto vale todo.'
+                : ' Pregunta a Recursos Humanos cuánto es antes de marcarlo.')}
+          </p>
+          {marcada && suma.items.map((x) => <input key={x.clave} type="hidden" name="suma" value={x.clave} />)}
+        </>
+      )}
+    </div>
+  )
+}
+
 function FormularioRxh({
   id,
   personas,
   hoy,
   elegida,
+  veMontos,
   alSalir,
   alYaEntrar,
   alTerminar,
@@ -227,6 +336,7 @@ function FormularioRxh({
   personas: PersonaParaCargar[]
   hoy: string
   elegida?: string
+  veMontos: boolean
   alSalir: () => void
   alYaEntrar: () => void
   alTerminar: () => void
@@ -234,13 +344,25 @@ function FormularioRxh({
 }) {
   const [quien, setQuien] = useState(elegida ?? (personas.length === 1 ? personas[0].trabajador_id : ''))
   const persona = personas.find((p) => p.trabajador_id === quien) ?? null
-  const sugerido = persona ? periodoSiguiente(persona.frecuencia, persona.ultimo_hasta, hoy) : null
-  const [bruto, setBruto] = useState(persona ? String(persona.monto_fijo) : '')
+  const sugerido = periodoDe(persona, hoy)
+  const [desde, setDesde] = useState(sugerido?.desde ?? '')
+  const [hasta, setHasta] = useState(sugerido?.hasta ?? '')
+  const [sumado, setSumado] = useState(false)
+  const suma = loQueSuma(persona?.porSumar ?? [], hasta)
+  const lleva = sumado && suma.items.length > 0
+  // Lo escrito a mano manda; si no, su monto fijo, con lo que el recibo dice que suma.
+  const [escrito, setEscrito] = useState<string | null>(null)
+  const propuesto = persona ? Math.round((persona.monto_fijo + (lleva ? (suma.monto ?? 0) : 0)) * 100) / 100 : null
+  const bruto = escrito ?? (propuesto === null ? '' : String(propuesto))
   const [retencionElegida, setRetencionElegida] = useState<boolean | null>(null)
   const monto = Number(bruto) || 0
   const retencion = retencionElegida ?? (Boolean(persona) && !persona?.suspension_cuarta && monto > UMBRAL_RETENCION_PEN)
   const cuentas = retencionYNeto(monto, retencion)
   const aparta = persona && monto > 0 ? Math.round((monto - persona.monto_fijo) * 100) / 100 : 0
+
+  // Marcado que las suma, pasar el fijo por eso mismo no es algo que revisar.
+  const loQueSeEspera = lleva && aparta === suma.monto
+  const avisoDeLaSuma = avisoDeLoQueSuma({ marcada: lleva, aparta: persona && monto > 0 ? aparta : null, suma: suma.monto })
 
   async function subir(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
     const archivo = sacarArchivo(datos)
@@ -269,8 +391,13 @@ function FormularioRxh({
             const otra = personas.find((p) => p.trabajador_id === e.target.value)
             setQuien(e.target.value)
             // El monto sigue a la persona: es su monto fijo, que se cambia si el recibo dice otra cosa.
-            setBruto(otra ? String(otra.monto_fijo) : '')
+            setEscrito(null)
+            setSumado(false)
             setRetencionElegida(null)
+            // Y el periodo, a su último recibo.
+            const suyo = periodoDe(otra ?? null, hoy)
+            setDesde(suyo?.desde ?? '')
+            setHasta(suyo?.hasta ?? '')
           }}
         >
           <option value="">Elige a la persona</option>
@@ -300,20 +427,38 @@ function FormularioRxh({
           <Entrada id={`${prefijo}-fecha`} name="fecha_emision" type="date" required defaultValue={hoy} max={hoy} />
         </Campo>
       </div>
-      {/* El periodo se rehace con la persona: sigue a su último recibo. */}
-      <div className="grid gap-4 sm:grid-cols-2" key={quien}>
+      <div className="grid gap-4 sm:grid-cols-2">
         <Campo
           etiqueta="Periodo desde"
           htmlFor={`${prefijo}-desde`}
           requerido
           ayuda={persona?.ultimo_hasta ? `Su último recibo cubre hasta el ${fecha(persona.ultimo_hasta)}.` : undefined}
         >
-          <Entrada id={`${prefijo}-desde`} name="desde" type="date" required defaultValue={sugerido?.desde ?? ''} />
+          <Entrada id={`${prefijo}-desde`} name="desde" type="date" required value={desde} onChange={(e) => setDesde(e.target.value)} />
         </Campo>
         <Campo etiqueta="Hasta" htmlFor={`${prefijo}-hasta`} requerido ayuda={persona ? `Emite ${CADA_CUANTO_RXH[persona.frecuencia] ?? ''}.` : undefined}>
-          <Entrada id={`${prefijo}-hasta`} name="hasta" type="date" required defaultValue={sugerido?.hasta ?? ''} />
+          <Entrada
+            id={`${prefijo}-hasta`}
+            name="hasta"
+            type="date"
+            required
+            value={hasta}
+            onChange={(e) => {
+              setHasta(e.target.value)
+              // Con otro día, lo que hay por sumar puede ser otra cosa: lo marcado era de la lista de antes.
+              if (loQueSuma(persona?.porSumar ?? [], e.target.value).items.length !== suma.items.length) setSumado(false)
+            }}
+          />
         </Campo>
       </div>
+      <LoQueSumaElRecibo
+        id={`${prefijo}-suma`}
+        suma={suma}
+        marcada={sumado}
+        alMarcar={setSumado}
+        veMontos={veMontos}
+        aviso={avisoDeLaSuma}
+      />
       <Campo
         etiqueta="Total de honorarios (bruto)"
         htmlFor={`${prefijo}-bruto`}
@@ -329,13 +474,14 @@ function FormularioRxh({
           step="0.01"
           required
           value={bruto}
-          onChange={(e) => setBruto(e.target.value)}
+          onChange={(e) => setEscrito(e.target.value)}
           className="tabular"
         />
       </Campo>
       {aparta !== 0 && (
-        <p role="status" className="text-xs text-aviso" data-se-aparta>
-          {aparta > 0 ? `Pasa su monto fijo en ${moneda(aparta)}` : `Va ${moneda(-aparta)} por debajo de su monto fijo`}: Gerencia lo ve al aprobarlo.
+        <p role="status" className={`text-xs ${loQueSeEspera ? 'text-texto-suave' : 'text-aviso'}`} data-se-aparta>
+          {aparta > 0 ? `Pasa su monto fijo en ${moneda(aparta)}${loQueSeEspera ? ', lo que ya suma' : ''}` : `Va ${moneda(-aparta)} por debajo de su monto fijo`}:
+          Gerencia lo ve al aprobarlo.
         </p>
       )}
       <div className="space-y-2 rounded-lg border border-borde p-3">

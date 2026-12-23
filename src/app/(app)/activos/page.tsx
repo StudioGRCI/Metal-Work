@@ -7,6 +7,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { listaDeActivos, type ActivoDeLaLista } from '@/lib/datos/activos'
+import { cuentasParaPagar } from '@/lib/datos/caja'
 import {
   DIAS_DE_AVISO,
   ESTADO_ACTIVO,
@@ -14,6 +15,7 @@ import {
   TIPO_POLIZA,
   nombreDelActivo,
   pagoDePoliza,
+  polizaDeLaLista,
   polizaVigente,
   pagadoEnOtraMoneda,
   pagadoEnSuMoneda,
@@ -77,9 +79,14 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
   const filtro: Filtro | null = pedido in FILTROS ? (pedido as Filtro) : null
   const hoy = hoyLima()
   const gestiona = puede(perfil, 'activos.gestionar')
-  const paga = puede(perfil, 'activos.pagar')
+  // Paga quien además lleva la caja: el pago sale de una de sus cuentas (la base pide los dos permisos).
+  const paga = puede(perfil, 'activos.pagar') && puede(perfil, 'tesoreria.caja')
 
-  const activos = await listaDeActivos()
+  const [activos, cuentas] = await Promise.all([
+    listaDeActivos(),
+    // La cuenta de la que sale cada pago: la caja diaria se mueve sola (20270104300000).
+    paga ? cuentasParaPagar() : Promise.resolve([]),
+  ])
   const enUso = activos.filter((a) => a.estado === 'EN_USO')
   const cuenta = {
     enUso: enUso.length,
@@ -105,8 +112,8 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
   // Lo que Tesorería tiene por pagar: la póliza que vale de cada activo en uso, sin pago que la cubra.
   const porPagar = enUso.flatMap((a) =>
     (['SOAT', 'SEGURO'] as const).flatMap((tipo) => {
-      const p = polizaVigente(a.polizas, tipo)
-      if (!p || p.vigente_hasta < hoy) return []
+      const p = polizaDeLaLista(a, tipo, hoy)
+      if (!p) return []
       const pago = pagoDePoliza({ monto: p.monto === null ? null : Number(p.monto), moneda: p.moneda }, a.pagos.filter((g) => g.poliza_id === p.id))
       return pago.etiqueta === 'Pagado' ? [] : [{ a, tipo, p, pago }]
     }),
@@ -186,7 +193,7 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
                       {pago.etiqueta !== 'Por pagar' && <Insignia tono={pago.tono}>{pago.etiqueta}</Insignia>}
                       {paga && (
                         <RegistrarPago activoId={a.id} activo={nombreDelActivo(a)} hoy={hoy} pequeno texto="Registrar pago" inicial={`poliza:${p.id}:${tipo}`}
-                          lugar={`poliza:${p.id}`} avisoEn={AVISO_POR_PAGAR}
+                          lugar={`poliza:${p.id}`} avisoEn={AVISO_POR_PAGAR} cuentas={cuentas}
                           destinos={[{ valor: `poliza:${p.id}:${tipo}`, etiqueta: `${TIPO_POLIZA[tipo]} hasta ${fecha(p.vigente_hasta)} · ${p.aseguradora}`, pideDetalle: false,
                             monto: p.monto === null ? null : Number(p.monto), moneda: p.moneda,
                             pagado: pagadoEnSuMoneda(p, a.pagos.filter((g) => g.poliza_id === p.id)),

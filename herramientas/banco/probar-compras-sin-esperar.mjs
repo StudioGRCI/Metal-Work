@@ -10,10 +10,14 @@
  *      pendiente abierto.
  *   2. Logística: en Órdenes de compra la OC dice quién la recibió sin su
  *      entrega y con qué motivo; «Dar por revisada» cierra el pendiente.
- *   3. Tesorería (regla 24): la regla sigue en «Frena» en esta entrega, y Por
- *      pagar no ofrece pagar a cuenta la OC con factura: se paga por su
- *      factura, como antes. Lo de pagar a cuenta queda escrito para la entrega
- *      propia de la regla 24 (PARTES=pagar, con la regla en «Avisa»).
+ *   3. Tesorería (regla 24, en «Avisa» desde la entrega 24A, migración
+ *      20270112100000): lo pagado a cuenta es un anticipo del RUC del
+ *      proveedor.
+ *      a. Si el proveedor ya tiene facturas registradas con saldo, la base lo
+ *         descuenta de ellas al instante: el pendiente se cierra solo y
+ *         «Facturas por pagar» ya muestra el saldo menor.
+ *      b. Sin facturas con saldo, queda a cuenta con el pendiente abierto para
+ *         Contabilidad, y la factura de la OC lo toma al registrarse.
  *   4. Gerencia (regla 28): la OS cuyo proveedor no tiene cuenta bancaria se
  *      aprueba con un motivo; Logística tiene el pendiente abierto.
  *
@@ -37,8 +41,9 @@ const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const ANCHOS = (process.env.ANCHOS ?? '1440,390').split(',').map(Number)
-// Para repetir una sola parte sin preparar el banco: PARTES=pagar.
-const PARTES = new Set((process.env.PARTES ?? 'recibir,frena,aprobar').split(','))
+// Para repetir una sola parte sin preparar el banco: PARTES=pagar. «instante» va antes que «pagar»:
+// las dos usan las facturas del mismo proveedor, y «pagar» las deja pagadas.
+const PARTES = new Set((process.env.PARTES ?? 'recibir,instante,pagar,aprobar').split(','))
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -79,10 +84,8 @@ const reglas = await consulta(
   `select codigo, modo from public.reglas_entre_areas
     where codigo in ('ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA', 'FACTURA_REGISTRADA_PARA_PAGAR', 'CUENTA_BANCARIA_PARA_APROBAR')`,
 )
-// La 24 sigue frenando en esta entrega; el pago a cuenta (PARTES=pagar) se prueba con ella en «Avisa».
-const modoEsperado = (codigo) => (codigo === 'FACTURA_REGISTRADA_PARA_PAGAR' && !PARTES.has('pagar') ? 'FRENA' : 'AVISA')
-if (reglas.length !== 3 || reglas.some((r) => r.modo !== modoEsperado(r.codigo))) {
-  throw new Error(`Las reglas 18 y 28 no están en «Avisa», o la 24 no está en «${modoEsperado('FACTURA_REGISTRADA_PARA_PAGAR')}» (${JSON.stringify(reglas)}): prepara el banco de nuevo.`)
+if (reglas.length !== 3 || reglas.some((r) => r.modo !== 'AVISA')) {
+  throw new Error(`Las reglas 18, 24 y 28 no están en «Avisa» (${JSON.stringify(reglas)}): prepara el banco de nuevo.`)
 }
 
 const usuario = async (puesto) => (await consulta(`select id::text from public.usuarios where correo = $1`, [`${puesto}.local@metalwork.test`]))[0]?.id
@@ -128,7 +131,9 @@ const osPorAprobar = await consulta(
   `select id::text, numero, proveedor_id::text from public.ordenes_servicio where aprobacion = 'POR_APROBAR' order by numero`,
 )
 const faltan = (parte, lista) => PARTES.has(parte) && lista.length < ANCHOS.length
-if (faltan('recibir', porRecibir) || faltan('pagar', aCuenta) || faltan('frena', aCuenta) || faltan('aprobar', osPorAprobar)) {
+// «instante» usa la primera OC (se paga en el primer ancho y se mira en todos); «pagar», una por ancho.
+const conInstante = PARTES.has('instante') ? 1 : 0
+if (faltan('recibir', porRecibir) || (PARTES.has('pagar') && aCuenta.length < conInstante + ANCHOS.length) || (PARTES.has('instante') && aCuenta.length < 1) || faltan('aprobar', osPorAprobar)) {
   throw new Error(
     `El banco no tiene con qué probar: ${porRecibir.length} OC por recibir, ${aCuenta.length} por pagar a cuenta, ${osPorAprobar.length} OS por aprobar. Prepara el banco de nuevo.`,
   )
@@ -142,7 +147,8 @@ const pendiente = async (regla, documento) =>
   (
     await consulta(
       `select estado, motivo from public.pendientes_entre_areas
-        where regla_codigo = $1 and documento_id = $2 order by abierto_en desc nulls last limit 1`,
+        where regla_codigo = $1 and documento_id = $2
+        order by (estado = 'ABIERTO') desc, creado_en desc limit 1`,
       [regla, documento],
     )
   )[0] ?? null
@@ -288,21 +294,128 @@ async function recibir(ancho, oc) {
   comprobar(cerrado?.estado === 'CERRADO', '«Dar por revisada» cierra el pendiente')
 }
 
-// ------------------------------------------------------------ 3. La regla 24 sigue frenando
-async function pagoACuentaFrena(ancho, oc) {
-  console.log(`\n— ${ancho} px · Tesorería no paga a cuenta la ${oc.numero}: la regla 24 frena`)
-  const tes = await sesion('tesoreria', ancho)
+// ------------------------------------------------------------ 3. Lo que Tesorería paga a cuenta
+/** Las facturas registradas del RUC de la OC, con lo que les falta pagar: las que toman lo pagado a cuenta. */
+const facturasDelRuc = (oc) =>
+  consulta(
+    `select a.id::text, a.numero_documento,
+            round(a.total - coalesce((select sum(x.monto) from public.pagos_adquisicion x
+                                       where x.adquisicion_id = a.id and x.anulado_en is null), 0), 2)::numeric as saldo
+       from public.facturas_a_cuenta_del_ruc(public.ruc_de_la_compra($1::uuid),
+              (select o.moneda from public.ordenes_compra_materiales o where o.id = $1::uuid)) f
+       join public.adquisiciones a on a.id = f.adquisicion_id
+      order by a.numero_documento`,
+    [oc.id],
+  )
+const soles = (n) => `S/ ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+/** Abre «Pagar a cuenta» de la OC, lo llena con su voucher y lo envía. Devuelve desde cuándo contar sus pagos. */
+async function enviarPagoACuenta(tes, oc, ancho, monto, motivo) {
   await ir(tes, '/tesoreria/por-pagar')
-  comprobar((await tes.locator('#compras-a-cuenta').count()) === 0, 'Por pagar no tiene la sección de las OC con factura que Contabilidad no registra')
-  comprobar((await tes.locator(`[data-pagar-compra="${oc.numero}"]`).count()) === 0, `ni ofrece pagar la ${oc.numero}, que va con factura`)
-  comprobar((await tes.locator('[data-seguir-sin-esperar]').count()) === 0, 'ni ofrece seguir sin esperar a Contabilidad')
-  await sinDesborde(tes, 'Por pagar')
-  await capturar(tes, `compras-sin-esperar-${ancho}-04-tesoreria-por-pagar.png`)
-  const p = await pendiente('FACTURA_REGISTRADA_PARA_PAGAR', oc.id)
-  comprobar(!p, 'y la OC no tiene pendiente de Contabilidad')
+  const seccion = tes.locator('#compras-a-cuenta')
+  if (!(await seccion.evaluate((d) => d.open))) await seccion.locator('summary').click()
+  await seccion.locator(`[data-compra-a-cuenta="${oc.numero}"] [data-pagar-compra="${oc.numero}"]`).click()
+  const dialogo = tes.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
+  await dialogo.waitFor({ timeout: 10000 })
+  await dialogo.locator('input[name="monto"]').fill(monto)
+  await dialogo.locator('input[name="operacion"]').fill(`OP-${ancho}-A`)
+  const caja = dialogo.locator('select[name="caja_id"]')
+  if ((await caja.count()) && !(await caja.inputValue())) {
+    const opcion = await caja.locator('option:not([value=""])', { hasText: 'soles' }).first().getAttribute('value')
+    if (opcion) await caja.selectOption(opcion)
+  }
+  await dialogo.locator('input[type="file"][name="archivo"]').setInputFiles(VOUCHER)
+  await dialogo.locator('input[name="motivo_para_seguir"]').fill(motivo)
+  const desde = (await consulta('select clock_timestamp()::text as t'))[0].t
+  await dialogo.locator('button[type="submit"]').last().click()
+  await dialogo.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  return desde
 }
 
-// ------------------------------------------------------------ 3b. Tesorería paga a cuenta (con la 24 en «Avisa»)
+// 3a. El proveedor ya tiene facturas con saldo: lo pagado a cuenta se descuenta de ellas al instante.
+async function seDescuentaAlInstante(ancho, oc) {
+  console.log(`\n— ${ancho} px (y se mira en ${ANCHOS.join(' y ')}) · Tesorería paga a cuenta la ${oc.numero} y se descuenta al instante de una factura del proveedor`)
+  const antes = (await facturasDelRuc(oc)).filter((f) => Number(f.saldo) > 0)
+  const enTotal = antes.reduce((t, f) => t + Number(f.saldo), 0)
+  comprobar(antes.length > 0, `el proveedor de la ${oc.numero} tiene facturas registradas con saldo (${antes.length}, ${soles(enTotal)})`)
+  if (antes.length === 0) return
+  const monto = Math.min(100, Number(oc.total), enTotal).toFixed(2)
+  const tes = await sesion('tesoreria', ancho)
+  const desde = await enviarPagoACuenta(tes, oc, ancho, monto, 'El proveedor no despacha sin el adelanto')
+  const pagos = await hasta(
+    () => consulta(`select id::text, monto from public.pagos_orden_compra where orden_compra_id = $1 and anulado_en is null and creado_en >= $2`, [oc.id, desde]),
+    (f) => f.length > 0,
+  )
+  comprobar(pagos.length === 1 && Number(pagos[0].monto) === Number(monto), `un pago a cuenta de ${monto} (${JSON.stringify(pagos.map((x) => x.monto))})`)
+  if (pagos.length !== 1) return
+  const aviso = await hasta(
+    // Si lo tomó la factura de otra OC, el aviso se abre solo y va en la región de alerta.
+    async () => limpio(await tes.locator('[role="status"], [role="alert"]').allInnerTexts().then((x) => x.join(' '))),
+    (t) => /Pago a cuenta registrado/.test(t),
+    10000,
+  )
+  comprobar(/Se descontó de (su factura F|otra factura del proveedor, la F)/.test(aviso) && !/lo toma la factura de la OC/.test(aviso), `el aviso dice de qué factura se descontó: «${aviso.slice(0, 200)}»`)
+  const tomas = await consulta(
+    `select a.numero_documento, x.monto from public.pagos_adquisicion x join public.adquisiciones a on a.id = x.adquisicion_id
+      where x.pago_orden_compra_id = $1 and x.anulado_en is null`,
+    [pagos[0].id],
+  )
+  const tomado = tomas.reduce((t, x) => t + Number(x.monto), 0)
+  comprobar(Math.abs(tomado - Number(monto)) < 0.005, `la base lo descuenta entero de las facturas del proveedor: ${JSON.stringify(tomas)}`)
+  const p = await pendiente('FACTURA_REGISTRADA_PARA_PAGAR', oc.id)
+  comprobar(p?.estado === 'CERRADO', `el pendiente de Contabilidad se cierra solo: ya no hay nada que esperar (${p?.estado})`)
+  const despues = await facturasDelRuc(oc)
+  const enTotalDespues = despues.reduce((t, f) => t + Math.max(Number(f.saldo), 0), 0)
+  comprobar(Math.abs(enTotal - enTotalDespues - Number(monto)) < 0.005, `al proveedor se le debe ${monto} menos (${soles(enTotal)} → ${soles(enTotalDespues)})`)
+  // En «Facturas por pagar» la factura que lo tomó ya sale con el saldo menor, en cada ancho.
+  for (const a of ANCHOS) {
+    const tes = await sesion('tesoreria', a)
+    await ir(tes, '/tesoreria/por-pagar')
+    for (const t of tomas) {
+    const f = despues.find((d) => d.numero_documento === t.numero_documento)
+    const caja = tes.locator(`#factura-${f?.id}`)
+    const texto = (await caja.count()) ? limpio(await caja.innerText()) : ''
+    if (Number(f?.saldo) > 0) {
+      comprobar(texto.includes(soles(f.saldo)), `«Facturas por pagar» dice lo que le falta a la ${t.numero_documento}: ${soles(f.saldo)} («${texto.slice(0, 220)}»)`)
+    } else {
+      comprobar((await tes.locator(`[data-pagar-factura="${t.numero_documento}"]`).count()) === 0, `la ${t.numero_documento} ya no se ofrece pagar: quedó pagada`)
+    }
+    if (await caja.count()) await capturar(tes, `compras-sin-esperar-${a}-04-tesoreria-descontado.png`, caja)
+    }
+    await sinDesborde(tes, 'Por pagar')
+  }
+}
+
+/** Paga lo que les queda a las facturas del proveedor, con la sesión de Tesorería, para que «pagar» parta sin ellas. */
+async function pagarLasFacturasDelRuc(oc) {
+  const id = await usuario('tesoreria')
+  const [caja] = await consulta(`select id::text from public.cajas where moneda = 'PEN' order by creado_en limit 1`)
+  for (const f of (await facturasDelRuc(oc)).filter((x) => Number(x.saldo) > 0)) {
+    const ruta = `${f.id}/${(await consulta('select gen_random_uuid()::text as id'))[0].id}.pdf`
+    await consulta(
+      `insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+       values ('pagos-facturas', $1, $2::uuid, $2, '{"mimetype": "application/pdf", "size": 2048}')`,
+      [ruta, id],
+    )
+    await base.query('begin')
+    try {
+      await base.query(`select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)`, [
+        JSON.stringify({ sub: id, role: 'authenticated' }),
+        id,
+      ])
+      await base.query('set local role authenticated')
+      await base.query(`select public.registrar_pago_factura(gen_random_uuid(), $1, current_date, $2, 'OP-BANCO', $3, $4, null)`, [f.id, f.saldo, ruta, caja.id])
+      await base.query('commit')
+    } catch (e) {
+      await base.query('rollback')
+      throw e
+    }
+  }
+  const quedan = (await facturasDelRuc(oc)).filter((x) => Number(x.saldo) > 0)
+  comprobar(quedan.length === 0, `antes de «pagar», Tesorería deja pagadas las facturas del proveedor (${quedan.length} con saldo)`)
+}
+
+// ------------------------------------------------------------ 3b. Sin facturas con saldo: queda a cuenta
 async function pagarACuenta(ancho, oc) {
   console.log(`\n— ${ancho} px · Tesorería paga a cuenta la ${oc.numero}`)
   const tes = await sesion('tesoreria', ancho)
@@ -375,7 +488,7 @@ async function pagarACuenta(ancho, oc) {
   const conParcial = tes.locator(`#compras-a-cuenta [data-compra-a-cuenta="${oc.numero}"]`)
   const linea = (await conParcial.locator('[data-factura-parcial]').count()) ? limpio(await conParcial.locator('[data-factura-parcial]').innerText()) : ''
   comprobar(
-    linea.includes(parcial) && /tomó S\/ 40\.00 de lo pagado a cuenta/.test(linea) && /factura del resto/.test(linea),
+    linea.includes(parcial) && /tomó S\/ 40\.00 de lo pagado a cuenta/.test(linea) && /queda a cuenta del proveedor/.test(linea),
     `tras la factura parcial, la OC sigue con lo que tomó y lo que falta: «${linea}»`,
   )
   const sigue = await pendiente('FACTURA_REGISTRADA_PARA_PAGAR', oc.id)
@@ -501,10 +614,14 @@ async function aprobarSinCuenta(ancho, os) {
 
 // ============================================================ el recorrido
 try {
+  if (PARTES.has('instante')) {
+    await seDescuentaAlInstante(ANCHOS[0], aCuenta[0])
+    await cerrarSesiones()
+  }
+  if (PARTES.has('pagar')) await pagarLasFacturasDelRuc(aCuenta[conInstante])
   for (const [i, ancho] of ANCHOS.entries()) {
     if (PARTES.has('recibir')) await recibir(ancho, porRecibir[i])
-    if (PARTES.has('frena')) await pagoACuentaFrena(ancho, aCuenta[i])
-    if (PARTES.has('pagar')) await pagarACuenta(ancho, aCuenta[i])
+    if (PARTES.has('pagar')) await pagarACuenta(ancho, aCuenta[conInstante + i])
     if (PARTES.has('aprobar')) await aprobarSinCuenta(ancho, osPorAprobar[i])
     await cerrarSesiones()
   }

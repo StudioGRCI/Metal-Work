@@ -3,7 +3,7 @@ import 'server-only'
 /** Lo que el servicio entrega como mucho por consulta (`max_rows`), aunque se pida más. */
 export const FILAS_POR_CONSULTA = 1000
 
-type Respuesta<T> = { data: T[] | null; error: { message: string } | null }
+type Respuesta<T> = { data: T[] | null; error: { message: string; code?: string } | null }
 
 type Lectura<T> = {
   order(columna: string, opciones?: { ascending?: boolean; nullsFirst?: boolean }): Lectura<T>

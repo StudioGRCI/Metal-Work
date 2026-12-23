@@ -13,7 +13,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
-import { nombreMoneda, type CuentaParaPagar } from '@/lib/dominio/caja'
+import { nombreMoneda, SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { BUCKET_NOTAS_CREDITO, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda, type CodigoMoneda } from '@/lib/format'
@@ -231,7 +231,7 @@ export function DevolvioLaNota({ nota, hoy, cuentas }: { nota: NotaParaUsar; hoy
             <Campo etiqueta="N.º de operación" htmlFor={campo('operacion')} ayuda="El del abono en el estado de cuenta; si te lo devolvieron en efectivo, déjalo vacío.">
               <Entrada id={campo('operacion')} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={nota.moneda} tipo="devolucion" dia={dia} prefijo={`reembolso-${nota.id}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={nota.moneda} tipo="devolucion" dia={dia} monto={monto} prefijo={`reembolso-${nota.id}`} />
           </div>
           <Campo etiqueta="Constancia de la devolución" htmlFor={campo('archivo')} requerido ayuda="La transferencia, el voucher del depósito o la foto del recibo firmado.">
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
@@ -282,7 +282,7 @@ export function DeshacerUsoDeLaNota({
         titulo={esDevolucion ? 'Anular la devolución' : 'Quitar el descuento'}
         descripcion={
           esDevolucion
-            ? 'Queda en el historial con su motivo y su constancia, y la caja diaria anula su ingreso; si su día ya está cerrado, hoy sale de esa cuenta lo que entró. La nota vuelve a tenerlo a favor.'
+            ? `Queda en el historial con su motivo y su constancia, y la caja diaria anula su ingreso, ${SALVO_LO_ANOTADO}. Si su día ya está cerrado, hoy sale de esa cuenta lo que entró. La nota vuelve a tenerlo a favor.`
             : 'La factura vuelve a deberlo y la nota vuelve a tenerlo a favor. La caja no se mueve.'
         }
         ancho="md"

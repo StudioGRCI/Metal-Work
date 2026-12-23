@@ -1,5 +1,5 @@
 import type { Tono } from '@/components/ui/etiqueta-estado'
-import type { CodigoMoneda } from '@/lib/format'
+import { fecha, moneda, type CodigoMoneda } from '@/lib/format'
 
 /*
  * La caja diaria de Tesorería (migración 20261017200000): las etiquetas y las
@@ -28,6 +28,9 @@ export const ORIGEN_MOVIMIENTO: Record<string, string> = {
   PAGO_RXH_PERSONAL: 'Pago de recibo por honorarios del personal',
   PAGO_PLANILLA_DIARIA: 'Pago de planilla diaria',
   PAGO_TRIBUTO: 'Pago de orden de tributos',
+  GASTO_DEL_MES: 'Pago de gasto del mes',
+  PAGO_ACTIVO: 'Pago de un activo',
+  COBRO_VENTA_ACTIVO: 'Cobro de la venta de un activo',
   COBRO_FACTURA_VENTA: 'Cobro de factura de venta',
   DEVOLUCION_ORDEN_COMPRA: 'Devolución de proveedor (OC con boleta)',
   REEMBOLSO_NOTA_CREDITO: 'Devolución de proveedor (nota de crédito)',
@@ -48,6 +51,11 @@ export const PANTALLA_DEL_ORIGEN: Record<string, { ruta: string; nombre: string 
   PAGO_PLANILLA_DIARIA: { ruta: '/planilla-diaria', nombre: 'Planilla diaria' },
   // La orden pagada, con su botón de anular el pago (migración 20261230601000).
   PAGO_TRIBUTO: { ruta: '/tributos?ver=pagadas', nombre: 'Pago de tributos' },
+  // El gasto se anula en su mes y el pago del activo en la ficha del activo (migración 20270104300000):
+  // `cajaDelDia` lleva a cada uno; esto es adonde se va si no se pudo leer cuál es.
+  GASTO_DEL_MES: { ruta: '/costos/gastos-generales', nombre: 'Gastos del mes' },
+  PAGO_ACTIVO: { ruta: '/activos', nombre: 'Control de activos' },
+  COBRO_VENTA_ACTIVO: { ruta: '/activos', nombre: 'Control de activos' },
   COBRO_FACTURA_VENTA: { ruta: '/tesoreria/por-cobrar', nombre: 'Cuentas por cobrar' },
   // La devolución del proveedor se registra y se anula en la tarjeta de su OC con boleta.
   DEVOLUCION_ORDEN_COMPRA: { ruta: '/tesoreria/por-pagar#compras-con-boleta', nombre: 'Cuentas por pagar' },
@@ -57,6 +65,7 @@ export const PANTALLA_DEL_ORIGEN: Record<string, { ruta: string; nombre: string 
 
 /** Los orígenes que entran a la caja; los demás salen. */
 const TIPO_PROPIO_DEL_ORIGEN: Record<string, 'INGRESO' | 'EGRESO'> = {
+  COBRO_VENTA_ACTIVO: 'INGRESO',
   COBRO_FACTURA_VENTA: 'INGRESO',
   DEVOLUCION_ORDEN_COMPRA: 'INGRESO',
   REEMBOLSO_NOTA_CREDITO: 'INGRESO',
@@ -77,16 +86,23 @@ export function esExtorno(origen: string, tipo: 'INGRESO' | 'EGRESO') {
 }
 
 /**
- * Los dos avisos de la caja que Tesorería tiene que leer sin ir a buscarlos
+ * Los avisos de la caja que Tesorería tiene que leer sin ir a buscarlos
  * (`cajaTrasElPago`, `cajaTrasAnular`): `AvisoDeLaCaja` los abre solos. La
  * acción los pega detrás de su confirmación, así que se buscan dentro del
  * mensaje.
  */
 export const CAJA_SIN_LEER = 'No se pudo leer cómo quedó la caja diaria.'
 export const CAJA_NO_SE_MOVIO = 'La caja no se movió'
+/**
+ * Y el pago a cuenta que tomó la factura de otra OC del proveedor (regla 24):
+ * la fila de la OC todavía no lo dice, y es lo único que dice adónde fue la plata.
+ */
+export const SE_DESCONTO_DE_OTRA = 'Se descontó de otra'
+/** Y el pago a cuenta del que no se pudo leer adónde fue. */
+export const PAGO_A_CUENTA_SIN_LEER = 'No se pudo leer si ya se descontó'
 
 export function avisoDeCajaPideAtencion(mensaje: string) {
-  return mensaje.includes(CAJA_SIN_LEER) || mensaje.includes(CAJA_NO_SE_MOVIO)
+  return [CAJA_SIN_LEER, CAJA_NO_SE_MOVIO, SE_DESCONTO_DE_OTRA, PAGO_A_CUENTA_SIN_LEER].some((marca) => mensaje.includes(marca))
 }
 
 /** Una cuenta activa de la caja, para elegir de cuál salió un pago o a cuál entró un cobro. */
@@ -100,6 +116,119 @@ export type CuentaParaPagar = {
   fecha_inicio: string
   /** El último día cerrado: un pago de ese día o de antes ya no entra. */
   cerrada_hasta: string | null
+  /** Lo que Tesorería anotó a mano en ella, sigue vigente y no es todavía de ningún documento, para reconocer el pago o el cobro que ya está en la caja; `null` si no se pudo leer. */
+  a_mano: AnotadoAMano[] | null
+}
+
+/** Un movimiento escrito en Caja diaria, no por un pago del sistema. */
+export type AnotadoAMano = {
+  id: string
+  tipo: 'INGRESO' | 'EGRESO'
+  monto: number
+  /** Lo que todavía no es de ningún documento: un solo depósito puede pagar varias facturas (migración 20270104200000). */
+  queda: number
+  fecha: string
+  descripcion: string
+  operacion: string | null
+  /** El egreso con código interno suma al costeo de esa unidad mientras no lo tome un documento. */
+  codigo_interno: string | null
+}
+
+/** Cuántos días atrás se busca lo anotado a mano: lo que se registra tarde se registra a las semanas, no al año. */
+export const DIAS_DE_LO_ANOTADO = 90
+
+/**
+ * Lo que Tesorería ya anotó a mano en esa cuenta y puede ser el pago, el cobro o
+ * la devolución que está registrando, para que diga «Es este que ya anoté» y la
+ * caja no lo sume otra vez (StudioGRCI, 2026-12-23, punto 04).
+ *
+ * `iguales`: los del mismo lado a los que les queda justo ese importe, en la
+ * moneda de la cuenta; primero el del día más cercano al que se registra.
+ * `parte`: los más grandes de ese mismo día, porque un solo depósito puede ser
+ * de varios documentos; primero el que menos lo pasa. Los de otros días no: cualquier egreso grande serviría
+ * para cualquier pago chico y la lista no diría nada.
+ *
+ * La base vuelve a mirar todo lo que importa (`caja_tomar_lo_anotado`).
+ */
+export function anotadosQuePuedenSer(
+  cuenta: Pick<CuentaParaPagar, 'a_mano'>,
+  tipo: TipoDeLaCaja,
+  monto: string | number | null | undefined,
+  dia: string,
+): { iguales: AnotadoAMano[]; parte: AnotadoAMano[] } {
+  const nada = { iguales: [], parte: [] }
+  const texto = typeof monto === 'number' ? monto.toFixed(2) : normalizarMonto(monto ?? '')
+  if (!MONTO.test(texto)) return nada
+  const centimos = (n: number) => Math.round(n * 100)
+  const importe = centimos(Number(texto))
+  if (importe <= 0) return nada
+  const lado = tipo === 'pago' ? 'EGRESO' : 'INGRESO'
+  const delLado = (cuenta.a_mano ?? []).filter((m) => m.tipo === lado)
+  const lejos = (m: AnotadoAMano) => (dia ? Math.abs(Date.parse(m.fecha) - Date.parse(dia)) : 0)
+  return {
+    iguales: delLado.filter((m) => centimos(m.queda) === importe).sort((a, b) => lejos(a) - lejos(b)),
+    parte: delLado.filter((m) => m.fecha === dia && centimos(m.queda) > importe).sort((a, b) => a.queda - b.queda),
+  }
+}
+
+/**
+ * En la ventana de anular un pago o un cobro: qué hace la caja con lo suyo. El
+ * que tomó un movimiento anotado a mano no lo anula, porque ese dinero sí pasó
+ * por la cuenta (migración 20270104200000).
+ */
+export const SALVO_LO_ANOTADO = 'salvo que sea uno que ya habías anotado a mano: ese se queda en la caja'
+
+/** Lo mismo, cuando la pantalla ya sabe qué movió ese pago (`cajaDeLosPagos`). */
+export function laCajaAlAnular(mov: { cuenta: string; anotado: string | null } | undefined, tipo: TipoDeLaCaja = 'pago') {
+  if (!mov) return 'La caja diaria no cambia: este no la movió.'
+  if (mov.anotado) return `Lo que anotaste a mano en ${mov.cuenta} el ${fecha(mov.anotado)} se queda en la caja; si también sobra, anúlalo allí.`
+  return `Su ${tipo === 'pago' ? 'egreso' : 'ingreso'} en la caja diaria (${mov.cuenta}) se anula con él; si su día ya está cerrado, el extorno entra hoy.`
+}
+
+/**
+ * El rechazo de un pago que puede ser uno anotado a mano después de cargar la
+ * pantalla: la ventana no lo preguntó (`loAnotadoEntretanto`). No dice «no se
+ * registró»: si se perdió la respuesta de un envío anterior, ese pudo entrar.
+ */
+export function avisoDeLoAnotadoEntretanto(m: AnotadoAMano, cuenta: Pick<CuentaParaPagar, 'moneda'>, tipo: TipoDeLaCaja, seRepinta: boolean) {
+  const este = tipo === 'devolucion' ? 'esta devolución' : `este ${tipo}`
+  return `Falta una respuesta: en esa cuenta hay un ${tipo === 'pago' ? 'egreso' : 'ingreso'} igual anotado a mano que esta pantalla no mostraba (${detalleDeLoAnotado(m, cuenta)}). ${
+    seRepinta ? `Di debajo de la cuenta si es ${este} y vuelve a registrar.` : `El sistema se actualizó: vuelve a cargar la pantalla y di si es ${este}.`
+  }`
+}
+
+/** Con la lectura caída no se sabe si ya está: callarlo sería decir que no. */
+export const NO_SE_LEYO_LO_ANOTADO = 'No se pudo leer lo que anotaste a mano en la caja. Antes de registrarlo, mira en Caja diaria que no esté ya.'
+
+/** Cómo se dice «no es ninguno de estos» en cada formulario. */
+export const ES_OTRO: Record<TipoDeLaCaja, string> = { pago: 'No, es otro pago', cobro: 'No, es otro cobro', devolucion: 'No, es otra devolución' }
+
+/** Lo que encabeza la pregunta: qué hay ya en la cuenta por ese mismo importe. */
+export function preguntaDeLoAnotado(tipo: TipoDeLaCaja, cuantos: number) {
+  const que = tipo === 'pago' ? 'egreso' : 'ingreso'
+  const este = tipo === 'devolucion' ? 'esta devolución' : `este ${tipo}`
+  return cuantos === 1
+    ? `Ya anotaste a mano un ${que} igual en esta cuenta. ¿Es ${este}?`
+    : `Ya anotaste a mano ${cuantos} ${que}s iguales en esta cuenta. ¿Alguno es ${este}?`
+}
+
+/**
+ * El movimiento anotado, dicho en una línea: «09/12/2026 · S/ 100.00 · «Depósito
+ * de un cliente» · Op. 123». Si otro documento ya tomó una parte, cuánto queda.
+ */
+export function detalleDeLoAnotado(m: AnotadoAMano, cuenta: Pick<CuentaParaPagar, 'moneda'>) {
+  // El importe no se separa de su «S/» al partirse el renglón.
+  const importe = (n: number) => moneda(n, cuenta.moneda).replace(' ', '\u00a0')
+  const parcial = Math.round(m.queda * 100) < Math.round(m.monto * 100)
+  return [
+    fecha(m.fecha),
+    parcial ? `quedan ${importe(m.queda)} de ${importe(m.monto)}` : importe(m.monto),
+    `«${m.descripcion.trim()}»`,
+    m.operacion && `Op. ${m.operacion}`,
+    m.codigo_interno && `Código ${m.codigo_interno}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** Lo que se repite cada día en el estado de cuenta, para escribirlo igual siempre. */

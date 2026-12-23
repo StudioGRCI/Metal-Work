@@ -25,7 +25,8 @@ const pdf = (titulo) => pdfConTexto([`${titulo} (documento de prueba)`, `Unidad 
 const { pagina, ir, tomar } = await abrir({ video: import.meta.url, formato, cuenta: 'diseno' })
 const menu = pagina.locator('nav[aria-label="Menú principal"]')
 
-// 1. El código interno: su orden de trabajo y lo que Diseño entrega. Falta la ficha técnica.
+// 1. El código interno: arriba, su orden de trabajo y el salto a la ficha técnica; al final, la
+//    ficha con sus dos partes y «Lo que Diseño entrega» (la pantalla cambió el 2026-12-23).
 await ir(`/diseno/codigo?codigo=${encodeURIComponent(CODIGO)}`)
 const adjuntar = pagina.getByRole('button', { name: 'Adjuntar ficha técnica' }).first()
 await adjuntar.waitFor()
@@ -34,10 +35,13 @@ if ((await pagina.locator('main [data-ficha]').count()) > 0) {
   console.error(`${CODIGO} ya tiene ficha técnica: corre esta captura sobre un banco recién preparado.`)
   process.exit(1)
 }
-const falta = pagina.getByText(/Faltan las medidas generales y las vistas/).first()
-const entrega = pagina.getByText(/Falta: ficha técnica/).first()
-await tomar('01-codigo', { entrada: menu.getByRole('link', { name: 'Planos', exact: true }), falta: cenido(falta), entrega: cenido(entrega) }, { arriba: pagina.locator('main h1').first() })
-await tomar('02-partes', { medidas: partes.nth(0), vistas: partes.nth(1), adjuntar }, { arriba: pagina.locator('main h1').first() })
+const ficha = pagina.locator('#ficha-tecnica')
+const loQueEntrega = pagina.locator('[data-tarjeta-lo-que-debe]')
+const falta = ficha.getByText(/Faltan las medidas generales y las vistas/).first()
+const entrega = loQueEntrega.getByText(/Falta: ficha técnica/).first()
+await tomar('01-codigo', { entrada: menu.getByRole('link', { name: 'Planos', exact: true }), salto: pagina.getByRole('link', { name: 'Ir a la ficha técnica' }) }, { arriba: pagina.locator('main h1').first() })
+await tomar('02-partes', { falta: cenido(falta), medidas: partes.nth(0), vistas: partes.nth(1), adjuntar }, { arriba: ficha })
+await tomar('02-entrega', { entrega: cenido(entrega) }, { arriba: loQueEntrega })
 
 // 2. La ventana: un campo para las medidas generales y otro para las vistas.
 await adjuntar.click()
@@ -58,10 +62,10 @@ await guardar.click()
 await ventana.waitFor({ state: 'detached', timeout: 30000 })
 const completa = pagina.getByText('Medidas y vistas adjuntas', { exact: true }).first()
 await completa.waitFor({ timeout: 30000 })
-await tomar('05-completa', { completa: cenido(completa), medidas: partes.nth(0), vistas: partes.nth(1) }, { arriba: pagina.locator('main h1').first() })
-const cuatro = pagina.getByText(/^4 de 4/).first()
+await tomar('05-completa', { completa: cenido(completa), medidas: partes.nth(0), vistas: partes.nth(1) }, { arriba: ficha })
+const cuatro = loQueEntrega.getByText(/^4 de 4/).first()
 await cuatro.waitFor({ timeout: 20000 })
-await tomar('06-entrega', { entrega: cenido(cuatro) }, { arriba: pagina.locator('main h1').first() })
+await tomar('06-entrega', { entrega: cenido(cuatro) }, { arriba: loQueEntrega })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Diseño adjuntó la ficha técnica de ${CODIGO}: medidas generales y vistas.`)

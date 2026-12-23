@@ -1,9 +1,9 @@
 import type { FotoSsoma } from '@/lib/datos/ssoma'
 
-/** Las fotos de un reporte, de un cierre o de una charla: cada una abre su enlace firmado en otra pestaña. */
+/** Las fotos de un reporte, de un cierre o de una charla: cada una se abre en el visor, y ahí se pasa a la siguiente. */
 export function Galeria({ fotos, texto }: { fotos: FotoSsoma[]; texto: (f: FotoSsoma) => string }) {
   return (
-    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" data-visor-grupo="">
       {fotos.map((f) => (
         <li key={f.id}>
           {f.enlace ? (

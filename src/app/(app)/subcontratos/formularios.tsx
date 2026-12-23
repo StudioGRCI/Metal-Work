@@ -27,7 +27,7 @@ import {
 } from '@/lib/dominio/subcontratos'
 import { BANCOS_SUGERIDOS, rucEsValido } from '@/lib/dominio/proveedores'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
-import { navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { laIdaSigueEnPie, navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, suVentanaSigueAbierta, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
 import { adjuntarContratoSubcontrato, guardarSubcontratista, pasarSubcontratista, registrarSubcontrato } from './acciones'
 
@@ -198,6 +198,10 @@ function FormularioSubcontrato({
         dice: pendiente ? 'El subcontrato quedó registrado, pero su contrato no se adjuntó.' : 'El subcontrato quedó registrado.',
         enlace: pendiente ? 'Adjuntarlo en el subcontrato' : 'Ver el subcontrato',
       })
+      // La ida es la que cierra esta ventana. Si no sale («Atrás» con él en
+      // camino) y la persona vuelve, quedaba abierta, llena y con otro número
+      // listo: un segundo toque registraba otro SC.
+      if (!laIdaSigueEnPie(desde) && suVentanaSigueAbierta(desde)) alCancelar()
     },
     // Sin `refrescar: false` aunque el ok navegue: tras «ya quedó» o sin respuesta
     // no se navega, y al cerrar la lista tiene que mostrar el subcontrato que
