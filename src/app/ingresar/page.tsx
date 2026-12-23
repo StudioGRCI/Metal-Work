@@ -17,7 +17,7 @@ export default async function PaginaIngreso({ searchParams }: PageProps<'/ingres
     'sin-perfil':
       'Tu cuenta existe pero todavía no tiene un perfil en el sistema. Pídele al administrador que te dé de alta y vuelve a entrar.',
     inactivo:
-      'Tu cuenta está dada de baja. Si crees que es un error, comunícate con el administrador.',
+      'Tu cuenta está dada de baja. Si crees que es un error, comunícate con el administrador. Si ya te reactivaron, vuelve a entrar.',
   }
   const aviso = motivo ? AVISOS[motivo] : null
 

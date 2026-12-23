@@ -14,6 +14,7 @@ import { Insignia, Punto, TONOS, type Tono } from '@/components/ui/etiqueta-esta
 import { Progreso } from '@/components/ui/progreso'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { codigoDeCosteoDeLaOt } from '@/lib/dominio/codigos-internos'
 import { ESTADO_OT, ORDEN_ESTADO_OT, PRIORIDAD, definir } from '@/lib/dominio/estados'
 import { situacionDeEntrega } from '@/lib/dominio/expediente'
 import { nombreDeUnidadOCodigo, nombreVaTenue } from '@/lib/dominio/unidades'
@@ -311,7 +312,14 @@ async function OrdenesDelTaller({ perfil }: { perfil: PerfilSesion }) {
   // El margen se ve solo con el precio de venta a la vista: la misma llave que `margen_ot`.
   const verMargen = verCosteo && puede(perfil, 'cotizaciones.ver_pdf_comercial')
   const costos = verCosteo
-    ? await costoDeOrdenes(enTaller.ordenes, { conMargen: verMargen })
+    ? await costoDeOrdenes(
+        // La garantía y el mantenimiento cuestan en el código de su OT: con el de su unidad salía aquí el costo de la fabricación.
+        enTaller.ordenes.map((o) => ({
+          id: o.id,
+          codigo_interno: codigoDeCosteoDeLaOt({ tipo_trabajo: o.tipo_trabajo ?? '', numero: o.numero ?? '' }, o.codigo_interno),
+        })),
+        { conMargen: verMargen },
+      )
     : null
   // Para el pie de «Órdenes abiertas»: un número suelto no dice si son muchas
   // o pocas hasta que se ve contra el total registrado.
@@ -485,6 +493,11 @@ async function OrdenesDelTaller({ perfil }: { perfil: PerfilSesion }) {
                                       {tramos(`${costo.cierre ? 'Margen al cierre' : 'Margen a hoy'} ${porcentajeYMonto(costo.margenPct, costo.margenPen, 'PEN', 1)}`)}
                                     </span>
                                   )}
+                                  {costo.margenDeHoy && (
+                                    <span className="block text-texto-suave">
+                                      {costo.margenPct === null ? 'Se cerró sin margen; hoy' : 'Hoy'} sería {porcentaje(costo.margenDeHoy.pct, 1)}
+                                    </span>
+                                  )}
                                   {costo.semaforo && costo.consumidoPct !== null && (
                                     <span
                                       className={cn(
@@ -510,7 +523,7 @@ async function OrdenesDelTaller({ perfil }: { perfil: PerfilSesion }) {
                                       {costo.sinPrecio} {costo.sinPrecio === 1 ? 'despacho' : 'despachos'} sin precio
                                     </span>
                                   )}
-                                  {costo.cierre && <span className="block text-texto-suave">Costeo cerrado en {moneda(costo.cierre.costo)}</span>}
+                                  {costo.cierre && <span className="block text-texto-suave">{tramos(`Costeo cerrado en ${moneda(costo.cierre.costo)}`)}</span>}
                                   {costo.sinCosto > 0 && <span className="block text-aviso">Horas sin costo</span>}
                                   {costo.sinCambio > 0 && <span className="block text-aviso">Falta tipo de cambio</span>}
                                 </>

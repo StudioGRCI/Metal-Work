@@ -147,6 +147,8 @@ export async function cambiarClave(_previo: unknown, datos: FormData): Promise<R
 
   if (error) return { ok: false, error: mensajeDeError(error) }
 
+  // La suya cerró también esta sesión: repintar la pantalla lo llevaría al ingreso.
+  if (analisis.data.id === perfil.id) return { ok: true, mensaje: 'Contraseña cambiada. Anótala: el sistema te la va a pedir para seguir.' }
   revalidatePath('/personal')
   return { ok: true, mensaje: 'Contraseña cambiada. Anótala: no se vuelve a mostrar.' }
 }

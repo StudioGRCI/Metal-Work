@@ -514,7 +514,7 @@ export async function ordenesPorEntrega(limite = 8) {
   const { data, error, count } = await supabase
     .from('ot_resumen')
     .select(
-      'id, numero, estado, prioridad, cliente_id, cliente, placa, unidad_id, codigo_interno, numero_chasis, marca, modelo, avance_porcentaje, fecha_entrega_comprometida, dias_atraso',
+      'id, numero, tipo_trabajo, estado, prioridad, cliente_id, cliente, placa, unidad_id, codigo_interno, numero_chasis, marca, modelo, avance_porcentaje, fecha_entrega_comprometida, dias_atraso',
       { count: 'exact' },
     )
     .in('estado', ESTADOS_ABIERTOS)

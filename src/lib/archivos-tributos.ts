@@ -7,8 +7,9 @@ import { anotarSinDejarloSuelto } from '@/lib/subida-privada'
 import { createClient } from '@/lib/supabase/client'
 
 /**
- * Subir la declaración de una orden de tributos (Contabilidad) o la constancia
- * de su pago (Tesorería), desde el navegador (migración 20261230601000). Bucket
+ * Subir la declaración de una orden de tributos o el comprobante de su
+ * compensación (Contabilidad), o la constancia de su pago (Tesorería), desde el
+ * navegador (migración 20261230601000). Bucket
  * `tributos`, ruta `{orden}/{archivo}`: la carpeta de la declaración es el id
  * con que la orden se va a emitir. Después `anotar` la registra; si no entra, el
  * archivo se quita, y sin respuesta se pregunta otra vez con la misma ruta
