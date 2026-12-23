@@ -4,6 +4,7 @@ import { Fragment } from 'react'
 
 import { SeparadoPara } from '@/components/almacen/separado-para'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Paginacion } from '@/components/estructura/paginacion'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { TituloConAyuda } from '@/components/estructura/titulo-con-ayuda'
@@ -199,6 +200,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
         titulo="Kardex de Almacén"
         ayuda="Ingresos, egresos e historial de movimientos con el saldo de cada material. Toda salida queda vinculada a un vehículo o al código de su unidad."
       />
+      <IrALaTarjetaDelAviso siNoEsta="El ingreso del aviso ya no está por validar: ya se validó o la compra se anuló." />
 
       {/* Las acciones van en su propia fila, a todo el ancho, y no en las del
           encabezado: así «Sin internet» queda en la esquina derecha. Primero lo
@@ -206,7 +208,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
           conteo inicial, que se hace una vez, va al final (iba segundo y
           empujaba «Registrar ingreso» al cuarto lugar). */}
       {(puedeSalida || puedeIngreso) && (
-        <div className="-mt-3 mb-5 flex flex-wrap items-start gap-2">
+        <div className="-mt-3 mb-5 flex [[data-aviso-sin-su-fila]+&]:mt-0 flex-wrap items-start gap-2">
           {puedeSalida && (
             <NuevaSalida
               materiales={materiales.map((m) => {

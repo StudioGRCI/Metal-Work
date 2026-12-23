@@ -1,6 +1,7 @@
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
@@ -100,6 +101,7 @@ export default async function PaginaRecibosPorHonorarios({ searchParams }: { sea
         }
         migas={[{ titulo: 'Tesorería' }, { titulo: 'Recibos por honorarios' }]}
       />
+      <IrALaTarjetaDelAviso siNoEsta="El recibo del aviso no está en lo que se ve aquí: ya se pagó o se anuló. Los pagados están en «Pagados»." />
 
       {veSubcontratos && vePersonal && (
         <PastillaFiltro
@@ -197,7 +199,7 @@ function Fila({
   // El de mano de obra se paga cuando Gerencia aprobó su costo (migración 20261214100000); la base lo exige igual.
   const espera = esperaDeGerencia(r.subcontrato)
   return (
-    <li className="space-y-2 px-4 py-3" data-recibo={r.numero}>
+    <li className="space-y-2 px-4 py-3" data-recibo={r.numero} data-fila-de={r.id}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium text-texto">{sub?.nombre ?? 'Subcontratista'}</p>

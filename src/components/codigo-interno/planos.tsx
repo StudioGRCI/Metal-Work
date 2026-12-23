@@ -73,7 +73,7 @@ export function ListaPlanos({
         <Pliegue titulo={`${anulados.length} ${anulados.length === 1 ? 'plano anulado' : 'planos anulados'}`} enCaja className="text-sm">
           <ul className="space-y-2">
             {anulados.map((p) => (
-              <li key={p.id} data-plano={p.id}>
+              <li key={p.id} data-plano={p.id} data-fila-de={p.id}>
                 <p className="text-texto line-through">
                   {p.numero} · {p.nombre} <span className="text-texto-suave">({p.area})</span>
                 </p>
@@ -104,7 +104,7 @@ function FilaPlano({
 }) {
   const vigente = p.revision_id ? lecturas?.get(p.revision_id) : undefined
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 p-3" data-plano={p.id}>
+    <li className="flex flex-wrap items-start justify-between gap-3 p-3" data-plano={p.id} data-fila-de={p.id}>
       {/* Con su ancho: en el teléfono los botones bajan, en vez de dejarle al nombre una palabra por renglón. */}
       <div className="min-w-0 flex-1 basis-64 space-y-1">
         <p className="font-medium text-texto">

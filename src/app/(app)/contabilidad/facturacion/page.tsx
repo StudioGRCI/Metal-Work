@@ -2,6 +2,7 @@ import { Download, FileText, Hourglass, ReceiptText, UserRoundX } from 'lucide-r
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { FacturaDeVenta } from '@/components/finanzas/factura-de-venta'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { Insignia } from '@/components/ui/etiqueta-estado'
@@ -228,6 +229,7 @@ export default async function PaginaFacturacion() {
           bandeja.some((c) => c.unidades.length > 1) ? ' La cotización de varias unidades lleva un código por unidad: la factura dice de cuál es, o que es por toda la cotización.' : ''
         }`}
       />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso no está en lo que se ve aquí: ya se facturó o cambió de estado." />
 
       <div className="space-y-5">
       {cotizaciones.length > 0 && (
@@ -288,7 +290,7 @@ export default async function PaginaFacturacion() {
             const sinOt = quedan - conOt.length - sinCodigo.length
             return (
               // Con `id`: el aviso de la campana aterriza en esta cotización (`#id`).
-              <li key={c.cotizacion_id} id={c.cotizacion_id ?? undefined} className="scroll-mt-20" data-cotizacion={c.numero ?? undefined}>
+              <li key={c.cotizacion_id} id={c.cotizacion_id ?? undefined} data-fila-de={c.cotizacion_id ?? undefined} className="scroll-mt-20" data-cotizacion={c.numero ?? undefined}>
                 <Tarjeta>
                   <TarjetaCuerpo className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">

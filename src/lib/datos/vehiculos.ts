@@ -263,8 +263,9 @@ export async function otsParaIngreso(): Promise<OtParaIngreso[]> {
 
 /**
  * Lo que espera la salida de un vehículo de trabajo: el 100 % del avance de su
- * código y la revisión de Tesorería atendida (migración 20261020166000). Los
- * mensajes los escribe la base; `null` es que no falta nada.
+ * código con las etapas de sus áreas cerradas (migración 20270101100000) y la
+ * revisión de Tesorería atendida (migración 20261020166000). Los mensajes los
+ * escribe la base; `null` es que no falta nada.
  */
 export type EstadoDeSalida = {
   exige: boolean
@@ -273,8 +274,10 @@ export type EstadoDeSalida = {
   falta_para_pedir: string | null
   falta_para_salir: string | null
   /**
-   * Si entró por garantía o por mantenimiento: el número de esa OT, que es lo
-   * que espera la salida en vez del avance (el motivo del ingreso dice cuál).
+   * El número de la OT que da la salida en vez del avance: la de garantía o de
+   * mantenimiento, la que anuló Gerencia con el vehículo adentro, o la de un
+   * código sin etapas que Administración dio por terminada
+   * (`comoVaLaOtDelVehiculo` la nombra).
    */
   garantia_ot: string | null
   /** «TERMINADA» cuando Administración dio por terminado su trabajo; si no, el estado de la OT. */
@@ -301,6 +304,22 @@ export async function estadosDeSalida(ids: string[]): Promise<Map<string, Estado
     })
   }
   return estados
+}
+
+/**
+ * El id de la OT que da la salida, por su número, para enlazarla. No siempre es
+ * la del ingreso: el vehículo que entró con una OT anulada sale con la que la
+ * reemplazó. `null` si quien mira no la lee, o no se pudo leer: entonces se
+ * nombra sin enlace.
+ */
+export async function idDeLaOtDeLaSalida(numero: string): Promise<string | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('ordenes_trabajo').select('id').eq('numero', numero).maybeSingle()
+  if (error) {
+    console.error(`No se pudo leer la OT con que sale el vehículo: ${error.message}`)
+    return null
+  }
+  return data?.id ?? null
 }
 
 /** Una foto del ingreso o de la salida, con su enlace firmado por una hora. */
@@ -437,12 +456,28 @@ export type RevisionPendiente = {
   solicitante: string | null
   creado_en: string
   escaneo: string | null
+  /**
+   * Gerencia anuló la OT con el vehículo adentro y ninguna otra la reemplaza: su número, y la
+   * cotización y la unidad de donde sale lo cobrado, porque el código ya no tiene OT que lo diga.
+   */
+  ot_anulada: { numero: string; cotizacion_id: string | null; unidad: number } | null
 }
+
+/** PostgREST no conoce la función (PGRST202), o Postgres no la tiene (42883). */
+const faltaLaFuncion = (e: { code?: string }) => e.code === 'PGRST202' || e.code === '42883'
 
 export async function revisionesDeSalidaPendientes(): Promise<RevisionPendiente[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('revisiones_de_salida_pendientes')
+  const [{ data, error }, anuladas] = await Promise.all([
+    supabase.rpc('revisiones_de_salida_pendientes'),
+    supabase.rpc('salidas_por_revisar_de_ot_anulada'),
+  ])
   if (error) throw new Error(`No se pudieron leer las salidas por revisar: ${error.message}`)
+  // Mientras producción no tenga la migración 20270101100000, se ve como hasta hoy.
+  if (anuladas.error && !faltaLaFuncion(anuladas.error)) {
+    throw new Error(`No se pudo leer qué salidas son de una OT anulada: ${anuladas.error.message}`)
+  }
+  const deOtAnulada = new Map((anuladas.data ?? []).flatMap((a) => (a.revision_id ? [[a.revision_id, a] as const] : [])))
   const filas = data ?? []
   const rutas = filas.flatMap((f) => (f.escaneo_ruta ? [f.escaneo_ruta] : []))
   const enlaces: Record<string, string> = {}
@@ -465,8 +500,12 @@ export async function revisionesDeSalidaPendientes(): Promise<RevisionPendiente[
             solicitante: f.solicitante,
             creado_en: f.creado_en ?? '',
             escaneo: f.escaneo_ruta ? (enlaces[f.escaneo_ruta] ?? null) : null,
+            ot_anulada: laAnulada(deOtAnulada.get(f.id)),
           },
         ]
       : [],
   )
 }
+
+const laAnulada = (a: { ot_numero: string | null; cotizacion_id: string | null; numero_de_unidad: number | null } | undefined) =>
+  a?.ot_numero ? { numero: a.ot_numero, cotizacion_id: a.cotizacion_id, unidad: a.numero_de_unidad ?? 1 } : null

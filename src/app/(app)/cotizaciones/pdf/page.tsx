@@ -305,6 +305,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
           )
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="La cotización del aviso no está en lo que se ve aquí: cambió de estado o se archivó. Búscala por su número o su cliente." />
 
       {params.descarga === 'fallo' && (
         <AvisoEnfocado rol="alert" className="mb-5">
@@ -417,7 +418,6 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
         </Tarjeta>
       ) : (
         <ul className="space-y-3">
-          <IrALaTarjetaDelAviso />
           {visibles.map((c) => {
             const estado = ESTADOS[c.estado ?? ''] ?? { etiqueta: c.estado ?? '—', tono: 'neutro' as const }
             // La archivada no se revisa, ni se corrige, ni se quita: primero se desarchiva (la base lo impide).

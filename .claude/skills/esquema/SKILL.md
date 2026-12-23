@@ -90,7 +90,9 @@ npx tsc --noEmit && npx eslint && npx next build
 - **El estado de la OT no se pone a mano: sale de lo registrado** (migración
   `20261221100000`). La OT pasa sola a «En proceso» con el primer registro del
   taller (la etapa del código que marca su área, el reporte diario, un visto
-  bueno de la ficha) y a «Terminada» cuando su código llega al 100 %; el acta,
+  bueno de la ficha) y a «Terminada» cuando Maestranza, Producción y Acabados
+  cierran su etapa con el código al 100 % (migración `20270101100000`; sin
+  etapas, con `dar_por_terminada_la_ot` de Administración); el acta,
   la confirmación de la salida y la salida física las registra Administración
   (`ordenes.entregar`). Con la sesión del administrador quedan solo
   «Programada» (la OT que todavía no empieza) y el reporte de la hoja de la OT,
@@ -176,6 +178,36 @@ por trigger— tras el cual el documento queda congelado como evidencia. El
 patrón está en `20260101000034_anular_no_borrar.sql`: trigger propio de
 anulación, `fn_..._bloquear_borrado` que siempre levanta excepción, la
 política `borrar_*` eliminada y el `grant delete` revocado.
+
+## Un aviso nuevo (`notificaciones`)
+
+La revisión del 2026-12-23 abrió las 129 clases de aviso con la cuenta de cada
+puesto y miró la base viva: 464 de 601 sin leer, y diez «Compra por aprobar» ya
+decididas. Una función que manda un aviso dice cinco cosas, no una:
+
+1. **A quién:** al puesto que puede abrir esa pantalla y hacer lo que pide
+   (cruzar `roles_permisos` con la ruta). La respuesta a una persona va con
+   `quien_sigue_con_esto(persona, permiso)`: si ya no tiene cuenta o cambió de
+   puesto, a su puesto.
+2. **Adónde:** la ruta que abre **esa** fila, con su filtro si la lista no la
+   trae de entrada, `origen_tabla` y `origen_id`. La pantalla lleva
+   `<IrALaTarjetaDelAviso siNoEsta="…"/>` y su fila `data-fila-de`; el prefijo
+   de la fila, en `destino-aviso.ts`.
+3. **Cuándo se cierra:** si pide algo, su clase va en `cerrar_avisos_cumplidos`
+   y su tabla lleva `trg_avisos_cumplidos` (migración `20270115500000`). Si solo
+   cuenta algo, no se cierra solo.
+   «Hecho» se mira en **todo** lo que el documento debe, no en el primer papel
+   que llega: la primera versión daba por pagada la OC con una factura parcial y
+   por resueltas dos devoluciones con una nota de crédito (check 598). Lo que se
+   puede deshacer —la venta anulada, la avería que vuelve— tiene que volver a
+   avisar o no cerrarse. La cuenta que ya existe se llama, no se copia
+   (`compra_facturada_entera`, `devolucion_reembolsada`, `metrado_por_linea`).
+4. **A cuál reemplaza:** si se repite con otra fecha, su `familia_del_aviso`.
+5. **Qué dice:** el motivo que escribió la persona va con `resumen_para_aviso`,
+   nunca con `left(…, n)`, que cortaba palabras a la mitad.
+
+Los títulos son la llave de 3 y 4: cambiar el texto de uno obliga a cambiarlo
+también ahí. Los checks 596, 597 y 598 lo prueban.
 
 ## Trampas
 

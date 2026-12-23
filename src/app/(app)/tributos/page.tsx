@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
@@ -115,6 +116,7 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
         acciones={emite && <EmitirOrden hoy={hoy} vigentes={vigentes} rechazadas={rechazadas} />}
         estado={emite || aprueba ? <EstadoDeLasOrdenes /> : undefined}
       />
+      <IrALaTarjetaDelAviso siNoEsta="La orden del aviso no está en lo que se ve aquí: cambió de estado. Mírala en las otras pestañas." />
 
       <PastillaFiltro
         ruta="/tributos"
@@ -195,7 +197,7 @@ function Fila({
   const emiteDeNuevo = emite && o.enQueVa === 'RECHAZADA' && !o.reemplazadaPor
   const anula = emite && espera
   return (
-    <li id={`opt-${o.id}`} className="scroll-mt-20 space-y-2 px-4 py-3 target:bg-acento-suave" data-orden-tributo={o.numero} data-en-que-va={o.enQueVa}>
+    <li id={`opt-${o.id}`} data-fila-de={o.id} className="scroll-mt-20 space-y-2 px-4 py-3 target:bg-acento-suave" data-orden-tributo={o.numero} data-en-que-va={o.enQueVa}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
           <p className="font-medium text-texto">{texto}</p>

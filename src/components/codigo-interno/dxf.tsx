@@ -45,7 +45,7 @@ export function ListaDxf({
       {porEnvio(archivos).map((grupo) => {
         const v = lecturas?.get(grupo[0].envio)
         return (
-        <li key={grupo[0].envio} className="p-3" data-envio={grupo[0].envio}>
+        <li key={grupo[0].envio} className="p-3" data-envio={grupo[0].envio} data-fila-de={grupo.map((d) => d.id).join(' ')}>
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium wrap-anywhere text-texto">{grupo[0].descripcion}</p>

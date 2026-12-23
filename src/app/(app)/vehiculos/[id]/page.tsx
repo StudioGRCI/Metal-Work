@@ -9,6 +9,7 @@ import {
   cargarVehiculo,
   codigosParaEnlazar,
   estadosDeSalida,
+  idDeLaOtDeLaSalida,
   puntosDeFicha,
   revisionesDeSalida,
   type EstadoDeSalida,
@@ -19,6 +20,7 @@ import {
 import { esCodigoDeOt } from '@/lib/dominio/codigos-internos'
 import { definirRevisionSalida } from '@/lib/dominio/ficha-vehiculo'
 import { conQueVuelveDelArenado, MOTIVO_VEHICULO } from '@/lib/dominio/requerimientos'
+import { comoVaLaOtDelVehiculo } from '@/lib/dominio/salida-del-vehiculo'
 import { fechaHora, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -69,6 +71,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
   ])
   const estado = estados.get(r.id)
   const verOt = puede(perfil, 'ordenes.ver')
+  const otDeLaSalida = verOt && estado?.garantia_ot ? await idDeLaOtDeLaSalida(estado.garantia_ot) : null
 
   return (
     <>
@@ -125,16 +128,13 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
             {r.codigo_interno && (r.placa || r.chasis) && !esCodigoDeOt(r.codigo_interno) && (
               <Dato titulo="Código interno">{r.codigo_interno}</Dato>
             )}
-            {/* Garantía y mantenimiento van por su OT: la salida espera que Administración dé por terminado el trabajo. */}
+            {/* La salida que da su OT y no el avance: la garantía y el mantenimiento, que Administración da por
+                terminados, la OT anulada y la de un código sin etapas que Administración dio por terminada. */}
             {estado?.exige && estado.garantia_ot ? (
-              <Dato titulo={r.motivo === 'MANTENIMIENTO' ? 'OT de mantenimiento' : 'OT de garantía'}>
+              <Dato titulo={comoVaLaOtDelVehiculo(r.motivo, estado.garantia_estado).titulo}>
                 <span data-garantia-salida={estado.garantia_estado ?? ''}>
-                  <OtDelIngreso codigo={estado.garantia_ot} orden={verOt ? r.orden_id : null} /> ·{' '}
-                  {estado.garantia_estado === 'TERMINADA'
-                    ? r.motivo === 'MANTENIMIENTO' ? 'terminado' : 'terminada'
-                    : estado.garantia_estado === 'ANULADA'
-                      ? 'OT anulada'
-                      : 'por terminar'}
+                  <OtDelIngreso codigo={estado.garantia_ot} orden={otDeLaSalida} /> ·{' '}
+                  {comoVaLaOtDelVehiculo(r.motivo, estado.garantia_estado).situacion}
                 </span>
               </Dato>
             ) : (
@@ -344,12 +344,14 @@ function RevisionDeTesoreria({
   const esperando = ultima?.estado === 'PENDIENTE'
   const revisada = ultima?.estado === 'ATENDIDA'
   const lista = Boolean(ficha?.salida_cerrada_en && ficha.escaneo_ruta)
+  // Con el visto y algo más pendiente (otra OT de la unidad por terminar), «puede salir» no es cierto.
+  const etiqueta = ultima && (revisada && !salio && estado?.falta_para_salir ? 'Revisada por Tesorería' : definirRevisionSalida(ultima.estado).etiqueta)
   return (
     <Tarjeta id="revision-salida">
       <TarjetaCabecera
         titulo="Revisión de Tesorería para la salida"
         ayuda="Antes de entregar el vehículo, Tesorería revisa lo que le pidas (por ejemplo, si el cliente pagó). Se pide con la ficha de salida cerrada y su escaneo firmado."
-        acciones={ultima && <Insignia tono={definirRevisionSalida(ultima.estado).tono}>{definirRevisionSalida(ultima.estado).etiqueta}</Insignia>}
+        acciones={ultima && <Insignia tono={definirRevisionSalida(ultima.estado).tono}>{etiqueta}</Insignia>}
       />
       <TarjetaCuerpo className="space-y-4">
         {puedePedir && esperando && (
@@ -366,8 +368,8 @@ function RevisionDeTesoreria({
                 ? 'Se pide cuando Administración dé por terminado el mantenimiento.'
                 : 'Se pide cuando Administración dé por terminada la garantía.'
               : porEnlazar
-                ? 'Se pide cuando tenga su OT y su código llegue al 100 % del avance.'
-                : 'Se pide cuando el código llegue al 100 % del avance.'}
+                ? 'Se pide cuando tenga su OT y su código esté terminado.'
+                : 'Se pide cuando el código esté terminado.'}
           </p>
         ) : lista ? (
           <PedirRevision registro={registro} solicitud={crypto.randomUUID()} />

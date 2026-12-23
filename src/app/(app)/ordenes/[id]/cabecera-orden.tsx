@@ -19,7 +19,9 @@ import {
   comoVaElEstado,
   elEstadoSaleDeLoRegistrado,
   lineaDeQueFaltaElActa,
+  loQueEsperaSuTermino,
   loQueFaltaParaElActa,
+  seDaPorTerminadaAMano,
   sinRepetirElDia,
 } from '@/lib/dominio/estado-de-la-ot'
 import { situacionDeEntrega } from '@/lib/dominio/expediente'
@@ -127,6 +129,8 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
       tipo_trabajo: orden.tipo_trabajo,
       plan_etapas_manual: orden.plan_etapas_manual,
       porCodigo: Boolean(orden.avance_del_codigo),
+      termino: comoAvanza.termino,
+      terminoSinLeer: comoAvanza.terminoSinLeer,
       liberada: comoAvanza.liberada,
     },
     comoAvanza.reglas,
@@ -163,6 +167,16 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
   const faltaElActaEnLaLinea =
     seDiceQueFaltaElActa === 'linea' ? lineaDeQueFaltaElActa(comoAvanza.reglas, comoAvanza.liberada) : null
   const porQueYQueSigue = [motivo, como.sigue, faltaElActaEnLaLinea].filter(Boolean).join(' ')
+  // El código sin etapas: con el 100 % reportado, a quien la da por terminada
+  // se le pide; y ya dada por terminada, lo que anotó va a la vista de todos.
+  // Si después el código recibió etapas, mandan ellas y la nota ya no vale.
+  const termino = comoAvanza.termino
+  const esperaQueLaTermine =
+    termino !== null && termino.avance >= 100 && puede(perfil, 'ordenes.editar') && seDaPorTerminadaAMano({ ...orden, termino }, comoAvanza.reglas)
+  // Ya la dieron por terminada y sigue sin cambiar: sin decirlo, parecía que faltaba darla por terminada.
+  const esperaSuTermino = loQueEsperaSuTermino({ ...orden, termino }, comoAvanza.reglas)
+  const notaDelTermino =
+    termino && !termino.conEtapas && ['TERMINADA', 'ENTREGADA', 'FACTURADA'].includes(orden.estado) ? termino.porAdministracion : null
 
   // Comparación de texto contra la fecha de hoy en el taller: son fechas planas
   // YYYY-MM-DD y `hoyLima()` da la del taller, no la de UTC, que de noche ya va
@@ -250,6 +264,9 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
               sinLiberar: comoAvanza.liberada === false,
               yaLiberada: comoAvanza.liberada === true,
               tipoTrabajo: orden.tipo_trabajo,
+              estadoSegun: orden.estado_segun,
+              planDeEtapas: orden.plan_etapas_manual,
+              termino,
             }}
             permisos={perfil.permisos}
             esAdmin={perfil.rol.codigo === 'ADMIN'}
@@ -373,6 +390,27 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
               </Link>
             </>
           )}
+        </p>
+      )}
+
+      {esperaQueLaTermine && (
+        <p className="mb-4 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso" data-por-terminar="">
+          <strong>Por terminar.</strong> El taller lleva reportado el 100 %. Cuando la unidad esté lista, usa «Dar por terminada».
+        </p>
+      )}
+      {esperaSuTermino && termino?.porAdministracion && (
+        <p className="mb-4 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-aviso" data-espera-su-termino="">
+          <strong>
+            {termino.porAdministracion.puesto ?? 'Administración'} ya la dio por terminada el{' '}
+            <span className="tabular">{fecha(termino.porAdministracion.en)}</span>, y su estado todavía no cambia.
+          </strong>{' '}
+          {esperaSuTermino}
+        </p>
+      )}
+      {notaDelTermino?.nota && (
+        <p className="mb-4 rounded-[var(--radius-base)] bg-superficie-2 px-3 py-2 text-sm text-texto" data-nota-del-termino={notaDelTermino.avance}>
+          <strong>{notaDelTermino.puesto ?? 'Administración'} la dio por terminada con el {notaDelTermino.avance} % reportado:</strong>{' '}
+          {notaDelTermino.nota}
         </p>
       )}
 

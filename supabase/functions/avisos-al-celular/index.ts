@@ -10,8 +10,14 @@
  *   - entregado al servicio del navegador → `ultimo_envio_en`;
  *   - el aparato ya no existe (404 o 410: desinstaló la app, borró los datos
  *     del navegador o quitó el permiso) → se quita, para no seguir intentando;
+ *   - un tropiezo del servicio (429, 5xx o sin conexión) → un segundo intento a
+ *     los 3 segundos, y si tampoco sale, lo de abajo;
  *   - cualquier otro fallo → `ultimo_error`, una frase corta (nunca lo que
  *     contestó el servicio), y el aviso sigue en la campana.
+ *
+ * Contesta enseguida y manda después (`EdgeRuntime.waitUntil`): la base espera
+ * 10 segundos, y un aparato lento la dejaba anotando «se acabó el tiempo» de un
+ * aviso que sí salió. Sin EdgeRuntime (el banco local), manda y contesta la cuenta.
  *
  * Solo escribe a los servicios de avisos de Google, Apple, Mozilla y
  * Microsoft: la base no anota otras direcciones, y aquí se mira otra vez.
@@ -67,8 +73,27 @@ function motivoDelFallo(estado: number | undefined) {
   return 'No se pudo conectar con el servicio de avisos.'
 }
 
+/** Un tropiezo que se puede pasar solo; lo demás (claves, tamaño) daría lo mismo otra vez. */
+const pasaSolo = (estado: number | undefined) => !estado || estado === 429 || estado >= 500
+
 type Aparato = { id: string; endpoint: string; p256dh: string; auth: string }
 type Fallo = { statusCode?: number }
+
+async function mandar(a: Aparato, carga: string) {
+  const envio = () =>
+    webpush.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, carga, {
+      TTL: 60 * 60 * 24,
+      urgency: 'high',
+      timeout: 8000,
+    })
+  try {
+    await envio()
+  } catch (e) {
+    if (!pasaSolo((e as Fallo).statusCode)) throw e
+    await new Promise((listo) => setTimeout(listo, 3000))
+    await envio()
+  }
+}
 
 /** Las escrituras de la función no tumban el envío, pero quedan en el registro. */
 async function anotar(que: string, consulta: PromiseLike<{ error: { message: string } | null }>) {
@@ -123,7 +148,7 @@ Deno.serve(async (pedido) => {
   })
 
   const cuenta = { enviados: 0, quitados: 0, fallidos: 0 }
-  await Promise.all(
+  const trabajo = Promise.all(
     ((aparatos.data ?? []) as Aparato[]).map(async (a) => {
       const intento = new Date().toISOString()
       if (!esServicioDeAvisos(a.endpoint)) {
@@ -134,11 +159,7 @@ Deno.serve(async (pedido) => {
         return
       }
       try {
-        await webpush.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, carga, {
-          TTL: 60 * 60 * 24,
-          urgency: 'high',
-          timeout: 8000,
-        })
+        await mandar(a, carga)
         cuenta.enviados++
         await anotar('el envío', base.from('aparatos_de_avisos')
           .update({ ultimo_intento_en: intento, ultimo_envio_en: new Date().toISOString(), ultimo_error: null })
@@ -157,6 +178,11 @@ Deno.serve(async (pedido) => {
       }
     }),
   )
-
+  const nube = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
+  if (nube) {
+    nube.waitUntil(trabajo)
+    return respuesta(202, { aparatos: aparatos.data?.length ?? 0 })
+  }
+  await trabajo
   return respuesta(200, cuenta)
 })

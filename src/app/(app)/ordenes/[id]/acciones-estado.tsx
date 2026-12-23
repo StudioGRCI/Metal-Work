@@ -1,21 +1,26 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
 import {
+  loQueHaceTerminarElTrabajo,
   loQueSigueAlAprobar,
   mesesDeGarantiaQueProponeElActa,
   porQueElActaNoProponeGarantia,
+  seDaPorTerminadaAMano,
+  seDeshaceSuTermino,
   soloCambiaDeEstadoHoy,
+  type ComoTerminaLaOt,
   type ReglasDeLaOt,
 } from '@/lib/dominio/estado-de-la-ot'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { useEnvio } from '@/lib/envio'
 
 import { cambiarEstadoOrden, registrarEntrega } from '../acciones'
+import { DarPorTerminada, DeshacerElTermino } from './termino-de-la-ot'
 
 type Transicion = {
   estado: string
@@ -35,10 +40,13 @@ type Transicion = {
  * cambio es legítimo.
  *
  * Desde la entrega 2 del plan de áreas independientes el estado sale de lo
- * registrado: el primer registro del taller la inicia y el avance al 100 % la
- * termina, sin estos botones. Quedan para quien tiene el permiso, porque la
- * base sigue aceptando el cambio a mano; lo que «Aprobar orden» confirma se
- * arma con las reglas de hoy (`loQueSigueAlAprobar`).
+ * registrado: el primer registro del taller la inicia y las tres áreas la
+ * terminan al cerrar su etapa, sin estos botones. Quedan para quien tiene el
+ * permiso, porque la base sigue aceptando el cambio a mano; lo que «Aprobar
+ * orden» confirma se arma con las reglas de hoy (`loQueSigueAlAprobar`). La OT
+ * de un código sin etapas la da por terminada Administración con su propio
+ * botón (`termino-de-la-ot.tsx`), que no es un cambio de estado a mano sino un
+ * registro más.
  */
 const SIGUIENTES: Record<string, Transicion[]> = {
   BORRADOR: [
@@ -143,6 +151,12 @@ export function AccionesEstado({
     yaLiberada?: boolean
     /** El tipo de trabajo, para los meses de garantía que propone el acta. */
     tipoTrabajo?: string | null
+    /** De qué salió su estado: la reabierta para retrabajo no se da por terminada aquí. */
+    estadoSegun?: string | null
+    /** Lleva su plan de etapas: con la regla de las etapas y fechas puesta, sin fechas no pasa a «Terminada». */
+    planDeEtapas?: boolean | null
+    /** Cómo termina la que va por su código: sin etapas, la da por terminada Administración. */
+    termino?: ComoTerminaLaOt | null
   }
   permisos: string[]
   esAdmin: boolean
@@ -154,6 +168,16 @@ export function AccionesEstado({
   const [pendiente, setPendiente] = useState<Transicion | null>(null)
   const [entregando, setEntregando] = useState(false)
   const [vez, setVez] = useState(0)
+  // Dar o deshacer el término cambia el botón que se tocó por otro: el cursor se
+  // quedaba sin lugar y nadie decía cómo había quedado. Se dice aquí, en una
+  // región siempre puesta, mientras la OT siga en el estado del que habla.
+  const [paso, setPaso] = useState<{ texto: string; estado: string | null } | null>(null)
+  const region = useRef<HTMLParagraphElement>(null)
+  const alQuedar = useCallback((texto: string, estado: string | null) => {
+    setPaso({ texto, estado })
+    requestAnimationFrame(() => region.current?.focus())
+  }, [])
+  const loQuePaso = paso && (paso.estado === null || paso.estado === orden.estado) ? paso.texto : null
 
   // Por revisar: el jefe de producción la aprueba o la rechaza con
   // `ordenes.revisar_taller`, el mismo atajo que tiene la base (migración 098).
@@ -162,6 +186,13 @@ export function AccionesEstado({
   const revisa = porRevisar && permisos.includes('ordenes.revisar_taller')
 
   const sinActa = orden.estado === 'ENTREGADA' && Boolean(orden.sinActa)
+
+  // El código sin etapas: la da por terminada Administración, y lo deshace.
+  const termino = orden.termino ?? null
+  const delTermino = { estado: orden.estado, estado_segun: orden.estadoSegun ?? null, termino }
+  const editaLaOt = esAdmin || permisos.includes('ordenes.editar')
+  const daPorTerminada = editaLaOt && seDaPorTerminadaAMano(delTermino, reglas)
+  const deshaceElTermino = editaLaOt && seDeshaceSuTermino(delTermino)
 
   const disponibles = (SIGUIENTES[orden.estado] ?? [])
     .filter(
@@ -172,6 +203,8 @@ export function AccionesEstado({
     )
     // Sin acta no se factura (la base lo rechaza): primero el acta, que se ofrece aquí mismo.
     .filter((t) => !(sinActa && t.estado === 'FACTURADA'))
+    // Con «Dar por terminada» a la vista, «Terminar» sería otro botón para lo mismo, sin su nota ni su aviso.
+    .filter((t) => !(daPorTerminada && t.estado === 'TERMINADA'))
     .map((t) => (porRevisar && t.estado === 'ANULADA' ? { ...t, etiqueta: 'Rechazar' } : t))
     .map((t) => (orden.estado === 'BORRADOR' && t.estado === 'APROBADA' ? { ...t, confirmar: loQueSigueAlAprobar(reglas) } : t))
 
@@ -189,7 +222,7 @@ export function AccionesEstado({
   // la unidad, y la tarjeta de abajo dice que no necesita acta.
   const actaOpcional = soloCambiaDeEstadoHoy(orden.tipoTrabajo, reglas)
 
-  if (disponibles.length === 0 && !puedeEntregar) return null
+  if (disponibles.length === 0 && !puedeEntregar && !daPorTerminada && !deshaceElTermino) return null
 
   function abrir(t: Transicion) {
     setVez((v) => v + 1)
@@ -202,8 +235,27 @@ export function AccionesEstado({
         {/* Anular va al final y sin borde (decisión 6 del plan de orden y diseño), también
             después de «Registrar entrega». «Rechazar» de la OT por revisar no es un anular de
             una vez sino la otra salida de la decisión de Administración: conserva su borde. */}
-        {[...disponibles.filter((t) => t.estado !== 'ANULADA'), ...(puedeEntregar ? ['entrega' as const] : []), ...disponibles.filter((t) => t.estado === 'ANULADA')].map((t) =>
-          t === 'entrega' ? (
+        {[
+          ...disponibles.filter((t) => t.estado !== 'ANULADA'),
+          ...(daPorTerminada ? ['terminar' as const] : []),
+          ...(puedeEntregar ? ['entrega' as const] : []),
+          ...(deshaceElTermino ? ['deshacer' as const] : []),
+          ...disponibles.filter((t) => t.estado === 'ANULADA'),
+        ].map((t) =>
+          t === 'terminar' ? (
+            termino && (
+              <DarPorTerminada
+                key="terminar"
+                ordenId={orden.id}
+                termino={termino}
+                loDelEstado={loQueHaceTerminarElTrabajo(orden.estado, reglas, Boolean(orden.planDeEtapas))}
+                conTramites={orden.tipoTrabajo === 'FABRICACION'}
+                alQuedar={alQuedar}
+              />
+            )
+          ) : t === 'deshacer' ? (
+            <DeshacerElTermino key="deshacer" ordenId={orden.id} conTramites={orden.tipoTrabajo === 'FABRICACION'} alQuedar={alQuedar} />
+          ) : t === 'entrega' ? (
             <Boton
               key="entrega"
               variante={actaOpcional ? 'secundario' : 'primario'}
@@ -231,6 +283,15 @@ export function AccionesEstado({
           ),
         )}
       </div>
+      <p
+        ref={region}
+        role="status"
+        tabIndex={-1}
+        className={loQuePaso ? 'text-right text-sm text-pretty text-texto focus:outline-none' : 'sr-only'}
+        data-como-quedo=""
+      >
+        {loQuePaso}
+      </p>
 
       <VentanaEntrega
         key={`entrega-${vez}`}

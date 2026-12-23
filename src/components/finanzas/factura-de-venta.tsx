@@ -60,6 +60,7 @@ export function FacturaDeVenta({
     // Con `id`: el aviso de la campana aterriza en esta factura (`#id`).
     <article
       id={f.id ?? undefined}
+      data-fila-de={f.id ?? undefined}
       className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento"
       data-factura={f.numero ?? undefined}
     >

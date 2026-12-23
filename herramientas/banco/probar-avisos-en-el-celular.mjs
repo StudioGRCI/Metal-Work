@@ -491,13 +491,52 @@ try {
   await banda.getByText('Los avisos te llegan a este celular.').waitFor({ timeout: 15000 })
   ok((await aparatosDe(yoLogistica)).length === 1, 'Con un toque quedan activos.')
   ok(await p3.evaluate(() => 'setAppBadge' in navigator), 'El navegador deja poner el número sobre el ícono.')
-  await banda.getByRole('button', { name: 'No mostrar más este aviso' }).tap()
+  await banda.getByRole('button', { name: 'Cerrar este aviso' }).tap()
+  await banda.waitFor({ state: 'detached', timeout: 5000 })
   await p3.reload({ waitUntil: 'networkidle' })
   await conReact(p3)
-  ok((await p3.locator('[data-aviso-activar-avisos]').count()) === 0, 'Descartado, no vuelve.')
+  ok((await p3.locator('[data-aviso-activar-avisos]').count()) === 0, 'Activados, la banda se cierra y no vuelve al recargar.')
+
+  // Salir suelta el celular. Al volver a entrar quedan apagados, y la banda lo dice:
+  // cerrar el «te llegan a este celular» no era decir que no los quiere.
+  await ctx2.addInitScript(() => {
+    navigator.clearAppBadge = () => {
+      sessionStorage.setItem('prueba:numero', 'quitado')
+      return Promise.resolve()
+    }
+  })
   mas = await abrirMas(p3)
+  await Promise.all([p3.waitForURL(/\/ingresar/), mas.getByRole('button', { name: 'Cerrar sesión' }).tap()])
+  await p3.waitForLoadState('networkidle')
+  ok((await aparatosDe(yoLogistica)).length === 0, 'Al salir, el celular se suelta.')
+  ok((await p3.evaluate(() => sessionStorage.getItem('prueba:numero'))) === 'quitado', 'Y el número del ícono, que era de la cuenta que salió, se quita.')
+  await p3.close()
+  const { pagina: p3b } = await entrar(ctx2, LOGISTICA)
+  const bandaOtraVez = p3b.locator('[data-aviso-activar-avisos]')
+  await bandaOtraVez.getByRole('button', { name: 'Activar' }).waitFor({ timeout: 10000 })
+  ok(true, 'Al volver a entrar, la banda dice que están apagados y ofrece activarlos.')
+  await p3b.screenshot({ path: join(CAPTURAS, '5b-instalada-volvio-a-entrar-390.png') })
+  await bandaOtraVez.getByRole('button', { name: 'Activar' }).tap()
+  await bandaOtraVez.getByText('Los avisos te llegan a este celular.').waitFor({ timeout: 15000 })
+
+  // Apagarlos sí es decir que no los quiere: la banda no insiste.
+  mas = await abrirMas(p3b)
   await mas.getByRole('button', { name: 'Dejar de recibirlos' }).tap()
   await mas.locator('[data-avisos-celular="apagado"]').waitFor({ timeout: 15000 })
+  await p3b.reload({ waitUntil: 'networkidle' })
+  await conReact(p3b)
+  await p3b.waitForTimeout(1500)
+  ok((await p3b.locator('[data-aviso-activar-avisos]').count()) === 0, 'Quien los apagó no los ve ofrecidos otra vez.')
+
+  // Y quien descarta la invitación tampoco.
+  await p3b.evaluate(() => localStorage.removeItem('metalwork:avisos-celular-descartado'))
+  await p3b.reload({ waitUntil: 'networkidle' })
+  await conReact(p3b)
+  await p3b.locator('[data-aviso-activar-avisos]').getByRole('button', { name: 'No mostrar más este aviso' }).tap()
+  await p3b.reload({ waitUntil: 'networkidle' })
+  await conReact(p3b)
+  await p3b.waitForTimeout(1500)
+  ok((await p3b.locator('[data-aviso-activar-avisos]').count()) === 0, 'Descartada la invitación, no vuelve.')
   await ctx2.close()
 
   console.log('Bloqueados')
