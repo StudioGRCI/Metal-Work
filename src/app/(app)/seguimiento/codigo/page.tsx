@@ -124,7 +124,7 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
           etiqueta={`Secciones del código ${codigo}`}
           activa={vista}
           pegada
-          className="-mb-1"
+          className="mb-4"
           secciones={secciones.map((v) => ({
             clave: v.valor,
             titulo: v.etiqueta,

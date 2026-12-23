@@ -4,9 +4,10 @@
  *
  *   1. Diseño, en sus listas (Planos, Gestión de materiales, Control de etapas
  *      y Archivos DXF), ve en cada código los cuatro puntos con hecho o
- *      pendiente y, del plano, solo lo vencido o por vencer; en el código, la
- *      tarjeta junto a las cifras, con el plano de cada área contra el día en
- *      que lo necesita. Lo esperado sale de las tablas, no de la función.
+ *      pendiente y, del plano, solo lo vencido o por vencer; en el código, los
+ *      puntos junto a la OT, arriba, y al final la tarjeta, con el plano de cada
+ *      área contra el día en que lo necesita. Lo esperado sale de las tablas, no
+ *      de la función.
  *   2. Administración, en Códigos internos y en el detalle, ve los cuatro puntos
  *      en lectura donde antes decía «Diseño todavía no cargó planos ni etapas».
  *   3. El supervisor de Maestranza, en Planos y etapas, los ve en lectura, con
@@ -17,9 +18,10 @@
  *
  * Necesita lo que siembra `sembrar-diseno-por-codigo.sql` (SR-101, SR-102 y
  * SR-103). Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE
- * (mw_demo), BANCO_CHROMIUM, CAPTURAS.
+ * (mw_demo), BANCO_ARCHIVOS, BANCO_CHROMIUM, CAPTURAS.
  */
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
@@ -30,6 +32,7 @@ const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
+const ARCHIVOS = process.env.BANCO_ARCHIVOS ?? '/tmp/banco-archivos'
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -82,7 +85,7 @@ async function entrar(puesto, ancho = 1440) {
   })
   const pagina = await contexto.newPage()
   pagina.on('console', (m) => {
-    if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
+    if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)} ${m.location().url.split('?')[0]}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
   await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
@@ -118,8 +121,8 @@ async function sinDesborde(pagina, donde) {
 }
 
 /** De cada lista de cuatro puntos de la página: el código y qué punto está hecho. */
-const listas = (pagina) =>
-  pagina.locator('[data-lo-que-debe-diseno]').evaluateAll((es) =>
+const listas = (pagina, cual = '[data-lo-que-debe-diseno]') =>
+  pagina.locator(cual).evaluateAll((es) =>
     es.map((e) => ({
       codigo: e.dataset.loQueDebeDiseno,
       puntos: Object.fromEntries([...e.querySelectorAll('[data-punto]')].map((p) => [p.dataset.punto, p.dataset.hecho === 'true'])),
@@ -131,6 +134,13 @@ const listas = (pagina) =>
 const CODIGOS = ['SR-101', 'SR-102', 'SR-103']
 const [{ hay }] = await consulta(`select count(*)::int as hay from public.codigo_planos where codigo_interno = 'SR-101'`)
 if (hay === 0) throw new Error('Falta lo sembrado: corre sembrar-diseno-por-codigo.sql.')
+// La siembra anota el DXF en la base, sin el archivo: su miniatura lo pide y el 400 salía en la consola.
+for (const { name } of await consulta(`select name from storage.objects where bucket_id = 'dxf-codigo' and name like '%.dxf'`)) {
+  const ruta = join(ARCHIVOS, 'dxf-codigo', name)
+  if (existsSync(ruta)) continue
+  mkdirSync(dirname(ruta), { recursive: true })
+  writeFileSync(ruta, ['0', 'SECTION', '2', 'ENTITIES', '0', 'LINE', '8', '0', '10', '0', '20', '0', '11', '100', '21', '50', '0', 'ENDSEC', '0', 'EOF'].join('\n'))
+}
 
 /**
  * Lo esperado, sacado de las tablas (como postgres) y no de la función: si la
@@ -202,24 +212,21 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
       `/diseno/${vista}: la lista de cuatro puntos queda fuera del enlace de la fila (${nombre} caracteres en el enlace)`)
   }
   await ir(pagina, '/diseno/codigo?codigo=SR-101')
-  const tarjeta = (await listas(pagina)).find((l) => l.codigo === 'SR-101')
+  const [tarjeta] = await listas(pagina, '[data-tarjeta-lo-que-debe]')
   comprobar(
     tarjeta && /4 de 4/.test(tarjeta.texto) && igual(tarjeta.compromisos, todas(tablas.get('SR-101'))) &&
       /Plano de Maestranza: lo necesita el .*, cuando empieza Habilitado: Chasis y piso; se subió el .*Subido 3 días tarde/.test(tarjeta.texto),
     `el código SR-101 en Diseño dice «4 de 4», las dos áreas y el plano de Maestranza 3 días tarde («${tarjeta?.texto.slice(0, 200)}»)`)
-  // Junto a las cifras: va después de ellas y antes de las secciones.
+  // Las pestañas arriba, lo que falta junto a la OT, la sección y, al final, la tarjeta (2026-12-23).
   const orden = await pagina.evaluate(() => {
-    const t = document.querySelector('[data-tarjeta-lo-que-debe]')
-    const secciones = document.querySelector('[aria-label="Secciones del código"]') ?? [...document.querySelectorAll('nav, [role="tablist"]')].at(-1)
-    const cifras = [...document.querySelectorAll('p')].find((p) => p.textContent.trim() === 'Planos')
-    return {
-      despuesDeCifras: Boolean(cifras && t && cifras.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING),
-      antesDeSecciones: Boolean(secciones && t && t.compareDocumentPosition(secciones) & Node.DOCUMENT_POSITION_FOLLOWING),
-    }
+    const partes = ['nav[aria-label^="Secciones del código"]', '[data-la-unidad]', '[data-seccion]', '#ficha-tecnica', '[data-tarjeta-lo-que-debe]'].map((s) => document.querySelector(s))
+    return partes.map((p, i) => Boolean(p && (i === 0 || partes[i - 1]?.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING)))
   })
-  comprobar(orden.despuesDeCifras, `la tarjeta va junto a las cifras, después de ellas (${JSON.stringify(orden)})`)
+  comprobar(orden.every(Boolean), `en orden: pestañas, la OT con lo que falta, la sección, la ficha técnica y la tarjeta (${JSON.stringify(orden)})`)
+  const [arriba] = await listas(pagina, '[data-la-unidad] [data-lo-que-debe-diseno]')
+  comprobar(arriba?.codigo === 'SR-101' && JSON.stringify(arriba.puntos) === JSON.stringify(tarjeta?.puntos), `los puntos de arriba son los de la tarjeta (${JSON.stringify(arriba?.puntos)})`)
   await ir(pagina, '/diseno/codigo?codigo=SR-103')
-  const nada = (await listas(pagina)).find((l) => l.codigo === 'SR-103')
+  const [nada] = await listas(pagina, '[data-tarjeta-lo-que-debe]')
   comprobar(nada && /0 de 4/.test(nada.texto) && /Faltan las medidas generales y las vistas/.test(nada.texto),
     'SR-103 dice «0 de 4» y que falta adjuntar la ficha a la OT')
   // Lo que ya tenía la pantalla sigue: la OT, las cifras y las secciones.

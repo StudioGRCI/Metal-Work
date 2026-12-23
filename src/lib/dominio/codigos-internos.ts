@@ -146,8 +146,11 @@ type DondeAparece = {
   mano_obra_subcontratada?: { subcontratos: number }
 }
 
-/** Lo que Diseño cargó en el código: un código puede tener planos antes que cualquier documento. */
-type DeDiseno = { planos: number; materiales: number; etapas: number }
+/**
+ * Lo que Diseño cargó en el código: un código puede tener planos antes que
+ * cualquier documento. `ultimo_cambio` sale solo de lo vigente, DXF incluidos.
+ */
+type DeDiseno = { planos: number; materiales: number; etapas: number; ultimo_cambio: string | null }
 
 /** Dónde aparece un código, en una línea: «4 reportes · 3 salidas del almacén · 1 RQ». */
 export function dondeAparece(c: DondeAparece, diseno?: DeDiseno): string {
@@ -157,10 +160,13 @@ export function dondeAparece(c: DondeAparece, diseno?: DeDiseno): string {
 
 /** Cada lugar vigente donde está escrito el código; ninguno si solo quedó en documentos anulados. */
 export function lugaresDelCodigo(c: DondeAparece, diseno?: DeDiseno): string[] {
+  // La lista no trae cuántos DXF hay: se sabe porque algo vigente hay, y no es lo demás.
+  const soloDxf = Boolean(diseno?.ultimo_cambio) && diseno!.planos + diseno!.materiales + diseno!.etapas === 0
   return [
     diseno && diseno.planos > 0 && plural(diseno.planos, 'plano', 'planos'),
     diseno && diseno.etapas > 0 && plural(diseno.etapas, 'etapa', 'etapas'),
     diseno && diseno.materiales > 0 && 'lista de materiales',
+    soloDxf && 'archivos DXF',
     c.reportes > 0 && plural(c.reportes, 'reporte diario', 'reportes diarios'),
     c.reportes === 0 && c.horas > 0 && 'horas de RR. HH.',
     c.salidas > 0 && plural(c.salidas, 'salida del almacén', 'salidas del almacén'),
@@ -294,6 +300,8 @@ export const ESTADO_SERVICIO_CODIGO: Record<string, Def> = {
 /** Las pestañas del detalle de un código. */
 export const VISTAS_CODIGO = [
   { valor: 'avance', etiqueta: 'Avance' },
+  // Planos, DXF, la OT, la cotización, la factura y las fotos, juntos (2026-12-23).
+  { valor: 'archivos', etiqueta: 'Archivos' },
   // Lo que carga Diseño por código (migración 20261015200000).
   { valor: 'etapas', etiqueta: 'Etapas' },
   // La ficha de taller de la unidad se llena desde el código (2026-10-26); se guarda en su OT.
