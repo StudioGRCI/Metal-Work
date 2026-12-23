@@ -210,7 +210,7 @@ async function mirarRq(cuenta, ruta, captura) {
   const tarjeta = pagina.getByText(oc).first().locator('xpath=ancestor::*[.//button[contains(., "Rechazar")]][1]')
   comprobar((await tarjeta.count()) === 1, `Gerencia ve la ${oc} por aprobar`)
   await tarjeta.getByRole('button', { name: 'Aprobar' }).click()
-  await pagina.getByText(oc).first().waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  await pagina.locator(`[data-decidida="${oc}"]`).waitFor({ timeout: 20000 }).catch(() => {})
   await pagina.waitForTimeout(800)
   await contexto.close()
 }

@@ -75,6 +75,7 @@ const VISTO = {
     condicion: z.string(),
     dias: z.number().int(),
     codigos: z.array(z.string()),
+    codigo: z.string().optional(),
     fecha: z.string().nullable(),
     // El código, la cantidad, el precio, el precio con IGV, el nombre y la unidad de cada insumo.
     lineas: z.array(z.tuple([z.string(), z.number(), z.number().nullable(), z.number().nullable(), z.string(), z.string()])),
@@ -150,7 +151,7 @@ export async function aprobarCompra(_previo: unknown, datos: FormData): Promise<
         ? sinCuenta
           ? 'Orden de servicio aprobada sin la cuenta del proveedor. Logística recibe el aviso para registrarla antes del pago.'
           : 'Orden de servicio aprobada. Logística ya puede encargar el trabajo.'
-        : 'Compra aprobada. Logística ya puede enviarla al proveedor y programar su recojo con el conductor en Gestión de compras.',
+        : 'Compra aprobada. Quien la emitió recibe el aviso y ya puede enviarla al proveedor.',
   }
 }
 
@@ -181,7 +182,7 @@ export async function rechazarCompra(_previo: unknown, datos: FormData): Promise
     mensaje:
       tipo === 'OS'
         ? 'Orden de servicio rechazada. Logística recibió el motivo.'
-        : 'Compra rechazada. Logística recibió el motivo; si venía de un requerimiento, sus insumos volvieron a quedar por comprar.',
+        : 'Compra rechazada. Quien la emitió recibe el motivo; si venía de un requerimiento, sus insumos volvieron a quedar por comprar.',
   }
 }
 

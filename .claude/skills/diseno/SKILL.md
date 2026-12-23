@@ -943,6 +943,16 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
 - Marcar de a uno (un check, un V°B°) es un `<form>` mínimo por casilla con
   campos ocultos — sin modal, sin recargar el formulario entero (ver
   `ficha-taller.tsx`).
+- **Donde se decide con un toque sobre una lista, lo decidido se queda en su
+  sitio y lo dice ahí** (`ListaQueSeDecide` y `useLoDecidido`,
+  `src/components/ui/lista-que-se-decide.tsx`). En Aprobación de compras la
+  tarjeta aprobada se iba al ponerse la pantalla al día, la siguiente subía con
+  su «Aprobar» debajo del dedo y un segundo toque aprobaba otra orden, sin que
+  nada dijera qué había pasado (2026-12-23). La fila decidida conserva su lugar
+  y cambia sus botones por lo que quedó, con el cursor ahí si se quedó sin
+  lugar; la que vuelve (la aprobada a la que le subieron el precio) vuelve con
+  sus botones. Se prueba con el dedo, por coordenadas y con el segundo toque
+  apenas se repinta: `probar-toque-de-mas.mjs`.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.
   Los estados marcables llevan `aria-pressed`.
 

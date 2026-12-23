@@ -4,12 +4,17 @@ import { Ban, Check, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
+import { Insignia } from '@/components/ui/etiqueta-estado'
+import { useLoDecidido } from '@/components/ui/lista-que-se-decide'
 import { RechazoDeLaDecision, useLoQueSeVio } from '@/components/ui/rechazo-de-la-decision'
 import { Ventana } from '@/components/ui/ventana'
 import type { PuestoAprobador, ReglaAprobacion } from '@/lib/datos/aprobacion-compras'
+import { APROBACION_COMPRA } from '@/lib/dominio/proveedores'
 import { useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { cn } from '@/lib/utils'
 
 import { anularCompra, aprobarCompra, fijarReglaAprobacion, rechazarCompra } from './acciones'
 
@@ -68,6 +73,12 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
   )
 }
 
+/** «Por aprobar» y, decidida aquí, cómo quedó: la tarjeta sigue en su sitio y su cabecera no puede seguir pidiéndola. */
+export function EstadoDeLaCompra({ fila }: { fila: string }) {
+  const estado = APROBACION_COMPRA[useLoDecidido(fila).dice?.estado ?? 'POR_APROBAR']
+  return <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+}
+
 /**
  * `visto`: lo que muestra la tarjeta (`loQueSeVe`). Va con «Aprobar» y «Rechazar»:
  * si Logística corrigió la orden entretanto, la base no decide y dice qué cambió.
@@ -78,6 +89,9 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
  * conectadas pero independientes) y quien aprueba puede seguir: el motivo se
  * pide en la misma tarjeta, junto a «Aprobar sin la cuenta», sin ventana (lo
  * decidió DKS en el plan), y Logística recibe el aviso para registrar la cuenta.
+ *
+ * Decidida, los botones dejan su lugar a lo que quedó y la tarjeta no se mueve
+ * (`ListaQueSeDecide`): un segundo toque ahí no decide la compra siguiente.
  */
 export function DecisionCompra({
   id,
@@ -100,14 +114,19 @@ export function DecisionCompra({
   // Vive aquí y no en la ventana: se cierra para mirar la tarjeta y lo escrito sigue.
   const [motivo, setMotivo] = useState('')
   const conMotivo = sinCuenta !== null && sinEsperarCuenta !== null
-  const aprobacion = useAccion(aprobarCompra, undefined, { documento: id })
-  const sinLaCuenta = useEnvio(aprobarCompra, undefined, { documento: `aprobar-sin-cuenta:${id}` })
+  const { dice, quedo } = useLoDecidido(`${tipo}-${id}`)
+  const alAprobarse = (r: { mensaje?: string }) => quedo({ texto: `${numero}: ${r.mensaje ?? ''}`, estado: 'APROBADA' })
+  const aprobacion = useAccion(aprobarCompra, alAprobarse, { documento: id })
+  const sinLaCuenta = useEnvio(aprobarCompra, alAprobarse, { documento: `aprobar-sin-cuenta:${id}` })
   const delMotivo = sinLaCuenta.error !== null && /por qué sigues sin esperar|El motivo va en una línea/.test(sinLaCuenta.error)
   // El rechazo que no es del motivo lo dice `RechazoDeLaDecision`, que se lleva el cursor solo.
   useCursorAlRechazo(sinLaCuenta.enviando, delMotivo ? sinLaCuenta.error : null, () =>
     document.getElementById(`motivo-sin-cuenta-${id}`),
   )
-  const rechazo = useEnvio(rechazarCompra, () => setRechazando(false))
+  const rechazo = useEnvio(rechazarCompra, (r) => {
+    setRechazando(false)
+    quedo({ texto: `${numero}: ${r.mensaje ?? ''}`, estado: 'RECHAZADA' })
+  })
   const alAprobar = useLoQueSeVio(visto, null)
   const alRechazar = useLoQueSeVio(visto, rechazo.error)
 
@@ -132,8 +151,22 @@ export function DecisionCompra({
     setRechazando(false)
   }
 
+  if (dice)
+    return (
+      <div data-decidida={numero}>
+        {/* El alto de los botones, para que la siguiente no suba. El verde, solo para la aprobada. */}
+        <AvisoEnfocado
+          soloSiQuedoSuelto
+          sinMoverLaPagina
+          className={cn('flex min-h-11 items-center sm:min-h-9', dice.estado === 'RECHAZADA' && 'text-texto')}
+        >
+          {dice.texto}
+        </AvisoEnfocado>
+      </div>
+    )
+
   const botonRechazar = (
-    <Boton type="button" variante="contornoPeligro" onClick={abrirElRechazo} disabled={sinLaCuenta.enviando}>
+    <Boton type="button" variante="contornoPeligro" onClick={abrirElRechazo} disabled={sinLaCuenta.enviando || aprobacion.enviando}>
       <X aria-hidden className="size-4" />
       Rechazar
     </Boton>

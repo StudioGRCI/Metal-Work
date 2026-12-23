@@ -163,6 +163,12 @@ compra»:
 - La moneda de una OC que Gerencia aprobó ya no cambia, para ninguna OC
   (`trg_moneda_de_la_compra_aprobada`): `fijar_condicion_pago_compra` la pasaba
   de soles a dólares sin volver a Gerencia.
+- La que todavía no se aprobó sí puede cambiar de moneda, y al hacerlo vuelve a
+  calcular su monto en soles: si llega al monto que pide aprobación, espera a
+  Gerencia (migración `20270110120000`). Cuando Contabilidad o Administración
+  registran un tipo de cambio, o corrigen uno mal escrito, la base completa el
+  monto en soles de las OC en dólares. Es solo la cifra: no cambia la aprobación,
+  y no le da a Administración permiso sobre las OC de Logística.
 - Quien emite la OC de su área sin `proveedores.editar` (RR. HH.,
   Administración) no registra proveedores: la ventana le dice que se lo pida a
   Logística o a Contabilidad.
