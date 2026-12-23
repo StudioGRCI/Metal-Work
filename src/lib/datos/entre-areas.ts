@@ -449,7 +449,7 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
       .select(
         'id, numero, estado, estado_segun, estado_desde, tipo_trabajo, plan_etapas_manual, creado_en, fecha_fin_real, cliente:clientes(razon_social), unidad:unidades(codigo_interno), tipo_carroceria:tipos_carroceria(nombre),' +
           ' etapas:ot_etapas!ot_etapas_orden_id_fkey(fecha_inicio_programada, fecha_fin_programada, creado_en, actualizado_en),' +
-          ' acta:ot_entregas!ot_entregas_orden_id_fkey(id),' +
+          ' actas:ot_entregas!ot_entregas_orden_id_fkey(id, anulada_en),' +
           ' liberacion:liberaciones_tesoreria!liberaciones_tesoreria_orden_id_fkey(liberado_en)',
       )
       .in('estado', ['APROBADA', 'PROGRAMADA', 'TERMINADA', 'ENTREGADA'])
@@ -472,7 +472,7 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
     unidad: { codigo_interno: string | null } | { codigo_interno: string | null }[] | null
     tipo_carroceria: { nombre: string | null } | { nombre: string | null }[] | null
     etapas: { fecha_inicio_programada: string | null; fecha_fin_programada: string | null; creado_en: string | null; actualizado_en: string | null }[] | null
-    acta: { id: string } | { id: string }[] | null
+    actas: { id: string; anulada_en: string | null } | { id: string; anulada_en: string | null }[] | null
     liberacion: { liberado_en: string | null } | { liberado_en: string | null }[] | null
   }
   const ordenes = (data ?? []) as unknown as Fila[]
@@ -497,9 +497,11 @@ async function leerOrdenes(organigrama: Promise<Organigrama>): Promise<Leido> {
             actualizadaEn: e.actualizado_en,
           })),
           estadoDesde: o.estado_desde,
-          sinActa: o.estado === 'ENTREGADA' && !uno(o.acta),
+          // La anulada no cuenta: la OT vuelve a esperar su acta.
+          sinActa: o.estado === 'ENTREGADA' && ![o.actas ?? []].flat().some((a) => !a.anulada_en),
           liberada: Boolean(uno(o.liberacion)),
           liberadaEn: uno(o.liberacion)?.liberado_en ?? null,
+          actaAnuladaEn: [o.actas ?? []].flat().map((a) => a.anulada_en).sort().at(-1) ?? null,
           soloCambiaDeEstado: soloCambiaDeEstadoHoy(o.tipo_trabajo, reglas),
         },
         puedeDar,

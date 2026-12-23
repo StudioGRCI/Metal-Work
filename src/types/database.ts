@@ -9101,6 +9101,13 @@ export type Database = {
           actualizado_en: string
           salida_confirmada_por: string | null
           salida_confirmada_en: string | null
+          anulada_en: string | null
+          anulada_por: string | null
+          motivo_anulacion: string | null
+          unidad_ya_entregada: boolean | null
+          lo_dijo_su_vehiculo: boolean | null
+          constancia_tambien_mal: boolean | null
+          ot_venia_de: string | null
         }
         Insert: {
           id?: string
@@ -9119,6 +9126,13 @@ export type Database = {
           actualizado_en?: string
           salida_confirmada_por?: string | null
           salida_confirmada_en?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
+          unidad_ya_entregada?: boolean | null
+          lo_dijo_su_vehiculo?: boolean | null
+          constancia_tambien_mal?: boolean | null
+          ot_venia_de?: string | null
         }
         Update: {
           id?: string
@@ -9137,8 +9151,22 @@ export type Database = {
           actualizado_en?: string
           salida_confirmada_por?: string | null
           salida_confirmada_en?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
+          unidad_ya_entregada?: boolean | null
+          lo_dijo_su_vehiculo?: boolean | null
+          constancia_tambien_mal?: boolean | null
+          ot_venia_de?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "ot_entregas_anulada_por_fkey"
+            columns: ["anulada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "ot_entregas_creado_por_fkey"
             columns: ["creado_por"]
@@ -18583,6 +18611,15 @@ export type Database = {
           compras: string | null
         }[]
       }
+      anular_acta_de_conformidad: {
+        Args: {
+          p_entrega: string | null
+          p_motivo: string | null
+          p_ya_se_entrego: boolean | null
+          p_constancia_tambien_mal?: boolean | null
+        }
+        Returns: Json
+      }
       anular_asistencia: {
         Args: {
           p_id: string | null
@@ -24940,6 +24977,12 @@ export type Database = {
         }
         Returns: number
       }
+      ot_acta_anterior_a_su_vehiculo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: boolean
+      }
       ot_anotar_para_poner_al_dia: {
         Args: {
           p_clave: string | null
@@ -25003,6 +25046,12 @@ export type Database = {
         Returns: boolean
       }
       ot_cuando_salio_su_vehiculo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: string
+      }
+      ot_donde_esta_su_unidad: {
         Args: {
           p_orden: string | null
         }
