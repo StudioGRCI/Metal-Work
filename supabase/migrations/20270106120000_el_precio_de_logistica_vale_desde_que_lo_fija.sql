@@ -38,7 +38,7 @@ declare
 begin
   for v in select * from (values
     ('public.precio_de_salida(uuid,timestamptz,numeric,text,uuid)', 'ced708f9fb76616e97b5ac6c72ee3497', '877126d49282c1db763a3562d83c1ee0'),
-    ('public.identificar_material_movimiento()', 'f4c99fedee18c883e16056e6278bda5a', 'b1ff5611d629dc630073c688b2764e19'),
+    ('public.identificar_material_movimiento()', 'f4c99fedee18c883e16056e6278bda5a', '7f3fa6dc37d5799173b1ba9ff95c5f28'),
     ('public.materiales_para_valorizar()', '3a03cd9ba9102ea9cc5fe97f2bc5b43c', '8c1071e0d2df5e728f1f9ff91d622125')
   ) as t(funcion, antes, despues)
   loop
@@ -147,11 +147,12 @@ begin
                (m.origen='DEVOLUCION'),m.registrado_en desc,m.id
       limit 1;
     -- La misma regla de `precio_de_salida`: lo que no vino de una OC cede ante el
-    -- precio que Logística fijó después.
+    -- precio que Logística fijó después, si lo fijó en la unidad de hoy.
     if v_origen<>'COMPRA' then
       select v.precio,v.moneda into v_precio,v_moneda
         from public.valorizaciones_material v
         where v.material_id=new.material_id and v.vigente_desde<=new.registrado_en
+          and v.vigente_desde>coalesce((select m.unidad_desde from public.materiales m where m.id=new.material_id),'-infinity')
           and (v_origen='DEVOLUCION' or v.vigente_desde>v_desde)
         order by v.vigente_desde desc,v.id
         limit 1;

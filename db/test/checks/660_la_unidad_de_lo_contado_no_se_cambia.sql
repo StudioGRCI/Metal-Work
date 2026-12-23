@@ -323,7 +323,7 @@ begin
   select string_agg(split_part(m.codigo, '-', 2) || ' ' || n.ruta, ' | ' order by m.codigo) into v
     from public.notificaciones n join public.materiales m on m.id = n.origen_id
    where n.usuario_id = pg_temp.id('dis') and n.origen_tabla = 'materiales' and m.codigo like 'CHK660-%';
-  perform test.afirmar(v = 'P_LISTA /diseno/codigo?codigo=CHK660_SR_2 | P_RQ /diseno/codigo?codigo=CHK660_SR_2',
+  perform test.afirmar(v = 'P_LISTA /diseno/codigo?vista=materiales&codigo=CHK660_SR_2 | P_RQ /diseno/codigo?vista=materiales&codigo=CHK660_SR_2',
     '2. Diseño recibe un aviso por cada uno que Almacén cambió —al ingresar y al revisar el RQ—, y ninguno por los demás: ' || coalesce(v, 'nada'));
   perform test.afirmar(exists (select 1 from public.notificaciones where origen_id = pg_temp.id('p_lista') and cuerpo like '%en KG y figuraba en UND%CHK660_SR_2: revisa si la cantidad sigue bien.'),
     '2. y dice de qué unidad a cuál y en qué lista');
@@ -338,6 +338,9 @@ do $$
 begin
   update public.materiales set unidad_desde = null where id = pg_temp.id('p_error');
   perform test.afirmar((select unidad_desde from public.materiales where id = pg_temp.id('p_error')) is not null, '2. y nadie borra esa fecha a mano');
+  insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_desde)
+  select 'CHK660-CON_FECHA', 'Material con fecha del check 660', categoria_id, unidad_medida_id, '2099-01-01' from public.materiales where id = pg_temp.id('p_error');
+  perform test.afirmar((select unidad_desde is null from public.materiales where codigo = 'CHK660-CON_FECHA'), '2. ni la trae puesta un material nuevo');
 end $$;
 reset role;
 

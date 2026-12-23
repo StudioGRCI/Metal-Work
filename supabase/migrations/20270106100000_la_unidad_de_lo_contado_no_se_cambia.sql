@@ -199,7 +199,11 @@ as $function$
 declare
   v_porque text;
 begin
-  -- Para todos: desde cuándo se cuenta así, y nadie la escribe a mano.
+  -- Desde cuándo se cuenta así: nadie la escribe a mano. Uno nuevo no la trae.
+  if tg_op = 'INSERT' then
+    new.unidad_desde := null;
+    return new;
+  end if;
   new.unidad_desde := case when new.unidad_medida_id is distinct from old.unidad_medida_id then now() else old.unidad_desde end;
   if current_user not in ('authenticated', 'anon') then
     return new;
@@ -238,6 +242,11 @@ create or replace trigger trg_material_en_uso
   for each row
   when (old.activo is distinct from new.activo or old.unidad_medida_id is distinct from new.unidad_medida_id
         or old.unidad_pendiente is distinct from new.unidad_pendiente or old.unidad_desde is distinct from new.unidad_desde)
+  execute function public.fn_material_en_uso();
+create or replace trigger trg_material_nuevo
+  before insert on public.materiales
+  for each row
+  when (new.unidad_desde is not null and current_user in ('authenticated', 'anon'))
   execute function public.fn_material_en_uso();
 
 -- 3. Almacén confirma la unidad ---------------------------------------------------------------------
@@ -284,7 +293,7 @@ begin
     left('Almacén la cuenta en ' || v_nueva || ' y figuraba en ' || v_antes || '. Está en la lista de materiales de '
          || array_to_string(coalesce(v_codigos, '{}') || coalesce(v_ots, '{}'), ', '), 440) || ': revisa si la cantidad sigue bien.',
     case when cardinality(v_codigos) = 1
-         then '/diseno/codigo?codigo=' || replace(replace(v_codigos[1], '/', '%2F'), ' ', '+')
+         then '/diseno/codigo?vista=materiales&codigo=' || replace(replace(v_codigos[1], '/', '%2F'), ' ', '+')
          else '/materiales?buscar=' || replace(replace(v_m.codigo, '/', '%2F'), ' ', '+') end,
     'materiales', p_material);
 end;

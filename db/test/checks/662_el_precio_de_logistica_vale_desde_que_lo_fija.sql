@@ -154,6 +154,14 @@ select pg_temp.como('log');
 set local role authenticated;
 select test.afirmar((select precio is null and precio_costeo is null from public.materiales_para_valorizar() where material_id = pg_temp.id('cambia')), '7. y Valorización lo enseña sin precio');
 reset role;
+-- La planilla puede anotar un ingreso de hace días: ese sí va en KG.
+set local session_replication_role = replica;
+select pg_temp.ingreso('cambia', 'INGRESO_GENERAL', 59, '5 days');
+set local session_replication_role = origin;
+select test.afirmar(pg_temp.precio('cambia') = '59 PEN COMPRA', '7. un ingreso en KG con fecha de antes no cede ante el precio por UND');
+insert into despacho_662 (id, tipo, material_id, cantidad, origen, registrado_por, registrado_en)
+values (gen_random_uuid(), 'DESPACHO', pg_temp.id('cambia'), 1, 'DESPACHO', pg_temp.id('alm'), now());
+select test.afirmar((select precio_unitario from despacho_662 where material_id = pg_temp.id('cambia')) = 59, '7. y el despacho de una OT congela lo mismo');
 select pg_temp.logistica('cambia', 8, '-1 minutes');
 select test.afirmar((select x.precio = 8 from public.precio_de_salida(pg_temp.id('cambia'), now() + interval '2 minutes') x), '7. hasta que Logística lo fija en KG');
 

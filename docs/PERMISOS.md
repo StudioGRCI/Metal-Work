@@ -389,7 +389,7 @@ reales el 2026-10-01 (check 315 y ensayo de las pantallas, revertidos).
 
 | Parte del costo | Quién la pone | Dónde |
 | --- | --- | --- |
-| Material | Almacén lo saca; el precio es el de la compra con OC, que manda siempre. El que Almacén anota a mano en un ingreso sin OC vale hasta que Logística fije otro (`almacen.valorizar`), desde el día en que lo fija y sin tocar lo que ya salió; si nunca se compró, el que fija Logística (migración `20270106120000`) | Kardex, `/compras/valorizacion` |
+| Material | Almacén lo saca; el precio es el de la compra con OC, que manda siempre. El que Almacén anota a mano en un ingreso sin OC vale hasta que Logística fije otro (`almacen.valorizar`), desde el día en que lo fija y sin tocar lo que ya salió; si nunca se compró, el que fija Logística. Si la unidad del material cambia, el precio de antes deja de valer y hay que fijarlo otra vez (migración `20270106120000`) | Kardex, `/compras/valorizacion` |
 | Merma | Diseño e Ingeniería (`diseno.merma`) fija el % sobre el material valorizado | Pestaña Materiales de la OT |
 | Mano de obra de taller, administrativa y de terceros | RR. HH.: la de taller ajusta por horas la mano de obra de cada código al cerrar la planilla del mes; la oficina, por sus pagos; los terceros, por Subcontratos | `/rrhh` |
 | Gastos de área (servicios, transporte, viáticos) | Cada área; Administración revisa | Pestaña Costos de la OT |
