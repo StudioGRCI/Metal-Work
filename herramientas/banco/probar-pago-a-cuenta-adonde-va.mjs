@@ -268,6 +268,13 @@ for (const ancho of [ANCHO_A, ANCHO_B]) {
     comprobar(tomo.includes(`de la ${ocA.nombre}, otra OC del proveedor`), `C ${ancho} · la OC de ${fUno.numero} dice de qué OC tomó el anticipo: ${tomo}`)
   }
   await p.goto(`${BASE}/adquisiciones?vista=facturas#nuevo-comprobante`, { waitUntil: 'networkidle', timeout: 120000 })
+  // En la lista de facturas, lo que la factura descontó de lo pagado a cuenta es el anticipo de la OC A, no un
+  // «voucher de la boleta» (auditoría de diseño, cuarta vuelta).
+  const anticipoEnLista = limpio(await p.locator(`[data-anticipo-de="${ocA.nombre}"]:visible`).first().innerText().catch(() => ''))
+  comprobar(
+    /^Anticipo descontado · lo pagó a cuenta la /.test(anticipoEnLista) && anticipoEnLista.includes(ocA.nombre),
+    `C ${ancho} · en las facturas de Contabilidad, ${fUno.numero} dice que descontó el anticipo de la OC A: ${anticipoEnLista}`,
+  )
   await p.locator('#adq-ruc').fill(elegido.ruc)
   const aviso = p.locator('[data-anticipo-del-proveedor]')
   await aviso.waitFor({ timeout: 10000 }).catch(() => {})
@@ -297,6 +304,21 @@ for (const ancho of [ANCHO_A, ANCHO_B]) {
         !/queda pagada|lo descuenta sola|descuenta S\//.test(parcial),
       `C ${ancho} · la parcial de dos OC no promete el descuento y dice lo que dirá la base: ${parcial.slice(-160)}`,
     )
+    // La A ya no tiene nada a cuenta (lo descontó entero otra factura), pero su pago sigue vigente: con otra OC del
+    // proveedor y marcada parcial, la base tampoco la registra, y la caja lo dice antes (P1 de diseño, cuarta vuelta).
+    const otra = p.locator(`input[name="ordenes_compra"]:not([disabled]):not([value="${ocA.id}"]):not([value="${ocB.id}"])`).first()
+    if (await otra.count()) {
+      await casilla(ocB).uncheck()
+      await otra.check()
+      await p.locator(`input[name="parciales"][value="${ocA.id}"]`).check()
+      const sinLibre = limpio(await p.locator('[data-antes-de-registrar="no-entra"]').innerText({ timeout: 5000 }).catch(() => ''))
+      comprobar(
+        sinLibre.includes(`Tesorería pagó a cuenta de la ${ocA.nombre}, y una factura parcial de varias OC`),
+        `C ${ancho} · con el pago de la A ya descontado, la parcial de dos OC dice lo que dirá la base: ${sinLibre.slice(0, 120)}`,
+      )
+      await otra.uncheck()
+      await casilla(ocB).check()
+    } else console.log(`  (C ${ancho} · el proveedor no tiene una tercera OC por facturar: no se mira la parcial con el pago ya descontado)`)
     await p.locator(`input[name="parciales"][value="${ocA.id}"]`).uncheck()
     const entera = limpio(await aviso.innerText().catch(() => ''))
     comprobar(!/no lo descuenta/.test(entera), `C ${ancho} · sin marcarla parcial vuelve a decir que lo descuenta: ${entera.slice(-120)}`)

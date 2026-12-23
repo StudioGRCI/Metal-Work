@@ -1036,31 +1036,51 @@ function LoQueTomanSusFacturas({
       </p>
       <ul className="space-y-1">
         {reparto.map((f) => (
-          <li key={f.id} className="flex flex-wrap items-baseline justify-between gap-x-3" data-factura-que-toma={f.numero}>
+          // El renglón de «toma» está siempre, sin verse mientras no toma nada: al aparecer partía la fila y bajaba el
+          // importe con el dedo encima (D4 de la cuarta vuelta).
+          <li key={f.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3" data-factura-que-toma={f.numero}>
             <span>
               <span className="tabular whitespace-nowrap font-medium">{f.numero}</span> <span className="text-texto-suave">{de(f)}</span>
             </span>
-            <span className="tabular text-texto-suave">
-              le falta <span className="whitespace-nowrap text-texto">{montoEntero(f.saldo, codigoMoneda)}</span>
-              {hayImporte && f.toma > 0 && (
-                <>
-                  {' · '}
-                  <span className="whitespace-nowrap font-medium text-texto">toma {montoEntero(f.toma, codigoMoneda)}</span>
-                </>
-              )}
+            <span className="tabular text-right text-texto-suave">
+              <span className="block whitespace-nowrap">
+                le falta <span className="text-texto">{montoEntero(f.saldo, codigoMoneda)}</span>
+              </span>
+              <span className={`block whitespace-nowrap font-medium text-texto ${hayImporte && f.toma > 0 ? '' : 'invisible'}`} aria-hidden={hayImporte && f.toma > 0 ? undefined : true}>
+                toma {montoEntero(hayImporte && f.toma > 0 ? f.toma : f.saldo, codigoMoneda)}
+              </span>
             </span>
           </li>
         ))}
       </ul>
-      {/* Siempre montada: la región que nace con su texto no se anuncia. */}
-      <p className="text-texto-suave" role="status" data-queda-a-cuenta>
-        {hayImporte
-          ? resto > 0.005
-            ? `De ${montoEntero(importe, codigoMoneda)}, quedan a cuenta ${montoEntero(resto, codigoMoneda)}: los descuenta la próxima factura del proveedor que registre Contabilidad, de la ${numero} o de otra.`
-            : `Con ${montoEntero(importe, codigoMoneda)} no queda nada a cuenta: todo se descuenta de la ${listaDeNumeros(reparto.filter((f) => f.toma > 0).map((f) => f.numero))}.`
-          : `Solo lo que pase de ${montoEntero(suma, codigoMoneda)} queda a cuenta del proveedor.`}{' '}
-        Si el pago es para {una ? 'esa factura, regístralo en ella' : 'esas facturas, regístralo en ellas'} en «Facturas por pagar».
-      </p>
+      {/* Siempre montada: la región que nace con su texto no se anuncia. Las tres frases ocupan el mismo sitio y se ve
+          una: el alto es el de la más larga, y escribir el importe no corre los campos de abajo (D4 de la cuarta vuelta). */}
+      <div className="grid text-texto-suave">
+        {(() => {
+          const ejemplo = hayImporte ? importe : suma + 1
+          const quedan = `De ${montoEntero(ejemplo, codigoMoneda)}, quedan a cuenta ${montoEntero(hayImporte ? resto : 1, codigoMoneda)}: los descuenta la próxima factura del proveedor que registre Contabilidad, de la ${numero} o de otra.`
+          const nada = `Con ${montoEntero(ejemplo, codigoMoneda)} no queda nada a cuenta: todo se descuenta de la ${listaDeNumeros((hayImporte ? reparto.filter((f) => f.toma > 0) : facturas).map((f) => f.numero))}.`
+          const antes = `Solo lo que pase de ${montoEntero(suma, codigoMoneda)} queda a cuenta del proveedor.`
+          const vale = hayImporte ? (resto > 0.005 ? quedan : nada) : antes
+          const cola = ` Si el pago es para ${una ? 'esa factura, regístralo en ella' : 'esas facturas, regístralo en ellas'} en «Facturas por pagar».`
+          return (
+            <>
+              <p className="[grid-area:1/1]" role="status" data-queda-a-cuenta>
+                {vale}
+                {cola}
+              </p>
+              {[quedan, nada, antes]
+                .filter((t) => t !== vale)
+                .map((t) => (
+                  <p key={t.slice(0, 12)} className="invisible [grid-area:1/1]" aria-hidden="true">
+                    {t}
+                    {cola}
+                  </p>
+                ))}
+            </>
+          )
+        })()}
+      </div>
     </div>
   )
 }

@@ -1000,14 +1000,12 @@ function DetectorDeFactura({
 }
 
 /**
- * Cuánto falta facturar de las OC marcadas frente al total de la factura: de
- * una OC que ya va en otra factura, solo lo que queda. No frena nada.
- */
-/**
  * Lo mismo que `factura_que_no_toma_lo_pagado_a_cuenta` (migración 20261225100000), con lo que la pantalla ya
- * tiene: por qué la base no registraría así la factura de las OC marcadas, o null. Cuenta lo que sigue a cuenta de
- * cada OC con `anticipos_sin_descontar`; si la base ve otra cosa (un pago ya tomado entero en una parcial de varias
- * OC), el registro lo frena con su mensaje.
+ * tiene: por qué la base no registraría así la factura de las OC marcadas, o null. La parcial de varias OC, con
+ * cualquier pago vigente (`con_pago_vigente`); lo demás, con lo que sigue a cuenta de cada OC
+ * (`anticipos_sin_descontar`). Si la base ve otra cosa, el registro lo frena con su mensaje: lo libre de la base
+ * resta lo que tomaron las facturas, y el de la pantalla, lo tomado en la moneda del pago, que solo se separan
+ * con una toma al cambio de un pago a cuenta.
  */
 function loQueDiraLaBase(
   elegidas: CompraSinFactura[],
@@ -1017,14 +1015,21 @@ function loQueDiraLaBase(
   total: string,
 ): string | null {
   const libre = (c: CompraSinFactura) => anticipos.find((a) => a.orden_compra_id === c.orden_compra_id)
+  const enParte = (c: CompraSinFactura) => parciales.includes(c.orden_compra_id)
+  // La base mira cualquier pago vigente, también el que ya descontó entero otra factura, no solo lo libre;
+  // y nombra la primera por su número.
+  if (elegidas.length > 1 && elegidas.some(enParte)) {
+    const pagada = elegidas
+      .filter((c) => c.con_pago_vigente)
+      .sort((x, y) => (x.numero === null ? 1 : y.numero === null ? -1 : x.numero.localeCompare(y.numero)))[0]
+    if (pagada) {
+      return `Tesorería pagó a cuenta de la ${nombreDeOc(pagada)}, y una factura parcial de varias OC no le puede descontar ese pago (el sistema la reparte en proporción al total de cada OC). Pide a Tesorería que anule el pago a cuenta y regístrala después: ese mismo pago, con su voucher, se registra por la factura en «Facturas por pagar».`
+    }
+  }
   const conAnticipo = elegidas.filter((c) => (libre(c)?.monto ?? 0) > 0.005)
   if (conAnticipo.length === 0) return null
   const escrito = Number(total)
   const conTotal = Boolean(total) && Number.isFinite(escrito) && escrito > 0
-  const enParte = (c: CompraSinFactura) => parciales.includes(c.orden_compra_id)
-  if (elegidas.length > 1 && elegidas.some(enParte)) {
-    return `Tesorería pagó a cuenta de la ${nombreDeOc(conAnticipo[0])}, y una factura parcial de varias OC no le puede descontar ese pago (el sistema la reparte en proporción al total de cada OC). Pide a Tesorería que anule el pago a cuenta y regístrala después: ese mismo pago, con su voucher, se registra por la factura en «Facturas por pagar».`
-  }
   let resto = 0
   const nombres: string[] = []
   let completa = false
@@ -1051,6 +1056,10 @@ function loQueDiraLaBase(
     : `Tesorería pagó a cuenta ${dinero(resto, m)} de la ${de}, y la factura es por ${dinero(escrito, m)}: si cubre solo una parte de la OC, márcala como parcial; si no, revisa el total.`
 }
 
+/**
+ * Cuánto falta facturar de las OC marcadas frente al total de la factura: de
+ * una OC que ya va en otra factura, solo lo que queda. No frena nada.
+ */
 function AvisoDeMonto({
   elegidas,
   enParte,
@@ -1084,6 +1093,17 @@ function AvisoDeMonto({
     return <p className={`${clase} text-texto-suave`}>{queda}, con IGV si van con factura.</p>
   }
   const diferencia = Math.round((escrito - suma) * 100) / 100
+  // Lo que la base no registraría va primero: ni el verde de «calza» ni el gris de la parcial encima de la caja que
+  // dice «Así no se puede registrar» (auditoría de diseño de la 24B).
+  if (noEntra) {
+    return (
+      <p role="status" className={`${clase} text-aviso`}>
+        {Math.abs(diferencia) <= 1
+          ? `Calza con lo que falta facturar de las OC marcadas, ${dinero(suma, m)}, pero así no se puede registrar: abajo, por qué.`
+          : `${queda} y la factura dice ${dinero(escrito, m)}: ${diferencia > 0 ? 'sobran' : 'faltan'} ${dinero(Math.abs(diferencia), m)}. Abajo, por qué así no se puede registrar.`}
+      </p>
+    )
+  }
   if (Math.abs(diferencia) <= 1) {
     return (
       <p className={`${clase} ${enParte.length > 0 ? 'text-aviso' : 'text-exito'}`}>
@@ -1097,14 +1117,6 @@ function AvisoDeMonto({
       <p className={`${clase} text-texto-suave`}>
         Factura parcial: {queda.charAt(0).toLowerCase() + queda.slice(1)} y esta cubre {dinero(escrito, m)}. Quedan{' '}
         {dinero(Math.abs(diferencia), m)} para otra factura.
-      </p>
-    )
-  }
-  if (noEntra) {
-    return (
-      <p role="status" className={`${clase} text-aviso`}>
-        {queda} y la factura dice {dinero(escrito, m)}: {diferencia > 0 ? 'sobran' : 'faltan'} {dinero(Math.abs(diferencia), m)}. Abajo, por qué así
-        no se puede registrar.
       </p>
     )
   }
@@ -1197,18 +1209,26 @@ function LoQueDescuenta({
   }
   return (
     <>
-      {del.length > 0 && (
-      <p>
-        Tesorería ya le pagó a cuenta a este proveedor <span className="tabular whitespace-nowrap font-medium">{dinero(suma, m)}</span> que
-        ninguna factura descontó: {del.length === 1 ? 'salió' : 'salieron'} de{' '}
-        {del.map((a, i) => (
-          <span key={a.orden_compra_id}>
-            {i > 0 && (i === del.length - 1 ? ' y ' : ', ')}
-            la <span className="tabular whitespace-nowrap">{a.oc}</span> (<span className="tabular whitespace-nowrap">{dinero(a.monto, m)}</span>)
-          </span>
-        ))}
-        .
-      </p>
+      {/* Con el motivo, este ya lo dice con su OC y su monto: no se repite (P3 de la cuarta vuelta). */}
+      {del.length > 0 && !motivo && (
+        <p>
+          Tesorería ya le pagó a cuenta a este proveedor <span className="tabular whitespace-nowrap font-medium">{dinero(suma, m)}</span> que
+          ninguna factura descontó: {del.length === 1 ? 'salió' : 'salieron'} de{' '}
+          {del.map((a, i) => (
+            <span key={a.orden_compra_id}>
+              {i > 0 && (i === del.length - 1 ? ' y ' : ', ')}
+              la <span className="tabular whitespace-nowrap">{a.oc}</span>
+              {/* Con una sola OC, su monto es el de arriba. */}
+              {del.length > 1 && (
+                <>
+                  {' '}
+                  (<span className="tabular whitespace-nowrap">{dinero(a.monto, m)}</span>)
+                </>
+              )}
+            </span>
+          ))}
+          .
+        </p>
       )}
       <p key={despues} className={motivo ? 'font-medium text-texto' : 'text-texto-suave'} data-antes-de-registrar={motivo ? 'no-entra' : undefined}>
         {despues}

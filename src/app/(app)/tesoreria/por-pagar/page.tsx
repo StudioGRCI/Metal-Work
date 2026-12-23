@@ -31,7 +31,7 @@ import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { notasAFavor, type NotaAFavor } from '@/lib/datos/notas-credito'
 import { TIPO_COMPROBANTE, TIPO_PLANILLA, definir } from '@/lib/dominio/estados'
 import { nombreMoneda, type CuentaParaPagar } from '@/lib/dominio/caja'
-import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { esAnticipo, nombreDeOc, ocDelAnticipo } from '@/lib/dominio/adquisiciones'
 import { faltaDeLaBoleta, faltaDeLaCompraACredito, faltaDeLaFactura, faltaDeLaParte, ocsQueTraban, textoDeLaRegla, type OcQueTraba, type QuienLoTiene } from '@/lib/dominio/lo-que-falta'
 import { esAprobadorDeCompras } from '@/lib/datos/aprobacion-compras'
 import { esperaDeGerencia, ocsQueTrabanLasFacturas, reglaDeAprobacion } from '@/lib/datos/lo-que-falta'
@@ -2148,8 +2148,7 @@ function CompraACuentaFila({
                 </>
               )}
               <span className="tabular whitespace-nowrap">{moneda(porSuFactura, m)}</span> se pagan por la factura de esta OC, cuando
-              Contabilidad la registre, y no a cuenta: lo pagado a cuenta de esta OC se lo descontaron otras facturas del proveedor. Si
-              entonces el proveedor tiene otro pago a cuenta sin descontar, la factura lo descuenta antes.
+              Contabilidad la registre, y no a cuenta: lo pagado a cuenta de esta OC se lo descontaron otras facturas del proveedor.
             </p>
           )}
           {c.factura_anexada && (
@@ -2330,19 +2329,6 @@ function CompraACuentaFila({
   )
 }
 
-/** El pago que tomó una factura de lo pagado a cuenta al proveedor (regla 24): la base lo anota con esta referencia. */
-function esAnticipo(referencia: string | null | undefined) {
-  return Boolean(referencia?.startsWith('Pago a cuenta de la '))
-}
-
-/** La OC que pagó a cuenta el anticipo que tomó la factura; si ya no está a la vista, la que dice su referencia. */
-function ocDelAnticipo(p: { ordenCompraDeLaBoleta?: string | null; referencia: string | null }, nombresOc: Map<string, string>) {
-  return (
-    (p.ordenCompraDeLaBoleta && nombresOc.get(p.ordenCompraDeLaBoleta)) ||
-    p.referencia?.match(/^Pago a cuenta de la (.+?) del \d/)?.[1] ||
-    'OC del proveedor'
-  )
-}
 
 /** Las facturas que tomaron un pago a cuenta, con su OC, y lo que de él sigue a cuenta del proveedor. */
 function AdondeFueElPago({ monto, tomas, m }: { monto: number; tomas: TomaDelPagoACuenta[]; m: CodigoMoneda }) {

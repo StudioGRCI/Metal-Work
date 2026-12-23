@@ -195,6 +195,12 @@ set local role authenticated;
 select test.afirmar((select count(*) = 1 from public.anticipos_sin_descontar() a where a.orden_compra_id = pg_temp.id('od')),
   'Tesorería también');
 reset role;
+select pg_temp.como('comprador');
+set local role authenticated;
+select test.afirmar((select count(*) = 1 from public.anticipos_sin_descontar() a where a.orden_compra_id = pg_temp.id('od')),
+  'Logística, que anexa la factura, también: tiene `adquisiciones.ver`');
+select test.debe_fallar($$ select * from public.facturas_que_toman_el_pago_a_cuenta(pg_temp.id('od')) $$, 'pero no la vista previa del pago', 'permiso');
+reset role;
 select pg_temp.como('almacenero');
 set local role authenticated;
 select test.debe_fallar($$ select * from public.anticipos_sin_descontar() $$, 'Almacén no lee lo pagado a los proveedores', 'permiso');
@@ -235,6 +241,20 @@ select pg_temp.como('almacenero');
 set local role authenticated;
 select test.debe_fallar($$ select * from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc')]) $$, 'Almacén no lee lo que falta pagar de las OC', 'permiso');
 reset role;
+-- Solo las que la lista puede traer: la de crédito no se paga a cuenta, y por ella no se lee nada. Se cambia
+-- saltando los disparadores, solo para ver que calla, y se devuelve.
+set local session_replication_role = replica;
+update public.ordenes_compra_materiales set condicion_pago = 'CREDITO', dias_credito = 30 where id = pg_temp.id('od');
+set local session_replication_role = origin;
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(
+  (select array_agg(f.orden_compra_id) from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc'), pg_temp.id('od')]) f) = array[pg_temp.id('oc')],
+  'la OC de crédito no sale en lo que falta pagar a cuenta: solo las de contado');
+reset role;
+set local session_replication_role = replica;
+update public.ordenes_compra_materiales set condicion_pago = 'CONTADO', dias_credito = 0 where id = pg_temp.id('od');
+set local session_replication_role = origin;
 
 -- ============================================ 5. Sin sesión, y con la regla apagada
 select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '', true);

@@ -40,7 +40,9 @@ declare
 begin
   -- Solo quien paga: es la vista previa de su ventana. Con `tesoreria.ver_documentos` bastaba, y Costos, que no lee
   -- las facturas (la política de `adquisiciones` pide `adquisiciones.ver`), leía aquí su número, su saldo y su OC.
-  if not (public.es_admin() or public.tiene_permiso('tesoreria.registrar_pagos')) then
+  -- Y quien paga, con lo que la tabla le deja leer: el puesto que reciba el permiso de pagar sin leer las facturas
+  -- no las lee aquí (auditoría de realización de la 24B, cuarta vuelta).
+  if not (public.es_admin() or (public.tiene_permiso('tesoreria.registrar_pagos') and public.tiene_permiso('adquisiciones.ver'))) then
     raise exception 'No tienes permiso para ver las facturas por pagar.' using errcode = 'insufficient_privilege';
   end if;
   select * into v_oc from public.ordenes_compra_materiales c where c.id = p_compra;

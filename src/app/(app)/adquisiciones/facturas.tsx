@@ -21,6 +21,7 @@ import {
 import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { devolucionesSinNota, notasDeLasFacturas, type DevolucionSinNota, type NotaDeLaFactura } from '@/lib/datos/notas-credito'
 import { ESTADO_COMPROBANTE, TIPO_COMPROBANTE, definir } from '@/lib/dominio/estados'
+import { esAnticipo, ocDelAnticipo } from '@/lib/dominio/adquisiciones'
 import { CONTROL_FACTURA_COMPRA, detalleDelControl } from '@/lib/dominio/finanzas'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
 import { puede, type PerfilSesion } from '@/lib/sesion'
@@ -981,8 +982,23 @@ function Pago({ factura: f, acceso }: { factura: FacturaEnTabla; acceso: Acceso 
         <ul className="space-y-0.5">
           {f.pagos.map((p, i) => (
             <li key={p.id}>
-              {/* Lo que tomó de lo pagado por la boleta de una OC lleva el voucher de ese pago; el que Tesorería pasó a mano dice cómo. */}
-              {p.url ? (
+              {/* Lo que tomó de lo pagado por la boleta de una OC lleva el voucher de ese pago; el que Tesorería pasó a mano dice cómo.
+                  El que tomó de lo pagado a cuenta (regla 24) es el anticipo del proveedor: se dice así, con la OC que lo pagó
+                  (entrega 24B), como en «Facturas por pagar»; decía «Voucher de la boleta». */}
+              {p.pago_orden_compra_id && esAnticipo(p.referencia) ? (
+                <span data-anticipo-de={ocDelAnticipo(p)}>
+                  Anticipo descontado · lo pagó a cuenta la <span className="whitespace-nowrap">{ocDelAnticipo(p)}</span>
+                  {p.url && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      <a href={p.url} target="_blank" rel="noreferrer" data-visor-detalle={`Factura ${f.numero_documento}`} className={enlace}>
+                        Voucher{f.pagos.length > 1 ? ` ${i + 1}` : ''}
+                      </a>
+                    </>
+                  )}
+                </span>
+              ) : p.url ? (
                 <a href={p.url} target="_blank" rel="noreferrer" data-visor-detalle={`Factura ${f.numero_documento}`} className={enlace}>
                   {/* Lo que bajó una nota de crédito no es un pago: se nombra por su nota (migración 20261022190000). */}
                   {p.notaCredito
@@ -995,7 +1011,7 @@ function Pago({ factura: f, acceso }: { factura: FacturaEnTabla; acceso: Acceso 
               <span className="tabular text-texto-suave">
                 {fecha(p.fecha)} · {moneda(p.monto, m)}
                 {/* La referencia la escribe la base al pasarlo: «Tomado al cambio…» o «Descontado…». */}
-                {p.monto_de_la_boleta !== null && (p.referencia?.startsWith('Tomado al cambio') ? ' (al cambio)' : ' (descontado)')}
+                {p.monto_de_la_boleta !== null && !esAnticipo(p.referencia) && (p.referencia?.startsWith('Tomado al cambio') ? ' (al cambio)' : ' (descontado)')}
               </span>
             </li>
           ))}

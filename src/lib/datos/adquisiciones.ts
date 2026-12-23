@@ -79,6 +79,12 @@ export type CompraSinFactura = {
   facturas: string[]
   /** El RUC de su proveedor en el padrón: la factura se liga solo a las OC de su RUC (migración 20261022170000). */
   ruc: string | null
+  /**
+   * Tesorería le registró un pago que sigue vigente, aunque ya lo haya descontado otra factura: con él, una
+   * factura parcial de varias OC no se registra (`factura_que_no_toma_lo_pagado_a_cuenta`, regla 24), y el
+   * formulario lo dice antes (entrega 24B).
+   */
+  con_pago_vigente: boolean
 }
 
 /** El RUC del proveedor de cada OC, si está en el padrón y es un RUC (como `public.ruc_de_la_compra`). */
@@ -110,7 +116,14 @@ export async function comprasSinFactura(): Promise<CompraSinFactura[]> {
   const ids = (data ?? []).flatMap((c) => (c.orden_compra_id ? [c.orden_compra_id] : []))
   const facturadas = ids.length ? await supabase.rpc('facturado_de_compras', { p_ids: ids }) : { data: [], error: null }
   if (facturadas.error) throw new Error(`No se pudo leer lo facturado de cada OC: ${facturadas.error.message}`)
-  const rucDe = await rucsDeCompras(supabase, ids)
+  const [rucDe, vigentes] = await Promise.all([
+    rucsDeCompras(supabase, ids),
+    ids.length
+      ? supabase.from('pagos_orden_compra').select('orden_compra_id').in('orden_compra_id', ids).is('anulado_en', null)
+      : Promise.resolve({ data: [] as { orden_compra_id: string }[], error: null }),
+  ])
+  if (vigentes.error) throw new Error(`No se pudo leer lo que Tesorería pagó de cada OC: ${vigentes.error.message}`)
+  const conPago = new Set((vigentes.data ?? []).map((p) => p.orden_compra_id))
   const facturadoDe = new Map(
     (facturadas.data ?? []).flatMap((f) =>
       f.orden_compra_id
@@ -136,6 +149,7 @@ export async function comprasSinFactura(): Promise<CompraSinFactura[]> {
           facturado: facturadoDe.get(c.orden_compra_id)?.facturado ?? 0,
           facturas: facturadoDe.get(c.orden_compra_id)?.facturas ?? [],
           ruc: rucDe.get(c.orden_compra_id) ?? null,
+          con_pago_vigente: conPago.has(c.orden_compra_id),
         }]
       : [],
   )
