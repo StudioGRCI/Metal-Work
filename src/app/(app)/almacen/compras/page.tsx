@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Download, FileWarning, ReceiptText, Truck } 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { DelDocumento } from '@/components/estructura/del-documento'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Vistas } from '@/components/estructura/vistas'
 import { BASE_BOTON, Boton, TAMANOS, VARIANTES, type Tamano, type Variante } from '@/components/ui/boton'
 import { Entrada } from '@/components/ui/campos'
@@ -18,7 +19,9 @@ import {
   type FilaControlDeCompras,
   type LineaPorRecibir,
   type MaterialDeLaCompra,
+  yaNoEsperaMaterial,
 } from '@/lib/datos/control-de-compras'
+import { loQueNoLlego, type NoLlego } from '@/lib/datos/compras-incompletas'
 import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
@@ -26,6 +29,8 @@ import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { cantidad, fecha, fechaHora, fechaLarga, hoyLima, moneda, sumarDias } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
+
+import { YaNoLlegan } from '../../compras/ya-no-llega'
 
 import { AnotarRecibido } from './anotar-recibido'
 import { RecibirSinEntrega } from './recibir-sin-entrega'
@@ -45,6 +50,8 @@ const MATERIAL: Record<MaterialDeLaCompra, { texto: string; tono: 'exito' | 'avi
   POR_VALIDAR: { texto: 'Por verificar', tono: 'aviso' },
   OBSERVADO: { texto: 'Observado', tono: 'peligro' },
   PARCIAL: { texto: 'Llegó una parte', tono: 'aviso' },
+  CERRADA: { texto: 'Llegó una parte: el resto ya no viene', tono: 'neutro' },
+  NO_LLEGO: { texto: 'No llegó: ya no viene', tono: 'neutro' },
   LLEGO: { texto: 'Llegó', tono: 'exito' },
   NO_APLICA: { texto: 'Servicio', tono: 'neutro' },
 }
@@ -63,6 +70,7 @@ const FALTAN_LOS_PAPELES = 'Falta anotar la factura y la guía.'
 const SIN_PAPELES: Partial<Record<MaterialDeLaCompra, { material?: string; falta: string }>> = {
   LLEGO: { material: 'El material ya entró.', falta: FALTAN_LOS_PAPELES },
   PARCIAL: { material: 'El material no está completo.', falta: FALTAN_LOS_PAPELES },
+  CERRADA: { falta: FALTAN_LOS_PAPELES },
   POR_VALIDAR: { falta: FALTAN_LOS_PAPELES },
   OBSERVADO: { material: 'Nada quedó en almacén: la entrega está observada.', falta: 'Si dejaron la factura o la guía, falta anotarlas.' },
 }
@@ -113,9 +121,15 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
       palabras.length === 0 ||
       coincide(palabras, [f.numero, f.referencia, f.descripcion, f.proveedor, f.destino, f.factura_numero, f.guia_numero, f.observacion]),
   )
-  const sinFactura = filas.filter((f) => f.factura_numero === null).length
+  // Por qué ya no llega lo que Logística cerró, también de la que todavía espera otro material.
+  // Sin respuesta, la fila dice igual que ya no viene.
+  const noLlegan = await loQueNoLlego(filas.map((f) => f.id)).catch((e: unknown) => {
+    console.error(e)
+    return new Map<string, NoLlego[]>()
+  })
+  const sinFactura = filas.filter((f) => f.factura_numero === null && f.material !== 'NO_LLEGO').length
   // La que Gerencia no aprobó todavía no salió al proveedor: no está «por llegar».
-  const enCamino = filas.filter((f) => !['LLEGO', 'NO_APLICA', 'POR_APROBAR'].includes(f.material)).length
+  const enCamino = filas.filter((f) => f.material !== 'POR_APROBAR' && !yaNoEsperaMaterial(f.material)).length
   // Cuántas quedan pendientes de cualquier día, para la pestaña.
   const pendientes = pendientesTodas.length
   const conQ = (href: string) => (q ? `${href}${href.includes('?') ? '&' : '?'}q=${encodeURIComponent(q)}` : href)
@@ -152,6 +166,7 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
           </a>
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="La compra del aviso no está en lo que se ve aquí: se anuló, o es de otro día. Búscala por su número en «Pendientes»." />
 
       <div className="space-y-5">
         <div className="hidden gap-3 sm:grid sm:grid-cols-3" data-resumen-control>
@@ -240,6 +255,7 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
                       conFecha={vista !== 'dia'}
                       porRecibir={f.tipo === 'OC' && porRecibir ? (porRecibir.get(f.id) ?? []) : undefined}
                       claves={claves}
+                      noLlego={noLlegan.get(f.id)}
                     />
                   ))
                 )}
@@ -261,11 +277,12 @@ function Reservado({ variante, tamano, className, children }: { variante: Varian
   )
 }
 
-function Material({ f }: { f: FilaControlDeCompras }) {
+function Material({ f, noLlego }: { f: FilaControlDeCompras; noLlego: NoLlego[] | undefined }) {
   const m = MATERIAL[f.material]
   return (
     <span className="space-y-1">
       <Insignia tono={m.tono}>{m.texto}</Insignia>
+      <YaNoLlegan noLlego={noLlego} className="max-w-72" />
       {f.material === 'LLEGO' && f.material_en && <span className="block text-xs whitespace-nowrap text-texto-suave">{fechaHora(f.material_en)}</span>}
     </span>
   )
@@ -277,6 +294,7 @@ function Fila({
   conFecha,
   porRecibir,
   claves,
+  noLlego,
 }: {
   f: FilaControlDeCompras
   anota: boolean
@@ -284,12 +302,14 @@ function Fila({
   /** Lo que Almacén puede recibir de esta OC: sin la entrega de Logística (regla 18) o lo que falta de la ya entregada. */
   porRecibir?: LineaPorRecibir[]
   claves: Record<string, string>
+  /** Lo que Logística dijo que ya no llega de ella, con su motivo. */
+  noLlego?: NoLlego[]
 }) {
   const nombre = nombreDe(f)
   const monto = f.total === null ? '—' : moneda(f.total, f.moneda)
   const sinPapeles = SIN_PAPELES[f.material]
   return (
-    <TR data-compra={nombre}>
+    <TR data-compra={nombre} data-fila-de={f.id}>
       <TD>
         <p className="font-medium text-texto">
           <span className="font-mono">{nombre}</span>
@@ -304,14 +324,14 @@ function Fila({
           <p className="text-xs text-texto-suave">
             Va a <span className="font-medium text-texto">{f.destino ?? 'STOCK'}</span> · <span className="tabular">{monto}</span>
           </p>
-          <Material f={f} />
+          <Material f={f} noLlego={noLlego} />
         </DetalleEnTelefono>
         <p className="hidden text-xs text-texto-suave md:block xl:hidden">Va a {f.destino ?? 'STOCK'}</p>
       </TD>
       <TD className="hidden xl:table-cell">{f.destino ?? 'STOCK'}</TD>
       <TD className="hidden md:table-cell text-right tabular whitespace-nowrap">{monto}</TD>
       <TD className="hidden md:table-cell">
-        <Material f={f} />
+        <Material f={f} noLlego={noLlego} />
       </TD>
       <TD data-rotulo="Almacén recibió">
         <div className="space-y-1">

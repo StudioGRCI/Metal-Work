@@ -23,6 +23,8 @@ export type NotaDeLaFactura = {
   moneda: string
   monto: number
   tipo: 'DEVOLUCION' | 'DESCUENTO'
+  /** Es por lo que se compró y no llegó, como lo dijo Contabilidad (migración 20270122100000). */
+  porLoQueNoLlego: boolean
   motivo: string
   url: string | null
   anulada: { en: string; motivo: string | null } | null
@@ -38,7 +40,7 @@ export async function notasDeLasFacturas(ids: string[]): Promise<Map<string, Not
   for (let i = 0; i < ids.length; i += 150) {
     const { data, error } = await supabase
       .from('notas_credito_compra')
-      .select('id, adquisicion_id, numero, fecha_emision, moneda, monto, tipo, motivo, archivo_ruta, anulado_en, motivo_anulacion')
+      .select('id, adquisicion_id, numero, fecha_emision, moneda, monto, tipo, por_lo_que_no_llego, motivo, archivo_ruta, anulado_en, motivo_anulacion')
       .in('adquisicion_id', ids.slice(i, i + 150))
       .order('fecha_emision')
     if (error) throw new Error(`No se pudieron leer las notas de crédito: ${error.message}`)
@@ -53,6 +55,7 @@ export async function notasDeLasFacturas(ids: string[]): Promise<Map<string, Not
       moneda: n.moneda,
       monto: Number(n.monto),
       tipo: n.tipo === 'DEVOLUCION' ? 'DEVOLUCION' : 'DESCUENTO',
+      porLoQueNoLlego: n.por_lo_que_no_llego,
       motivo: n.motivo,
       url: urls.get(n.archivo_ruta) ?? null,
       anulada: n.anulado_en ? { en: n.anulado_en, motivo: n.motivo_anulacion } : null,

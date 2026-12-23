@@ -183,22 +183,31 @@ export async function cargarAtencionMateriales(permisos: {
       ? supabase.from('ordenes_compra_materiales').select('id, numero, entregado_almacen_en, condicion_pago, dias_credito, moneda, aprobacion, recojo, con_factura').in('id', idsCompra)
       : Promise.resolve({ data: [], error: null }),
     idsLineaCompra.length > 0
-      ? supabase.from('orden_compra_material_detalles').select('id, orden_compra_id, precio_unitario').in('orden_compra_id', idsCompra)
+      ? supabase.from('orden_compra_material_detalles').select('id, orden_compra_id, precio_unitario, cantidad, no_llega').in('orden_compra_id', idsCompra)
       : Promise.resolve({ data: [], error: null }),
     idsCompra.length > 0 && (permisos.crearCompra || permisos.verCompras)
       ? supabase.from('documentos_compra_material').select('orden_compra_id, tipo').in('orden_compra_id',idsCompra).in('tipo',['FACTURA','COMPROBANTE']).is('anulado_en', null)
       : Promise.resolve({ data: [], error: null }),
     // Lo que el conductor dejó y si Almacén ya lo validó.
     idsCompra.length > 0 && (permisos.verCompras || permisos.recibir)
-      ? supabase.from('ingresos_pendientes_almacen').select('orden_compra_id, estado').in('orden_compra_id', idsCompra)
+      ? supabase.from('ingresos_pendientes_almacen').select('orden_compra_id, orden_compra_detalle_id, estado, cantidad, cantidad_validada').in('orden_compra_id', idsCompra)
       : Promise.resolve({ data: [], error: null }),
     // Si Logística corrigió la fecha, vale la corregida, como en Compras.
     fechasCorregidas(supabase, { oc: idsCompra }),
   ])
   if (entregas.error || precios.error || facturas.error || pendientesAlmacen.error) throw new Error('No se pudieron leer la entrega, facturas o precios de compra.')
+  // Lo observado porque faltaba se termina cuando a su línea no le falta llegar nada
+  // (`como_quedo_lo_observado`). Aquí lo que se devolvió y espera reposición cuenta como
+  // que falta, así que esa sigue observada hasta que lo reponga.
+  const faltaPorLinea = new Map((compras.data ?? []).map((l) => [l.id, Number(l.cantidad_pendiente ?? 0)]))
+  const noLlegaPorLinea = new Map((precios.data ?? []).map((l) => [l.id, Number(l.no_llega)]))
+  const compradoPorLinea = new Map((precios.data ?? []).map((l) => [l.id, Number(l.cantidad)]))
   const estadosPorCompra = new Map<string, string[]>()
   for (const fila of pendientesAlmacen.data ?? []) {
-    estadosPorCompra.set(fila.orden_compra_id, [...(estadosPorCompra.get(fila.orden_compra_id) ?? []), fila.estado])
+    const resuelto = fila.estado === 'OBSERVADO' && Number(fila.cantidad_validada ?? 0) < Number(fila.cantidad) && faltaPorLinea.get(fila.orden_compra_detalle_id) === 0
+    const noLlega = noLlegaPorLinea.get(fila.orden_compra_detalle_id) ?? 0
+    const estado = !resuelto ? fila.estado : noLlega === 0 ? 'COMPLETADO' : noLlega >= (compradoPorLinea.get(fila.orden_compra_detalle_id) ?? 0) ? 'NO_LLEGO' : 'CERRADO'
+    estadosPorCompra.set(fila.orden_compra_id, [...(estadosPorCompra.get(fila.orden_compra_id) ?? []), estado])
   }
   const entregaPorCompra = new Map((entregas.data ?? []).map((entrega) => [entrega.id, entrega]))
   const precioPorLinea = new Map((precios.data ?? []).map((precio) => [precio.id, precio.precio_unitario]))

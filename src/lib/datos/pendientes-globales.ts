@@ -1101,12 +1101,14 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     const porPagar = () =>
       (saldos ??= (async () => {
         // La que espera a Contabilidad (migración 20261022175000) pudo pagarse fuera: no se le pide a Tesorería.
-        const [{ data, error }, espera] = await Promise.all([
+        // Ni la que solo cobra lo que no llegó (migración 20270122100000): espera la nota de crédito.
+        const [{ data, error }, espera, noLlego] = await Promise.all([
           supabase.from('v_cuentas_pagar').select('id, saldo, fecha_vencimiento').gt('saldo', 0).limit(1000),
           supabase.rpc('facturas_en_espera', {}),
+          supabase.rpc('facturas_que_solo_cobran_lo_que_no_llego'),
         ])
-        if (error || espera.error) throw new Error('No se pudo consultar el pendiente.')
-        const esperan = new Set((espera.data ?? []).map((e) => e.adquisicion_id))
+        if (error || espera.error || noLlego.error) throw new Error('No se pudo consultar el pendiente.')
+        const esperan = new Set([...(espera.data ?? []), ...(noLlego.data ?? [])].map((e) => e.adquisicion_id))
         const exigibles = (data ?? []).filter((c) => !esperan.has(c.id))
         const vencidas = exigibles.filter((c) => c.fecha_vencimiento && c.fecha_vencimiento < hoy).length
         return { vencidas, resto: exigibles.length - vencidas }

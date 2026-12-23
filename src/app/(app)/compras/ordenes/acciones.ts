@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
 import { esDeOtroDespliegue } from '@/lib/compilacion'
 import { cambiosDelFormulario, datosDeCorreccion } from '@/lib/correccion-accion'
 import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO, FALTA_CODIGO_INTERNO_DEL_AREA } from '@/lib/dominio/codigo-interno'
@@ -465,4 +465,37 @@ export async function darPorRevisadaLaRecepcion(_previo: unknown, formulario: Fo
   revalidatePath('/compras/ordenes')
   revalidatePath('/entre-areas')
   return { ok: true, mensaje: data && data > 0 ? 'Revisada: ya no te espera.' : 'Ya estaba revisada.' }
+}
+
+const DEJAR_DE_ESPERAR = z.object({
+  linea: z.guid('Elige el material que ya no va a llegar.'),
+  motivo: z
+    .string()
+    .trim()
+    .min(10, 'Di por qué ya no llega, en al menos 10 caracteres.')
+    .max(500, 'El motivo es demasiado largo: hasta 500 caracteres.'),
+})
+
+/**
+ * Lo que falta de una compra que llegó incompleta ya no va a llegar (decisión 11
+ * del dueño): Logística lo dice material por material y con su motivo. La base
+ * exige lo mismo que aquí y hace el resto: lo que le falte al requerimiento
+ * vuelve a «por comprar», y avisa a quien lo pidió, a Almacén y a quien lleva el
+ * pago (`dejar_de_esperar_lo_que_falta`, migración 20270122100000).
+ */
+export async function dejarDeEsperarLoQueFalta(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!compraComoLogistica(perfil)) return { ok: false, error: 'Lo que ya no va a llegar de una compra lo dice Logística.' }
+  const v = DEJAR_DE_ESPERAR.safeParse({ linea: dato(formulario, 'linea'), motivo: dato(formulario, 'motivo') })
+  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('dejar_de_esperar_lo_que_falta', { p_detalle: v.data.linea, p_motivo: v.data.motivo })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (data !== v.data.linea) return { ok: false, error: NO_TOCO_NADA }
+  refrescar()
+  revalidatePath('/almacen/compras')
+  revalidatePath('/requerimientos')
+  revalidatePath('/requerimientos/atencion')
+  // Qué material y cuánto dejó de esperar lo dice la tarjeta, que lo tiene escrito.
+  return { ok: true }
 }

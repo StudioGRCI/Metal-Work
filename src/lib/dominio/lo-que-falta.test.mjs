@@ -42,6 +42,21 @@ test('la factura que espera lo pagado por la boleta en otra moneda es de Tesorer
   assert.deepEqual(quien(faltaDeLaFactura(factura({ esperaLaBoleta: true }))), ['Tesorería!'])
 })
 
+test('la factura que cobra lo que no llegó: se paga lo demás y Contabilidad consigue la nota de crédito', () => {
+  const r = faltaDeLaFactura(factura({ noLlego: 60 }))
+  assert.deepEqual(quien(r), ['Tesorería', 'Contabilidad'])
+  assert.match(r[1].que, /nota de crédito del proveedor por lo que no llegó/)
+  // Si ya no queda nada que pagar de lo que sí llegó, la nota es lo único que falta.
+  assert.deepEqual(quien(faltaDeLaFactura(factura({ noLlego: 100 }))), ['Contabilidad'])
+  // Lo que la traba va primero: con la OC por aprobar no se pregunta por la nota.
+  assert.deepEqual(quien(faltaDeLaFactura(factura({ noLlego: 60, traba: oc('X', 'POR_APROBAR') }))), ['Gerencia!'])
+  assert.deepEqual(faltaDeLaFactura(factura({ saldo: 0, noLlego: 60 })), [])
+  // Si no se sabe si lo cobra, a Tesorería le toca mirarla antes de pagarla.
+  const revisar = faltaDeLaFactura(factura({ revisar: true }))
+  assert.deepEqual(quien(revisar), ['Tesorería'])
+  assert.match(revisar[0].que, /^revisar que no cobre lo que no llegó/)
+})
+
 const boleta = (mas = {}) => ({
   saldo: 50, cancelada: false, comprobanteEnCamino: false, conFactura: false, anexoPorRevisar: false,
   sinPrecio: false, sinBoleta: false, devuelta: false, deMas: 0, otraMoneda: false, ...mas,
@@ -67,6 +82,7 @@ test('la OC con boleta: de quién es cada cosa que falta', () => {
 test('la boleta de una parte: solo el pago', () => {
   assert.deepEqual(quien(faltaDeLaParte({ saldo: 10 })), ['Tesorería'])
   assert.deepEqual(faltaDeLaParte({ saldo: 0 }), [])
+  assert.match(faltaDeLaParte({ saldo: 10, revisar: true })[0].que, /^revisar que no cobre lo que no llegó/)
 })
 
 const servicio = (mas = {}) => ({ cancelada: false, conComprobante: true, conforme: true, todoPagado: false, saldoProveedor: 100, saldoDetraccion: 0, ...mas })
