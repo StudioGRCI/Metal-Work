@@ -67,6 +67,11 @@ const SIN_PAPELES: Partial<Record<MaterialDeLaCompra, { material?: string; falta
   OBSERVADO: { material: 'Nada quedó en almacén: la entrega está observada.', falta: 'Si dejaron la factura o la guía, falta anotarlas.' },
 }
 
+/** Con la regla 18 frenando, se recibe solo lo que falta de las compras ya entregadas a Almacén. */
+function soloLoQueFalta(lineas: Map<string, LineaPorRecibir[]>): Map<string, LineaPorRecibir[]> {
+  return new Map([...lineas].filter(([, deLaCompra]) => deLaCompra.some((l) => l.yaRecibida)))
+}
+
 const esDia = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
 const nombreDe = (f: FilaControlDeCompras) => (f.tipo === 'OC' ? nombreDeOc(f) : (f.numero ?? 'OS sin número'))
 
@@ -87,12 +92,16 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
   const palabras = palabrasDeBusqueda(q)
 
   // Lo pendiente se lee siempre (cuenta la pestaña) y una sola vez; el día, a la par.
-  // Lo que Almacén recibe sin la entrega de Logística: solo si la regla 18 avisa hoy.
+  // Lo que Almacén puede recibir aquí. Sin la entrega marcada, solo si la regla 18
+  // avisa hoy; lo que falta de una compra ya entregada, siempre: la base lo acepta
+  // también con la regla frenando (check 650).
   const [pendientesTodas, delDiaLeidas, porRecibir] = await Promise.all([
     controlDeCompras(null, null).then((t) => t.filter(faltaAlgo)),
     vista === 'dia' ? controlDeCompras(dia, dia) : Promise.resolve(null),
     anota
-      ? reglasDeCompras().then((r) => (dejaSeguir(r?.[REGLAS_DE_COMPRAS.recibirSinEntrega]) ? lineasPorRecibirSinEntrega() : null))
+      ? Promise.all([lineasPorRecibirSinEntrega(), reglasDeCompras()]).then(([lineas, reglas]) =>
+          lineas === null || dejaSeguir(reglas?.[REGLAS_DE_COMPRAS.recibirSinEntrega]) ? lineas : soloLoQueFalta(lineas),
+        )
       : Promise.resolve(null),
   ])
   // El id de cada recepción, de esta pintada: reenviar lo mismo no la recibe dos veces.
@@ -272,7 +281,7 @@ function Fila({
   f: FilaControlDeCompras
   anota: boolean
   conFecha: boolean
-  /** Lo que Almacén puede recibir de esta OC sin la entrega de Logística (regla 18). */
+  /** Lo que Almacén puede recibir de esta OC: sin la entrega de Logística (regla 18) o lo que falta de la ya entregada. */
   porRecibir?: LineaPorRecibir[]
   claves: Record<string, string>
 }) {
@@ -331,7 +340,7 @@ function Fila({
           {porRecibir && porRecibir.length > 0 && (
             <p className="text-xs text-texto-suave" data-espera-entrega>
               {porRecibir.some((l) => l.yaRecibida)
-                ? 'Recibiste una parte sin la entrega de Logística: lo que falta entra sin otro motivo.'
+                ? 'Cuando llegue lo que falta, recíbelo aquí.'
                 : 'Logística no marcó la entrega: puedes recibirla igual.'}
             </p>
           )}
