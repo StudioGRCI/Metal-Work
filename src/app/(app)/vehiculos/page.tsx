@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { FiltroDePeriodo } from '@/components/estructura/filtro-de-periodo'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { SeleccionDeFiltro } from '@/components/estructura/seleccion-de-filtro'
 import { Vistas } from '@/components/estructura/vistas'
@@ -136,6 +137,7 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
         migas={[{ titulo: 'Vehículos' }]}
         acciones={registra && <NuevoIngresoVehiculo cuentaId={perfil.id} codigos={codigos} ots={ots} porEnlazar={entraPorEnlazar} />}
       />
+      <IrALaTarjetaDelAviso siNoEsta="El vehículo del aviso no está en lo que se ve aquí: puede haber salido. Búscalo por su placa o su código." />
 
       {/* 20 px entre las vistas y la lista, como entre bloques (la escala de la skill diseno). */}
       <div className="space-y-5">
@@ -325,7 +327,7 @@ function FilaVehiculo({
   const esperaSuOt = r.ot_por_enlazar && !r.salida_en && !anulado
   return (
     // El id lo abre el pendiente de Administración (`rutaDelDocumento`, VEHICULO).
-    <TR id={`vehiculo-${r.id}`} className={`scroll-mt-24 target:bg-aviso-suave ${anulado ? 'opacity-60' : ''}`}>
+    <TR id={`vehiculo-${r.id}`} data-fila-de={r.id} className={`scroll-mt-24 target:bg-aviso-suave ${anulado ? 'opacity-60' : ''}`}>
       <TD className="align-top">
         <Link href={`/vehiculos/${r.id}`} className="tabular font-semibold text-acento hover:underline">
           {r.placa ?? (r.chasis ? `Chasis ${r.chasis}` : r.codigo_interno)}

@@ -245,7 +245,7 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
         migas={[{ titulo: 'Requerimientos', ruta: '/requerimientos' }, { titulo: 'Atención' }]}
       />
       {/* El aviso o el pendiente llega con `#rq-<id>`: trae esa fila a la vista y le da el cursor. */}
-      <IrALaTarjetaDelAviso />
+      <IrALaTarjetaDelAviso siNoEsta="El requerimiento del aviso no está en lo que se ve aquí: ya se atendió, se anuló o pasó a otra etapa. Míralo en las otras pestañas." />
 
       {/* 20 px entre bloques, como dice la escala de la skill diseno (iban a 12). */}
       <div className="space-y-5">
@@ -577,7 +577,7 @@ function Fila({
 
   return (
     // El ancla de la fila: la salida del kardex vuelve aquí para marcarlo entregado.
-    <TR id={`rq-${rq.id}`} className="scroll-mt-20 outline-none data-del-aviso:bg-acento-suave" data-grupo={grupo}>
+    <TR id={`rq-${rq.id}`} data-fila-de={rq.id} className="scroll-mt-20 data-del-aviso:bg-acento-suave" data-grupo={grupo}>
       <TD className="align-top">
         <p className="tabular font-semibold text-texto">
           {rq.numero}

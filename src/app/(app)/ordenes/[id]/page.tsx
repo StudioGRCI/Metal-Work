@@ -774,8 +774,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
             </p>
           )}
           {/* Quien llega por el aviso de la campana desde otra pantalla cae en
-              la ficha: la ida de Next sola lo dejaba arriba de la OT. */}
-          {llegaPorElAviso && corregidaA === null && <IrALaTarjetaDelAviso />}
+              la ficha o en la observación que anuncia: la ida de Next sola lo
+              dejaba arriba de la OT. */}
+          {corregidaA === null && <IrALaTarjetaDelAviso />}
           {fichaTecnica && fichaTecnica !== 'no-se-pudo-leer' && fichaTecnica.lineas.length > 0 && (
             <SeccionDesplegable
               id="ficha-tecnica"

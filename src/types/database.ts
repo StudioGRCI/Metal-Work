@@ -19694,6 +19694,13 @@ export type Database = {
         }
         Returns: null
       }
+      cerrar_avisos_cumplidos: {
+        Args: {
+          p_tabla: string | null
+          p_id: string | null
+        }
+        Returns: number
+      }
       cerrar_costeo_codigo: {
         Args: {
           p_codigo: string | null
@@ -22802,6 +22809,13 @@ export type Database = {
         }
         Returns: number
       }
+      familia_del_aviso: {
+        Args: {
+          p_tabla: string | null
+          p_titulo: string | null
+        }
+        Returns: string
+      }
       fecha_de_lima: {
         Args: {
           p_en: string | null
@@ -24342,6 +24356,12 @@ export type Database = {
         }
         Returns: string
       }
+      oc_con_devolucion_por_resolver: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
       oc_nace_de_un_rqa: {
         Args: {
           p_orden_compra: string | null
@@ -24359,6 +24379,12 @@ export type Database = {
           aprobacion: string | null
           pedida_en: string | null
         }[]
+      }
+      oc_ya_esta_pagada: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
       }
       ocs_que_traban_las_facturas: {
         Args: {
@@ -25571,6 +25597,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      quien_sigue_con_esto: {
+        Args: {
+          p_usuario: string | null
+          p_permiso: string | null
+        }
+        Returns: {
+          id: string | null
+        }[]
+      }
       quien_subio_y_quien_leyo: {
         Args: {
           p_codigo: string | null
@@ -25654,6 +25689,16 @@ export type Database = {
           p_etapa: string | null
         }
         Returns: boolean
+      }
+      reabrir_avisos_del_metrado: {
+        Args: {
+          p_requerimiento: string | null
+          p_material: string | null
+          p_metrado_que_bajo: number | null
+          p_cantidad_que_subio: number | null
+          p_linea?: string | null
+        }
+        Returns: null
       }
       reabrir_costeo_codigo: {
         Args: {
@@ -26799,6 +26844,13 @@ export type Database = {
           monto: number | null
           pendientes: number | null
         }[]
+      }
+      resumen_para_aviso: {
+        Args: {
+          p_texto: string | null
+          p_largo?: number | null
+        }
+        Returns: string
       }
       resumen_planilla_por_ot: {
         Args: Record<PropertyKey, never>

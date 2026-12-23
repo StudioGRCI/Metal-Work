@@ -1,6 +1,7 @@
 import { FileDown } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
@@ -58,6 +59,7 @@ export default async function PaginaComprasDeMiArea() {
           />
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="La orden del aviso no está entre las de tu área." />
 
       {(esperan > 0 || lesToca > 0) && (
         <p className="mb-5 text-sm text-texto-suave">
@@ -122,7 +124,7 @@ function FilaCompraDelArea({ compra: c }: { compra: CompraDelArea }) {
     </>
   )
   return (
-    <TR id={`oc-${c.id}`} data-compra={c.numero ?? c.referencia} className="scroll-mt-20 target:bg-acento-suave">
+    <TR id={`oc-${c.id}`} data-fila-de={c.id} data-compra={c.numero ?? c.referencia} className="scroll-mt-20 target:bg-acento-suave">
       <TD>
         <span className="tabular font-semibold whitespace-nowrap text-texto">{numero}</span>
         <p className="text-xs text-texto">{c.proveedor}</p>
