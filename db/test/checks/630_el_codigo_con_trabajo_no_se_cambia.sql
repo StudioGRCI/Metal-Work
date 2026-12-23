@@ -247,6 +247,19 @@ begin
     perform set_config('session_replication_role', 'origin', true);
   end loop;
 end $$;
+-- La marca «No la lleva» la trae la 20270101100000, que puede entrar después: sin su
+-- tabla se cuenta lo demás y no se cae nada.
+do $$
+begin
+  perform set_config('session_replication_role', 'replica', true);
+  insert into public.codigo_etapas (id, codigo_interno, orden, nombre)
+  values ('63000000-0000-4000-8000-0000000000aa', 'CHK630 SIN MARCA', 1, 'Etapa 630');
+  alter table public.codigo_areas_que_no_lleva rename to codigo_areas_que_no_lleva_630;
+  perform test.afirmar(pg_temp.lleva('CHK630 SIN MARCA') = '1 etapa' and pg_temp.lleva('CHK630 SUELTO') is null,
+    format('sin la tabla de la marca se cuenta lo demás (dijo «%s»)', pg_temp.lleva('CHK630 SIN MARCA')));
+  alter table public.codigo_areas_que_no_lleva_630 rename to codigo_areas_que_no_lleva;
+  perform set_config('session_replication_role', 'origin', true);
+end $$;
 select test.afirmar(public.decir_lo_registrado(array['1 a', '2 b', '3 c', '4 d', '5 e']) = '1 a, 2 b, 3 c, 4 d y 5 e'
     and public.decir_lo_registrado(array['1 a', '2 b', '3 c', '4 d', '5 e', '6 f']) = '1 a, 2 b, 3 c, 4 d y otros registros'
     and public.decir_lo_registrado('{}') is null and public.decir_lo_registrado(null) is null,

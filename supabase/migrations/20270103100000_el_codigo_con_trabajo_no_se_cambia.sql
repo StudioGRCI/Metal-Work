@@ -30,14 +30,8 @@
 -- instante de la corrección, entra con el código de antes como con cualquier otro
 -- que todavía no es de una unidad.
 -- Idempotente: funciones y disparadores se vuelven a crear.
--- Va después de la 20270101100000, que trae la marca «No la lleva»: sin su tabla,
--- esta entraría y todo cambio de código caería con un error del motor.
-do $$
-begin
-  if to_regclass('public.codigo_areas_que_no_lleva') is null then
-    raise exception 'Falta la migración 20270101100000 (codigo_areas_que_no_lleva): se aplica antes que esta.';
-  end if;
-end $$;
+-- Entra antes o después de la 20270101100000: la marca «No la lleva» que trae aquella
+-- cuenta desde que existe su tabla.
 
 -- 1. Qué lleva un código -------------------------------------------------------------
 -- «5 requerimientos», «2 órdenes de compra», «3 etapas», o null si no lleva nada
@@ -54,6 +48,7 @@ as $$
 declare
   v_codigo constant text := public.normalizar_codigo_interno(p_codigo);
   v_partes text[];
+  v_marcas integer;
 begin
   -- PLANTA, OFICINA y TODOS LOS ACTIVOS no son de una unidad: lo que llevan no es suyo.
   if v_codigo is null or v_codigo in ('PLANTA', 'OFICINA', 'TODOS LOS ACTIVOS') then
@@ -145,11 +140,6 @@ begin
       select 17, 'observación de personal', 'observaciones de personal',
              (select count(*) from public.observaciones_personal o
                where public.normalizar_codigo_interno(o.codigo_interno) = v_codigo and o.anulado_en is null)
-      union all
-      -- Con otro código, la unidad volvería a esperar la etapa de esa área (20270101100000).
-      select 18, 'área marcada «No la lleva»', 'áreas marcadas «No la lleva»',
-             (select count(*) from public.codigo_areas_que_no_lleva a
-               where public.normalizar_codigo_interno(a.codigo_interno) = v_codigo and a.quitada_en is null)
       -- No cuentan, y no se quedan huérfanos de nada:
       --   codigo_actividades: el nombre de un trabajo; vive de su reporte, su plano, su
       --     etapa o su subcontrato, que ya cuentan.
@@ -160,6 +150,16 @@ begin
       --     código ya cuenta.
     ) x
    where x.n > 0;
+
+  -- El área marcada «No la lleva»: con otro código, la unidad volvería a esperar su
+  -- etapa. Aparte, porque su tabla la trae la 20270101100000, que puede entrar después.
+  if to_regclass('public.codigo_areas_que_no_lleva') is not null then
+    select count(*) into v_marcas from public.codigo_areas_que_no_lleva a
+     where public.normalizar_codigo_interno(a.codigo_interno) = v_codigo and a.quitada_en is null;
+    if v_marcas > 0 then
+      v_partes := array_append(v_partes, v_marcas || case when v_marcas = 1 then ' área marcada «No la lleva»' else ' áreas marcadas «No la lleva»' end);
+    end if;
+  end if;
 
   return v_partes;
 end;
