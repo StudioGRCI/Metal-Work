@@ -50,8 +50,13 @@ end $$;
 create or replace function pg_temp.id(p_clave text) returns uuid language sql as $$
   select current_setting('prueba.' || p_clave)::uuid;
 $$;
+-- Los días del plan son días de taller, contados desde hoy: así las fechas de las
+-- etapas no caen en domingo ni feriado según el día en que se corra la prueba.
+-- Los días sin taller se buscan aparte, en las secciones 6 y 7. El 0 es hoy, sea
+-- o no de taller: es el día en que se marca lo que ya empezó.
 create or replace function pg_temp.dia(p_mas int) returns date language sql as $$
-  select current_setting('prueba.hoy')::date + p_mas;
+  select case when p_mas = 0 then current_setting('prueba.hoy')::date
+              else public.sumar_dias_habiles(current_setting('prueba.hoy')::date, p_mas) end;
 $$;
 create or replace function pg_temp.etapa(p_id text) returns public.codigo_etapas language sql as $$
   select * from public.codigo_etapas where id = current_setting('prueba.' || p_id)::uuid;
@@ -184,14 +189,15 @@ select test.debe_fallar($q$select * from public.ampliar_plazo_de_etapa(pg_temp.i
 reset role;
 
 -- ============================================ 6. Los casos que encontró la auditoría
--- Otro código: B empieza un día sin taller; C no tiene «Empieza»; D no empezó,
--- pero una actividad de su cronograma sí.
-select set_config('prueba.domingo', (select min(d)::text from generate_series(pg_temp.dia(13), pg_temp.dia(30), interval '1 day') g(d)
-                                       where not public.es_laborable(d::date)), true);
+-- Otro código: A termina la víspera de un día sin taller y B empieza ese día; C
+-- no tiene «Empieza»; D no empezó, pero una actividad de su cronograma sí.
+select set_config('prueba.domingo', (select min(d)::text from generate_series(pg_temp.dia(6), pg_temp.dia(13), interval '1 day') g(d)
+                                       where not public.es_laborable(d::date) and public.es_laborable(d::date - 1)), true);
+select set_config('prueba.b_fin', (current_setting('prueba.domingo')::date - 1)::text, true);
 select pg_temp.como('recursos_humanos_rrh');
 set local role authenticated;
 select set_config('prueba.b_a', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_2_26/32', 'Habilitado', pg_temp.id('mtz'),
-  pg_temp.dia(2), pg_temp.dia(12))::text, true);
+  pg_temp.dia(2), current_setting('prueba.b_fin')::date)::text, true);
 select set_config('prueba.b_b', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_2_26/32', 'Ensamblaje', pg_temp.id('prd'),
   current_setting('prueba.domingo')::date, current_setting('prueba.domingo')::date + 6)::text, true);
 select set_config('prueba.b_c', public.guardar_etapa_codigo(null, 'CHK548_SR_O4_2_26/32', 'Pintura', pg_temp.id('acb'),
@@ -206,13 +212,14 @@ select set_config('prueba.b_d1', public.guardar_actividad_cronograma(null, pg_te
 select public.marcar_etapa_codigo(pg_temp.id('b_d1'), 'INICIO', pg_temp.dia(0), null);
 reset role;
 
-select set_config('prueba.b_n', public.dias_habiles_entre(pg_temp.dia(12), public.sumar_dias_habiles(pg_temp.dia(12), 2))::text, true);
+select set_config('prueba.b_n', public.dias_habiles_entre(current_setting('prueba.b_fin')::date,
+                                                              public.sumar_dias_habiles(current_setting('prueba.b_fin')::date, 2))::text, true);
 select pg_temp.como('recursos_humanos_rrh');
 set local role authenticated;
 create temp table corrida on commit drop as
-  select * from public.ampliar_plazo_de_etapa(pg_temp.id('b_a'), null, 2, 'Faltan los perfiles', pg_temp.dia(12), true);
+  select * from public.ampliar_plazo_de_etapa(pg_temp.id('b_a'), null, 2, 'Faltan los perfiles', current_setting('prueba.b_fin')::date, true);
 -- Otro motivo con la fecha vieja no es el mismo envío: es otra pestaña.
-select test.debe_fallar($q$select * from public.ampliar_plazo_de_etapa(pg_temp.id('b_a'), null, 2, 'Otro motivo distinto', pg_temp.dia(12), true)$q$,
+select test.debe_fallar($q$select * from public.ampliar_plazo_de_etapa(pg_temp.id('b_a'), null, 2, 'Otro motivo distinto', current_setting('prueba.b_fin')::date, true)$q$,
   'con otro motivo y la fecha vieja no es el mismo envío: ya cambió', 'ya cambió');
 reset role;
 select test.afirmar(

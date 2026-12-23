@@ -241,7 +241,7 @@ async function recibir(ancho, oc) {
   if (enPartes) {
     const resto = alm.locator(`[data-recibir-sin-entrega="${oc.numero}"][data-ya-recibida]`).first()
     await resto.waitFor({ timeout: 15000 }).catch(() => {})
-    comprobar((await resto.count()) === 1, 'recibida una parte, la fila ofrece «Recibir el resto»')
+    comprobar((await resto.count()) === 1, 'recibida una parte, la fila ofrece «Recibir lo que falta»')
     const verde = limpio(await alm.locator(`[data-recibido-sin-entrega="${oc.numero}"]`).first().innerText().catch(() => ''))
     comprobar(/recibido 1 material/.test(verde), `y dice lo que entró: «${verde}»`)
     const celda = limpio(await alm.locator(`tr[data-compra="${oc.numero}"]`).first().innerText())
