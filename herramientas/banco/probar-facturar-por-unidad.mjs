@@ -6,7 +6,8 @@
  *      cargadas sale en «Por facturar» una vez por cada unidad con su OT; su
  *      tarjeta dice los códigos, las tres unidades con lo que le toca a cada
  *      una y que falta una OT. El formulario pide de qué unidad es: la que no
- *      tiene OT y «toda la cotización» no se pueden elegir, y sin elegir no
+ *      tiene OT también se puede elegir y lo dice (se factura antes de la OT
+ *      desde la entrega 6A, regla 2), y sin elegir no
  *      envía. Factura la unidad 2 por la mitad (tres toques, una factura): la
  *      factura queda en el código de la unidad 2 y esa unidad «Facturada en
  *      parte». Si lo facturado pasa de lo que le toca a la unidad, avisa.
@@ -312,8 +313,9 @@ async function llenar(v, { numero, total, unidad }) {
   comprobar(limpio(await v.locator('h2').first().textContent()).includes(`Factura de la cotización ${tres.numero}`), 'la ventana es de la cotización, no de un código')
   const opciones = await v.locator('select[name="unidad"] option').evaluateAll((l) => l.map((o) => ({ texto: o.textContent.trim(), valor: o.value, apagada: o.disabled })))
   console.log('     opciones:', opciones.map((o) => `${o.texto}${o.apagada ? ' (apagada)' : ''}`).join(' | '))
-  comprobar(opciones.find((o) => o.valor === '3')?.apagada === true && opciones.find((o) => o.valor === '3')?.texto.includes('falta su OT'), 'la unidad sin OT no se puede elegir')
-  comprobar(opciones.find((o) => o.valor === '0')?.apagada === true, '«Toda la cotización» tampoco, mientras falte una OT')
+  // Desde la entrega 6A (regla 2 en «Avisa») se factura también antes de la OT: se puede elegir, y dice qué falta.
+  comprobar(opciones.find((o) => o.valor === '3')?.apagada === false && opciones.find((o) => o.valor === '3')?.texto.includes('todavía sin OT'), 'la unidad sin OT se puede elegir, y dice que todavía no la tiene')
+  comprobar(opciones.find((o) => o.valor === '0')?.apagada === false, 'y «Toda la cotización» también, aunque falte una OT')
   comprobar((await v.locator('select[name="unidad"]').inputValue()) === '', 'con dos unidades posibles no viene ninguna elegida')
   await llenar(v, { numero: F_UNIDAD, total: 5900 })
   await v.getByRole('button', { name: 'Registrar la factura' }).click()
@@ -621,7 +623,7 @@ const delaSalida = (pagina, que) => pagina.locator('li, article').filter({ hasTe
 
 // ------------- 8. La OT que se quedó sin código no es «Falta su OT» (entrega 3)
 // La unidad 1 se quedó sin código (la 3 sigue sin OT): Facturación dice que esa OT
-// existe y le falta el código, y que la otra unidad no tiene OT. Desde la migración
+// existe y le falta el código, y que la otra se facturó antes de su OT. Desde la migración
 // 20270103100000 nadie le quita el código a una unidad facturada: se siembra sin
 // disparadores, como quedaron las de antes.
 {
@@ -647,7 +649,8 @@ const delaSalida = (pagina, que) => pagina.locator('li, article').filter({ hasTe
       comprobar(u1.includes(`OT ${ot1.numero}`) && u1.includes('Su OT sin código') && !u1.includes('Falta su OT') && !u1.includes('Registrar factura'),
         `${ancho}: la unidad 1 dice «Su OT sin código», con su OT y sin «Registrar factura» («${u1}»)`)
       const u3 = limpio(await tarjeta.locator('li[data-unidad="3"]').textContent())
-      comprobar(u3.includes('Falta su OT'), `${ancho}: la unidad 3, que no tiene OT, sigue «Falta su OT» («${u3}»)`)
+      // Lleva su parte de la factura por toda la cotización: por eso «antes de su OT» y no «Falta su OT».
+      comprobar(u3.includes('Facturada antes de su OT') && !u3.includes('Su OT sin código'), `${ancho}: la unidad 3, que no tiene OT y ya lleva su parte facturada, dice «Facturada antes de su OT» («${u3}»)`)
       comprobar((await desborde(pagina)) <= 0, `${ancho}: Facturación no se corre de costado`)
       await pagina.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
       await tarjeta.scrollIntoViewIfNeeded()
