@@ -56,6 +56,10 @@ export type OrdenCompraListada = {
   registradas: string[]
   /** Lo que hizo Almacén con lo que dejó el conductor; null mientras no lo deja. */
   validacion: ValidacionIngreso
+  /** Lo que Almacén anotó al observar el ingreso. */
+  observaciones: string[]
+  /** Algo llegó en la cantidad que dejó el conductor y Almacén lo observó igual («dos vinieron rayadas»): recibir el resto no lo resuelve. */
+  observada_entera: boolean
   /**
    * El área administrativa que la compró para su oficina (migración
    * 20261204420000): la recibe el área, no va al conductor ni al almacén.
@@ -99,7 +103,7 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
   // Lo que el conductor dejó y si Almacén ya lo validó.
   const dejadas = (data ?? []).filter((c) => c.recojo === 'DEJADO' && c.id).map((c) => c.id as string)
   const pendientes = dejadas.length > 0
-    ? await supabase.from('ingresos_pendientes_almacen').select('orden_compra_id, estado').in('orden_compra_id', dejadas)
+    ? await supabase.from('ingresos_pendientes_almacen').select('orden_compra_id, estado, cantidad, cantidad_validada, observacion').in('orden_compra_id', dejadas)
     : { data: [], error: null }
   if (pendientes.error) throw new Error(`No se pudo leer lo que validó Almacén: ${pendientes.error.message}`)
   // El listado de la base no trae estos dos datos (su forma no cambia sin
@@ -171,8 +175,10 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
   // el IGV de siempre, como antes de 20261203510000; lanzar un error aquí
   // tumbaba la pantalla entera para ese puesto.
   const estadosPorCompra = new Map<string, string[]>()
+  const observadasPorCompra = new Map<string, { cantidad: number; cantidad_validada: number | null; observacion: string | null }[]>()
   for (const fila of pendientes.data ?? []) {
     estadosPorCompra.set(fila.orden_compra_id, [...(estadosPorCompra.get(fila.orden_compra_id) ?? []), fila.estado])
+    if (fila.estado === 'OBSERVADO') observadasPorCompra.set(fila.orden_compra_id, [...(observadasPorCompra.get(fila.orden_compra_id) ?? []), fila])
   }
   return (data ?? []).map((c) => {
     const datos = datosCompra.get(c.id ?? '')
@@ -221,6 +227,8 @@ export async function cargarOrdenesCompra(): Promise<OrdenCompraListada[]> {
     facturas: facturasDe.get(c.id ?? '') ?? [],
     registradas: (registradasDe.get(c.id ?? '') ?? []).filter((n) => !(facturasDe.get(c.id ?? '') ?? []).some((f) => f.numero === n)),
     validacion: validacionDeCompra(estadosPorCompra.get(c.id ?? '') ?? []),
+    observaciones: [...new Set((observadasPorCompra.get(c.id ?? '') ?? []).flatMap((o) => (o.observacion ? [o.observacion.trim()] : [])))],
+    observada_entera: (observadasPorCompra.get(c.id ?? '') ?? []).some((o) => Number(o.cantidad_validada ?? 0) >= Number(o.cantidad)),
     }
   })
 }

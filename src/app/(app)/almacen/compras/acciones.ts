@@ -146,9 +146,9 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
   const supabase = await createClient()
   // El mismo envío otra vez (no llegó la respuesta): lo que ya entró con su id
   // no se vuelve a pedir, y si entró todo se dice así, no «ya no espera».
-  // Lo que se puede recibir ahora se lee a la vez: si Logística la marcó o el
-  // conductor salió entretanto, ya no espera la entrega y se dice en vez de
-  // chocar con la base.
+  // Lo que se puede recibir ahora se lee a la vez: si otra cuenta ya la recibió
+  // o el conductor salió entretanto, no queda nada por recibir aquí y se dice en
+  // vez de chocar con la base.
   const [
     { data: yaEntraron, error: lecturaPrevia },
     { data: lineas, error: lectura },
@@ -190,11 +190,11 @@ export async function recibirSinEntrega(_previo: unknown, formulario: FormData):
   if (deLaCompra.size === 0) {
     return {
       ok: false,
-      error: `La ${v.data.nombre || 'compra'} ya no espera la entrega de Logística: recarga la pantalla para ver cómo está.`,
+      error: `La ${v.data.nombre || 'compra'} ya no tiene nada por recibir aquí: recarga la pantalla para ver cómo está.`,
     }
   }
-  // La que ya se recibió en parte por aquí no pide otro motivo: su entrega se
-  // dio por hecha con la primera recepción.
+  // La que ya se entregó a Almacén no pide motivo: la marcó el conductor al
+  // dejarla, o se dio por hecha con la primera recepción de aquí.
   const yaRecibida = [...deLaCompra.values()].some((l) => l.ya_recibida)
   for (const p of porRecibir) {
     const l = deLaCompra.get(p.linea)
