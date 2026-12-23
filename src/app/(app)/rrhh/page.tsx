@@ -11,7 +11,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { loQueFaltaDePlanillas, type LoQueFalta } from '@/lib/datos/planillas'
 import { recorridoDePlanillas } from '@/lib/datos/recorrido'
 import { planillaAjusteDesde, planillaAlCosto, restadoDelMes, type PersonaAlCosto } from '@/lib/datos/rrhh'
-import { TIPO_PLANILLA, definir } from '@/lib/dominio/estados'
+import { TIPO_PLANILLA, definir, nombreDePlanilla } from '@/lib/dominio/estados'
 import { avisoDobleResta, detallePlanilla, tardanzasYPermisosDelExcel } from '@/lib/dominio/planilla-excel'
 import { describirRecorridoDeLaPlanilla } from '@/lib/dominio/recorrido'
 import { DESCUENTOS_DESDE, horasCortas } from '@/lib/dominio/rrhh'
@@ -20,7 +20,7 @@ import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 import { CrearPlanilla } from './crear-planilla'
-import { AgregarPersona, CerrarPlanilla, QuitarPersona } from './formularios'
+import { AgregarPersona, CerrarPlanilla, QuitarPersona, QuitarPlanilla } from './formularios'
 import { ImportarPlanilla } from './importar'
 
 export const metadata = { title: 'Planillas' }
@@ -110,7 +110,7 @@ export default async function PaginaRRHH() {
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Planillas' }]}
       />
 
-      {gestiona && <CrearPlanilla sinPlanillas={sinPlanillas} />}
+      {gestiona && <CrearPlanilla sinPlanillas={sinPlanillas} esteMes={esteMes} />}
 
       <div className="space-y-5">
         {sinPlanillas && (
@@ -157,6 +157,7 @@ export default async function PaginaRRHH() {
             porEmpresa.set(e, { n: v.n + 1, monto: v.monto + x.monto })
           }
           const abierta = p.estado === 'BORRADOR'
+          const titulo = `${nombreDePlanilla(p.tipo)} de ${periodo(p.periodo)}`
           const mesTerminado = p.periodo < esteMes
           // La planilla de taller de un mes que ya pasó, sin cerrar: es la que cuenta el globo de Planillas.
           const esperaCierre = deTaller && !soloRegistro && abierta && mesTerminado
@@ -346,16 +347,19 @@ export default async function PaginaRRHH() {
                     <Pliegue titulo="Agregar persona o subcontrato a mano" enCaja>
                       <AgregarPersona planillaId={p.id} tipo={p.tipo} />
                     </Pliegue>
-                    <CerrarPlanilla
-                      id={p.id}
-                      titulo={`${definir(TIPO_PLANILLA, p.tipo).etiqueta.toLowerCase()} de ${periodo(p.periodo)}`}
-                      deTaller={deTaller}
-                      soloRegistro={soloRegistro}
-                      ajusteDesde={desdeTexto}
-                      entra={ajuste}
-                      sinDestino={sinDestino}
-                      mesTerminado={mesTerminado}
-                    />
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <CerrarPlanilla
+                        id={p.id}
+                        titulo={titulo}
+                        deTaller={deTaller}
+                        soloRegistro={soloRegistro}
+                        ajusteDesde={desdeTexto}
+                        entra={ajuste}
+                        sinDestino={sinDestino}
+                        mesTerminado={mesTerminado}
+                      />
+                      {deEsta.length === 0 && <QuitarPlanilla id={p.id} titulo={titulo} />}
+                    </div>
                   </>
                 )}
               </TarjetaCuerpo>

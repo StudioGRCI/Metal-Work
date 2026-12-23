@@ -22,8 +22,11 @@ import { anularDecisionHorasExtras, anularUsoSaldo, decidirHorasExtras, guardarR
  * es un rechazo, va sin rojo y en lugar de los botones (`AvisoYaQuedo`). La
  * pantalla se pone al día cuando se pide: sola, la fila se iba con el aviso a
  * medio leer y quien tocó «Reservar» creía haber reservado.
+ *
+ * A quien cobra con recibo por honorarios no se le ofrece «Pagar»: la planilla
+ * no le paga, y sus extras van en su recibo (migración 20270107100000).
  */
-export function DecidirExtras({ id, trabajadorId, fecha }: { id: string; trabajadorId: string; fecha: string }) {
+export function DecidirExtras({ id, trabajadorId, fecha, conRecibo = false }: { id: string; trabajadorId: string; fecha: string; conRecibo?: boolean }) {
   const router = useRouter()
   const { ejecutar, enviando, error } = useAccion(decidirHorasExtras, () => router.refresh(), {
     refrescar: false,
@@ -44,10 +47,12 @@ export function DecidirExtras({ id, trabajadorId, fecha }: { id: string; trabaja
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap justify-end gap-2">
-        <Boton type="button" tamano="sm" cargando={enviando && elegida === 'PAGAR'} disabled={enviando} onClick={() => decidir('PAGAR')} data-decidir="PAGAR">
-          <Banknote aria-hidden className="size-4" />
-          Pagar
-        </Boton>
+        {!conRecibo && (
+          <Boton type="button" tamano="sm" cargando={enviando && elegida === 'PAGAR'} disabled={enviando} onClick={() => decidir('PAGAR')} data-decidir="PAGAR">
+            <Banknote aria-hidden className="size-4" />
+            Pagar
+          </Boton>
+        )}
         <Boton
           type="button"
           variante="secundario"

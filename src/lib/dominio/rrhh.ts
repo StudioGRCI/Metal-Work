@@ -121,6 +121,24 @@ export const HORAS_DEL_MES = 240
  */
 export const DESCUENTOS_DESDE = '2026-10'
 
+/**
+ * Lo que las tardanzas del mes le restan de verdad a una persona. Las de los días que
+ * paga un recibo por honorarios (`delRecibo`) no las resta ningún pago (migración
+ * 20270107100000): sin ellas se vuelve a contar, cada tantas un porcentaje, como la base.
+ */
+export function descuentoSinElRecibo(
+  r: { tardanzas: number; porcentaje: number; remuneracion_mensual: number | null; descuento: number | null },
+  delRecibo: number,
+  regla: { tardanzas_por_descuento: number; porcentaje_descuento: number } | null,
+): { porcentaje: number; descuento: number | null } {
+  if (delRecibo === 0) return { porcentaje: r.porcentaje, descuento: r.descuento }
+  const cada = regla?.tardanzas_por_descuento ?? 3
+  const pct = regla?.porcentaje_descuento ?? 5
+  const porcentaje = Math.min(Math.floor(Math.max(r.tardanzas - delRecibo, 0) / cada) * pct, 100)
+  if (porcentaje === 0) return { porcentaje, descuento: r.descuento === null ? null : 0 }
+  return { porcentaje, descuento: r.remuneracion_mensual === null ? null : Math.round(r.remuneracion_mensual * porcentaje) / 100 }
+}
+
 /** «5 %» o «2.5 %» para el descuento por tardanzas: la misma de `format.ts`, desde el 27/10/2026. */
 export { porcentajeCorto } from '@/lib/format'
 

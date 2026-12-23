@@ -227,6 +227,8 @@ export type MaterialComparado = {
   comprado: number
   salido: number
   en_la_lista: boolean
+  /** Lo que va en requerimientos vivos y todavía no está en una OC. */
+  pedido: number
 } & ConReemplazos
 
 export async function materialesComparados(codigo: string): Promise<MaterialComparado[]> {
@@ -250,6 +252,7 @@ export async function materialesComparados(codigo: string): Promise<MaterialComp
             comprado: n(m.comprado),
             salido: n(m.salido),
             en_la_lista: m.en_la_lista === true,
+            pedido: n(m.pedido),
           },
         ]
       : [],
@@ -602,6 +605,18 @@ export async function dxfDeCodigo(codigo: string | null): Promise<DxfDeCodigo[]>
     subido_en: f.subido_en,
     url: `/planos/dxf/${f.id}`,
   }))
+}
+
+/** Cuántos DXF vigentes tiene un código; `undefined` si no se pudo contar: la pestaña sale sin su cuenta. */
+export async function cuantosDxf(codigo: string): Promise<number | undefined> {
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('codigo_dxf')
+    .select('id', { count: 'exact', head: true })
+    .eq('codigo_interno', normalizarCodigo(codigo))
+    .is('quitado_en', null)
+  if (error) console.error(`No se pudieron contar los DXF de un código: ${error.message}`)
+  return count ?? undefined
 }
 
 /** Un plano de Diseño conectado a una actividad del cronograma del área. */

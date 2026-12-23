@@ -220,6 +220,11 @@ export const TIPO_PLANILLA: Record<string, Def> = {
   SUBCONTRATOS: { etiqueta: 'Subcontratos', tono: 'neutro' },
 }
 
+/** «planilla de taller», para nombrarla dentro de una frase: la etiqueta de la de subcontratos no dice «planilla». */
+export function nombreDePlanilla(tipo: string): string {
+  return tipo === 'SUBCONTRATOS' ? 'planilla de subcontratos' : definir(TIPO_PLANILLA, tipo).etiqueta.toLowerCase()
+}
+
 const VACIO: Def = { etiqueta: '—', tono: 'neutro' }
 
 /** Busca la definición de un valor de enum sin reventar si llega uno desconocido. */

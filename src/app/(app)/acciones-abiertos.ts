@@ -16,6 +16,8 @@ export type AbiertoDelMaterial = {
   codigo_interno: string | null
   /** Lo que el RQ todavía no tiene, o lo que falta llegar de la OC. */
   cantidad: number
+  /** La del pedido: el RQ en la que lo pidió, la OC en la del material. */
+  unidad: string | null
   /** El del documento: «POR_ATENDER» dice que el RQ todavía espera la revisión de stock. */
   estado: string | null
 }
@@ -38,7 +40,7 @@ export async function abiertosDelMaterial(ids: string[]): Promise<ResultadoAccio
     ok: true,
     datos: (data ?? []).flatMap((f) =>
       f.material && f.documento && f.numero && (f.tipo === 'REQUERIMIENTO' || f.tipo === 'ORDEN_COMPRA')
-        ? [{ material: f.material, tipo: f.tipo, documento: f.documento, numero: f.numero, codigo_interno: f.codigo_interno, cantidad: Number(f.cantidad ?? 0), estado: f.estado }]
+        ? [{ material: f.material, tipo: f.tipo, documento: f.documento, numero: f.numero, codigo_interno: f.codigo_interno, cantidad: Number(f.cantidad ?? 0), unidad: f.unidad ?? null, estado: f.estado }]
         : [],
     ),
   }

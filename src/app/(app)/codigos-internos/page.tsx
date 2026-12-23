@@ -7,17 +7,19 @@ import { AvisoSinImagenes, MiniaturaDelCodigo } from '@/components/codigo-intern
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Paginacion } from '@/components/estructura/paginacion'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
+import { DETRAS_DE_MAS } from '@/components/ui/detras-de-mas'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { PorcentajeYCosto } from '@/components/ui/porcentaje-y-costo'
 import { Progreso } from '@/components/ui/progreso'
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
+import { TarjetaConMas } from '@/components/ui/tarjeta-con-mas'
 import { leerListaDeCodigos, sumarCodigosDeDiseno, type AvanceDeCodigo, type ResumenCodigo } from '@/lib/datos/codigos-internos'
 import type { CodigoDeDiseno } from '@/lib/datos/diseno-codigos'
 import { imagenesDeCodigos } from '@/lib/datos/imagenes-de-codigo'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
-import type { LoQueDebeDiseno } from '@/lib/dominio/lo-que-debe-diseno'
+import { planoMasUrgente, type LoQueDebeDiseno } from '@/lib/dominio/lo-que-debe-diseno'
 import {
   costoDelCodigo,
   dondeAparece,
@@ -37,6 +39,7 @@ import { margenDelCodigo } from '@/lib/dominio/margen-del-cierre'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { cantidad, fecha, moneda, parteDe, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
+import { cn } from '@/lib/utils'
 
 export const metadata = { title: 'Códigos internos' }
 
@@ -175,35 +178,6 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
       {/* 20 px entre los bloques y 12 entre el buscador, los filtros y la cuenta
           (la escala de la skill diseno). */}
       <div className="space-y-5">
-        <SeccionDesplegable titulo="Cómo se calcula">
-          <div className="space-y-2 text-sm text-texto-suave">
-            <p>
-              Aparece cada código que está en el sistema: reportes diarios, horas de RR. HH., salidas del almacén, requerimientos, compras,
-              órdenes de servicio, subcontratos, unidades e ingresos a la planta.
-            </p>
-            <p>
-              <strong className="text-texto">El avance</strong> sale de lo que arma Diseño. Si puso a cada plano el porcentaje de la unidad que
-              representa, cada plano aporta ese porcentaje por lo que avanzó: lo último que reportó su área, o 100 % si la etapa de su área ya
-              terminó. Lo que no se repartió en planos se mide por el promedio de las etapas, donde la terminada vale 100 % y la que no, el
-              promedio de las actividades de su área que no son de un plano (el plano ya contó por su lado); si no hay etapas, por el promedio
-              de las actividades del reporte diario que no son de un plano. Sin planos con porcentaje, el avance es el promedio de las etapas,
-              con lo que su área reporta en el reporte diario; sin etapas, el promedio del último avance de cada trabajo del reporte diario,
-              área por área. En el detalle de cada código, la pestaña Avance muestra cómo sale el suyo.
-            </p>
-            <p>
-              <strong className="text-texto">El costo</strong> suma, en soles, la mano de obra con el recargo de sus horas extras, los
-              materiales que salieron del almacén con la merma que Diseño evaluó en la OT, la mano de obra subcontratada (lo pactado con
-              cada soldador u oficio que lleva Recursos Humanos, o lo facturado si se pasó o ya terminó), las órdenes de servicio aprobadas, los recibos por
-              honorarios de los demás subcontratos, los gastos del mes, los gastos que Administración aprobó en la OT y los egresos de caja con el
-              código. La orden de servicio en dólares pesa el monto en soles que guarda, el mismo de Compras y de Tesorería; lo demás que está en dólares pasa a soles con el tipo de cambio que Contabilidad registró para el día de cada línea. Las compras se
-              muestran aparte y no se suman: lo comprado se cuenta cuando sale del almacén.
-            </p>
-            <p>
-              <strong className="text-texto">El margen</strong> es la cotización aprobada sin IGV menos ese costo.
-            </p>
-          </div>
-        </SeccionDesplegable>
-
         <div className="space-y-3">
           <BuscadorSimple ruta="/codigos-internos" etiqueta="Buscar código interno" marcador="Código, placa o vehículo" />
           <PastillaFiltro
@@ -287,6 +261,36 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
         porPagina={POR_PAGINA}
         params={params}
       />
+
+      {/* Lo que solo explica, al final: arriba empujaba la lista. */}
+      <SeccionDesplegable titulo="Cómo se calcula" className="mt-5">
+        <div className="space-y-2 text-sm text-texto-suave">
+          <p>
+            Aparece cada código que está en el sistema: reportes diarios, horas de RR. HH., salidas del almacén, requerimientos, compras,
+            órdenes de servicio, subcontratos, unidades e ingresos a la planta.
+          </p>
+          <p>
+            <strong className="text-texto">El avance</strong> sale de lo que arma Diseño. Si puso a cada plano el porcentaje de la unidad que
+            representa, cada plano aporta ese porcentaje por lo que avanzó: lo último que reportó su área, o 100 % si la etapa de su área ya
+            terminó. Lo que no se repartió en planos se mide por el promedio de las etapas, donde la terminada vale 100 % y la que no, el
+            promedio de las actividades de su área que no son de un plano (el plano ya contó por su lado); si no hay etapas, por el promedio
+            de las actividades del reporte diario que no son de un plano. Sin planos con porcentaje, el avance es el promedio de las etapas,
+            con lo que su área reporta en el reporte diario; sin etapas, el promedio del último avance de cada trabajo del reporte diario,
+            área por área. En el detalle de cada código, la pestaña Avance muestra cómo sale el suyo.
+          </p>
+          <p>
+            <strong className="text-texto">El costo</strong> suma, en soles, la mano de obra con el recargo de sus horas extras, los
+            materiales que salieron del almacén con la merma que Diseño evaluó en la OT, la mano de obra subcontratada (lo pactado con
+            cada soldador u oficio que lleva Recursos Humanos, o lo facturado si se pasó o ya terminó), las órdenes de servicio aprobadas, los recibos por
+            honorarios de los demás subcontratos, los gastos del mes, los gastos que Administración aprobó en la OT y los egresos de caja con el
+            código. La orden de servicio en dólares pesa el monto en soles que guarda, el mismo de Compras y de Tesorería; lo demás que está en dólares pasa a soles con el tipo de cambio que Contabilidad registró para el día de cada línea. Las compras se
+            muestran aparte y no se suman: lo comprado se cuenta cuando sale del almacén.
+          </p>
+          <p>
+            <strong className="text-texto">El margen</strong> es la cotización aprobada sin IGV menos ese costo.
+          </p>
+        </div>
+      </SeccionDesplegable>
     </>
   )
 }
@@ -360,24 +364,66 @@ function FilaCodigo({
     },
   ].filter((p) => p.pen > 0 || p.usd > 0 || p.texto !== null)
 
+  const avisos =
+    c.horas_sin_costo + c.materiales_sin_precio + c.servicios_por_aprobar + c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar + c.compras_sin_precio + c.lineas_sin_cambio > 0
+  const conCompras = c.compras_pen > 0 || c.compras_usd > 0
+  const conPartes = partes.length > 0 || conCompras || c.usd_al_cambio > 0
+  // En el teléfono lo de Diseño espera a «Más», salvo cuando algo se está pasando o no se pudo leer.
+  const atrasado = debe === null || (diseno?.etapas_vencidas ?? 0) + (diseno?.planos_por_recibir ?? 0) > 0 || Boolean(planoMasUrgente(debe?.compromisos ?? []))
+
   return (
-    <Link
-      href={enlaceCodigo(c.codigo)}
-      className="block rounded-[var(--radius-base)] border border-borde bg-superficie p-4 hover:border-acento"
-      data-codigo={c.codigo}
-    >
-      <div className="grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="flex min-w-0 items-start gap-3">
+    <TarjetaConMas de={c.codigo} data-codigo={c.codigo}>
+      {/* El código, cómo va y cuánto cuesta: en columnas en el monitor, para
+          comparar una fila con otra, y uno debajo del otro en el teléfono. */}
+      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-y-3 xl:grid-cols-[minmax(0,1fr)_17rem_18rem] xl:grid-rows-[auto_1fr] xl:gap-y-2">
+        <div className="flex min-w-0 items-start gap-3 xl:row-span-2">
           <MiniaturaDelCodigo imagen={imagen} hueco={hueco} />
-          <div className="min-w-0">
-            <p className="font-mono font-semibold break-all text-texto">{c.codigo}</p>
+          <div className="min-w-0 space-y-1">
+            <p className="pr-16 font-mono font-semibold break-all text-texto sm:pr-0">
+              {/* El enlace cubre la tarjeta entera, y quien la escucha oye solo el código. */}
+              <Link href={enlaceCodigo(c.codigo)} className="after:absolute after:inset-0 after:rounded-[var(--radius-base)] hover:text-acento">
+                {c.codigo}
+              </Link>
+            </p>
             {diseno?.unidad && <p className="text-xs text-texto">{diseno.unidad}</p>}
-            <p className="text-xs text-texto-suave">{dondeAparece(c, diseno)}</p>
+            <p className={cn('text-xs text-texto-suave', DETRAS_DE_MAS)}>{dondeAparece(c, diseno)}</p>
+            {parecidos.length > 0 && (
+              <p className="text-xs text-aviso">
+                Se escribe casi igual que <span className="font-mono">{parecidos.join(', ')}</span>: ¿es el mismo código?
+              </p>
+            )}
+            {esUnidadDeDiseno(c.codigo) && (
+              <div className={cn('space-y-1', !atrasado && DETRAS_DE_MAS)}>
+                <LineaDeDiseno d={diseno} />
+                <LineaLoQueDebeDiseno d={debe} conFecha />
+              </div>
+            )}
           </div>
         </div>
-        {/* Las tres cifras del código, cada una en sus dos unidades. En el
-            teléfono van debajo del código, en una rejilla de rótulo y cifra. */}
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs sm:justify-items-end sm:text-right">
+
+        {noEsUnidad(c.codigo) ? (
+          <p className={cn('text-xs text-texto-suave sm:order-1 sm:col-span-2 xl:order-none xl:col-span-1', DETRAS_DE_MAS)}>{origenDelAvance(c.codigo, avance)}.</p>
+        ) : (
+          // Entre 640 y 1 279 px la frase y la barra van en un renglón: uno debajo del otro, cada fila crecía 40 px.
+          <div
+            className="space-y-1 text-xs sm:order-1 sm:col-span-2 sm:grid sm:grid-cols-[14rem_minmax(0,1fr)] sm:items-center sm:gap-x-4 sm:space-y-0 xl:order-none xl:col-span-1 xl:block xl:space-y-1"
+            data-avance={avance?.avance ?? 0}
+          >
+            {/* Solo el %: con los soles al lado se leía como un segundo costo (auditoría 27/10/2026); en plata va en el detalle. */}
+            <div className="flex items-center gap-2">
+              {/* En el teléfono la frase de abajo espera a «Más»: sin su nombre, la barra no decía de qué era. */}
+              <span aria-hidden className="shrink-0 text-texto-suave sm:hidden">Avance</span>
+              <Progreso valor={avance?.avance ?? 0} mostrarValor className="min-w-0 flex-1" etiqueta={`Avance de ${c.codigo}`} />
+            </div>
+            <p className={cn(avance ? 'text-texto' : 'text-texto-suave', DETRAS_DE_MAS)}>
+              {origenDelAvance(c.codigo, avance)}
+              {c.ultimo_reporte && <span className="text-texto-suave"> · último reporte el {fecha(c.ultimo_reporte)}</span>}
+            </p>
+          </div>
+        )}
+
+        {/* Las tres cifras del código, cada una en sus dos unidades. */}
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-3 gap-y-1 text-xs sm:justify-items-end sm:text-right">
           <dt className="text-texto-suave">Costo hasta hoy</dt>
           <dd className="tabular font-semibold text-texto">
             {sinPrecio ?? (
@@ -437,82 +483,67 @@ function FilaCodigo({
             </>
           )}
         </dl>
+
+        {/* En qué se fue el costo y lo que le falta, en el mismo renglón. */}
+        {(conPartes || avisos) && (
+          <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-texto-suave sm:order-2 sm:col-span-2 xl:order-none', !avisos && DETRAS_DE_MAS)}>
+            {conPartes && (
+              <p className={cn('contents max-sm:flex max-sm:w-full max-sm:flex-col max-sm:gap-1', DETRAS_DE_MAS)}>
+                {partes.map((p) => {
+                  // Con dólares en la parte, su % contra el total al cambio saldría corto: no se dice.
+                  const parte = p.texto === null && p.usd <= 0 ? parteDe(p.pen, costo.pen) : null
+                  return (
+                    <span key={p.clave} data-costo-parte={p.clave}>
+                      {p.etiqueta}{' '}
+                      <span className="tabular text-texto">{p.texto ?? montoMixto(p.pen, p.usd)}</span>
+                      {parte !== null && costo.pen > 0 && <span className="tabular"> · {porcentaje(parte)}</span>}
+                      {p.extra && <span className="tabular"> ({p.extra})</span>}
+                    </span>
+                  )
+                })}
+                {c.usd_al_cambio > 0 && (
+                  <span>
+                    Los <span className="tabular">{moneda(c.usd_al_cambio, 'USD')}</span> suman{' '}
+                    <span className="tabular text-texto">{moneda(c.usd_en_soles)}</span> al cambio
+                  </span>
+                )}
+                {conCompras && (
+                  <span>
+                    Compras <span className="tabular">{moneda(c.compras_pen)}</span>
+                    {c.compras_usd > 0 && <span className="tabular"> + {moneda(c.compras_usd, 'USD')}</span>} sin IGV, aparte
+                  </span>
+                )}
+              </p>
+            )}
+            {avisos && (
+              <p className="contents">
+                {c.horas_sin_costo > 0 && <Insignia tono="aviso">{horasCortas(c.horas_sin_costo)} sin costo</Insignia>}
+                {c.materiales_sin_precio > 0 && (
+                  <Insignia tono="aviso">
+                    {c.materiales_sin_precio} {c.materiales_sin_precio === 1 ? 'salida sin precio' : 'salidas sin precio'}
+                  </Insignia>
+                )}
+                {c.servicios_por_aprobar > 0 && (
+                  <Insignia tono="aviso">
+                    {c.servicios_por_aprobar} OS por aprobar
+                  </Insignia>
+                )}
+                {c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar > 0 && (
+                  <Insignia tono="aviso">
+                    {c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar} RxH por pagar
+                  </Insignia>
+                )}
+                {c.compras_sin_precio > 0 && (
+                  <Insignia tono="aviso">
+                    {c.compras_sin_precio} {c.compras_sin_precio === 1 ? 'línea de OC sin precio' : 'líneas de OC sin precio'}
+                  </Insignia>
+                )}
+                {c.lineas_sin_cambio > 0 && <Insignia tono="aviso">Dólares sin tipo de cambio</Insignia>}
+              </p>
+            )}
+          </div>
+        )}
       </div>
-
-      {parecidos.length > 0 && (
-        <p className="mt-1 text-xs text-aviso">
-          Se escribe casi igual que <span className="font-mono">{parecidos.join(', ')}</span>: ¿es el mismo código?
-        </p>
-      )}
-
-      {esUnidadDeDiseno(c.codigo) && (
-        <div className="mt-2 space-y-1">
-          <LineaDeDiseno d={diseno} />
-          <LineaLoQueDebeDiseno d={debe} />
-        </div>
-      )}
-
-      {noEsUnidad(c.codigo) ? (
-        <p className="mt-2 text-xs text-texto-suave">{origenDelAvance(c.codigo, avance)}.</p>
-      ) : (
-        <div className="mt-2 grid items-center gap-x-3 gap-y-1 text-xs sm:grid-cols-[minmax(0,1fr)_14rem]" data-avance={avance?.avance ?? 0}>
-          <span className={avance ? 'text-texto' : 'text-texto-suave'}>
-            {origenDelAvance(c.codigo, avance)}
-            {c.ultimo_reporte && <span className="text-texto-suave"> · último reporte el {fecha(c.ultimo_reporte)}</span>}
-          </span>
-          {/* Solo el %: con los soles al lado se leía como un segundo costo (auditoría 27/10/2026); en plata va en el detalle. */}
-          <Progreso valor={avance?.avance ?? 0} alto="sm" mostrarValor etiqueta={`Avance de ${c.codigo}`} />
-        </div>
-      )}
-
-      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-texto-suave">
-        {partes.map((p) => {
-          // Con dólares en la parte, su % contra el total al cambio saldría corto: no se dice.
-          const parte = p.texto === null && p.usd <= 0 ? parteDe(p.pen, costo.pen) : null
-          return (
-            <span key={p.clave} data-costo-parte={p.clave}>
-              {p.etiqueta}{' '}
-              <span className="tabular text-texto">{p.texto ?? montoMixto(p.pen, p.usd)}</span>
-              {parte !== null && costo.pen > 0 && <span className="tabular"> · {porcentaje(parte)}</span>}
-              {p.extra && <span className="tabular"> ({p.extra})</span>}
-            </span>
-          )
-        })}
-        {c.usd_al_cambio > 0 && (
-          <span>
-            Los <span className="tabular">{moneda(c.usd_al_cambio, 'USD')}</span> suman{' '}
-            <span className="tabular text-texto">{moneda(c.usd_en_soles)}</span> al cambio
-          </span>
-        )}
-        {(c.compras_pen > 0 || c.compras_usd > 0) && (
-          <span>
-            Compras <span className="tabular">{moneda(c.compras_pen)}</span>
-            {c.compras_usd > 0 && <span className="tabular"> + {moneda(c.compras_usd, 'USD')}</span>} sin IGV, aparte
-          </span>
-        )}
-        {c.horas_sin_costo > 0 && <Insignia tono="aviso">{horasCortas(c.horas_sin_costo)} sin costo</Insignia>}
-        {c.materiales_sin_precio > 0 && (
-          <Insignia tono="aviso">
-            {c.materiales_sin_precio} {c.materiales_sin_precio === 1 ? 'salida sin precio' : 'salidas sin precio'}
-          </Insignia>
-        )}
-        {c.servicios_por_aprobar > 0 && (
-          <Insignia tono="aviso">
-            {c.servicios_por_aprobar} OS por aprobar
-          </Insignia>
-        )}
-        {c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar > 0 && (
-          <Insignia tono="aviso">
-            {c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar} RxH por pagar
-          </Insignia>
-        )}
-        {c.compras_sin_precio > 0 && (
-          <Insignia tono="aviso">
-            {c.compras_sin_precio} {c.compras_sin_precio === 1 ? 'línea de OC sin precio' : 'líneas de OC sin precio'}
-          </Insignia>
-        )}
-        {c.lineas_sin_cambio > 0 && <Insignia tono="aviso">Dólares sin tipo de cambio</Insignia>}
-      </p>
-    </Link>
+    </TarjetaConMas>
   )
 }

@@ -10,13 +10,15 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { fichaRxh, recibosRxh, type FichaRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
+import { fichaRxh, porSumarAlRecibo, recibosRxh, type FichaRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
 import { pagosDeLaPersona, tardanzasDeLaPersona, type PagoDeLaHoja, type TardanzaDeLaHoja } from '@/lib/datos/hoja-personal'
-import { listarObservaciones, listarPermisos, resumenTardanzas, trabajadorPorId, type Observacion, type Permiso } from '@/lib/datos/rrhh'
+import { listarObservaciones, listarPermisos, reglaTardanza, resumenTardanzas, tardanzasRestadas, trabajadorPorId, type Observacion, type Permiso } from '@/lib/datos/rrhh'
 import {
+  DESCUENTOS_DESDE,
   HORAS_DEL_MES,
   MOTIVO_OBSERVACION,
   TIPO_OBSERVACION,
+  descuentoSinElRecibo,
   horaCorta,
   horasCortas,
   mesDeLima,
@@ -81,7 +83,7 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
   // El recibo por honorarios con su monto fijo (pedido 14): lo lleva RR. HH., lo aprueba Gerencia y lo consulta Administración, como su política.
   const veRxh = puede(perfil, ['rrhh.personal', 'rrhh.aprobar_rxh', 'rrhh.ver_rxh'])
 
-  const [persona, marcas, resumen, permisos, observaciones, pagos, rxh, recibosDeRxh] = await Promise.all([
+  const [persona, marcas, resumen, permisos, observaciones, pagos, rxh, recibosDeRxh, porSumar, regla] = await Promise.all([
     trabajadorPorId(id, { conDni: llevaElPersonal }),
     tardanzasDeLaPersona(id, mes),
     resumenTardanzas(mes).then((r) => r.find((x) => x.trabajador.id === id) ?? null),
@@ -90,6 +92,9 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
     ve.pagos ? pagosDeLaPersona(id, mes, { diarias: veDiarias }) : Promise.resolve([] as PagoDeLaHoja[]),
     veRxh ? fichaRxh(id) : Promise.resolve(null as FichaRxh | null),
     veRxh ? recibosRxh({ trabajadorId: id, sinEnlaces: true }) : Promise.resolve([] as ReciboRxh[]),
+    // Para quien carga su recibo: lo que hay por sumarle además del monto fijo.
+    veRxh && corrige ? porSumarAlRecibo() : Promise.resolve(null),
+    reglaTardanza(),
   ])
   if (!persona) notFound()
 
@@ -105,12 +110,14 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
   const dias = agruparPorDia(visibles)
 
   const vigentes = {
-    tardanzas: marcas.tardanzas.filter((t) => !t.anulado_en),
+    // Las justificadas se ven en su día, pero ya no cuentan.
+    tardanzas: marcas.tardanzas.filter((t) => !t.anulado_en && t.justificada === null),
     permisos: permisos.filter((p) => !p.anulado_en),
     observaciones: observaciones.filter((o) => !o.anulado_en),
     pagos: pagos.filter((p) => !p.anulado_en),
   }
   const minutos = vigentes.tardanzas.reduce((n, t) => n + t.minutos, 0)
+  const justificadas = marcas.tardanzas.filter((t) => !t.anulado_en && t.justificada !== null).length
   const horasPermiso = vigentes.permisos.reduce((n, p) => n + p.horas, 0)
   const porJustificar = vigentes.permisos.reduce((n, p) => n + p.por_justificar, 0)
   const amonestaciones = vigentes.observaciones.filter((o) => o.tipo !== 'OBSERVACION').length
@@ -131,6 +138,14 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
     const s = q.toString()
     return `/rrhh/personal/${id}${s ? `?${s}` : ''}`
   }
+  // Las tardanzas de los días que paga un recibo por honorarios no las resta ningún pago (lo mismo que dice Tardanzas).
+  const delRecibo = vigentes.tardanzas.filter(
+    (t) => rxh?.activo || recibosDeRxh.some((r) => !r.anulado_en && r.periodo_desde <= t.fecha && t.fecha <= r.periodo_hasta),
+  ).length
+  const descuento = resumen && descuentoSinElRecibo(resumen, delRecibo, regla)
+  // Quien ahora cobra con recibo: lo que un pago le restó antes, para quien ve los montos.
+  const porDevolver = (porSumar?.get(id) ?? []).filter((x) => x.concepto === 'TARDANZAS' && x.fecha === `${mes}-01`).reduce((n, x) => n + (x.monto ?? 0), 0)
+  const restada = rxh?.activo && veSueldo && mes >= DESCUENTOS_DESDE ? ((await tardanzasRestadas(mes)).get(id) ?? null) : null
   const partesVisibles = (Object.keys(PARTES) as Parte[]).filter((p) => ve[p])
   const nombre = `${persona.apellidos}, ${persona.nombres}`
 
@@ -180,8 +195,8 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
             titulo="Tardanzas"
             icono={Clock}
             valor={<span className="tabular">{vigentes.tardanzas.length}</span>}
-            tono={resumen && resumen.porcentaje > 0 ? 'aviso' : 'neutro'}
-            pie={pieDeTardanzas(minutos, marcas.diasConIngreso, resumen, veSueldo)}
+            tono={descuento && descuento.porcentaje > 0 ? 'aviso' : 'neutro'}
+            pie={pieDeTardanzas(minutos, justificadas, marcas.diasConIngreso, descuento, veSueldo, delRecibo, rxh?.activo === true, restada, porDevolver)}
             href={`/rrhh/tardanzas?mes=${mes}`}
           />
           {ve.permisos && (
@@ -284,8 +299,10 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
           <ReciboPorHonorariosDeLaPersona
             trabajadorId={persona.id}
             nombre={`${persona.apellidos}, ${persona.nombres}`.toUpperCase()}
+            deTaller={persona.planilla === 'TALLER'}
             ficha={rxh}
             recibos={recibosDeRxh}
+            porSumar={porSumar?.get(id) ?? []}
             carga={corrige}
             aprueba={editaComoRrhh(perfil, 'rrhh.aprobar_rxh')}
             hoy={hoy}
@@ -312,9 +329,15 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
 
 function pieDeTardanzas(
   minutos: number,
+  justificadas: number,
   diasConIngreso: number,
-  resumen: { porcentaje: number; descuento: number | null } | null,
+  descuento: { porcentaje: number; descuento: number | null } | null,
   veSueldo: boolean,
+  delRecibo: number,
+  cobraConRecibo: boolean,
+  restada: { descontado: number; documentos: string | null } | null,
+  /** Lo que se le restó de más y va en su próximo recibo por honorarios. */
+  porDevolver: number,
 ): string {
   const partes = [
     minutos > 0
@@ -323,11 +346,24 @@ function pieDeTardanzas(
         ? 'Sin ingresos marcados'
         : `Marcó su ingreso ${diasConIngreso} ${diasConIngreso === 1 ? 'día' : 'días'}, a tiempo`,
   ]
-  if (resumen && resumen.porcentaje > 0) {
+  // Sin decirlo, la cifra y la cuenta de la pestaña «Tardanzas», que las muestra a todas, no calzan.
+  if (justificadas > 0) partes.push(`${justificadas} ${justificadas === 1 ? 'justificada, que no cuenta' : 'justificadas, que no cuentan'}`)
+  if (cobraConRecibo && delRecibo > 0) {
+    // Quien no ve los montos tampoco sabe si algo se le restó antes: «más» vale en los dos casos.
+    const antes = restada !== null && restada.descontado > 0
+    partes.push(veSueldo && !antes ? 'cobra con recibo: no se le resta' : 'ahora cobra con recibo: no se le resta más')
+    if (antes) {
+      partes.push(`ya se le restó ${moneda(restada.descontado)}${restada.documentos ? ` en ${restada.documentos}` : ''}`)
+    }
+  } else if (delRecibo > 0) {
+    partes.push(`${delRecibo} en días que pagó su recibo: no ${delRecibo === 1 ? 'resta' : 'restan'}`)
+  }
+  if (porDevolver > 0) partes.push(`por devolver ${moneda(porDevolver)} en su próximo recibo`)
+  if (descuento && descuento.porcentaje > 0) {
     partes.push(
-      veSueldo && resumen.descuento !== null
-        ? `se descuenta ${porcentajeCorto(resumen.porcentaje)} · ${moneda(resumen.descuento)}`
-        : `se descuenta ${porcentajeCorto(resumen.porcentaje)} de su remuneración`,
+      veSueldo && descuento.descuento !== null
+        ? `se descuenta ${porcentajeCorto(descuento.porcentaje)} · ${moneda(descuento.descuento)}`
+        : `se descuenta ${porcentajeCorto(descuento.porcentaje)} de su remuneración`,
     )
   }
   return partes.join(' · ')
@@ -355,7 +391,9 @@ function Renglon({ suceso: s, mes, id, veSueldo }: { suceso: Suceso; mes: string
         <Linea
           anulado={t.anulado_en !== null}
           motivoAnulacion={t.motivo_anulacion}
-          insignia={<Insignia tono="aviso">Tardanza</Insignia>}
+          insignia={<Insignia tono={t.justificada === null ? 'aviso' : 'neutro'}>Tardanza</Insignia>}
+          estado={t.justificada !== null && <Insignia tono="exito">Justificada</Insignia>}
+          detalle={t.justificada !== null ? `No cuenta para el descuento: ${t.justificada}` : undefined}
           href={`/rrhh/asistencia?fecha=${t.fecha}`}
           irA="Ver la asistencia del día"
           parte="tardanzas"
@@ -413,6 +451,7 @@ function Renglon({ suceso: s, mes, id, veSueldo }: { suceso: Suceso; mes: string
           p.horas_ordinarias > 0 && horasCortas(p.horas_ordinarias),
           p.horas_extras > 0 && `${horasCortas(p.horas_extras)} extras`,
           p.horas_permiso > 0 && `${horasCortas(p.horas_permiso)} de permiso`,
+          p.horas_descanso > 0 && `${horasCortas(p.horas_descanso)} de domingos y feriados`,
         ].filter(Boolean)
         return (
           <Linea

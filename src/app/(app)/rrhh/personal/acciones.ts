@@ -84,6 +84,24 @@ export async function guardarTrabajador(_previo: unknown, formulario: FormData):
   if (d.hora_salida <= d.hora_entrada) return { ok: false, error: 'La hora de salida tiene que ser posterior a la de entrada.' }
 
   const supabase = await createClient()
+  // Un monto en blanco no se guarda: a quien ya lo tiene se le dice antes de tocar
+  // nada, o la ficha salía «guardada» con el monto de antes. En una ficha nueva es opcional.
+  if (d.remuneracion_mensual === '' || d.costo_mensual === '') {
+    const [remuneracion, costo] = await Promise.all([
+      supabase.from('trabajador_remuneraciones').select('trabajador_id').eq('trabajador_id', d.id).maybeSingle(),
+      supabase.from('trabajador_costos').select('trabajador_id').eq('trabajador_id', d.id).maybeSingle(),
+    ])
+    const fallo = remuneracion.error ?? costo.error
+    if (fallo) return { ok: false, error: mensajeDeError(fallo) }
+    if (d.remuneracion_mensual === '' && remuneracion.data)
+      return {
+        ok: false,
+        error: 'La remuneración no se puede dejar vacía: corrígela; si ahora cobra con recibo por honorarios, márcalo en su hoja.',
+      }
+    if (d.costo_mensual === '' && costo.data)
+      return { ok: false, error: 'El costo mensual no se puede dejar vacío: con él se costean sus horas en cada código. Corrígelo.' }
+  }
+
   const { data, error } = await supabase.rpc('rrhh_guardar_trabajador', {
     p_id: d.id,
     p_nombres: d.nombres,
