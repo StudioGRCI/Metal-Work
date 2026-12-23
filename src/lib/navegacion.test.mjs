@@ -284,6 +284,18 @@ test('los trámites: el Tramitador los lleva, Gerencia aprueba su anulación, Ad
   }
 })
 
+test('los sueldos de la oficina: los deposita Tesorería, junto a la planilla diaria; Gerencia no abre cuánto gana cada uno', () => {
+  const RUTA = '/tesoreria/sueldos-oficina'
+  const permisos = ['tesoreria.registrar_pagos', 'tesoreria.caja', 'planilla_diaria.pagar']
+  const tesoreria = rutas(menuDe(permisos, false, 'TESORERIA'))
+  assert.equal(tesoreria[tesoreria.indexOf('/planilla-diaria') + 1], RUTA)
+  assert.ok(rutasDeTrabajo(permisos, false, 'TESORERIA').has(RUTA), 'su globo cuenta los que esperan el pago')
+  // Ni Gerencia, ni RR. HH. (los registra en «Pagos de la oficina»), ni quien no paga.
+  assert.ok(!rutas(menuDe(GERENCIA, false, 'GERENTE')).includes(RUTA))
+  assert.ok(!rutas(menuDe(['rrhh.personal'], false, 'RECURSOS_HUMANOS')).includes(RUTA))
+  assert.ok(!rutas(menuDe(['tesoreria.caja'], false, 'TESORERIA')).includes(RUTA))
+})
+
 test('el gasto operativo: Gerencia y Administración ven todas las áreas, el supervisor y Mantenimiento la suya; los demás no', () => {
   const menu = (rol, permisos) => rutas(menuDe(permisos, false, rol))
   assert.ok(menu('GERENTE', [...GERENCIA, 'gasto_operativo.ver']).includes('/gasto-operativo'), 'Gerencia, en Contabilidad')

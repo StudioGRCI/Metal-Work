@@ -725,6 +725,8 @@ export type CobranConRecibo = {
   personas: Set<string>
   /** Ese día lo paga un recibo: con la ficha marcada, todos; dejada la marca, los de sus recibos vigentes. */
   cubre: (trabajadorId: string, dia: string) => boolean
+  /** De qué día a qué día paga cada uno de sus recibos vigentes. */
+  recibos: (trabajadorId: string) => { desde: string; hasta: string }[]
 }
 
 /**
@@ -750,6 +752,7 @@ export async function cobranConRecibo(): Promise<CobranConRecibo> {
     personas,
     cubre: (trabajadorId, dia) =>
       personas.has(trabajadorId) || tramos.some((r) => r.trabajador_id === trabajadorId && r.periodo_desde <= dia && dia <= r.periodo_hasta),
+    recibos: (trabajadorId) => tramos.filter((r) => r.trabajador_id === trabajadorId).map((r) => ({ desde: r.periodo_desde, hasta: r.periodo_hasta })),
   }
 }
 
@@ -876,6 +879,28 @@ export type PagoOficina = {
   anulador: { nombres: string; apellidos: string } | null
   /** Lo que el pago restó (o devolvió, en negativo) por tardanzas y permisos: `monto` ya va sin ello. */
   descuentos: { concepto: string; monto: number; detalle: string }[]
+  /**
+   * En qué va el depósito, que registra Tesorería (migración 20270124100000): `null` si no hay qué depositar
+   * (anulado, o los descuentos se llevaron todo) o si no lo paga Tesorería (`como_se_paga`).
+   */
+  deposito: { pagado_el: string | null; monto: number | null } | null
+  /**
+   * `TESORERIA` lo deposita Tesorería; `YA_DEPOSITADO`, RR. HH. dijo que ya se había depositado; `RECIBO`, lo paga
+   * su recibo por honorarios y va solo para el costeo; `null`, de antes de que Tesorería los pagara aquí.
+   */
+  como_se_paga: string | null
+}
+
+/** En qué va el depósito de un sueldo de la oficina, con sus depósitos leídos junto a él. */
+export function depositoDelSueldo(p: {
+  monto: number | string
+  anulado_en: string | null
+  como_se_paga: string | null
+  depositos: { fecha_pago: string; monto: number | string; anulado_en: string | null }[] | null
+}): PagoOficina['deposito'] {
+  if (p.anulado_en || p.como_se_paga !== 'TESORERIA' || Number(p.monto) <= 0) return null
+  const vigente = (p.depositos ?? []).find((d) => !d.anulado_en)
+  return { pagado_el: vigente?.fecha_pago ?? null, monto: vigente ? Number(vigente.monto) : null }
 }
 
 /** Los pagos de la oficina que tocan algún día del mes `YYYY-MM`, anulados incluidos. */
@@ -884,7 +909,7 @@ export async function pagosOficinaDelMes(mes: string, finDelMes: string): Promis
   const { data, error } = await supabase
     .from('oficina_pagos')
     .select(
-      'id, trabajador_id, desde, hasta, monto, aportes, nota, anulado_en, motivo_anulacion, trabajador:trabajadores(nombres, apellidos, cargo), anulador:usuarios!oficina_pagos_anulado_por_fkey(nombres, apellidos), descuentos:descuentos_del_pago!descuentos_del_pago_oficina_pago_id_fkey(concepto, monto, detalle)',
+      'id, trabajador_id, desde, hasta, monto, aportes, nota, anulado_en, motivo_anulacion, como_se_paga, trabajador:trabajadores(nombres, apellidos, cargo), anulador:usuarios!oficina_pagos_anulado_por_fkey(nombres, apellidos), descuentos:descuentos_del_pago!descuentos_del_pago_oficina_pago_id_fkey(concepto, monto, detalle), depositos:oficina_pagos_tesoreria!oficina_pagos_tesoreria_pago_id_fkey(fecha_pago, monto, anulado_en)',
     )
     .lte('desde', finDelMes)
     .gte('hasta', `${mes}-01`)
@@ -896,7 +921,25 @@ export async function pagosOficinaDelMes(mes: string, finDelMes: string): Promis
     monto: Number(p.monto),
     aportes: Number(p.aportes),
     descuentos: (p.descuentos ?? []).map((d) => ({ concepto: d.concepto, monto: Number(d.monto), detalle: d.detalle })),
+    deposito: depositoDelSueldo(p),
   }))
+}
+
+/** Los sueldos que van solo para el costeo porque los paga un recibo por honorarios, de cualquier mes. */
+export async function sueldosQuePagaUnRecibo(): Promise<{ id: string; trabajador_id: string; desde: string; hasta: string; quien: string }[]> {
+  const supabase = await createClient()
+  const filas = await todasLasFilas(
+    () =>
+      supabase
+        .from('oficina_pagos')
+        .select('id, trabajador_id, desde, hasta, trabajador:trabajadores(nombres, apellidos)')
+        .eq('como_se_paga', 'RECIBO')
+        .is('anulado_en', null)
+        .gt('monto', 0),
+    ['desde', 'id'],
+  )
+  if (filas.error) throw new Error(`No se pudieron leer los sueldos que van solo para el costeo: ${filas.error.message}`)
+  return (filas.data ?? []).map(({ trabajador, ...p }) => ({ ...p, quien: trabajador ? `${trabajador.nombres} ${trabajador.apellidos}` : 'Persona sin ficha' }))
 }
 
 /**

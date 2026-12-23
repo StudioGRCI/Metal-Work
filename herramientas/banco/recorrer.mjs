@@ -108,6 +108,8 @@ const RUTAS = [
   subcontratoId && ['subcontrato-detalle', `/subcontratos/${subcontratoId}`],
   ['subcontratos-del-area', '/subcontratos/area'],
   ['recibos-por-honorarios', '/tesoreria/recibos-por-honorarios'],
+  ['sueldos-oficina', '/tesoreria/sueldos-oficina'],
+  ['sueldos-oficina-pagados', '/tesoreria/sueldos-oficina?ver=pagados'],
   ['caja-diaria', '/tesoreria/caja-diaria'],
   ['tributos', '/tributos?ver=todas'],
   ['ssoma', '/ssoma'],
