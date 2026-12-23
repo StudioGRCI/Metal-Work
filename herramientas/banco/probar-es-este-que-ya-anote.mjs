@@ -15,7 +15,9 @@
  *   4. El SOAT de una camioneta es el egreso que ya anotó; anulado el pago, el
  *      egreso queda libre y se puede anular en Caja diaria.
  *   5. Con la ventana abierta, otra pestaña lo toma primero: la base no lo deja
- *      tomar dos veces y la ventana dice de qué documento es ya.
+ *      tomar dos veces y la ventana dice de qué documento es ya. Y si con la
+ *      ventana abierta se anota uno igual, no se suma callado: lo pregunta.
+ *      Si después de contestar cambia el día y ya no calza, pide contestar otra vez.
  *   6. Gerencia lo ve sin botones; Contabilidad ve el gasto sin la cuenta.
  *   7. En el teléfono (390 px) nada se sale de costado.
  *
@@ -230,7 +232,8 @@ try {
     const antes = await enLaCuenta()
     let v = await abrirGasto(pagina, { concepto: 'OTRO_LOCAL', detalle: ALQUILER, monto: '300' })
     const pliegue = v.locator('[data-parte-de-lo-anotado]')
-    comprobar(limpio(await v.locator('[data-ya-anotado]').innerText()) === '' && (await pliegue.count()) === 1, 'S/ 300 no es igual a ninguno: solo ofrece, plegado, el egreso más grande de hoy')
+    comprobar((await v.locator('[data-ya-anotado] input[type="radio"]').count()) === 0 && (await pliegue.locator('summary').count()) === 1, 'S/ 300 no es igual a ninguno: solo ofrece, plegado, el egreso más grande de hoy')
+    comprobar(limpio(await v.locator('[data-ya-anotado] [role="status"]').textContent()) === 'Hay un egreso más grande que ya anotaste ese día: debajo puedes decir si este pago es parte de él.', 'y al lector se lo dice')
     await pliegue.locator('summary').click()
     await elegida(v, juntos).check()
     comprobar(limpio(await v.innerText()).includes(`La caja no suma otro egreso: el pago es parte del que anotaste a mano el ${corta(hoy)}.`), 'al elegirlo dice que es parte de él')
@@ -268,6 +271,7 @@ try {
     // Anular el alquiler suelta su parte; el egreso anotado sigue.
     await pagina.locator('tr', { hasText: ALQUILER }).getByRole('button', { name: /^Anular/ }).click()
     v = ventana(pagina)
+    comprobar(limpio(await v.innerText()).includes(`Lo que anotaste a mano en ${BANCO} el ${corta(hoy)} se queda en la caja; si también sobra, anúlalo allí.`), 'antes de anular dice que lo anotado a mano se queda')
     await v.locator('textarea').fill('Se cargó en el mes que no era')
     await v.getByRole('button', { name: 'Anular gasto' }).click()
     await cerrada(pagina)
@@ -328,6 +332,7 @@ try {
     await pagina.waitForURL(`**/activos/${activo}#pagos`)
     await pagina.locator(`[data-pago-activo="${suyo.origen_id}"] [data-anular-activo]`).click()
     v = ventana(pagina)
+    comprobar(limpio(await v.innerText()).includes(`Lo que anotaste a mano en ${BANCO} el ${corta(menos(1))} se queda en la caja`), 'y en el activo, lo mismo')
     await v.locator('textarea').fill('Era de otro vehículo')
     await v.getByRole('button', { name: 'Anular pago' }).click()
     await cerrada(pagina)
@@ -356,6 +361,57 @@ try {
     comprobar(motivo.includes(`ya es de «Agua de ${hoy.slice(5, 7)}/${hoy.slice(0, 4)} · Agua primero ${SUFIJO}». Si el pago es otro, elige la cuenta y regístralo aparte.`) && !(await gastoDe(`Agua tarde ${SUFIJO}`)), `no lo toma dos veces, y dice de quién es: «${motivo}»`)
     comprobar((await v.locator('#gm-descripcion').inputValue()) === `Agua tarde ${SUFIJO}`, 'lo escrito sigue en la ventana')
     comprobar((await tomados(agua)).length === 1, 'el egreso es de uno solo')
+    await contexto.close()
+  }
+  {
+    // Se anota uno igual con la ventana ya abierta y llena.
+    const { pagina, contexto } = await abrir('tesoreria')
+    await pagina.goto(`${BASE}/costos/gastos-generales`, { waitUntil: 'networkidle' })
+    const DETALLE = `Limpieza del local ${SUFIJO}`
+    const v = await abrirGasto(pagina, { concepto: 'OTRO_LOCAL', detalle: DETALLE, monto: '333.33' })
+    const entretanto = await anotar('EGRESO', 333.33, 0, `Limpieza anotada entretanto ${SUFIJO}`)
+    const antes = await enLaCuenta()
+    await v.getByRole('button', { name: 'Registrar gasto' }).click()
+    const aviso = v.locator('form [role="alert"]').filter({ hasText: /\S/ }).last()
+    await aviso.waitFor()
+    const motivo = limpio(await aviso.innerText())
+    comprobar(motivo.startsWith('No se registró: después de abrir esta pantalla se anotó a mano en esa cuenta un egreso igual') && motivo.includes(`Limpieza anotada entretanto ${SUFIJO}`) && !(await gastoDe(DETALLE)), `lo anotado con la ventana abierta se pregunta: «${motivo}»`)
+    await elegida(v, entretanto).waitFor()
+    comprobar((await v.locator('#gm-descripcion').inputValue()) === DETALLE && (await v.locator('#gm-monto').inputValue()) === '333.33', 'la ventana trae la pregunta sin perder lo escrito')
+    await retratar(pagina, 'anotado-entretanto-1440')
+    await elegida(v, entretanto).check()
+    if (!(await v.locator('#gm-archivo').evaluate((x) => x.files.length))) await v.locator('#gm-archivo').setInputFiles(VOUCHER)
+    await tresToques(v.getByRole('button', { name: 'Registrar gasto' }))
+    await cerrada(pagina)
+    const ahora = await enLaCuenta()
+    comprobar((await tomados(entretanto)).length === 1 && ahora.neto === antes.neto && ahora.cuantos === antes.cuantos, 'dicho que es ese, la caja no suma otro')
+    await contexto.close()
+  }
+  {
+    // Contesta, y después corrige el día: lo que eligió ya no calza.
+    const grande = await anotar('EGRESO', 900, 0, `Transferencia grande ${SUFIJO}`)
+    const { pagina, contexto } = await abrir('tesoreria')
+    await pagina.goto(`${BASE}/costos/gastos-generales`, { waitUntil: 'networkidle' })
+    const DETALLE = `Vigilancia ${SUFIJO}`
+    const v = await abrirGasto(pagina, { concepto: 'OTRO_LOCAL', detalle: DETALLE, monto: '111' })
+    await v.locator('[data-parte-de-lo-anotado] summary').click()
+    await elegida(v, grande).check()
+    await v.locator('#gm-fecha').fill(menos(1))
+    const pregunta = v.locator('[data-ya-anotado]')
+    comprobar(limpio(await pregunta.innerText()).includes(`El de S/ 900.00 del ${corta(hoy)} que elegiste ya no calza con el día o el importe que pusiste. Corrígelo, o di que este pago es otro`), `corregido el día, lo dice: «${limpio(await pregunta.innerText())}»`)
+    await v.getByRole('button', { name: 'Registrar gasto' }).click()
+    await pagina.waitForTimeout(800)
+    comprobar((await v.isVisible()) && !(await gastoDe(DETALLE)), 'y sin contestar otra vez no se envía')
+    await pregunta.scrollIntoViewIfNeeded()
+    await retratar(pagina, 'ya-no-calza-1440')
+    await v.locator('#gm-fecha').fill(hoy)
+    comprobar(await elegida(v, grande).isChecked(), 'de vuelta al día, la respuesta sigue siendo la de antes')
+    await v.locator('#gm-fecha').fill(menos(1))
+    await opcion(v, 'No, es otro pago').check()
+    comprobar((await opcion(v, 'No, es otro pago').isVisible()) && (await opcion(v, 'No, es otro pago').isChecked()), 'la respuesta queda a la vista')
+    await v.getByRole('button', { name: 'Registrar gasto' }).click()
+    await cerrada(pagina)
+    comprobar((await gastoDe(DETALLE))?.monto === 111 && (await tomados(grande)).length === 0, 'dicho que es otro, sale aparte y el grande sigue libre')
     await contexto.close()
   }
 

@@ -24,8 +24,12 @@
 --      primero se anula ese pago. Si no, el documento quedaría pagado sin nada
 --      en la caja.
 --   5. El egreso a mano con código interno sumaba al costeo de la unidad, y su
---      documento también. Lo que toma un documento deja de contarse por la caja:
---      igual que si se hubiera anulado el de a mano y registrado el pago.
+--      documento también. Lo que toma un documento deja de contarse por la caja.
+--      Si ese documento no suma a ningún código (la factura sin OC, el tributo,
+--      el pago de un activo), se sigue contando por la caja: si no, el costo de
+--      la unidad desaparecería sin que nadie lo diga.
+--   6. Queda también el número de operación con que se registró el documento: con
+--      él, ese dinero no se vuelve a anotar a mano.
 --
 -- Cómo lo dice la pantalla sin cambiar las once funciones que pagan y cobran:
 -- donde va la cuenta (`p_caja`), puede ir el movimiento que se anotó a mano.
@@ -36,11 +40,14 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "caja_mover_por_pago(text,uuid,text,uuid,date,numeric,text,numeric,text,text,text)": ["3dd21507afff143f51e33076037b6e60", "ffdc7d75b2c4dab8a4879824e3890f8a"],
+    "caja_mover_por_pago(text,uuid,text,uuid,date,numeric,text,numeric,text,text,text)": ["3dd21507afff143f51e33076037b6e60", "bece9d3ef1f5e413f23a3d8b08af3d63"],
     "caja_anular_por_pago(text,uuid,text,text)": ["ece2a87eaa6df4054ea623867563f2fe", "eefb7ad894f1b14effef5bddf6a76d13"],
-    "fn_caja_sin_contar_dos_veces()": ["1a3518b33ff578cfc0ba8afe4a5ef2d4", "f2aa873088320af5ad68b761a8fbbe82"],
+    "fn_caja_sin_contar_dos_veces()": ["1a3518b33ff578cfc0ba8afe4a5ef2d4", "35be8e52ffbe8cbfc7208b344871b9e8"],
     "anular_movimiento_caja(uuid,text)": ["8a85f0f2963473f22bb87e9688cb6c2a", "3a825b936e9d3507e092998018b269de"],
-    "codigo_interno_lineas_caja(text)": ["49c16fe1636344a29779b504eb9c38d8", "9c40fffb21a6db2033ce0e1dcc13cc12"]
+    "codigo_interno_lineas_caja(text)": ["49c16fe1636344a29779b504eb9c38d8", "476757995f64d2ad2a01f077bc6056da"],
+    "tributos_pagar(uuid,uuid,date,text,text,uuid,numeric)": ["bf560ebbfd997b63340c8d6e0eb03f43", "89ca288601c1623b3fb0bd3c4ca2c783"],
+    "tesoreria_pagar_rxh_personal(uuid,uuid,date,text,text,uuid,numeric)": ["358003fc1aa96f36e88c3a6ad8cd2e38", "cd03c92008d5144fe560444ce08d9881"],
+    "registrar_pago_parte_con_boleta(uuid,uuid,date,numeric,text,text,uuid,numeric)": ["8953373ea389b3141eb80e83059331e5", "1c2aed914127a081c8dbefb62ea5dd69"]
   }';
   firma text;
   huella text;
@@ -69,6 +76,8 @@ create table if not exists public.caja_movimientos_reconocidos (
   monto            numeric(14, 2) not null,
   -- La descripción que habría llevado su movimiento: «Pago de la OC-0001-MW · …».
   detalle          text not null,
+  -- El número de operación del pago o del cobro, si lo lleva: el movimiento pudo anotarse sin él.
+  operacion        text,
   registrado_por   uuid not null default public.usuario_actual() references public.usuarios(id) on delete restrict,
   anulado_por      uuid references public.usuarios(id) on delete restrict,
   anulado_en       timestamptz,
@@ -78,7 +87,8 @@ create table if not exists public.caja_movimientos_reconocidos (
   constraint ck_caja_reconocido_datos check (
     monto > 0 and monto <= 999999999
     and origen not in ('MANUAL', 'TRANSFERENCIA')
-    and char_length(btrim(detalle)) between 3 and 300),
+    and char_length(btrim(detalle)) between 3 and 300
+    and (operacion is null or char_length(btrim(operacion)) between 1 and 60)),
   constraint ck_caja_reconocido_anulado check (
     (anulado_en is null and anulado_por is null and motivo_anulacion is null)
     or (anulado_en is not null and anulado_por is not null
@@ -200,7 +210,8 @@ comment on function public.caja_monto_en_la_cuenta(public.cajas, numeric, text, 
 
 -- 4. El documento toma lo que ya está anotado ----------------------------------------------------------------
 create or replace function public.caja_tomar_lo_anotado(p_origen text, p_origen_id uuid, p_tipo text, p_movimiento uuid,
-                                                        p_monto numeric, p_moneda text, p_monto_cuenta numeric, p_descripcion text)
+                                                        p_monto numeric, p_moneda text, p_monto_cuenta numeric, p_descripcion text,
+                                                        p_operacion text)
 returns uuid language plpgsql set search_path to 'public' as $$
 declare
   v_caja   public.cajas%rowtype;
@@ -250,19 +261,20 @@ begin
       v_cosa, public.caja_texto_monto(v_monto, v_caja.moneda) using errcode = 'check_violation';
   end if;
 
-  insert into public.caja_movimientos_reconocidos (movimiento_id, origen, origen_id, monto, detalle)
-  values (v_mov.id, p_origen, p_origen_id, v_monto, left(regexp_replace(btrim(p_descripcion), '\s+', ' ', 'g'), 300));
+  insert into public.caja_movimientos_reconocidos (movimiento_id, origen, origen_id, monto, detalle, operacion)
+  values (v_mov.id, p_origen, p_origen_id, v_monto, left(regexp_replace(btrim(p_descripcion), '\s+', ' ', 'g'), 300),
+          nullif(left(btrim(coalesce(p_operacion, '')), 60), ''));
   return v_mov.id;
 end;
 $$;
-comment on function public.caja_tomar_lo_anotado(text, uuid, text, uuid, numeric, text, numeric, text) is
+comment on function public.caja_tomar_lo_anotado(text, uuid, text, uuid, numeric, text, numeric, text, text) is
   'Un pago, un cobro o una devolución del sistema toma el movimiento que Tesorería ya anotó a mano, en vez de dejar otro. La llama caja_mover_por_pago, no la gente.';
 
 revoke all on function public.caja_origen_entra(text) from public, anon, authenticated;
 revoke all on function public.caja_origen_en_palabras(text) from public, anon, authenticated;
 revoke all on function public.caja_origen_nombre(text) from public, anon, authenticated;
 revoke all on function public.caja_monto_en_la_cuenta(public.cajas, numeric, text, numeric, boolean) from public, anon, authenticated;
-revoke all on function public.caja_tomar_lo_anotado(text, uuid, text, uuid, numeric, text, numeric, text) from public, anon, authenticated;
+revoke all on function public.caja_tomar_lo_anotado(text, uuid, text, uuid, numeric, text, numeric, text, text) from public, anon, authenticated;
 
 -- 5. Mover la caja por un pago ------------------------------------------------------------------------------------
 create or replace function public.caja_mover_por_pago(p_origen text, p_origen_id uuid, p_tipo text, p_caja uuid, p_fecha date, p_monto numeric, p_moneda text, p_monto_cuenta numeric, p_descripcion text, p_codigo text, p_operacion text)
@@ -290,7 +302,7 @@ begin
   select * into v_caja from public.cajas where id = p_caja for update;
   if not found then
     -- No es una cuenta: es el movimiento que ya se anotó a mano («Es este que ya anoté»).
-    return public.caja_tomar_lo_anotado(p_origen, p_origen_id, p_tipo, p_caja, p_monto, p_moneda, p_monto_cuenta, p_descripcion);
+    return public.caja_tomar_lo_anotado(p_origen, p_origen_id, p_tipo, p_caja, p_monto, p_moneda, p_monto_cuenta, p_descripcion, p_operacion);
   end if;
   if not v_caja.activa then
     raise exception 'La cuenta % está desactivada: elige otra.', v_caja.nombre using errcode = 'check_violation';
@@ -399,11 +411,27 @@ declare
   v_cosa  text;
 begin
   if new.operacion is null or new.origen = 'TRANSFERENCIA' then return new; end if;
+  -- El que ya se anotó a mano y tomó un documento con ese número: anotado sin
+  -- número, solo el documento lo dice.
+  if new.origen = 'MANUAL' then
+    select m.fecha, r.detalle into v_otro
+      from public.caja_movimientos_reconocidos r
+      join public.movimientos_caja m on m.id = r.movimiento_id
+     where r.anulado_en is null and m.anulado_en is null and m.caja_id = new.caja_id and m.tipo = new.tipo
+       and new.monto in (r.monto, m.monto) and lower(btrim(r.operacion)) = lower(btrim(new.operacion))
+     limit 1;
+    if found then
+      raise exception 'Ese % ya está en la caja: lo anotaste a mano el %, y con la operación % es de «%».',
+        lower(new.tipo), public.caja_texto_fecha(v_otro.fecha), btrim(new.operacion), v_otro.detalle using errcode = 'check_violation';
+    end if;
+  end if;
   select m.id, m.fecha, m.origen into v_otro
     from public.movimientos_caja m
    where m.caja_id = new.caja_id and m.tipo = new.tipo and m.monto = new.monto and m.anulado_en is null
      and m.origen <> 'TRANSFERENCIA' and (m.origen = 'MANUAL') <> (new.origen = 'MANUAL')
      and lower(btrim(m.operacion)) = lower(btrim(new.operacion))
+   -- Con dos iguales, primero el que todavía no es de nadie: ese se puede elegir.
+   order by exists (select 1 from public.caja_movimientos_reconocidos r where r.movimiento_id = m.id and r.anulado_en is null), m.fecha desc
    limit 1;
   if not found then return new; end if;
   if new.origen = 'MANUAL' then
@@ -493,6 +521,39 @@ comment on function public.anular_movimiento_caja(uuid, text) is
   'Tesorería anula con su motivo un movimiento manual o una transferencia entera, en un día abierto y en cuentas activas. El que ya tomó un pago o un cobro no: primero se anula ese. Exige tesoreria.caja.';
 
 -- 9. El costeo de la unidad ---------------------------------------------------------------------------------------------------------
+-- Qué documentos suman por su cuenta al costeo de un código. Si no, lo que
+-- Tesorería cargó a ese código en la caja es lo único que lo cuenta.
+create or replace function public.caja_su_documento_suma_al_costeo(p_origen text, p_origen_id uuid)
+ returns boolean
+ language plpgsql
+ stable
+ set search_path to 'public'
+as $function$
+begin
+  if p_origen = 'PAGO_ORDEN_SERVICIO' then
+    return exists (select 1 from public.pagos_orden_servicio p join public.ordenes_servicio s on s.id = p.orden_servicio_id
+                    where p.id = p_origen_id and s.codigo_interno is not null);
+  elsif p_origen in ('PAGO_ORDEN_COMPRA', 'PAGO_PARTE_BOLETA', 'PAGO_ADQUISICION') then
+    -- La OC suma por su código, o por el del RQ de cada línea; la factura, por sus OC.
+    return exists (
+      select 1 from public.ordenes_compra_materiales c
+       where c.id = any (case p_origen
+               when 'PAGO_ORDEN_COMPRA' then array(select p.orden_compra_id from public.pagos_orden_compra p where p.id = p_origen_id)
+               when 'PAGO_PARTE_BOLETA' then array(select p.orden_compra_id from public.pagos_parte_con_boleta p where p.id = p_origen_id)
+               else (select public.compras_de_la_factura(a) from public.pagos_adquisicion p
+                       join public.adquisiciones a on a.id = p.adquisicion_id where p.id = p_origen_id) end)
+         and (c.codigo_interno is not null
+              or exists (select 1 from public.orden_compra_material_detalles d
+                           join public.requerimiento_lineas l on l.orden_compra_detalle_id = d.id where d.orden_compra_id = c.id)));
+  end if;
+  -- El tributo no suma al costeo, y el pago de un activo tampoco: entra con su depreciación.
+  return p_origen not in ('PAGO_TRIBUTO', 'PAGO_ACTIVO');
+end;
+$function$;
+comment on function public.caja_su_documento_suma_al_costeo(text, uuid) is
+  'Si el documento que tomó un egreso anotado a mano ya suma al costeo de algún código interno. No pide permiso: la llama codigo_interno_lineas_caja.';
+revoke all on function public.caja_su_documento_suma_al_costeo(text, uuid) from public, anon, authenticated;
+
 create or replace function public.codigo_interno_lineas_caja(p_codigo text)
  returns table(codigo text, fuente text, fecha date, concepto text, detalle text, cantidad numeric, unidad text, horas numeric, precio_unitario numeric, moneda text, monto numeric, sin_precio integer, documento text, referencia_id uuid)
  language plpgsql
@@ -505,7 +566,7 @@ begin
   -- Un egreso de una cuenta en dólares con su propio tipo de cambio entra en
   -- soles a ese cambio, el pactado, y no al del día de Tesorería.
   -- Lo que ya es de un documento (caja_movimientos_reconocidos) lo cuenta ese
-  -- documento: aquí queda lo que le falte al movimiento, si le falta.
+  -- documento, si suma al costeo: aquí queda lo demás del movimiento.
   select public.normalizar_codigo_interno(m.codigo_interno), 'CAJA'::text, m.fecha,
          m.descripcion::text,
          (c.nombre || case when x.al_cambio then ' · US$ ' || to_char(q.queda, 'FM999999990.00')
@@ -518,7 +579,8 @@ begin
     join public.cajas c on c.id = m.caja_id
     cross join lateral (
       select m.monto - coalesce((select sum(r.monto) from public.caja_movimientos_reconocidos r
-                                  where r.movimiento_id = m.id and r.anulado_en is null), 0) as queda) q
+                                  where r.movimiento_id = m.id and r.anulado_en is null
+                                    and public.caja_su_documento_suma_al_costeo(r.origen, r.origen_id)), 0) as queda) q
     cross join lateral (select c.moneda::text = 'USD' and m.tipo_cambio is not null as al_cambio) a
     cross join lateral (
       select a.al_cambio,
@@ -531,4 +593,288 @@ begin
 end;
 $function$;
 comment on function public.codigo_interno_lineas_caja(text) is
-  'Los egresos que Tesorería escribió a mano en la caja diaria con el código interno (o todos), como líneas del costeo, en la moneda de su cuenta; los de una cuenta en dólares con tipo de cambio propio, en soles a ese cambio. Sin los anulados, sin los que deja un pago del sistema y sin lo que un pago ya tomó como suyo, que ya están contados por su documento. No pide permiso: la llama codigo_interno_lineas.';
+  'Los egresos que Tesorería escribió a mano en la caja diaria con el código interno (o todos), como líneas del costeo, en la moneda de su cuenta; los de una cuenta en dólares con tipo de cambio propio, en soles a ese cambio. Sin los anulados, sin los que deja un pago del sistema y sin lo que tomó un documento que ya suma al costeo por su cuenta. No pide permiso: la llama codigo_interno_lineas.';
+
+-- 10. ¿El mismo envío? --------------------------------------------------------------------------------------------------------------
+-- Con la respuesta perdida, la persona puede cambiar la cuenta, o decir «No, es
+-- otro pago», y volver a enviar: ya no es el mismo. Tres funciones miraban solo
+-- el movimiento que deja el pago, y el que tomó uno anotado a mano no deja
+-- ninguno: contestaban que sí a cualquier cuenta. Las demás ya distinguen un
+-- envío de otro por su voucher.
+create or replace function public.caja_es_la_misma(p_origen text, p_origen_id uuid, p_caja uuid, p_monto numeric, p_moneda text, p_monto_cuenta numeric)
+returns boolean language sql stable set search_path to 'public' as $$
+  select not exists (
+           select 1 from public.movimientos_caja m join public.cajas c on c.id = m.caja_id
+            where m.origen = p_origen and m.origen_id = p_origen_id
+              and m.tipo = case when public.caja_origen_entra(p_origen) then 'INGRESO' else 'EGRESO' end
+              and (m.caja_id is distinct from p_caja
+                   or m.monto is distinct from case when c.moneda = p_moneda then p_monto else p_monto_cuenta end))
+     and not exists (
+           select 1 from public.caja_movimientos_reconocidos r
+             join public.movimientos_caja m on m.id = r.movimiento_id join public.cajas c on c.id = m.caja_id
+            where r.origen = p_origen and r.origen_id = p_origen_id
+              and (r.movimiento_id is distinct from p_caja
+                   or r.monto is distinct from case when c.moneda = p_moneda then p_monto else p_monto_cuenta end));
+$$;
+comment on function public.caja_es_la_misma(text, uuid, uuid, numeric, text, numeric) is
+  'Si un pago ya registrado movió esa cuenta (o tomó ese movimiento anotado a mano) por ese importe; el que no movió la caja, por ser de antes de su inicio, da verdadero.';
+revoke all on function public.caja_es_la_misma(text, uuid, uuid, numeric, text, numeric) from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.tributos_pagar(p_id uuid, p_orden_id uuid, p_fecha_pago date, p_operacion text, p_ruta text, p_caja uuid, p_monto_cuenta numeric)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_yo    uuid := public.tributos_exigir('tesoreria.registrar_pagos');
+  v_hoy   constant date := (now() at time zone 'America/Lima')::date;
+  v_orden public.ordenes_tributo%rowtype;
+  v_ya    public.ordenes_tributo_pagos%rowtype;
+  v_obj   storage.objects%rowtype;
+  v_op    text := nullif(btrim(coalesce(p_operacion, '')), '');
+  v_texto text;
+begin
+  if p_id is null then
+    raise exception 'Vuelve a abrir el formulario del pago.' using errcode = 'check_violation';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_id::text, 0));
+  -- El mismo envío repetido se reconoce por su constancia, quién lo anotó, lo
+  -- que dice y la cuenta de la que salió.
+  select * into v_ya from public.ordenes_tributo_pagos where id = p_id;
+  if found then
+    if v_ya.registrado_por is distinct from v_yo then
+      raise exception 'Ese pago ya existe con otros datos. Recarga antes de intentar de nuevo.' using errcode = 'check_violation';
+    end if;
+    -- Si después se anuló, no se dice «registrado»: la orden está otra vez por pagar.
+    if v_ya.anulado_en is not null then
+      raise exception 'Este pago se registró y después se anuló: recarga la pantalla para ver cómo quedó.' using errcode = 'check_violation';
+    end if;
+    if v_ya.constancia_ruta = p_ruta and v_ya.orden_id = p_orden_id
+       and v_ya.fecha_pago = p_fecha_pago and v_ya.operacion = v_op
+       and public.caja_es_la_misma('PAGO_TRIBUTO', p_id, p_caja, v_ya.monto, 'PEN', p_monto_cuenta) then
+      return p_id;
+    end if;
+    raise exception 'Este pago ya quedó registrado la primera vez que lo enviaste: recarga la pantalla para ver cómo quedó.'
+      using errcode = 'check_violation';
+  end if;
+  select * into v_orden from public.ordenes_tributo where id = p_orden_id for update;
+  if not found then raise exception 'Esa orden no existe.' using errcode = 'check_violation'; end if;
+  if v_orden.anulada_en is not null then
+    raise exception 'Contabilidad anuló la orden %: no se paga. Recarga la pantalla para ver cómo quedó.', v_orden.numero using errcode = 'check_violation';
+  end if;
+  if v_orden.estado = 'RECHAZADA' then
+    raise exception 'Gerencia rechazó la orden %: no se paga.', v_orden.numero using errcode = 'check_violation';
+  end if;
+  if v_orden.estado <> 'APROBADA' then
+    raise exception 'La orden % se paga cuando Gerencia la apruebe.', v_orden.numero using errcode = 'check_violation';
+  end if;
+  if exists (select 1 from public.ordenes_tributo_pagos where orden_id = p_orden_id and anulado_en is null) then
+    raise exception 'La orden % ya está pagada. Si el pago salió mal, anúlalo y regístralo de nuevo.', v_orden.numero
+      using errcode = 'check_violation';
+  end if;
+  if p_fecha_pago is null or p_fecha_pago > v_hoy
+     or p_fecha_pago < (v_orden.creado_en at time zone 'America/Lima')::date then
+    raise exception 'Elige el día del pago: desde que se emitió la orden hasta hoy.' using errcode = 'check_violation';
+  end if;
+  if v_op is null or char_length(v_op) > 60 then
+    raise exception 'Escribe el número de operación que sale en la constancia, en 60 caracteres a lo más.' using errcode = 'check_violation';
+  end if;
+  v_obj := public.tributos_archivo(p_orden_id, p_ruta);
+
+  insert into public.ordenes_tributo_pagos (id, orden_id, fecha_pago, monto, operacion, constancia_ruta, constancia_mime,
+                                            constancia_tamano, registrado_por)
+  values (p_id, p_orden_id, p_fecha_pago, v_orden.monto, v_op, p_ruta, v_obj.metadata->>'mimetype',
+          (v_obj.metadata->>'size')::integer, v_yo);
+
+  v_texto := public.tributo_en_texto(v_orden.tributo, v_orden.detalle, v_orden.periodo);
+  -- Sin código interno: el tributo no es costo de ninguna unidad.
+  perform public.caja_mover_por_pago('PAGO_TRIBUTO', p_id, 'EGRESO', p_caja, p_fecha_pago, v_orden.monto, 'PEN',
+    p_monto_cuenta, 'Pago de la orden ' || v_orden.numero || ' · ' || v_texto, null, v_op);
+
+  perform public.notificar_a_permiso('tributos.emitir', 'Tributo pagado: ' || v_orden.numero,
+    v_texto || ' por ' || public.tributo_soles(v_orden.monto) || ' · Tesorería adjuntó la constancia.',
+    public.tributo_ruta(p_orden_id), 'ordenes_tributo', p_orden_id, v_yo);
+  return p_id;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.tesoreria_pagar_rxh_personal(p_id uuid, p_rxh_id uuid, p_fecha_pago date, p_operacion text, p_ruta text, p_caja uuid, p_monto_cuenta numeric)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_yo     uuid := public.usuario_actual();
+  v_hoy    date := (now() at time zone 'America/Lima')::date;
+  v_rec    public.rxh_personal%rowtype;
+  v_ya     public.rxh_personal_pagos%rowtype;
+  v_obj    storage.objects%rowtype;
+  v_op     text := nullif(btrim(coalesce(p_operacion, '')), '');
+  v_nombre text;
+begin
+  -- Paga Tesorería, no el administrador: la cuenta de la persona y el voucher
+  -- tampoco se le abren (`rxh_personal_cuentas_por_pagar`, `rxh_personal_puede_subir`).
+  if public.es_admin() and not public.tiene_permiso('tesoreria.registrar_pagos') then
+    raise exception 'Esto lo paga Tesorería: el administrador lo ve, pero no lo paga.' using errcode = 'insufficient_privilege';
+  end if;
+  perform public.exigir_permiso('tesoreria.registrar_pagos');
+  if p_id is null then
+    raise exception 'Vuelve a abrir el formulario del pago.' using errcode = 'check_violation';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_id::text, 0));
+  -- El mismo envío repetido se reconoce por su voucher, quién lo anotó, lo que
+  -- dice y la cuenta de la que salió (como `registrar_pago_parte_con_boleta`).
+  select * into v_ya from public.rxh_personal_pagos where id = p_id;
+  if found then
+    if v_ya.registrado_por is distinct from v_yo then
+      raise exception 'Ese pago ya existe con otros datos. Recarga antes de intentar de nuevo.' using errcode = 'check_violation';
+    end if;
+    -- Si después se anuló, no se dice «registrado»: el recibo está otra vez por pagar.
+    if v_ya.anulado_en is not null then
+      raise exception 'Este pago se registró y después se anuló: recarga la pantalla para ver cómo quedó.' using errcode = 'check_violation';
+    end if;
+    if v_ya.voucher_ruta = p_ruta and v_ya.rxh_id = p_rxh_id
+       and v_ya.fecha_pago = p_fecha_pago and v_ya.operacion is not distinct from v_op
+       and public.caja_es_la_misma('PAGO_RXH_PERSONAL', p_id, p_caja, v_ya.monto, 'PEN', p_monto_cuenta) then
+      return p_id;
+    end if;
+    raise exception 'Este pago ya quedó registrado la primera vez que lo enviaste: recarga la pantalla para ver cómo quedó.'
+      using errcode = 'check_violation';
+  end if;
+  select * into v_rec from public.rxh_personal where id = p_rxh_id for update;
+  if not found then raise exception 'Ese recibo no existe.' using errcode = 'check_violation'; end if;
+  if v_rec.anulado_en is not null then
+    raise exception 'El recibo % está anulado: no se paga.', v_rec.numero using errcode = 'check_violation';
+  end if;
+  if v_rec.estado <> 'APROBADO' then
+    raise exception 'El recibo % se paga cuando Gerencia lo apruebe.', v_rec.numero using errcode = 'check_violation';
+  end if;
+  if exists (select 1 from public.rxh_personal_pagos where rxh_id = p_rxh_id and anulado_en is null) then
+    raise exception 'El recibo % ya está pagado. Si el pago salió mal, anúlalo y regístralo de nuevo.', v_rec.numero
+      using errcode = 'check_violation';
+  end if;
+  if p_fecha_pago is null or p_fecha_pago > v_hoy or p_fecha_pago < v_rec.fecha_emision then
+    raise exception 'Elige el día del pago: desde la fecha del recibo hasta hoy.' using errcode = 'check_violation';
+  end if;
+  if v_op is not null and char_length(v_op) > 60 then
+    raise exception 'El número de operación pasa de 60 caracteres.' using errcode = 'check_violation';
+  end if;
+  v_obj := public.rxh_personal_archivo(v_rec.trabajador_id, p_ruta);
+
+  insert into public.rxh_personal_pagos (id, rxh_id, fecha_pago, monto, operacion, voucher_ruta, voucher_mime, voucher_tamano, registrado_por)
+  values (p_id, p_rxh_id, p_fecha_pago, v_rec.monto_neto, v_op, p_ruta, v_obj.metadata->>'mimetype',
+          (v_obj.metadata->>'size')::integer, v_yo);
+
+  v_nombre := public.rxh_nombre_de(v_rec.trabajador_id);
+  perform public.caja_mover_por_pago('PAGO_RXH_PERSONAL', p_id, 'EGRESO', p_caja, p_fecha_pago, v_rec.monto_neto, 'PEN',
+    p_monto_cuenta, 'Pago del recibo por honorarios ' || v_rec.numero || ' · ' || v_nombre, null, v_op);
+
+  perform public.notificar_a_permiso('rrhh.personal', 'Recibo por honorarios pagado: ' || v_rec.numero,
+    v_nombre || ' · Tesorería adjuntó el voucher.', '/rrhh/recibos-por-honorarios?ver=pagados', 'rxh_personal', p_rxh_id, v_yo);
+  return p_id;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.registrar_pago_parte_con_boleta(p_id uuid, p_documento uuid, p_fecha_pago date, p_monto numeric, p_operacion text, p_ruta text, p_caja uuid, p_monto_cuenta numeric)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_yo     uuid := public.usuario_actual();
+  v_hoy    date := (now() at time zone 'America/Lima')::date;
+  v_doc    public.documentos_compra_material%rowtype;
+  v_oc     public.ordenes_compra_materiales%rowtype;
+  v_previo public.pagos_parte_con_boleta%rowtype;
+  v_nombre text;
+  v_pagado numeric;
+  v_mon    text;
+  v_op     text := nullif(btrim(coalesce(p_operacion, '')), '');
+  v_obj    storage.objects%rowtype;
+begin
+  perform public.exigir_permiso('tesoreria.registrar_pagos');
+  if p_id is null then raise exception 'Vuelve a abrir el formulario del pago.' using errcode = 'check_violation'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_id::text, 0));
+  select * into v_previo from public.pagos_parte_con_boleta where id = p_id;
+  if found then
+    if v_previo.registrado_por is distinct from v_yo then
+      raise exception 'Ese pago ya existe con otros datos. Recarga antes de intentar de nuevo.' using errcode = 'check_violation';
+    end if;
+    -- La cuenta de la que salió también cuenta: con otra cuenta, u otro monto en
+    -- la cuenta de otra moneda, ya no es el mismo envío.
+    if (v_previo.documento_compra_id, v_previo.fecha_pago, v_previo.monto, v_previo.operacion, v_previo.archivo_ruta)
+         is not distinct from (p_documento, p_fecha_pago, p_monto, v_op, p_ruta)
+       and public.caja_es_la_misma('PAGO_PARTE_BOLETA', p_id, p_caja, p_monto, v_previo.moneda, p_monto_cuenta) then
+      return p_id;
+    end if;
+    raise exception 'Ese pago ya quedó registrado la primera vez que lo enviaste: recarga la pantalla y míralo antes de registrar otro.'
+      using errcode = 'check_violation';
+  end if;
+  select * into v_doc from public.documentos_compra_material where id = p_documento;
+  if not found or v_doc.monto_de_la_parte is null then
+    raise exception 'Esa boleta no es la de una parte de una OC.' using errcode = 'check_violation';
+  end if;
+  select * into v_oc from public.ordenes_compra_materiales where id = v_doc.orden_compra_id for update;
+  select * into v_doc from public.documentos_compra_material where id = p_documento;
+  v_nombre := public.nombre_de_oc(v_oc.numero, v_oc.referencia);
+  if v_doc.anulado_en is not null then
+    raise exception 'Logística anuló la boleta % de la %: no se paga.', v_doc.numero_documento, v_nombre using errcode = 'check_violation';
+  end if;
+  if v_oc.aprobacion not in ('APROBADA', 'NO_REQUERIDA') then
+    raise exception 'La % no está aprobada: no se paga.', v_nombre using errcode = 'check_violation';
+  end if;
+  if p_fecha_pago is null or p_fecha_pago > v_hoy or p_fecha_pago < v_hoy - 365 then
+    raise exception 'Elige el día del pago: de hoy hacia atrás.' using errcode = 'check_violation';
+  end if;
+  if p_monto is null or p_monto <= 0 or p_monto > 999999999 or p_monto <> round(p_monto, 2) then
+    raise exception 'Escribe lo que se pagó, en dos decimales.' using errcode = 'check_violation';
+  end if;
+  v_mon := case when v_oc.moneda = 'USD' then 'US$ ' else 'S/ ' end;
+  select coalesce(sum(x.monto), 0) into v_pagado
+    from public.pagos_parte_con_boleta x where x.documento_compra_id = p_documento and x.anulado_en is null;
+  if v_pagado >= v_doc.monto_de_la_parte then
+    raise exception 'La boleta % de la % ya está pagada.', v_doc.numero_documento, v_nombre using errcode = 'check_violation';
+  end if;
+  if v_pagado + p_monto > v_doc.monto_de_la_parte then
+    raise exception 'Con ese pago la boleta % pasaría de su monto (%): le quedan % por pagar.', v_doc.numero_documento,
+      v_mon || to_char(v_doc.monto_de_la_parte, 'FM999G999G990D00'),
+      v_mon || to_char(v_doc.monto_de_la_parte - v_pagado, 'FM999G999G990D00') using errcode = 'check_violation';
+  end if;
+  if v_op is not null and char_length(v_op) > 60 then
+    raise exception 'El número de operación pasa de 60 caracteres.' using errcode = 'check_violation';
+  end if;
+  if exists (select 1 from public.pagos_orden_compra where archivo_ruta = p_ruta)
+     or exists (select 1 from public.devoluciones_orden_compra where archivo_ruta = p_ruta)
+     or exists (select 1 from public.pagos_parte_con_boleta where archivo_ruta = p_ruta) then
+    raise exception 'Ese voucher ya es el de otro pago: adjunta el de este.' using errcode = 'check_violation';
+  end if;
+  v_obj := public.archivo_subido_por_mi('pagos-compras', p_ruta, v_oc.id,
+                                        array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+
+  insert into public.pagos_parte_con_boleta (id, documento_compra_id, orden_compra_id, fecha_pago, moneda, monto, operacion,
+                                             archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
+  values (p_id, p_documento, v_oc.id, p_fecha_pago, v_oc.moneda, p_monto, v_op,
+          p_ruta, v_obj.metadata->>'mimetype', (v_obj.metadata->>'size')::integer, v_yo);
+
+  perform public.caja_mover_por_pago('PAGO_PARTE_BOLETA', p_id, 'EGRESO', p_caja, p_fecha_pago, p_monto, v_oc.moneda, p_monto_cuenta,
+    'Pago de la boleta ' || v_doc.numero_documento || ' de la ' || v_nombre || ' · ' || v_oc.proveedor, v_oc.codigo_interno, v_op);
+
+  if v_oc.area_id is not null then
+    perform public.notificar_al_area_de_la_compra(v_oc.id,
+      case when v_pagado + p_monto >= v_doc.monto_de_la_parte then 'Boleta de una parte pagada: ' else 'Pago a cuenta de la boleta de una parte: ' end
+        || v_nombre,
+      v_oc.proveedor || ' · ' || v_doc.numero_documento || ' · ' || v_mon || to_char(p_monto, 'FM999G999G990D00'),
+      '/compras/mi-area#oc-' || v_oc.id, 'ordenes_compra_materiales', v_oc.id, v_yo);
+  else
+    perform public.notificar_a_permiso('compras.crear',
+      case when v_pagado + p_monto >= v_doc.monto_de_la_parte then 'Boleta de una parte pagada: ' else 'Pago a cuenta de la boleta de una parte: ' end
+        || v_nombre,
+      v_oc.proveedor || ' · ' || v_doc.numero_documento || ' · ' || v_mon || to_char(p_monto, 'FM999G999G990D00'),
+      '/compras/ordenes#oc-' || v_oc.id, 'pagos_parte_con_boleta', p_id, v_yo);
+  end if;
+  return p_id;
+end;
+$function$;

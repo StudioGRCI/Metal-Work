@@ -14,9 +14,14 @@
 --   4. El movimiento que ya es de un cobro no se anula suelto; al anular el
 --      cobro se suelta, y ahí sí.
 --   5. En dólares, lo que se compara es lo que entró en la cuenta.
---   6. El costeo no cuenta dos veces el egreso con código interno.
---   7. El mismo número de operación: qué dice cuando ya es de otro documento.
+--   6. El costeo no cuenta dos veces el egreso con código interno, ni lo pierde
+--      cuando el documento que lo tomó no suma a ningún código.
+--   7. El mismo número de operación: qué dice cuando ya es de otro documento, y
+--      el que solo lleva el documento, que no se vuelve a anotar a mano.
 --   8. Quién lo lee y quién no; nadie lo escribe a mano.
+--   9. El mismo envío repetido con otra cuenta no es el mismo, tampoco si el
+--      pago tomó lo anotado a mano (tributos, RxH del personal y boleta de una
+--      parte de la OC, que no lo distinguían).
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -209,6 +214,43 @@ set local role authenticated;
 select public.anular_pago_servicio(pg_temp.id('pos'), 'Se pagó por otro servicio');
 reset role;
 select test.afirmar(pg_temp.por_la_caja() = 700, 'anulado el pago, vuelve a contarse entero por la caja');
+-- La factura sin OC no suma a ningún código: lo que Tesorería cargó a la unidad en la caja es lo único que lo cuenta.
+set local role authenticated;
+select set_config('prueba.mf', gen_random_uuid()::text, true);
+select pg_temp.anotar('mf', 'caja', 'EGRESO', 440, 1, 'QA643-F');
+select public.registrar_pago_factura(pg_temp.id('p2'), pg_temp.id('adq'), pg_temp.hoy() - 1, 440, 'OP-643-p2',
+  pg_temp.voucher('pagos-facturas', pg_temp.id('adq')::text), pg_temp.id('mf'), null);
+reset role;
+select test.afirmar(pg_temp.es_de('mf') = array['PAGO_ADQUISICION 440.00']
+    and (select sum(monto) = 440 and bool_and(detalle not like '%lo demás%') from public.codigo_interno_lineas_caja('QA643-F')),
+  'el costo de la unidad no desaparece porque lo tome una factura sin OC');
+do $$
+declare v text; v_con uuid := gen_random_uuid(); v_sin uuid := gen_random_uuid(); v_adq uuid := gen_random_uuid(); v_pago uuid := gen_random_uuid();
+begin
+  foreach v in array array['PAGO_TRIBUTO', 'PAGO_ACTIVO'] loop
+    perform test.afirmar(not public.caja_su_documento_suma_al_costeo(v, gen_random_uuid()), v || ' no suma al costeo');
+  end loop;
+  foreach v in array array['PAGO_PLANILLA_DIARIA', 'PAGO_RXH_PERSONAL', 'PAGO_RECIBO_HONORARIOS', 'GASTO_DEL_MES'] loop
+    perform test.afirmar(public.caja_su_documento_suma_al_costeo(v, gen_random_uuid()), v || ' suma por su cuenta');
+  end loop;
+  -- La OC suma por su código; sin código, no. Y la factura, por sus OC.
+  set local session_replication_role = replica;
+  insert into public.ordenes_compra_materiales (id, numero, referencia, proveedor, codigo_interno, creado_por, origen, motivo)
+  values (v_con, 'QA-OC-643-1', 'QA643-1', 'PROVEEDOR 643', 'QA643-OC', pg_temp.id('teso'), 'DIRECTA', 'Compra de prueba'),
+         (v_sin, 'QA-OC-643-2', 'QA643-2', 'PROVEEDOR 643', null, pg_temp.id('teso'), 'DIRECTA', 'Compra de prueba');
+  insert into public.pagos_orden_compra (id, orden_compra_id, fecha_pago, moneda, monto, cancela, archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
+  select x, x, pg_temp.hoy(), 'PEN', 10, false, 'qa643/' || x || '.pdf', 'application/pdf', 10, pg_temp.id('teso') from unnest(array[v_con, v_sin]) x;
+  insert into public.adquisiciones (id, tipo, proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago, orden_compra_id, registrado_por)
+  values (v_adq, 'FACTURA_COMPRA', 'PROVEEDOR 643', 'F001-644', pg_temp.hoy(), pg_temp.hoy(), 'PEN', 10, 'CONTADO', v_con, pg_temp.id('conta'));
+  insert into public.pagos_adquisicion (id, adquisicion_id, fecha, monto, referencia, archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
+  values (v_pago, v_adq, pg_temp.hoy(), 10, 'OP-643-a', 'qa643/adq.pdf', 'application/pdf', 10, pg_temp.id('teso'));
+  set local session_replication_role = origin;
+  perform test.afirmar(public.caja_su_documento_suma_al_costeo('PAGO_ORDEN_COMPRA', v_con), 'la OC con código suma');
+  perform test.afirmar(not public.caja_su_documento_suma_al_costeo('PAGO_ORDEN_COMPRA', v_sin), 'la OC sin código, no');
+  perform test.afirmar(public.caja_su_documento_suma_al_costeo('PAGO_ADQUISICION', v_pago), 'la factura de una OC con código suma por su OC');
+end $$;
+select test.debe_fallar($$ set local role authenticated; select public.caja_su_documento_suma_al_costeo('PAGO_TRIBUTO', gen_random_uuid()) $$,
+  'y no se llama suelta', 'permission denied');
 set local role authenticated;
 
 -- ============================================ 7. El mismo número de operación
@@ -218,12 +260,27 @@ select test.debe_fallar($$ select pg_temp.cobrar('f5', 'c8', 300, 'caja', 'op-64
   'es este mismo cobro. Elige «Es este que ya anoté», debajo de la cuenta');
 select test.debe_fallar($$ select pg_temp.cobrar('f5', 'c8', 300, 'm6', 'OP-643-X'), pg_temp.cobrar('f5', 'c6', 300, 'caja', 'OP-643-X') $$,
   'y si ya es de otro documento, el número está mal escrito', 'es de «Cobro de la factura E643-5 · QA CLIENTE 643»: revisa el número de operación.');
+-- Anotado sin número, el número lo lleva solo el cobro que lo tomó: con él tampoco se vuelve a anotar.
+select set_config('prueba.' || v, gen_random_uuid()::text, true) from unnest(array['c9', 'c10', 'n1', 'n2', 'n3', 'n4']) v;
+select pg_temp.anotar('n1', 'caja', 'INGRESO', 640, 1);
+select pg_temp.cobrar('f5', 'c9', 640, 'n1', 'OP-643-Y');
+select test.debe_fallar($$ select pg_temp.anotar('n2', 'caja', 'INGRESO', 640, 0, null, ' op-643-y ') $$,
+  'ese ingreso ya está en la caja, aunque se anotó sin su número',
+  'Ese ingreso ya está en la caja: lo anotaste a mano el ' || pg_temp.dia(1) || ', y con la operación op-643-y es de «Cobro de la factura E643-5 · QA CLIENTE 643».');
+select public.anular_cobro_factura(pg_temp.id('c9'), 'Era de otra factura del cliente');
+select pg_temp.anotar('n2', 'caja', 'INGRESO', 640, 0, null, 'OP-643-Y');
+-- Dos iguales con el mismo número, uno ya tomado: ofrece el libre, no culpa al número.
+select pg_temp.anotar('n3', 'caja', 'INGRESO', 110, 0, null, 'OP-643-Z');
+select pg_temp.anotar('n4', 'caja', 'INGRESO', 110, 1, null, 'OP-643-Z');
+select pg_temp.cobrar('f5', 'c10', 110, 'n3', 'OP-643-Z');
+select test.debe_fallar($$ select pg_temp.cobrar('f5', 'c8', 110, 'caja', 'OP-643-Z') $$,
+  'queda otro igual libre: dice cómo se toma', 'Elige «Es este que ya anoté», debajo de la cuenta');
 
 -- ============================================ 8. Quién lo lee y quién no
 select test.debe_fallar($$ insert into public.caja_movimientos_reconocidos (movimiento_id, origen, origen_id, monto, detalle)
   values (pg_temp.id('m6'), 'COBRO_FACTURA_VENTA', gen_random_uuid(), 1, 'A mano, por la API') $$, 'nadie lo escribe por la API', 'permission denied');
 select test.debe_fallar($$ update public.caja_movimientos_reconocidos set monto = 1 $$, 'ni lo corrige', 'permission denied');
-select test.debe_fallar($$ select public.caja_tomar_lo_anotado('COBRO_FACTURA_VENTA', gen_random_uuid(), 'INGRESO', pg_temp.id('m6'), 1, 'PEN', null, 'Suelto') $$,
+select test.debe_fallar($$ select public.caja_tomar_lo_anotado('COBRO_FACTURA_VENTA', gen_random_uuid(), 'INGRESO', pg_temp.id('m6'), 1, 'PEN', null, 'Suelto', null) $$,
   'ni llama a la función suelta', 'permission denied');
 reset role;
 select test.debe_fallar($$ delete from public.caja_movimientos_reconocidos $$, 'no se borra ni desde la base', 'no se borran');
@@ -244,5 +301,39 @@ set local role authenticated;
 select test.afirmar((select count(*) from public.caja_movimientos_reconocidos) = 0, 'Contabilidad, que no lleva la caja, tampoco');
 reset role;
 select test.afirmar((select count(*) from public.audit_log where tabla = 'caja_movimientos_reconocidos') > 0, 'y queda auditado');
+
+-- ============================================ 9. El mismo envío, con otra cuenta
+-- El pago se siembra ya registrado y con lo suyo tomado: lo que se prueba es qué contesta el reenvío.
+select set_config('prueba.' || v, gen_random_uuid()::text, true) from unnest(array['doc', 'pt', 'pr', 'pb', 'mt', 'mr', 'mb', 'mu']) v;
+select test.como_usuario(pg_temp.id('teso'));
+set local role authenticated;
+select pg_temp.anotar(m, 'caja', 'EGRESO', 77, 1) from unnest(array['mt', 'mr', 'mb', 'mu']) m;
+reset role;
+set local session_replication_role = replica;
+insert into public.ordenes_tributo_pagos (id, orden_id, fecha_pago, monto, operacion, constancia_ruta, constancia_mime, constancia_tamano, registrado_por)
+values (pg_temp.id('pt'), pg_temp.id('doc'), pg_temp.hoy(), 77, 'OP-T', 'qa643/t.pdf', 'application/pdf', 10, pg_temp.id('teso'));
+insert into public.rxh_personal_pagos (id, rxh_id, fecha_pago, monto, operacion, voucher_ruta, voucher_mime, voucher_tamano, registrado_por)
+values (pg_temp.id('pr'), pg_temp.id('doc'), pg_temp.hoy(), 77, 'OP-R', 'qa643/r.pdf', 'application/pdf', 10, pg_temp.id('teso'));
+insert into public.pagos_parte_con_boleta (id, documento_compra_id, orden_compra_id, fecha_pago, moneda, monto, operacion, archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
+values (pg_temp.id('pb'), pg_temp.id('doc'), pg_temp.id('doc'), pg_temp.hoy(), 'PEN', 77, 'OP-B', 'qa643/b.pdf', 'application/pdf', 10, pg_temp.id('teso'));
+insert into public.caja_movimientos_reconocidos (movimiento_id, origen, origen_id, monto, detalle, registrado_por)
+values (pg_temp.id('mt'), 'PAGO_TRIBUTO', pg_temp.id('pt'), 77, 'Pago de la orden QA643', pg_temp.id('teso')),
+       (pg_temp.id('mr'), 'PAGO_RXH_PERSONAL', pg_temp.id('pr'), 77, 'Pago del recibo QA643', pg_temp.id('teso')),
+       (pg_temp.id('mb'), 'PAGO_PARTE_BOLETA', pg_temp.id('pb'), 77, 'Pago de la boleta QA643', pg_temp.id('teso'));
+set local session_replication_role = origin;
+create or replace function pg_temp.reenviar(p_pago text, p_cuenta text) returns uuid language sql as $$
+  select case p_pago
+    when 'pt' then public.tributos_pagar(pg_temp.id('pt'), pg_temp.id('doc'), pg_temp.hoy(), 'OP-T', 'qa643/t.pdf', pg_temp.id(p_cuenta), null)
+    when 'pr' then public.tesoreria_pagar_rxh_personal(pg_temp.id('pr'), pg_temp.id('doc'), pg_temp.hoy(), 'OP-R', 'qa643/r.pdf', pg_temp.id(p_cuenta), null)
+    when 'pb' then public.registrar_pago_parte_con_boleta(pg_temp.id('pb'), pg_temp.id('doc'), pg_temp.hoy(), 77, 'OP-B', 'qa643/b.pdf', pg_temp.id(p_cuenta), null)
+  end;
+$$;
+set local role authenticated;
+select test.afirmar(pg_temp.reenviar(pago, mov) = pg_temp.id(pago), 'el mismo envío repetido devuelve su pago (' || pago || ')')
+  from (values ('pt', 'mt'), ('pr', 'mr'), ('pb', 'mb')) x(pago, mov);
+select test.debe_fallar(format('select pg_temp.reenviar(%L, %L)', pago, otra), 'con otra cuenta, u otro movimiento, ya no es el mismo (' || pago || ', ' || otra || ')',
+    'la primera vez que lo enviaste')
+  from unnest(array['pt', 'pr', 'pb']) pago, unnest(array['caja', 'mu']) otra;
+reset role;
 
 rollback;

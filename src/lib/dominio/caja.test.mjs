@@ -7,10 +7,11 @@ registerHooks({
   resolve: (ruta, contexto, siguiente) =>
     siguiente(ruta.startsWith('@/') ? new URL(`../../${ruta.slice(2)}.ts`, import.meta.url).href : ruta, contexto),
 })
-const { anotadosQuePuedenSer, detalleDeLoAnotado, preguntaDeLoAnotado } = await import('./caja.ts')
+const { anotadosQuePuedenSer, avisoDeLoAnotadoEntretanto, detalleDeLoAnotado, laCajaAlAnular, preguntaDeLoAnotado } = await import('./caja.ts')
 
 let n = 0
-const a = (tipo, monto, fecha, { queda = monto, descripcion = 'Depósito de un cliente', operacion = null } = {}) => ({ id: `m${++n}`, tipo, monto, queda, fecha, descripcion, operacion })
+const a = (tipo, monto, fecha, { queda = monto, descripcion = 'Depósito de un cliente', operacion = null, codigo_interno = null } = {}) =>
+  ({ id: `m${++n}`, tipo, monto, queda, fecha, descripcion, operacion, codigo_interno })
 const cuenta = (a_mano) => ({ a_mano })
 const NADA = { iguales: [], parte: [] }
 
@@ -62,4 +63,30 @@ test('la pregunta y la línea dicen qué es, en la moneda de la cuenta', () => {
     detalleDeLoAnotado(a('EGRESO', 1234.5, '2026-12-09', { descripcion: ' Alquiler ', operacion: '00123' }), { moneda: 'USD' }),
     '09/12/2026 · US$\u00a01,234.50 · «Alquiler» · Op. 00123',
   )
+  // El que sumaba a una unidad lo dice: al tomarlo, deja de sumarle desde la caja.
+  assert.equal(
+    detalleDeLoAnotado(a('EGRESO', 80, '2026-12-09', { descripcion: 'Flete', codigo_interno: 'QA-01' }), { moneda: 'PEN' }),
+    '09/12/2026 · S/\u00a080.00 · «Flete» · Código QA-01',
+  )
+})
+
+test('lo que se anotó con la ventana abierta se pregunta antes de sumarlo', () => {
+  const luz = a('EGRESO', 80, '2026-12-09', { descripcion: 'Luz' })
+  assert.equal(
+    avisoDeLoAnotadoEntretanto(luz, { moneda: 'PEN' }, 'pago', true),
+    'No se registró: después de abrir esta pantalla se anotó a mano en esa cuenta un egreso igual (09/12/2026 · S/\u00a080.00 · «Luz»). Di debajo de la cuenta si es este pago y vuelve a registrar.',
+  )
+  // En la pestaña de otro despliegue la lista no se pone al día sola.
+  assert.match(avisoDeLoAnotadoEntretanto(luz, { moneda: 'PEN' }, 'devolucion', false), /un ingreso igual .* vuelve a cargar la pantalla y di si es esta devolución\.$/)
+})
+
+test('antes de anular dice qué hace la caja con lo suyo', () => {
+  assert.equal(laCajaAlAnular({ cuenta: 'BCP soles', anotado: null }), 'Su egreso en la caja diaria (BCP soles) se anula con él.')
+  assert.equal(laCajaAlAnular({ cuenta: 'BCP soles', anotado: null }, 'cobro'), 'Su ingreso en la caja diaria (BCP soles) se anula con él.')
+  // El anotado a mano es dinero que sí pasó por la cuenta: se queda.
+  assert.equal(
+    laCajaAlAnular({ cuenta: 'BCP soles', anotado: '2026-12-09' }),
+    'Lo que anotaste a mano en BCP soles el 09/12/2026 se queda en la caja; si también sobra, anúlalo allí.',
+  )
+  assert.equal(laCajaAlAnular(undefined), 'La caja diaria no cambia: este no la movió.')
 })

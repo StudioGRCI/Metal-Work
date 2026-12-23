@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
-import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
+import { camposDeLaCuenta, leerCuenta, loAnotadoEntretanto, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { esDeOtroDespliegue } from '@/lib/compilacion'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { pagadoEnOtraMoneda, pagadoEnSuMoneda, pagoDePoliza, polizaDeLaLista, YA_NO_ESTA_EN_LA_LISTA, type TipoPoliza } from '@/lib/dominio/activos'
@@ -270,6 +270,9 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
   const tipo = concepto === 'COBRO_DE_VENTA' ? 'cobro' : 'pago'
   const c = z.object(camposDeLaCuenta(tipo)).safeParse(leerCuenta(formulario))
   if (!c.success) return { ok: false, error: c.error.issues[0]?.message ?? 'Elige la cuenta de la caja.' }
+  // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+  const entretanto = await loAnotadoEntretanto(formulario, tipo)
+  if (entretanto) return { ok: false, error: entretanto }
   const db = await createClient()
   // Desde una pestaña de otro despliegue no se repinta tras un rechazo: Next recargaría el documento entero, con el motivo.
   const deOtroDespliegue = esDeOtroDespliegue(formulario.get('compilacion'))

@@ -13,7 +13,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoRxhPersonal } from '@/lib/archivos-rxh-personal'
-import type { CuentaParaPagar } from '@/lib/dominio/caja'
+import { SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MAXIMO_MB_SUBCONTRATOS } from '@/lib/dominio/subcontratos'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
@@ -178,7 +178,7 @@ export function AnularPagoRxhPersonal({ pagoId, trabajadorId, numero }: { pagoId
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Anular el pago del recibo ${numero}`}
-        descripcion="No se borra: queda con su motivo y su voucher, y el recibo vuelve a quedar por pagar. La caja diaria anula su egreso y RR. HH. recibe el aviso."
+        descripcion={`No se borra: queda con su motivo y su voucher, y el recibo vuelve a quedar por pagar. RR. HH. recibe el aviso. La caja diaria anula su egreso, ${SALVO_LO_ANOTADO}.`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

@@ -3,12 +3,14 @@ import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
+import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { conceptosGastoGeneral, gastosGeneralesDelMes, gastosPagadosEntre, oficinaDelMes, repartoDelMes } from '@/lib/datos/gastos-generales'
+import { laCajaAlAnular } from '@/lib/dominio/caja'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { cantidad, fecha, fechaHora, hoyLima, mesLargo, moneda, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -132,7 +134,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
   const cargaUsd = cargaDe(aRepartirUsd)
 
   return (
-    <>
+    <AvisoDeLaCaja>
       <EncabezadoPagina
         titulo="Gastos del mes"
         ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante, y salen solos de la cuenta en Caja diaria (la depreciación no: no es un pago); Administración y Gerencia los consultan. Cada gasto entra al mes de su consumo (la luz de noviembre pagada en diciembre es de noviembre) y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
@@ -188,12 +190,13 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
         <Tabla apilada>
           <TablaCabecera>
             <tr>
-              <TH>Concepto</TH>
+              {/* Un tercio: con la cuenta de la que salió, a 1024 px le quedaban 122 px y cada gasto crecía a siete renglones. */}
+              <TH className="md:w-1/3">Concepto</TH>
               <TH className="hidden md:table-cell">Detalle</TH>
               <TH>Comprobante</TH>
               {conRepartoViejo && <TH>Reparto</TH>}
               <TH className="text-right">Importe</TH>
-              <TH className="hidden lg:table-cell">Registro</TH>
+              <TH className="hidden xl:table-cell">Registro</TH>
               {puedeRegistrar && <TH><span className="sr-only">Acción</span></TH>}
             </tr>
           </TablaCabecera>
@@ -251,13 +254,16 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                     <span className={anulado ? 'text-texto-suave line-through' : ''}>{moneda(g.monto, monedaGasto)}</span>
                     {anulado && <Insignia tono="peligro" className="ml-2 md:hidden">Anulado</Insignia>}
                   </TD>
-                  <TD className="hidden text-xs text-texto-suave lg:table-cell">
+                  <TD className="hidden text-xs text-texto-suave xl:table-cell">
                     {nombreDe(g.registrador) ?? '—'}
                     <span className="block">{fechaHora(g.creado_en)}</span>
                   </TD>
                   {puedeRegistrar && (
                     <TD className="md:text-right">
-                      {!anulado && <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'} />}
+                      {!anulado && (
+                        <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'}
+                          caja={g.concepto.startsWith('DEPRECIACION_') ? '' : laCajaAlAnular(cajas?.get(g.id))} />
+                      )}
                     </TD>
                   )}
                 </TR>
@@ -332,7 +338,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
           detalle="sin los anulados ni la depreciación"
         />
       </div>
-    </>
+    </AvisoDeLaCaja>
   )
 }
 

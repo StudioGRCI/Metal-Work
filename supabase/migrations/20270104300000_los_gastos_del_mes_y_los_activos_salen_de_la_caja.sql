@@ -24,6 +24,8 @@
 --   5. No sube el costo de ninguna unidad: el gasto del mes ya se reparte por
 --      horas, y el SOAT y el seguro de un activo no son de una carrocería.
 --
+-- «¿El mismo envío?» mira también la cuenta (`caja_es_la_misma`, 20270104200000).
+--
 -- La cuenta es un dato más de la función, así que cada una tiene firma nueva. La
 -- de antes se queda y dice que se vuelva a cargar la pantalla: quien tenía la
 -- ventana abierta registraría un pago sin mover la caja.
@@ -67,28 +69,7 @@ alter table public.movimientos_caja add constraint ck_movimiento_caja_origen che
   and ((origen = 'MANUAL') = (origen_id is null))
 );
 
--- 2. ¿El mismo envío? --------------------------------------------------------------------------------------
--- Con la respuesta perdida, la persona puede cambiar la cuenta y volver a enviar: ya no es el mismo.
-create or replace function public.caja_es_la_misma(p_origen text, p_origen_id uuid, p_caja uuid, p_monto numeric, p_moneda text, p_monto_cuenta numeric)
-returns boolean language sql stable set search_path to 'public' as $$
-  select not exists (
-           select 1 from public.movimientos_caja m join public.cajas c on c.id = m.caja_id
-            where m.origen = p_origen and m.origen_id = p_origen_id
-              and m.tipo = case when public.caja_origen_entra(p_origen) then 'INGRESO' else 'EGRESO' end
-              and (m.caja_id is distinct from p_caja
-                   or m.monto is distinct from case when c.moneda = p_moneda then p_monto else p_monto_cuenta end))
-     and not exists (
-           select 1 from public.caja_movimientos_reconocidos r
-             join public.movimientos_caja m on m.id = r.movimiento_id join public.cajas c on c.id = m.caja_id
-            where r.origen = p_origen and r.origen_id = p_origen_id
-              and (r.movimiento_id is distinct from p_caja
-                   or r.monto is distinct from case when c.moneda = p_moneda then p_monto else p_monto_cuenta end));
-$$;
-comment on function public.caja_es_la_misma(text, uuid, uuid, numeric, text, numeric) is
-  'Si un pago ya registrado movió esa cuenta (o tomó ese movimiento anotado a mano) por ese importe; el que no movió la caja, por ser de antes de su inicio, da verdadero.';
-revoke all on function public.caja_es_la_misma(text, uuid, uuid, numeric, text, numeric) from public, anon, authenticated;
-
--- 3. Tesorería registra el gasto del mes ---------------------------------------------------------------------
+-- 2. Tesorería registra el gasto del mes ---------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.registrar_gasto_del_mes(p_id uuid, p_periodo date, p_fecha_pago date, p_concepto text, p_descripcion text, p_monto numeric, p_moneda text, p_comprobante_ruta text, p_comprobante_nombre text, p_caja uuid, p_monto_cuenta numeric)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -198,7 +179,7 @@ alter function public.registrar_gasto_del_mes(uuid, date, date, text, text, nume
 comment on function public.registrar_gasto_del_mes(uuid, date, date, text, text, numeric, text, text, text) is
   'Versión vieja, sin la cuenta de la caja: ya no registra (migración 20270104300000).';
 
--- 4. Y lo anula ----------------------------------------------------------------------------------------------
+-- 3. Y lo anula ----------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.anular_gasto_del_mes(p_id uuid, p_motivo text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -222,7 +203,7 @@ $function$;
 comment on function public.anular_gasto_del_mes(uuid, text) is
   'Tesorería anula, con su motivo, un gasto del mes y su egreso en la caja. Queda como evidencia.';
 
--- 5. Tesorería paga lo del activo, o cobra su venta -------------------------------------------------------------
+-- 4. Tesorería paga lo del activo, o cobra su venta -------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.activos_registrar_pago(p_id uuid, p_activo uuid, p_poliza uuid, p_transferencia uuid, p_concepto text, p_fecha date, p_monto numeric, p_moneda text, p_descripcion text, p_ruta text, p_nombre text, p_cancela boolean, p_caja uuid, p_monto_cuenta numeric)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -375,7 +356,7 @@ alter function public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date,
 comment on function public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date, numeric, text, text, text, text, boolean) is
   'Versión vieja, sin la cuenta de la caja: ya no registra (migración 20270104300000).';
 
--- 6. Y lo anula ----------------------------------------------------------------------------------------------------
+-- 5. Y lo anula ----------------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.activos_anular_pago(p_id uuid, p_motivo text)
  RETURNS uuid
  LANGUAGE plpgsql

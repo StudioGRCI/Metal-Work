@@ -4,6 +4,7 @@ import { Ban, FilePlus2, HandCoins, Pencil, Plus, RotateCcw, ShieldPlus, Signatu
 import Link from 'next/link'
 import { useRef, useState } from 'react'
 
+import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -647,7 +648,12 @@ export function AnularConMotivo({ que, id, nombre, descripcion, impide }: {
   impide?: string
 }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(anularEnActivos, () => setAbierta(false), { corrige: true })
+  // El botón del pago se va con la anulación: qué pasó en la caja lo dice la página, como en Tesorería.
+  const avisar = useAvisoDeLaCaja()
+  const { alEnviar, enviando, error } = useEnvio(anularEnActivos, (r) => {
+    if (que === 'pago') avisar(r.mensaje ?? null)
+    setAbierta(false)
+  }, { corrige: true })
   const t = QUE_SE_ANULA[que]
   return (
     <>
@@ -661,7 +667,7 @@ export function AnularConMotivo({ que, id, nombre, descripcion, impide }: {
           <form onSubmit={alEnviar} className="space-y-4">
             <input type="hidden" name="que" value={que} />
             <input type="hidden" name="id" value={id} />
-            <Campo etiqueta="Motivo" htmlFor={`anular-${que}-${id}`} requerido>
+            <Campo etiqueta="Motivo" htmlFor={`anular-${que}-${id}`} requerido ayuda={que === 'pago' ? 'Con 10 caracteres o más.' : undefined}>
               <AreaTexto id={`anular-${que}-${id}`} name="motivo" rows={3} required minLength={que === 'pago' ? 10 : 5} maxLength={300} placeholder={t.placeholder} />
             </Campo>
             <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto={t.confirmar} variante="peligro" />

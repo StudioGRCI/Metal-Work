@@ -130,6 +130,8 @@ export type AnotadoAMano = {
   fecha: string
   descripcion: string
   operacion: string | null
+  /** El egreso con código interno suma al costeo de esa unidad mientras no lo tome un documento. */
+  codigo_interno: string | null
 }
 
 /** Cuántos días atrás se busca lo anotado a mano: lo que se registra tarde se registra a las semanas, no al año. */
@@ -169,6 +171,31 @@ export function anotadosQuePuedenSer(
   }
 }
 
+/**
+ * En la ventana de anular un pago o un cobro: qué hace la caja con lo suyo. El
+ * que tomó un movimiento anotado a mano no lo anula, porque ese dinero sí pasó
+ * por la cuenta (migración 20270104200000).
+ */
+export const SALVO_LO_ANOTADO = 'salvo que sea uno que ya habías anotado a mano: ese se queda en la caja'
+
+/** Lo mismo, cuando la pantalla ya sabe qué movió ese pago (`cajaDeLosPagos`). */
+export function laCajaAlAnular(mov: { cuenta: string; anotado: string | null } | undefined, tipo: TipoDeLaCaja = 'pago') {
+  if (!mov) return 'La caja diaria no cambia: este no la movió.'
+  if (mov.anotado) return `Lo que anotaste a mano en ${mov.cuenta} el ${fecha(mov.anotado)} se queda en la caja; si también sobra, anúlalo allí.`
+  return `Su ${tipo === 'pago' ? 'egreso' : 'ingreso'} en la caja diaria (${mov.cuenta}) se anula con él.`
+}
+
+/**
+ * El rechazo de un pago que puede ser uno anotado a mano después de cargar la
+ * pantalla: la ventana no lo preguntó (`loAnotadoEntretanto`).
+ */
+export function avisoDeLoAnotadoEntretanto(m: AnotadoAMano, cuenta: Pick<CuentaParaPagar, 'moneda'>, tipo: TipoDeLaCaja, seRepinta: boolean) {
+  const este = tipo === 'devolucion' ? 'esta devolución' : `este ${tipo}`
+  return `No se registró: después de abrir esta pantalla se anotó a mano en esa cuenta un ${tipo === 'pago' ? 'egreso' : 'ingreso'} igual (${detalleDeLoAnotado(m, cuenta)}). ${
+    seRepinta ? `Di debajo de la cuenta si es ${este} y vuelve a registrar.` : `El sistema se actualizó: vuelve a cargar la pantalla y di si es ${este}.`
+  }`
+}
+
 /** Con la lectura caída no se sabe si ya está: callarlo sería decir que no. */
 export const NO_SE_LEYO_LO_ANOTADO = 'No se pudo leer lo que anotaste a mano en la caja. Antes de registrarlo, mira en Caja diaria que no esté ya.'
 
@@ -197,6 +224,7 @@ export function detalleDeLoAnotado(m: AnotadoAMano, cuenta: Pick<CuentaParaPagar
     parcial ? `quedan ${importe(m.queda)} de ${importe(m.monto)}` : importe(m.monto),
     `«${m.descripcion.trim()}»`,
     m.operacion && `Op. ${m.operacion}`,
+    m.codigo_interno && `Código ${m.codigo_interno}`,
   ]
     .filter(Boolean)
     .join(' · ')

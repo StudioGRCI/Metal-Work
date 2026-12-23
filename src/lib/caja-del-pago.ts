@@ -1,8 +1,11 @@
 import 'server-only'
 
+import { refresh } from 'next/cache'
 import { z } from 'zod'
 
-import { MONTO, normalizarMonto, type TipoDeLaCaja } from '@/lib/dominio/caja'
+import { esDeOtroDespliegue } from '@/lib/compilacion'
+import { cuentasParaPagar } from '@/lib/datos/caja'
+import { anotadosQuePuedenSer, avisoDeLoAnotadoEntretanto, MONTO, normalizarMonto, type TipoDeLaCaja } from '@/lib/dominio/caja'
 
 /*
  * La cuenta de la caja que pide cada pago y cada cobro del sistema (migración
@@ -35,12 +38,42 @@ export function camposDeLaCuenta(tipo: TipoDeLaCaja) {
  * y no deja otro. Sin cuenta elegida no cuenta: esa respuesta es de una cuenta.
  */
 export function leerCuenta(formulario: FormData) {
-  const valor = (nombre: string) => {
-    const v = formulario.get(nombre)
-    return typeof v === 'string' ? v.trim() : ''
-  }
+  const valor = texto(formulario)
   const cuenta = valor('caja_id')
   return { caja_id: (cuenta && valor('ya_anotado')) || cuenta, monto_cuenta: normalizarMonto(valor('monto_cuenta')) }
+}
+
+const texto = (formulario: FormData) => (nombre: string) => {
+  const v = formulario.get(nombre)
+  return typeof v === 'string' ? v.trim() : ''
+}
+
+/**
+ * Lo que se anotó a mano en la caja desde que se cargó la pantalla, y puede ser
+ * este mismo pago: la ventana no lo preguntó porque no lo tenía, y el mismo
+ * dinero se sumaría dos veces sin que nadie lo diga. No se registra: la pantalla
+ * se pone al día, la ventana lo pregunta y se vuelve a enviar.
+ *
+ * La ventana manda lo que comparó (`anotados_monto`) y los iguales que mostró
+ * (`anotados_vistos`): lo que ya se contestó no se pregunta de nuevo. Si la caja
+ * no se puede leer, no estorba: la base sigue mirando el número de operación.
+ */
+export async function loAnotadoEntretanto(formulario: FormData, tipo: TipoDeLaCaja): Promise<string | null> {
+  const valor = texto(formulario)
+  const elegida = valor('caja_id')
+  const monto = valor('anotados_monto')
+  if (!elegida || !monto || valor('ya_anotado')) return null
+  const vistos = new Set(valor('anotados_vistos').split(' '))
+  const cuenta = await cuentasParaPagar().then(
+    (cuentas) => cuentas.find((c) => c.id === elegida),
+    () => undefined,
+  )
+  const [nuevo] = cuenta ? anotadosQuePuedenSer(cuenta, tipo, monto, '').iguales.filter((m) => !vistos.has(m.id)) : []
+  if (!cuenta || !nuevo) return null
+  // Desde una pestaña de otro despliegue no se repinta: Next recargaría el documento entero, con el motivo y lo escrito.
+  const seRepinta = !esDeOtroDespliegue(formulario.get('compilacion'))
+  if (seRepinta) refresh()
+  return avisoDeLoAnotadoEntretanto(nuevo, cuenta, tipo, seRepinta)
 }
 
 /** Lo que se le pasa a la base: el monto de la cuenta solo si se escribió (va cuando la cuenta es de otra moneda). */

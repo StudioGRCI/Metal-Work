@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
-import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
+import { camposDeLaCuenta, leerCuenta, loAnotadoEntretanto, montoDeLaCuenta, SIN_CAJA } from '@/lib/caja-del-pago'
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -71,6 +71,9 @@ export async function registrarGastoDelMes(_previo: unknown, formulario: FormDat
     const c = z.object(camposDeLaCuenta('pago')).safeParse(leerCuenta(formulario))
     if (!c.success) return { ok: false, error: c.error.issues[0]?.message ?? 'Elige la cuenta de la que salió el pago.' }
     cuenta = c.data
+    // Lo que se anotó a mano con esta ventana abierta: se pregunta antes de sumarlo otra vez.
+    const entretanto = await loAnotadoEntretanto(formulario, 'pago')
+    if (entretanto) return { ok: false, error: entretanto }
   }
 
   const db = await createClient()

@@ -279,7 +279,7 @@ export async function cuentasParaPagar(): Promise<CuentaParaPagar[]> {
     supabase
       .from('movimientos_caja')
       .select(
-        'id, caja_id, tipo, monto, fecha, descripcion, operacion, documentos:caja_movimientos_reconocidos!caja_movimientos_reconocidos_movimiento_id_fkey(monto, anulado_en)',
+        'id, caja_id, tipo, monto, fecha, descripcion, operacion, codigo_interno, documentos:caja_movimientos_reconocidos!caja_movimientos_reconocidos_movimiento_id_fkey(monto, anulado_en)',
       )
       .eq('origen', 'MANUAL')
       .is('anulado_en', null)
@@ -314,6 +314,7 @@ export async function cuentasParaPagar(): Promise<CuentaParaPagar[]> {
                     fecha: m.fecha,
                     descripcion: m.descripcion,
                     operacion: m.operacion,
+                    codigo_interno: m.codigo_interno,
                   }))
                   .filter((m) => m.queda > 0),
           },

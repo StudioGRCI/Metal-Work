@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { AvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CajaDeLaLinea } from '@/components/finanzas/caja-del-pago'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -24,6 +25,7 @@ import {
   polizaVigente,
   vigenciaDePoliza,
 } from '@/lib/dominio/activos'
+import { laCajaAlAnular } from '@/lib/dominio/caja'
 import { elQueCerroContandoEste } from '@/lib/dominio/finanzas'
 import { fecha, fechaHora, hoyLima, moneda, puesto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -220,7 +222,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
         ) : null
 
   return (
-    <>
+    <AvisoDeLaCaja>
       <EncabezadoPagina
         migas={[{ titulo: 'Control de activos', ruta: '/activos' }, { titulo: a.placa ?? a.descripcion }]}
         titulo={nombre}
@@ -418,7 +420,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
                         {!anulado && (
                           <AccionesDeFila>
                             <AnularConMotivo que="pago" id={g.id} nombre={`${g.concepto === 'COBRO_DE_VENTA' ? 'el cobro' : 'el pago'} del ${fecha(g.fecha)}`}
-                              descripcion="Deja de contar, y su movimiento en la caja diaria se anula con él. Queda a la vista con su motivo y su comprobante."
+                              descripcion={`Deja de contar. ${g.concepto === 'COBRO_DE_VENTA' ? laCajaAlAnular(deCobros?.get(g.id), 'cobro') : laCajaAlAnular(dePagos?.get(g.id))} Queda a la vista con su motivo y su comprobante.`}
                               impide={porQueNoSeAnula(g, f.pagos)} />
                           </AccionesDeFila>
                         )}
@@ -443,7 +445,7 @@ export default async function PaginaActivo({ params }: PageProps<'/activos/[id]'
           </TarjetaCuerpo>
         </Tarjeta>
       </div>
-    </>
+    </AvisoDeLaCaja>
   )
 }
 

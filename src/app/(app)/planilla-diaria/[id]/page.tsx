@@ -11,6 +11,7 @@ import { TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { planillaDiaria, type PagoPlanilla, type PersonaPlanilla } from '@/lib/datos/planilla-diaria'
+import { SALVO_LO_ANOTADO } from '@/lib/dominio/caja'
 import { ESTADO_PLANILLA, estadoDePlanilla, personasTexto } from '@/lib/dominio/planilla-diaria'
 import { TIPO_CUENTA, cobraEnEfectivo, horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
@@ -155,7 +156,7 @@ export default async function PaginaPlanilla({ params }: PageProps<'/planilla-di
                           id={g.id}
                           planillaId={p.id}
                           titulo="Anular el pago"
-                          descripcion="No se borra: queda con su motivo y su comprobante, y esas personas vuelven a quedar por pagar. La caja diaria anula su egreso."
+                          descripcion={`No se borra: queda con su motivo y su comprobante, y esas personas vuelven a quedar por pagar. La caja diaria anula su egreso, ${SALVO_LO_ANOTADO}.`}
                         />
                       )}
                     </div>

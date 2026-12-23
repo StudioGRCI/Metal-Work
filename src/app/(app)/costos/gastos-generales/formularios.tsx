@@ -3,6 +3,7 @@
 import { Ban, Plus } from 'lucide-react'
 import { useState } from 'react'
 
+import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -183,10 +184,15 @@ export function NuevoGastoDelMes({ conceptos, cuentas, hoy, mes }: {
   )
 }
 
-/** Anular con motivo. El gasto se queda en la lista, tachado, con quién y cuándo. */
-export function AnularGastoDelMes({ id, nombre }: { id: string; nombre: string }) {
+/** Anular con motivo. El gasto se queda en la lista, tachado, con quién y cuándo; `caja` dice qué pasa con lo suyo en la caja diaria. */
+export function AnularGastoDelMes({ id, nombre, caja }: { id: string; nombre: string; caja: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(anularGastoDelMes, () => setAbierta(false))
+  // El botón se va con la anulación: lo que pasó lo dice la página.
+  const avisar = useAvisoDeLaCaja()
+  const { alEnviar, enviando, error } = useEnvio(anularGastoDelMes, (r) => {
+    avisar(r.mensaje ?? null)
+    setAbierta(false)
+  })
 
   return (
     <>
@@ -194,10 +200,10 @@ export function AnularGastoDelMes({ id, nombre }: { id: string; nombre: string }
         <Ban aria-hidden className="size-4" />Anular
       </Boton>
       <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`Anular ${nombre}`}
-        descripcion="Deja de sumar en lo gastado y en el costo de los códigos internos, y su egreso en la caja diaria se anula con él. No se borra: queda a la vista con su comprobante y el motivo." ancho="md">
+        descripcion={`Deja de sumar en lo gastado y en el costo de los códigos internos. ${caja} No se borra: queda a la vista con su comprobante y el motivo.`} ancho="md">
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={id} />
-          <Campo etiqueta="Motivo" htmlFor={`anular-${id}`} requerido>
+          <Campo etiqueta="Motivo" htmlFor={`anular-${id}`} requerido ayuda="Con 10 caracteres o más.">
             <AreaTexto id={`anular-${id}`} name="motivo" rows={3} required minLength={10} maxLength={300}
               placeholder="Ej.: se registró dos veces el mismo recibo" />
           </Campo>
