@@ -768,7 +768,10 @@ export function PagarCompra({
      * de pagar. `null`: no se pudo leer, y la ventana lo dice.
      */
     tomarian?: { id: string; numero: string; ordenes: string; saldo: number; de_su_oc: boolean }[] | null
-    /** Lo pagado a cuenta de esta OC que tomaron facturas de otras OC: la fila no lo resta, y el tope sí (la ayuda lo explica). */
+    /**
+     * Lo que la fila dice que falta por encima del tope: lo pagado a cuenta de esta OC que se descontaron otras
+     * facturas del proveedor, y que se paga por la factura de esta OC cuando llegue (la ayuda lo explica).
+     */
     otras?: number
   }
 }) {
@@ -882,7 +885,10 @@ export function PagarCompra({
               etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`}
               htmlFor={campo('monto')}
               requerido
-              ayuda={aCuenta ? ayudaDelImporteACuenta(saldo, codigoMoneda, aCuenta.otras ?? 0, aCuenta.tomarian ?? [], escrito) : undefined}
+              // A la vista y fija: el tope es lo que la fila no dice, y detrás de la «i» no se veía (D1 de la segunda vuelta).
+              // Adónde va lo escrito lo dice el recuadro de arriba, que no corre los campos al escribir.
+              ayuda={aCuenta ? ayudaDelImporteACuenta(saldo, codigoMoneda, aCuenta.otras ?? 0) : undefined}
+              ayudaEnIcono={false}
             >
               {/* A cuenta no se propone el total: suele ser un adelanto, y el total propuesto se pagaba entero sin querer. */}
               <ImportePropuesto
@@ -972,28 +978,15 @@ function repartirEnOrden<T extends { saldo: number }>(importe: number, facturas:
 }
 
 /**
- * La ayuda del importe a cuenta, junto al campo que se escribe: el tope y, con lo
- * escrito, adónde va en una línea (el recuadro de arriba queda lejos en el
- * teléfono). Si facturas de otras OC tomaron parte de lo pagado, dice por qué la
- * fila dice más de lo que se puede pagar aquí.
+ * La ayuda del importe a cuenta, a la vista junto al campo: el tope y, si otras facturas del proveedor se
+ * descontaron parte de lo pagado, por qué la fila dice que falta más de lo que se puede pagar aquí.
  */
-function ayudaDelImporteACuenta(
-  tope: number,
-  codigoMoneda: CodigoMoneda,
-  otras: number,
-  facturas: { numero: string; saldo: number }[],
-  escrito: string | null,
-) {
+function ayudaDelImporteACuenta(tope: number, codigoMoneda: CodigoMoneda, otras: number) {
   const partes = [`A cuenta, hasta ${montoEntero(tope, codigoMoneda)}.`]
   if (otras > 0.005) {
-    partes.push(`Los ${montoEntero(otras, codigoMoneda)} que tomaron facturas de otras OC no se vuelven a pagar a cuenta: se pagan por la factura de esta OC cuando llegue.`)
-  }
-  const importe = Number(escrito)
-  if (facturas.length > 0 && escrito && escrito.trim() !== '' && Number.isFinite(importe) && importe > 0) {
-    const reparto = repartirEnOrden(importe, facturas)
-    const toman = reparto.filter((f) => f.toma > 0).map((f) => f.numero)
-    const resto = Math.round((importe - reparto.reduce((t, f) => t + f.toma, 0)) * 100) / 100
-    partes.push(`Lo toma la ${listaDeNumeros(toman)}${resto > 0.005 ? ` y quedan a cuenta ${montoEntero(resto, codigoMoneda)}` : ''}.`)
+    partes.push(
+      `Los otros ${montoEntero(otras, codigoMoneda)} que faltan se pagan por la factura de esta OC cuando Contabilidad la registre: lo pagado a cuenta de esta OC se lo descontaron otras facturas del proveedor.`,
+    )
   }
   return partes.join(' ')
 }

@@ -9,7 +9,7 @@
 -- con el aviso de después. Y Contabilidad, al registrar la factura, no veía cuánto
 -- le habían pagado a cuenta al proveedor ni de qué OC salía.
 --
--- Dos lecturas nuevas, sin cambiar ninguna regla:
+-- Tres lecturas nuevas, sin cambiar ninguna regla:
 --   1. `facturas_que_toman_el_pago_a_cuenta(p_compra)`: las facturas del proveedor
 --      que tomarían hoy un pago a cuenta de esa OC, en el orden en que la base las
 --      toma (`conciliar_pago_directo`, vueltas 2 y 3): primero las de la OC, por su
@@ -17,10 +17,12 @@
 --   2. `anticipos_sin_descontar()`: lo pagado a cuenta que ninguna factura tomó
 --      todavía, por OC, con su RUC y moneda. Para Contabilidad (lo que la factura
 --      que registre va a descontar) y para Tesorería.
+--   3. `lo_que_falta_pagar_de_las_compras(p_compras)`: lo que falta pagar de cada
+--      OC a cuenta, sin el tope del pago a cuenta. Para la fila de Por pagar.
 --
--- Las dos son de lectura y exigen el mismo permiso que las tablas de donde salen:
--- la primera, el de pagar (`tesoreria.registrar_pagos`); la segunda, el de leer
--- las facturas y sus pagos (`adquisiciones.ver`). Con la
+-- Las tres son de lectura y exigen el mismo permiso que lo que leen: la primera,
+-- el de pagar (`tesoreria.registrar_pagos`); la segunda, el de leer las facturas y
+-- sus pagos (`adquisiciones.ver`); la tercera, el de la lista de Por pagar. Con la
 -- regla 24 apagada no devuelven nada, como el reparto (`pago_a_cuenta_en_marcha`).
 
 -- 1. Las facturas que tomarían un pago a cuenta de la OC ------------------------------------------
@@ -117,3 +119,39 @@ comment on function public.anticipos_sin_descontar() is
   'Regla 24 (entrega 24B, migración 20270127100000): lo pagado a cuenta de cada OC con factura que ninguna factura tomó todavía (sin lo devuelto ni lo pasado a mano), con el RUC y la moneda con que lo toma la próxima factura del proveedor. Para Contabilidad al registrar la factura y para Tesorería. Nada con la regla apagada.';
 revoke all on function public.anticipos_sin_descontar() from public, anon;
 grant execute on function public.anticipos_sin_descontar() to authenticated;
+
+-- 3. Lo que falta pagar de cada OC a cuenta ------------------------------------------------------
+-- `compras_con_factura_sin_registrar().por_pagar` es el tope del pago a cuenta: lo
+-- que falta facturar menos lo que sigue a cuenta, pero nunca más que lo que falta
+-- pagar. Cuando otra factura del proveedor se descontó parte de lo pagado a cuenta
+-- de la OC, la OC no debe menos por eso: su factura llega sin ese descuento. La
+-- fila de Por pagar mostraba el tope como «Falta pagar» y la cifra salía en dos
+-- filas; restarle a mano lo de las otras facturas no veía lo que entraba al revés
+-- (la factura de esta OC pagada con el anticipo de otra) y Costos, que no lee las
+-- tomas, veía otra cifra (auditoría de la 24B). Aquí la cuenta sin el tope, en la
+-- base, igual para todos los que leen la lista.
+create or replace function public.lo_que_falta_pagar_de_las_compras(p_compras uuid[])
+returns table (orden_compra_id uuid, falta numeric)
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $$
+#variable_conflict use_column
+begin
+  -- El mismo permiso que `compras_con_factura_sin_registrar`, la lista que lo muestra.
+  if not (public.es_admin() or public.tiene_permiso('tesoreria.registrar_pagos') or public.tiene_permiso('tesoreria.ver_documentos')) then
+    raise exception 'No tienes permiso para ver las OC por pagar.' using errcode = 'insufficient_privilege';
+  end if;
+  return query
+  select c.id, greatest(round(public.total_orden_compra(c.id) - lf.facturado - lf.libre + lf.debe, 2), 0)::numeric(14, 2)
+    from public.ordenes_compra_materiales c
+    cross join lateral public.lo_que_falta_a_cuenta(c.id) lf
+   where c.id = any(coalesce(p_compras, '{}')) and c.con_factura
+   limit 500;
+end;
+$$;
+comment on function public.lo_que_falta_pagar_de_las_compras(uuid[]) is
+  'Regla 24 (entrega 24B, migración 20270127100000): lo que falta pagar de cada OC con factura de la lista, por su factura o a cuenta: lo que falta facturar menos lo que sigue a cuenta, más lo que sus facturas parciales todavía esperan de ella. Sin el tope del pago a cuenta (`por_pagar`). Para la fila de Por pagar.';
+revoke all on function public.lo_que_falta_pagar_de_las_compras(uuid[]) from public, anon;
+grant execute on function public.lo_que_falta_pagar_de_las_compras(uuid[]) to authenticated;

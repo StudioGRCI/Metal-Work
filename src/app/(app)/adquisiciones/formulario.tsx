@@ -14,7 +14,7 @@ import { useCursorAlRechazo, useEnvio, yaSeResolvio } from '@/lib/envio'
 import { fecha as dia, moneda as dinero } from '@/lib/format'
 import { ACEPTA_XML_FACTURA, camposDeLectura, leerFactura, leerFacturaDeEnlace } from '@/lib/leer-factura'
 
-import { completarAdquisicion, enlaceDeFacturaDeLogistica, registrarAdquisicion } from './acciones'
+import { completarAdquisicion, enlaceDeFacturaDeLogistica, porQueNoTomaLoPagadoACuenta, registrarAdquisicion } from './acciones'
 
 type Fuente = 'xml' | 'pdf' | 'logistica'
 
@@ -775,6 +775,9 @@ function Formulario({
           ruc={rucEscrito.length === 11 ? rucEscrito : (elegidas.find((c) => c.ruc)?.ruc ?? elegida?.ruc ?? null)}
           monedaFactura={monedaFactura}
           total={total}
+          // Lo que el registro mandará a la base: las marcadas o, sin ninguna, la OC del anexo (`registrarAdquisicion`).
+          ordenes={marcadas.length > 0 ? marcadas : elegida ? [elegida.orden_compra_id] : []}
+          parciales={parciales}
           noLoToma={
             // Lo mismo que deja fuera `facturas_a_cuenta_del_ruc`: la parcial de varias OC, y la OC del anexo que
             // no espera su factura (con boleta o sin aprobar, que `compras_sin_factura` no trae).
@@ -1063,31 +1066,76 @@ function AnticipoDelProveedor({
   ruc,
   monedaFactura,
   total,
+  ordenes,
+  parciales,
   noLoToma,
 }: {
   anticipos: Props['anticipos']
   ruc: string | null
   monedaFactura: string
   total: string
+  ordenes: string[]
+  parciales: string[]
   noLoToma: 'parcial' | 'anexo' | null
 }) {
   const clase = 'text-sm sm:col-span-2 xl:col-span-3'
   const del = ruc && anticipos ? anticipos.filter((a) => a.ruc === ruc && a.moneda === monedaFactura) : []
   const sinLeer = Boolean(ruc) && anticipos === null
   const visible = sinLeer || del.length > 0
+  const escrito = Number(total)
+  // Se pregunta solo con algo que decir y con OC marcadas: sin OC, la base no frena nada.
+  const motivo = useLoQueDiraLaBase(
+    del.length > 0 && ordenes.length > 0
+      ? { ordenes, parciales, moneda: monedaFactura, total: total && Number.isFinite(escrito) && escrito > 0 ? escrito : null }
+      : null,
+  )
   return (
     <div
       className={visible ? `${clase} rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-texto` : 'sr-only'}
       role="status"
+      // Lo que cambia al escribir el total es el segundo párrafo: el lector no relee el recuadro entero (D3).
+      aria-atomic="false"
       data-anticipo-del-proveedor={sinLeer ? 'sin-leer' : visible ? '' : undefined}
     >
       {sinLeer ? (
-        <p>No se pudo leer si Tesorería le pagó algo a cuenta a este proveedor: después de registrarla, mira su saldo en Cuentas por pagar.</p>
+        <p>No se pudo leer si Tesorería le pagó algo a cuenta a este proveedor: al registrarla, el aviso dice cuánto descontó.</p>
       ) : (
-        del.length > 0 && <LoQueDescuenta del={del} monedaFactura={monedaFactura} total={total} noLoToma={noLoToma} />
+        del.length > 0 && <LoQueDescuenta del={del} monedaFactura={monedaFactura} total={total} noLoToma={noLoToma} motivo={motivo} />
       )}
     </div>
   )
+}
+
+type ConsultaALaBase = { ordenes: string[]; parciales: string[]; moneda: string; total: number | null }
+
+/**
+ * Lo que `registrarAdquisicion` le preguntará a la base antes de crear la factura
+ * (`factura_que_no_toma_lo_pagado_a_cuenta`), preguntado mientras se llena: así la
+ * caja no promete «queda pagada» a una factura que la base rechaza (auditoría de la
+ * 24B). `undefined` mientras no hay respuesta para lo que está escrito ahora: la caja
+ * dice lo de siempre y el registro, si hace falta, lo frena con el mismo motivo.
+ */
+function useLoQueDiraLaBase(consulta: ConsultaALaBase | null): string | null | undefined {
+  const clave = consulta ? JSON.stringify(consulta) : ''
+  const [respuesta, setRespuesta] = useState<{ clave: string; motivo: string | null } | null>(null)
+  useEffect(() => {
+    if (!clave) return
+    let vigente = true
+    const pregunta = JSON.parse(clave) as ConsultaALaBase
+    // Tras una pausa al escribir: no una pregunta por cada tecla.
+    const espera = setTimeout(() => {
+      porQueNoTomaLoPagadoACuenta(pregunta)
+        .then((r) => {
+          if (vigente && r) setRespuesta({ clave, motivo: r.motivo })
+        })
+        .catch(() => {})
+    }, 400)
+    return () => {
+      vigente = false
+      clearTimeout(espera)
+    }
+  }, [clave])
+  return clave && respuesta?.clave === clave ? respuesta.motivo : undefined
 }
 
 function LoQueDescuenta({
@@ -1095,11 +1143,14 @@ function LoQueDescuenta({
   monedaFactura,
   total,
   noLoToma,
+  motivo,
 }: {
   del: NonNullable<Props['anticipos']>
   monedaFactura: string
   total: string
   noLoToma: 'parcial' | 'anexo' | null
+  /** Por qué la base no la registraría así (`useLoQueDiraLaBase`); `undefined` si todavía no se sabe. */
+  motivo: string | null | undefined
 }) {
   const m = codigo(monedaFactura)
   const suma = Math.round(del.reduce((t, a) => t + a.monto, 0) * 100) / 100
@@ -1107,14 +1158,16 @@ function LoQueDescuenta({
   const conTotal = Boolean(total) && Number.isFinite(escrito) && escrito > 0
   const r = (x: number) => Math.round(x * 100) / 100
   let despues: string
-  if (noLoToma === 'parcial') {
+  if (motivo) {
+    despues = `Así no se puede registrar: ${motivo}`
+  } else if (noLoToma === 'parcial') {
     despues = 'Esta no lo descuenta: una factura parcial de varias OC no toma lo pagado a cuenta. Lo descuenta la próxima factura del proveedor.'
   } else if (noLoToma === 'anexo') {
     despues = 'Esta no lo descuenta mientras su OC no espere su factura (con boleta o sin aprobar): lo descuenta la próxima factura del proveedor.'
   } else if (!conTotal) {
-    despues = 'Al registrarla, la factura lo descuenta sola, hasta su total: en Cuentas por pagar ya sale con ese saldo.'
+    despues = 'Al registrarla, la factura lo descuenta sola, hasta su total, y Tesorería ya la ve con ese saldo.'
   } else if (escrito > suma) {
-    despues = `Al registrarla, esta factura descuenta ${dinero(suma, m)} y le quedan ${dinero(r(escrito - suma), m)} por pagar: en Cuentas por pagar ya sale con ese saldo.`
+    despues = `Al registrarla, esta factura descuenta ${dinero(suma, m)} y le quedan ${dinero(r(escrito - suma), m)} por pagar: Tesorería ya la ve con ese saldo.`
   } else {
     despues = `Al registrarla, esta factura queda pagada con lo pagado a cuenta${escrito < suma ? `, y ${dinero(r(suma - escrito), m)} siguen a cuenta para la próxima factura del proveedor` : ''}.`
   }
@@ -1131,7 +1184,9 @@ function LoQueDescuenta({
         ))}
         .
       </p>
-      <p className="text-texto-suave">{despues}</p>
+      <p key={despues} className={motivo ? 'font-medium text-texto' : 'text-texto-suave'} data-antes-de-registrar={motivo ? 'no-entra' : undefined}>
+        {despues}
+      </p>
     </>
   )
 }

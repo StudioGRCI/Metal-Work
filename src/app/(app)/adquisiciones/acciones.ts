@@ -149,6 +149,42 @@ function borradorSinOc(
  * borrador, antes de subir el PDF. Que el total no calce con el de las OC no
  * frena nada: Adquisiciones solo lo avisa.
  */
+/**
+ * Lo mismo que `registrarAdquisicion` preguntará antes de crear la factura (regla 24): si no podría tomar lo
+ * que Tesorería pagó a cuenta de sus OC, por qué. Para que la caja del formulario no prometa un descuento que
+ * la base rechaza (entrega 24B). `null` si no se pudo preguntar: la caja no afirma nada y el registro lo dice.
+ */
+export async function porQueNoTomaLoPagadoACuenta(entrada: {
+  ordenes: string[]
+  parciales: string[]
+  moneda: string
+  total: number | null
+}): Promise<{ motivo: string | null } | null> {
+  await exigirPermiso('adquisiciones.registrar')
+  const v = z
+    .object({
+      ordenes: z.array(z.guid()).max(50),
+      parciales: z.array(z.guid()).max(50),
+      moneda: z.enum(['PEN', 'USD']),
+      total: z.number().positive().finite().nullable(),
+    })
+    .safeParse(entrada)
+  if (!v.success) return null
+  if (v.data.ordenes.length === 0 || !(await reglasDeCompras())?.[REGLAS_DE_COMPRAS.pagarACuenta]?.gobernada) return { motivo: null }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('factura_que_no_toma_lo_pagado_a_cuenta', {
+    p_ordenes: v.data.ordenes,
+    p_parciales: v.data.parciales.filter((id) => v.data.ordenes.includes(id)),
+    p_moneda: v.data.moneda,
+    p_total: v.data.total,
+  })
+  if (error) {
+    if (error.code !== 'PGRST202' && error.code !== '42883') console.error('No se pudo preguntar si la factura toma lo pagado a cuenta', error)
+    return null
+  }
+  return { motivo: data ?? null }
+}
+
 export async function registrarAdquisicion(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   await exigirPermiso('adquisiciones.registrar')
   const entrada = esquema.safeParse(Object.fromEntries(formulario))
@@ -417,7 +453,7 @@ async function loQueTomoACuenta(supabase: Awaited<ReturnType<typeof createClient
     .like('referencia', 'Pago a cuenta de la %')
   if (error) {
     console.error('No se pudo leer si la factura tomó lo pagado a cuenta', error)
-    return '. No se pudo leer si tomó lo que Tesorería pagó a cuenta a este proveedor: mírala en Cuentas por pagar.'
+    return '. No se pudo leer si tomó lo que Tesorería pagó a cuenta a este proveedor: vuelve a cargar la pantalla y mírala en la lista de facturas.'
   }
   const tomado = (data ?? []).reduce((suma, p) => suma + Number(p.monto ?? 0), 0)
   if (tomado <= 0) return null

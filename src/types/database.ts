@@ -24474,6 +24474,15 @@ export type Database = {
           comun: string | null
         }[]
       }
+      lo_que_falta_pagar_de_las_compras: {
+        Args: {
+          p_compras: string[] | null
+        }
+        Returns: {
+          orden_compra_id: string | null
+          falta: number | null
+        }[]
+      }
       lo_que_lleva_el_codigo: {
         Args: {
           p_codigo: string | null

@@ -1,11 +1,14 @@
 -- Regla 24, entrega 24B (migración 20270127100000): las pantallas dicen adónde
--- va lo que Tesorería paga a cuenta. Dos lecturas:
+-- va lo que Tesorería paga a cuenta. Tres lecturas:
 --   · facturas_que_toman_el_pago_a_cuenta(oc): antes de pagar, las facturas
 --     del proveedor con saldo que tomarían el pago, en el orden en que la base
 --     las toma (primero las de esa OC, después las demás del RUC por emisión),
---     con sus OC y su saldo. Solo Tesorería (y Gerencia, que consulta).
+--     con sus OC y su saldo. Solo quien paga (Tesorería).
 --   · anticipos_sin_descontar(): lo pagado a cuenta que ninguna factura tomó
---     todavía, por OC. Lo lee Contabilidad (su pendiente), Tesorería y Gerencia.
+--     todavía, por OC. Lo lee quien tiene adquisiciones.ver: Contabilidad (su
+--     pendiente), Tesorería, Gerencia y Logística; Costos no.
+--   · lo_que_falta_pagar_de_las_compras(ocs): lo que falta pagar de cada OC sin el
+--     tope del pago a cuenta, igual para todos los que leen Por pagar.
 -- Cada paso con el rol que lo da y `set local role authenticated`. Termina en rollback.
 begin;
 
@@ -205,6 +208,32 @@ select test.afirmar(not exists (select 1 from public.pagos_adquisicion where pag
   'Costos no lee en la tabla lo que tomaron las facturas');
 select test.debe_fallar($$ select * from public.anticipos_sin_descontar() $$, 'ni lo que sigue sin tomar, por la función', 'permiso');
 select test.debe_fallar($$ select * from public.facturas_que_toman_el_pago_a_cuenta(pg_temp.id('od')) $$, 'ni la vista previa del pago', 'permiso');
+reset role;
+
+-- ============================================ 4b. Lo que falta pagar de cada OC, sin el tope del pago a cuenta
+-- La C pagó 100 y se los llevaron las facturas de la A y la B: no debe menos por eso, su factura llega entera.
+-- La D pagó lo que le quedaba a la de la B y 7 más: falta lo que falta facturar menos esos 7. El tope (`por_pagar`)
+-- es otro: lo que todavía se puede pagar a cuenta. Tesorería y Costos leen la misma cifra.
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(
+  (select f.falta from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc')]) f) = current_setting('prueba.total')::numeric
+  and (select c.por_pagar from public.compras_con_factura_sin_registrar() c where c.id = pg_temp.id('oc')) = current_setting('prueba.total')::numeric - 100,
+  'a la OC C le falta su total aunque pagó 100 a cuenta (otras facturas se los llevaron); su tope a cuenta es el total menos 100');
+select test.afirmar(
+  (select f.falta from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('od')]) f) = current_setting('prueba.total')::numeric - 7,
+  'a la OC D le falta su total menos los 7 que siguen a cuenta');
+reset role;
+select pg_temp.como('costos');
+set local role authenticated;
+select test.afirmar(
+  (select array_agg(f.falta order by f.falta) from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc'), pg_temp.id('od')]) f)
+    = array[current_setting('prueba.total')::numeric - 7, current_setting('prueba.total')::numeric],
+  'Costos, que consulta Por pagar, lee la misma cifra sin leer las tomas');
+reset role;
+select pg_temp.como('almacenero');
+set local role authenticated;
+select test.debe_fallar($$ select * from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc')]) $$, 'Almacén no lee lo que falta pagar de las OC', 'permiso');
 reset role;
 
 -- ============================================ 5. Sin sesión, y con la regla apagada

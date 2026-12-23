@@ -930,19 +930,19 @@ function Pago({
         <p key={numero} className="tabular text-texto-suave" data-descontado-de={numero}>
           <span className="whitespace-nowrap">{moneda(monto, mOc)}</span> de lo {aCuenta ? 'pagado a cuenta' : 'pagado de más'} se descontaron de la
           factura <span className="whitespace-nowrap">{numero}</span>
-          {aCuenta && ', de otra OC del proveedor'}.
+          {aCuenta && ', otra factura del proveedor'}.
         </p>
       ))}
       {/* El pendiente de Contabilidad (regla 24): Tesorería pagó a cuenta sin esperar la factura y queda algo sin descontar. */}
       {aCuenta && sinDescontar === null && f.pagos.length > 0 && (
         <p className="text-texto-suave" data-sin-descontar="sin-leer">
-          No se pudo leer cuánto de lo pagado a cuenta sigue sin descontar: míralo en Cuentas por pagar.
+          No se pudo leer cuánto de lo pagado a cuenta sigue sin descontar: vuelve a cargar la pantalla en un momento.
         </p>
       )}
       {aCuenta && sinDescontar !== null && sinDescontar > 0.005 && (
         <p className="text-texto" data-sin-descontar>
           Tesorería pagó a cuenta sin esperar la factura: <span className="tabular whitespace-nowrap font-medium">{moneda(sinDescontar, mOc)}</span>{' '}
-          siguen sin descontar. Los descuenta sola la factura de este proveedor que registres.
+          siguen sin descontar. Los descuenta sola la próxima factura de este proveedor que registre Contabilidad.
         </p>
       )}
       {/* Lo que el proveedor devolvió, con su constancia; la anulada, tachada. */}

@@ -2101,12 +2101,15 @@ function CompraACuentaFila({
   const cobra = paga && saldo > 0 && !c.cancelada && !c.sin_precio && !c.factura_otra_moneda && !c.factura_comun
   // Con una factura en otra moneda o de varias OC no se paga a cuenta: la cabecera dice el total. Si lo que falta
   // es el total, el total una sola vez.
-  // Lo que tomaron facturas de otras OC del mismo RUC (regla 24): el riesgo que el plan dejó dicho.
+  // Lo que tomaron otras facturas del mismo RUC (regla 24): el riesgo que el plan dejó dicho. Solo para decirlo:
+  // quien no lee las tomas (Costos) no lo ve.
   const deOtras = redondear(c.pagos.flatMap((p) => (p.anulado_en ? [] : (p.tomas ?? []))).filter((t) => !t.de_su_oc).reduce((x, t) => x + t.monto, 0))
-  // Eso ya se cuenta en la fila de la factura que lo tomó, como anticipo descontado: aquí no baja lo que falta, porque
-  // la factura de esta OC llega sin él (la cifra salía en dos filas). El tope del pago a cuenta sigue siendo `saldo`.
-  const falta = deOtras > 0 ? redondear(Math.min(saldo + deOtras, Math.max(total - facturado, 0))) : saldo
-  const pagadoAqui = redondear(Math.max(pagado - deOtras, 0))
+  // Lo que falta pagar sale de la base sin el tope del pago a cuenta (`saldo`): lo que otra factura se descontó de lo
+  // pagado a cuenta de esta OC no la deja debiendo menos, porque su factura llega sin ese descuento (la cifra salía en
+  // dos filas), y es la misma cifra para todos los que leen la lista.
+  const falta = c.falta === null ? saldo : redondear(Math.max(c.falta, saldo))
+  // Lo que se paga por su factura y no a cuenta: lo que la fila dice por encima del tope.
+  const porSuFactura = c.factura_otra_moneda || c.factura_comun ? 0 : redondear(Math.max(falta - saldo, 0))
   const conFalta = falta > 0 && Math.abs(falta - total) > 0.005 && !c.factura_otra_moneda && !c.factura_comun
   return (
     <article id={`a-cuenta-${c.id}`} data-fila-de={c.id} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento" data-compra-a-cuenta={nombre}>
@@ -2116,9 +2119,12 @@ function CompraACuentaFila({
             <span className="font-medium text-texto">
               {c.proveedor} · <span className={`tabular ${c.numero ? 'whitespace-nowrap' : ''}`}>{nombre}</span>
             </span>
-            {c.cancelada ? (
+            {/* Cancelada a cuenta, pero otra factura se llevó parte: no está pagada, falta por su factura (D2 de la segunda vuelta). */}
+            {c.cancelada && porSuFactura > 0 ? (
+              <Insignia tono="aviso">Falta por su factura</Insignia>
+            ) : c.cancelada ? (
               <Insignia tono="exito">Pagada a cuenta</Insignia>
-            ) : pagadoAqui > 0 ? (
+            ) : pagado > 0 && falta < total - 0.005 ? (
               <Insignia tono="aviso">Pagada en parte</Insignia>
             ) : null}
             {c.sin_precio && <Insignia tono="aviso">Líneas sin precio</Insignia>}
@@ -2134,10 +2140,13 @@ function CompraACuentaFila({
               </>
             )}
           </p>
-          {deOtras > 0 && (
-            <p className="text-xs text-texto-suave" data-descontado-en-otra>
-              <span className="tabular whitespace-nowrap">{moneda(deOtras, m)}</span> de lo pagado a cuenta ya se descontaron de
-              facturas de otras OC del proveedor: la factura de esta OC, cuando llegue, no los trae descontados.
+          {porSuFactura > 0 && (
+            <p className={`text-xs ${c.cancelada ? 'text-aviso' : 'text-texto-suave'}`} data-descontado-en-otra>
+              <span className="tabular whitespace-nowrap">{moneda(porSuFactura, m)}</span> de lo que falta se pagan por la factura de esta OC en{' '}
+              <a href="#facturas-por-pagar" className="font-medium text-acento underline-offset-2 hover:underline">
+                «Facturas por pagar»
+              </a>{' '}
+              cuando Contabilidad la registre, no a cuenta: lo pagado a cuenta de esta OC se lo descontaron otras facturas del proveedor.
             </p>
           )}
           {c.factura_anexada && (
@@ -2244,7 +2253,7 @@ function CompraACuentaFila({
                 <>
                   {' · '}
                   <span data-descontado-en-otra-cifra>
-                    descontado en otras OC <span className="whitespace-nowrap">{moneda(deOtras, m)}</span>
+                    descontado en otras facturas <span className="whitespace-nowrap">{moneda(deOtras, m)}</span>
                   </span>
                 </>
               )}
@@ -2266,7 +2275,7 @@ function CompraACuentaFila({
               cuentas={cuentasCaja}
               paraPagar={<ParaPagar documentos={documentos} cuentas={c.cuentasProveedor} monedaDocumento={m} sinCuentas={sinCuentas(verCuentas, true)} />}
               principal={false}
-              aCuenta={{ motivo: !c.siguio_motivo, parciales: c.facturas_parciales, debe: Number(c.parciales_deben ?? 0), tomarian: c.tomarian, otras: deOtras }}
+              aCuenta={{ motivo: !c.siguio_motivo, parciales: c.facturas_parciales, debe: Number(c.parciales_deben ?? 0), tomarian: c.tomarian, otras: porSuFactura }}
             />
           </div>
         )}

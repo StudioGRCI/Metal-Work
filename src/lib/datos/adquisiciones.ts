@@ -886,6 +886,11 @@ export type CompraConFacturaACuenta = CompraConFacturaFila & {
    * antes de pagar. `null` si no se pudo leer: la ventana lo dice, no las calla.
    */
   tomarian: FacturaQueToma[] | null
+  /**
+   * Lo que falta pagar de la OC, por su factura o a cuenta, sin el tope del pago a cuenta
+   * (`lo_que_falta_pagar_de_las_compras`, entrega 24B). `null` si no se pudo leer: la fila usa `por_pagar`.
+   */
+  falta: number | null
 }
 
 /**
@@ -911,7 +916,39 @@ export async function comprasConFacturaPorPagarACuenta(
   if (error) throw new Error(`No se pudieron leer las OC con factura por registrar: ${error.message}`)
   const filas = data ?? []
   const ids = filas.flatMap((f) => (f.id ? [f.id] : []))
-  const [pagos, cuentas] = await Promise.all([
+  // Qué facturas tomarían hoy un pago a cuenta de la OC que todavía se puede pagar (entrega 24B): depende solo de
+  // la lista, así que va junto con los pagos y no después.
+  const leerTomarian = Promise.all(
+    filas.map(async (f) => {
+      type Par = [string | null, FacturaQueToma[] | null]
+      if (!f.id || f.cancelada || !paga) return [f.id, []] as Par
+      const r = await supabase.rpc('facturas_que_toman_el_pago_a_cuenta', { p_compra: f.id })
+      if (r.error) {
+        console.error('No se pudieron leer las facturas que toman el pago a cuenta', r.error)
+        return [f.id, null] as Par
+      }
+      return [
+        f.id,
+        (r.data ?? []).flatMap((x) =>
+          x.adquisicion_id
+            ? [{ id: x.adquisicion_id, numero: x.numero ?? 'sin número', ordenes: x.ordenes ?? '', saldo: Number(x.saldo ?? 0), de_su_oc: Boolean(x.de_su_oc) }]
+            : [],
+        ),
+      ] as Par
+    }),
+  ).then((pares) => new Map<string | null, FacturaQueToma[] | null>(pares))
+  // Lo que falta pagar de cada una sin el tope del pago a cuenta (entrega 24B). Sin la función, o si no se
+  // pudo leer, la fila sigue con `por_pagar`, como en la 24A.
+  const leerFalta = ids.length === 0
+    ? Promise.resolve(new Map<string, number>())
+    : supabase.rpc('lo_que_falta_pagar_de_las_compras', { p_compras: ids }).then((r) => {
+        if (r.error) {
+          if (r.error.code !== 'PGRST202' && r.error.code !== '42883') console.error('No se pudo leer lo que falta pagar de las OC a cuenta', r.error)
+          return null
+        }
+        return new Map((r.data ?? []).flatMap((x) => (x.orden_compra_id ? [[x.orden_compra_id, Number(x.falta ?? 0)] as const] : [])))
+      })
+  const [pagos, cuentas, tomarian, falta] = await Promise.all([
     enTandas(ids, async (tanda) => {
       const r = await supabase
         .from('pagos_orden_compra')
@@ -923,37 +960,19 @@ export async function comprasConFacturaPorPagarACuenta(
       return r.data ?? []
     }),
     cuentasDeProveedores(filas.flatMap((f) => (f.proveedor_id ? [f.proveedor_id] : [])), verCuentas),
+    leerTomarian,
+    leerFalta,
   ])
-  // Adónde fue cada pago (la factura que lo tomó y su OC) y, de la OC que todavía
-  // se puede pagar a cuenta, qué facturas lo tomarían hoy (entrega 24B).
-  const [vouchers, tomas, tomarian] = await Promise.all([
+  // Adónde fue cada pago: la factura que lo tomó y su OC.
+  const [vouchers, tomas] = await Promise.all([
     enlaces(BUCKET_PAGOS_COMPRAS, pagos.map((p) => p.archivo_ruta)),
     verTomas
       ? tomasDeLosPagosACuenta(
-      supabase,
-      pagos.flatMap((p) => (p.anulado_en ? [] : [p.id])),
-      new Map(pagos.map((p) => [p.id, p.orden_compra_id])),
-    )
+          supabase,
+          pagos.flatMap((p) => (p.anulado_en ? [] : [p.id])),
+          new Map(pagos.map((p) => [p.id, p.orden_compra_id])),
+        )
       : null,
-    Promise.all(
-      filas.map(async (f) => {
-        type Par = [string | null, FacturaQueToma[] | null]
-        if (!f.id || f.cancelada || !paga) return [f.id, []] as Par
-        const r = await supabase.rpc('facturas_que_toman_el_pago_a_cuenta', { p_compra: f.id })
-        if (r.error) {
-          console.error('No se pudieron leer las facturas que toman el pago a cuenta', r.error)
-          return [f.id, null] as Par
-        }
-        return [
-          f.id,
-          (r.data ?? []).flatMap((x) =>
-            x.adquisicion_id
-              ? [{ id: x.adquisicion_id, numero: x.numero ?? 'sin número', ordenes: x.ordenes ?? '', saldo: Number(x.saldo ?? 0), de_su_oc: Boolean(x.de_su_oc) }]
-              : [],
-          ),
-        ] as Par
-      }),
-    ).then((pares) => new Map<string | null, FacturaQueToma[] | null>(pares)),
   ])
   return filas.map((f) => ({
     ...f,
@@ -963,6 +982,7 @@ export async function comprasConFacturaPorPagarACuenta(
     cuentasProveedor: (f.proveedor_id && cuentas.get(f.proveedor_id)) || [],
     // Sin leer queda en `null` (no se pudo), no en «ninguna».
     tomarian: tomarian.has(f.id) ? (tomarian.get(f.id) ?? null) : [],
+    falta: (f.id ? falta?.get(f.id) : undefined) ?? null,
   }))
 }
 
