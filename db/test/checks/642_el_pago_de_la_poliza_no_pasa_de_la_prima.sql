@@ -19,6 +19,9 @@ select id as sede_id from public.sedes order by nombre limit 1 \gset
 select set_config('prueba.adm', test.crear_usuario('QA642', 'Oficina', 'qa-642-adm@demo.pe', 'ADMINISTRACION', :'sede_id')::text, true);
 select set_config('prueba.teso', test.crear_usuario('QA642', 'Caja', 'qa-642-teso@demo.pe', 'TESORERIA', :'sede_id')::text, true);
 
+-- Una cuenta de la caja en cada moneda: cada pago sale de una (migración 20270104300000).
+select set_config('prueba.cpen', test.crear_caja('PEN')::text, true);
+select set_config('prueba.cusd', test.crear_caja('USD')::text, true);
 select set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
 create function pg_temp.hoy() returns date language sql as $$ select current_setting('prueba.hoy')::date; $$;
 create function pg_temp.id(p_clave text) returns uuid language sql as $$ select current_setting('prueba.' || p_clave)::uuid; $$;
@@ -39,7 +42,7 @@ set local session_replication_role = origin;
 
 create function pg_temp.pagar(p_poliza text, p_pago text, p_concepto text, p_monto numeric, p_moneda text, p_cancela boolean) returns uuid language sql as $$
   select public.activos_registrar_pago(pg_temp.id(p_pago), pg_temp.id('activo'), pg_temp.id(p_poliza), null, p_concepto, pg_temp.hoy(), p_monto, p_moneda,
-    null, current_setting('prueba.ruta_' || p_pago), 'voucher.pdf', p_cancela);
+    null, current_setting('prueba.ruta_' || p_pago), 'voucher.pdf', p_cancela, pg_temp.id(case p_moneda when 'USD' then 'cusd' else 'cpen' end), null);
 $$;
 create function pg_temp.pagado(p_poliza text) returns numeric language sql as $$
   select coalesce(sum(monto), 0) from public.activo_pagos where poliza_id = pg_temp.id(p_poliza) and anulado_en is null;
@@ -116,7 +119,7 @@ select test.afirmar(
   'anular un pago bloquea primero la póliza');
 select test.afirmar(
   (select prosrc ~ 'from public\.activo_polizas where id = p_poliza and activo_id = p_activo for update'
-     from pg_proc where oid = 'public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date, numeric, text, text, text, text, boolean)'::regprocedure),
+     from pg_proc where oid = 'public.activos_registrar_pago(uuid, uuid, uuid, uuid, text, date, numeric, text, text, text, text, boolean, uuid, numeric)'::regprocedure),
   'pagar una póliza también la bloquea');
 
 rollback;

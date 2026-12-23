@@ -14,7 +14,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
-import type { CuentaParaPagar } from '@/lib/dominio/caja'
+import { SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { BUCKET_PAGOS_COMPRAS, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda, type CodigoMoneda } from '@/lib/format'
@@ -138,7 +138,7 @@ export function PagarParte({
             <Campo etiqueta="N.º de operación" htmlFor={campo('operacion')} ayuda="El que da el banco, si lo hay.">
               <Entrada id={campo('operacion')} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? saldo} prefijo={`parte-${documentoId}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? saldo} prefijo={`parte-${documentoId}`} costeo="compra" />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
@@ -175,7 +175,7 @@ export function AnularPagoParte({ pagoId, etiqueta }: { pagoId: string; etiqueta
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="Anular el pago"
-        descripcion={`Anulas ${etiqueta}. Queda en el historial con su motivo y su voucher; la boleta vuelve a deberlo y la caja diaria anula su egreso.`}
+        descripcion={`Anulas ${etiqueta}. Queda en el historial con su motivo y su voucher; la boleta vuelve a deberlo y la caja diaria anula su egreso, ${SALVO_LO_ANOTADO}.`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

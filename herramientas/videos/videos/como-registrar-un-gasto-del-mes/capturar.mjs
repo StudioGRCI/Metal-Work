@@ -49,6 +49,8 @@ await ventana.locator('#gm-concepto').selectOption({ label: 'Electricidad' })
 await ventana.locator('#gm-periodo').fill(MES_DEL_GASTO)
 await ventana.locator('#gm-descripcion').fill(DETALLE)
 await ventana.locator('#gm-monto').fill(MONTO.toFixed(2))
+// Desde la 20270104300000 pide la cuenta de la que salió: el banco en soles de la demostración.
+await ventana.locator('select[name="caja_id"]').selectOption({ label: 'BCP soles · soles' })
 await ventana.locator('#gm-archivo').setInputFiles({
   name: 'Voucher luz noviembre.pdf',
   mimeType: 'application/pdf',

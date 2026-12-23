@@ -10,8 +10,9 @@
  *      Anulado el último, el mensaje dice cuánto le falta a la factura, y el
  *      primero ya se anula.
  *   2. Al registrar el cobro, si Tesorería ya anotó a mano un ingreso igual en
- *      esa cuenta, la ventana lo dice con su día y su detalle, y no aconseja
- *      cambiar de día. Con otro importe, u otra cuenta, no dice nada.
+ *      esa cuenta, la ventana lo pregunta con su día y su detalle. Con otro
+ *      importe, u otra cuenta, no. Lo que pasa al contestar que sí lo mira
+ *      `probar-es-este-que-ya-anote.mjs`.
  *   3. Tesorería paga una orden de servicio: con un cero de más la ventana lo
  *      marca y no envía; con menos, «No, es a cuenta» y cuánto queda; con lo que
  *      falta, «Sí». Entra una vez con tres toques, y sale de la caja.
@@ -267,18 +268,17 @@ async function llenarCobro(pagina, { monto, cancela, dia }) {
   comprobar(limpio(await ya.innerText()) === '', 'en otra cuenta, tampoco')
   await v.locator('select[name="caja_id"]').selectOption(caja)
   let t = limpio(await ya.innerText())
-  comprobar(t.includes(`Ya anotaste a mano un ingreso igual en esta cuenta el ${corta(menos(4))}: S/ 1,000.00, «${DEPOSITO}».`), `avisa del ingreso igual, con su día: «${t.slice(0, 140)}»`)
+  comprobar(
+    t.startsWith('Ya anotaste a mano un ingreso igual en esta cuenta. ¿Es este cobro?') && t.includes(`Es este que ya anoté ${corta(menos(4))} · S/ 1,000.00 · «${DEPOSITO}»`) && t.includes('No, es otro cobro'),
+    `pregunta por el ingreso igual, con su día: «${t.slice(0, 190)}»`,
+  )
   const ULTIMO = corta(menos(2))
-  const COMO = `Si es este cobro, la caja lo contaría dos veces: en Caja diaria, reabre los cierres desde el último, el del ${ULTIMO}, hasta ese día, anula el de a mano y regístralo aquí con su fecha.`
-  comprobar(t.includes(COMO) && !t.includes('Si es otro'), 'y dice cómo dejarlo una sola vez; con un día abierto no hace falta decir más')
   await v.locator('input[name="fecha"]').fill(menos(4))
   const deLaCuenta = limpio(await v.locator('[role="alert"]').allInnerTexts().then((x) => x.join(' ')))
-  comprobar(deLaCuenta.includes(`La cuenta está cerrada hasta el ${ULTIMO}.`) && !deLaCuenta.includes('elige un día posterior'), `con el día cerrado, el campo ya no aconseja otro día: «${deLaCuenta}»`)
-  t = limpio(await ya.innerText())
-  comprobar(t.includes(`${COMO} Si es otro, elige un día posterior al ${ULTIMO}.`), 'y el aviso dice cómo seguir si es otro cobro')
+  comprobar(deLaCuenta.includes(`La cuenta está cerrada hasta el ${ULTIMO}. Si ya lo anotaste a mano, elígelo aquí abajo; si no, elige un día posterior.`), `con el día cerrado dice las dos salidas: «${deLaCuenta}»`)
   await ya.scrollIntoViewIfNeeded()
   await retratar(pagina, 'cobro-ya-anotado-1440')
-  comprobar((await ya.locator('a').getAttribute('href')) === `/tesoreria/caja-diaria?fecha=${menos(2)}#cuenta-${caja}` && t.includes('Ver el último cierre en Caja diaria'), 'con el enlace al último cierre, que es el primero que se reabre')
+  comprobar((await ya.locator('a').getAttribute('href')) === `/tesoreria/caja-diaria?fecha=${menos(4)}#cuenta-${caja}` && t.includes(`Ver el ${corta(menos(4))} en Caja diaria`), 'con el enlace al día en que lo anotó')
   const arribas = []
   for (let i = 0; i < 6; i++) {
     const [nueva] = await Promise.all([contexto.waitForEvent('page'), ya.locator('a').click()])
@@ -289,9 +289,12 @@ async function llenarCobro(pagina, { monto, cancela, dia }) {
   }
   comprobar(arribas.every((y) => y >= 0 && y < 200), `seis de seis veces abre con esa cuenta a la vista (a ${arribas.join(', ')} px del borde)`)
   await v.locator('input[name="monto"]').fill('999.99')
-  comprobar(limpio(await ya.innerText()) === '', 'un céntimo menos y ya no es el mismo')
+  // El texto que queda es solo para el lector de pantalla: dice que más abajo se puede decir de cuál es parte.
+  comprobar(!limpio(await ya.innerText()).includes('Ya anotaste a mano') && (await ya.locator('input[type="radio"]').count()) === 0, 'un céntimo menos y ya no es el mismo')
+  comprobar(limpio(await v.locator('[data-parte-de-lo-anotado]').innerText()).startsWith('¿Es parte de un ingreso más grande que ya anotaste ese día?'), 'pero puede ser parte de él, y también lo pregunta')
+  await v.locator('input[name="fecha"]').fill(menos(5))
   t = limpio(await v.locator('[role="alert"]').allInnerTexts().then((x) => x.join(' ')))
-  comprobar(t.includes('elige un día posterior'), 'y vuelve el consejo de siempre para el día cerrado')
+  comprobar(t.includes('elige un día posterior o reabre ese cierre en Caja diaria.'), 'y otro día cerrado, sin nada anotado, lleva el consejo de siempre')
   // El enlace llega a donde está «Reabrir»; el depósito está en su día, donde se anula.
   const otra = await contexto.newPage()
   await otra.goto(`${BASE}/tesoreria/caja-diaria?fecha=${menos(2)}#cuenta-${caja}`, { waitUntil: 'networkidle' })
@@ -629,6 +632,7 @@ const pagosSoat = () => consulta(`select id, monto::float, cancela, anulado_en i
 async function abrirPagoSoat(pagina) {
   await pagina.locator(`[data-registrar-pago-activo="poliza:${soat}"], [data-registrar-pago-activo*="${soat}"]`).first().click()
   await ventana(pagina).waitFor()
+  await ventana(pagina).locator('select[name="caja_id"]').selectOption(cajaOtra)
 }
 {
   const { pagina, contexto } = await abrir('tesoreria')
@@ -724,8 +728,11 @@ async function abrirPagoSoat(pagina) {
   await pagina.goto(`${BASE}/activos/${activo}`, { waitUntil: 'networkidle' })
   await pagina.locator(`[data-registrar-pago-activo*="${seguro}"]`).first().click()
   const v = ventana(pagina)
+  await v.locator('select[name="caja_id"]').selectOption(cajaOtra)
   await v.locator('input[name="monto"]').fill('220')
   await v.locator('select[name="moneda"]').selectOption('USD')
+  // La cuenta es en soles: pide además lo que salió de ella.
+  await v.locator('input[name="monto_cuenta"]').fill('830')
   await v.locator('input[name="cancela"]').check()
   await v.locator('input[type="file"]').setInputFiles(VOUCHER)
   // Se anula lo pagado en dólares y se registra más en soles: la suma de las dos cifras sube.
@@ -995,6 +1002,7 @@ async function pagarOs(contexto, numero, { monto, cancela }) {
     await pagina.goto(`${BASE}/activos/${carro}`, { waitUntil: 'networkidle' })
     await abrirla()
     await v.waitFor()
+    await v.locator('select[name="caja_id"]').selectOption(cajaOtra)
     comprobar((await v.locator('input[name="monto"]').inputValue()) === '80' && (await v.locator('input[name="cancela"]').isChecked()), `desde ${donde} propone los S/ 80 que faltan`)
     await v.locator('input[type="file"]').setInputFiles(VOUCHER)
     await anular(cuota)
@@ -1019,6 +1027,7 @@ async function pagarOs(contexto, numero, { monto, cancela }) {
   await pagina.goto(`${BASE}/activos/${carro}`, { waitUntil: 'networkidle' })
   await general.click()
   await v.locator('select[name="destino"]').selectOption(`poliza:${elSoat}:SOAT`)
+  await v.locator('select[name="caja_id"]').selectOption(cajaOtra)
   await v.locator('input[type="file"]').setInputFiles(VOUCHER)
   await v.locator('input[name="monto"]').fill('60')
   await pago(elSoat, 'SOAT', 180, true)
@@ -1055,6 +1064,7 @@ async function pagarOs(contexto, numero, { monto, cancela }) {
     await pagina.goto(`${BASE}/activos`, { waitUntil: 'networkidle' })
     await enLaLista(poliza).first().click()
     await v.waitFor()
+    await v.locator('select[name="caja_id"]').selectOption(cajaOtra)
     await v.locator('input[type="file"]').setInputFiles(VOUCHER)
   }
   const cerrarla = async (vieja, nueva) => {
