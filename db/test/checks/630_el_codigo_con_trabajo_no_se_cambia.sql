@@ -1,14 +1,19 @@
 -- El código interno que ya lleva trabajo no se cambia (migración 20270103100000).
---   1. Cada tabla que guarda un código interno está decidida: o cuenta para el
---      freno, o está en la lista de las que no, con su porqué. La tabla nueva que
---      nadie decidió falla aquí.
+--   1. Cada columna de texto que se llama «…codigo…» está decidida: o cuenta para el
+--      freno, o está en la lista de las que no, con su porqué. La nueva que nadie
+--      decidió falla aquí.
 --   2. Cada cosa que cuenta frena sola, y anulada, quitada o rechazada ya no.
 --   3. «Editar OT» con la cuenta de Administración: da el código a la unidad que no
 --      lo tenía, corrige el que nadie usó, y el que ya lleva trabajo no lo cambia
 --      ni lo quita; la OT se puede seguir corrigiendo en lo demás.
---   4. Por la API tampoco: Diseño, Ventas y el administrador.
---   5. La ventana lo pregunta con el permiso del cambio, y las funciones de adentro
---      no las llama nadie desde la API.
+--   4. Por la API tampoco: Diseño, Ventas y el administrador, que tampoco borra la
+--      unidad con trabajo.
+--   5. La ventana dice también lo otro que la edición rechaza (la unidad con otra
+--      OT, el costo cerrado) y pregunta por el código que ya tiene algo.
+--   6. El código corregido se avisa: lo sin leer pasa al nuevo, quien ya leyó el de
+--      antes recibe otro.
+--   7. Se pregunta con el permiso del cambio, y las funciones de adentro no las
+--      llama nadie desde la API.
 -- Cada paso con el rol que lo da y `set local role authenticated`. Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -28,36 +33,56 @@ $$;
 create or replace function pg_temp.codigo(p_unidad text) returns text language sql security definer as $$
   select codigo_interno from public.unidades where id = pg_temp.id(p_unidad);
 $$;
+-- Lo que lleva, en una frase; y lo que dice la ventana. Como dueño: la gente no las llama.
+create or replace function pg_temp.lleva(p_codigo text) returns text language sql security definer as $$
+  select public.decir_lo_registrado(public.lo_que_lleva_el_codigo(p_codigo));
+$$;
+create or replace function pg_temp.traba(p_cual text) returns text language sql as $$
+  select motivo from public.traba_del_cambio_de_codigo(pg_temp.id('ot_' || p_cual));
+$$;
 
--- ============================================ 1. Ninguna tabla sin decidir
-create temporary table decidido (tabla text primary key, cuenta boolean not null, porque text) on commit drop;
-insert into decidido values
-  ('requerimientos', true, null), ('ordenes_compra_materiales', true, null), ('ordenes_servicio', true, null),
-  ('subcontratos', true, null), ('movimientos_materiales', true, null), ('prestamos_entre_codigos', true, null),
-  ('reportes_diarios', true, null), ('tareos', true, null), ('codigo_etapas', true, null), ('codigo_planos', true, null),
-  ('codigo_dxf', true, null), ('codigo_materiales', true, null), ('calidad_inspecciones', true, null),
-  ('registro_vehiculos', true, null), ('facturas_venta', true, null), ('facturas_venta_unidades', true, null),
-  ('movimientos_caja', true, null), ('observaciones_personal', true, null),
-  ('unidades', false, 'es la unidad misma'),
-  ('codigo_actividades', false, 'vive de su reporte, su plano o su etapa, que ya cuentan'),
-  ('codigo_interno_cierres', false, 'tiene su propio candado: fn_unidad_con_costo_cerrado'),
-  ('tiempos_entrega_avisos', false, 'lo que el sistema anotó al avisar'),
-  ('pendientes_entre_areas', false, 'el rótulo del documento que espera, que ya cuenta');
+-- ============================================ 1. Ninguna columna sin decidir
+create temporary table decidido (columna text primary key, que text not null check (que in ('cuenta', 'no cuenta', 'es otro código'))) on commit drop;
+insert into decidido
+select x, 'cuenta' from unnest(array[
+  'requerimientos.codigo_interno', 'ordenes_compra_materiales.codigo_interno', 'ordenes_servicio.codigo_interno',
+  'subcontratos.codigo_interno', 'movimientos_materiales.codigo_interno', 'movimientos_materiales.codigo_unidad',
+  'prestamos_entre_codigos.codigo_dueno', 'prestamos_entre_codigos.codigo_destino', 'reportes_diarios.codigo_interno',
+  'tareos.codigo_interno', 'codigo_etapas.codigo_interno', 'codigo_planos.codigo_interno', 'codigo_dxf.codigo_interno',
+  'codigo_materiales.codigo_interno', 'calidad_inspecciones.codigo_interno', 'registro_vehiculos.codigo_interno',
+  'facturas_venta.codigo_interno', 'facturas_venta_unidades.codigo_interno', 'movimientos_caja.codigo_interno',
+  'observaciones_personal.codigo_interno']) x
+union all
+-- Llevan un código interno y no cuentan: el porqué, al pie de lo_que_lleva_el_codigo.
+select x, 'no cuenta' from unnest(array[
+  'unidades.codigo_interno', 'codigo_actividades.codigo_interno', 'codigo_interno_cierres.codigo',
+  'tiempos_entrega_avisos.codigo', 'pendientes_entre_areas.codigo_interno']) x
+union all
+-- El código de un catálogo, de una persona, de una regla o de la SUNAT.
+select x, 'es otro código' from unnest(array[
+  'areas.codigo', 'catalogo_almacen_fuente.codigo_original', 'categorias_material.codigo', 'conceptos_gasto_general.codigo',
+  'control_vehicular_items.codigo', 'detracciones_servicio.codigo', 'equipos.codigo', 'etapas_catalogo.codigo',
+  'informes_mensuales.codigo', 'materiales.codigo', 'materiales.codigo_almacen_origen', 'ordenes_servicio.detraccion_codigo',
+  'pendientes_entre_areas.regla_codigo', 'permisos.codigo', 'reglas_entre_areas.codigo', 'reglas_entre_areas_cambios.regla_codigo',
+  'roles.codigo', 'roles_permisos.permiso_codigo', 'sedes.codigo', 'tipos_carroceria.codigo', 'unidades_medida.codigo',
+  'usuarios.codigo']) x;
 
 create temporary table con_codigo on commit drop as
-select distinct c.table_name::text as tabla
+select c.table_name || '.' || c.column_name as columna
   from information_schema.columns c
   join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
- where c.table_schema = 'public'
-   and (c.column_name ~ '^codigo_(interno|dueno|destino|unidad)$' or c.column_name = 'codigos_internos'
-        -- «codigo» a secas casi siempre es el de un catálogo: solo es de una unidad en estas dos.
-        or (c.column_name = 'codigo' and c.table_name in ('codigo_interno_cierres', 'tiempos_entrega_avisos', 'pendientes_entre_areas')));
-select test.afirmar(not exists (select 1 from con_codigo where tabla not in (select tabla from decidido)),
-  'toda tabla con un código interno está decidida en lo_que_lleva_el_codigo'
-  || coalesce(' (falta: ' || (select string_agg(tabla, ', ' order by tabla) from con_codigo where tabla not in (select tabla from decidido)) || ')', ''));
+ where c.table_schema = 'public' and c.column_name ~ 'codigo' and c.data_type in ('text', 'character varying', 'ARRAY');
+select test.afirmar(not exists (select columna from con_codigo except select columna from decidido),
+  'toda columna con un código está decidida: ¿cuenta en lo_que_lleva_el_codigo?'
+  || coalesce(' (falta: ' || (select string_agg(columna, ', ') from (select columna from con_codigo except select columna from decidido order by 1) f) || ')', ''));
+select test.afirmar(not exists (select columna from decidido except select columna from con_codigo), 'y ninguna de la lista sobra');
 select test.afirmar(not exists (
-    select 1 from decidido where cuenta
-      and pg_get_functiondef('public.lo_que_lleva_el_codigo(text)'::regprocedure) !~ ('from public\.' || tabla || ' ')),
+    select 1 from decidido d,
+      lateral (select substring(pg_get_functiondef('public.lo_que_lleva_el_codigo(text)'::regprocedure)
+                                from 'from public\.' || split_part(d.columna, '.', 1) || ' (\w+)') as alias) a
+     where d.que = 'cuenta'
+       and (a.alias is null
+            or pg_get_functiondef('public.lo_que_lleva_el_codigo(text)'::regprocedure) !~ ('\m' || a.alias || '\.' || split_part(d.columna, '.', 2) || '\M'))),
   'y las que cuentan se cuentan');
 
 -- ============================================ 2. Cada cosa frena sola; anulada, no
@@ -75,11 +100,23 @@ insert into piezas values
       values ('63000000-0000-4000-8000-000000000001', 'PROVEEDOR 630', 'COT-630', 'DIRECTA', 'Prueba 630', 'CHK630 SUELTO', 'POR_APROBAR')$q$,
    $q$update public.ordenes_compra_materiales set aprobacion = 'RECHAZADA', rechazado_por = gen_random_uuid(), rechazado_en = now(), motivo_rechazo = 'Prueba 630 rechazada'
        where id = '63000000-0000-4000-8000-000000000001'$q$),
+  -- La OC que Gerencia aprobó y después se anuló.
+  (2, '1 orden de compra',
+   $q$update public.ordenes_compra_materiales set aprobacion = 'APROBADA', aprobado_por = gen_random_uuid(), aprobado_en = now(),
+         rechazado_por = null, rechazado_en = null, motivo_rechazo = null
+       where id = '63000000-0000-4000-8000-000000000001'$q$,
+   $q$update public.ordenes_compra_materiales set aprobacion = 'ANULADA', anulada_por = gen_random_uuid(), anulada_en = now(), motivo_anulacion = 'Prueba 630 anulada'
+       where id = '63000000-0000-4000-8000-000000000001'$q$),
   (3, '1 orden de servicio',
    $q$insert into public.ordenes_servicio (id, numero, proveedor_id, proveedor, descripcion, monto, codigo_interno)
       values ('63000000-0000-4000-8000-000000000001', 'OS-CHK-630', gen_random_uuid(), 'PROVEEDOR 630', 'Servicio de prueba 630', 1, 'CHK630 SUELTO')$q$,
    $q$update public.ordenes_servicio set estado = 'ANULADA', anulado_por = gen_random_uuid(), anulado_en = now(), motivo_anulacion = 'Prueba 630 anulada'
        where id = '63000000-0000-4000-8000-000000000001'$q$),
+  (3, '1 orden de servicio',
+   $q$insert into public.ordenes_servicio (id, numero, proveedor_id, proveedor, descripcion, monto, codigo_interno)
+      values ('63000000-0000-4000-8000-000000000002', 'OS-CHK-631', gen_random_uuid(), 'PROVEEDOR 630', 'Servicio de prueba 631', 1, 'CHK630 SUELTO')$q$,
+   $q$update public.ordenes_servicio set aprobacion = 'RECHAZADA', rechazado_por = gen_random_uuid(), rechazado_en = now(), motivo_rechazo = 'Prueba 630 rechazada'
+       where id = '63000000-0000-4000-8000-000000000002'$q$),
   (4, '1 subcontrato',
    $q$insert into public.subcontratos (id, numero, subcontratista_id, codigo_interno, descripcion, moneda, monto)
       values ('63000000-0000-4000-8000-000000000001', 'SC-CHK-630', gen_random_uuid(), 'CHK630 SUELTO', 'Subcontrato de prueba 630', 'PEN', 1)$q$,
@@ -98,6 +135,17 @@ insert into piezas values
    $q$insert into public.movimientos_materiales (id, tipo, origen, cantidad, material_id, documento_referencia, recibido_por_nombre, codigo_unidad)
       values ('63000000-0000-4000-8000-000000000004', 'SALIDA', 'SALIDA_GENERAL', 1, gen_random_uuid(), 'VALE-632', 'Persona de prueba', 'CHK630 SUELTO')$q$,
    $q$delete from public.movimientos_materiales where id = '63000000-0000-4000-8000-000000000004'$q$),
+  -- El despacho de un requerimiento también es una salida.
+  (6, '1 salida del almacén',
+   $q$insert into public.movimientos_materiales (id, tipo, origen, cantidad, requerimiento_detalle_id, responsable_id, codigo_unidad, codigo_interno)
+      values ('63000000-0000-4000-8000-000000000005', 'DESPACHO', 'SALIDA_GENERAL', 1, gen_random_uuid(), gen_random_uuid(), 'CHK630 SUELTO', 'CHK630 SUELTO')$q$,
+   $q$delete from public.movimientos_materiales where id = '63000000-0000-4000-8000-000000000005'$q$),
+  -- Con su unidad anotada, el destino en palabras ya no dice el código: solo cuenta la segunda.
+  (6, '1 salida del almacén',
+   $q$insert into public.movimientos_materiales (id, tipo, origen, cantidad, material_id, documento_referencia, recibido_por_nombre, unidad_id, codigo_unidad, codigo_interno)
+      values ('63000000-0000-4000-8000-000000000006', 'SALIDA', 'SALIDA_GENERAL', 1, gen_random_uuid(), 'VALE-633', 'Persona de prueba', gen_random_uuid(), 'CHK630 SUELTO', null),
+             ('63000000-0000-4000-8000-000000000007', 'SALIDA', 'SALIDA_GENERAL', 1, gen_random_uuid(), 'VALE-634', 'Persona de prueba', gen_random_uuid(), 'CAMA BAJA', 'CHK630 SUELTO')$q$,
+   $q$delete from public.movimientos_materiales where id = '63000000-0000-4000-8000-000000000007'$q$),
   (7, '1 préstamo entre códigos',
    $q$insert into public.prestamos_entre_codigos (id, material_id, cantidad, codigo_dueno, codigo_destino, movimiento_id, de_accesorios, motivo)
       values ('63000000-0000-4000-8000-000000000001', gen_random_uuid(), 1, 'CHK630 OTRO', 'CHK630 SUELTO', gen_random_uuid(), false, 'Prueba 630 del préstamo')$q$,
@@ -111,6 +159,20 @@ insert into piezas values
       values ('63000000-0000-4000-8000-000000000001', current_date, 'CHK630 SUELTO', 'Prueba 630', 'Reporte de prueba 630 del freno')$q$,
    $q$update public.reportes_diarios set anulado_en = now(), anulado_por = gen_random_uuid(), motivo_anulacion = 'Prueba 630 anulado'
        where id = '63000000-0000-4000-8000-000000000001'$q$),
+  -- Las horas del reporte cuentan desde que se escriben, aunque esperen el costo de su
+  -- persona, y una sola vez cuando ya lo tienen.
+  (9, '1 reporte diario y 12 horas de personal',
+   $q$insert into public.reportes_diarios (id, fecha, codigo_interno, asunto, descripcion)
+      values ('63000000-0000-4000-8000-000000000002', current_date, 'CHK630 SUELTO', 'Prueba 630', 'Reporte de prueba 630 con su gente');
+      insert into public.reporte_diario_personal (id, reporte_id, trabajador_id, nombre, fecha, horas)
+      values ('63000000-0000-4000-8000-000000000001', '63000000-0000-4000-8000-000000000002', gen_random_uuid(), 'Persona 1', current_date, 8),
+             ('63000000-0000-4000-8000-000000000002', '63000000-0000-4000-8000-000000000002', gen_random_uuid(), 'Persona 2', current_date, 4);
+      insert into public.tareos (id, trabajador_id, fecha, codigo_interno, horas, costo_hora, costo, reporte_linea_id)
+      values ('63000000-0000-4000-8000-000000000002', gen_random_uuid(), current_date, 'CHK630 SUELTO', 8, 1, 8, '63000000-0000-4000-8000-000000000001')$q$,
+   $q$update public.reportes_diarios set anulado_en = now(), anulado_por = gen_random_uuid(), motivo_anulacion = 'Prueba 630 anulado'
+       where id = '63000000-0000-4000-8000-000000000002';
+      update public.tareos set anulado_en = now(), anulado_por = gen_random_uuid(), motivo_anulacion = 'Prueba 630 anulado'
+       where id = '63000000-0000-4000-8000-000000000002'$q$),
   (10, '8.5 horas de personal',
    $q$insert into public.tareos (id, trabajador_id, fecha, codigo_interno, horas, costo_hora, costo)
       values ('63000000-0000-4000-8000-000000000001', gen_random_uuid(), current_date, 'CHK630 SUELTO', 8.5, 1, 8.5)$q$,
@@ -171,14 +233,18 @@ begin
   for v in select * from piezas order by orden loop
     perform set_config('session_replication_role', 'replica', true);
     execute v.pone;
-    perform test.afirmar(public.lo_que_lleva_el_codigo('CHK630 Suelto') = v.dice,
-      format('el código lleva «%s» (dijo «%s»)', v.dice, public.lo_que_lleva_el_codigo('CHK630 Suelto')));
+    perform test.afirmar(pg_temp.lleva('CHK630 Suelto') = v.dice,
+      format('el código lleva «%s» (dijo «%s»)', v.dice, pg_temp.lleva('CHK630 Suelto')));
     execute v.quita;
     perform test.afirmar(public.lo_que_lleva_el_codigo('CHK630 Suelto') is null,
-      format('y sin eso vigente ya no lleva nada (%s)', v.dice));
+      format('y sin eso vigente ya no lleva nada (%s; dijo «%s»)', v.dice, pg_temp.lleva('CHK630 Suelto')));
     perform set_config('session_replication_role', 'origin', true);
   end loop;
 end $$;
+select test.afirmar(public.decir_lo_registrado(array['1 a', '2 b', '3 c', '4 d', '5 e']) = '1 a, 2 b, 3 c, 4 d y 5 e'
+    and public.decir_lo_registrado(array['1 a', '2 b', '3 c', '4 d', '5 e', '6 f']) = '1 a, 2 b, 3 c, 4 d y 2 clases de registro más'
+    and public.decir_lo_registrado('{}') is null and public.decir_lo_registrado(null) is null,
+  'hasta cinco clases se dicen todas; con más, las cuatro primeras y cuántas faltan');
 
 -- ============================================ 3. «Editar OT», con la cuenta de Administración
 do $$
@@ -191,9 +257,9 @@ begin
   insert into public.clientes (tipo_documento, numero_documento, razon_social)
   values ('RUC', '20999630011', 'CLIENTE DE PRUEBA 630 S.A.C.') returning id into v_cli;
   perform set_config('prueba.cliente', v_cli::text, true);
-  foreach v in array array['nueva', 'libre', 'usada', 'planta'] loop
+  foreach v in array array['nueva', 'libre', 'usada', 'planta', 'oficina', 'compartida', 'cerrada'] loop
     insert into public.unidades (cliente_id, codigo_interno, marca)
-    values (v_cli, case v when 'nueva' then null when 'planta' then 'PLANTA' else 'CHK630_' || upper(v) end, 'Prueba') returning id into v_uni;
+    values (v_cli, case when v = 'nueva' then null when v in ('planta', 'oficina') then upper(v) else 'CHK630_' || upper(v) end, 'Prueba') returning id into v_uni;
     insert into public.ordenes_trabajo (cliente_id, unidad_id, abierta_en_taller, sede_id, descripcion, fecha_entrega_comprometida)
     values (v_cli, v_uni, true, pg_temp.id('sede'), 'Check 630 · ' || v, public.sumar_dias_habiles(current_date, 30)) returning id into v_ot;
     perform set_config('prueba.u_' || v, v_uni::text, true);
@@ -208,14 +274,24 @@ insert into public.requerimientos (numero, area_id, codigo_interno, justificacio
 values ('RQ-CHK-632', gen_random_uuid(), 'CHK630_USADA', 'Prueba 630 del freno', 'ANULADO', gen_random_uuid(), now(), 'Prueba 630 anulado'),
        ('RQ-CHK-633', gen_random_uuid(), 'CHK630_LIBRE', 'Prueba 630 del freno', 'ANULADO', gen_random_uuid(), now(), 'Prueba 630 anulado');
 insert into public.requerimientos (numero, area_id, codigo_interno, justificacion, estado)
-values ('RQ-CHK-634', gen_random_uuid(), 'PLANTA', 'Prueba 630 del freno', 'POR_ATENDER');
-insert into public.codigo_etapas (codigo_interno, orden, nombre)
-values ('CHK630_USADA', 1, 'Habilitado'), ('CHK630_USADA', 2, 'Ensamblaje'), ('CHK630_USADA', 3, 'Acabados');
+values ('RQ-CHK-634', gen_random_uuid(), 'PLANTA', 'Prueba 630 del freno', 'POR_ATENDER'),
+       ('RQ-CHK-635', gen_random_uuid(), 'OFICINA', 'Prueba 630 del freno', 'POR_ATENDER'),
+       ('RQ-CHK-636', gen_random_uuid(), 'CHK630_ADELANTADO', 'Prueba 630 del freno', 'POR_ATENDER');
+insert into public.codigo_etapas (id, codigo_interno, orden, nombre)
+values ('63000000-0000-4000-8000-000000000011', 'CHK630_USADA', 1, 'Habilitado'), (gen_random_uuid(), 'CHK630_USADA', 2, 'Ensamblaje'),
+       (gen_random_uuid(), 'CHK630_USADA', 3, 'Acabados');
+-- Una subetapa no es otra etapa.
+insert into public.codigo_etapas (codigo_interno, orden, nombre, padre_id)
+values ('CHK630_USADA', 1, 'Corte', '63000000-0000-4000-8000-000000000011');
+-- La unidad compartida tuvo antes otra OT, que se anuló; la cerrada ya tiene su costo cerrado.
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, descripcion, estado, motivo_anulacion)
+values ('9630-2630', pg_temp.id('cliente'), pg_temp.id('u_compartida'), pg_temp.id('sede'), 'Check 630 · la anulada', 'ANULADA', 'Prueba 630 anulada');
+insert into public.ot_cierres_costo (orden_id, costo_pen, lineas, cerrado_por) values (pg_temp.id('ot_cerrada'), 1, '[]', gen_random_uuid());
 insert into public.tareos (trabajador_id, fecha, codigo_interno, horas, costo_hora, costo)
 select gen_random_uuid(), current_date, 'CHK630_USADA', 8.5, 1, 8.5 from generate_series(1, 150);
 set local session_replication_role = origin;
-select test.afirmar(public.lo_que_lleva_el_codigo('CHK630_USADA') = '1 requerimiento, 1,275 horas de personal y 3 etapas',
-  'lo que lleva el código se lee de corrido (dijo «' || public.lo_que_lleva_el_codigo('CHK630_USADA') || '»)');
+select test.afirmar(pg_temp.lleva('CHK630_USADA') = '1 requerimiento, 1,275 horas de personal y 3 etapas',
+  'lo que lleva el código se lee de corrido (dijo «' || pg_temp.lleva('CHK630_USADA') || '»)');
 
 -- Lo que manda la ventana, con otro código y lo demás igual (o lo que se pase).
 create or replace function pg_temp.editar(p_cual text, p_codigo text, p_descripcion text default null) returns void language plpgsql as $$
@@ -230,21 +306,23 @@ end $$;
 
 select test.como_usuario(pg_temp.id('administracion'));
 set local role authenticated;
-select test.afirmar(public.traba_del_cambio_de_codigo(pg_temp.id('ot_nueva')) is null, 'la OT sin código: la ventana deja darle uno');
+select test.afirmar(pg_temp.traba('nueva') is null, 'la OT sin código: la ventana deja darle uno');
 select pg_temp.editar('nueva', 'CHK630_NUEVA');
 select test.afirmar(pg_temp.codigo('u_nueva') = 'CHK630_NUEVA', 'la unidad que no tenía código recibe el suyo');
 
-select test.afirmar(public.traba_del_cambio_de_codigo(pg_temp.id('ot_libre')) is null,
+select test.afirmar(pg_temp.traba('libre') is null,
   'el código que solo tiene un requerimiento anulado se puede corregir');
 select pg_temp.editar('libre', 'CHK630_LIBRE_BIEN');
 select test.afirmar(pg_temp.codigo('u_libre') = 'CHK630_LIBRE_BIEN', 'el código que nadie usó se corrige');
 
-select test.afirmar(public.traba_del_cambio_de_codigo(pg_temp.id('ot_usada'))
-    = 'El código CHK630_USADA ya no se cambia: lo registrado se quedaría en él y la unidad empezaría de cero con el nuevo.'
-      || ' Ya tiene 1 requerimiento, 1,275 horas de personal y 3 etapas.',
-  'la ventana dice por qué no se corrige y qué lleva');
+select test.afirmar(pg_temp.traba('usada')
+    = 'El código CHK630_USADA ya no se cambia porque tiene trabajo registrado: 1 requerimiento, 1,275 horas de personal y 3 etapas.'
+      || ' Con otro código, ese trabajo quedaría en el anterior y la unidad saldría vacía.',
+  'la ventana dice por qué no se corrige y qué lleva (dijo «' || coalesce(pg_temp.traba('usada'), '') || '»)');
+select test.afirmar((select lleva from public.traba_del_cambio_de_codigo(pg_temp.id('ot_usada')))
+    = array['1 requerimiento', '1,275 horas de personal', '3 etapas'], 'y la lista entera va aparte, por clase');
 select test.debe_fallar($q$select pg_temp.editar('usada', 'CHK630_OTRA')$q$,
-  'el código con trabajo no se cambia', 'Ya tiene 1 requerimiento, 1,275 horas de personal y 3 etapas.');
+  'el código con trabajo no se cambia', 'tiene trabajo registrado: 1 requerimiento, 1,275 horas de personal y 3 etapas.');
 select test.debe_fallar($q$select pg_temp.editar('usada', '')$q$,
   'ni se quita', 'El código CHK630_USADA ya no se cambia');
 select test.afirmar(pg_temp.codigo('u_usada') = 'CHK630_USADA', 'y sigue como estaba');
@@ -252,8 +330,8 @@ select test.afirmar(pg_temp.codigo('u_usada') = 'CHK630_USADA', 'y sigue como es
 select pg_temp.editar('usada', 'CHK630_USADA', 'Check 630 · la descripción sí se corrige');
 select test.afirmar((select descripcion from public.ordenes_trabajo where id = pg_temp.id('ot_usada')) = 'Check 630 · la descripción sí se corrige',
   'la descripción de esa OT sí se corrige');
--- PLANTA no es de una unidad: lo que lleva no traba.
-select test.afirmar(public.traba_del_cambio_de_codigo(pg_temp.id('ot_planta')) is null, 'lo de PLANTA no es de la unidad');
+-- PLANTA y OFICINA no son de una unidad: lo que llevan no traba.
+select test.afirmar(pg_temp.traba('planta') is null and pg_temp.traba('oficina') is null, 'lo de PLANTA y OFICINA no es de la unidad');
 reset role;
 
 -- ============================================ 4. Por la API tampoco
@@ -279,6 +357,24 @@ begin
     reset role;
   end loop;
 end $$;
+-- El administrador borra por la API una unidad sin OT; con trabajo en su código, no.
+do $$
+begin
+  perform set_config('prueba.u_sin_nada', gen_random_uuid()::text, true), set_config('prueba.u_sin_ot', gen_random_uuid()::text, true);
+  insert into public.unidades (id, cliente_id, codigo_interno, marca)
+  values (pg_temp.id('u_sin_nada'), pg_temp.id('cliente'), 'CHK630_SIN_NADA', 'Prueba'), (pg_temp.id('u_sin_ot'), pg_temp.id('cliente'), 'CHK630_SIN_OT', 'Prueba');
+end $$;
+set local session_replication_role = replica;
+insert into public.requerimientos (numero, area_id, codigo_interno, justificacion, estado)
+values ('RQ-CHK-637', gen_random_uuid(), 'CHK630_SIN_OT', 'Prueba 630 del freno', 'POR_ATENDER');
+set local session_replication_role = origin;
+select test.como_usuario(pg_temp.id('admin'));
+set local role authenticated;
+delete from public.unidades where id = pg_temp.id('u_sin_nada');
+select test.afirmar(pg_temp.codigo('u_sin_nada') is null, 'la unidad sin OT y sin nada en su código se borra');
+select test.debe_fallar($q$delete from public.unidades where id = pg_temp.id('u_sin_ot')$q$,
+  'con trabajo en su código, el administrador no borra la unidad', 'La unidad no se borra: su código CHK630_SIN_OT tiene trabajo registrado: 1 requerimiento.');
+reset role;
 -- El mismo código en minúsculas no es otro código: todas las lecturas lo normalizan.
 select test.como_usuario(pg_temp.id('ventas'));
 set local role authenticated;
@@ -293,18 +389,98 @@ select test.debe_fallar($q$update public.unidades set codigo_interno = 'CHK630_M
 update public.unidades set color = 'ROJO' where id = pg_temp.id('u_usada');
 select test.afirmar((select color from public.unidades where id = pg_temp.id('u_usada')) = 'ROJO', 'el color de la unidad con trabajo sí se corrige');
 
--- ============================================ 5. Quién pregunta, y qué queda cerrado
+-- ============================================ 5. Lo otro que la edición rechaza, y el código que ya tiene algo
+select test.como_usuario(pg_temp.id('administracion'));
+set local role authenticated;
+select test.afirmar(pg_temp.traba('compartida')
+    = 'Esta unidad también tiene la OT 9630-2630 (anulada). El código es de la unidad: no se pone ni se cambia desde una sola OT.',
+  'la ventana dice que la unidad tiene otra OT (dijo «' || coalesce(pg_temp.traba('compartida'), '') || '»)');
+select test.debe_fallar($q$select pg_temp.editar('compartida', 'CHK630_OTRA')$q$, 'y la edición lo rechaza', 'La unidad tiene otras OT');
+select test.afirmar(pg_temp.traba('cerrada') = 'La OT ' || (select numero from public.ordenes_trabajo where id = pg_temp.id('ot_cerrada'))
+    || ' ya tiene el costo cerrado: su unidad no toma otro código.', 'la ventana dice que el costo está cerrado');
+select test.debe_fallar($q$select pg_temp.editar('cerrada', 'CHK630_OTRA')$q$, 'y la edición lo rechaza', 'costo cerrado');
+
+select test.afirmar(public.lo_que_ya_tiene_el_codigo_nuevo(pg_temp.id('ot_libre'), 'chk630_adelantado') = '1 requerimiento',
+  'el código que todavía no es de una unidad y ya tiene un requerimiento se confirma antes de darlo');
+select test.afirmar(public.lo_que_ya_tiene_el_codigo_nuevo(pg_temp.id('ot_libre'), 'CHK630_NADIE') is null, 'el que no tiene nada no se pregunta');
+select test.afirmar(public.lo_que_ya_tiene_el_codigo_nuevo(pg_temp.id('ot_libre'), 'chk630 usada') is null,
+  'ni el que ya es de otra unidad: ese no se le puede dar');
+select test.debe_fallar($q$select pg_temp.editar('libre', 'CHK630_USADA')$q$, 'y la edición lo dice', 'ya identifica otra unidad');
+reset role;
+-- El costeo cerrado del código, y reabierto.
+set local session_replication_role = replica;
+insert into public.codigo_interno_cierres (codigo, costo_pen, por_fuente, cerrado_por) values (pg_temp.codigo('u_libre'), 1, '{}', gen_random_uuid());
+set local session_replication_role = origin;
+select test.como_usuario(pg_temp.id('administracion'));
+select test.afirmar(pg_temp.traba('libre') = 'El costo del código ' || pg_temp.codigo('u_libre') || ' ya está cerrado: la unidad no cambia de código mientras siga cerrado.',
+  'la ventana dice que el costeo del código está cerrado (dijo «' || coalesce(pg_temp.traba('libre'), '') || '»)');
+set local session_replication_role = replica;
+update public.codigo_interno_cierres set reabierto_en = now(), reabierto_por = gen_random_uuid(), motivo_reapertura = 'Prueba 630 reabierto'
+ where codigo = pg_temp.codigo('u_libre');
+set local session_replication_role = origin;
+select test.afirmar(pg_temp.traba('libre') is null, 'y reabierto, se puede');
+
+-- ============================================ 6. El código corregido se avisa
+-- La unidad «nueva» ya tiene CHK630_NUEVA. Diseño ya leyó su aviso, Ventas no, y
+-- Administración, que lo corrige, también lo leyó. El de «CHK630_NUEVA5» es de otro código.
+do $$
+declare v_ot constant uuid := pg_temp.id('ot_nueva');
+begin
+  delete from public.notificaciones where origen_id = v_ot;
+  insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id, leida_en) values
+    (pg_temp.id('diseno'), 'Código nuevo con su OT', 'OT 1-2630 · código CHK630_NUEVA. Sube sus planos.', '/diseno/codigo?codigo=CHK630_NUEVA', 'ordenes_trabajo', v_ot, now()),
+    (pg_temp.id('ventas'), 'CHK630_NUEVA: código nuevo', 'CHK630_NUEVA, no CHK630_NUEVA5 ni XCHK630_NUEVA.', '/ordenes?q=CHK630_NUEVA&otro=CHK630_NUEVA5', 'ordenes_trabajo', v_ot, null),
+    (pg_temp.id('almacen'), 'La OT 1-2630 se pausó', 'Sin el código en el texto.', '/ordenes/1', 'ordenes_trabajo', v_ot, now()),
+    (pg_temp.id('administracion'), 'Código nuevo con su OT', 'OT 1-2630 · código CHK630_NUEVA.', '/ordenes/1', 'ordenes_trabajo', v_ot, now()),
+    (pg_temp.id('ventas'), 'El código CHK630_NUEVA pasa la entrega prometida por 3 días hábiles', 'CHK630_NUEVA termina tarde.', '/ordenes/1', 'ordenes_trabajo', v_ot, null),
+    (pg_temp.id('ventas'), 'Otra OT con CHK630_NUEVA', null, null, 'ordenes_trabajo', pg_temp.id('ot_usada'), null);
+end $$;
+select test.como_usuario(pg_temp.id('administracion'));
+set local role authenticated;
+select pg_temp.editar('nueva', 'CHK630/N&A 2');
+reset role;
+select test.afirmar((select titulo = 'CHK630/N&A 2: código nuevo' and cuerpo = 'CHK630/N&A 2, no CHK630_NUEVA5 ni XCHK630_NUEVA.'
+      and ruta = '/ordenes?q=CHK630%2FN%26A+2&otro=CHK630_NUEVA5' and leida_en is null
+    from public.notificaciones where origen_id = pg_temp.id('ot_nueva') and usuario_id = pg_temp.id('ventas') and titulo like '%código nuevo'),
+  'el aviso sin leer pasa al código nuevo en su título, su texto y su enlace, y solo donde el código está entero');
+select test.afirmar((select titulo = 'El código CHK630_NUEVA ahora es CHK630/N&A 2' and ruta = '/diseno/codigo?codigo=CHK630%2FN%26A+2'
+      and cuerpo like 'Se corrigió el código de la OT %: su unidad lleva CHK630/N&A 2. %'
+    from public.notificaciones where origen_id = pg_temp.id('ot_nueva') and usuario_id = pg_temp.id('diseno') and leida_en is null),
+  'a Diseño, que ya leyó el de antes, le llega que cambió, con su enlace');
+select test.afirmar((select cuerpo like '%CHK630_NUEVA%' from public.notificaciones
+    where origen_id = pg_temp.id('ot_nueva') and usuario_id = pg_temp.id('diseno') and leida_en is not null), 'y el que ya leyó queda como lo leyó');
+select test.afirmar(not exists (select 1 from public.notificaciones where origen_id = pg_temp.id('ot_nueva') and leida_en is null
+    and usuario_id in (pg_temp.id('administracion'), pg_temp.id('almacen'))), 'ni a quien lo corrigió, ni a quien nunca leyó ese código, les llega nada');
+select test.afirmar(exists (select 1 from public.notificaciones where origen_id = pg_temp.id('ot_nueva') and titulo like 'El código CHK630_NUEVA pasa la entrega%')
+    and exists (select 1 from public.notificaciones where origen_id = pg_temp.id('ot_usada') and titulo = 'Otra OT con CHK630_NUEVA'),
+  'ni se tocan el de las fechas de aquel código ni el de otra unidad');
+
+-- ============================================ 7. Quién pregunta, y qué queda cerrado
 select test.como_usuario(pg_temp.id('almacen'));
 set local role authenticated;
-select test.debe_fallar($q$select public.traba_del_cambio_de_codigo(pg_temp.id('ot_usada'))$q$,
+select test.debe_fallar($q$select * from public.traba_del_cambio_de_codigo(pg_temp.id('ot_usada'))$q$,
   'Almacén, que no corrige la OT, no pregunta qué lleva su código', 'permiso');
+select test.debe_fallar($q$select public.lo_que_ya_tiene_el_codigo_nuevo(pg_temp.id('ot_usada'), 'CHK630_ADELANTADO')$q$,
+  'ni qué tiene otro', 'permiso');
 select test.debe_fallar($q$select public.lo_que_lleva_el_codigo('CHK630_USADA')$q$, 'la cuenta de adentro no se llama desde la API', 'permission denied');
 select test.debe_fallar($q$select public.traba_del_codigo('CHK630_USADA')$q$, 'ni el texto del rechazo', 'permission denied');
 reset role;
-select test.afirmar(not has_function_privilege('anon', 'public.traba_del_cambio_de_codigo(uuid)', 'execute')
-    and not has_function_privilege('anon', 'public.lo_que_lleva_el_codigo(text)', 'execute')
-    and not has_function_privilege('anon', 'public.traba_del_codigo(text)', 'execute')
-    and not has_function_privilege('authenticated', 'public.fn_unidad_con_trabajo_conserva_su_codigo()', 'execute'),
-  'sin sesión no se llama ninguna, y la del disparador, nadie');
+select test.afirmar(not exists (
+    select 1 from pg_proc p
+     where p.pronamespace = 'public'::regnamespace
+       and p.proname in ('lo_que_lleva_el_codigo', 'decir_lo_registrado', 'traba_del_codigo', 'codigo_en_la_direccion', 'cambiar_codigo_en_el_texto',
+                         'fn_unidad_con_trabajo_conserva_su_codigo', 'fn_unidad_avisa_su_codigo_corregido')
+       and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute')))
+    and not has_function_privilege('anon', 'public.traba_del_cambio_de_codigo(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.lo_que_ya_tiene_el_codigo_nuevo(uuid, text)', 'execute'),
+  'las de adentro no las llama nadie, y las dos preguntas, solo con sesión');
+-- Quien corrige pero no ve la orden no se entera de lo que lleva.
+delete from public.roles_permisos where permiso_codigo = 'ordenes.ver'
+   and rol_id = (select rol_id from public.usuarios where id = pg_temp.id('administracion'));
+select test.como_usuario(pg_temp.id('administracion'));
+set local role authenticated;
+select test.afirmar(pg_temp.traba('usada') is null and public.lo_que_ya_tiene_el_codigo_nuevo(pg_temp.id('ot_libre'), 'CHK630_ADELANTADO') is null,
+  'sin ver la orden, ninguna de las dos dice nada');
+reset role;
 
 rollback;

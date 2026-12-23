@@ -18,23 +18,27 @@
 --     el administrador): va en un disparador de la unidad;
 --   * lo anulado, lo quitado, lo rechazado y la salida que volvió entera no
 --     cuentan: ya no son del costo ni del avance de la unidad, y se quedan con el
---     código con que nacieron, como evidencia.
+--     código con que nacieron, como evidencia;
+--   * lo corregido se dice: los avisos sin leer pasan al código nuevo y a quien ya
+--     leyó el de antes le llega otro, para que nadie siga registrando en él.
 --
 -- Una migración que algún día renombre un código pasa primero lo que cuelga de él
 -- y al final cambia la unidad: entonces el de antes ya no lleva nada y entra.
 --
--- Lo que no cubre: quien registra algo con el código de antes en el mismo
--- instante en que se corrige. El rechazo mira lo que ya está guardado.
--- Idempotente: funciones y disparador se vuelven a crear.
+-- Lo que no cubre: el rechazo mira lo que ya está guardado. Un formulario que
+-- alguien dejó abierto con el código de antes, o lo que se registra en el mismo
+-- instante de la corrección, entra con el código de antes como con cualquier otro
+-- que todavía no es de una unidad.
+-- Idempotente: funciones y disparadores se vuelven a crear.
 
 -- 1. Qué lleva un código -------------------------------------------------------------
--- «5 requerimientos, 2 órdenes de compra y 3 etapas», o vacío si no lleva nada
+-- «5 requerimientos», «2 órdenes de compra», «3 etapas», o null si no lleva nada
 -- vigente. Lee por encima del RLS: Diseño, Ventas y Administración no ven todas
 -- estas tablas, y la regla vale igual; por eso solo cuenta, y no la llama la gente.
 -- El check 630 falla si una tabla nueva guarda un código interno y no se decide
 -- aquí si cuenta.
 create or replace function public.lo_que_lleva_el_codigo(p_codigo text)
-returns text
+returns text[]
 language plpgsql
 stable security definer
 set search_path to 'public'
@@ -83,13 +87,20 @@ begin
              (select count(*) from public.reportes_diarios r
                where public.normalizar_codigo_interno(r.codigo_interno) = v_codigo and r.anulado_en is null)
       union all
+      -- Con las que esperan el costo de su persona, como en Códigos internos.
       select 8, 'hora de personal', 'horas de personal',
              (select coalesce(sum(t.horas), 0) from public.tareos t
                where public.normalizar_codigo_interno(t.codigo_interno) = v_codigo and t.anulado_en is null)
+             + (select coalesce(sum(l.horas), 0)
+                  from public.reportes_diarios r
+                  join public.reporte_diario_personal l on l.reporte_id = r.id
+                 where public.normalizar_codigo_interno(r.codigo_interno) = v_codigo and r.anulado_en is null
+                   and not exists (select 1 from public.tareos t where t.reporte_linea_id = l.id))
       union all
+      -- Sin sus subetapas: la etapa no se quita mientras tenga alguna.
       select 9, 'etapa', 'etapas',
              (select count(*) from public.codigo_etapas e
-               where public.normalizar_codigo_interno(e.codigo_interno) = v_codigo and e.quitada_en is null)
+               where public.normalizar_codigo_interno(e.codigo_interno) = v_codigo and e.quitada_en is null and e.padre_id is null)
       union all
       select 10, 'plano', 'planos',
              (select count(*) from public.codigo_planos p
@@ -127,27 +138,42 @@ begin
              (select count(*) from public.observaciones_personal o
                where public.normalizar_codigo_interno(o.codigo_interno) = v_codigo and o.anulado_en is null)
       -- No cuentan, y no se quedan huérfanos de nada:
-      --   codigo_actividades: el nombre de un trabajo del reporte diario; vive de su
-      --     reporte, su plano o su etapa, que ya cuentan.
+      --   codigo_actividades: el nombre de un trabajo; vive de su reporte, su plano, su
+      --     etapa o su subcontrato, que ya cuentan.
       --   codigo_interno_cierres: el costeo cerrado tiene su propio candado
       --     (fn_unidad_con_costo_cerrado); el reabierto ya no traba.
       --   tiempos_entrega_avisos: lo que el sistema anotó al avisar; se vuelve a mirar solo.
-      --   pendientes_entre_areas: el rótulo del documento que espera, que ya cuenta.
+      --   pendientes_entre_areas: solo rotula el documento que espera; el que es del
+      --     código ya cuenta.
     ) x
    where x.n > 0;
 
-  if v_partes is null then
-    return null;
-  end if;
-  if cardinality(v_partes) = 1 then
-    return v_partes[1];
-  end if;
-  return array_to_string(v_partes[1:cardinality(v_partes) - 1], ', ') || ' y ' || v_partes[cardinality(v_partes)];
+  return v_partes;
 end;
 $$;
 comment on function public.lo_que_lleva_el_codigo(text) is
-  'Qué tiene registrado y vigente un código interno, en palabras («5 requerimientos y 3 etapas»), o null si nada. Interna: la usan el disparador de la unidad y traba_del_cambio_de_codigo. Migración 20270103100000.';
+  'Qué tiene registrado y vigente un código interno, en palabras y por clase («5 requerimientos», «3 etapas»), o null si nada. Interna: la usan el disparador de la unidad y las preguntas de «Editar OT». Migración 20270103100000.';
 revoke all on function public.lo_que_lleva_el_codigo(text) from public, anon, authenticated;
+
+-- «5 requerimientos, 2 órdenes de compra y 3 etapas». Con más de cinco clases, las
+-- cuatro primeras y cuántas faltan: la ventana trae la lista entera aparte.
+create or replace function public.decir_lo_registrado(p_lleva text[])
+returns text
+language sql
+immutable
+set search_path to 'public'
+as $$
+  select case
+    when coalesce(cardinality(p_lleva), 0) = 0 then null
+    when cardinality(p_lleva) = 1 then p_lleva[1]
+    when cardinality(p_lleva) > 5
+      then array_to_string(p_lleva[1:4], ', ') || format(' y %s clases de registro más', cardinality(p_lleva) - 4)
+    else array_to_string(p_lleva[1:cardinality(p_lleva) - 1], ', ') || ' y ' || p_lleva[cardinality(p_lleva)]
+  end;
+$$;
+comment on function public.decir_lo_registrado(text[]) is
+  'La lista de lo_que_lleva_el_codigo en una frase. Interna. Migración 20270103100000.';
+revoke all on function public.decir_lo_registrado(text[]) from public, anon, authenticated;
 
 -- El rechazo, con las mismas palabras en la base y en la ventana.
 create or replace function public.traba_del_codigo(p_codigo text)
@@ -157,13 +183,12 @@ stable security definer
 set search_path to 'public'
 as $$
 declare
-  v_lleva constant text := public.lo_que_lleva_el_codigo(p_codigo);
+  v_lleva constant text := public.decir_lo_registrado(public.lo_que_lleva_el_codigo(p_codigo));
 begin
   if v_lleva is null then
     return null;
   end if;
-  -- La regla primero y la lista al final, que puede ser larga.
-  return format('El código %s ya no se cambia: lo registrado se quedaría en él y la unidad empezaría de cero con el nuevo. Ya tiene %s.',
+  return format('El código %s ya no se cambia porque tiene trabajo registrado: %s. Con otro código, ese trabajo quedaría en el anterior y la unidad saldría vacía.',
                 public.normalizar_codigo_interno(p_codigo), v_lleva);
 end;
 $$;
@@ -174,6 +199,8 @@ revoke all on function public.traba_del_codigo(text) from public, anon, authenti
 -- 2. La unidad no suelta un código con trabajo ---------------------------------------
 -- El mismo código con otras mayúsculas o espacios no es otro código: todas las
 -- lecturas lo normalizan igual. Con otro separador sí lo es.
+-- Tampoco se borra la unidad (el administrador puede, por la API): su trabajo se
+-- quedaría en un código de nadie. La que tiene OT ya no se borraba.
 create or replace function public.fn_unidad_con_trabajo_conserva_su_codigo()
 returns trigger
 language plpgsql
@@ -184,6 +211,14 @@ declare
   v_antes constant text := public.normalizar_codigo_interno(old.codigo_interno);
   v_traba text;
 begin
+  if tg_op = 'DELETE' then
+    v_traba := public.decir_lo_registrado(public.lo_que_lleva_el_codigo(v_antes));
+    if v_traba is not null then
+      raise exception 'La unidad no se borra: su código % tiene trabajo registrado: %. Desactívala para conservar sus datos.', v_antes, v_traba
+        using errcode = 'check_violation';
+    end if;
+    return old;
+  end if;
   if v_antes is null or v_antes is not distinct from public.normalizar_codigo_interno(new.codigo_interno) then
     return new;
   end if;
@@ -195,36 +230,199 @@ begin
 end;
 $$;
 comment on function public.fn_unidad_con_trabajo_conserva_su_codigo() is
-  'La unidad no cambia ni pierde su código interno si ese código ya lleva algo vigente: se quedaría en el código de antes. Migración 20270103100000.';
+  'La unidad no cambia ni pierde su código interno, ni se borra, si ese código ya lleva algo vigente: se quedaría en el código de antes. Migración 20270103100000.';
 revoke all on function public.fn_unidad_con_trabajo_conserva_su_codigo() from public, anon, authenticated;
 
 create or replace trigger trg_unidad_con_trabajo_conserva_su_codigo
-  before update on public.unidades
+  before update or delete on public.unidades
   for each row execute function public.fn_unidad_con_trabajo_conserva_su_codigo();
 
--- 3. «Editar OT» lo dice al abrirse --------------------------------------------------
--- Con el mismo permiso que el cambio. La OT que no ve, no la cuenta.
-create or replace function public.traba_del_cambio_de_codigo(p_orden uuid)
+-- 3. El código corregido se avisa ----------------------------------------------------
+-- Al cargar la OT, Diseño y el taller reciben «Código nuevo con su OT» con el código
+-- y su enlace. Si después se corrige, seguían trabajando con el de antes: el sistema
+-- acepta un código que todavía no es de ninguna unidad, y la unidad se partía igual.
+--   * el aviso sin leer pasa al código nuevo, en su texto y en su enlace;
+--   * a quien ya lo leyó le llega «El código X ahora es Y».
+-- Solo los avisos de las OT de esta unidad y de sus cotizaciones.
+create or replace function public.codigo_en_la_direccion(p_codigo text)
 returns text
+language sql
+immutable
+set search_path to 'public'
+as $$
+  -- Como lo escriben las funciones que avisan (cargar_codigo_y_ot_de_cotizacion).
+  select replace(replace(replace(replace(replace(replace(p_codigo, '%', '%25'), '&', '%26'), '#', '%23'), '+', '%2B'), '/', '%2F'), ' ', '+');
+$$;
+comment on function public.codigo_en_la_direccion(text) is
+  'Un código interno como va en el enlace de un aviso (?codigo=…). Interna. Migración 20270103100000.';
+revoke all on function public.codigo_en_la_direccion(text) from public, anon, authenticated;
+
+-- El código entero, no el comienzo de otro: «…/4» no toca «…/45».
+create or replace function public.cambiar_codigo_en_el_texto(p_texto text, p_antes text, p_ahora text)
+returns text
+language sql
+immutable
+set search_path to 'public'
+as $$
+  select regexp_replace(p_texto,
+    '(^|[^[:alnum:]])' || regexp_replace(p_antes, '([^[:alnum:]])', '\\\1', 'g') || '(?![[:alnum:]])',
+    '\1' || replace(p_ahora, '\', '\\'), 'g');
+$$;
+comment on function public.cambiar_codigo_en_el_texto(text, text, text) is
+  'Un texto con un código interno cambiado por otro, solo donde está entero. Interna. Migración 20270103100000.';
+revoke all on function public.cambiar_codigo_en_el_texto(text, text, text) from public, anon, authenticated;
+
+create or replace function public.fn_unidad_avisa_su_codigo_corregido()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_antes constant text := public.normalizar_codigo_interno(old.codigo_interno);
+  v_ahora constant text := public.normalizar_codigo_interno(new.codigo_interno);
+  v_de_la_unidad uuid[];
+  v_orden uuid;
+  v_numero text;
+  -- «… pasa la entrega prometida» habla de las fechas de aquel código, no de la
+  -- unidad: avisar_si_el_codigo_pasa_la_entrega vuelve a mirar el nuevo.
+  v_de_las_fechas constant text := '^El código .+ (pasa|termina después de) la entrega prometida';
+begin
+  if v_antes is null or v_ahora is null or v_antes = v_ahora then
+    return null;
+  end if;
+  select array_agg(o.id) || coalesce(array_agg(o.cotizacion_pdf_id) filter (where o.cotizacion_pdf_id is not null), '{}')
+    into v_de_la_unidad
+    from public.ordenes_trabajo o
+   where o.unidad_id = new.id and o.estado <> 'ANULADA';
+  if coalesce(cardinality(v_de_la_unidad), 0) = 0 then
+    return null;
+  end if;
+  select o.id, o.numero into v_orden, v_numero
+    from public.ordenes_trabajo o
+   where o.unidad_id = new.id and o.estado <> 'ANULADA'
+   order by o.creado_en desc
+   limit 1;
+
+  update public.notificaciones n
+     set titulo = public.cambiar_codigo_en_el_texto(n.titulo, v_antes, v_ahora),
+         cuerpo = public.cambiar_codigo_en_el_texto(n.cuerpo, v_antes, v_ahora),
+         ruta = public.cambiar_codigo_en_el_texto(n.ruta, public.codigo_en_la_direccion(v_antes), public.codigo_en_la_direccion(v_ahora))
+   where n.origen_id = any (v_de_la_unidad) and n.leida_en is null and n.titulo !~ v_de_las_fechas;
+
+  -- Y a quien ya lo leyó: el enlace es el de su aviso, con el código nuevo.
+  insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
+  select distinct on (n.usuario_id) n.usuario_id,
+         left(format('El código %s ahora es %s', v_antes, v_ahora), 200),
+         format('Se corrigió el código de la OT %s: su unidad lleva %s. Lo que se registre de ella va con ese código.', v_numero, v_ahora),
+         public.cambiar_codigo_en_el_texto(n.ruta, public.codigo_en_la_direccion(v_antes), public.codigo_en_la_direccion(v_ahora)),
+         'ordenes_trabajo', v_orden
+    from public.notificaciones n
+    join public.usuarios u on u.id = n.usuario_id and u.activo
+   where n.origen_id = any (v_de_la_unidad) and n.leida_en is not null and n.titulo !~ v_de_las_fechas
+     and n.usuario_id is distinct from public.usuario_actual()
+     and public.cambiar_codigo_en_el_texto(concat_ws(' ', n.titulo, n.cuerpo), v_antes, '') <> concat_ws(' ', n.titulo, n.cuerpo)
+   order by n.usuario_id, n.creado_en desc;
+  return null;
+end;
+$$;
+comment on function public.fn_unidad_avisa_su_codigo_corregido() is
+  'Al corregir el código de una unidad con OT, sus avisos sin leer pasan al código nuevo y quien ya leyó el de antes recibe otro. Migración 20270103100000.';
+revoke all on function public.fn_unidad_avisa_su_codigo_corregido() from public, anon, authenticated;
+
+create or replace trigger trg_unidad_avisa_su_codigo_corregido
+  after update on public.unidades
+  for each row when (old.codigo_interno is distinct from new.codigo_interno)
+  execute function public.fn_unidad_avisa_su_codigo_corregido();
+
+-- 4. «Editar OT» lo dice al abrirse --------------------------------------------------
+-- Con el mismo permiso que el cambio. La OT que no ve, no la cuenta. Ninguna fila es
+-- «se puede». Además del trabajo, lo otro que la edición rechaza y la ventana
+-- prometía: la unidad con otra OT (también anulada) y el costo cerrado.
+create or replace function public.traba_del_cambio_de_codigo(p_orden uuid)
+returns table (motivo text, lleva text[])
 language plpgsql
 stable security definer
 set search_path to 'public'
 as $$
 declare
+  v_unidad uuid;
   v_codigo text;
+  v_ots text[];
+  v_cerrada text;
 begin
   perform public.exigir_permiso('ordenes.editar');
   if not public.puede_ver_orden(p_orden) then
-    return null;
+    return;
   end if;
-  select u.codigo_interno into v_codigo
+  select u.id, public.normalizar_codigo_interno(u.codigo_interno) into v_unidad, v_codigo
     from public.ordenes_trabajo o
     join public.unidades u on u.id = o.unidad_id
    where o.id = p_orden;
-  return public.traba_del_codigo(v_codigo);
+  if v_unidad is null then
+    return;
+  end if;
+
+  lleva := public.lo_que_lleva_el_codigo(v_codigo);
+  if lleva is not null then
+    motivo := public.traba_del_codigo(v_codigo);
+    return next;
+    return;
+  end if;
+
+  select array_agg(t.numero || case when t.estado = 'ANULADA' then ' (anulada)' else '' end order by t.numero) into v_ots
+    from public.ordenes_trabajo t
+   where t.unidad_id = v_unidad and t.id <> p_orden;
+  if v_ots is not null then
+    motivo := format('Esta unidad también tiene %s %s. El código es de la unidad: no se pone ni se cambia desde una sola OT.',
+                     case when cardinality(v_ots) = 1 then 'la OT' else 'las OT' end, array_to_string(v_ots, ', '));
+    return next;
+    return;
+  end if;
+
+  -- Los dos rechazos de fn_unidad_con_costo_cerrado.
+  select o.numero into v_cerrada
+    from public.ordenes_trabajo o
+    join public.ot_cierres_costo c on c.orden_id = o.id
+   where o.unidad_id = v_unidad and o.tipo_trabajo::text not in ('MANTENIMIENTO', 'GARANTIA')
+   order by o.numero
+   limit 1;
+  if v_cerrada is not null then
+    motivo := format('La OT %s ya tiene el costo cerrado: su unidad no toma otro código.', v_cerrada);
+    return next;
+  elsif exists (select 1 from public.codigo_interno_cierres k where k.codigo = v_codigo and k.reabierto_en is null) then
+    motivo := format('El costo del código %s ya está cerrado: la unidad no cambia de código mientras siga cerrado.', v_codigo);
+    return next;
+  end if;
 end;
 $$;
 comment on function public.traba_del_cambio_de_codigo(uuid) is
-  'Lo que traba corregir el código interno de la unidad de esta OT, con las palabras del rechazo, o null si se puede corregir. Pide ordenes.editar. Migración 20270103100000.';
+  'Lo que traba poner o corregir el código interno de la unidad de esta OT (motivo) y, si es su trabajo, todo lo que tiene (lleva); sin filas, se puede. Pide ordenes.editar. Migración 20270103100000.';
 revoke all on function public.traba_del_cambio_de_codigo(uuid) from public, anon;
 grant execute on function public.traba_del_cambio_de_codigo(uuid) to authenticated;
+
+-- El código que se le quiere dar puede tener ya algo de antes de su OT (un
+-- requerimiento que se adelantó), o ser el de otra unidad que todavía no se carga.
+-- Dado, ya no se cambia: por eso «Editar OT» lo pregunta antes. El que ya es de una
+-- unidad no se pregunta: la edición lo rechaza con sus palabras.
+create or replace function public.lo_que_ya_tiene_el_codigo_nuevo(p_orden uuid, p_codigo text)
+returns text
+language plpgsql
+stable security definer
+set search_path to 'public'
+as $$
+begin
+  perform public.exigir_permiso('ordenes.editar');
+  if not public.puede_ver_orden(p_orden)
+     or exists (select 1 from public.unidades u
+                 where upper(regexp_replace(coalesce(u.codigo_interno, ''), '[^A-Za-z0-9]', '', 'g'))
+                       = upper(regexp_replace(coalesce(p_codigo, ''), '[^A-Za-z0-9]', '', 'g'))) then
+    return null;
+  end if;
+  return public.decir_lo_registrado(public.lo_que_lleva_el_codigo(p_codigo));
+end;
+$$;
+comment on function public.lo_que_ya_tiene_el_codigo_nuevo(uuid, text) is
+  'Lo que ya tiene registrado un código que todavía no es de ninguna unidad, para confirmarlo antes de dárselo a la de esta OT; null si nada. Pide ordenes.editar. Migración 20270103100000.';
+revoke all on function public.lo_que_ya_tiene_el_codigo_nuevo(uuid, text) from public, anon;
+grant execute on function public.lo_que_ya_tiene_el_codigo_nuevo(uuid, text) to authenticated;

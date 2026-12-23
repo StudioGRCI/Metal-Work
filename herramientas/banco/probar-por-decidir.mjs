@@ -172,11 +172,7 @@ let unidadPrestada = null
     // El código de la unidad se devuelve al terminar: el banco lo comparten otras pruebas. Si ya
     // llevaba el de la prueba, es de una corrida anterior: la demo la deja sin código.
     unidadPrestada = { id: ot.unidad_id, codigo: ot.codigo_interno === CODIGO ? null : ot.codigo_interno }
-    // Sin disparadores: el código de la demo ya lleva trabajo y la base no lo suelta (migración 20270103100000).
-    await base.query('begin')
-    await base.query('set local session_replication_role = replica')
     await base.query('update public.unidades set codigo_interno = $1 where id = $2', [CODIGO, ot.unidad_id])
-    await base.query('commit')
     await base.query(
       `insert into public.ot_entregas (numero, orden_id, fecha_entrega, recibe_nombre, conforme) values ('PD-ACTA-1', $1, (now() at time zone 'America/Lima')::date - 8, 'Cliente PD', true)
        on conflict (orden_id) do nothing`,

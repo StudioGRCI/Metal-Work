@@ -260,8 +260,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const puedeEditarDatos = vista === 'resumen' && puede(perfil, 'ordenes.editar')
     && !['ENTREGADA', 'FACTURADA', 'ANULADA'].includes(orden.estado)
   // El código interno que ya lleva trabajo no se corrige: «Editar OT» lo dice al
-  // abrirse. Se pide aquí y se espera abajo, junto con lo de «Cambiar de cliente».
-  const pideTrabaDelCodigo = puedeEditarDatos && orden.unidad?.codigo_interno ? trabaDelCambioDeCodigo(orden.id) : Promise.resolve(null)
+  // abrirse. También a la unidad sin código: con otra OT, tampoco se le pone.
+  // Se pide aquí y se espera abajo, junto con lo de «Cambiar de cliente».
+  const pideTrabaDelCodigo = puedeEditarDatos && orden.unidad ? trabaDelCambioDeCodigo(orden.id) : Promise.resolve(null)
   // «Cambiar de cliente»: Administración, con los dos permisos que exige la base.
   // Solo la OT de una carrocería: la de reparación no tiene unidad que pasar a otra venta.
   const carroceriaDeLaOt = orden.tipo_carroceria?.id ?? null

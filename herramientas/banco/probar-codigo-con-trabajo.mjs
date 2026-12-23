@@ -3,18 +3,24 @@
  * (migración 20270103100000), con la cuenta de cada puesto (nunca ADMIN):
  *
  *   1. Administración abre «Editar OT» en la OT de la demostración con más cosas
- *      registradas: el código está para leer, con lo que lleva dicho debajo antes
- *      de escribir nada, en el teléfono y en el monitor. Escribir en él no hace
- *      nada, y la descripción se corrige igual.
- *   2. En la que nadie usó, el código se corrige: tres toques, un solo cambio.
+ *      registradas: el código está para leer, con el motivo en su caja antes de
+ *      escribir nada y la lista entera en su pliegue, en el teléfono y en el
+ *      monitor, claro y oscuro. Escribir en él no hace nada, y la descripción se
+ *      corrige igual.
+ *   2. En la que nadie usó, el código se corrige: tres toques, un solo cambio. A
+ *      Diseño, que ya había leído su aviso, le llega el código nuevo con su enlace.
  *   3. Si se registra algo con la ventana ya abierta, la base lo rechaza: el
  *      motivo sale en el campo, con el cursor ahí y lo escrito todavía puesto.
- *   4. A la OT sin código se le da el suyo, llegando con `?editar=codigo`.
- *   5. Si no se pudo preguntar qué lleva, el código queda para leer y lo dice.
- *   6. Diseño y Ventas, que escriben la unidad por la API, tampoco lo cambian.
- *   7. Gerencia, que consulta, no tiene «Editar OT».
+ *      «Volver a …» repone el código, y al cerrar y abrir ya está para leer.
+ *   4. A la OT sin código se le da el suyo, llegando con `?editar=codigo`. El que
+ *      ya tiene algo registrado y no es de ninguna unidad se confirma antes.
+ *   5. La unidad con otra OT, aunque esté anulada, dice cuál y no deja tocarlo.
+ *   6. Si no se pudo preguntar qué lleva, el código queda para leer y lo dice, y
+ *      lo demás se guarda.
+ *   7. Diseño y Ventas, que escriben la unidad por la API, tampoco lo cambian.
+ *   8. Gerencia, que consulta, no tiene «Editar OT».
  *
- * Siembra sus tres unidades con su OT, con códigos PRB_COD…; se quedan en el
+ * Siembra sus cinco unidades con su OT, con códigos PRB_COD…; se quedan en el
  * banco: nada numerado se borra. La OT del paso 1 es la 0001 de `preparar.sh`,
  * y su descripción vuelve a como estaba.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_URL
@@ -59,9 +65,9 @@ function comprobar(cond, texto) {
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
-async function entrar(correo, viewport) {
+async function entrar(correo, viewport, tema = 'light') {
   const movil = viewport.width < 500
-  const contexto = await navegador.newContext({ viewport, isMobile: movil, hasTouch: movil, deviceScaleFactor: 2, timezoneId: 'America/Lima' })
+  const contexto = await navegador.newContext({ viewport, isMobile: movil, hasTouch: movil, deviceScaleFactor: 2, colorScheme: tema, timezoneId: 'America/Lima' })
   const pagina = esperarReactAlNavegar(await contexto.newPage())
   const errores = []
   pagina.on('console', (m) => {
@@ -115,26 +121,57 @@ const sembrar = async (codigo, que) => {
 const libre = await sembrar(`PRB_COD${sello}_04`, 'código mal escrito')
 const enVivo = await sembrar(`PRB_COD${sello}_VIVO`, 'se registra con la ventana abierta')
 const sinCodigo = await sembrar(null, 'sin código')
+const adelantada = await sembrar(null, 'su código ya tiene un registro')
+const compartida = await sembrar(`PRB_COD${sello}_DOS`, 'la unidad tiene otra OT')
+// Lo que ya estaba con ese código antes de su OT, y la OT anulada de la misma unidad: a mano, sin sus disparadores.
+await base.query('begin')
+await base.query('set local session_replication_role = replica')
+await base.query(`insert into public.codigo_etapas (codigo_interno, orden, nombre, creado_por)
+                  select $1, 1, 'Habilitado', id from public.usuarios where correo = 'rrhh.local@metalwork.test'`, [`PRB_COD${sello}_ANTES`])
+await base.query(`insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, descripcion, estado, motivo_anulacion)
+                  values ($1, $2, $3, $4, $5, 'ANULADA', 'Prueba: se anuló')`, [`9${sello}-2026`, cliente, compartida.unidad, sede, `Prueba ${sello} · la anulada`])
+await base.query('commit')
+// Diseño ya leyó el aviso de la OT con el código mal escrito; Ventas todavía no.
+const { id: aDiseno } = await uno(`select id from public.usuarios where correo = 'diseno.local@metalwork.test'`)
+const { id: aVentas } = await uno(`select id from public.usuarios where correo = 'ventas.local@metalwork.test'`)
+for (const [usuario, leida] of [[aDiseno, 'now()'], [aVentas, 'null']]) {
+  await base.query(`insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id, leida_en)
+                    values ($1, 'Código nuevo con su OT', $2, $3, 'ordenes_trabajo', $4, ${leida})`,
+  [usuario, `OT ${libre.numero} · código PRB_COD${sello}_04. Sube sus planos.`, `/diseno/codigo?codigo=PRB_COD${sello}_04`, libre.orden])
+}
 const usada = await uno(
-  `select o.id as orden, o.numero, o.descripcion, u.id as unidad, u.codigo_interno as codigo, public.traba_del_codigo(u.codigo_interno) as traba
+  `select o.id as orden, o.numero, o.descripcion, u.id as unidad, u.codigo_interno as codigo,
+          public.traba_del_codigo(u.codigo_interno) as traba, public.lo_que_lleva_el_codigo(u.codigo_interno) as lleva
      from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.numero = '0001-2026'`,
 )
 if (!usada?.traba) throw new Error('La OT 0001-2026 de la demostración no lleva trabajo: rehaz mw_demo con preparar.sh.')
-console.log(`     con trabajo: ${usada.numero} (${usada.codigo}); sembradas ${libre.numero}, ${enVivo.numero} y ${sinCodigo.numero}`)
+console.log(`     con trabajo: ${usada.numero} (${usada.codigo}); sembradas ${[libre, enVivo, sinCodigo, adelantada, compartida].map((o) => o.numero).join(', ')}`)
 
 const FUNCION = 'traba_del_cambio_de_codigo'
 let escondida = false
 try {
   // -------------------------------------------- 1. El código con trabajo, para leer
-  for (const [nombre, tamano] of [['390', TELEFONO], ['1440', MONITOR]]) {
-    const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', tamano)
+  for (const [nombre, tamano, tema] of [['390', TELEFONO], ['1440', MONITOR], ['390-oscuro', TELEFONO, 'dark']]) {
+    const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', tamano, tema)
     const { v, campo } = await editar(pagina, usada.orden)
     comprobar((await campo.inputValue()) === usada.codigo && !(await campo.isEditable()), `[Administración ${nombre}] el código de la OT con trabajo está para leer`)
     const dice = await loQueDice(campo)
     comprobar(dice === limpio(usada.traba), `[Administración ${nombre}] y debajo dice por qué y qué lleva («${dice.slice(0, 120)}…»)`)
-    comprobar((await seSale(v)) <= 1, `[Administración ${nombre}] nada se sale de costado`)
-    await campo.scrollIntoViewIfNeeded()
+    comprobar((await v.locator('[data-traba-del-codigo]').isVisible()) && !(await v.innerText()).includes('Puedes corregirlo'),
+      `[Administración ${nombre}] el motivo va en su caja, y no dice que se puede`)
+    const pliegue = v.locator('[data-todo-lo-registrado]')
+    comprobar((await pliegue.count()) === (usada.lleva.length > 5 ? 1 : 0), `[Administración ${nombre}] ${usada.lleva.length} clases de registro: ${usada.lleva.length > 5 ? 'con' : 'sin'} pliegue`)
+    await v.locator('[data-traba-del-codigo]').scrollIntoViewIfNeeded()
     await captura(pagina, `codigo-con-trabajo-${nombre}`)
+    if (await pliegue.count()) {
+      await pliegue.locator('summary').click()
+      const todo = (await pliegue.locator('li').allInnerTexts()).map(limpio)
+      comprobar(JSON.stringify(todo) === JSON.stringify(usada.lleva), `[Administración ${nombre}] el pliegue lo dice todo (${todo.join(' · ')})`)
+      comprobar((await seSale(v)) <= 1, `[Administración ${nombre}] abierto, nada se sale de costado`)
+      await pliegue.scrollIntoViewIfNeeded()
+      await captura(pagina, `todo-lo-registrado-${nombre}`)
+    }
+    comprobar((await seSale(v)) <= 1, `[Administración ${nombre}] nada se sale de costado`)
     if (nombre === '1440') {
       await campo.click()
       await pagina.keyboard.type('XX')
@@ -166,8 +203,22 @@ try {
     comprobar((await codigoDe(libre.unidad)) === `PRB_COD${sello}_O4`, `[Administración 390] queda corregido (${await codigoDe(libre.unidad)})`)
     const { n } = await uno(`select count(*)::int as n from public.audit_log where tabla = 'unidades' and registro_id = $1 and accion = 'UPDATE'`, [libre.unidad])
     comprobar(n === 1, `[Administración 390] tres toques, un solo cambio (${n})`)
+    const avisos = await consulta(`select usuario_id, titulo, cuerpo, ruta, leida_en is null as sin_leer from public.notificaciones where origen_id = $1`, [libre.orden])
+    const nuevoDeDiseno = avisos.find((a) => a.usuario_id === aDiseno && a.sin_leer)
+    comprobar(nuevoDeDiseno?.titulo === `El código PRB_COD${sello}_04 ahora es PRB_COD${sello}_O4` && nuevoDeDiseno.ruta === `/diseno/codigo?codigo=PRB_COD${sello}_O4`,
+      `[Avisos] a Diseño, que ya había leído el de antes, le llega el nuevo («${nuevoDeDiseno?.titulo}»)`)
+    const deVentas = avisos.filter((a) => a.usuario_id === aVentas)
+    comprobar(deVentas.length === 1 && deVentas[0].cuerpo.includes(`PRB_COD${sello}_O4.`) && deVentas[0].ruta.endsWith(`_O4`), '[Avisos] el que Ventas no había leído pasa al código nuevo, sin otro más')
     comprobar(errores.length === 0, `[Administración 390] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
     await contexto.close()
+
+    // Con la cuenta de Diseño: el aviso está en su lista y lleva al código nuevo.
+    const diseno = await entrar('diseno.local@metalwork.test', MONITOR)
+    await diseno.pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
+    await diseno.pagina.getByText(`El código PRB_COD${sello}_04 ahora es PRB_COD${sello}_O4`).first().click()
+    await diseno.pagina.waitForURL((u) => u.pathname === '/diseno/codigo', { timeout: 20000 }).catch(() => {})
+    comprobar(new URL(diseno.pagina.url()).searchParams.get('codigo') === `PRB_COD${sello}_O4`, `[Avisos] y al tocarlo, Diseño llega al código nuevo (${new URL(diseno.pagina.url()).search})`)
+    await diseno.contexto.close()
   }
 
   // -------------------------------------------- 3. Se registra algo con la ventana abierta
@@ -183,7 +234,7 @@ try {
     await v.getByRole('button', { name: 'Guardar con historial' }).click()
     await v.locator('[role="alert"]').waitFor({ timeout: 20000 })
     const dice = await loQueDice(campo)
-    comprobar(dice === `El código PRB_COD${sello}_VIVO ya no se cambia: lo registrado se quedaría en él y la unidad empezaría de cero con el nuevo. Ya tiene 1 etapa.`,
+    comprobar(dice === `El código PRB_COD${sello}_VIVO ya no se cambia porque tiene trabajo registrado: 1 etapa. Con otro código, ese trabajo quedaría en el anterior y la unidad saldría vacía.`,
       `[En vivo ${nombre}] el rechazo se dice en el campo («${dice}»)`)
     comprobar((await v.locator('[role="alert"]').count()) === 1, `[En vivo ${nombre}] y una sola vez`)
     await pagina.waitForFunction(() => document.activeElement?.id === 'editar-codigo', null, { timeout: 5000 }).catch(() => {})
@@ -191,7 +242,21 @@ try {
     comprobar((await campo.inputValue()) === `PRB_COD${sello}_OTRO` && (await v.locator('#editar-motivo').inputValue()) === 'Corrijo el código en vivo',
       `[En vivo ${nombre}] lo escrito sigue ahí`)
     comprobar((await codigoDe(enVivo.unidad)) === `PRB_COD${sello}_VIVO`, `[En vivo ${nombre}] y la unidad conserva su código`)
+    comprobar((await seSale(v)) <= 1, `[En vivo ${nombre}] nada se sale de costado`)
+    await v.locator('[data-codigo-de-antes]').scrollIntoViewIfNeeded()
     await captura(pagina, `codigo-rechazado-${nombre}`)
+    await v.getByRole('button', { name: `Volver a PRB_COD${sello}_VIVO` }).click()
+    comprobar((await campo.inputValue()) === `PRB_COD${sello}_VIVO` && (await v.locator('[role="alert"]').count()) === 0
+        && (await pagina.evaluate(() => document.activeElement?.id)) === 'editar-codigo' && (await v.locator('#editar-motivo').inputValue()) !== '',
+      `[En vivo ${nombre}] «Volver a …» repone el código, quita el rechazo y deja lo demás`)
+    await v.getByRole('button', { name: 'Cancelar' }).click()
+    await v.waitFor({ state: 'hidden', timeout: 5000 })
+    await pagina.waitForLoadState('networkidle')
+    await pagina.waitForTimeout(1500)
+    await pagina.getByRole('button', { name: 'Editar OT', exact: true }).click()
+    const otraVez = await laVentana(pagina)
+    comprobar(!(await otraVez.campo.isEditable()) && (await loQueDice(otraVez.campo)).includes('tiene trabajo registrado: 1 etapa.'),
+      `[En vivo ${nombre}] al cerrar se puso al día: abierta otra vez, el código está para leer`)
     await contexto.close()
   }
 
@@ -218,20 +283,76 @@ try {
     await contexto.close()
   }
 
-  // -------------------------------------------- 5. No se pudo preguntar
+  for (const [nombre, tamano] of [['390', TELEFONO], ['1440', MONITOR]]) {
+    const codigo = `PRB_COD${sello}_ANTES`
+    const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', tamano)
+    if (nombre === '1440') await base.query('update public.codigo_etapas set quitada_en = now(), quitada_por = creado_por where codigo_interno = $1', [codigo])
+    if (nombre === '1440') await base.query('update public.unidades set codigo_interno = null where id = $1', [adelantada.unidad])
+    if (nombre === '1440') await base.query('update public.codigo_etapas set quitada_en = null, quitada_por = null where codigo_interno = $1', [codigo])
+    const { v, campo } = await editar(pagina, adelantada.orden)
+    await campo.fill(codigo.toLowerCase())
+    await v.locator('#editar-motivo').fill('Se le da su código')
+    await v.getByRole('button', { name: 'Guardar con historial' }).click()
+    const casilla = v.locator('#editar-codigo-confirmado')
+    await casilla.waitFor({ timeout: 20000 })
+    comprobar(limpio(await v.locator('[data-codigo-por-confirmar] p').innerText())
+        === `El código ${codigo} todavía no es de ninguna unidad y ya tiene registrado: 1 etapa. Si se lo das a esta, después ya no se cambia.`
+        && (await codigoDe(adelantada.unidad)) === null, `[Por confirmar ${nombre}] el código que ya tiene algo se pregunta antes, y no se guardó nada`)
+    await pagina.waitForFunction(() => document.activeElement?.id === 'editar-codigo-confirmado', null, { timeout: 5000 }).catch(() => {})
+    comprobar((await pagina.evaluate(() => document.activeElement?.id)) === 'editar-codigo-confirmado', `[Por confirmar ${nombre}] el cursor va a la casilla`)
+    comprobar((await seSale(v)) <= 1 && (await v.locator('[role="alert"]').count()) === 0, `[Por confirmar ${nombre}] sin rojo, y nada se sale de costado`)
+    await casilla.scrollIntoViewIfNeeded()
+    await captura(pagina, `codigo-por-confirmar-${nombre}`)
+    if (nombre === '390') {
+      await v.getByRole('button', { name: 'Guardar con historial' }).click()
+      await pagina.waitForTimeout(1200)
+      comprobar((await codigoDe(adelantada.unidad)) === null && (await casilla.isVisible()), '[Por confirmar] sin marcarla, no se guarda')
+      await campo.fill(`${codigo}X`)
+      comprobar((await casilla.count()) === 0, '[Por confirmar] al escribir otro código, la pregunta se va')
+      await campo.fill(codigo)
+      await v.getByRole('button', { name: 'Guardar con historial' }).click()
+      await casilla.waitFor({ timeout: 20000 })
+    }
+    await casilla.check()
+    await v.getByRole('button', { name: 'Guardar con historial' }).click()
+    await v.waitFor({ state: 'hidden', timeout: 20000 })
+    comprobar((await codigoDe(adelantada.unidad)) === codigo, `[Por confirmar ${nombre}] marcada, la unidad queda con su código`)
+    comprobar(errores.length === 0, `[Por confirmar ${nombre}] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
+    await contexto.close()
+  }
+
+  // -------------------------------------------- 5. La unidad con otra OT
+  {
+    const { pagina, contexto } = await entrar('administracion.local@metalwork.test', TELEFONO)
+    const { v, campo } = await editar(pagina, compartida.orden)
+    comprobar(!(await campo.isEditable()) && (await loQueDice(campo))
+        === `Esta unidad también tiene la OT 9${sello}-2026 (anulada). El código es de la unidad: no se pone ni se cambia desde una sola OT.`,
+      `[Otra OT] lo dice al abrirse y el código queda para leer («${await loQueDice(campo)}»)`)
+    await v.locator('[data-traba-del-codigo]').scrollIntoViewIfNeeded()
+    await captura(pagina, 'unidad-con-otra-ot-390')
+    await contexto.close()
+  }
+
+  // -------------------------------------------- 6. No se pudo preguntar
   {
     await base.query(`alter function public.${FUNCION}(uuid) rename to ${FUNCION}_escondida`)
     escondida = true
     const { pagina, contexto } = await entrar('administracion.local@metalwork.test', TELEFONO)
-    const { campo } = await editar(pagina, libre.orden)
-    comprobar(!(await campo.isEditable()) && (await loQueDice(campo)).startsWith('No se pudo comprobar si este código ya tiene trabajo.'),
+    const { v, campo } = await editar(pagina, libre.orden)
+    comprobar(!(await campo.isEditable()) && (await loQueDice(campo)).startsWith('No se pudo comprobar si el código interno se puede cambiar'),
       `[Sin respuesta] el código queda para leer y lo dice («${await loQueDice(campo)}»)`)
+    await v.locator('#editar-descripcion').fill(`Prueba ${sello} · lo demás se guarda`)
+    await v.locator('#editar-motivo').fill('Solo la descripción')
+    await v.getByRole('button', { name: 'Guardar con historial' }).click()
+    await v.waitFor({ state: 'hidden', timeout: 20000 })
+    comprobar((await uno('select descripcion from public.ordenes_trabajo where id = $1', [libre.orden])).descripcion === `Prueba ${sello} · lo demás se guarda`,
+      '[Sin respuesta] y lo demás se guarda')
     await contexto.close()
     await base.query(`alter function public.${FUNCION}_escondida(uuid) rename to ${FUNCION}`)
     escondida = false
   }
 
-  // -------------------------------------------- 6. Por la API, Diseño y Ventas
+  // -------------------------------------------- 7. Por la API, Diseño y Ventas
   for (const correo of ['diseno.local@metalwork.test', 'ventas.local@metalwork.test']) {
     const sesion = await fetch(`${API}/auth/v1/token?grant_type=password`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: correo, password: CLAVE }),
@@ -249,7 +370,7 @@ try {
       `[API ${puesto}] no cambia el que lleva trabajo (${malo.estado}: ${(malo.cuerpo?.message ?? '').slice(0, 60)}…)`)
   }
 
-  // -------------------------------------------- 7. Gerencia consulta
+  // -------------------------------------------- 8. Gerencia consulta
   {
     const { pagina, contexto } = await entrar('gerencia.local@metalwork.test', MONITOR)
     await pagina.goto(`${BASE}/ordenes/${usada.orden}`, { waitUntil: 'networkidle' })

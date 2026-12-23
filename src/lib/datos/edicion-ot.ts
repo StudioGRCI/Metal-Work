@@ -66,13 +66,17 @@ export async function trabaDelCambioDeCliente(ordenId: string): Promise<string |
   return data ?? null
 }
 
+/** Por qué no se cambia el código interno y, si es por su trabajo, todo lo que tiene (vacío si es por otra cosa). */
+export type TrabaDelCodigo = { motivo: string; lleva: string[] }
+
 /**
- * Por qué ya no se corrige el código interno de la unidad de esta OT (lleva
- * requerimientos, compras, horas, etapas…: se quedarían en el código de antes),
- * con las palabras del rechazo de la base, o null si se puede (migración
- * 20270103100000). «Editar OT» lo dice al abrirse y deja el código para leer.
+ * Por qué no se pone ni se corrige el código interno de la unidad de esta OT,
+ * con las palabras de la base, o null si se puede (migración 20270103100000):
+ * lleva requerimientos, compras, horas, etapas…, que se quedarían en el código
+ * de antes; la unidad tiene otra OT; o su costo está cerrado. «Editar OT» lo
+ * dice al abrirse y deja el código para leer.
  */
-export async function trabaDelCambioDeCodigo(ordenId: string): Promise<string | typeof TRABA_SIN_LEER | null> {
+export async function trabaDelCambioDeCodigo(ordenId: string): Promise<TrabaDelCodigo | typeof TRABA_SIN_LEER | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('traba_del_cambio_de_codigo', { p_orden: ordenId })
   // Si no se pudo preguntar, la ventana lo dice y no deja tocar el código.
@@ -80,7 +84,9 @@ export async function trabaDelCambioDeCodigo(ordenId: string): Promise<string | 
     console.error('No se pudo preguntar si el código interno se puede corregir:', error.message)
     return TRABA_SIN_LEER
   }
-  return data ?? null
+  // Ninguna fila es «se puede».
+  const traba = data?.[0]
+  return traba?.motivo ? { motivo: traba.motivo, lleva: traba.lleva ?? [] } : null
 }
 
 export type OtParaIntercambio = {

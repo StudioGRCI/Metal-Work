@@ -296,7 +296,7 @@ select test.debe_fallar($q$select public.editar_ot_con_historial(o.id, o.actuali
     'codigo_interno', 'CHK550_E', 'marca', 'Prueba', 'modelo', '', 'unidad_version', u.actualizado_en, 'cotizacion_nueva_id', ''),
     'El código estaba mal escrito (check 550)')
   from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = pg_temp.id('ot_d')$q$,
-  'el código con una etapa vigente no se corrige', 'Ya tiene 1 etapa.');
+  'el código con una etapa vigente no se corrige', 'tiene trabajo registrado: 1 etapa.');
 reset role;
 select pg_temp.como('recursos_humanos');
 set local role authenticated;
