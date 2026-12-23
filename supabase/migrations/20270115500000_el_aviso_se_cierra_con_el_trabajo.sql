@@ -530,6 +530,8 @@ begin
       -- Al taller le cuenta que viene un código: espera a que cada área lo lea.
       case when v_fuera then 'Código nuevo en el taller' end,
       case when v_fuera then 'Orden % aprobada' end,
+      -- A Recursos Humanos (20270101100000): hasta que cierra esas etapas y la OT termina.
+      case when v_fuera then 'El código % llegó al 100 % y falta cerrar etapas%' end,
       case when t.estado::text not in ('TERMINADA', 'ENTREGADA')
              or exists (select 1 from public.liberaciones_tesoreria l where l.orden_id = p_id)
            then 'Orden % terminada: falta liberar la salida' end,

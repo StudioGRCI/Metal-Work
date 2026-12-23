@@ -310,6 +310,7 @@ do $$ begin
   perform pg_temp.poner('diseno', 'ordenes_trabajo', 'ot', 'Código nuevo con su OT');
   perform pg_temp.poner('diseno', 'ordenes_trabajo', 'ot', 'Orden 9598-2026 aprobada: falta el desglose');
   perform pg_temp.poner('supervisor', 'ordenes_trabajo', 'ot', 'Código nuevo en el taller');
+  perform pg_temp.poner('administracion', 'ordenes_trabajo', 'ot', 'El código CHK598_A llegó al 100 % y falta cerrar etapas');
 end $$;
 select pg_temp.como('diseno');
 set local role authenticated;
@@ -326,6 +327,7 @@ select set_config('prueba.metrado', public.guardar_material_codigo(null, 'CHK598
 reset role;
 select pg_temp.quedan('diseno', 'ot', 'Código nuevo con su OT', 0, 'con el plano y la lista de materiales');
 select pg_temp.quedan('supervisor', 'ot', 'Código nuevo en el taller', 1, 'el taller lo lee cada área');
+select pg_temp.quedan('administracion', 'ot', 'El código CHK598_A llegó al 100 % y falta cerrar etapas', 1, 'con la OT sin terminar');
 
 -- 6. El insumo no autorizado -------------------------------------------------------------------------------
 -- El insumo no autorizado sigue mientras no se corrija, aunque otro del mismo RQ espere su visto.
@@ -592,6 +594,7 @@ do $$ begin
 end $$;
 select public.cerrar_avisos_cumplidos('ordenes_trabajo', pg_temp.id('ot'));
 select pg_temp.quedan('supervisor', 'ot', 'Código nuevo en el taller', 0, 'con la OT terminada');
+select pg_temp.quedan('administracion', 'ot', 'El código CHK598_A llegó al 100 % y falta cerrar etapas', 0, 'con la OT terminada');
 
 -- Si revisar los avisos falla, lo que la persona guardaba se guarda igual.
 create or replace function public.cerrar_avisos_cumplidos(p_tabla text, p_id uuid) returns integer language plpgsql security definer set search_path to 'public' as $$
