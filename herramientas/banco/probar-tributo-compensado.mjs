@@ -164,7 +164,7 @@ let igv
   // Elegido y vuelto atrás, no viaja como compensada ni pierde lo escrito.
   const pide = v.locator('[data-compensacion]')
   await v.locator('select[name="tributo"]').selectOption('ESSALUD')
-  comprobar(!(await pide.isVisible()) && (await pide.isDisabled()) && limpio(await boton.innerText()) === 'Emitir orden de pago', 'cambiada a EsSalud deja de pedirlo')
+  comprobar(!(await pide.isVisible()) && (await pide.evaluate((f) => f.disabled)) && limpio(await boton.innerText()) === 'Emitir orden de pago', 'cambiada a EsSalud deja de pedirlo')
   await v.locator('select[name="tributo"]').selectOption('IGV')
   await v.locator('input[name="forma"][value="tesoreria"]').check()
   comprobar(!(await pide.isVisible()), 'con «Lo paga Tesorería» tampoco')
