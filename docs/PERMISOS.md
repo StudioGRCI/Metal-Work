@@ -1375,9 +1375,8 @@ independientes», entrega 3; StudioGRCI, 2026-12-16, decisiones 1 y 3). Dos
 reglas de «Entre áreas» pasan a gobernar su candado y quedan en AVISA: la 18
 (`ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA`) y la 28
 (`CUENTA_BANCARIA_PARA_APROBAR`). La 24 (`FACTURA_REGISTRADA_PARA_PAGAR`,
-Tesorería paga a cuenta la OC con factura) sigue en FRENA y sin gobernar: la
-OC con factura se paga por su factura, como antes, y lo que la base ya tiene
-para ella no corre (`pago_a_cuenta_en_marcha`).
+Tesorería paga a cuenta la OC con factura) quedó en FRENA y sin gobernar en
+esa entrega; se gobierna en la suya, la 24A (sección siguiente).
 
 | Qué | Antes | Con su regla en «Avisa» |
 | --- | --- | --- |
@@ -1390,6 +1389,26 @@ Lo que tiene que saber quien cruce permisos:
   que Gerencia nombre como aprobador (`es_aprobador_compras`): ese puesto ve el
   aviso de «Frena» en la OS sin cuenta.
 - Comprobado con el rol de cada puesto en el check 582.
+
+## El pago a cuenta por el RUC del proveedor (regla 24)
+
+Desde la migración `20261231100000` (plan «áreas conectadas pero
+independientes», entrega 24A; StudioGRCI, 2026-12-23, plan de la regla 24 con
+sus recomendaciones). La regla 24 (`FACTURA_REGISTRADA_PARA_PAGAR`) gobierna su
+candado y queda en AVISA.
+
+| Qué | Antes | Con la regla en «Avisa» |
+| --- | --- | --- |
+| Pagar a cuenta una OC con factura aprobada, en Por pagar de Tesorería | No se podía: se pagaba por su factura, cuando Contabilidad la registraba | `tesoreria.registrar_pagos` (Tesorería), con su voucher y un motivo corto, y solo la OC de contado de un proveedor con RUC en el padrón. La de crédito se paga por su factura, a su plazo. El pendiente le queda a Contabilidad (`adquisiciones.registrar`). |
+| Descontar lo pagado a cuenta de la factura | — | Nadie a mano: la base lo aplica sola al pagar a cuenta y al registrar, corregir o anular la factura. Lo toma cualquier factura de compra registrada del mismo RUC y la misma moneda, con OC, sin OC o enlazada a otra OC del proveedor (no la de una OC con boleta ni la parcial de varias OC). |
+| Pagar en «Facturas por pagar» la factura de un RUC con algo pagado a cuenta sin descontar | Se pagaba entera | No entra: la plata saldría dos veces. Con el descuento automático no debería pasar; si pasa, se avisa al administrador. |
+
+Lo que tiene que saber quien cruce permisos:
+- El pendiente de Contabilidad se cierra cuando lo pagado a cuenta queda tomado
+  entero, por la factura de su OC o por otra del mismo RUC.
+- Las funciones nuevas (`facturas_a_cuenta_del_ruc`, `compras_a_cuenta_del_ruc`,
+  `anticipo_sin_descontar_del_ruc`) son internas: nadie las llama por la API.
+- Comprobado con el rol de cada puesto en los checks 582 y 590.
 
 ## Personal por confirmar: Portería y el reporte diario sin esperar
 

@@ -400,10 +400,12 @@ async function loQueTomoDeLaBoleta(supabase: Awaited<ReturnType<typeof createCli
 }
 
 /**
- * Lo que la factura tomó de lo que Tesorería pagó a cuenta de su OC antes de
- * que se registrara (regla 24, entrega 3 del plan de áreas conectadas pero
- * independientes). `pago_directo_de_la_factura` mira solo las OC con boleta;
- * esta toma la base la anota con «Pago a cuenta de la …» en su referencia.
+ * Lo que la factura tomó de lo que Tesorería pagó a cuenta a su proveedor
+ * antes de que se registrara (regla 24, entregas 3 y 24A del plan de áreas
+ * conectadas pero independientes). Desde la 24A lo toma cualquier factura del
+ * RUC, también sin OC o enlazada a otra OC del proveedor: por eso no dice «de su
+ * OC». `pago_directo_de_la_factura` mira solo las OC con boleta; esta toma la
+ * base la anota con «Pago a cuenta de la …» en su referencia.
  */
 async function loQueTomoACuenta(supabase: Awaited<ReturnType<typeof createClient>>, id: string, codigo: 'PEN' | 'USD') {
   const { data, error } = await supabase
@@ -415,11 +417,11 @@ async function loQueTomoACuenta(supabase: Awaited<ReturnType<typeof createClient
     .like('referencia', 'Pago a cuenta de la %')
   if (error) {
     console.error('No se pudo leer si la factura tomó lo pagado a cuenta', error)
-    return '. No se pudo leer si tomó lo que Tesorería pagó a cuenta de su OC: mírala en Cuentas por pagar.'
+    return '. No se pudo leer si tomó lo que Tesorería pagó a cuenta a este proveedor: mírala en Cuentas por pagar.'
   }
   const tomado = (data ?? []).reduce((suma, p) => suma + Number(p.monto ?? 0), 0)
   if (tomado <= 0) return null
-  return `: tomó lo que Tesorería pagó a cuenta de su OC, ${moneda(tomado, codigo)}. Si le falta algo, se paga en Cuentas por pagar.`
+  return `: tomó lo que Tesorería pagó a cuenta a este proveedor, ${moneda(tomado, codigo)}. Si le falta algo, se paga en Cuentas por pagar.`
 }
 
 export async function completarAdquisicion(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {

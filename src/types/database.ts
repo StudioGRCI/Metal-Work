@@ -18289,6 +18289,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      anticipo_sin_descontar_del_ruc: {
+        Args: {
+          p_ruc: string | null
+          p_moneda: string | null
+        }
+        Returns: {
+          monto: number | null
+          compras: string | null
+        }[]
+      }
       anular_asistencia: {
         Args: {
           p_id: string | null
@@ -20622,6 +20632,13 @@ export type Database = {
         }
         Returns: boolean
       }
+      compras_a_cuenta_del_ruc: {
+        Args: {
+          p_ruc: string | null
+          p_moneda: string | null
+        }
+        Returns: string[]
+      }
       compras_con_boleta_por_pagar: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -22524,6 +22541,15 @@ export type Database = {
           facturado: number | null
           completa: boolean | null
           facturas: Json | null
+        }[]
+      }
+      facturas_a_cuenta_del_ruc: {
+        Args: {
+          p_ruc: string | null
+          p_moneda: string | null
+        }
+        Returns: {
+          adquisicion_id: string | null
         }[]
       }
       facturas_de_la_compra: {
