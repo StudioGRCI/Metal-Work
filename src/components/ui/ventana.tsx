@@ -274,7 +274,9 @@ export function Ventana({
           // En el teléfono sube desde abajo y ocupa lo que necesita, con el
           // contenido rodando adentro; en el monitor es el cuadro de siempre.
           'flex max-h-[92dvh] w-full flex-col rounded-t-[calc(var(--radius-base)*2)] border border-borde bg-superficie shadow-alta',
-          'sm:rounded-[calc(var(--radius-base)*1.5)]',
+          // Menos los 40 px de arriba y de abajo: a 900 px de alto pasaba por 8 y
+          // el fondo se rodaba.
+          'sm:max-h-[min(92dvh,calc(100dvh-5rem))] sm:rounded-[calc(var(--radius-base)*1.5)]',
           ANCHOS[ancho],
         )}
       >
@@ -301,7 +303,12 @@ export function Ventana({
           </button>
         </div>
 
-        <div ref={contenido} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+        {/* `relative`: lo que solo lee el lector (`sr-only`, en absoluto) tiene que
+            medir desde aquí. Sin eso medía desde el fondo, que crecía lo que mide
+            el contenido entero y se podía rodar: al bajar por una ventana larga en
+            el teléfono (la OC directa, 1 567 px), la ventana se iba hacia arriba y
+            quedaba el fondo gris (2026-12-23). */}
+        <div ref={contenido} className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           <SeActualizoEnLaVentana id={idVieja} alAbrir={viejaAlAbrir} />
           <TrabaDeLaVentana value={traba}>{children}</TrabaDeLaVentana>
           {/* El envío y lo que sigue a su respuesta cuentan su tiempo desde cero.
