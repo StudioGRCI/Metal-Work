@@ -5,6 +5,7 @@ import { JEFE_DE_AREA } from '@/lib/dominio/informes'
 import { areaTieneObjetivos } from '@/lib/dominio/objetivos'
 import { sumarDias } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
+import { esFallaDelServicio } from '@/lib/supabase/servicio-de-cuentas'
 
 export type PerfilSesion = {
   id: string
@@ -32,8 +33,13 @@ export const obtenerSesion = cache(async (): Promise<PerfilSesion | null> => {
 
   const {
     data: { user },
+    error: fallo,
   } = await supabase.auth.getUser()
 
+  // Si el servicio de cuentas no pudo contestar, no es que no haya sesión: sin
+  // esto, un tropiezo suyo sacaba a la persona a la pantalla de ingreso, con «tu
+  // cuenta todavía no tiene un perfil». Lo mismo que abajo con su perfil.
+  if (!user && esFallaDelServicio(fallo)) throw new Error(`No se pudo comprobar tu sesión: ${fallo?.message}`)
   if (!user) return null
 
   const { data, error } = await supabase
