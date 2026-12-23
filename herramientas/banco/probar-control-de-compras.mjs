@@ -204,7 +204,7 @@ try {
   comprobar(nPendientes === pendientes[0].n, `4. «Pendientes» trae lo que falta de cualquier día (${nPendientes} de ${pendientes[0].n})`)
   const DICE = {
     LLEGO: 'El material ya entró.',
-    PARCIAL: 'Entró una parte.',
+    PARCIAL: 'El material no está completo.',
     OBSERVADO: 'Nada quedó en almacén: la entrega está observada.',
   }
   const sinPapeles = await consulta(

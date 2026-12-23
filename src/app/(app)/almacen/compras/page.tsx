@@ -62,7 +62,7 @@ const MATERIAL: Record<MaterialDeLaCompra, { texto: string; tono: 'exito' | 'avi
 const FALTAN_LOS_PAPELES = 'Falta anotar la factura y la guía.'
 const SIN_PAPELES: Partial<Record<MaterialDeLaCompra, { material?: string; falta: string }>> = {
   LLEGO: { material: 'El material ya entró.', falta: FALTAN_LOS_PAPELES },
-  PARCIAL: { material: 'Entró una parte.', falta: FALTAN_LOS_PAPELES },
+  PARCIAL: { material: 'El material no está completo.', falta: FALTAN_LOS_PAPELES },
   POR_VALIDAR: { falta: FALTAN_LOS_PAPELES },
   OBSERVADO: { material: 'Nada quedó en almacén: la entrega está observada.', falta: 'Si dejaron la factura o la guía, falta anotarlas.' },
 }
