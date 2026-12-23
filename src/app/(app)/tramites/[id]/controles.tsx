@@ -16,6 +16,7 @@ import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { cn } from '@/lib/utils'
 
 import { actualizarTramite, pedirAnulacion, renovarTramite, resolverAnulacion } from '../acciones'
+import { FechaLimite } from '../fecha-limite'
 
 /**
  * Lo que dijo la última acción del trámite, fuera de la ventana y junto al
@@ -82,6 +83,7 @@ export function AccionDelTramite({
   marca,
   ancho = 'md',
   avisa = 'ficha',
+  campoDelError,
   children,
 }: {
   id: string
@@ -99,6 +101,8 @@ export function AccionDelTramite({
   ancho?: 'md' | 'lg'
   /** Dónde se dice el verde: junto al botón que se tocó. */
   avisa?: DondeAvisa
+  /** El id del campo que dice ese rechazo: el cursor va a él y al pie no se repite. */
+  campoDelError?: (error: string) => string | null
   children: (estado: { error: string | null; enviando: boolean }) => ReactNode
 }) {
   const [abierta, setAbierta] = useState(false)
@@ -112,10 +116,11 @@ export function AccionDelTramite({
     },
     { corrige: true, documento: `${marca}:${id}` },
   )
+  const campo = error ? (campoDelError?.(error) ?? null) : null
   useCursorAlRechazo(
     enviando,
     error,
-    useCallback(() => document.getElementById(`error-${marca}-${id}`), [marca, id]),
+    useCallback(() => document.getElementById(campo ?? `error-${marca}-${id}`), [campo, marca, id]),
   )
   return (
     <>
@@ -142,7 +147,7 @@ export function AccionDelTramite({
             {children({ error, enviando })}
           </fieldset>
           <PieDeVentana
-            error={error}
+            error={campo ? null : error}
             idError={`error-${marca}-${id}`}
             enviando={enviando}
             alCancelar={() => setAbierta(false)}
@@ -173,13 +178,14 @@ export function ActualizarTramite({ tramite: t, hoy }: { tramite: Tramite; hoy: 
       titulo={`Actualizar el trámite ${sinCorte(t.numero)}`}
       descripcion="En qué va, su expediente y sus fechas. El tipo, la unidad y la OT no se cambian: si están mal, se pide su anulación y se registra de nuevo."
       enviar="Guardar"
+      campoDelError={(error) => (/fecha límite/.test(error) ? `actualizar-limite-${t.id}` : null)}
     >
-      {() => <CamposDelTramite tramite={t} hoy={hoy} />}
+      {({ error }) => <CamposDelTramite tramite={t} hoy={hoy} errorDelLimite={error && /fecha límite/.test(error) ? error : undefined} />}
     </AccionDelTramite>
   )
 }
 
-function CamposDelTramite({ tramite: t, hoy }: { tramite: Tramite; hoy: string }) {
+function CamposDelTramite({ tramite: t, hoy, errorDelLimite }: { tramite: Tramite; hoy: string; errorDelLimite?: string }) {
   const [estado, setEstado] = useState<string>((ESTADOS_QUE_SE_LLEVAN as readonly string[]).includes(t.estado) ? t.estado : 'EN_TRAMITE')
   const observado = estado === 'OBSERVADO'
   // Lo que la entidad observó sigue en la nota al volver a «En trámite»: se dice, para que no se lea como de hoy.
@@ -239,9 +245,7 @@ function CamposDelTramite({ tramite: t, hoy }: { tramite: Tramite; hoy: string }
             />
           </Campo>
         )}
-        <Campo etiqueta="Fecha límite" htmlFor={`actualizar-limite-${t.id}`} ayuda="Hasta cuándo debe quedar." ayudaEnIcono={false}>
-          <Entrada id={`actualizar-limite-${t.id}`} name="fecha_limite" type="date" defaultValue={t.fecha_limite ?? ''} className="tabular" />
-        </Campo>
+        <FechaLimite id={`actualizar-limite-${t.id}`} hoy={hoy} inicial={t.fecha_limite ?? ''} error={errorDelLimite} />
       </div>
       {estado === 'POR_INICIAR' && t.fecha_inicio && (
         <p className="text-sm text-aviso" data-se-quita-la-presentacion>
@@ -276,19 +280,27 @@ function CamposDelTramite({ tramite: t, hoy }: { tramite: Tramite; hoy: string }
   )
 }
 
-/** Quien lleva el trámite pide anularlo, con su motivo; lo aprueba Gerencia. */
 /**
  * «Renovar ahora» (entrega 4): abre la renovación de un concluido que se
- * renueva sin esperar a la revisión diaria. El id de la renovación vive fuera
- * de la ventana: tras «No llegó la respuesta», volver a abrirla manda el mismo
- * y la base no abre dos.
+ * renueva sin esperar a la revisión diaria, también la del documento que ya
+ * venció. El id de la renovación vive fuera de la ventana: tras «No llegó la
+ * respuesta», volver a abrirla manda el mismo y la base no abre dos.
  */
-export function RenovarTramite({ id, numero, vigenteHasta }: { id: string; numero: string; vigenteHasta: string | null }) {
+export function RenovarTramite({ id, numero, vigenteHasta, vencido, leToca }: {
+  id: string
+  numero: string
+  vigenteHasta: string | null
+  /** Su documento ya venció. */
+  vencido: boolean
+  /** Venció y nadie decidió nada todavía: es lo que le toca a quien lo lleva. */
+  leToca: boolean
+}) {
   const [nuevo] = useState(() => crypto.randomUUID())
   return (
     <AccionDelTramite
       id={id}
       accion={renovarTramite}
+      variante={leToca ? 'primario' : 'secundario'}
       marca="renovar"
       boton={
         <>
@@ -297,14 +309,20 @@ export function RenovarTramite({ id, numero, vigenteHasta }: { id: string; numer
         </>
       }
       titulo={`Renovar el trámite ${sinCorte(numero)}`}
-      descripcion="Se abre otro trámite del mismo tipo, «Por iniciar», enlazado a este y con fecha límite el día en que vence su documento. Si no lo abres, lo abre el sistema solo al llegar el primer día de aviso de su tipo."
+      descripcion={
+        vencido
+          ? 'Se abre otro trámite del mismo tipo, «Por iniciar», enlazado a este y con fecha límite el día en que venció su documento: sale en «Vencidos» hasta que lo cierres con el documento nuevo.'
+          : 'Se abre otro trámite del mismo tipo, «Por iniciar», enlazado a este y con fecha límite el día en que vence su documento. Si no lo abres, lo abre el sistema solo al llegar el primer día de aviso de su tipo.'
+      }
       enviar="Abrir la renovación"
     >
       {() => (
         <>
           <input type="hidden" name="nuevo" value={nuevo} />
           <p className="text-sm text-texto">
-            {vigenteHasta ? `Su documento vale hasta el ${fecha(vigenteHasta)}.` : 'Su documento ya no tiene fecha de vigencia.'}
+            {vigenteHasta
+              ? `Su documento ${vencido ? 'venció el' : 'vale hasta el'} ${fecha(vigenteHasta)}.`
+              : 'Su documento ya no tiene fecha de vigencia.'}
           </p>
         </>
       )}
@@ -312,6 +330,7 @@ export function RenovarTramite({ id, numero, vigenteHasta }: { id: string; numer
   )
 }
 
+/** Quien lleva el trámite pide anularlo, con su motivo; lo aprueba Gerencia. */
 export function PedirAnulacion({ id, numero }: { id: string; numero: string }) {
   return (
     <AccionDelTramite

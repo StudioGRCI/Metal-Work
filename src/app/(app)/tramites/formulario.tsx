@@ -26,6 +26,7 @@ import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { cn } from '@/lib/utils'
 
 import { guardarTipo, registrarTramite } from './acciones'
+import { FechaLimite } from './fecha-limite'
 
 /** Lo que dijo el último registro: va en el renglón de estado del encabezado, fuera de la ventana. */
 const CLAVE_AVISO = 'tramites:registrar:aviso'
@@ -350,15 +351,7 @@ function FormularioTramite({ envio, tipos, unidades, hoy, alCancelar, alAgregarT
           >
             <Entrada id="tramite-inicio" name="fecha_inicio" type="date" max={hoy} className="tabular" />
           </Campo>
-          <Campo
-            etiqueta="Fecha límite"
-            htmlFor="tramite-limite"
-            ayuda="Hasta cuándo debe quedar. Pasada esa fecha, sale como vencido."
-            ayudaEnIcono={false}
-            error={errorDe('limite')}
-          >
-            <Entrada id="tramite-limite" name="fecha_limite" type="date" className="tabular" />
-          </Campo>
+          <FechaLimite id="tramite-limite" hoy={hoy} error={errorDe('limite')} />
         </div>
 
         <Campo etiqueta="Nota" htmlFor="tramite-nota" ayuda="Opcional: lo que haga falta recordar." ayudaEnIcono={false}>

@@ -25,11 +25,13 @@ import {
   AMBITO_TRAMITE,
   AMBITOS_TRAMITE,
   diasDeAvisoEnTexto,
+  faltaRenovar,
   nombreDeLaUnidad,
   ORIGEN_TRAMITE,
   PERMISOS_TRAMITES,
   plazoDelTramite,
   SITUACION_TRAMITE,
+  vigenciaDelDocumento,
 } from '@/lib/dominio/tramites'
 import { diaLima, fecha, hoyLima, mesLargo } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
@@ -44,6 +46,8 @@ const VISTAS = [
   // Lo que Gerencia viene a mirar (entrega 4): lo que entró en sus días de aviso, y lo que pasó su fecha límite.
   { valor: 'por-vencer', titulo: 'Por vencer' },
   { valor: 'vencidos', titulo: 'Vencidos' },
+  // El concluido cuyo documento ya venció y nadie renovó: solo estaba entre los concluidos y no se encontraba.
+  { valor: 'por-renovar', titulo: 'Por renovar' },
   // Los que la entidad observó, aparte: el globo del menú de quien los lleva trae aquí.
   { valor: 'observados', titulo: 'Observados' },
   // Los que ya tienen su documento final (entrega 2): salen de «En curso» y dejan de contar plazo.
@@ -52,6 +56,8 @@ const VISTAS = [
   { valor: 'anulados', titulo: 'Anulados' },
 ] as const
 type Vista = (typeof VISTAS)[number]['valor']
+/** Las que son parte de otra, «En curso» o «Concluidos»: no se cuentan aparte, y una búsqueda sin vista abre la entera. */
+const PARTE_DE_OTRA: readonly Vista[] = ['por-vencer', 'vencidos', 'por-renovar', 'observados']
 
 /** Lo que vence primero, arriba; lo que no tiene fecha límite, al final, del más reciente al más viejo. */
 function porPlazo(x: Tramite, y: Tramite) {
@@ -85,11 +91,16 @@ export default async function PaginaTramites({ searchParams }: PageProps<'/trami
     veElCatalogo ? tiposDeTramite() : Promise.resolve([] as TipoDeTramite[]),
     gestiona ? unidadesParaTramitar() : Promise.resolve([]),
   ])
+  const hoy = hoyLima()
   const grupos: Record<Vista, Tramite[]> = {
     'en-curso': tramites.filter((t) => ['POR_INICIAR', 'EN_TRAMITE', 'OBSERVADO'].includes(t.situacion)).sort(porPlazo),
     // Como lo cuenta la base: abierto y dentro de los días de aviso de su tipo.
     'por-vencer': tramites.filter((t) => t.por_vencer && t.situacion !== 'POR_ANULAR').sort(porPlazo),
     vencidos: tramites.filter((t) => t.vencido && t.situacion !== 'POR_ANULAR').sort(porPlazo),
+    // El que venció último, arriba: lo cargado de hace años es historia.
+    'por-renovar': tramites
+      .filter((t) => faltaRenovar(t, hoy))
+      .sort((x, y) => (y.vigente_hasta ?? '').localeCompare(x.vigente_hasta ?? '')),
     observados: tramites.filter((t) => t.situacion === 'OBSERVADO').sort(porPlazo),
     // El que se cerró último, arriba.
     concluidos: tramites.filter((t) => t.situacion === 'CONCLUIDO').sort((x, y) => (y.concluido_en ?? '').localeCompare(x.concluido_en ?? '')),
@@ -98,13 +109,13 @@ export default async function PaginaTramites({ searchParams }: PageProps<'/trami
   }
   // Al buscar sin haber elegido vista se abre la primera que tiene resultados:
   // lo concluido es lo que más se busca, y en «En curso» no está.
-  const vista: Vista = vistaPedida ?? (busqueda ? VISTAS.find((v) => grupos[v.valor].length > 0)?.valor : undefined) ?? 'en-curso'
-  // «Por vencer», «Vencidos» y «Observados» son parte de «En curso»: contarlos aparte decía dos veces el mismo trámite.
-  const enOtrasVistas = VISTAS.filter((v) => v.valor !== vista && !['por-vencer', 'vencidos', 'observados'].includes(v.valor) && grupos[v.valor].length > 0)
+  const vista: Vista = vistaPedida ?? (busqueda ? VISTAS.find((v) => !PARTE_DE_OTRA.includes(v.valor) && grupos[v.valor].length > 0)?.valor : undefined) ?? 'en-curso'
+  // «Por vencer», «Vencidos» y «Observados» son parte de «En curso», y «Por renovar», de «Concluidos»: contarlos aparte decía dos veces el mismo trámite.
+  const enOtrasVistas = VISTAS.filter((v) => v.valor !== vista && !PARTE_DE_OTRA.includes(v.valor) && grupos[v.valor].length > 0)
     .map((v) => `${grupos[v.valor].length} en «${v.titulo}»`)
   const vencidos = grupos.vencidos.length
+  const porRenovar = grupos['por-renovar'].length
   // Lo que se cerró este mes, por el día en Lima en que se cerró.
-  const hoy = hoyLima()
   const concluidosDelMes = grupos.concluidos.filter((t) => t.concluido_en && diaLima(t.concluido_en).slice(0, 7) === hoy.slice(0, 7)).length
   const porResponder = aprueba ? grupos['por-anular'].length : 0
   // Las cifras de todo lo que ve quien mira; con una búsqueda contarían solo lo encontrado.
@@ -147,6 +158,7 @@ export default async function PaginaTramites({ searchParams }: PageProps<'/trami
   const resumen = [
     porResponder > 0 ? `${porResponder} ${porResponder === 1 ? 'anulación espera' : 'anulaciones esperan'} tu visto.` : null,
     vencidos > 0 ? `${vencidos} ${vencidos === 1 ? 'trámite pasó' : 'trámites pasaron'} su fecha límite.` : null,
+    porRenovar > 0 ? `${porRenovar} ${porRenovar === 1 ? 'concluido tiene' : 'concluidos tienen'} su documento vencido, en «Por renovar».` : null,
     !gestiona && !aprueba ? 'Solo consulta.' : null,
   ].filter(Boolean)
 
@@ -155,9 +167,9 @@ export default async function PaginaTramites({ searchParams }: PageProps<'/trami
       <EncabezadoPagina
         titulo="Trámites"
         descripcion={resumen.length > 0 ? resumen.join(' ') : undefined}
-        ayuda="Los trámites de las unidades de los clientes (tarjeta de propiedad, placas, certificados) y los de la empresa (licencias, SOAT, permisos). Quien lleva los trámites registra cada uno con su número TR y anota en qué va: por iniciar, en trámite u observado por la entidad. Al terminar una OT, el sistema abre solo su tarjeta de propiedad (y las placas, si la unidad no tiene), con la fecha límite de la regla de la OT. En su ficha guarda el expediente (el cargo, los recibos, las gestiones) y lo cierra al subir el documento que entrega la entidad. Lo que se renueva abre su renovación solo al acercarse el vencimiento de su documento, o antes con «Renovar ahora». El sistema le avisa en la campana cuando se agrega uno y al llegar los días de aviso de su tipo antes de la fecha límite; lo que pasó su fecha límite, también a Gerencia. Un trámite no se borra: se pide su anulación con el motivo y Gerencia la aprueba."
+        ayuda="Los trámites de las unidades de los clientes (tarjeta de propiedad, placas, certificados) y los de la empresa (licencias, SOAT, permisos). Quien lleva los trámites registra cada uno con su número TR y anota en qué va: por iniciar, en trámite u observado por la entidad. Al terminar una OT, el sistema abre solo su tarjeta de propiedad (y las placas, si la unidad no tiene), con la fecha límite de la regla de la OT. En su ficha guarda el expediente (el cargo, los recibos, las gestiones) y lo cierra al subir el documento que entrega la entidad. Lo que se renueva abre su renovación solo al acercarse el vencimiento de su documento, o antes con «Renovar ahora». Un documento que ya venció también se renueva: el que está en el sistema y se renueva sale en «Por renovar»; si no sale ahí, regístralo y pon en «Fecha límite» el día en que venció; sale como vencido hasta que lo cierres con el nuevo. El sistema le avisa en la campana cuando se agrega uno y al llegar los días de aviso de su tipo antes de la fecha límite; lo que pasó su fecha límite, también a Gerencia. Un trámite no se borra: se pide su anulación con el motivo y Gerencia la aprueba."
         migas={[{ titulo: 'Trámites' }]}
-        acciones={gestiona && enUso.length > 0 && <RegistrarTramite tipos={enUso} unidades={unidades} hoy={hoyLima()} />}
+        acciones={gestiona && enUso.length > 0 && <RegistrarTramite tipos={enUso} unidades={unidades} hoy={hoy} />}
         estado={gestiona ? <EstadoDelTramite /> : undefined}
       />
       {/* Solo al llegar: el buscador conserva los demás parámetros y el aviso seguía mientras se buscaba. */}
@@ -205,7 +217,9 @@ export default async function PaginaTramites({ searchParams }: PageProps<'/trami
                   : vista === 'por-vencer'
                     ? { titulo: 'Nada por vencer', descripcion: 'Aquí sale el trámite en curso cuando entra en los días de aviso de su tipo antes de su fecha límite.' }
                   : vista === 'vencidos'
-                    ? { titulo: 'Ningún trámite vencido', descripcion: 'Aquí sale el trámite en curso que pasó su fecha límite sin concluir. También le llega el aviso a Gerencia.' }
+                    ? { titulo: 'Ningún trámite vencido', descripcion: 'Aquí sale el trámite en curso que pasó su fecha límite sin concluir. También le llega el aviso a Gerencia. El concluido cuyo documento ya venció está en «Por renovar».' }
+                  : vista === 'por-renovar'
+                    ? { titulo: 'Ningún documento por renovar', descripcion: 'Aquí sale el trámite concluido cuyo documento ya venció y todavía no tiene su renovación. Se abre desde su ficha, con «Renovar ahora».' }
                   : vista === 'observados'
                     ? { titulo: 'Ningún trámite observado', descripcion: 'Cuando una entidad observa un trámite, quien lo lleva lo marca «Observado» con lo que pide subsanar, y sale aquí.' }
                   : vista === 'concluidos'
@@ -220,11 +234,11 @@ export default async function PaginaTramites({ searchParams }: PageProps<'/trami
         {gestiona && cifras}
         {alTope && (
           <p className="text-xs text-texto-suave">
-            Se muestran todos los trámites en curso, los {MAXIMO_CONCLUIDOS} concluidos más recientes y los {MAXIMO_ANULADOS} anulados más recientes. Busca para
-            encontrar uno más viejo.
+            Se muestran todos los trámites en curso y los que falta renovar, los {MAXIMO_CONCLUIDOS} concluidos más recientes y los {MAXIMO_ANULADOS} anulados más
+            recientes. Busca para encontrar uno más viejo.
           </p>
         )}
-        {veElCatalogo && <Catalogo tipos={tipos} gestiona={gestiona} />}
+        {veElCatalogo && <Catalogo tipos={tipos} gestiona={gestiona} abierto={params.tipos === 'ver'} />}
       </div>
     </>
   )
@@ -335,13 +349,18 @@ function Plazo({ tramite: t }: { tramite: Tramite }) {
 
 function Situacion({ tramite: t }: { tramite: Tramite }) {
   const s = SITUACION_TRAMITE[t.situacion]
+  const hoy = hoyLima()
+  const vigencia = vigenciaDelDocumento(t, hoy)
   return (
     <div className="space-y-1">
       {s ? <Insignia tono={s.tono}>{s.etiqueta}</Insignia> : <span className="text-sm text-texto">{t.situacion}</span>}
       {/* Del concluido, lo que importa después: hasta cuándo vale su documento, o de cuándo es. */}
       {t.situacion === 'CONCLUIDO' && (t.vigente_hasta || t.fecha_conclusion) && (
-        <p className="tabular text-xs text-texto-suave" data-cierre>
-          {t.vigente_hasta ? `Vale hasta el ${fecha(t.vigente_hasta)}` : `Documento del ${fecha(t.fecha_conclusion)}`}
+        // En rojo solo lo que falta renovar.
+        <p className={cn('tabular text-xs', faltaRenovar(t, hoy) ? 'font-medium text-peligro' : 'text-texto-suave')} data-cierre={vigencia ?? ''}>
+          {vigencia ? `${vigencia === 'vigente' ? 'Vale hasta el' : 'Venció el'} ${fecha(t.vigente_hasta)}` : `Documento del ${fecha(t.fecha_conclusion)}`}
+          {vigencia === 'renovado' && t.renovado_numero && ` · se renueva con el ${t.renovado_numero}`}
+          {vigencia === 'vencido' && t.renovado_con && ' · su renovación se anuló'}
         </p>
       )}
     </div>
@@ -352,10 +371,16 @@ function Situacion({ tramite: t }: { tramite: Tramite }) {
  * El catálogo de tipos, al final: se toca poco. Quien lleva los trámites lo
  * amplía y lo corrige; Gerencia y Administración lo consultan.
  */
-function Catalogo({ tipos, gestiona }: { tipos: TipoDeTramite[]; gestiona: boolean }) {
+function Catalogo({ tipos, gestiona, abierto }: {
+  tipos: TipoDeTramite[]
+  gestiona: boolean
+  /** La ficha manda aquí a activar un tipo (`?tipos=ver#tipo-…`): sale abierto. */
+  abierto: boolean
+}) {
   return (
     <SeccionDesplegable
       id="tipos-de-tramite"
+      abierta={abierto}
       titulo={`Tipos de trámite · ${tipos.filter((t) => t.activo).length}`}
       descripcion="Qué trámites se llevan, ante qué entidad, con cuántos días de anticipación se avisa su vencimiento y cuáles se abren solos al terminar la unidad de una OT de fabricación."
       className="scroll-mt-24"
@@ -375,7 +400,7 @@ function Catalogo({ tipos, gestiona }: { tipos: TipoDeTramite[]; gestiona: boole
               <h3 className="text-xs font-semibold tracking-wide text-texto-suave uppercase">{AMBITO_TRAMITE[ambito].etiqueta}</h3>
               <ul className="mt-1 divide-y divide-borde">
                 {delAmbito.map((t) => (
-                  <li key={t.id} className="flex items-start justify-between gap-x-4 py-2" data-tipo={t.nombre} data-activo={t.activo}>
+                  <li key={t.id} id={`tipo-${t.id}`} className="flex scroll-mt-24 items-start justify-between gap-x-4 py-2" data-tipo={t.nombre} data-activo={t.activo}>
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-texto">
                         {t.nombre}
