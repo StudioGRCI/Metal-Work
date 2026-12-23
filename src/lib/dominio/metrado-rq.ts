@@ -53,6 +53,25 @@ export function cuentaDelMetrado(m: MetradoParaExplicar, unidad: string): string
   return `Diseño metró ${cifra(m.metrado)}${u}${planos}${antes}${pasa}.`
 }
 
+export type DecisionDelMetrado = 'AUTORIZADO' | 'RECHAZADO'
+
+/** Lo que Requerimientos decidió de cada insumo de un RQ, en un texto que se compara: «1:AUTORIZADO 3:RECHAZADO». */
+export const textoDeDecisiones = (decisiones: Iterable<readonly [number, DecisionDelMetrado]>) =>
+  [...decisiones]
+    .sort(([a], [b]) => a - b)
+    .map(([item, decision]) => `${item}:${decision}`)
+    .join(' ')
+
+/** De vuelta de `textoDeDecisiones`: la decisión, por el número del insumo. */
+export const leerDecisiones = (texto: string | null) =>
+  new Map(
+    (texto ?? '')
+      .split(' ')
+      .filter(Boolean)
+      .map((d) => d.split(':'))
+      .map(([item, decision]) => [Number(item), decision as DecisionDelMetrado]),
+  )
+
 /** «1», «1 y 2», «1, 2 y 3». */
 export const listaDeItems = (items: number[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} y ${items.at(-1)}`)
 

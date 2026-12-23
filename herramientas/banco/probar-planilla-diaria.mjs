@@ -357,9 +357,10 @@ let numeroPlanilla = null
   await pagina.screenshot({ path: join(CAPTURAS, 'pd-07-rrhh-horas-extras.png'), fullPage: true })
 
   await filaElena.locator('[data-decidir="PAGAR"]').click()
-  await filaElena.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  // La decidida sigue en su sitio y dice cómo quedó (`ListaQueSeDecide`).
+  await filaElena.locator('[data-decidida]').waitFor({ timeout: 15000 }).catch(() => {})
   await filaMario.locator('[data-decidir="RESERVAR"]').click()
-  await filaMario.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  await filaMario.locator('[data-decidida]').waitFor({ timeout: 15000 }).catch(() => {})
   const decisiones = await consulta(
     `select t.nombres, d.decision, d.horas::float from horas_extras_decisiones d join trabajadores t on t.id = d.trabajador_id
       where d.trabajador_id = any($1) and d.anulado_en is null order by 1`,

@@ -24,6 +24,9 @@ const esquema = z.object({
   especificacion_tecnica: z.string().trim().max(300, 'La especificación pasa de 300 letras.').optional(),
 })
 
+/** Con qué datos quedó el que se confirmó. */
+export type MaterialGuardado = { descripcion: string; codigo: string; categoriaId: string; unidadId: string; especificacion: string }
+
 /**
  * Almacén revisa el material que Logística dio de alta: lo deja como está o lo
  * corrige (nombre, categoría, unidad, código, especificación) y queda confirmado.
@@ -32,7 +35,7 @@ const esquema = z.object({
  * toca el material que Logística dejó por revisar; el resto del catálogo sigue
  * siendo de Diseño.
  */
-export async function revisarMaterialNuevo(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
+export async function revisarMaterialNuevo(_previo: unknown, datos: FormData): Promise<ResultadoAccion<MaterialGuardado>> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'almacen.recibir')) return { ok: false, error: 'No tienes permiso para revisar materiales nuevos.' }
 
@@ -56,7 +59,17 @@ export async function revisarMaterialNuevo(_previo: unknown, datos: FormData): P
   revalidatePath('/almacen/kardex')
   revalidatePath('/compras/ordenes')
 
-  return { ok: true, mensaje: `«${fila.descripcion}» quedó confirmado con el código ${fila.codigo}.${avisoDeOrdenes(fila.cambio === true, fila.en_ordenes ?? 0, fila.avisados ?? 0)}` }
+  return {
+    ok: true,
+    mensaje: `«${fila.descripcion}» quedó confirmado con el código ${fila.codigo}.${avisoDeOrdenes(fila.cambio === true, fila.en_ordenes ?? 0, fila.avisados ?? 0)}`,
+    datos: {
+      descripcion: fila.descripcion ?? v.descripcion,
+      codigo: fila.codigo ?? v.codigo,
+      categoriaId: v.categoria_id,
+      unidadId: v.unidad_medida_id,
+      especificacion: v.especificacion_tecnica ?? '',
+    },
+  }
 }
 
 /**

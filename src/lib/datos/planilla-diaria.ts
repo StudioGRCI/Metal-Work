@@ -392,6 +392,27 @@ export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
   )
 }
 
+/** La persona y el día: la llave de una jornada con horas extras. */
+export const llaveDeLaJornada = (f: { trabajador_id: string; fecha: string }) => `${f.trabajador_id}-${f.fecha}`
+
+/**
+ * Cuántas veces se anuló lo decidido de cada jornada. Con las horas ya decididas dice si
+ * la que espera es la misma de antes o volvió a esperar: anulada, trae las mismas horas.
+ */
+export async function vecesQueSeAnularonLasExtras(): Promise<Map<string, number>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('horas_extras_decisiones')
+    .select('trabajador_id, fecha')
+    .not('anulado_en', 'is', null)
+    .order('anulado_en', { ascending: false })
+    .limit(1000)
+  if (error) throw new Error(`No se pudieron leer las decisiones anuladas de horas extras: ${error.message}`)
+  const veces = new Map<string, number>()
+  for (const f of data ?? []) veces.set(llaveDeLaJornada(f), (veces.get(llaveDeLaJornada(f)) ?? 0) + 1)
+  return veces
+}
+
 /** El saldo de horas reservadas de cada persona que alguna vez tuvo. */
 export type SaldoDeHoras = { trabajador_id: string; nombre: string; cargo: string | null; reservadas: number; usadas: number; saldo: number }
 

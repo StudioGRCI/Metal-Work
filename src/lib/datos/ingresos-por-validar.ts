@@ -45,6 +45,9 @@ export type EntregaPorValidar = {
   lineas: LineaPorValidar[]
 }
 
+/** Cómo quedó la compra que Almacén validó. `FALTA`: de algún material no llegó todo, y se recibe después. */
+export type IngresoValidado = 'VALIDADO' | 'OBSERVADO' | 'FALTA'
+
 /**
  * Lo que el conductor dejó en almacén y Almacén todavía no valida, agrupado
  * por compra y la más antigua primero. La base lo entrega por función: las
@@ -127,4 +130,27 @@ export async function ingresosPorValidar(): Promise<{
     e.dias = dias?.[i] ?? null
   })
   return { entregas, sinLeer }
+}
+
+/**
+ * Cómo quedaron las compras validadas en las últimas 24 horas, por su id: la que
+ * estaba a la vista y validó otra persona lo dice en su sitio (`ListaQueSeDecide`).
+ */
+export async function ingresosRecienValidados(): Promise<Record<string, { estado: IngresoValidado }>> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from('ingresos_pendientes_almacen')
+    .select('orden_compra_id, estado, cantidad, cantidad_validada')
+    .neq('estado', 'PENDIENTE')
+    .gte('validado_en', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+    .order('validado_en', { ascending: false })
+  if (error) throw new Error(`No se pudo leer cómo quedaron los ingresos validados: ${error.message}`)
+  const quedaron: Record<string, { estado: IngresoValidado }> = {}
+  for (const f of data ?? []) {
+    const antes = quedaron[f.orden_compra_id]?.estado
+    // `cantidad_validada` queda vacía si de esa línea no llegó nada.
+    const suyo: IngresoValidado = Number(f.cantidad_validada ?? 0) < Number(f.cantidad) ? 'FALTA' : f.estado === 'OBSERVADO' ? 'OBSERVADO' : 'VALIDADO'
+    if (!antes || antes === 'VALIDADO' || suyo === 'FALTA') quedaron[f.orden_compra_id] = { estado: suyo }
+  }
+  return quedaron
 }

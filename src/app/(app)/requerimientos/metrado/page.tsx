@@ -1,10 +1,12 @@
 import Link from 'next/link'
+import { Fragment } from 'react'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { ListaQueSeDecide, MientrasEspera } from '@/components/ui/lista-que-se-decide'
 import { Recorrido } from '@/components/ui/recorrido'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
@@ -13,13 +15,12 @@ import { recorridoDeRequerimientos, type Recorridos } from '@/lib/datos/recorrid
 import { cargarRequerimientos, type RequerimientoListado } from '@/lib/datos/requerimientos'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { enlaceDisenoCodigo, enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
-import { cuentaDelMetrado, ESTADO_METRADO } from '@/lib/dominio/metrado-rq'
+import { cuentaDelMetrado, ESTADO_METRADO, textoDeDecisiones } from '@/lib/dominio/metrado-rq'
 import { describirRecorridoDelRequerimiento, type PasoDelRecorrido } from '@/lib/dominio/recorrido'
 import { cantidad, fecha, fechaHora } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
-import { ConAvisos } from '../atencion/avisos'
-import { VistoDelRequerimiento, type InsumoPorAutorizar } from './visto'
+import { TarjetaDelRq, VistoDelRequerimiento, type InsumoPorAutorizar } from './visto'
 
 export const metadata = { title: 'Insumos por autorizar' }
 
@@ -113,7 +114,75 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
   const desde = (r: RequerimientoListado) => ahora(r)?.en ?? r.creado_en
   porAutorizar.sort((a, b) => desdeElSustento(a).localeCompare(desdeElSustento(b)))
   sinSustento.sort((a, b) => desde(a).localeCompare(desde(b)))
+  // Lo que ya se decidió de cada RQ, para que la tarjeta diga cómo quedó (`ListaQueSeDecide`).
+  const decisiones = (r: RequerimientoListado) =>
+    textoDeDecisiones(
+      r.lineas.flatMap((l) => {
+        const decision = metrado.get(l.id)?.decision
+        return decision ? [[l.item, decision] as const] : []
+      }),
+    )
   const hayAlgo = porAutorizar.length + sinSustento.length + autorizados.length > 0
+
+  const filas = porAutorizar.map((r) => {
+    const insumos = de(r, ['POR_AUTORIZAR']).map((l): InsumoPorAutorizar => {
+      const m = metrado.get(l.id)!
+      return {
+        item: l.item,
+        sustentado: m.sustentado_en ?? '',
+        pedido: `${cantidad(l.cantidad)} ${l.unidad} ${l.descripcion}`,
+        cuenta: cuentaDelMetrado(m, l.unidad),
+        sustento: m.sustento,
+        // Por su puesto, como «Pidió»: nunca el nombre de la persona (decisión del 2026-11-25).
+        firma: [sustento(r, m.sustentado_en), m.sustentado_en ? fechaHora(m.sustentado_en) : null].filter(Boolean).join(', ') || null,
+      }
+    })
+    return {
+      id: r.id,
+      pedido: insumos.map((i) => `${i.item}@${i.sustentado}`).join(' '),
+      muestra: insumos.map((i) => `${i.pedido}|${i.cuenta}`).join('\n'),
+      nodo: (
+        <TarjetaDelRq id={r.id} numero={r.numero}>
+          {/* Si el recorrido dice que lo tiene otro (un insumo espera sustento), se dice quién. */}
+          <CabeceraDelRq
+            rq={r}
+            cargaMetrado={cargaMetrado}
+            veMetrado={veMetrado}
+            pidio={pidio(r)}
+            espera={ahora(r)}
+            verQuien={!autoriza || ahora(r)?.paso !== 'VISTO_DISENO'}
+          />
+          <OtrosQueFrenan rq={r} items={de(r, ['SIN_SUSTENTO', 'RECHAZADO']).map((l) => l.item)} autoriza={autoriza} />
+          {autoriza ? (
+            <VistoDelRequerimiento id={r.id} numero={r.numero} insumos={insumos} decisiones={decisiones(r)} />
+          ) : (
+            <InsumosEnConsulta insumos={insumos} />
+          )}
+        </TarjetaDelRq>
+      ),
+    }
+  })
+  const vacia = (
+    <Tarjeta>
+      {q ? (
+        <SinDatos
+          enTabla={false}
+          titulo={autoriza ? 'Nada de lo que espera tu visto coincide' : 'Nada de lo que espera el visto de Requerimientos coincide'}
+          descripcion={`Ningún requerimiento por autorizar coincide con «${q}». Prueba con otro código o borra la búsqueda.`}
+        />
+      ) : (
+        <SinDatos
+          enTabla={false}
+          titulo={autoriza ? 'Nada espera tu visto' : 'Nada espera el visto de Requerimientos'}
+          descripcion={
+            autoriza
+              ? 'Cuando un requerimiento pida más de lo que dice el metrado y quien lo pidió escriba por qué, aparece aquí y te llega el aviso.'
+              : 'Cuando un requerimiento pida más de lo que dice el metrado y quien lo pidió escriba por qué, aparece aquí hasta que Requerimientos lo autorice o no.'
+          }
+        />
+      )}
+    </Tarjeta>
+  )
 
   return (
     <>
@@ -149,63 +218,29 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
           </p>
         )}
 
-        <ConAvisos>
-          <section aria-labelledby="por-autorizar" className="space-y-3">
-            <h2 id="por-autorizar" className="text-sm font-semibold text-texto">
-              {autoriza ? 'Esperan tu visto' : 'Esperan el visto de Requerimientos'} <span className="tabular font-normal text-texto-suave">· {porAutorizar.length}</span>
-            </h2>
-            {porAutorizar.length === 0 ? (
-              <Tarjeta>
-                {q ? (
-                  <SinDatos
-                    enTabla={false}
-                    titulo={autoriza ? 'Nada de lo que espera tu visto coincide' : 'Nada de lo que espera el visto de Requerimientos coincide'}
-                    descripcion={`Ningún requerimiento por autorizar coincide con «${q}». Prueba con otro código o borra la búsqueda.`}
-                  />
-                ) : (
-                  <SinDatos
-                    enTabla={false}
-                    titulo={autoriza ? 'Nada espera tu visto' : 'Nada espera el visto de Requerimientos'}
-                    descripcion={
-                      autoriza
-                        ? 'Cuando un requerimiento pida más de lo que dice el metrado y quien lo pidió escriba por qué, aparece aquí y te llega el aviso.'
-                        : 'Cuando un requerimiento pida más de lo que dice el metrado y quien lo pidió escriba por qué, aparece aquí hasta que Requerimientos lo autorice o no.'
-                    }
-                  />
-                )}
-              </Tarjeta>
-            ) : (
-              porAutorizar.map((r) => (
-                <Tarjeta key={r.id} className="overflow-hidden" data-rq={r.numero} data-fila-de={r.id}>
-                  {/* Si el recorrido dice que lo tiene otro (un insumo espera sustento), se dice quién. */}
-                  <CabeceraDelRq
-                    rq={r}
-                    cargaMetrado={cargaMetrado}
-                    veMetrado={veMetrado}
-                    pidio={pidio(r)}
-                    espera={ahora(r)}
-                    verQuien={!autoriza || ahora(r)?.paso !== 'VISTO_DISENO'}
-                  />
-                  <OtrosQueFrenan rq={r} items={de(r, ['SIN_SUSTENTO', 'RECHAZADO']).map((l) => l.item)} autoriza={autoriza} />
-                  {(() => {
-                    const insumos = de(r, ['POR_AUTORIZAR']).map((l) => {
-                      const m = metrado.get(l.id)!
-                      return {
-                        item: l.item,
-                        pedido: `${cantidad(l.cantidad)} ${l.unidad} ${l.descripcion}`,
-                        cuenta: cuentaDelMetrado(m, l.unidad),
-                        sustento: m.sustento,
-                        // Por su puesto, como «Pidió»: nunca el nombre de la persona (decisión del 2026-11-25).
-                        firma: [sustento(r, m.sustentado_en), m.sustentado_en ? fechaHora(m.sustentado_en) : null].filter(Boolean).join(', ') || null,
-                      }
-                    })
-                    return autoriza ? <VistoDelRequerimiento id={r.id} numero={r.numero} insumos={insumos} /> : <InsumosEnConsulta insumos={insumos} />
-                  })()}
-                </Tarjeta>
-              ))
-            )}
-          </section>
-        </ConAvisos>
+        <section aria-labelledby="por-autorizar" className="space-y-3">
+          <h2 id="por-autorizar" className="text-sm font-semibold text-texto">
+            {autoriza ? 'Esperan tu visto' : 'Esperan el visto de Requerimientos'} <span className="tabular font-normal text-texto-suave">· {porAutorizar.length}</span>
+          </h2>
+          {autoriza ? (
+            // Siempre puesta, también vacía: guarda el que se acaba de decidir. Otra búsqueda es otra lista.
+            <ListaQueSeDecide
+              key={q}
+              filas={filas}
+              comoQuedaron={Object.fromEntries(
+                abiertos.flatMap((r) => {
+                  const estado = decisiones(r)
+                  return estado ? [[r.id, { estado }]] : []
+                }),
+              )}
+              vacia={vacia}
+            />
+          ) : filas.length === 0 ? (
+            vacia
+          ) : (
+            filas.map((f) => <Fragment key={f.id}>{f.nodo}</Fragment>)
+          )}
+        </section>
 
         {sinSustento.length > 0 && (
           <section aria-labelledby="sin-sustento" className="space-y-3">
@@ -365,7 +400,9 @@ function CabeceraDelRq({
         <span className="text-sm text-texto">
           {rq.area} · <span className="font-mono font-medium">{rq.codigo_interno}</span>
         </span>
-        <DiasEnEspera dias={espera?.dias} desde={espera?.en} quien={espera?.puesto} verQuien={verQuien} />
+        <MientrasEspera id={rq.id}>
+          <DiasEnEspera dias={espera?.dias} desde={espera?.en} quien={espera?.puesto} verQuien={verQuien} />
+        </MientrasEspera>
       </div>
       {pidio && (
         <p className="text-sm text-texto" data-pidio>

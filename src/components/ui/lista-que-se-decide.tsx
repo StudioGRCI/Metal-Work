@@ -1,7 +1,8 @@
 'use client'
 
-import { Component, createContext, createRef, useContext, useState } from 'react'
+import { Component, createContext, useContext, useState } from 'react'
 
+import { TR } from '@/components/ui/tabla'
 import { cn } from '@/lib/utils'
 
 /**
@@ -9,7 +10,14 @@ import { cn } from '@/lib/utils'
  * que ya se decidió puede volver a esperar, y es otro. `muestra`: lo que la fila enseña
  * y pudo cambiar mientras esperaba (el monto, la unidad), en un texto que se compara.
  */
-type Fila = { id: string; pedido: string; muestra: string; nodo: React.ReactNode }
+type Fila = {
+  id: string
+  pedido: string
+  muestra: string
+  nodo: React.ReactNode
+  /** Con `enTabla`, los `data-*` de su `<tr>`: `nodo` trae solo las celdas. */
+  datos?: Record<`data-${string}`, string>
+}
 type Dicho = { pedido: string; estado: string; texto: string }
 /**
  * Cómo quedó la fila. `texto`: lo que contestó la decisión tomada aquí; `null` si lo
@@ -46,17 +54,25 @@ export function ListaQueSeDecide({
   filas,
   comoQuedaron,
   vacia,
+  enTabla = false,
 }: {
   filas: Fila[]
   /**
    * El estado que la base da de las ya decididas, por el id de su fila. Manda sobre
    * lo que se dijo aquí (se aprobó y después se anuló) y dice cómo quedó la que
    * decidió otra persona, o la que se decidió aquí sin que llegara la respuesta.
-   * `muestra`, solo si se compara: la que cambió antes de que otra persona la decidiera
-   * no lo dice con su `pedido`, que sigue siendo el mismo.
+   * `muestra`, solo si se compara: la que cambió antes de decidirse no lo dice con su
+   * `pedido`, que sigue siendo el mismo. `pedido`, solo si la base sabe cuál se decidió.
    */
-  comoQuedaron: Record<string, { pedido: string; estado: string; muestra?: string }>
+  comoQuedaron: Record<string, { pedido?: string; estado: string; muestra?: string }>
   vacia?: React.ReactNode
+  /**
+   * Dentro de un `<tbody>`: cada fila es un `<tr>` y su `nodo`, las celdas. Sus columnas
+   * llevan ancho propio (`table-fixed`): si lo pone lo escrito, el texto que reemplaza a los
+   * botones estira la suya, las demás se angostan y las filas de abajo se corren. Por lo
+   * mismo, `vacia` lleva el `colSpan` exacto: uno de más les agrega una columna.
+   */
+  enTabla?: boolean
 }) {
   const [dichos, setDichos] = useState<ReadonlyMap<string, Dicho>>(new Map())
   const [recibidas, setRecibidas] = useState(filas)
@@ -78,17 +94,17 @@ export function ListaQueSeDecide({
     if (esperan.has(id)) {
       if (dicho) decididas.set(id, { ...dicho, cambio: false })
       else if (suyo) vuelven.set(id, suyo.estado)
-    } else if (dicho && (!base || (base.pedido === pedido && base.estado === dicho.estado))) {
-      decididas.set(id, { ...dicho, cambio: false })
     } else {
-      const cambio = base !== undefined && (base.pedido !== pedido || (base.muestra !== undefined && base.muestra !== muestra))
-      decididas.set(id, { estado: base?.estado ?? null, texto: null, cambio })
+      const otroPedido = base?.pedido !== undefined && base.pedido !== pedido
+      const cambio = otroPedido || (base?.muestra !== undefined && base.muestra !== muestra)
+      if (dicho && (!base || (!otroPedido && base.estado === dicho.estado))) decididas.set(id, { ...dicho, cambio })
+      else decididas.set(id, { estado: base?.estado ?? null, texto: null, cambio })
     }
   }
   return (
     <LoDecidido value={{ decididas, vuelven, pedidos, quedo }}>
       {vistas.map((f) => (
-        <Sitio key={f.id} decidida={decididas.has(f.id)}>
+        <Sitio key={f.id} decidida={decididas.has(f.id)} datos={f.datos} enTabla={enTabla}>
           {f.nodo}
         </Sitio>
       ))}
@@ -127,6 +143,16 @@ export function MientrasEspera({ id, children }: { id: string; children: React.R
   return useLoDecidido(id).dice === null ? children : null
 }
 
+/**
+ * La tarjeta de una lista que solo sale si hay algo que decidir, y que se queda hasta salir
+ * de la pantalla: al decidir la última se iba entera, con lo que acababa de pasar.
+ */
+export function MientrasHuboFilas({ hay, children }: { hay: boolean; children: React.ReactNode }) {
+  const [hubo, setHubo] = useState(hay)
+  if (hay && !hubo) setHubo(true)
+  return hay || hubo ? children : null
+}
+
 /** Las que ya estaban, donde estaban y con lo de ahora; las nuevas, al final. */
 function enSuSitio(vistas: Fila[], ahora: Fila[]): Fila[] {
   const nuevas = new Map(ahora.map((f) => [f.id, f]))
@@ -141,18 +167,21 @@ function enSuSitio(vistas: Fila[], ahora: Fila[]): Fila[] {
  * el teléfono). Es una clase porque solo `getSnapshotBeforeUpdate` mide justo
  * antes de que cambie.
  */
-class Sitio extends Component<{ decidida: boolean; children: React.ReactNode }> {
-  caja = createRef<HTMLDivElement>()
+class Sitio extends Component<{ decidida: boolean; enTabla: boolean; datos?: Fila['datos']; children: React.ReactNode }> {
+  caja: HTMLElement | null = null
   mira: ResizeObserver | null = null
+  ponerCaja = (caja: HTMLElement | null) => {
+    this.caja = caja
+  }
 
   getSnapshotBeforeUpdate(antes: { decidida: boolean }): number | null {
-    return this.props.decidida && !antes.decidida ? (this.caja.current?.offsetHeight ?? null) : null
+    return this.props.decidida && !antes.decidida ? (this.caja?.offsetHeight ?? null) : null
   }
 
   componentDidUpdate(antes: { decidida: boolean }, _estado: unknown, alto: number | null) {
     if (this.props.decidida === antes.decidida) return
     this.soltar()
-    if (this.caja.current && alto !== null) this.guardar(this.caja.current, alto)
+    if (this.caja && alto !== null) this.guardar(this.caja, alto)
   }
 
   componentWillUnmount() {
@@ -162,10 +191,11 @@ class Sitio extends Component<{ decidida: boolean; children: React.ReactNode }> 
   /**
    * El alto vale para el ancho en que se midió: al girar el teléfono dejaba un hueco en
    * cada decidida. Los píxeles de una barra de desplazamiento que sale o se va no cuentan.
+   * En la fila de una tabla el mínimo lo pone `height`: `min-height` ahí no hace nada.
    */
-  guardar(caja: HTMLDivElement, alto: number) {
+  guardar(caja: HTMLElement, alto: number) {
     const ancho = caja.offsetWidth
-    caja.style.minHeight = `${alto}px`
+    caja.style[getComputedStyle(caja).display === 'table-row' ? 'height' : 'minHeight'] = `${alto}px`
     this.mira = new ResizeObserver(() => {
       if (Math.abs(caja.offsetWidth - ancho) > 24) this.soltar()
     })
@@ -175,15 +205,26 @@ class Sitio extends Component<{ decidida: boolean; children: React.ReactNode }> 
   soltar() {
     this.mira?.disconnect()
     this.mira = null
-    if (this.caja.current) this.caja.current.style.minHeight = ''
+    if (!this.caja) return
+    this.caja.style.height = ''
+    this.caja.style.minHeight = ''
   }
 
   render() {
-    // `grid`: la tarjeta llena el alto guardado. Y el navegador no se sujeta de la decidida:
-    // sus insignias pasan de dos renglones a uno, y Chrome bajaba la lista esos 24 px.
+    const { decidida, enTabla, datos, children } = this.props
+    // El navegador no se sujeta de la decidida: sus insignias pasan de dos renglones a uno,
+    // y Chrome bajaba la lista esos 24 px.
+    const sinSujetarse = decidida && '[overflow-anchor:none]'
+    if (enTabla)
+      return (
+        <TR ref={this.ponerCaja} className={cn(sinSujetarse)} {...datos}>
+          {children}
+        </TR>
+      )
+    // `grid`: la tarjeta llena el alto guardado.
     return (
-      <div ref={this.caja} className={cn('grid', this.props.decidida && '[overflow-anchor:none]')}>
-        {this.props.children}
+      <div ref={this.ponerCaja} className={cn('grid', sinSujetarse)}>
+        {children}
       </div>
     )
   }

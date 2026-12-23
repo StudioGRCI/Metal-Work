@@ -4,16 +4,34 @@ import { Ban, Banknote, CalendarMinus, PiggyBank } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { AvisoYaQuedo } from '@/components/ui/aviso-ya-quedo'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
+import { useLoDecidido } from '@/components/ui/lista-que-se-decide'
 import { Ventana } from '@/components/ui/ventana'
 import { yaEntroLaPrimeraVez } from '@/lib/acciones'
+import { DECISION_EXTRAS } from '@/lib/dominio/planilla-diaria'
 import { useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { cn } from '@/lib/utils'
 
 import { anularDecisionHorasExtras, anularUsoSaldo, decidirHorasExtras, guardarReglaHorasExtras, usarSaldoHoras } from './acciones'
+
+/** Lo que costaría pagarlas: sirve para decidir, y sobra si se reservaron. Lo que se paga se queda con su monto. */
+export function LoQueValen({ fila, children }: { fila: string; children: React.ReactNode }) {
+  const { dice } = useLoDecidido(fila)
+  return dice === null || (dice.estado === 'PAGAR' && !dice.cambio) ? <p className="text-xs text-texto-suave">{children}</p> : null
+}
+
+/** Cómo quedaron las horas de esa jornada: lo que contestó la base al decidirlas aquí, o lo que ella dice ahora. */
+function comoQuedaron({ estado, texto, cambio }: { estado: string | null; texto: string | null; cambio: boolean }) {
+  const etiqueta = DECISION_EXTRAS[estado ?? '']?.etiqueta.toLowerCase()
+  if (!etiqueta) return 'Ya no esperan decisión.'
+  if (cambio) return `Cambiaron y quedaron decididas: ${etiqueta}. Mira cuántas en «Lo decidido».`
+  return texto ?? `Ya decididas: ${etiqueta}.`
+}
 
 /**
  * Pagar o reservar las horas extras de una persona en un día, de un toque. El
@@ -25,15 +43,35 @@ import { anularDecisionHorasExtras, anularUsoSaldo, decidirHorasExtras, guardarR
  *
  * A quien cobra con recibo por honorarios no se le ofrece «Pagar»: la planilla
  * no le paga, y sus extras van en su recibo (migración 20270107100000).
+ *
+ * Decididas, los botones dejan su lugar a cómo quedaron y la fila no se mueve
+ * (`ListaQueSeDecide`): un segundo toque ahí no decide las horas de otra persona.
  */
-export function DecidirExtras({ id, trabajadorId, fecha, conRecibo = false }: { id: string; trabajadorId: string; fecha: string; conRecibo?: boolean }) {
+export function DecidirExtras({
+  fila,
+  id,
+  trabajadorId,
+  fecha,
+  conRecibo = false,
+}: {
+  fila: string
+  id: string
+  trabajadorId: string
+  fecha: string
+  conRecibo?: boolean
+}) {
   const router = useRouter()
-  const { ejecutar, enviando, error } = useAccion(decidirHorasExtras, () => router.refresh(), {
-    refrescar: false,
-    documento: `${trabajadorId}:${fecha}`,
-  })
-  const yaEntro = yaEntroLaPrimeraVez(error)
+  const { dice, antes, quedo } = useLoDecidido(fila)
   const [elegida, setElegida] = useState<'PAGAR' | 'RESERVAR' | null>(null)
+  const { ejecutar, enviando, error } = useAccion(
+    decidirHorasExtras,
+    (r) => {
+      quedo({ estado: r.datos?.decision ?? '', texto: r.mensaje ?? '' })
+      router.refresh()
+    },
+    { refrescar: false, documento: `${trabajadorId}:${fecha}` },
+  )
+  const yaEntro = yaEntroLaPrimeraVez(error)
   function decidir(decision: 'PAGAR' | 'RESERVAR') {
     setElegida(decision)
     const datos = new FormData()
@@ -43,6 +81,19 @@ export function DecidirExtras({ id, trabajadorId, fecha, conRecibo = false }: { 
     datos.set('decision', decision)
     ejecutar(datos)
   }
+  if (dice)
+    return (
+      <div className="flex justify-end" data-decidida={dice.estado ?? ''}>
+        <AvisoEnfocado
+          soloSiQuedoSuelto
+          sinQuitarloAOtroAviso={dice.texto === null}
+          sinMoverLaPagina
+          className={cn('text-right text-xs sm:text-sm', (dice.texto === null || dice.cambio) && 'text-texto')}
+        >
+          {comoQuedaron(dice)}
+        </AvisoEnfocado>
+      </div>
+    )
   if (error && yaEntro) return <AvisoYaQuedo error={error} alVer={() => router.refresh()} className="flex flex-col items-end text-left" />
   return (
     <div className="space-y-1">
@@ -66,6 +117,11 @@ export function DecidirExtras({ id, trabajadorId, fecha, conRecibo = false }: { 
           Reservar
         </Boton>
       </div>
+      {antes && (
+        <p className="text-right text-xs text-aviso" data-vuelven-a-esperar>
+          Vuelven a esperar tu decisión: mira las horas de ahora.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-right text-xs text-peligro">
           {error}

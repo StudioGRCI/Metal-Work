@@ -2,14 +2,18 @@ import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { ListaQueSeDecide, MientrasHuboFilas } from '@/components/ui/lista-que-se-decide'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   decisionesHorasExtras,
   horasExtrasPorDecidir,
+  llaveDeLaJornada,
   reglaHorasExtras,
   saldoDeHoras,
   usosDelSaldo,
+  vecesQueSeAnularonLasExtras,
+  type DecisionExtras,
   type ExtrasPorDecidir,
 } from '@/lib/datos/planilla-diaria'
 import { cobranConRecibo } from '@/lib/datos/rrhh'
@@ -18,17 +22,20 @@ import { horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
-import { AnularExtras, DecidirExtras, FormularioReglaExtras, UsarSaldo } from './controles'
+import { AnularExtras, DecidirExtras, FormularioReglaExtras, LoQueValen, UsarSaldo } from './controles'
 
 export const metadata = { title: 'Horas extras' }
 
-/** Una jornada con horas extras por decidir: quién, cuántas, lo que valen y sus botones. */
-function FilaDeExtras({ e, regla, decide }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; decide: boolean }) {
+/** Lo que se decide de una jornada, en un texto que se compara con lo que quedó decidido. */
+const horasQueSeDeciden = (horas: number, tramo1: number, tramo2: number) => [horas, tramo1, tramo2].join('|')
+
+/** Las celdas de una jornada con horas extras por decidir: quién, cuántas, lo que valen y sus botones. */
+function CeldasDeExtras({ e, regla, decide }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; decide: boolean }) {
   const pago = e.remuneracion === null ? null : montoExtras(valorHora(e.remuneracion), e.tramo1, e.tramo2, regla)
   // El recargo solo: lo que se paga de más que la hora normal.
   const recargo = e.remuneracion === null || pago === null ? null : Math.round((pago - valorHora(e.remuneracion) * (e.tramo1 + e.tramo2)) * 100) / 100
   return (
-    <TR data-extras={e.nombre}>
+    <>
       <TD>
         <p className="font-medium text-texto">{e.nombre}</p>
         <p className="text-xs text-texto-suave">
@@ -47,19 +54,87 @@ function FilaDeExtras({ e, regla, decide }: { e: ExtrasPorDecidir; regla: ReglaH
             .join(' · ')}
         </p>
         {decide && (
-          <p className="text-xs text-texto-suave">
+          <LoQueValen fila={llaveDeLaJornada(e)}>
             {pago === null
               ? 'Sin remuneración'
               : `${e.cobra_con_recibo ? 'Para sumar a su recibo' : 'Pagarlas'}: ${moneda(pago)}${recargo !== null && recargo > 0 ? ` (recargo ${moneda(recargo)})` : ''}`}
-          </p>
+          </LoQueValen>
         )}
       </TD>
       {decide && (
         <TD className="text-right">
-          <DecidirExtras id={crypto.randomUUID()} trabajadorId={e.trabajador_id} fecha={e.fecha} conRecibo={e.cobra_con_recibo} />
+          <DecidirExtras
+            fila={llaveDeLaJornada(e)}
+            id={crypto.randomUUID()}
+            trabajadorId={e.trabajador_id}
+            fecha={e.fecha}
+            conRecibo={e.cobra_con_recibo}
+          />
         </TD>
       )}
-    </TR>
+    </>
+  )
+}
+
+/**
+ * Las jornadas por decidir. Para quien las decide, la decidida se queda en su sitio y dice
+ * cómo quedó: al irse, la de otra persona subía con «Pagar» debajo del dedo y un segundo
+ * toque decidía esas horas. Las columnas llevan ancho propio para que nada se corra.
+ */
+function TablaDeExtras({
+  extras,
+  regla,
+  decide,
+  decisiones,
+  vecesAnuladas,
+  vacia,
+}: {
+  extras: ExtrasPorDecidir[]
+  regla: ReglaHorasExtras
+  decide: boolean
+  decisiones: DecisionExtras[]
+  vecesAnuladas: Map<string, number>
+  vacia: React.ReactNode
+}) {
+  const celdas = (e: ExtrasPorDecidir) => <CeldasDeExtras e={e} regla={regla} decide={decide} />
+  // De la más vieja a la más nueva: la última que sigue en pie es la que vale.
+  const vigentes = decisiones.filter((d) => !d.anulado_en).sort((a, b) => a.creado_en.localeCompare(b.creado_en))
+  return (
+    <Tabla className="table-fixed">
+      <TablaCabecera>
+        <tr>
+          <TH>Persona y día</TH>
+          <TH className={decide ? 'w-28 text-right sm:w-72' : 'w-40 text-right sm:w-72'}>Extras</TH>
+          {decide && <TH className="w-32 text-right sm:w-60">Acción</TH>}
+        </tr>
+      </TablaCabecera>
+      <tbody>
+        {decide ? (
+          <ListaQueSeDecide
+            enTabla
+            filas={extras.map((e) => ({
+              id: llaveDeLaJornada(e),
+              pedido: `${e.extras - e.por_decidir}:${vecesAnuladas.get(llaveDeLaJornada(e)) ?? 0}`,
+              muestra: horasQueSeDeciden(e.por_decidir, e.tramo1, e.tramo2),
+              datos: { 'data-extras': e.nombre },
+              nodo: celdas(e),
+            }))}
+            comoQuedaron={Object.fromEntries(
+              vigentes.map((d) => [llaveDeLaJornada(d), { estado: d.decision, muestra: horasQueSeDeciden(d.horas, d.horas_tramo1, d.horas_tramo2) }]),
+            )}
+            vacia={vacia}
+          />
+        ) : extras.length === 0 ? (
+          vacia
+        ) : (
+          extras.map((e) => (
+            <TR key={llaveDeLaJornada(e)} data-extras={e.nombre}>
+              {celdas(e)}
+            </TR>
+          ))
+        )}
+      </tbody>
+    </Tabla>
   )
 }
 
@@ -68,18 +143,21 @@ export default async function PaginaHorasExtras() {
   const decide = editaComoRrhh(perfil, 'planilla_diaria.preparar')
   const hoy = hoyLima()
 
-  const [extras, saldos, decisiones, usos, regla, conReciboDe] = await Promise.all([
+  const [extras, saldos, decisiones, usos, regla, conReciboDe, vecesAnuladas] = await Promise.all([
     horasExtrasPorDecidir(),
     saldoDeHoras(),
     decisionesHorasExtras(),
     usosDelSaldo(),
     reglaHorasExtras(),
     cobranConRecibo(),
+    vecesQueSeAnularonLasExtras(),
   ])
   const porDecidir = extras.filter((e) => !e.cobra_con_recibo)
   const conRecibo = extras.filter((e) => e.cobra_con_recibo)
   const horasPorDecidir = porDecidir.reduce((n, e) => n + e.por_decidir, 0)
   const conSaldo = saldos.filter((s) => s.saldo > 0)
+  // Las de `TablaDeExtras`: persona y extras, y la acción solo para quien decide.
+  const columnas = decide ? 3 : 2
 
   return (
     <>
@@ -104,50 +182,43 @@ export default async function PaginaHorasExtras() {
             }
             ayuda={`Las ${horasCortas(regla.horas_tramo1)} primeras de cada día van con ${porcentajeCorto(regla.recargo_tramo1)} y las siguientes con ${porcentajeCorto(regla.recargo_tramo2)}.`}
           />
-          <Tabla>
-            <TablaCabecera>
-              <tr>
-                <TH>Persona y día</TH>
-                <TH className="text-right">Extras</TH>
-                {decide && <TH className="text-right">Acción</TH>}
-              </tr>
-            </TablaCabecera>
-            <tbody>
-              {porDecidir.length === 0 ? (
-                <SinDatos
-                  titulo="Sin horas extras por decidir"
-                  descripcion={`Aparecen cuando alguien pasa de ${JORNADA_HORAS} horas en un día en reportes ya validados por las dos áreas.`}
-                />
-              ) : (
-                porDecidir.map((e) => <FilaDeExtras key={`${e.trabajador_id}-${e.fecha}`} e={e} regla={regla} decide={decide} />)
-              )}
-            </tbody>
-          </Tabla>
+          <TablaDeExtras
+            extras={porDecidir}
+            regla={regla}
+            decide={decide}
+            decisiones={decisiones}
+            vecesAnuladas={vecesAnuladas}
+            vacia={
+              <SinDatos
+                colSpan={columnas}
+                titulo="Sin horas extras por decidir"
+                descripcion={`Aparecen cuando alguien pasa de ${JORNADA_HORAS} horas en un día en reportes ya validados por las dos áreas.`}
+              />
+            }
+          />
         </Tarjeta>
 
-        {conRecibo.length > 0 && (
+        <MientrasHuboFilas hay={conRecibo.length > 0}>
           <Tarjeta className="overflow-hidden" data-extras-con-recibo>
             <TarjetaCabecera
               titulo="De quien cobra con recibo por honorarios"
-              descripcion={`${horasCortas(conRecibo.reduce((n, e) => n + e.por_decidir, 0))} en ${conRecibo.length} ${conRecibo.length === 1 ? 'jornada' : 'jornadas'}. No van en la planilla: esperan al recibo que las sume.`}
+              descripcion={
+                conRecibo.length > 0
+                  ? `${horasCortas(conRecibo.reduce((n, e) => n + e.por_decidir, 0))} en ${conRecibo.length} ${conRecibo.length === 1 ? 'jornada' : 'jornadas'}. No van en la planilla: esperan al recibo que las sume.`
+                  : 'Nada por decidir. Las suyas no van en la planilla: esperan al recibo que las sume.'
+              }
               ayuda="Al cargar su recibo por honorarios se marca que el monto ya las suma, y dejan de esperar aquí. Si ese recibo no las lleva, siguen esperando al siguiente. También se pueden reservar para un permiso o un descanso."
             />
-            <Tabla>
-              <TablaCabecera>
-                <tr>
-                  <TH>Persona y día</TH>
-                  <TH className="text-right">Extras</TH>
-                  {decide && <TH className="text-right">Acción</TH>}
-                </tr>
-              </TablaCabecera>
-              <tbody>
-                {conRecibo.map((e) => (
-                  <FilaDeExtras key={`${e.trabajador_id}-${e.fecha}`} e={e} regla={regla} decide={decide} />
-                ))}
-              </tbody>
-            </Tabla>
+            <TablaDeExtras
+              extras={conRecibo}
+              regla={regla}
+              decide={decide}
+              decisiones={decisiones}
+              vecesAnuladas={vecesAnuladas}
+              vacia={<SinDatos colSpan={columnas} titulo="Nadie más espera su recibo" />}
+            />
           </Tarjeta>
-        )}
+        </MientrasHuboFilas>
 
         <Tarjeta className="overflow-hidden">
           <TarjetaCabecera

@@ -25,7 +25,7 @@ function repintar() {
  * la próxima planilla diaria con su recargo) o se reservan (pasan a su saldo).
  * Mismo permiso que `rrhh_decidir_horas_extras` (`planilla_diaria.preparar`).
  */
-export async function decidirHorasExtras(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+export async function decidirHorasExtras(_previo: unknown, formulario: FormData): Promise<ResultadoAccion<{ decision: 'PAGAR' | 'RESERVAR' }>> {
   const perfil = await exigirSesion()
   if (!editaComoRrhh(perfil, 'planilla_diaria.preparar')) return { ok: false, error: SIN_PERMISO }
   const analisis = z
@@ -52,6 +52,7 @@ export async function decidirHorasExtras(_previo: unknown, formulario: FormData)
   repintar()
   return {
     ok: true,
+    datos: { decision: d.decision },
     mensaje: d.decision === 'PAGAR' ? 'Se pagan: entran a la próxima planilla diaria.' : 'Reservadas: pasan a su saldo de horas.',
   }
 }

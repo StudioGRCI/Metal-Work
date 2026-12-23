@@ -204,7 +204,7 @@ async function recibirLoQueFalta(ancho, oc, sinEntregar, completa) {
   await conNota.locator('button[type="submit"]').click()
   const nota = alm.getByRole('status').filter({ hasText: /Lo observado le llegó a Logística/ })
   await nota.first().waitFor({ timeout: 20000 }).catch(() => {})
-  const loQueDice = limpio(await nota.first().innerText().catch(() => ''))
+  const loQueDice = limpio(await alm.locator(`#por-validar [data-decidida="${completa.numero}"]`).innerText({ timeout: 5000 }).catch(() => ''))
   comprobar(loQueDice !== '' && !/lo que falta/.test(loQueDice) && (await entro(completa)) === 20, `completa y observada, el aviso no manda a esperar nada: «${loQueDice}»`)
 
   // Dejada y sin validar: se valida en el kardex; el control todavía no la ofrece.
@@ -217,17 +217,22 @@ async function recibirLoQueFalta(ancho, oc, sinEntregar, completa) {
   await entrega.locator('textarea[name^="observacion_"]').fill('Llegaron 12; el proveedor manda 8 el lunes')
   await entrega.locator('input[name="documento"]').fill(`T001-${ancho}`)
   await entrega.locator('button[type="submit"]').click()
-  const aviso = alm.getByRole('status').filter({ hasText: /Cuando llegue lo que falta, recíbelo en el Control de compras/ })
+  // La validada sigue en su sitio (`ListaQueSeDecide`): el aviso va donde estaba el botón.
+  const validada = alm.locator(`#por-validar [data-decidida="${oc.numero}"]`)
+  const aviso = validada.getByRole('status').filter({ hasText: /Lo observado le llegó a Logística/ })
   await aviso.first().waitFor({ timeout: 20000 }).catch(() => {})
-  comprobar((await aviso.count()) >= 1, 'validada en parte, el aviso dice dónde se recibe lo que falta')
+  comprobar(
+    (await aviso.count()) === 1 && /Cuando llegue lo que falta, recíbelo en el Control de compras/.test(limpio(await validada.innerText())),
+    'validada en parte, dice dónde se recibe lo que falta',
+  )
   // Antes de la captura, que centra el aviso.
   const aLaVista = await aviso.first().evaluate((el) => { const r = el.getBoundingClientRect(); return document.activeElement === el && r.top >= 0 && r.bottom <= innerHeight }).catch(() => false)
   comprobar(aLaVista, 'el aviso queda a la vista y con el cursor')
   await capturar(alm, `compras-atascadas-${ancho}-01-kardex-validado.png`, aviso.first())
   comprobar((await hasta(() => entro(oc), (n) => n > 0)) === 12, 'entraron 12 de 20')
 
-  // El aviso lleva a esa OC en el control.
-  await aviso.first().getByRole('link', { name: 'Control de compras' }).click()
+  // La validada lleva a esa OC en el control.
+  await validada.getByRole('link', { name: 'Control de compras' }).click()
   await alm.waitForURL((u) => u.pathname === '/almacen/compras' && u.searchParams.get('q') === oc.numero, { timeout: 20000 }).catch(() => {})
   await alm.waitForLoadState('networkidle')
   comprobar(alm.url().includes(encodeURIComponent(oc.numero)), 'y su enlace abre esa OC en el control')

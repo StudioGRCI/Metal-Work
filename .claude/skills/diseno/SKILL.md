@@ -984,7 +984,16 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   sobre sus botones (`antes`): callada, parecía que el toque no había entrado. Lo
   que pide hacer algo «antes de aprobarla» va en `MientrasEspera`. Se prueba con el
   dedo, por coordenadas y con el segundo toque apenas se repinta, a 360, 390 y
-  1440 px: `probar-toque-de-mas.mjs`.
+  1440 px: `probar-toque-de-mas.mjs`. Desde entonces la llevan también Horas
+  extras (en una tabla, `enTabla`), Insumos por autorizar y las dos bandejas del
+  Kardex (`probar-toque-de-mas-otras-listas.mjs`), que tenían lo mismo. Tres cosas
+  que costaron ahí: lo que queda dicho va donde estaba el botón y con su alto,
+  porque el segundo toque cae en él (con un enlace en ese lugar abría otra
+  pantalla, y en un hueco le quitaba el cursor al aviso); lo que se escribió se
+  sigue leyendo en su sitio, sin campos, o el bloque queda con un hueco del
+  tamaño del formulario; y en una tabla las columnas llevan ancho propio y el
+  vacío, su `colSpan` exacto. Una lista nueva que se decide de un toque nace con
+  esto, y su caso entra en esa sonda.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.
   Los estados marcables llevan `aria-pressed`.
 
