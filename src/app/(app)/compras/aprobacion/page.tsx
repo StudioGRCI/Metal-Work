@@ -490,6 +490,7 @@ function CompraPorAprobar({
             id={c.id}
             numero={c.nombre}
             tipo={c.tipo}
+            visto={c.visto}
             area={c.area_que_compra}
             sinCuenta={c.tipo === 'OS' && c.cuenta === 'SIN_CUENTA' ? `sin-cuenta-${c.id}` : null}
             sinEsperarCuenta={sinEsperarCuenta && c.proveedor ? { proveedor: c.proveedor } : null}

@@ -21451,6 +21451,24 @@ export type Database = {
           codigo_interno: string | null
         }[]
       }
+      decidir_compra_segun_lo_visto: {
+        Args: {
+          p_compra: string | null
+          p_aprueba: boolean | null
+          p_motivo: string | null
+          p_visto: Json | null
+        }
+        Returns: string
+      }
+      decidir_servicio_segun_lo_visto: {
+        Args: {
+          p_id: string | null
+          p_aprueba: boolean | null
+          p_motivo: string | null
+          p_visto: Json | null
+        }
+        Returns: string
+      }
       decisiones_tomadas: {
         Args: {
           p_desde: string | null
@@ -25240,6 +25258,20 @@ export type Database = {
       puesto_de: {
         Args: {
           p_usuario: string | null
+        }
+        Returns: string
+      }
+      que_cambio_en_el_servicio: {
+        Args: {
+          p_id: string | null
+          p_visto: Json | null
+        }
+        Returns: string
+      }
+      que_cambio_en_la_compra: {
+        Args: {
+          p_compra: string | null
+          p_visto: Json | null
         }
         Returns: string
       }

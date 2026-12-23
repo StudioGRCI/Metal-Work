@@ -4,9 +4,9 @@ import { Ban, Check, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
-import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
+import { RechazoDeLaDecision, useLoQueSeVio } from '@/components/ui/rechazo-de-la-decision'
 import { Ventana } from '@/components/ui/ventana'
 import type { PuestoAprobador, ReglaAprobacion } from '@/lib/datos/aprobacion-compras'
 import { useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
@@ -69,6 +69,8 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
 }
 
 /**
+ * `visto`: lo que muestra la tarjeta (`loQueSeVe`). Va con «Aprobar» y «Rechazar»:
+ * si Logística corrigió la orden entretanto, la base no decide y dice qué cambió.
  * `area`: la OC de un área administrativa; el motivo le llega a ella, no a Logística.
  * `sinCuenta`: el id del aviso de la OS cuyo proveedor no tiene cuenta. «Aprobar» va
  * apagado y lo nombra: la base la rechazaría igual (20261212140000). Rechazar sigue.
@@ -81,6 +83,7 @@ export function DecisionCompra({
   id,
   numero,
   tipo,
+  visto,
   area = null,
   sinCuenta = null,
   sinEsperarCuenta = null,
@@ -88,30 +91,49 @@ export function DecisionCompra({
   id: string
   numero: string
   tipo: 'OC' | 'OS'
+  visto: string
   area?: string | null
   sinCuenta?: string | null
   sinEsperarCuenta?: { proveedor: string } | null
 }) {
   const [rechazando, setRechazando] = useState(false)
+  // Vive aquí y no en la ventana: se cierra para mirar la tarjeta y lo escrito sigue.
+  const [motivo, setMotivo] = useState('')
   const conMotivo = sinCuenta !== null && sinEsperarCuenta !== null
   const aprobacion = useAccion(aprobarCompra, undefined, { documento: id })
   const sinLaCuenta = useEnvio(aprobarCompra, undefined, { documento: `aprobar-sin-cuenta:${id}` })
   const delMotivo = sinLaCuenta.error !== null && /por qué sigues sin esperar|El motivo va en una línea/.test(sinLaCuenta.error)
-  // El rechazo que no es del motivo lo dice `AvisoEnfocado`, que se lleva el cursor solo.
+  // El rechazo que no es del motivo lo dice `RechazoDeLaDecision`, que se lleva el cursor solo.
   useCursorAlRechazo(sinLaCuenta.enviando, delMotivo ? sinLaCuenta.error : null, () =>
     document.getElementById(`motivo-sin-cuenta-${id}`),
   )
   const rechazo = useEnvio(rechazarCompra, () => setRechazando(false))
+  const alAprobar = useLoQueSeVio(visto, null)
+  const alRechazar = useLoQueSeVio(visto, rechazo.error)
 
   function aprobar() {
+    alAprobar.empezar()
     const datos = new FormData()
     datos.set('id', id)
     datos.set('tipo', tipo)
+    datos.set('visto', visto)
     aprobacion.ejecutar(datos)
   }
 
+  function abrirElRechazo() {
+    alRechazar.empezar(motivo.trim() !== '')
+    // El rechazo que llegó con la ventana ya cerrada no se leyó, y habla de otro momento.
+    rechazo.limpiar()
+    setRechazando(true)
+  }
+
+  function cerrarElRechazo() {
+    alRechazar.fijar()
+    setRechazando(false)
+  }
+
   const botonRechazar = (
-    <Boton type="button" variante="contornoPeligro" onClick={() => setRechazando(true)} disabled={sinLaCuenta.enviando}>
+    <Boton type="button" variante="contornoPeligro" onClick={abrirElRechazo} disabled={sinLaCuenta.enviando}>
       <X aria-hidden className="size-4" />
       Rechazar
     </Boton>
@@ -119,9 +141,17 @@ export function DecisionCompra({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {conMotivo && sinCuenta ? (
-        <form onSubmit={sinLaCuenta.alEnviar} className="flex basis-full flex-wrap items-end gap-2" data-aprobar-sin-cuenta-form={numero}>
+        <form
+          onSubmit={(e) => {
+            alAprobar.empezar()
+            sinLaCuenta.alEnviar(e)
+          }}
+          className="flex basis-full flex-wrap items-end gap-2"
+          data-aprobar-sin-cuenta-form={numero}
+        >
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="tipo" value="OS" />
+          <input type="hidden" name="visto" value={visto} />
           <fieldset disabled={sinLaCuenta.enviando} className="min-w-0 basis-full">
             <MotivoParaSeguir
               espera="Logística"
@@ -137,11 +167,7 @@ export function DecisionCompra({
             Aprobar sin la cuenta
           </Boton>
           {botonRechazar}
-          {sinLaCuenta.error && !delMotivo && (
-            <AvisoEnfocado rol="alert" className="basis-full">
-              {sinLaCuenta.error}
-            </AvisoEnfocado>
-          )}
+          {sinLaCuenta.error && !delMotivo && <RechazoDeLaDecision error={sinLaCuenta.error} vio={alAprobar.vio} visto={visto} />}
         </form>
       ) : (
         <>
@@ -159,14 +185,10 @@ export function DecisionCompra({
           {botonRechazar}
         </>
       )}
-      {aprobacion.error && (
-        <p role="alert" className="w-full text-sm text-peligro">
-          {aprobacion.error}
-        </p>
-      )}
+      {aprobacion.error && <RechazoDeLaDecision error={aprobacion.error} vio={alAprobar.vio} visto={visto} />}
       <Ventana
         abierta={rechazando}
-        alCerrar={() => setRechazando(false)}
+        alCerrar={cerrarElRechazo}
         titulo={`Rechazar la ${numero}`}
         descripcion={
           tipo === 'OS'
@@ -177,13 +199,22 @@ export function DecisionCompra({
         }
         ancho="md"
       >
-        <form onSubmit={rechazo.alEnviar} className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            alRechazar.fijar()
+            rechazo.alEnviar(e)
+          }}
+          className="space-y-4"
+        >
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="tipo" value={tipo} />
+          <input type="hidden" name="visto" value={alRechazar.manda} />
           <Campo etiqueta="Motivo" htmlFor={`motivo-${id}`} requerido>
             <AreaTexto
               id={`motivo-${id}`}
               name="motivo"
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
               required
               minLength={10}
               maxLength={500}
@@ -191,12 +222,15 @@ export function DecisionCompra({
             />
           </Campo>
           {rechazo.error && (
-            <p role="alert" className="text-sm text-peligro">
-              {rechazo.error}
-            </p>
+            <RechazoDeLaDecision
+              error={rechazo.error}
+              vio={alRechazar.vio}
+              visto={visto}
+              alDia="La tarjeta ya muestra lo de ahora: cierra esta ventana para mirarla, lo que escribiste se queda."
+            />
           )}
           <div className="flex justify-end gap-2">
-            <Boton type="button" variante="contorno" onClick={() => setRechazando(false)}>
+            <Boton type="button" variante="contorno" onClick={cerrarElRechazo}>
               Cancelar
             </Boton>
             <Boton type="submit" variante="peligro" cargando={rechazo.enviando}>

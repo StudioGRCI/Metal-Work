@@ -9,13 +9,18 @@
  *      Producción no sale. No hay ningún botón que cambie nada.
  *   2. El filtro por tipo deja solo ese tipo; el mes anterior trae la anulación
  *      del mes pasado y no las de este.
- *   3. Cada fila abre su documento: la OC cae en su fila de Órdenes de compra.
+ *      Los cuatro que llegaron después a «Por decidir» —tributos, costo de
+ *      subcontratos, recibos por honorarios y anulación de trámites— salen con
+ *      lo que se devolvió aunque su puesto ya lo haya vuelto a pedir.
+ *   3. Cada fila abre su documento: la OC cae en su fila de Órdenes de compra,
+ *      el recibo en su pestaña de hoy y el costo en la tarjeta del subcontrato.
  *   4. Se llega desde «Por decidir». Gerencia de Producción y Almacén no entran.
  *   5. En el teléfono (390) nada se sale de la pantalla. Capturas en 390 y 1440.
  *
  * Solo en el banco: deja un armazón con el prefijo DT- (cotizaciones, compras,
  * un servicio, reportes diarios, un trabajo sin orden y una OT, ya decididos),
- * que se quita al empezar la corrida siguiente. Variables: BANCO_CLAVE, BASE
+ * que se quita al empezar la corrida siguiente; los cuatro de su circuito quedan,
+ * cada corrida con los suyos. Variables: BANCO_CLAVE, BASE
  * (http://localhost:3111), BANCO_BASE (mw_demo), BANCO_CHROMIUM, CAPTURAS.
  */
 import { mkdirSync } from 'node:fs'
@@ -239,6 +244,69 @@ await comoCuentaYQueda('sup.prd', `update public.flota_avances set descripcion =
 const [corregido] = await consulta(`select revision, revisado_por from public.flota_avances where descripcion like 'DT-Cambio de baranda%'`)
 comprobar(corregido.revision === 'PENDIENTE' && corregido.revisado_por === null, 'el trabajo corregido vuelve a por revisar y pierde quién lo observó (por eso se lee de la bitácora)')
 
+// Tributos, costo del subcontrato, recibo por honorarios y anulación de un trámite: cada puesto pide,
+// Gerencia devuelve, y se vuelve a pedir. La fila pierde quién y cuándo lo devolvió; la lista no.
+const SUFIJO = Date.now().toString(36).toUpperCase().slice(-5)
+{
+  const nuevo = async () => (await consulta('select gen_random_uuid() as id'))[0].id
+  const ruc = async (prefijo) =>
+    (
+      await consulta(
+        `select n from (select $1 || lpad(i::text, 4, '0') || d as n from generate_series(0, 900) i, generate_series(0, 9) d) x
+          where public.ruc_es_valido(n) and not exists (select 1 from public.subcontratistas s where s.ruc = n)
+            and not exists (select 1 from public.trabajador_rxh t where t.ruc = n) order by random() limit 1`,
+        [prefijo],
+      )
+    )[0].n
+  const subir = async (puesto, cubeta, carpeta) => {
+    const ruta = `${carpeta}/${await nuevo()}.pdf`
+    await comoCuentaYQueda(puesto, `insert into storage.objects (bucket_id, name, owner_id, metadata) values ($1, $2, $3, '{"mimetype":"application/pdf","size":84000}')`, [cubeta, ruta, await idDe(puesto)])
+    return ruta
+  }
+  const [{ desde, hasta, vence }] = await consulta(
+    `select (date_trunc('month', h) - interval '1 month')::date::text as desde, (date_trunc('month', h) - interval '1 day')::date::text as hasta, (h + 20)::text as vence
+       from (select (now() at time zone 'America/Lima')::date as h) x`,
+  )
+
+  ids.tributo = await nuevo()
+  await comoCuentaYQueda('contabilidad', `select public.tributos_emitir($1, 'OTRO', $2, $3::date, 1000, $4::date, null, $5, null)`, [
+    ids.tributo, `Arbitrios DT ${SUFIJO}`, desde, vence, await subir('contabilidad', 'tributos', ids.tributo),
+  ])
+  await comoCuentaYQueda('gerencia', `select public.tributos_decidir($1, false, 'El monto no es el de la declaración.')`, [ids.tributo])
+
+  const contratista = await nuevo()
+  ids.subcontrato = await nuevo()
+  await comoCuentaYQueda('rrhh', `select public.guardar_subcontratista_mano_obra($1, $2, $3, null, 'BCP', '1911234567012', null, true)`, [contratista, await ruc('107123'), `Soldador DT ${SUFIJO}`])
+  await comoCuentaYQueda('rrhh', `select public.registrar_subcontrato_mano_obra($1, $2, 'PLANTA', 'Soldadura de la tolva', 'PEN', 3000, null, null, 'PRD')`, [ids.subcontrato, contratista])
+  await comoCuentaYQueda('gerencia', `select public.subcontratos_decidir_costo($1, false, 3000, 'El precio del metro está alto')`, [ids.subcontrato])
+  await comoCuentaYQueda('rrhh', `select public.subcontratos_reenviar_costo($1, 'Lo cotizamos con tres soldadores')`, [ids.subcontrato])
+  await comoCuentaYQueda('gerencia', `select public.subcontratos_decidir_costo($1, true, 3000, null)`, [ids.subcontrato])
+
+  const [persona] = await consulta(
+    `insert into public.trabajadores (nombres, apellidos, dni, planilla, creado_por) values ('Rosa', $1, $2, 'ADMINISTRATIVA', $3) returning id`,
+    [`Recibos DT ${SUFIJO}`, String(Date.now()).slice(-8), await idDe('rrhh')],
+  )
+  ids.recibo = await nuevo()
+  ids.numeroDelRecibo = `E001-${Number.parseInt(SUFIJO, 36) % 100000}`
+  await comoCuentaYQueda('rrhh', `select public.rrhh_guardar_rxh_trabajador($1, $2, 1500, 'MENSUAL', false, true)`, [persona.id, await ruc('104512')])
+  await comoCuentaYQueda('rrhh', `select public.rrhh_registrar_rxh_personal($1, $2, $3, $5::date, $4::date, $5::date, 1500, false, 'Servicios del mes', $6)`, [
+    ids.recibo, persona.id, ids.numeroDelRecibo, desde, hasta, await subir('rrhh', 'rxh-personal', persona.id),
+  ])
+  await comoCuentaYQueda('gerencia', `select public.gerencia_decidir_rxh_personal($1, false, 'El periodo no calza con su contrato.')`, [ids.recibo])
+  await comoCuentaYQueda('rrhh', `select public.rrhh_responder_rxh_personal($1, 'Es el mes completo, como dice su contrato.')`, [ids.recibo])
+
+  const [soat] = await consulta(`select id from public.tramite_tipos where nombre = 'SOAT'`)
+  ids.tramite = await nuevo()
+  await comoCuentaYQueda('tramitador', `select * from public.tramites_registrar($1, $2, null, null, $3, null, null, null, null, null)`, [ids.tramite, soat.id, `SOAT de la camioneta DT ${SUFIJO}`])
+  const pedido = async () => (await consulta('select anulacion_pedida_en::text as en from public.tramites where id = $1', [ids.tramite]))[0].en
+  await comoCuentaYQueda('tramitador', `select public.tramites_pedir_anulacion($1, 'Se registró dos veces el mismo SOAT.')`, [ids.tramite])
+  await comoCuentaYQueda('gerencia', `select * from public.tramites_resolver_anulacion($1, false, 'El otro SOAT es de otra camioneta.', $2::timestamptz)`, [ids.tramite, await pedido()])
+  await comoCuentaYQueda('tramitador', `select public.tramites_pedir_anulacion($1, 'La aseguradora devolvió la solicitud.')`, [ids.tramite])
+  await comoCuentaYQueda('gerencia', `select * from public.tramites_resolver_anulacion($1, true, null, $2::timestamptz)`, [ids.tramite, await pedido()])
+  const [fila] = await consulta('select anulacion_rechazada_en, (select decidido_en from public.rxh_personal where id = $2) as recibo from public.tramites where id = $1', [ids.tramite, ids.recibo])
+  comprobar(fila.anulacion_rechazada_en === null && fila.recibo === null, 'el trámite y el recibo vueltos a pedir ya no guardan en su fila que Gerencia los devolvió')
+}
+
 // ------------------------------------------------ lo que da la base con la sesión de Gerencia
 const mesLima = (await consulta(`select to_char(now() at time zone 'America/Lima', 'YYYY-MM') as mes`))[0].mes
 const [a, m] = mesLima.split('-').map(Number)
@@ -338,6 +406,22 @@ const filas = (pagina) =>
     vistas.filter((f) => f.tipo === 'ORDEN_TRABAJO' && f.href === `/ordenes/${ids.ot}` && f.texto.includes('9901-2026')).length === 2,
     'Gerencia: la OT 9901-2026 sale aprobada y anulada, de su bitácora',
   )
+  // Los cuatro de su circuito: cada decisión que Gerencia tomó, una vez, con el motivo de lo devuelto.
+  const delDocumento = (id) => vistas.filter((f) => f.href?.includes(id))
+  const como = (id) => delDocumento(id).map((f) => f.decision).sort().join(', ')
+  comprobar(como(ids.tributo) === 'DEVUELTO' && delDocumento(ids.tributo)[0].texto.includes('El monto no es el de la declaración.') && delDocumento(ids.tributo)[0].texto.toUpperCase().includes(`ARBITRIOS DT ${SUFIJO}`),
+    `Gerencia: la orden de tributos que rechazó sale con qué tributo es y su motivo (${delDocumento(ids.tributo)[0]?.texto.slice(0, 140)})`)
+  comprobar(delDocumento(ids.tributo)[0]?.texto.includes('Rechazo') && delDocumento(ids.tramite).some((f) => f.texto.includes('Anulación no aprobada')),
+    'Gerencia: cada una se nombra como en su pantalla: «Rechazo» la de tributos y «Anulación no aprobada» la del trámite')
+  comprobar(como(ids.subcontrato) === 'APROBADO, DEVUELTO' && delDocumento(ids.subcontrato).some((f) => f.texto.includes('El precio del metro está alto')),
+    `Gerencia: el costo del subcontrato sale observado y aprobado (${como(ids.subcontrato)})`)
+  comprobar(como(ids.recibo) === 'DEVUELTO' && delDocumento(ids.recibo)[0].texto.includes(ids.numeroDelRecibo) && delDocumento(ids.recibo)[0].texto.includes('El periodo no calza'),
+    `Gerencia: el recibo que observó sale aunque RR. HH. ya respondió (${como(ids.recibo)})`)
+  comprobar(como(ids.tramite) === 'ANULADO, DEVUELTO' && delDocumento(ids.tramite).some((f) => f.texto.includes('El otro SOAT es de otra camioneta.')),
+    `Gerencia: la anulación del trámite sale no aprobada y, pedida otra vez, aprobada (${como(ids.tramite)})`)
+  for (const [tipo, nombre] of [['TRIBUTO', 'Tributos'], ['SUBCONTRATO', 'Subcontratos'], ['RXH', 'Recibos del personal'], ['TRAMITE', 'Trámites']]) {
+    comprobar((await pagina.locator(`main a[href*="tipo=${tipo}"]`, { hasText: nombre }).count()) === 1, `Gerencia: hay un filtro «${nombre}»`)
+  }
   comprobar((await pagina.locator('main form, main button[type="submit"]').count()) === 0, 'Gerencia: no hay nada que cambie una decisión desde aquí')
   await capturar(pagina, 'decisiones-gerencia-1440.png')
 
@@ -379,6 +463,19 @@ const filas = (pagina) =>
     await ir(pagina, cotizacion.href)
     comprobar((await pagina.locator(`[id="${ids.aprobada}"]`).count()) === 1, 'Gerencia: la cotización cae en su tarjeta')
   }
+  // Los cuatro abren donde vive cada uno, a la vista: el recibo, en la pestaña en que va hoy.
+  for (const [que, id, destino] of [
+    ['la orden de tributos', ids.tributo, `[id="opt-${ids.tributo}"]`],
+    ['el costo del subcontrato', ids.subcontrato, '[id="costo"]'],
+    ['el recibo', ids.recibo, `[id="rxh-${ids.recibo}"]`],
+    ['el trámite', ids.tramite, 'h1'],
+  ]) {
+    await ir(pagina, delDocumento(id)[0].href)
+    comprobar((await pagina.locator(destino).count()) === 1 && (await pagina.locator(destino).first().isVisible()), `Gerencia: ${que} abre en su lugar (${new URL(pagina.url()).pathname}${new URL(pagina.url()).search})`)
+  }
+  await ir(pagina, '/por-decidir/decisiones?tipo=TRAMITE')
+  const tramites = await filas(pagina)
+  comprobar(tramites.length >= 2 && tramites.every((f) => f.tipo === 'TRAMITE'), `Gerencia: «Trámites» deja solo trámites (${tramites.length})`)
   await contexto.close()
 }
 

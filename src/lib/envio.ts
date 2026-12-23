@@ -858,8 +858,11 @@ type Opciones = {
  * se puede preguntar antes; la pestaña lo anota mientras se pone al día y la
  * pantalla que nace de la recarga lo dice arriba (`anotarLaPuestaAlDia`, G1 de
  * la crítica, quincuagésima quinta pasada).
+ *
+ * La usa también «Ver lo de ahora» de una decisión (`RechazoDeLaDecision`): sin
+ * conexión, el botón se llevaba la pantalla y el motivo a medio escribir.
  */
-async function sePuedePonerAlDia(): Promise<boolean> {
+export async function sePuedePonerAlDia(): Promise<boolean> {
   if (typeof window === 'undefined' || !navigator.onLine || laPestanaEsDeOtroDespliegue()) return false
   const corte = new AbortController()
   const tope = setTimeout(() => corte.abort(), 3000)

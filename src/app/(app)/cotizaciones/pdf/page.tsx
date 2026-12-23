@@ -757,7 +757,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
                     {(revisa && c.estado === 'POR_REVISAR' && !archivada || cargaOt && sinCodigo(c) || (editaOt && otsSinCodigo.some((o) => o.id)) || corrige || quitable || cancela || puedeArchivar(c) || puedeDesarchivar(c)) && (
                       <div className="flex flex-wrap items-center gap-2">
                         {revisa && c.estado === 'POR_REVISAR' && !archivada && c.id && (
-                          <RevisarCotizacion id={c.id} conOrden={c.ordenes.length > 0} />
+                          <RevisarCotizacion id={c.id} version={version} conOrden={c.ordenes.length > 0} />
                         )}
                         {cargaOt && sinCodigo(c) && c.id && (
                           // La OT se hace en el sistema (plan de las OT en el sistema, entrega 1).
