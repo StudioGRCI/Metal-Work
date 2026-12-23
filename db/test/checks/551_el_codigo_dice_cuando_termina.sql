@@ -60,6 +60,7 @@ begin
           current_setting('prueba.recursos_humanos')::uuid),
          ('CHK550_E', 1, 'Ensamblaje', current_setting('prueba.prd')::uuid, current_date + 1, public.sumar_dias_habiles(current_date, 16),
           current_setting('prueba.recursos_humanos')::uuid);
+  perform set_config('prueba.d1', (select id::text from public.codigo_etapas where codigo_interno = 'CHK550_D'), true);
 end $$;
 
 create or replace function pg_temp.como(p_clave text) returns void language plpgsql as $$
@@ -286,6 +287,23 @@ set constraints all deferred;
 reset role;
 select test.afirmar(pg_temp.avisos('gerente', 'CHK550_D') = 1 and pg_temp.avisos('administracion', 'CHK550_D') = 0,
   'dar a la OT un código cuyo término pasa su entrega avisa a Gerencia (no a Administración, que lo dio)');
+-- Con una etapa vigente el código ya no se corrige (migración 20270103100000): la
+-- etapa se quedaría en el de antes. Recursos Humanos la quita, y entonces sí.
+select pg_temp.como('administracion');
+set local role authenticated;
+select test.debe_fallar($q$select public.editar_ot_con_historial(o.id, o.actualizado_en, jsonb_build_object(
+    'descripcion', o.descripcion, 'prioridad', o.prioridad, 'fecha_entrega_comprometida', o.fecha_entrega_comprometida::text,
+    'codigo_interno', 'CHK550_E', 'marca', 'Prueba', 'modelo', '', 'unidad_version', u.actualizado_en, 'cotizacion_nueva_id', ''),
+    'El código estaba mal escrito (check 550)')
+  from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = pg_temp.id('ot_d')$q$,
+  'el código con una etapa vigente no se corrige', 'tiene trabajo registrado: 1 etapa.');
+reset role;
+select pg_temp.como('recursos_humanos');
+set local role authenticated;
+select public.quitar_etapa_codigo(pg_temp.id('d1'));
+set constraints all immediate;
+set constraints all deferred;
+reset role;
 select pg_temp.como('administracion');
 set local role authenticated;
 select public.editar_ot_con_historial(o.id, o.actualizado_en, jsonb_build_object(
@@ -300,7 +318,7 @@ select test.afirmar(pg_temp.avisos('gerente', 'CHK550_E') = 1,
   'corregir el código a otro que también pasa la entrega avisa por el nuevo');
 select test.afirmar(
   (select tipo from public.tiempos_entrega_avisos where codigo = 'CHK550_D' order by creado_en desc, id desc limit 1) = 'TERMINO_YA_NO_PASA',
-  'y el de antes, que ya no tiene OT, queda anotado como que dejó de pasarla');
+  'y el de antes, que ya no tiene etapas ni OT, queda anotado como que dejó de pasarla');
 
 
 -- ============================================ 11. La OT que se anula deja de pasar la entrega

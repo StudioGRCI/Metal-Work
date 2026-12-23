@@ -5,10 +5,12 @@ import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
 import { compilacionDelServidor, esDeOtroDespliegue } from '@/lib/compilacion'
+import { destinoAviso } from '@/lib/dominio/destino-aviso'
 import { exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
-type Leido = ResultadoAccion<{ otroDespliegue: boolean }>
+/** `destino`: adónde lleva el aviso ahora (`marcarAvisoLeido`). */
+type Leido = ResultadoAccion<{ otroDespliegue: boolean; destino?: string | null }>
 
 /**
  * Pone al día la campana y la lista con lo leído, salvo en una pantalla de otro
@@ -17,10 +19,10 @@ type Leido = ResultadoAccion<{ otroDespliegue: boolean }>
  * suelta su foto (trigesimoprimera pasada). Entonces lo leído lo pinta la
  * propia pestaña (`useAvisos`).
  */
-function ponerAlDia(deLaPestana: unknown): Leido {
+function ponerAlDia(deLaPestana: unknown): { otroDespliegue: boolean } {
   const otroDespliegue = esDeOtroDespliegue(deLaPestana)
   if (!otroDespliegue) revalidatePath('/', 'layout')
-  return { ok: true, datos: { otroDespliegue } }
+  return { otroDespliegue }
 }
 
 /**
@@ -30,6 +32,10 @@ function ponerAlDia(deLaPestana: unknown): Leido {
  * así que un identificador ajeno no encuentra fila. Se pide `select` de vuelta
  * justamente para notarlo —un UPDATE que no afecta a nadie no es un error en
  * Postgres, y sin esto la pantalla diría «listo» sin haber hecho nada—.
+ *
+ * Devuelve adónde lleva ahora: el enlace de un aviso sin leer cambia si se
+ * corrige el código de su unidad (migración 20270103100000), y la campana ya
+ * pintada o el aviso que salió al celular abrían el código de antes.
  */
 export async function marcarAvisoLeido(id: string, deLaPestana?: string | null): Promise<Leido> {
   await exigirSesion()
@@ -41,18 +47,21 @@ export async function marcarAvisoLeido(id: string, deLaPestana?: string | null):
     .update({ leida_en: new Date().toISOString() })
     .eq('id', id)
     .is('leida_en', null)
-    .select('id')
+    .select('ruta, origen_id')
     .maybeSingle()
 
   if (error) return { ok: false, error: mensajeDeError(error) }
+  let aviso = data
   // Sin fila puede ser que ya estuviera leído, que no es un fallo.
-  if (!data) {
-    const { data: existente, error: consultaError } = await supabase.from('notificaciones').select('id, leida_en').eq('id', id).maybeSingle()
+  if (!aviso) {
+    const { data: existente, error: consultaError } = await supabase.from('notificaciones').select('leida_en, ruta, origen_id').eq('id', id).maybeSingle()
     if (consultaError) return { ok: false, error: mensajeDeError(consultaError) }
     if (!existente?.leida_en) return { ok: false, error: 'Este aviso ya no está disponible para tu cuenta.' }
+    aviso = existente
   }
 
-  return ponerAlDia(deLaPestana)
+  const { otroDespliegue } = ponerAlDia(deLaPestana)
+  return { ok: true, datos: { otroDespliegue, destino: destinoAviso(aviso.ruta, aviso.origen_id) } }
 }
 
 /**
@@ -90,7 +99,7 @@ export async function marcarTodosLeidos(deLaPestana?: string | null): Promise<Le
 
   if (error) return { ok: false, error: mensajeDeError(error) }
 
-  return ponerAlDia(deLaPestana)
+  return { ok: true, datos: ponerAlDia(deLaPestana) }
 }
 
 // ------------------------------------------------------------------ los avisos en el celular
@@ -232,6 +241,5 @@ export async function probarAvisoEnElCelular(
   if (error) return { ok: false, error: mensajeDeError(error) }
   const { data: aviso, error: errorAviso } = await supabase.from('notificaciones').select('creado_en').eq('id', id).maybeSingle()
   if (errorAviso || !aviso) return { ok: false, error: 'Se pidió el aviso de prueba, pero no se pudo leer. Mira la campana.' }
-  const puesto = ponerAlDia(deLaPestana)
-  return { ok: true, datos: { otroDespliegue: Boolean(puesto.ok && puesto.datos?.otroDespliegue), desde: aviso.creado_en } }
+  return { ok: true, datos: { ...ponerAlDia(deLaPestana), desde: aviso.creado_en } }
 }

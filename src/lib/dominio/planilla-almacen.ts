@@ -5,6 +5,8 @@
  * contra la base.
  */
 
+import { tieneHastaTresDecimales } from './almacen'
+
 export type Celda = string | number | boolean | Date | null | undefined
 
 export type FilaLeida = {
@@ -130,7 +132,7 @@ export function leerHoja(hoja: 'Ingresos' | 'Salidas', filas: Celda[][], hoy?: s
     const cantidad = numero(f[5])
     if (cantidad === null && texto(f[5]) === '') errores.push('Sin cantidad: esta fila no se carga.')
     else if (cantidad === null || cantidad <= 0) errores.push('La cantidad tiene que ser mayor que cero.')
-    else if (Math.round(cantidad * 1000) !== cantidad * 1000) errores.push('La cantidad admite hasta 3 decimales.')
+    else if (!tieneHastaTresDecimales(cantidad)) errores.push('La cantidad admite hasta 3 decimales.')
 
     const base = { hoja, fila: inicio + i + 2, fecha, hora: hora ?? null, codigo, descripcion, unidadEscrita, fechaSupuesta: sinFecha, cantidad, errores }
     if (hoja === 'Ingresos') {

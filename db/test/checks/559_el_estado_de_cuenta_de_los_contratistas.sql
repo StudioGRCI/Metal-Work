@@ -30,7 +30,7 @@ begin
                                         where public.ruc_es_valido('1040000559' || d) limit 1), true);
   foreach v in array array['sub_mo', 'sub_ot', 'sc_a', 'sc_b', 'sc_c', 'sc_anulado', 'sc_ot', 'rec1', 'rec2', 'pago1', 'pago2',
                                'sc_desc', 'rec_desc', 'pago_desc', 'sc_adelanto', 'rec_adelanto', 'pago_adelanto', 'rec_extra',
-                               'sc_real', 'sc_reporte', 'sc_recibo', 'rec_recibo'] loop
+                               'sc_real', 'sc_reporte', 'sc_recibo', 'rec_recibo', 'sc_garantia'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.codigo', 'CHK559_SR_O4_1_26/59', true);
@@ -174,6 +174,43 @@ begin
     'Indica la fecha de corte');
   reset role;
 end $$;
+
+-- ============================================ 2a. La garantía de la unidad no le cambia la OT
+-- La garantía y el mantenimiento van por el número de su OT (20261120500000): al
+-- abrirlas, el trabajo de fabricación sigue con la suya, y el contratado para la
+-- garantía encuentra la de él (20270102100000).
+savepoint la_garantia_de_la_unidad;
+do $$
+declare r record;
+begin
+  insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, creado_en)
+  select '55999-2027', u.cliente_id, u.id, (select id from public.sedes limit 1), 'GARANTIA', 'NORMAL', 'Garantía del check 559', now() + interval '1 minute'
+    from public.unidades u where u.codigo_interno = current_setting('prueba.codigo');
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform public.registrar_subcontrato_mano_obra(pg_temp.id('sc_garantia'), pg_temp.id('sub_mo'), 'OT 55999-2027',
+                                                 'Resoldar la tolva por garantía', 'PEN', 300, null, null, 'MTZ');
+  select * into r from public.estado_de_cuenta_contratistas(pg_temp.hoy()) e where e.subcontrato_id = pg_temp.id('sc_a');
+  perform test.afirmar(r.ot = current_setting('prueba.ot') and r.cliente = 'TRANSPORTES DE PRUEBA 559 S.A.C.',
+    'con una garantía abierta después, el trabajo de fabricación sigue en su OT: ' || coalesce(r.ot, '—'));
+  select * into r from public.estado_de_cuenta_contratistas(pg_temp.hoy()) e where e.subcontrato_id = pg_temp.id('sc_garantia');
+  perform test.afirmar(r.ot = '55999-2027' and r.cliente = 'TRANSPORTES DE PRUEBA 559 S.A.C.',
+    'y el de la garantía, cargado al número de su OT, dice esa y su cliente: ' || coalesce(r.ot, '—') || ' · ' || coalesce(r.cliente, '—'));
+  reset role;
+
+  -- La unidad que solo entró por mantenimiento no tiene una OT que se costee con
+  -- su código: el trabajo sale sin OT, pero con el cliente de la unidad.
+  set local session_replication_role = replica;
+  update public.ordenes_trabajo set tipo_trabajo = 'MANTENIMIENTO' where numero = current_setting('prueba.ot');
+  set local session_replication_role = origin;
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  select * into r from public.estado_de_cuenta_contratistas(pg_temp.hoy()) e where e.subcontrato_id = pg_temp.id('sc_a');
+  perform test.afirmar(r.ot is null and r.cliente = 'TRANSPORTES DE PRUEBA 559 S.A.C.',
+    'sin una OT que se costee con el código, el cliente es el de la unidad: ' || coalesce(r.ot, '—') || ' · ' || coalesce(r.cliente, '—'));
+  reset role;
+end $$;
+rollback to savepoint la_garantia_de_la_unidad;
 
 -- ============================================ 2b. El costo es el del costeo: terminado, lo facturado
 do $$
