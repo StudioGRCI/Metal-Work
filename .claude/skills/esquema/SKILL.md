@@ -52,7 +52,7 @@ banco local, y la interacción con clic real.
 ## El ciclo completo, en orden
 
 ```bash
-./scripts/verificar.sh                        # tipos, TypeScript y ESLint de una vez
+./scripts/verificar.sh                        # tipos, TypeScript, ESLint y números de migración
 ./scripts/db-test.sh                         # esquema + todos los checks
 ./scripts/generar-tipos.sh                   # regenera src/types/database.ts
 BANCO_CLAVE='...' ./herramientas/banco/preparar.sh   # rehace mw_demo
@@ -178,6 +178,36 @@ por trigger— tras el cual el documento queda congelado como evidencia. El
 patrón está en `20260101000034_anular_no_borrar.sql`: trigger propio de
 anulación, `fn_..._bloquear_borrado` que siempre levanta excepción, la
 política `borrar_*` eliminada y el `grant delete` revocado.
+
+## Un aviso nuevo (`notificaciones`)
+
+La revisión del 2026-12-23 abrió las 129 clases de aviso con la cuenta de cada
+puesto y miró la base viva: 464 de 601 sin leer, y diez «Compra por aprobar» ya
+decididas. Una función que manda un aviso dice cinco cosas, no una:
+
+1. **A quién:** al puesto que puede abrir esa pantalla y hacer lo que pide
+   (cruzar `roles_permisos` con la ruta). La respuesta a una persona va con
+   `quien_sigue_con_esto(persona, permiso)`: si ya no tiene cuenta o cambió de
+   puesto, a su puesto.
+2. **Adónde:** la ruta que abre **esa** fila, con su filtro si la lista no la
+   trae de entrada, `origen_tabla` y `origen_id`. La pantalla lleva
+   `<IrALaTarjetaDelAviso siNoEsta="…"/>` y su fila `data-fila-de`; el prefijo
+   de la fila, en `destino-aviso.ts`.
+3. **Cuándo se cierra:** si pide algo, su clase va en `cerrar_avisos_cumplidos`
+   y su tabla lleva `trg_avisos_cumplidos` (migración `20270115500000`). Si solo
+   cuenta algo, no se cierra solo.
+   «Hecho» se mira en **todo** lo que el documento debe, no en el primer papel
+   que llega: la primera versión daba por pagada la OC con una factura parcial y
+   por resueltas dos devoluciones con una nota de crédito (check 598). Lo que se
+   puede deshacer —la venta anulada, la avería que vuelve— tiene que volver a
+   avisar o no cerrarse. La cuenta que ya existe se llama, no se copia
+   (`compra_facturada_entera`, `devolucion_reembolsada`, `metrado_por_linea`).
+4. **A cuál reemplaza:** si se repite con otra fecha, su `familia_del_aviso`.
+5. **Qué dice:** el motivo que escribió la persona va con `resumen_para_aviso`,
+   nunca con `left(…, n)`, que cortaba palabras a la mitad.
+
+Los títulos son la llave de 3 y 4: cambiar el texto de uno obliga a cambiarlo
+también ahí. Los checks 596, 597 y 598 lo prueban.
 
 ## Trampas
 

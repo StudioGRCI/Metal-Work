@@ -3,6 +3,7 @@ import { PackageX, ShieldAlert, Truck } from 'lucide-react'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Vistas } from '@/components/estructura/vistas'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
@@ -83,6 +84,7 @@ export default async function PaginaReposicion({ searchParams }: PageProps<'/alm
         ayuda="«Hay» es la existencia del kardex; «libre», lo que no está separado para un requerimiento o una unidad. «En camino» es lo que una OC aprobada (o que no necesita aprobación) pidió y todavía no entró al kardex; debajo, lo que piden otras OC que todavía esperan a Gerencia. Las dos cuentan para no comprar dos veces. «Comprar» es la compra por mayor, o lo que falta para el mínimo si es más; con la compra por mayor vacía, lo que falta para el mínimo. Almacén fija el mínimo y la compra por mayor; cuando lo que hay baja del mínimo, el sistema avisa a Almacén y a Logística."
         migas={[{ titulo: 'Almacén' }, { titulo: 'Reposición de stock' }]}
       />
+      <IrALaTarjetaDelAviso siNoEsta="El material del aviso no está en lo que se ve aquí: ya tiene stock, ya se pidió o está en otro filtro." />
 
       {/* En el teléfono las cifras ya van en las pastillas de abajo: las tarjetas ocupaban media pantalla. */}
       {/* 20 px entre bloques, como dice la escala de la skill diseno (iban a 12 y 16). */}
@@ -196,7 +198,7 @@ function Fila({ m, fija, proveedor }: { m: MaterialParaReponer; fija: boolean; p
   const u = m.unidad ?? ''
   const almacen = m.almacen && esAlmacen(m.almacen) ? ALMACENES[m.almacen].etiqueta : 'Por clasificar'
   return (
-    <TR data-material={m.codigo}>
+    <TR data-material={m.codigo} data-fila-de={m.material_id}>
       <TD>
         <p className="break-words text-texto">{m.descripcion}</p>
         <p className="text-xs text-texto-suave">

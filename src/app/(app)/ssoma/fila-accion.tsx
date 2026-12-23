@@ -49,6 +49,7 @@ export function FilaAccion({
   return (
     <li
       id={`accion-${a.id}`}
+      data-fila-de={a.id}
       className={cn(
         'scroll-mt-20 py-4 first:pt-0 last:pb-0 target:rounded-lg target:bg-acento-suave/40',
         a.estado === 'ANULADA' && 'opacity-80',

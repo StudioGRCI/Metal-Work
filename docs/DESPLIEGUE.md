@@ -30,7 +30,8 @@ proyectos que ya haya en organizaciones de pago.
 5. **New project**:
    - Nombre: `Metal-Work`
    - Región: `South America (São Paulo)` es la más cercana desde Perú
-   - Contraseña de base de datos: **guárdala**, se necesita en el paso 2
+   - Contraseña de base de datos: **guárdala**, la pide el respaldo
+     (`scripts/respaldar.mjs`)
 6. Espera a que termine de aprovisionarse (unos minutos).
 
 El **project ref** es la cadena que aparece en la URL del panel:
@@ -63,21 +64,58 @@ Se hace desde *Project Settings → General → Transfer project*.
 
 ## 2. Aplicar el esquema
 
-Con el project ref y la contraseña de la base de datos:
+**No se usa `supabase db push`.** Compara los números de los archivos con los que
+guarda producción, que no coinciden (muchas migraciones se anotaron allá con
+otro número), y para seguir propone marcar unas trescientas como revertidas y
+volver a aplicar las viejas, entre ellas la `20260101000062`, que vacía las OT,
+las unidades y los materiales. Un `migration repair` o un `--include-all` contra
+producción no se aceptan nunca.
 
-```bash
-npm install
-npx supabase login
-npx supabase link --project-ref <tu-project-ref>
-./scripts/db-push.sh
-```
+En un proyecto nuevo y vacío tampoco sirve: se detiene en la `20260101000042`,
+que pide una sede registrada. Hoy ningún guion arma un proyecto nuevo de
+Supabase; el orden que funciona en local es el de `./scripts/db-test.sh`, todas
+las migraciones con una sede creada antes de esa, y en Supabase no se ha probado.
 
-`db-push.sh` verifica el esquema contra un Postgres local antes de aplicarlo, así
-que si algo está mal no llega a tocar el proyecto real.
+### Aplicar una migración en producción
 
-Esto crea las 56 tablas, las 23 vistas, las 204 políticas de seguridad, los
-catálogos del rubro (tipos de carrocería, etapas de fabricación, unidades de
-medida, categorías de material, tipos de documento) y los buckets de archivos.
+Una sola a la vez, con el «ok» del dueño y fuera del horario del taller:
+
+1. Probarla en local: `./scripts/db-test.sh`, y su pantalla en el banco.
+2. Respaldar lo que toca, y guardarlo fuera del repositorio: si cambia o borra
+   datos, esas filas; si redefine una función, su texto de antes.
+   `node scripts/respaldar.mjs` baja todos los datos y archivos donde haya
+   conexión directa, pero no el texto de las funciones.
+3. Mandar ese archivo por la Management API de Supabase, que lo corre entero o no
+   corre nada. `REF` es el project ref y `SUPABASE_ACCESS_TOKEN`, el token
+   personal de quien despliega, que ya está en su entorno:
+
+   ```bash
+   REF=<project-ref>
+   ARCHIVO=supabase/migrations/<numero>_<nombre>.sql
+   en_produccion() {
+     jq -Rs '{query: .}' | curl -sS --fail-with-body -X POST \
+       "https://api.supabase.com/v1/projects/$REF/database/query" \
+       -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+       -H 'Content-Type: application/json' --data-binary @-
+   }
+   en_produccion < "$ARCHIVO"
+   ```
+
+   Si no llega una respuesta clara (un corte, un 5xx), pudo haber entrado: se
+   mira en la base antes de repetirla o de anotarla.
+
+4. Si entró, anotarla con **el mismo número del archivo**:
+
+   ```bash
+   NUMERO=$(basename "$ARCHIVO" .sql)
+   echo "insert into supabase_migrations.schema_migrations (version, name)
+         values ('${NUMERO%%_*}', '${NUMERO#*_}');" | en_produccion
+   ```
+
+5. Guardar una copia del archivo en la carpeta `migraciones-produccion` del
+   proyecto.
+6. Comprobar que hizo lo que dice, no solo que no dio error, y mirar los avisos
+   de seguridad del panel de Supabase.
 
 ---
 
@@ -195,9 +233,9 @@ ningún chat ni documento (lo pidió StudioGRCI el 2026-12-09).
      REF=<id del proyecto>
      CLAVE=$(openssl rand -base64 32)   # solo letras, números, + / =: entra tal cual entre comillas simples
      URL="https://$REF.supabase.co/functions/v1/avisos-al-celular"
-     # La CLI (2.115) no lee el config.toml del repositorio («Invalid
-     # db.major_version: 16») y aun así sale con 0: se despliega desde una
-     # carpeta aparte y se exige que diga «Deployed Functions».
+     # Con un config.toml que no puede leer, la CLI no despliega y aun así sale
+     # con 0 (pasó con el del repositorio, que decía Postgres 16): se despliega
+     # desde una carpeta aparte y se exige que diga «Deployed Functions».
      APARTE=$(mktemp -d); mkdir -p "$APARTE/supabase/functions"
      cp -r supabase/functions/avisos-al-celular "$APARTE/supabase/functions/"
      printf '[functions.avisos-al-celular]\nverify_jwt = false\n' > "$APARTE/supabase/config.toml"

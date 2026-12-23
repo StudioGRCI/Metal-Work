@@ -1,11 +1,11 @@
 'use client'
 
-import { Landmark } from 'lucide-react'
+import { ExternalLink, Landmark } from 'lucide-react'
 import { useState } from 'react'
 
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
-import { nombreMoneda, type CuentaParaPagar, type TipoDeLaCaja } from '@/lib/dominio/caja'
+import { avisoDeYaAnotado, NO_SE_LEYO_LO_ANOTADO, nombreMoneda, yaAnotadoAMano, type CuentaParaPagar, type TipoDeLaCaja } from '@/lib/dominio/caja'
 import { fecha, type CodigoMoneda } from '@/lib/format'
 
 /** «este pago», «este cobro», «esta devolución». */
@@ -22,13 +22,16 @@ const ESTE: Record<TipoDeLaCaja, string> = { pago: 'este pago', cobro: 'este cob
  * Con una sola cuenta activa la deja elegida; con varias no elige ninguna:
  * una cuenta puesta por omisión es la que se queda sin cambiar cuando era otra.
  * Debajo dice solo lo que pasa con el día elegido: si es de antes de que la
- * cuenta lleve la caja, o si ese día ya está cerrado.
+ * cuenta lleve la caja, o si ese día ya está cerrado. Y si Tesorería ya anotó a
+ * mano un movimiento igual en esa cuenta, lo dice con su día: el consejo de
+ * «elige un día posterior» sumaba el mismo dinero dos veces.
  */
 export function CuentaDeLaCaja({
   cuentas,
   monedaDocumento,
   tipo,
   dia,
+  monto,
   prefijo,
 }: {
   cuentas: CuentaParaPagar[]
@@ -36,12 +39,15 @@ export function CuentaDeLaCaja({
   tipo: TipoDeLaCaja
   /** El día del pago, del cobro o de la devolución que tiene escrito el formulario. */
   dia: string
+  /** Lo que se está pagando, cobrando o devolviendo, en la moneda del documento: con eso se busca lo ya anotado a mano. */
+  monto: string | number
   /** Para los id de los campos: puede haber varios formularios en la misma pantalla. */
   prefijo: string
 }) {
   const [elegida, setElegida] = useState(cuentas.length === 1 ? cuentas[0].id : '')
   const cuenta = cuentas.find((c) => c.id === elegida)
   const otraMoneda = !!cuenta && cuenta.moneda !== monedaDocumento
+  const [enLaCuenta, setEnLaCuenta] = useState('')
   // El cobro y la devolución entran a la cuenta; el pago sale.
   const entra = tipo !== 'pago'
   const id = (nombre: string) => `${nombre}-${prefijo}`
@@ -55,8 +61,12 @@ export function CuentaDeLaCaja({
       : tipo === 'devolucion'
         ? 'De la caja diaria: el ingreso entra solo, el día en que entró la devolución.'
         : 'De la caja diaria: el egreso sale solo, el día del pago.'
+  // De antes de su inicio la caja no se mueve: no hay nada que contar dos veces.
+  const ya = cuenta && !antesDelInicio ? yaAnotadoAMano(cuenta, tipo, otraMoneda ? enLaCuenta : monto, dia) : null
+  const aviso = cuenta && ya ? avisoDeYaAnotado(ya, tipo, cuenta, diaCerrado) : null
+  const sinLeer = !!cuenta && !antesDelInicio && cuenta.a_mano === null
   const error = diaCerrado
-    ? `La cuenta está cerrada hasta el ${fecha(cuenta.cerrada_hasta!)}: elige un día posterior o reabre ese cierre en Caja diaria.`
+    ? `La cuenta está cerrada hasta el ${fecha(cuenta.cerrada_hasta!)}${aviso ? '.' : ': elige un día posterior o reabre ese cierre en Caja diaria.'}`
     : undefined
 
   return (
@@ -108,9 +118,36 @@ export function CuentaDeLaCaja({
             autoComplete="off"
             className="tabular"
             placeholder="0.00"
+            value={enLaCuenta}
+            onChange={(e) => setEnLaCuenta(e.target.value)}
           />
         </Campo>
       )}
+      {/* Siempre montado: el que nace con su texto no se anuncia. */}
+      <div
+        role="status"
+        data-ya-anotado
+        className={aviso || sinLeer ? 'space-y-1 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto sm:col-span-2' : 'sr-only'}
+      >
+        {sinLeer && <p>{NO_SE_LEYO_LO_ANOTADO}</p>}
+        {aviso && cuenta && (
+          <>
+            <p className="font-medium">{aviso.que}</p>
+            <p>{aviso.consejo}</p>
+            {/* En otra pestaña: aquí se perdería lo que ya llenó. */}
+            <a
+              href={`/tesoreria/caja-diaria?fecha=${aviso.dia}#cuenta-${cuenta.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center gap-1.5 font-medium text-acento underline-offset-2 hover:underline sm:min-h-0"
+            >
+              <ExternalLink aria-hidden className="size-4" />
+              {aviso.enlace}
+              <span className="sr-only"> (se abre en otra pestaña)</span>
+            </a>
+          </>
+        )}
+      </div>
     </>
   )
 }

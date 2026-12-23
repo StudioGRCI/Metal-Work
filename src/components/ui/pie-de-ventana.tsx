@@ -130,3 +130,14 @@ export function PieDeVentana({
     </div>
   )
 }
+
+/** El pie de una ventana que solo explica por qué todavía no se puede: nada que enviar, un botón para cerrar. */
+export function SoloCerrar({ alCerrar }: { alCerrar: () => void }) {
+  return (
+    <div className="flex justify-end">
+      <Boton type="button" variante="contorno" onClick={alCerrar} data-solo-cerrar>
+        Cerrar
+      </Boton>
+    </div>
+  )
+}

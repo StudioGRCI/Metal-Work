@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EnlaceAlAncla } from '@/components/estructura/enlace-al-ancla'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { SeleccionDeFiltro } from '@/components/estructura/seleccion-de-filtro'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
@@ -193,6 +194,7 @@ export default async function PaginaEntreAreas({ searchParams }: PageProps<'/ent
           ) : undefined
         }
       />
+      <IrALaTarjetaDelAviso siNoEsta="El paso que pedía el aviso ya no está pendiente: ya se dio." />
 
       <div className="space-y-5">
         {todas.length > 0 && (
@@ -520,7 +522,7 @@ function Fila({
 }) {
   const detras = loQueDetiene(f.detiene)
   return (
-    <TR className={className} data-entre-areas={f.id} data-tipo={f.tipo} data-detenida={estaDetenida(f) ? '' : undefined}>
+    <TR className={className} data-entre-areas={f.id} data-fila-de={f.id.split(':')[1]} data-tipo={f.tipo} data-detenida={estaDetenida(f) ? '' : undefined}>
       <TD>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium wrap-anywhere text-texto">
           {f.que}
@@ -658,6 +660,7 @@ async function TuParte({ perfil }: { perfil: PerfilSesion }) {
         descripcion={descripcion}
         ayuda="Cuando un documento sigue su camino sin esperar el paso de otra área, ese paso no se pierde: queda anotado aquí hasta que el área lo dé. «Te toca» es el paso que debe tu puesto. «Hiciste seguir» es lo que tú hiciste avanzar y otra área todavía debe. Cada fila abre su documento."
       />
+      <IrALaTarjetaDelAviso siNoEsta="El paso que pedía el aviso ya no está pendiente: ya se dio." />
 
       <div className="space-y-5">
         {sinLeer && (
@@ -748,7 +751,7 @@ function Pendientes({
           </TablaCabecera>
           <tbody>
             {filas.map((f) => (
-              <TR key={f.id} data-entre-areas={f.id} data-tipo={f.tipo}>
+              <TR key={f.id} data-entre-areas={f.id} data-fila-de={f.id.split(':')[1]} data-tipo={f.tipo}>
                 <TD>
                   <p className="font-medium wrap-anywhere text-texto">{f.que}</p>
                   <CodigoYDetalle f={f} veCodigos={veCodigos} />
