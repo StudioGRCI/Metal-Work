@@ -69,6 +69,8 @@ async function entrar(puesto, ancho = 1440) {
   })
   const pagina = await contexto.newPage()
   pagina.on('console', (m) => {
+    // Los DXF de la siembra son filas sin su archivo: la lista pide cada uno para dibujarlo en chico y Storage dice que no está.
+    if (/\/dxf-codigo\//.test(m.location().url)) return
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))

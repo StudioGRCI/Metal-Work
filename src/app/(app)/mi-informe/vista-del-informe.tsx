@@ -43,6 +43,8 @@ export function ListaDeEvidencia({ evidencia, acciones }: { evidencia: Evidencia
               rel="noopener"
               className="inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0"
               aria-label={`Ver: ${e.descripcion}`}
+              data-visor-detalle={e.archivo_nombre ?? undefined}
+              data-visor-archivo={e.archivo_nombre ?? undefined}
             >
               Ver
             </a>

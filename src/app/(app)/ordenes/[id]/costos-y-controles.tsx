@@ -193,7 +193,7 @@ function GastosDeAreas({ ordenId, datos, puedeRegistrar, puedeRevisar, esAdminis
         <ol className="space-y-3">{datos.gastos.map(g => <li key={g.id} className="rounded-[var(--radius-base)] border border-borde p-3 text-sm">
           <div className="flex flex-wrap justify-between gap-2"><strong>{g.descripcion}</strong><Insignia tono={definir(ESTADO_GASTO_AREA, g.estado).tono}>{definir(ESTADO_GASTO_AREA, g.estado).etiqueta}</Insignia></div>
           <p className="mt-1 text-texto-suave">{g.area?.nombre ?? 'Área'} · {definir(TIPO_GASTO_AREA, g.tipo).etiqueta} · {fecha(g.fecha)} · {moneda(g.monto, g.moneda === 'USD' ? 'USD' : 'PEN')}</p>
-          {g.url && <a className="text-acento underline" href={g.url} target="_blank" rel="noopener noreferrer">Ver comprobante</a>}
+          {g.url && <a className="text-acento underline" href={g.url} target="_blank" rel="noopener noreferrer" data-visor-nombre={`Comprobante: ${g.descripcion}`}>Ver comprobante</a>}
           {g.observacion_revision && <p className="mt-2 text-peligro">Observación: {g.observacion_revision}</p>}
           {conCodigo && puedeRevisar && g.estado === 'PENDIENTE' && (g.tipo === 'SERVICIO' || g.tipo === 'SUBCONTRATO') &&
             <p className="mt-2 text-aviso" data-aviso-doble-conteo>Antes de aprobar: si este {g.tipo === 'SERVICIO' ? 'servicio ya tiene su orden de servicio' : 'subcontrato ya tiene su recibo por honorarios registrado, o es mano de obra que Recursos Humanos ya registró como subcontrato'}, obsérvalo; aprobado, se sumaría dos veces al costo del código.</p>}

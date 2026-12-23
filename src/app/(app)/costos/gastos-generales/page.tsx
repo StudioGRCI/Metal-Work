@@ -346,7 +346,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
 function Comprobante({ g }: { g: { url: string | null; faltaArchivo: boolean; comprobante_ruta: string | null; comprobante_nombre: string | null; concepto: string } }) {
   if (g.url) {
     return (
-      <a href={g.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 max-w-48 items-center gap-1 text-xs font-medium text-acento hover:underline sm:min-h-0" data-comprobante-gasto>
+      <a href={g.url} target="_blank" rel="noreferrer" data-visor-detalle={g.concepto} className="inline-flex min-h-11 max-w-48 items-center gap-1 text-xs font-medium text-acento hover:underline sm:min-h-0" data-comprobante-gasto>
         <FileText aria-hidden className="size-3.5 shrink-0" />
         <span className="truncate">{g.comprobante_nombre ?? 'Comprobante'}</span>
       </a>

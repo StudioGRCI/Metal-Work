@@ -4,6 +4,7 @@ import { renderToBuffer } from '@react-pdf/renderer'
 import { NextResponse } from 'next/server'
 import { obtenerEvaluacionDiseno } from '@/lib/datos/evaluaciones-diseno'
 import { DocumentoEvaluacionDiseno } from '@/lib/documentos/evaluacion-diseno'
+import { verOBajar } from '@/lib/dominio/archivos'
 import { exigirPermiso } from '@/lib/sesion'
 import { PERMISOS_DE_EVALUACIONES } from '@/lib/dominio/evaluacion-diseno'
 
@@ -16,7 +17,7 @@ async function leerLogo() {
   }
 }
 
-export async function GET(_request: Request, context: RouteContext<'/diseno/evaluaciones/[id]/pdf'>) {
+export async function GET(request: Request, context: RouteContext<'/diseno/evaluaciones/[id]/pdf'>) {
   await exigirPermiso([...PERMISOS_DE_EVALUACIONES])
   const { id } = await context.params
   // El RLS decide: quien no la puede ver recibe «no está disponible», igual que si no existiera.
@@ -28,7 +29,7 @@ export async function GET(_request: Request, context: RouteContext<'/diseno/eval
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="MW-Evaluacion-${nombre || 'personal'}-${e.fecha_evaluacion}.pdf"`,
+      'Content-Disposition': `${verOBajar(request.url)}; filename="MW-Evaluacion-${nombre || 'personal'}-${e.fecha_evaluacion}.pdf"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

@@ -4,10 +4,11 @@ import { NextResponse } from 'next/server'
 import { DocumentoControlVehicular } from '@/lib/documentos/control-vehicular'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { trabajaPorCodigo } from '@/lib/dominio/acceso-orden'
+import { verOBajar } from '@/lib/dominio/archivos'
 import { exigirPermiso } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
-export async function GET(_request: Request, context: RouteContext<'/ordenes/[id]/control-vehicular/pdf'>) {
+export async function GET(request: Request, context: RouteContext<'/ordenes/[id]/control-vehicular/pdf'>) {
   const perfil = await exigirPermiso(['costos.controlar_ot', 'costos.ver'])
   // Requerimientos ya no abre la OT (2026-10-15): su ficha va en cada vehículo.
   if (trabajaPorCodigo(perfil)) return NextResponse.json({ error: 'La ficha del vehículo está en Vehículos, no en la OT.' }, { status: 403 })
@@ -32,7 +33,7 @@ export async function GET(_request: Request, context: RouteContext<'/ordenes/[id
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': 'attachment; filename="MW-Control-Vehicular-OT-' + orden.data.numero + '.pdf"',
+      'Content-Disposition': `${verOBajar(request.url)}; filename="MW-Control-Vehicular-OT-${orden.data.numero}.pdf"`,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },

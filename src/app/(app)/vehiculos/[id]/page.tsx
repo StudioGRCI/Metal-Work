@@ -180,7 +180,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
                 {/* Salió sin ficha: no se ofrece bajar una en blanco. */}
                 {(ficha || !r.salida_en) && <DescargarFicha registro={r.id} />}
                 {escaneo && (
-                  <a href={escaneo} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm text-acento hover:underline sm:min-h-0">
+                  <a href={escaneo} target="_blank" rel="noreferrer" data-visor-nombre={`Ficha firmada de ${nombre}`} className="inline-flex min-h-11 items-center text-sm text-acento hover:underline sm:min-h-0">
                     Ver escaneo firmado
                   </a>
                 )}
@@ -291,7 +291,7 @@ function Momento({
         {fotos.length === 0 ? (
           <p className="text-sm text-texto-suave">{sinFotos}</p>
         ) : (
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" data-visor-grupo="">
             {fotos.map((f) => (
               <li key={f.id}>
                 {f.enlace ? (
