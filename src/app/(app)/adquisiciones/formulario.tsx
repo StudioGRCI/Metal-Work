@@ -61,6 +61,12 @@ type Props = {
   compras: CompraSinFactura[]
   /** Las facturas que Logística anexó a sus OC y todavía nadie registra. */
   documentos: FacturaDeLogistica[]
+  /**
+   * Lo pagado a cuenta que ninguna factura tomó todavía, por OC (regla 24,
+   * entrega 24B): con el RUC y la moneda de la factura, se dice cuánto va a
+   * descontar al registrarse y de qué OC sale. `null`: no se pudo leer.
+   */
+  anticipos?: { orden_compra_id: string; oc: string; ruc: string | null; moneda: string; monto: number; ultimo_pago: string | null }[] | null
 }
 
 const mismoNombre = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase()
@@ -154,6 +160,7 @@ function Formulario({
   ordenes,
   compras,
   documentos,
+  anticipos,
   borrador,
   completado,
   alRegistrar,
@@ -762,6 +769,14 @@ function Formulario({
         />
       </Campo>
       <AvisoDeMonto elegidas={elegidas} enParte={enParte} total={total} monedaFactura={monedaFactura} />
+      {tipo === 'FACTURA_COMPRA' && (
+        <AnticipoDelProveedor
+          anticipos={anticipos}
+          ruc={rucEscrito.length === 11 ? rucEscrito : (elegidas.find((c) => c.ruc)?.ruc ?? elegida?.ruc ?? null)}
+          monedaFactura={monedaFactura}
+          total={total}
+        />
+      )}
       <DetectorDeFactura
         lectura={lectura}
         leyendo={leyendo.logistica}
@@ -1019,6 +1034,61 @@ function AvisoDeMonto({
       {diferencia < 0 ? ' si la factura cubre solo una parte de la OC, márcala como parcial; si' : ' si'} cubre otra cosa o falta una OC, puedes
       registrarla igual.
     </p>
+  )
+}
+
+/**
+ * Lo que Tesorería ya le pagó a cuenta al proveedor y ninguna factura tomó
+ * (regla 24, entrega 24B): la factura que Contabilidad registra con su RUC y su
+ * moneda lo descuenta sola. Se dice antes de registrar, con la OC de la que sale,
+ * para que no sorprenda que en «Facturas por pagar» salga con menos saldo.
+ */
+function AnticipoDelProveedor({
+  anticipos,
+  ruc,
+  monedaFactura,
+  total,
+}: {
+  anticipos: Props['anticipos']
+  ruc: string | null
+  monedaFactura: string
+  total: string
+}) {
+  const clase = 'text-sm sm:col-span-2 xl:col-span-3'
+  if (!ruc || anticipos === undefined) return null
+  if (anticipos === null) {
+    return (
+      <p className={`${clase} text-texto-suave`} data-anticipo-del-proveedor="sin-leer">
+        No se pudo leer si Tesorería le pagó algo a cuenta a este proveedor: después de registrarla, mira su saldo en Cuentas por pagar.
+      </p>
+    )
+  }
+  const del = anticipos.filter((a) => a.ruc === ruc && a.moneda === monedaFactura)
+  if (del.length === 0) return null
+  const m = codigo(monedaFactura)
+  const suma = Math.round(del.reduce((t, a) => t + a.monto, 0) * 100) / 100
+  const escrito = Number(total)
+  const conTotal = Boolean(total) && Number.isFinite(escrito) && escrito > 0
+  const descuenta = conTotal ? Math.min(suma, escrito) : suma
+  return (
+    <div className={`${clase} rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-texto`} role="status" data-anticipo-del-proveedor>
+      <p>
+        Tesorería ya le pagó a cuenta a este proveedor <span className="tabular whitespace-nowrap font-medium">{dinero(suma, m)}</span> que
+        ninguna factura descontó: {del.length === 1 ? 'salió' : 'salieron'} de{' '}
+        {del.map((a, i) => (
+          <span key={a.orden_compra_id}>
+            {i > 0 && (i === del.length - 1 ? ' y ' : ', ')}
+            la <span className="tabular whitespace-nowrap">{a.oc}</span> (<span className="tabular whitespace-nowrap">{dinero(a.monto, m)}</span>)
+          </span>
+        ))}
+        .
+      </p>
+      <p className="text-texto-suave">
+        {conTotal
+          ? `Al registrarla, esta factura descuenta ${dinero(descuenta, m)}${escrito > suma ? ` y le quedan ${dinero(Math.round((escrito - suma) * 100) / 100, m)} por pagar` : ''}: en Cuentas por pagar ya sale con ese saldo.`
+          : 'Al registrarla, la factura lo descuenta sola, hasta su total: en Cuentas por pagar ya sale con ese saldo.'}
+      </p>
+    </div>
   )
 }
 

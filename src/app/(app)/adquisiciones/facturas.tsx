@@ -10,6 +10,7 @@ import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabl
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   comprasSinFactura,
+  anticiposSinDescontar,
   facturasDeLogistica,
   tablaDeAdquisiciones,
   type CompraSinFactura,
@@ -99,12 +100,14 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
 
   const supabase = await createClient()
   const sinFactura = await comprasSinFactura()
-  const [tabla, ordenes, deLogistica] = await Promise.all([
+  const [tabla, ordenes, deLogistica, anticipos] = await Promise.all([
     tablaDeAdquisiciones(sinFactura),
     registra
       ? supabase.from('ordenes_trabajo').select('id, numero').neq('estado', 'ANULADA').order('creado_en', { ascending: false }).limit(100)
       : Promise.resolve({ data: [], error: null }),
     facturasDeLogistica(),
+    // Lo que Tesorería pagó a cuenta y ninguna factura tomó: el formulario dice cuánto va a descontar (entrega 24B).
+    registra ? anticiposSinDescontar() : Promise.resolve([]),
   ])
   if (ordenes.error) throw new Error(`No se pudieron leer las OT: ${ordenes.error.message}`)
   // Las facturas que Logística anexó y Contabilidad todavía no registra, por OC.
@@ -168,6 +171,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
               ordenes={ordenes.data ?? []}
               compras={sinFactura}
               documentos={porRegistrar}
+              anticipos={anticipos}
               borradores={tabla.facturas.flatMap(({ factura: f }) =>
                 f.estado === 'BORRADOR' && f.registrado_por === perfil.id ? [{ proveedor: f.proveedor, numero: f.numero_documento }] : [],
               )}

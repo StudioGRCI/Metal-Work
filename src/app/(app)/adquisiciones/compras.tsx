@@ -36,7 +36,7 @@ import {
   type DocumentoDeLaCompra,
   FILTROS_QUE_VUELVEN,
 } from '@/lib/dominio/adquisiciones'
-import { controlDeFacturas, type ControlDeFactura } from '@/lib/datos/adquisiciones'
+import { anticiposSinDescontar, controlDeFacturas, type ControlDeFactura } from '@/lib/datos/adquisiciones'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { TIPO_COMPROBANTE, definir } from '@/lib/dominio/estados'
 import { BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS } from '@/lib/dominio/finanzas'
@@ -178,7 +178,13 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
   const { urls, sinFirmar } = await enlacesDeCompras(visibles, devoluciones)
   // Las OC de cada factura registrada de la página: una factura puede llevar
   // varias OC (decisión 16), y el aviso de que pasa su OC se mide contra todas.
-  const control = await controlDeFacturas([...new Set(visibles.flatMap((f) => f.facturas.filter((x) => x.estado === 'REGISTRADA').map((x) => x.id)))])
+  // Lo pagado a cuenta que ninguna factura tomó todavía (regla 24, entrega 24B): el pendiente de Contabilidad,
+  // con lo que va a descontar la factura que registre. Sin leerse no se afirma nada.
+  const [control, anticipos] = await Promise.all([
+    controlDeFacturas([...new Set(visibles.flatMap((f) => f.facturas.filter((x) => x.estado === 'REGISTRADA').map((x) => x.id)))]),
+    visibles.some((f) => f.tipo === 'OC' && f.con_factura && f.pagos.length > 0) ? anticiposSinDescontar() : Promise.resolve([]),
+  ])
+  const sinDescontar = new Map((anticipos ?? []).map((a) => [a.orden_compra_id, a.monto]))
   const hayFiltros = Boolean(busqueda || tipo || situacion)
   // El aviso del Excel (`?excel=`) es de una sola vuelta: los filtros y la paginación no lo arrastran.
   const { excel: avisoDelExcel, ...filtrosDeLaLista } = params
@@ -295,7 +301,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
                       <Documentos f={f} urls={urls} acceso={acceso} />
                     </ConRotulo>
                     <ConRotulo rotulo="Pago">
-                      <Pago f={f} urls={urls} acceso={acceso} control={control} />
+                      <Pago f={f} urls={urls} acceso={acceso} control={control} sinDescontar={sinDescontar.get(f.id) ?? 0} />
                     </ConRotulo>
                   </dl>
                 </li>
@@ -351,7 +357,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
                     <Documentos f={f} urls={urls} acceso={acceso} />
                   </TD>
                   <TD className="min-w-40 align-top">
-                    <Pago f={f} urls={urls} acceso={acceso} control={control} />
+                    <Pago f={f} urls={urls} acceso={acceso} control={control} sinDescontar={sinDescontar.get(f.id) ?? 0} />
                   </TD>
                 </TR>
               ))
@@ -377,6 +383,16 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
  * número propio: su referencia es la cotización del proveedor y no se muestra
  * como si fuera el número (así salía «OC-0001» en Adquisiciones).
  */
+/** Lo pagado a cuenta que tomó una factura, por la OC de la que salió (la referencia del pago la nombra). */
+function anticiposPorOc(pagos: { monto: number; referencia: string | null }[]): [string | null, number][] {
+  const porOc = new Map<string | null, number>()
+  for (const p of pagos) {
+    const oc = /^Pago a cuenta de la (.+?) del \d/.exec(p.referencia ?? '')?.[1] ?? null
+    porOc.set(oc, Math.round(((porOc.get(oc) ?? 0) + p.monto) * 100) / 100)
+  }
+  return [...porOc]
+}
+
 function nombreDe(f: CompraTrazada) {
   return f.numero ?? (f.tipo === 'OC' ? 'OC sin número' : 'OS sin número')
 }
@@ -764,12 +780,27 @@ function AnulaElAnexo({ f, d, acceso }: { f: Fila; d: Documento; acceso: Acceso 
 }
 
 /** Si ya se pagó: el estado, lo que falta y cada voucher; Tesorería salta a pagarla. */
-function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>; acceso: Acceso; control: Map<string, ControlDeFactura> }) {
+function Pago({
+  f,
+  urls,
+  acceso,
+  control,
+  sinDescontar,
+}: {
+  f: Fila
+  urls: Map<string, string>
+  acceso: Acceso
+  control: Map<string, ControlDeFactura>
+  /** Lo pagado a cuenta de esta OC con factura que ninguna factura tomó todavía (`anticipos_sin_descontar`). */
+  sinDescontar: number
+}) {
   const estado = definir(ESTADO_PAGO, f.pago)
   const enPartes = f.documentos.some((d) => d.monto_de_la_parte !== null && !d.anulado_en)
   const registradas = f.facturas.filter((x) => x.estado === 'REGISTRADA')
   // La OC con boleta puede tener vouchers de su boleta y de su factura: cada uno dice de cuál es.
   const conBoleta = f.tipo === 'OC' && f.con_factura === false
+  // La OC con factura pagada a cuenta (regla 24): lo que tomaron sus facturas, o las de otra OC del proveedor, es su anticipo.
+  const aCuenta = f.tipo === 'OC' && f.con_factura === true
   const mOc = codigo(f.moneda)
   // Lo pagado de más de la boleta que el proveedor descontó de otra factura suya, por factura.
   const descontado = new Map<string, number>()
@@ -822,11 +853,20 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
                 </p>
               )
             })()}
-            {tomado > 0 && (
+            {tomado > 0 && !aCuenta && (
               <p className="tabular text-texto-suave">
                 Tomó <span className="whitespace-nowrap">{moneda(tomado, m)}</span> del pago por la boleta
               </p>
             )}
+            {/* Lo pagado a cuenta que tomó, con la OC de la que salió cada anticipo (regla 24: puede ser otra OC del proveedor). */}
+            {tomado > 0 &&
+              aCuenta &&
+              anticiposPorOc(x.pagos.filter((p) => p.boleta && !p.a_mano)).map(([oc, monto]) => (
+                <p key={oc ?? ''} className="tabular text-texto-suave" data-tomo-anticipo-de={oc ?? ''}>
+                  Tomó <span className="whitespace-nowrap">{moneda(monto, m)}</span> de lo pagado a cuenta
+                  {oc && (oc === nombreDe(f) ? ' de esta OC' : <> de la <span className="whitespace-nowrap">{oc}</span>, otra OC del proveedor</>)}
+                </p>
+              ))}
             {enSuMoneda > 0 && (
               <p className="tabular text-texto-suave">
                 Tomó al cambio <span className="whitespace-nowrap">{moneda(enSuMoneda, m)}</span> (
@@ -864,11 +904,19 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
       {/* La OS y, desde la migración 20261020210000, la OC con boleta: Tesorería las paga sin factura registrada. */}
       <Vouchers f={f} pagos={f.pagos} bucket={(p) => bucketDelPago(f, p)} urls={urls} rotulo={conBoleta ? 'Voucher de la boleta' : 'Voucher'} />
       {[...descontado].map(([numero, monto]) => (
-        <p key={numero} className="tabular text-texto-suave">
-          <span className="whitespace-nowrap">{moneda(monto, mOc)}</span> de lo pagado de más se descontaron de la factura{' '}
-          <span className="whitespace-nowrap">{numero}</span>.
+        <p key={numero} className="tabular text-texto-suave" data-descontado-de={numero}>
+          <span className="whitespace-nowrap">{moneda(monto, mOc)}</span> de lo {aCuenta ? 'pagado a cuenta' : 'pagado de más'} se descontaron de la
+          factura <span className="whitespace-nowrap">{numero}</span>
+          {aCuenta && ', de otra OC del proveedor: la factura de esta OC no los trae'}.
         </p>
       ))}
+      {/* El pendiente de Contabilidad (regla 24): Tesorería pagó a cuenta sin esperar la factura y queda algo sin descontar. */}
+      {aCuenta && sinDescontar > 0.005 && (
+        <p className="text-texto" data-sin-descontar>
+          Tesorería pagó a cuenta sin esperar la factura: <span className="tabular whitespace-nowrap font-medium">{moneda(sinDescontar, mOc)}</span>{' '}
+          siguen sin descontar. Los descuenta sola la factura de este proveedor que registres.
+        </p>
+      )}
       {/* Lo que el proveedor devolvió, con su constancia; la anulada, tachada. */}
       {f.devoluciones.length > 0 && (
         <ul className="space-y-0.5">

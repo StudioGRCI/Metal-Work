@@ -410,7 +410,7 @@ async function loQueTomoDeLaBoleta(supabase: Awaited<ReturnType<typeof createCli
 async function loQueTomoACuenta(supabase: Awaited<ReturnType<typeof createClient>>, id: string, codigo: 'PEN' | 'USD') {
   const { data, error } = await supabase
     .from('pagos_adquisicion')
-    .select('monto')
+    .select('monto, pago:pagos_orden_compra!pagos_adquisicion_pago_orden_compra_id_fkey(orden_compra_id)')
     .eq('adquisicion_id', id)
     .is('anulado_en', null)
     .not('pago_orden_compra_id', 'is', null)
@@ -421,7 +421,12 @@ async function loQueTomoACuenta(supabase: Awaited<ReturnType<typeof createClient
   }
   const tomado = (data ?? []).reduce((suma, p) => suma + Number(p.monto ?? 0), 0)
   if (tomado <= 0) return null
-  return `: tomó lo que Tesorería pagó a cuenta a este proveedor, ${moneda(tomado, codigo)}. Si le falta algo, se paga en Cuentas por pagar.`
+  // De qué OC salió (entrega 24B): sin su nombre, «lo pagado a cuenta» no decía de cuál compra era.
+  const ids = [...new Set((data ?? []).flatMap((p) => (p.pago?.orden_compra_id ? [p.pago.orden_compra_id] : [])))]
+  const { data: ocs } = ids.length > 0 ? await supabase.from('ordenes_compra_materiales').select('numero, referencia').in('id', ids) : { data: [] }
+  const nombres = (ocs ?? []).map((o) => nombreDeOc(o))
+  const de = nombres.length === 0 ? '' : ` de la ${nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y la ${nombres.at(-1)}`}`
+  return `: descontó ${moneda(tomado, codigo)} que Tesorería pagó a cuenta a este proveedor${de}. Si le falta algo, se paga en Cuentas por pagar.`
 }
 
 export async function completarAdquisicion(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
