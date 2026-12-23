@@ -1,0 +1,176 @@
+{
+  "id": "como-dar-por-terminada-una-ot-sin-etapas",
+  "tarea": "Cómo dar por terminada una OT sin etapas",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, OT, Órdenes de trabajo, etapas, Por terminar, Dar por terminada, Terminada, Deshacer el término, Tramitador, Requerimientos, Tesorería, Maestranza, Producción, Acabados.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Da por terminada la OT, **y la unidad sigue su camino**",
+      "frases": [
+        "Da por terminada la OT, y la unidad sigue su camino a la entrega."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La OT terminaba sola con el avance",
+        "A veces, con trabajo por hacer"
+      ],
+      "ahora": {
+        "captura": "04-terminada",
+        "resalte": "nota",
+        "puntos": [
+          "Con etapas, la terminan sus áreas",
+          "Sin etapas, la terminas tú"
+        ]
+      },
+      "frases": [
+        "Antes, la OT terminaba sola con el avance reportado, y a veces todavía faltaba trabajo.",
+        "Ahora, si su código tiene etapas, termina cuando cada área cierra la suya. Si no tiene etapas, la termina Administración."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca la OT con el avance completo",
+      "tomas": [
+        {
+          "captura": "01-lista",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-lista",
+          "resalte": [
+            "estado",
+            "avance"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Órdenes de trabajo.",
+        "Esta ya tiene el avance completo, pero sigue en proceso. Ábrela."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La OT te dice que está «Por terminar»",
+      "tomas": [
+        {
+          "captura": "02-ot",
+          "resalte": "linea"
+        },
+        {
+          "captura": "02-ot",
+          "resalte": "franja",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-ot",
+          "resalte": "dar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Arriba dice que no termina sola: su código no tiene etapas.",
+        "La franja amarilla te avisa que está por terminar.",
+        "Confirma con el taller que la unidad está lista, y toca Dar por terminada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe la nota y confirma",
+      "tomas": [
+        {
+          "captura": "03-ventana",
+          "resalte": "nota"
+        },
+        {
+          "captura": "03-ventana",
+          "resalte": "enviar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En la nota, escribe quién del taller te avisó. Aquí es opcional.",
+        "Si el taller no reportó todo el avance, el sistema te pide escribir el motivo.",
+        "Luego toca Dar por terminada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La OT queda «Terminada»",
+      "tomas": [
+        {
+          "captura": "04-terminada",
+          "resalte": "estado"
+        },
+        {
+          "captura": "04-terminada",
+          "resalte": "nota",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La OT queda terminada.",
+        "Tu nota queda a la vista de todos.",
+        "Se abren los trámites de la unidad para el Tramitador. Si el vehículo está en la planta, Requerimientos recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "¿Fue un error? Se deshace",
+      "tomas": [
+        {
+          "captura": "04-terminada",
+          "resalte": "deshacer"
+        },
+        {
+          "captura": "05-deshacer",
+          "resalte": "motivo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si te equivocaste, toca Deshacer el término. Se puede mientras la unidad no se entregue.",
+        "Escribe el motivo, y la OT vuelve a quedar abierta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Los trámites arrancan a tiempo",
+        "La unidad ya puede liberarse"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque lo que sigue espera este paso: los trámites, la liberación de Tesorería y la entrega.",
+        "El sistema te avisa. Tú decides cuándo la unidad está lista."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre la OT «Por terminar»",
+        "Confirma con el taller",
+        "Toca «Dar por terminada»"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre la OT que está por terminar.",
+        "Dos: confirma con el taller que la unidad está lista.",
+        "Tres: toca Dar por terminada."
+      ]
+    }
+  ]
+}

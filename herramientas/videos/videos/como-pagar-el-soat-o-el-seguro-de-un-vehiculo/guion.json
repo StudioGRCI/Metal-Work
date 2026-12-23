@@ -7,7 +7,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Tesorería, Control de activos, SOAT y seguro por pagar, Registrar pago, prima, voucher, comprobante, Pagado, Pagos y cobros, Administración.",
+  "pista_whisper": "Metal Work. Tesorería, Control de activos, SOAT y seguro por pagar, Registrar pago, prima, voucher, comprobante, Pagado, Pagos y cobros, Administración, cuenta, egreso, Caja diaria.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -78,7 +78,7 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Revisa el importe y sube el voucher",
+      "rotulo": "Revisa el importe, elige la cuenta y sube el voucher",
       "tomas": [
         {
           "captura": "03-pago",
@@ -96,19 +96,25 @@
         },
         {
           "captura": "03-pago",
-          "resalte": "comprobante",
+          "resalte": "cuenta",
           "desdeFrase": 3
         },
         {
           "captura": "03-pago",
-          "resalte": "registrar",
+          "resalte": "comprobante",
           "desdeFrase": 4
+        },
+        {
+          "captura": "03-pago",
+          "resalte": "registrar",
+          "desdeFrase": 5
         }
       ],
       "frases": [
         "La ventana ya sabe qué estás pagando.",
         "El importe viene con la prima; cámbialo si pagas una cuota.",
         "Si cubre la prima, la póliza queda pagada. Si es una cuota, sigue por pagar.",
+        "Elige de qué cuenta salió.",
         "Sube el voucher: sin comprobante no se registra.",
         "Toca Registrar pago."
       ]
@@ -143,6 +149,20 @@
       "frases": [
         "En la ficha del vehículo, el SOAT dice Pagado, con el día y el importe.",
         "Y el pago queda en Pagos y cobros, con el voucher a un clic."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El egreso sale solo en la caja",
+      "tomas": [
+        {
+          "captura": "06-caja",
+          "resalte": "egreso"
+        }
+      ],
+      "frases": [
+        "Y el egreso ya está en la Caja diaria, en esa cuenta.",
+        "No lo anotes otra vez."
       ]
     },
     {

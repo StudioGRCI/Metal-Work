@@ -7,7 +7,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Planilla diaria, Recursos Humanos, Tesorería, Gerencia, reporte diario, visto, horas ordinarias, horas extras, pagar, reservar, permiso, Enviar a Tesorería.",
+  "pista_whisper": "Metal Work. Planilla diaria, Recursos Humanos, Tesorería, Gerencia, reporte diario, visto, horas ordinarias, horas extras, pagar, reservar, permiso, Enviar a Tesorería, domingos y feriados, recibo por honorarios.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -26,16 +26,16 @@
         "Las horas extras se pagaban de memoria"
       ],
       "ahora": {
-        "captura": "06-lista",
+        "captura": "07-lista",
         "resalte": "fila",
         "puntos": [
-          "Sale de los reportes validados",
+          "Suma sola domingos y feriados",
           "Tú decides las horas extras"
         ]
       },
       "frases": [
         "Antes, las horas de cada persona se copiaban a un Excel, y las horas extras se pagaban de memoria.",
-        "Ahora la planilla sale de los reportes validados, y tú decides las horas extras."
+        "Ahora sale de los reportes validados, suma sola los domingos y feriados, y tú decides las horas extras."
       ]
     },
     {
@@ -50,11 +50,17 @@
           "captura": "01-entrada",
           "resalte": "tabla",
           "desdeFrase": 1
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "conRecibo",
+          "desdeFrase": 2
         }
       ],
       "frases": [
         "Entra a Planilla diaria.",
-        "Ahí están las horas de los reportes que ya tienen el visto de Gerencia, y el tuyo."
+        "Ahí están las horas de los reportes que ya tienen el visto de Gerencia, y el tuyo.",
+        "Quien cobra con recibo por honorarios no entra: sale en este aviso."
       ]
     },
     {
@@ -69,11 +75,17 @@
           "captura": "02-persona",
           "resalte": "dias",
           "desdeFrase": 1
+        },
+        {
+          "captura": "03-domingo",
+          "resalte": "dias",
+          "desdeFrase": 2
         }
       ],
       "frases": [
         "Cada persona sale con sus días, sus horas, y lo que se le paga.",
-        "Tú no escribes nada."
+        "Tú no escribes nada.",
+        "Quien fue al menos un día de la semana lleva también su domingo, aunque nadie lo reporte."
       ]
     },
     {
@@ -81,14 +93,14 @@
       "rotulo": "Decide las horas extras",
       "tomas": [
         {
-          "captura": "03-aviso",
+          "captura": "04-aviso",
           "resalte": [
             "aviso",
             "enlace"
           ]
         },
         {
-          "captura": "04-extras",
+          "captura": "05-extras",
           "resalte": [
             "pagar",
             "reservar"
@@ -96,7 +108,7 @@
           "desdeFrase": 1
         },
         {
-          "captura": "05-decidido",
+          "captura": "06-decidido",
           "resalte": "decidido",
           "desdeFrase": 2
         }
@@ -112,16 +124,16 @@
       "rotulo": "Envía a Tesorería",
       "tomas": [
         {
-          "captura": "06-lista",
+          "captura": "07-lista",
           "resalte": "fila"
         },
         {
-          "captura": "06-lista",
+          "captura": "07-lista",
           "resalte": "enviar",
           "desdeFrase": 1
         },
         {
-          "captura": "07-confirmar",
+          "captura": "08-confirmar",
           "resalte": "ventana",
           "desdeFrase": 2
         }
@@ -137,14 +149,14 @@
       "rotulo": "La planilla queda enviada",
       "tomas": [
         {
-          "captura": "08-enviada",
+          "captura": "09-enviada",
           "resalte": [
             "numero",
             "estado"
           ]
         },
         {
-          "captura": "09-persona",
+          "captura": "10-persona",
           "resalte": "persona",
           "desdeFrase": 1
         }
@@ -158,12 +170,12 @@
       "tipo": "porque",
       "titulo": "Por qué importa",
       "puntos": [
-        "Cada hora viene de un reporte",
+        "Horas validadas, domingos y feriados",
         "Las extras no se pagan de memoria"
       ],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque se paga lo que de verdad se trabajó: cada hora viene de un reporte validado.",
+        "¿Por qué importa? Porque se paga lo que de verdad se trabajó, con sus domingos y feriados.",
         "Y las horas extras no se pagan de memoria.",
         "El sistema te guía; tú decides qué horas extras se pagan."
       ]

@@ -233,6 +233,23 @@ def es_inventado_mal_leido(escrito: str, inventados: tuple[tuple[str, float], ..
     return False
 
 
+def es_trozo_mal_leido(escrito: str, inventados: tuple[tuple[str, float], ...]) -> bool:
+    """El comienzo o el final de un monto inventado con una sola cifra cambiada: el borde del encuadre corta un «4» y se lee «1,500.00» donde dice «14,500.00»."""
+    moneda = moneda_del_monto(escrito)
+    leido = re.sub(r'[^\d.,]', '', re.sub(r'^\s*5\s?/', '', escrito)).strip('.,')
+    # Sin moneda, el trozo tiene que ser largo: un «8.00» suelto se parece al final de cualquier monto.
+    if len(cifras(escrito)) < (2 if moneda else 5):
+        return False
+    for suya, valor in inventados:
+        entero = f'{valor:,.2f}'
+        if moneda not in (None, suya) or len(leido) >= len(entero):
+            continue
+        trozos = [entero[: len(leido)]] if moneda else [entero[: len(leido)], entero[-len(leido) :]]
+        if any(sum(a != b for a, b in zip(leido, trozo)) == 1 for trozo in trozos):
+            return True
+    return False
+
+
 def es_inventado_con_otra_puntuacion(escrito: str, inventados: tuple[tuple[str, float], ...]) -> bool:
     """Un monto inventado con las mismas cifras y la puntuación cambiada: «S/ 1,840,00,» es S/ 1,840.00."""
     moneda, leidas = moneda_del_monto(escrito), cifras(escrito)
@@ -509,6 +526,9 @@ def revisar(carpeta: Path, formato: str) -> bool:
             digitos = re.sub(r'\D', '', valor)
             if any(re.fullmatch(rf'{d}[17]?{m}[17]?{a}', digitos) for d, m, a in fechas):
                 return True
+            # Y su final, si el borde del encuadre se come el comienzo («22/12/2026» leído «1212026»).
+            if len(digitos) >= 7 and any(re.fullmatch(rf'.{{0,3}}{re.escape(digitos)}', f'{d}{x}{m}{y}{a}') for d, m, a in fechas for x in ('', '1', '7') for y in ('', '1', '7')):
+                return True
             return any(d in digitos and len(digitos) - len(d) <= 2 for d in documentos)
         if clase == 'DNI':
             return bool(re.fullmatch(r'\d{8}', valor)) and any(re.search(rf'(?<!\d){valor}(?!\d)', pegado) for pegado in sin_guiones)
@@ -608,18 +628,19 @@ def revisar(carpeta: Path, formato: str) -> bool:
             archivo.rename(trabajo / f'dudoso-{numero / fps:07.2f}s.png')
     filtro.unlink()
     # Un monto inventado con una cifra cambiada que sale en UN solo cuadro es el borde del resalte
-    # cruzando la cifra mientras se mueve de un lugar a otro: sale igual en las tres lecturas porque
-    # es el mismo cuadro, pero un monto pintado de verdad se queda en pantalla varios cuadros. Y las
+    # cruzando la cifra mientras se mueve de un lugar a otro, o el del encuadre, que la corta por la
+    # mitad: sale igual en las tres lecturas porque es el mismo cuadro, pero un monto pintado de verdad
+    # se queda en pantalla varios cuadros. Y las
     # capturas, de donde sale todo lo que el video muestra, ya se leyeron limpias a su tamaño completo.
     veces = {}
     for _, hallados in en_cuadros:
         for h in hallados:
             veces[mismo_dato(h)] = veces.get(mismo_dato(h), 0) + 1
     def de_paso(h):
-        return h[0] == 'monto' and es_inventado_mal_leido(h[1], inventados) and veces[mismo_dato(h)] == 1
+        return h[0] == 'monto' and (es_inventado_mal_leido(h[1], inventados) or es_trozo_mal_leido(h[1], inventados)) and veces[mismo_dato(h)] == 1
     for numero, hallados in [c for c in en_cuadros if all(de_paso(h) for h in c[1])]:
         en_cuadros.remove((numero, hallados))
-        dudosos.append((numero, [(h, 'monto inventado con una cifra cambiada en un solo cuadro: el borde del resalte de paso') for h in hallados]))
+        dudosos.append((numero, [(h, 'monto inventado con una cifra cambiada en un solo cuadro: el borde del resalte o del encuadre, de paso') for h in hallados]))
         (trabajo / f'DATO-{numero / fps:07.2f}s.png').rename(trabajo / f'dudoso-{numero / fps:07.2f}s.png')
     inf.paso(
         not en_cuadros,

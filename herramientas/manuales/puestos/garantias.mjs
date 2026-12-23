@@ -1,6 +1,7 @@
 // Garantías: no es un puesto. Ventas registra, Administración atiende y Calidad cierra, cada uno con su cuenta.
 // Áreas conectadas, entrega 6B (PR 409): la unidad que no está en la lista va «por confirmar» y Diseño la confirma
 // (regla 4); Calidad anota la causa con el taller trabajando y el reclamo se cierra al terminar la garantía (regla 5).
+// La OT de garantía se crea en el sistema desde el reclamo, con su cliente y su unidad puestos (PR 392). Las fotos, en el visor (PR 427).
 const puesto = {
   archivo: 'Manual-de-Garantias',
   cuenta: 'ventas',
@@ -23,6 +24,12 @@ const puesto = {
     { titulo: 'Calidad cierra', tono: 'no', items: ['Anota la causa en cuanto la sabe, con el taller trabajando o con la garantía terminada.', 'El reclamo se cierra cuando están la causa y la garantía terminada.', 'Gerencia General consulta todos, sin registrar.'] },
   ],
   nota: 'Garantías no tiene una cuenta propia: cada puesto hace su parte con la cuenta que ya usa. Cada reclamo lleva su número RG y no se borra nunca: se anula con motivo o se cierra con su causa.',
+  nuevo: [
+    '**La unidad que no está en la lista ya no detiene el reclamo**: Ventas la describe, sale con «Unidad por confirmar» y Diseño la confirma en Unidades.',
+    '**Calidad anota la causa sin esperar al taller**: el reclamo queda en «Causa anotada» y se cierra cuando la garantía se da por terminada.',
+    '**La OT de garantía se crea en el sistema**, desde el reclamo: ya trae el cliente y la unidad, su número sale solo y el sistema arma su PDF.',
+    'Las **fotos del reclamo se abren ahí mismo**, encima de la pantalla: las acercas, las giras y pasas de una a otra con «Siguiente».',
+  ],
   tareas: [
     {
       titulo: 'Ventas: registrar el reclamo',
@@ -47,10 +54,10 @@ const puesto = {
       cuando: 'Cuando llega el aviso «Reclamo de garantía RG-…». El reclamo dice «Espera su OT».',
       pasos: [
         'Abre el reclamo desde el aviso o desde Garantías.',
-        'Si procede, abre su OT de garantía: es la OT de garantía de siempre, que aprueba Gerencia, ya enlazada al reclamo. Si la OT ya existía, enlázala.',
+        'Si procede, toca «Abrir su OT de garantía»: el cliente y la unidad ya vienen del reclamo. Describe el trabajo y toca «Registrar la OT». El número sale solo, el sistema arma su PDF y la OT queda enlazada al reclamo. La aprueba Gerencia. Si la OT ya existía, enlázala.',
         'Si no es una garantía, ciérralo como «No procede» y escribe por qué.',
         'Si dice «Unidad por confirmar», espera a que Diseño la confirme: entonces abres su OT.',
-        'Cuando el taller termina, da la garantía por terminada en la orden de trabajo. Si Calidad ya anotó la causa, el reclamo se cierra; si no, le avisa a Calidad.',
+        'Cuando el taller termina, en la OT toca «Dar por terminada la garantía». Si Calidad ya anotó la causa, el reclamo se cierra; si no, le avisa a Calidad.',
       ],
       captura: {
         cuenta: 'administracion',
@@ -67,9 +74,9 @@ const puesto = {
       titulo: 'Calidad: anotar la causa y cerrar',
       cuando: 'En cuanto se sabe por qué falló: con la OT de garantía en el taller, o con la garantía terminada.',
       pasos: [
-        'Abre el reclamo en **Garantías**.',
-        'Elige la causa (Fabricación, Material, Montaje, Uso del cliente, Desgaste u Otra) y escribe qué pasó.',
-        'Con el taller trabajando, «Anotar la causa» lo deja en «Causa anotada» hasta que Administración termine la garantía. Con la garantía terminada, «Anotar y cerrar» lo cierra. Ventas y Gerencia ven el reclamo cerrado, con su OT y su causa.',
+        'Abre el reclamo en **Garantías** y toca «Anotar la causa».',
+        'Elige la causa (Fabricación, Material, Montaje, Uso del cliente, Desgaste u Otra) y escribe qué pasó. Revísalo: no se cambia después.',
+        'Con el taller trabajando, el reclamo queda en «Causa anotada» hasta que Administración termine la garantía. Con la garantía terminada, «Anotar y cerrar» lo cierra. Ventas y Gerencia ven el reclamo cerrado, con su OT y su causa.',
       ],
     },
   ],

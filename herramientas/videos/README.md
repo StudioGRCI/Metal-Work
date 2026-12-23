@@ -37,6 +37,11 @@ día los de Requerimientos, Almacén, Logística, Supervisión, Diseño y Colabo
 de Diseño (validar el RQ, Insumos por autorizar, préstamos, inventario por
 familia, la OC por aprobar y el reporte del día siguiente).
 
+`recorrido-diseno` dice que Diseño consulta las etapas y no marca ninguna: las reparte RR. HH. y la
+base solo deja marcarlas al supervisor de cada área. El «Para qué sirve» de Control de etapas
+todavía dice «Diseño marca solo las de Diseño», así que ahí el video no enseña ese texto: enseña las
+etapas de un código de la demostración.
+
 Todo video tiene estas seis partes, en este orden. La plantilla las arma, y
 `voz.py` y `revisar.py` no dejan pasar un guion al que le falte una, que las
 traiga en otro orden, que cierre con otra cantidad de puntos o que use otra voz:
@@ -93,10 +98,17 @@ OT a la 9001 fuera de cámara). `como-completar-la-ot-sin-codigo-o-sin-fecha` us
 la OT 0005-2026 de la demostración tal como viene: va sobre un banco recién
 preparado, porque al final de la captura esa OT ya tiene código.
 
+`como-cargar-la-ot-de-cada-unidad` no va detrás de esa cadena: también usa la 9001-2026. Sube el PDF
+de tres OT con los códigos CB_SR_O3_4_26/46, /47 y /48, los que siguen al último de la demostración.
+Por eso va antes de cualquier video que reparta un código: con otros números, la ventana avisa en
+ámbar que se saltan. Muestra también «Crear la OT», el botón de al lado, y tapa los importes de las
+demás cotizaciones de la lista.
+
 La cadena de Diseño sale del código de la OT 0006-2026, que en la demostración
 nace sin nada de Diseño: primero `como-subir-los-planos-y-los-dxf-de-un-codigo`
 (plano 001 a Maestranza y dos DXF), después las etapas Habilitado y Ensamblaje
-con fecha (las crea RR. HH.; su video sale con ese cambio), después
+con fecha (las crea RR. HH.; su video, `como-repartir-el-trabajo-entre-las-areas`, usa ese mismo
+código, lo deja antes sin etapas y le da una más a Acabados), después
 `como-armar-la-lista-de-materiales-y-fijar-la-merma` y al final
 `como-recibir-el-plano-y-marcar-las-etapas-de-mi-area` (el supervisor de
 Maestranza recibe el plano 001 y empieza Habilitado). `como-llenar-el-informe-semanal`
@@ -133,13 +145,23 @@ contar el camino de la salida desde la OT terminada), y luego
 `como-liberar-una-ot-terminada` (Administración, porque Tesorería tiene el permiso
 pero no la lista de órdenes en su menú), `como-revisar-la-salida-de-una-unidad` (pide
 fuera de cámara la revisión como Requerimientos) y
-`como-registrar-la-salida-de-un-vehiculo`. Las fotos son una ilustración dibujada
-por `fotoDePrueba()` de `captura.mjs`, nunca una foto real. El aviso que sale al
-responder o registrar dura menos de un cuadro y no se captura: se muestra su
-resultado. `como-costear-las-horas-por-codigo-interno` y
+`como-registrar-la-salida-de-un-vehiculo` (en la fila del V2G841, que sigue en el
+taller, enseña además qué le falta a una unidad para salir). Las fotos son una
+ilustración dibujada por `fotoDePrueba()` de `captura.mjs`, nunca una foto real. El
+aviso que sale al responder o registrar dura menos de un cuadro y no se captura: se
+muestra su resultado.
+
+`como-costear-las-horas-por-codigo-interno` y
 `como-cerrar-el-costeo-de-un-codigo-interno` piden cada uno un banco recién
-preparado (el primero carga horas que no se pueden repetir; el segundo cierra el
-costeo de PLA_CM_N3_10_26/44); `como-ver-el-gasto-de-cada-codigo-interno` solo mira.
+preparado; `como-ver-el-gasto-de-cada-codigo-interno` solo mira. El segundo se volvió a
+capturar con el PR 453: su fila está más abajo, con los del código interno. El primero carga
+horas que no se pueden repetir. El segundo cierra el costeo de PLA_CM_N3_10_26/44 y
+va antes de `salida-de-la-unidad.sql`: necesita la OT 0004-2026 entregada con su acta,
+porque la ventana trae escrita la entrega con esa fecha. El costeo no se cierra con
+horas en el mes en curso: si las de la demostración caen en este mes, la captura las
+corre al mes anterior, solo en el banco. Si todavía falta algo, se detiene y dice qué.
+El costo que se ve lo lee de la base, porque cambia según el día en que se preparó el
+banco.
 
 Los videos de los materiales con el camino del RQ (entrega 5) salen de la demostración
 tal como viene, sin sembrar nada a mano (salvo el último), sobre un banco recién
@@ -172,7 +194,8 @@ lee como montos y la captura taparía.
 Los videos de las compras (entrega 6) también salen de la demostración tal como viene, sin
 sembrar nada. Todos dejan rastro, así que cada uno pide un banco recién preparado, salvo donde
 se dice: `como-hacer-la-oc-de-un-rq` (Logística) emite una OC nueva del RQ-0009-2026, que
-queda esperando a Gerencia; `como-aprobar-una-compra` (Gerencia) aprueba la OC-5599-MW;
+queda esperando a Gerencia (se rehízo con el PR 447: su fila está más abajo);
+`como-aprobar-una-compra` (Gerencia) aprueba la OC-5599-MW;
 `como-programar-un-recojo` (Logística) le pone peso a la OC-5603-MW y la manda primera en la
 lista; `como-hacer-la-ruta-de-recojos` (conductor) lleva la OC-5587-MW, que tiene que seguir
 primera en la lista, hasta dejarla en almacén; `como-hacer-una-orden-de-servicio` (Logística)
@@ -221,11 +244,14 @@ pueden ir seguidos sobre un mismo banco en este orden: `como-marcar-el-ingreso-y
 (RR. HH.). El orden importa en dos sitios: la planilla se arma antes del permiso, porque el
 permiso justificado de esa persona entra a la planilla y le cambia los importes que el video
 declara; y la persona nueva va al final, para que no salga en las listas de los demás. La
-planilla diaria necesita, fuera de cámara, los dos vistos de los reportes que la demostración
-deja por validar (los da el propio `capturar.mjs` con la sesión de Gerencia de Producción y la
-de RR. HH.), y el tipo de cambio necesita que hoy no lo tenga: la demostración lo carga, y el
-`capturar.mjs` lo quita de la base del banco con `enLaBaseDelBanco()` antes de empezar. El DNI
-y la cuenta de la persona nueva se escriben en su campo y salen borrosos.
+planilla diaria necesita, fuera de cámara, el reporte del último sábado de dos personas, que una
+de ellas cobre con recibo por honorarios y los dos vistos de los reportes por validar (todo lo
+hace el propio `capturar.mjs` con la sesión de cada puesto; se rehízo con el PR 448 y su fila está
+más abajo), y el tipo de cambio necesita que hoy no lo tenga: la demostración lo carga, y el
+`capturar.mjs` lo quita de la base del banco con `enLaBaseDelBanco()` antes de empezar. El de la
+persona nueva muestra las dos formas de pago, «Depósito en cuenta» y «Efectivo» (PR 390), y la
+registra con depósito. Su DNI y su cuenta se escriben en su campo y salen borrosos; en la lista del
+final, también su sueldo y su costo.
 
 Los videos de calidad, garantías y planta (entrega 9) salen de la demostración, y los siete
 pueden ir seguidos sobre un mismo banco en este orden:
@@ -237,10 +263,14 @@ cualquier puesto; aquí, un supervisor), `como-registrar-una-charla-o-una-inspec
 garantías: la causa se anota sobre la OT que abrió el video anterior. Dos de ellos necesitan
 pasos de otros puestos, que el propio `capturar.mjs` da fuera de cámara con la sesión de cada uno
 (`entrar()`): para la causa del reclamo, Gerencia aprueba la OT de garantía y Administración la da
-por terminada (y la abre, si el video anterior no corrió); para la OT de mantenimiento, que la
+por terminada (y la abre, si el video anterior no corrió: en papel, con el número inventado 9301,
+para no gastar la serie); para la OT de mantenimiento, que la
 demostración no trae, Administración la registra, Gerencia la aprueba y Requerimientos registra
 el ingreso del vehículo. Todos ponen el reloj del banco a una hora de trabajo, para que un
 reporte de avería no salga fechado de madrugada. El teléfono de contacto del reclamo sale borroso.
+En `como-atender-un-reclamo-y-abrir-su-ot` la OT de garantía se crea en el sistema: viene marcado
+«Crearla en el sistema» (PR 392), el número es el que sigue en la serie y no se adjunta nada. La otra
+opción, la del papel con su PDF, se señala y no se usa.
 
 Los siete de la entrega 10 son los seis videos de puestos nuevos, que se hicieron fuera del
 repositorio y aquí se rehacen con la plantilla, y el de «Por decidir». Salen de la demostración,
@@ -280,7 +310,10 @@ en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
   `como-revisar-los-recibos-por-honorarios-de-mano-de-obra` (Contabilidad, que solo mira). El de
   Tesorería es el del soldador; `como-pagar-un-recibo-por-honorarios` sigue valiendo para los
   demás terceros, que sube Administración. Van en
-  ese orden y cada uno se detiene si falta el paso anterior. El RUC, la cuenta y el pactado se
+  ese orden y cada uno se detiene si falta el paso anterior, menos el de Contabilidad, que también
+  corre solo sobre un banco recién preparado: si el recibo E001-25 no está en el banco,
+  `scripts/mano-de-obra-de-prueba.mjs` hace los pasos fuera de cámara, con la cuenta de RR. HH., de
+  Gerencia y de Tesorería. El RUC, la cuenta y el pactado se
   escriben en su campo y salen borrosos; el recibo declara su bruto, su retención y su neto. El
   número del subcontrato en el título de su ficha va en letra de ancho fijo y la revisión lo lee
   como dos números de cuatro cifras: ahí se tapa, y se muestra en la lista.
@@ -291,14 +324,19 @@ en su orden sobre un banco recién preparado; los grupos no dependen entre sí.
   borrador) y los cuatro de la ficha técnica: `como-adjuntar-la-ficha-tecnica-de-una-unidad`
   (Diseño, sobre VPP_CM_N3_10_26/41), `como-ver-la-ficha-tecnica-en-un-tramite` (el tramitador),
   `como-ver-la-ficha-tecnica-en-planos-y-etapas` (el supervisor de Acabados) y
-  `como-ver-la-ficha-tecnica-en-el-seguimiento` (Gerencia de Producción). Los tres que solo miran
-  adjuntan la ficha fuera de cámara si la unidad todavía no la tiene, con dos PDF inventados.
+  `como-ver-la-ficha-tecnica-en-el-seguimiento` (Gerencia de Producción). Los tres que solo miran se
+  rehicieron con el visor (PR 427): su banco está en su tabla, más abajo, y los dos que usan esta misma
+  unidad ya no van detrás del primero. El primero se volvió a capturar con el PR 453, y
+  su fila está con los del código interno.
 - **Producción y Gerencia:** `como-ver-cuanto-vale-tu-plano-al-reportar-el-avance` (sube un reporte
   del supervisor de Producción), `como-consultar-una-orden-de-trabajo-desde-supervision` (solo
-  mira; se tapan las medidas de la unidad, que con sus dos decimales se leen como montos, y el
-  chasis inventado) y `como-encontrar-contabilidad-y-tesoreria-en-el-menu-de-gerencia` (solo mira;
-  se tapan todos los importes y espera a que la pantalla llegue entera antes de tapar, porque lo
-  que llega después se pinta sin tapar).
+  mira las cuatro pestañas de la OT: Resumen, Cotización aprobada, Expediente y Planos y revisiones;
+  se detiene si no son cuatro o si a Supervisión le sale el precio de la cotización; se tapan las
+  medidas de la unidad, que con sus dos decimales se leen como montos, y el chasis inventado) y
+  `como-encontrar-contabilidad-y-tesoreria-en-el-menu-de-gerencia` (solo mira; se detiene si el grupo
+  Contabilidad no trae las seis pantallas que dice la voz, con «Pago de tributos» entre ellas; se tapan
+  todos los importes y espera a que la pantalla llegue entera antes de tapar, porque lo que llega
+  después se pinta sin tapar).
 
 Los tres de la OC directa de las áreas administrativas (lo pidió la reunión del 4 de diciembre
 de 2026; migración `20261204420000`) son la misma tarea para tres puestos:
@@ -320,10 +358,11 @@ con la sesión de su puesto, al soldador JUAN QUISPE PRUEBA con S/ 3,000 pactado
 FUL_CM_N3_10_26/43, sus reportes de 30 % y 60 % y un recibo de S/ 900 que Tesorería paga en la
 semana del corte, y se detiene si el soldador ya está; después
 `como-ver-la-mano-de-obra-subcontratada-en-el-costeo` (Gerencia, que solo mira) usa ese mismo
-subcontrato y se detiene si no está. El Excel se baja de verdad con el botón; Chromium sin
-ventana no lo muestra, así que LibreOffice lo pasa a PDF (calculando sus fórmulas) y va en un
-visor sencillo, con los recuadros sacados de dónde está cada palabra en el PDF. La hoja es muy
-ancha: entera, la letra no se lee, así que el video la muestra entera una vez y después acercada,
+subcontrato y se detiene si no está (se volvió a capturar con el PR 453: su fila está más abajo).
+El Excel se baja de verdad con el botón; Chromium sin ventana no lo muestra, así que LibreOffice
+lo pasa a PDF (calculando sus fórmulas) y va en un visor sencillo, con los recuadros sacados de
+dónde está cada palabra en el PDF. La hoja es muy ancha: entera, la letra no se lee, así que el
+video la muestra entera una vez y después acercada,
 como Excel con zoom, corrida de costado. Y cada vista deja a la vista solo los importes de lo que
 explica: con todos, la cámara a medio acercarse cortaba una cifra en el borde o juntaba dos
 («900.00 S/» salía «900.007»), y la revisión las contaba como montos sin declarar, aunque todos
@@ -360,13 +399,26 @@ y la sesión de ese puesto (`set local role authenticated`), nunca como ADMIN.
 | Contabilidad carga el RxH que falta (PR 402) | `como-cargar-el-recibo-por-honorarios-que-falta` (Contabilidad): el del personal desde «Recibos del personal» y el del contratista desde su subcontrato. Con solo cuatro montos inventados, el contratista cobra lo mismo que la persona |
 | Préstamo entre códigos (PR 379) | `como-prestar-material-de-otro-codigo` (Almacén), `como-registrar-el-rq-de-reposicion-de-un-prestamo` (Requerimientos); comparten `scripts/prestamo-de-prueba.mjs` |
 
+Cuatro muestran cambios posteriores a su entrega:
+
+- `como-cargar-la-ot-con-el-codigo-interno-sugerido`: el botón es «Subir el PDF de la OT», y se señala
+  también «Crear la OT», que la arma en el sistema y tiene su propio video, más abajo.
+- `como-subir-la-oc-del-cliente-y-descargar-la-ot`: en «Documentos», el archivo se ve al lado y
+  «Ampliar» lo pone encima de la pantalla (PR 427). Su banco está en su tabla, más abajo.
+- `como-llevar-el-control-documental-de-una-os`: usa la OS-412-MW, aprobada y con la cuenta del
+  proveedor. Dice que sin esa cuenta Tesorería no puede pagar, no que Gerencia no puede aprobar
+  (regla 28).
+- `como-aprobar-un-recibo-por-honorarios-del-personal`: lo que Gerencia observa lo contesta quien
+  cargó el recibo, que puede ser RR. HH. o Contabilidad (PR 402).
+
 Comparten piezas en `scripts/`:
 
 - `visor-pdf.mjs`: el PDF que baja el sistema, puesto en un visor (Chromium sin ventana no
-  muestra un PDF). La hoja se pasa a imagen con `pdftoppm` y los recuadros salen de dónde está
-  cada renglón (`pdftotext -bbox-layout`). Lo que no es de la tarea sale tapado con una barra
-  opaca, no con un desenfoque que se pueda leer: seis cifras seguidas o más, un correo, un importe
-  que no esté en `dejar`, los renglones de dirección y teléfono. `reportePorPeriodo(pagina)`
+  muestra un PDF; el que la aplicación abre en su propio visor, desde el PR 427, sí sale en la
+  captura, porque lo dibuja la página). La hoja se pasa a imagen con `pdftoppm` y los recuadros
+  salen de dónde está cada renglón (`pdftotext -bbox-layout`). Lo que no es de la tarea sale tapado
+  con una barra opaca, no con un desenfoque que se pueda leer: seis cifras seguidas o más, un correo,
+  un importe que no esté en `dejar`, los renglones de dirección y teléfono. `reportePorPeriodo(pagina)`
   maneja el pliegue «Reporte en Excel o PDF» que comparten las listas. Si el nombre del archivo
   lleva un RUC, el video lo pasa con puntos.
 - `activos-de-prueba.mjs` (vehículos con su SOAT), `honorarios-de-prueba.mjs` (contratistas,
@@ -412,7 +464,7 @@ sus entregas 1, 2, 3 y 7. Uno por tarea y por puesto, en este orden y sobre el b
 | Entrega | Video (puesto) | Banco |
 | --- | --- | --- |
 | 1 | `como-ver-lo-que-espera-entre-areas` (Gerencia) | cualquiera: solo mira |
-| 2 | `como-registrar-el-acta-de-conformidad` (Administración) | recién preparado y `preparar/salida-de-la-unidad.sql` encima; deja el acta |
+| 2 | `como-registrar-el-acta-de-conformidad` (Administración) | recién preparado y `preparar/salida-de-la-unidad.sql` encima; deja el acta. Desde el PR 443 dice que la mal registrada se anula, con su propio video: `como-anular-un-acta-mal-registrada` |
 | 3 | `como-recibir-una-compra-sin-la-entrega-de-logistica` (Almacén) | recién preparado; deja la OC recibida |
 | 3 | `como-revisar-una-compra-que-almacen-recibio-sin-tu-entrega` (Logística) | el mismo, detrás del de Almacén; cierra el pendiente |
 | 3 | `como-aprobar-una-os-sin-la-cuenta-del-proveedor` (Gerencia) | recién preparado; deja la OS aprobada y su proveedor sin cuentas activas |
@@ -432,13 +484,15 @@ sus entregas 1, 2, 3 y 7. Uno por tarea y por puesto, en este orden y sobre el b
 - El administrador sale como «Administrador del sistema»: fuera de cámara se le cambian el nombre
   **y el cargo**, porque el menú muestra el cargo y no el rol (con solo el nombre decía «Gerencia /
   Administrador»).
-- Whisper escribe «cien por ciento» como «100%» y la revisión lo cuenta como palabras que faltan:
-  el acta dice «cuando el taller completó el avance».
-- **Quedan viejos dos videos de antes**, porque la pantalla de `main` todavía dice lo de antes:
-  `como-llevar-el-control-documental-de-una-os` (Logística: «Sin cuenta, Gerencia no aprueba»; la
-  OS de `compras/servicios` dice lo mismo) y `como-cerrar-el-costeo-de-un-codigo-interno` (Gerencia:
-  «si el taller ya registró el acta»; el detalle del código dice «El taller todavía no registró la
-  entrega»). Se rehacen cuando se corrijan esos dos textos de la aplicación.
+- El acta dice que la OT terminó sola cuando Maestranza, Producción y Acabados cerraron su etapa, y
+  que si su código no tiene etapas la termina Administración (PR 435).
+- Whisper escribe «cien por ciento» como «100%» y la revisión lo cuenta como palabras que faltan: se
+  dice «con el avance completo».
+- **Dos textos de la aplicación todavía dicen lo de antes.** En `compras/servicios`, la OS por aprobar
+  sin cuenta: «Gerencia no puede aprobarla hasta que el proveedor tenga una». En el detalle del código
+  sin acta: «El taller todavía no registró la entrega en la OT».
+  `como-llevar-el-control-documental-de-una-os` y `como-cerrar-el-costeo-de-un-codigo-interno` ya no
+  dicen eso ni lo enseñan: usan una OS aprobada y una OT con su acta.
 
 ### Los de las áreas conectadas (entrega 8B, materiales)
 
@@ -561,6 +615,203 @@ orden sobre un banco recién preparado:
 El tributo que se compensa con retenciones (migración `20270116100000`) lo cierra Contabilidad sola y tiene
 su video aparte, `como-cerrar-un-tributo-compensado-con-retenciones`: va sobre un banco recién preparado y se
 detiene si ya hay órdenes. Al final nombra la cuenta de detracciones, que sí la paga Tesorería.
+
+### Los de la OT hecha en el sistema
+
+Administración crea la OT en el sistema, la corrige y la cambia, y cada área se entera. Van en este
+orden sobre un banco recién preparado: del segundo al sexto siguen la misma OT, la de la segunda unidad
+de la cotización 9583-2026 de la demostración.
+
+| PR | Video (puesto) | Banco |
+| --- | --- | --- |
+| 435 | `como-dar-por-terminada-una-ot-sin-etapas` (Administración) | recién preparado; usa la OT 0006-2026, cuyo código no tiene etapas. Fuera de cámara el supervisor de Producción reporta el 100 %. Deja la OT terminada; «Deshacer el término» se abre para mostrar que pide el motivo y no se envía |
+| 389 | `como-crear-la-ot-en-el-sistema` (Administración) | no necesita el anterior ni sembrar nada; deja la OT aprobada, con su ficha técnica y su PDF. Se detiene si esa OT ya está |
+| 391 | `como-corregir-la-ficha-de-una-ot` (Administración) | detrás del anterior; deja la ficha en su versión 2. Se detiene si ya no está en la 1 |
+| 401 | `como-cambiar-de-cliente-la-unidad-de-una-ot` (Administración) | detrás de los dos anteriores; fuera de cámara Ventas sube la cotización inventada 9705-2026 de otro cliente, de la misma carrocería, y Gerencia la aprueba. Deja la OT a nombre de ese cliente |
+| 401 | `como-marcar-enterado-de-un-cambio-en-una-ot` (Supervisor de área) | detrás del anterior, con la cuenta de Maestranza; deja a su área enterada de ese cambio |
+| 406 | `como-cambiar-los-accesorios-con-el-taller-empezado` (Administración) | detrás de los anteriores; fuera de cámara Producción reporta su primer avance y Administración le da el visto bueno a un accesorio. En cámara quita ese y agrega otro: el quitado queda «Por revisar» en la ficha de taller |
+| 392 | `como-crear-una-ot-sin-cotizacion` (Administración) | cualquiera; registra una reparación inventada de la unidad G9K-284, que queda en borrador hasta que Gerencia la apruebe |
+
+- Comparten `scripts/ordenes-de-prueba.mjs`: si el video anterior no corrió, el que sigue hace fuera de
+  cámara lo que falta, con la cuenta del puesto que lo hace.
+- El orden importa por dos cosas: el de la ficha pide la versión 1, y cada corrección y cada cambio suma
+  una; y con el taller empezado la ficha ya no se corrige, solo cambian los accesorios.
+- `como-dar-por-terminada-una-ot-sin-etapas`, `como-marcar-el-area-que-una-unidad-no-lleva`,
+  `como-ver-un-plano-o-un-dxf-sin-salir-de-la-pantalla` y la cadena de Diseño usan la misma OT
+  0006-2026: no van sobre el mismo banco.
+- Las pestañas de la OT se quedan pegadas bajo la barra y tapan lo que `arriba` deja a 76 px: `alBorde`
+  lo baja a 128. Desde el PR 453 las del código en Diseño hacen lo mismo.
+- Salen borrosos los importes, el RUC y el teléfono de los clientes de la demostración y, en la lista de
+  quién se alineó, el nombre de la persona de Ventas.
+
+### Los de Almacén y el precio de Logística
+
+Lo que falta de una compra se recibe después, los códigos repetidos se unen, la unidad la confirma
+Almacén, lo devuelto vuelve a su entrega y el precio que fija Logística manda sobre el anotado a mano.
+Los cinco primeros tocan materiales distintos y pueden ir seguidos, en este orden, sobre un banco recién
+preparado. El sexto, la OC de un RQ, va aparte. Ninguno se repite sin rehacer el banco:
+
+| PR | Video (puesto) | Banco |
+| --- | --- | --- |
+| 423 | `como-recibir-lo-que-falta-de-una-compra` (Almacén) | sin sembrar nada: usa la OC de base anticorrosiva que el conductor dejó en almacén y nadie validó. Valida 7 de 10 con su observación y después recibe los 3 que faltaban, en el Control de compras; deja la OC recibida entera |
+| 412 | `como-unir-dos-codigos-del-mismo-material` (Almacén) | fuera de cámara quedan el saldo, el proveedor y la foto de cuatro materiales. Une los dos códigos de trinquetes y marca como distintas las dos bisagras |
+| 431 | `como-confirmar-la-unidad-de-un-material` (Almacén) | fuera de cámara quedan contados 3 rollos de manguera. Confirma la unidad del thinner al contarlo, la del aceite al ingresarlo y la de la manguera contando 0 primero |
+| 431 | `como-recibir-lo-que-devuelve-el-taller` (Almacén) | fuera de cámara queda otra entrega de thinner acrílico, de hace cinco días, para que haya que elegir de cuál vuelve. Devuelve 2 galones de 4 |
+| 431 | `como-corregir-el-precio-anotado-a-mano` (Logística) | fuera de cámara Almacén ingresa 4 pares de escarpines sin OC y anota S/ 118.00 sin IGV. Logística lo fija como precio con IGV, que son S/ 100.00 sin él; al final muestra otro material en que manda la OC |
+| 447 | `como-hacer-la-oc-de-un-rq` (Logística) | recién preparado; compra el tubo del RQ-0009-2026, que se pidió y se cuenta en metros, así que la cantidad viene puesta y el precio dice «Precio unitario por M». La cantidad sale vacía cuando el material ya está confirmado en otra unidad que la pedida: eso lo dice la voz y no se muestra. Deja una OC nueva que espera a Gerencia |
+
+- Los cinco primeros comparten `scripts/almacen-de-prueba.mjs`: el saldo en el estante, el ingreso
+  anotado a mano, la entrega de hace unos días, el proveedor y las fotos. Lo que hace un puesto va con su
+  sesión; lo que solo deja el estante como un día cualquiera va directo a la base del banco.
+- `yaHabia` deja saldo con un ingreso, y con un ingreso la base ya no deja cambiar la unidad, ni contando
+  0. Para un material con la unidad por confirmar va `yaContado`, que lo deja con un conteo.
+- El catálogo trae el nombre real de cada proveedor: `proveedoresDePrueba()` lo cambia por el de la
+  demostración. Las fotos son dibujos hechos en el `capturar.mjs`, nunca una real.
+- El número de la OC que quedó por validar sale del banco, no va escrito: la serie de la demostración es
+  la de producción.
+- En «Ya revisados», el número de serie de una máquina del catálogo se lee como un DNI: se tapa.
+
+### Los del tramitador, Tesorería, Contabilidad y RR. HH.
+
+Ninguno depende de otro:
+
+| PR | Video (puesto) | Banco |
+| --- | --- | --- |
+| 415 | `como-renovar-un-documento-que-ya-vencio` (Tramitador) | recién preparado, con el reloj del banco; fuera de cámara el mismo tramitador registra y cierra un SOAT inventado, vencido hace quince días. Deja la renovación concluida con su documento nuevo; «Registrar trámite» se abre al final y no se envía |
+| 420 | `como-poner-el-diseno-de-un-codigo-interno` (Tramitador) | cualquiera en que FUL_CM_N3_10_26/43 no tenga diseño; lo deja puesto. Al final entra la cuenta del supervisor de Maestranza, para mostrar cómo lo ve el taller |
+| 436 | `como-anular-un-cobro-mal-registrado` (Tesorería) | recién preparado; fuera de cámara Tesorería cobra el saldo de la factura E001-9419. En cámara anula los dos cobros, primero el que la dejó cobrada, y registra uno a cuenta. No comparte banco con `como-registrar-un-cobro`, que cobra esa misma factura |
+| 390 | `como-pagar-a-quien-cobra-en-efectivo` (Tesorería) | recién preparado; usa la planilla PD-0002-2026. Fuera de cámara RR. HH. elige «Efectivo» en la ficha de una persona. No comparte banco con `como-pagar-la-planilla-diaria`, que paga a los cuatro que faltan en un lote |
+| 430 | `como-cargar-el-cambio-de-los-dias-que-faltan` (Contabilidad) | recién preparado; fuera de cámara quedan en la base una cotización en dólares y sus tres facturas, en tres días sin su cambio. Carga dos cambios, que cubren los tres días |
+| 435 | `como-marcar-el-area-que-una-unidad-no-lleva` (RR. HH.) | recién preparado; usa el código de la OT 0006-2026, sin etapas. Fuera de cámara RR. HH. le da la suya a Maestranza. Deja la etapa de Producción y la marca de que la unidad no lleva Acabados |
+| 435 | `como-seguir-los-tiempos-de-cada-area` (RR. HH.) | recién preparado; fuera de cámara (`sembrar.mjs`) el supervisor de Producción sube el reporte de REP_CM_N3_10_26/42, el código vencido, y RR. HH. asigna dos etapas de otros códigos. Deja a una persona a cargo de la etapa vencida |
+| 448 | `como-armar-la-planilla-diaria` (RR. HH.) | recién preparado. Fuera de cámara el supervisor de Producción sube el reporte del último sábado de dos personas del taller, RR. HH. marca a una como que cobra con recibo por honorarios, y Gerencia de Producción y RR. HH. dan sus vistos: así se ve un domingo que nadie reportó y el aviso de quien no entra. Los importes se leen de la pantalla, porque cambian con el día del banco. Va antes de `como-registrar-un-permiso-y-revisar-las-tardanzas` y de los del recibo por honorarios del personal, que en un banco recién preparado marcan a Wilmer, el del domingo. Deja una planilla enviada |
+| 448 | `como-justificar-una-tardanza` (RR. HH.) | recién preparado. Usa a CARLOS VARGAS LEÓN, de la demostración, con tres tardanzas en el mes; si la fecha cambia, la captura deja justo tres. Fuera de cámara RR. HH. registra su permiso de 1 h, inventado, del día de la última. Deja esa tardanza justificada, y se detiene si ya tenía una. Al final comprueba que Portería lee la marca y no el motivo |
+
+- El plano de `como-poner-el-diseno-de-un-codigo-interno` lo dibuja `scripts/diseno-de-prueba.mjs`: un
+  furgón de líneas, sin medidas, porque la revisión lee una cota con decimales como un importe.
+- El importe de un cobro anulado sale tachado, y la raya cruza sus cifras: la revisión lee otro. Se tapa.
+- Un importe se escribe en su campo sin decimales («14500»): con la cámara andando, la revisión se come un
+  cero de «14500.00».
+- La compra y la venta del dólar llevan tres decimales: la revisión no las lee como importes y no se
+  declaran.
+- El papel que firma quien cobra en efectivo es un PDF inventado, sin DNI ni teléfono.
+- La revisión de plazos de las 7:00 no corre sola en el banco y la pantalla lo avisa en rojo:
+  `como-marcar-el-area-que-una-unidad-no-lleva` la corre antes, fuera de cámara.
+
+### Las cinco cadenas de captura
+
+Estos videos, y los de antes que cambiaron con las mismas pantallas, se capturan en cinco cadenas. Cada
+una empieza en un banco recién preparado y va en su orden, porque unos dejan listo el banco para el que
+sigue. No se mezclan en un mismo banco: la 1 y la 3, por ejemplo, usan las dos la OT 0006-2026 y reparten
+códigos nuevos. Si un video se detiene, no se sigue con el que va detrás.
+
+- **Cadena 1, la OT hecha en el sistema.** `como-dar-por-terminada-una-ot-sin-etapas`,
+  `como-crear-la-ot-en-el-sistema`, `como-corregir-la-ficha-de-una-ot`,
+  `como-cambiar-de-cliente-la-unidad-de-una-ot`, `como-marcar-enterado-de-un-cambio-en-una-ot`,
+  `como-cambiar-los-accesorios-con-el-taller-empezado` y `como-crear-una-ot-sin-cotizacion`. El primero
+  y el último no dependen de los demás.
+- **Cadena 2, Almacén y el precio de Logística.** `como-recibir-lo-que-falta-de-una-compra`,
+  `como-unir-dos-codigos-del-mismo-material`, `como-confirmar-la-unidad-de-un-material`,
+  `como-recibir-lo-que-devuelve-el-taller` y `como-corregir-el-precio-anotado-a-mano`.
+- **Cadena 3, el costeo, las garantías, la OT en PDF y la salida.** Los dos de garantías mueven el
+  reloj del banco (`BANCO_RELOJ`). Va así:
+  1. `como-cerrar-el-costeo-de-un-codigo-interno`, primero porque necesita la OT 0004-2026 con su acta.
+  2. `como-marcar-el-area-que-una-unidad-no-lleva`.
+  3. `como-atender-un-reclamo-y-abrir-su-ot` y `como-anotar-la-causa-de-un-reclamo`, que va sobre la OT
+     del anterior.
+  4. `como-cargar-la-ot-de-cada-unidad`, que usa los códigos /46, /47 y /48, y
+     `como-cargar-la-ot-con-el-codigo-interno-sugerido`, al que el sistema le propone el que sigue.
+  5. `preparar/salida-de-la-unidad.sql`, que deja la OT 0004-2026 terminada y sin acta, y
+     `como-registrar-el-acta-de-conformidad`.
+  6. `preparar/salida-de-la-unidad.sql` otra vez, porque el acta la dejó entregada, y después
+     `como-liberar-una-ot-terminada`, `como-revisar-la-salida-de-una-unidad` y
+     `como-registrar-la-salida-de-un-vehiculo`.
+- **Cadena 4, Diseño, Supervisión, Gerencia, Logística, Contabilidad y RR. HH.** `recorrido-diseno`,
+  `como-consultar-una-orden-de-trabajo-desde-supervision` y
+  `como-encontrar-contabilidad-y-tesoreria-en-el-menu-de-gerencia` van primero, porque solo miran y no
+  cambian nada; después `como-llevar-el-control-documental-de-una-os`,
+  `como-revisar-los-recibos-por-honorarios-de-mano-de-obra`,
+  `como-aprobar-un-recibo-por-honorarios-del-personal`, `como-seguir-los-tiempos-de-cada-area` y, al
+  final, `como-registrar-a-una-persona-nueva`, para que esa persona no salga en las listas de los demás.
+- **Cadena 5, el tramitador, Tesorería y Contabilidad.** `como-renovar-un-documento-que-ya-vencio`, que
+  también mueve el reloj, `como-poner-el-diseno-de-un-codigo-interno`,
+  `como-anular-un-cobro-mal-registrado`, `como-pagar-a-quien-cobra-en-efectivo` y
+  `como-cargar-el-cambio-de-los-dias-que-faltan`, al final porque deja tres facturas en dólares sin
+  cobrar, que saldrían en Cuentas por cobrar.
+
+Van fuera de las cadenas, cada uno sobre el banco que dice su fila: `como-hacer-la-oc-de-un-rq`,
+`como-armar-la-planilla-diaria`, `como-justificar-una-tardanza` y los de las dos secciones que siguen. De
+esos, solo `como-cerrar-el-costeo-de-un-codigo-interno` está también en una cadena: la 3, donde va primero.
+
+Las cinco pueden correr a la vez si cada una tiene su copia del banco: su base, su servicio y su
+aplicación apuntando a ese servicio. A cuál va la captura lo dicen `BASE` (la dirección de la
+aplicación), `PGPORT` (el puerto de la base) y `BANCO_RELOJ` (su reloj); el servicio lee `PGPORT`,
+`BANCO_PUERTO` y `BANCO_ARCHIVOS`.
+
+### Los del visor de archivos, el acta anulada y la OC del cliente
+
+Desde el PR 427 los planos, los PDF, las fotos y los DXF se abren en el visor, encima de la pantalla, y
+desde el PR 443 un acta mal registrada se anula y se registra otra. El del plano y el del acta son
+nuevos; los otros cuatro se rehicieron. Se capturan aparte de las cinco cadenas, cada uno sobre el banco
+que se indica:
+
+| PR | Video (puesto) | Banco |
+| --- | --- | --- |
+| 427 | `como-ver-un-plano-o-un-dxf-sin-salir-de-la-pantalla` (Supervisor de área, con la cuenta de Maestranza) | recién preparado; usa el código de la OT 0006-2026, sin nada de Diseño. Fuera de cámara Diseño carga el plano 001 de dos hojas y tres DXF, todos inventados. En cámara solo mira y descarga. Se detiene si ese código ya tiene planos o DXF, así que no comparte banco con `como-subir-los-planos-y-los-dxf-de-un-codigo` |
+| 427 | `como-subir-la-oc-del-cliente-y-descargar-la-ot` (Administración) | recién preparado, o detrás de `como-cargar-la-ot-con-el-codigo-interno-sugerido`: si la OT 9702-2026 no está, la prepara fuera de cámara. Deja subida su OC del cliente, inventada, y se detiene si ya la tenía |
+| 427 | `como-ver-la-ficha-tecnica-en-el-seguimiento` (Gerencia de Producción) | recién preparado, o detrás del de Planos y etapas, que usa la misma unidad (VPP_CM_N3_10_26/41). Fuera de cámara Diseño adjunta la ficha dibujada, si falta. Abre las medidas en el visor |
+| 427 | `como-ver-la-ficha-tecnica-en-planos-y-etapas` (Supervisor de área, con la cuenta de Acabados) | recién preparado, o detrás del de seguimiento, que usa la misma unidad (VPP_CM_N3_10_26/41). Fuera de cámara Diseño adjunta la ficha dibujada, si falta. Abre las vistas en el visor |
+| 427 | `como-ver-la-ficha-tecnica-en-un-tramite` (Tramitador) | cualquiera de la demostración: solo mira el trámite TR-0002-2026. Fuera de cámara Diseño adjunta la ficha dibujada de PLA_CM_N3_10_26/44 (OT 0004-2026), si falta. Abre las medidas en el visor. El número de expediente sale borroso |
+| 443 | `como-anular-un-acta-mal-registrada` (Administración) | recién preparado y `preparar/salida-de-la-unidad.sql` encima. Fuera de cámara libera la salida y registra el acta mala, con 1 mes de garantía en vez de 12. Deja la mala anulada y la correcta registrada, y se detiene si la OT 0004-2026 ya tiene un acta |
+
+- Los tres de la ficha comparten `scripts/ficha-tecnica-de-prueba.mjs`: dibuja las medidas y las vistas, y
+  Diseño las adjunta con su cuenta. Los dos de VPP_CM_N3_10_26/41 no comparten banco con
+  `como-adjuntar-la-ficha-tecnica-de-una-unidad`, que usa esa misma unidad: deja dos hojas de texto, sin
+  dibujo, y ellos se detienen; detrás de ellos se detiene él, porque la unidad ya tiene ficha.
+- La ficha no lleva ninguna cifra y las medidas del plano van en enteros: la revisión lee una cota con
+  decimales como un importe.
+- La captura del visor espera a que la hoja esté lista (`data-estado="lista"`): si no, sale «Dibujando la
+  página…».
+- En el del trámite la página baja 10 px antes de una toma: en su lugar de siempre, la revisión leía el
+  título TR-0002-2026 como un teléfono.
+- En el del acta, la orden vuelve a «Terminada» porque su vehículo sigue en la planta; con la unidad ya
+  afuera seguiría «Entregada». Para capturarlo detrás de `como-registrar-el-acta-de-conformidad`, o para
+  repetirlo, se corre otra vez el `.sql`, que quita las actas de esa OT en el banco.
+
+### Los del código interno, en Gerencia y en Diseño
+
+El PR 453 cambió tres pantallas:
+
+- **La lista de Códigos internos** va en columnas en el monitor: el código, su avance y sus costos. En el
+  teléfono cada ficha muestra lo principal y «Más» abre el resto ahí mismo.
+- **El código por dentro** tiene la pestaña «Archivos». Fuera de «Avance» y «Costeo», las cifras van en una
+  línea que se abre, «Cómo va la unidad».
+- **El código en Diseño** lleva las pestañas arriba, pegadas al bajar. Lo que falta cargar va junto a la OT, y
+  «Lo que Diseño entrega» es la última tarjeta.
+
+El de los archivos es nuevo; los otros cuatro se volvieron a capturar:
+
+| PR | Video (puesto) | Banco |
+| --- | --- | --- |
+| 453 | `como-encontrar-los-archivos-de-un-codigo` (Gerencia) | recién preparado. Usa FUL_CM_N3_10_26/43 (OT 0003-2026), que ya trae planos, DXF, cotización y factura. Fuera de cámara Diseño sube la revisión 2 del plano P-01, el supervisor de Maestranza la recibe y manda el reporte de hoy con tres fotos, y el tramitador sube la tarjeta de propiedad, todo inventado. En cámara Gerencia solo mira. Se detiene si ese código ya tiene fotos en sus reportes |
+| 453 | `como-cerrar-el-costeo-de-un-codigo-interno` (Gerencia) | recién preparado, con la OT 0004-2026 entregada y con su acta. Deja cerrado el costeo de PLA_CM_N3_10_26/44. Se volvió a capturar con la lista en columnas y la pestaña «Archivos»; con ese PR la voz no cambió |
+| 453 | `como-ver-la-mano-de-obra-subcontratada-en-el-costeo` (Gerencia, solo mira) | detrás de `como-descargar-el-estado-de-cuenta-de-contratistas`, sobre el mismo banco recién preparado. Se volvió a capturar con la lista en columnas y dice que en el teléfono la línea de costos sale al tocar «Más» |
+| 453 | `como-subir-los-planos-y-los-dxf-de-un-codigo` (Diseño e Ingeniería) | recién preparado; usa el código de la OT 0006-2026, sin nada de Diseño, y se detiene si ya tiene planos. Deja el plano 001 por recibir en Maestranza y dos DXF, todos inventados. Sigue siendo el primero de la cadena de Diseño y no comparte banco con `como-ver-un-plano-o-un-dxf-sin-salir-de-la-pantalla`. Los DXF y su aviso van a Maestranza, no a Producción |
+| 453 | `como-adjuntar-la-ficha-tecnica-de-una-unidad` (Diseño e Ingeniería) | recién preparado; usa VPP_CM_N3_10_26/41 (OT 0001-2026) y se detiene si ya tiene ficha. Deja la ficha completa con dos PDF inventados, solo texto. No comparte banco con `como-ver-la-ficha-tecnica-en-el-seguimiento` ni con `como-ver-la-ficha-tecnica-en-planos-y-etapas`, que usan esa misma unidad con hojas dibujadas. La ficha tiene su propia tarjeta debajo de la sección; mientras falte, junto a la OT sale el enlace «Ir a la ficha técnica» |
+
+- Códigos internos lo abren Gerencia y Administración. El de los archivos va con Gerencia, porque es la única
+  de las dos que ve también los DXF y las fotos de los reportes. La captura lo comprueba al final con la cuenta
+  de Administración.
+- En el de los planos, las tomas del medio bajan lo que enseñan a 128 px con `alBorde`, porque las pestañas
+  pegadas lo tapaban. Por lo mismo cambiaron las capturas de
+  `como-armar-la-lista-de-materiales-y-fijar-la-merma`, `como-cargar-la-lista-de-materiales-de-un-codigo` y
+  `recorrido-diseno`.
+- En «Avance» las cifras van con letra grande y con el borroso de siempre todavía se adivinan: el de los
+  archivos lo sube de 7 a 13 px.
+
+El PR 452 pide de qué cuenta sale lo que se paga, y el egreso queda anotado solo en la caja diaria. Por eso
+`como-registrar-un-gasto-del-mes` y `como-pagar-el-soat-o-el-seguro-de-un-vehiculo` (Tesorería) señalan
+«Sale de la cuenta» y terminan con ese egreso en Caja diaria. Van recién preparados, como antes.
 
 ### El reloj del banco
 

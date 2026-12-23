@@ -26,7 +26,7 @@
       "rotulo": "Busca el código sin planos",
       "tomas": [
         { "captura": "01-lista", "resalte": "entrada" },
-        { "captura": "01-lista", "resalte": "fila", "desdeFrase": 1 }
+        { "captura": "01-lista", "resalte": ["fila", "falta"], "desdeFrase": 1 }
       ],
       "frases": [
         "Entra a Planos y filtra los que no tienen.",
@@ -51,13 +51,15 @@
       "tipo": "paso",
       "rotulo": "Elige el PDF y cárgalo",
       "tomas": [
-        { "captura": "03-peso", "resalte": ["pdf", "observacion"] },
-        { "captura": "04-cargar", "resalte": "cargar", "desdeFrase": 1 },
-        { "captura": "05-aviso", "resalte": "aviso", "desdeFrase": 2 },
-        { "captura": "06-por-recibir", "resalte": "porRecibir", "desdeFrase": 3 }
+        { "captura": "03-peso", "resalte": "pdf" },
+        { "captura": "03-peso", "resalte": "observacion", "desdeFrase": 1 },
+        { "captura": "04-cargar", "resalte": "cargar", "desdeFrase": 2 },
+        { "captura": "05-aviso", "resalte": "aviso", "desdeFrase": 3 },
+        { "captura": "06-por-recibir", "resalte": "porRecibir", "desdeFrase": 4 }
       ],
       "frases": [
-        "Elige el PDF ya revisado, y anota lo que el área tiene que saber.",
+        "Elige el PDF ya revisado.",
+        "Anota lo que el área tiene que saber.",
         "Toca Cargar plano.",
         "Al supervisor del área le llega el aviso.",
         "El plano queda por recibir, hasta que él lo marque."
@@ -67,18 +69,20 @@
       "tipo": "paso",
       "rotulo": "Sube los DXF para el corte",
       "tomas": [
-        { "captura": "07-dxf", "resalte": ["que", "archivos"] },
-        { "captura": "08-dxf-cargado", "resalte": ["aviso", "envio"], "desdeFrase": 1 }
+        { "captura": "07-dxf", "resalte": ["que", "campoQue"] },
+        { "captura": "07-dxf", "resalte": "archivos", "desdeFrase": 1 },
+        { "captura": "08-dxf-cargado", "resalte": ["aviso", "envio"], "desdeFrase": 2 }
       ],
       "frases": [
-        "En la pestaña DXF, di qué traen y elige los archivos.",
-        "Al cargarlos, Maestranza y Producción los pueden descargar."
+        "En la pestaña DXF, escribe qué traen los archivos.",
+        "Elígelos: pueden ser varios a la vez.",
+        "Al cargarlos, a Maestranza le llega el aviso y los puede descargar."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "Mira lo que falta entregar",
-      "tomas": [{ "captura": "09-entrega", "resalte": "entrega" }],
+      "tomas": [{ "captura": "09-entrega", "resalte": ["titulo", "puntos"] }],
       "frases": [
         "Al final, Lo que Diseño entrega marca lo que ya cumpliste y lo que falta."
       ]

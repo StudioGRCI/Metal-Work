@@ -1,0 +1,121 @@
+{
+  "id": "como-justificar-una-tardanza",
+  "tarea": "Cómo justificar una tardanza",
+  "puesto": "RR. HH.",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tardanzas, Recursos Humanos, permiso, justificar, descuento, Revisarla, Cada llegada tarde, Justificadas, Portería, motivo, marca.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Llegó tarde con permiso: **que no le descuenten**",
+      "frases": ["Si llegó tarde con permiso, que no le descuenten."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La tardanza contaba, aun con permiso", "Solo se podía anular la marca"],
+      "ahora": {
+        "captura": "04-justificada",
+        "resalte": "llegada",
+        "puntos": ["La justificas con su motivo", "La marca queda con su hora"]
+      },
+      "frases": [
+        "Antes, la tardanza contaba aunque tuviera permiso, y solo se podía anular la marca.",
+        "Ahora la justificas con su motivo, y la marca queda con su hora."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Tardanzas»",
+      "tomas": [
+        { "captura": "01-tardanzas", "resalte": "entrada" },
+        { "captura": "01-tardanzas", "resalte": ["persona", "tardanzas"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Tardanzas.",
+        "Carlos lleva tres en el mes, y con tres ya hay descuento."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Revisarla»",
+      "tomas": [{ "captura": "01-tardanzas", "resalte": "aviso" }],
+      "frases": ["El sistema avisa que una es de un día con permiso. Toca Revisarla."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee el permiso de ese día",
+      "tomas": [
+        { "captura": "02-llegadas", "resalte": "llegada" },
+        { "captura": "02-llegadas", "resalte": "justificar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La que tiene permiso sale primero.",
+        "Ahí ves a qué hora marcó, y para qué pidió el permiso.",
+        "Toca Justificar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Confirma el motivo",
+      "tomas": [
+        { "captura": "03-ventana", "resalte": "confirma" },
+        { "captura": "03-ventana", "resalte": ["etiqueta", "motivo"], "desdeFrase": 1 },
+        { "captura": "03-ventana", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Confirma que el permiso era para entrar más tarde, no para salir antes.",
+        "El motivo ya viene escrito, y lo puedes cambiar.",
+        "Toca Justificar. Después ya no se cambia."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La marca queda con su hora",
+      "tomas": [
+        { "captura": "04-justificada", "resalte": "dicho" },
+        { "captura": "04-justificada", "resalte": "llegada", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La tardanza queda justificada.",
+        "En Justificadas ves la marca con su hora, quién la justificó y por qué.",
+        "Ese motivo no lo ve Portería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ya no cuenta para el descuento",
+      "tomas": [
+        { "captura": "05-sin-descuento", "resalte": ["persona", "tardanzas"] },
+        { "captura": "05-sin-descuento", "resalte": "descuento", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Arriba, Carlos ahora lleva dos, y ya no tiene descuento.",
+        "Como ya se le había restado, se le devuelve en su próximo pago."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Un permiso no termina en descuento", "Queda escrito quién y por qué"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque un permiso ya dado no termina en un descuento.",
+        "Y queda escrito quién justificó, y por qué.",
+        "El sistema te avisa; tú decides si se justifica."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Revisa la que tiene permiso", "Justifícala con su motivo", "Mira que ya no cuente"],
+      "frases": [
+        "En resumen.",
+        "Uno: revisa la tardanza que tiene permiso.",
+        "Dos: justifícala con su motivo.",
+        "Tres: mira que ya no cuente para el descuento."
+      ]
+    }
+  ]
+}

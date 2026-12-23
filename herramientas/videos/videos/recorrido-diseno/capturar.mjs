@@ -4,10 +4,15 @@
  * en el banco local, sin registrar nada: las ventanas se abren y se cierran con
  * Escape. Los montos, documentos y teléfonos salen borrosos (taparDatos).
  *
+ * Diseño consulta las etapas y no marca ninguna: la base solo deja al supervisor del área. El «Para qué
+ * sirve» de Control de etapas todavía dice «Diseño marca solo las de Diseño», así que el video no usa
+ * `04-ayuda`: enseña las etapas de un código de la demostración (`18-etapas`).
+ *
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/recorrido-diseno/capturar.mjs horizontal
  */
-import { abrir, cerrar, formatoPedido } from '../../scripts/captura.mjs'
+import { abrir, cenido, cerrar, formatoPedido } from '../../scripts/captura.mjs'
 import { recorrer, taparDatos } from '../../scripts/recorrer-pantallas.mjs'
+import { alBorde } from '../../scripts/ordenes-de-prueba.mjs'
 
 const formato = formatoPedido()
 if (formato !== 'horizontal') {
@@ -36,4 +41,12 @@ await recorrer({ pagina, ir, tomar }, [
   {"ruta": "/ssoma", "menu": "Reportar incidente", "boton": "Reportar incidente", "n": "16"},
   {"ruta": "/averias", "menu": "Reportar avería", "boton": "Reportar avería", "n": "17"},
 ])
+
+// Las etapas de un código, como las consulta Diseño: el área, su plazo y en qué va cada una, sin botón para marcar.
+await ir(`/diseno/codigo?codigo=${encodeURIComponent('VPP_CM_N3_10_26/41')}&vista=etapas`)
+const etapas = pagina.getByRole('heading', { name: 'Etapas de la unidad', exact: true }).locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " border-b ")][1]/..')
+await etapas.waitFor()
+if (await etapas.getByRole('button', { name: /marcar|empez|termin/i }).count()) throw new Error('A Diseño le sale un botón para marcar etapas: revisar lo que dice la voz.')
+await alBorde(etapas) // las pestañas de la ficha se quedan pegadas bajo la barra
+await tomar('18-etapas', { etapas: cenido(etapas) })
 await cerrar()

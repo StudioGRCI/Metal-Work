@@ -4,7 +4,7 @@
   "puesto": "Tramitador",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Tramitador, Trámites, trámite, ficha técnica de la unidad, medidas generales, vistas, orden de trabajo, Diseño, tarjeta de propiedad, pestaña.",
+  "pista_whisper": "Metal Work. Tramitador, Trámites, trámite, ficha técnica de la unidad, medidas generales, vistas, orden de trabajo, Diseño, tarjeta de propiedad, Descargar, Abrir aparte, pestaña, Cerrar.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["La ficha estaba en la orden de trabajo", "Había que pedirla a Diseño"],
-      "ahora": { "captura": "03-ficha", "resalte": "tarjeta", "puntos": ["Está en el trámite de la unidad", "Con sus medidas y sus vistas"] },
+      "ahora": { "captura": "03-ficha", "resalte": ["cabecera", "rotulos", "medidas", "vistas"], "puntos": ["Está en el trámite de la unidad", "Con sus medidas y sus vistas"] },
       "frases": [
         "Antes, la ficha técnica estaba en la orden de trabajo, que tú no abres. Había que pedirla a Diseño.",
         "Ahora está en tu trámite, con las medidas generales y las vistas."
@@ -28,29 +28,20 @@
         { "captura": "01-tramites", "resalte": "entrada" },
         { "captura": "01-tramites", "resalte": "fila", "desdeFrase": 1 }
       ],
-      "frases": [
-        "Entra a Trámites.",
-        "Y abre el trámite de la unidad."
-      ]
+      "frases": ["Entra a Trámites.", "Y abre el trámite de la unidad."]
     },
     {
       "tipo": "paso",
       "rotulo": "El trámite, como siempre",
-      "tomas": [
-        { "captura": "02-tramite", "resalte": "titulo" },
-        { "captura": "02-tramite", "resalte": "unidad", "desdeFrase": 1 }
-      ],
-      "frases": [
-        "Arriba sigue todo lo de siempre.",
-        "Qué se tramita, y de qué unidad."
-      ]
+      "tomas": [{ "captura": "02-tramite", "resalte": ["ruta", "titulo"] }],
+      "frases": ["Arriba sigue todo lo de siempre.", "Qué se tramita, y de qué unidad."]
     },
     {
       "tipo": "paso",
       "rotulo": "Baja a «Ficha técnica de la unidad»",
       "tomas": [
-        { "captura": "03-ficha", "resalte": "tarjeta" },
-        { "captura": "03-ficha", "resalte": "estado", "desdeFrase": 1 }
+        { "captura": "03-ficha", "resalte": ["cabecera", "rotulos", "medidas", "vistas"] },
+        { "captura": "03-ficha", "resalte": "cabecera", "desdeFrase": 1 }
       ],
       "frases": [
         "Más abajo está la tarjeta Ficha técnica de la unidad.",
@@ -61,8 +52,8 @@
       "tipo": "paso",
       "rotulo": "Medidas generales y vistas",
       "tomas": [
-        { "captura": "04-partes", "resalte": "medidas" },
-        { "captura": "04-partes", "resalte": "vistas", "desdeFrase": 1 }
+        { "captura": "03-ficha", "resalte": "medidas" },
+        { "captura": "03-ficha", "resalte": "vistas", "desdeFrase": 1 }
       ],
       "frases": [
         "En las medidas generales están el largo, el ancho y el alto.",
@@ -71,13 +62,32 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Toca el archivo para abrirlo",
+      "rotulo": "Toca el archivo: se abre encima de la pantalla",
       "tomas": [
-        { "captura": "05-abrir", "resalte": "archivo" },
-        { "captura": "05-abrir", "resalte": "tarjeta", "desdeFrase": 1 }
+        { "captura": "03-ficha", "resalte": "medidas" },
+        { "captura": "04-visor", "resalte": "dibujo", "desdeFrase": 1 }
+      ],
+      "frases": ["Toca el nombre del archivo que quieres ver.", "Se abre encima de la pantalla, sin salir del trámite."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Acércalo, descárgalo y ciérralo",
+      "tomas": [
+        { "captura": "04-visor", "resalte": "mandos" },
+        { "captura": "04-visor", "resalte": ["descargar", "aparte"], "desdeFrase": 1 },
+        { "captura": "04-visor", "resalte": "cerrar", "desdeFrase": 2 }
       ],
       "frases": [
-        "Toca el archivo, y se abre en otra pestaña.",
+        "Abajo puedes acercarlo, alejarlo o girarlo.",
+        "Arriba puedes descargarlo, o abrirlo aparte en otra pestaña.",
+        "Al terminar, toca Cerrar, y sigues donde estabas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Tú la consultas; la adjunta Diseño",
+      "tomas": [{ "captura": "03-ficha", "resalte": "cabecera" }],
+      "frases": [
         "Tú solo la consultas: adjuntar o quitar es de Diseño.",
         "Si falta una parte, la tarjeta dice cuál, para que se la pidas."
       ]
@@ -96,12 +106,12 @@
     {
       "tipo": "cierre",
       "titulo": "En resumen",
-      "puntos": ["Abre el trámite de la unidad", "Baja a la ficha técnica", "Toca el archivo y ábrelo"],
+      "puntos": ["Abre el trámite de la unidad", "Baja a la ficha técnica", "Toca el archivo, y ciérralo al terminar"],
       "frases": [
         "En resumen.",
         "Uno: abre el trámite de la unidad.",
         "Dos: baja a la ficha técnica.",
-        "Tres: toca el archivo, y ábrelo."
+        "Tres: toca el archivo, y ciérralo al terminar."
       ]
     }
   ]

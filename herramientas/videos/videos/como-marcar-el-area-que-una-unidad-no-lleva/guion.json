@@ -1,0 +1,113 @@
+{
+  "id": "como-marcar-el-area-que-una-unidad-no-lleva",
+  "tarea": "Cómo marcar el área que una unidad no lleva",
+  "puesto": "Recursos Humanos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Tiempos de entrega, Maestranza, Producción, Acabados, Sin etapa, Darle su etapa, Agregar etapa, Marcar que no la lleva, Quitar la marca.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Que la OT no espere **a un área que la unidad no lleva**",
+      "frases": ["Evita que la orden espere a un área que la unidad no lleva."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La OT terminaba sin mirar las áreas", "Podía faltar toda la pintura"],
+      "ahora": { "captura": "06-marcada", "resalte": ["marca", "dice"], "puntos": ["Espera a sus tres áreas", "La que no lleva, la marcas tú"] },
+      "frases": [
+        "Antes, una orden podía salir terminada con la pintura sin empezar.",
+        "Ahora espera a Maestranza, Producción y Acabados. Si la unidad no lleva una de ellas, la marcas tú."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el código en «Tiempos de entrega»",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "codigo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En tu menú, entra a Tiempos de entrega.",
+        "Abre el código de la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira qué área está «Sin etapa»",
+      "tomas": [
+        { "captura": "02-falta", "resalte": "espera" },
+        { "captura": "02-falta", "resalte": ["produccion", "acabados"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La franja amarilla dice a qué áreas espera la orden.",
+        "Abajo están esas áreas, con la marca Sin etapa. Por cada una decides tú."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si trabaja la unidad: «Darle su etapa»",
+      "tomas": [
+        { "captura": "02-falta", "resalte": "darle" },
+        { "captura": "03-etapa", "resalte": ["nombre", "empieza", "fechas"], "desdeFrase": 1 },
+        { "captura": "03-etapa", "resalte": "agregar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Si el área trabaja en esa unidad, toca Darle su etapa.",
+        "Escribe el nombre de la etapa y sus fechas.",
+        "Toca Agregar etapa, y al área le llega el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si no la lleva: «Marcar que no la lleva»",
+      "tomas": [
+        { "captura": "04-acabados", "resalte": "noLleva" },
+        { "captura": "05-motivo", "resalte": "motivo", "desdeFrase": 1 },
+        { "captura": "05-motivo", "resalte": "marcar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Si la unidad no lleva esa área, toca Marcar que no la lleva.",
+        "Escribe el motivo. Por ejemplo: el cliente la pinta por su cuenta.",
+        "Toca otra vez Marcar que no la lleva."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda «No la lleva», con su motivo",
+      "tomas": [
+        { "captura": "06-marcada", "resalte": "dice" },
+        { "captura": "06-marcada", "resalte": "marca", "desdeFrase": 1 },
+        { "captura": "06-marcada", "resalte": "quitar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La orden ya no espera a Acabados para terminar.",
+        "Queda anotado el motivo, tu puesto y la fecha.",
+        "Si después sí la lleva, toca Quitar la marca."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La OT termina con sus áreas cerradas", "Sin decidir, el vehículo no sale"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque la orden termina sola cuando sus áreas cierran su etapa.",
+        "Si un área queda sin decidir, la orden no termina, y el vehículo no sale de la planta.",
+        "El sistema te dice qué falta; tú decides."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Mira qué área está sin etapa", "Dale su etapa si la trabaja", "Marca la que no lleva"],
+      "frases": [
+        "En resumen.",
+        "Uno: mira qué área está sin etapa.",
+        "Dos: dale su etapa, si trabaja en la unidad.",
+        "Tres: si la unidad no la lleva, márcala con su motivo."
+      ]
+    }
+  ]
+}

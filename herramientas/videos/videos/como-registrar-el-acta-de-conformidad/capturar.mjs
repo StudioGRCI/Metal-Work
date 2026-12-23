@@ -6,13 +6,15 @@
  *
  * Desde la entrega 2 del plan de áreas conectadas (regla 33), el acta la registra Administración:
  * antes era de un puesto sin cuenta activa. Y el estado de la OT sale de lo registrado: la OT
- * terminó sola cuando sus áreas cerraron sus etapas, y queda «Entregada» al guardar el acta.
+ * terminó sola cuando Maestranza, Producción y Acabados cerraron su etapa (PR 435; si el código no
+ * tiene etapas, la da por terminada Administración), y queda «Entregada» al guardar el acta.
  *
  * Sobre un banco recién preparado y con `herramientas/videos/preparar/salida-de-la-unidad.sql`
  * corrido encima: la OT 0004-2026 de la demostración (código PLA_CM_N3_10_26/44) queda terminada y
  * sin liberar. La liberación de la salida es otro video («Cómo liberar una OT terminada»): aquí se
  * da fuera de cámara, con la misma cuenta, si todavía falta. Se detiene si la OT ya tiene su acta.
- * El acta es un documento que no se borra: rehacer el banco antes de otra corrida.
+ * El acta es un documento que no se borra: rehacer el banco antes de otra corrida. Desde el PR 443 la
+ * mal registrada se anula: aquí se dice en una frase, y su video es «Cómo anular un acta mal registrada».
  *
  * Quien recibe es una persona inventada, sin documento: un número de documento se leería como un DNI.
  */
@@ -57,23 +59,22 @@ try {
   await ir('/ordenes')
   await fila.waitFor()
   const entrada = menu.getByRole('link', { name: /^Órdenes de trabajo/ })
-  await tomar('01-lista', { entrada, terminada: cenido(fila.getByText('Terminada', { exact: true }).first()) }, { arriba: fila })
+  await tomar('01-lista', { entrada, orden: cenido(fila.locator('td').first(), { margenVertical: 2 }), terminada: cenido(fila.getByText('Terminada', { exact: true }).first()) }, { arriba: fila })
   await fila.getByRole('link', { name: NUMERO }).first().click()
   await pagina.waitForURL(/ordenes\/[0-9a-f-]{36}/)
 
-  // 2. La cabecera dice de dónde salió el estado: nadie la pasó a mano.
+  // 2. La cabecera dice desde cuándo está terminada y por qué: el recuadro toma las dos cosas.
   const desde = principal.getByText(/^Terminada desde el/).first()
   await desde.waitFor()
-  await tomar('02-cabecera', { estado: cenido(desde) }, { arriba: principal.locator('h1').first() })
+  await tomar('02-cabecera', { estado: cenido(principal.locator('[data-estado-de-la-ot]').first(), { margenVertical: -4 }) }, { arriba: principal.locator('h1').first() })
 
   // 3. La pestaña Entrega: la salida ya liberada y el paso que sigue.
   const pestana = pagina.getByRole('link', { name: 'Entrega', exact: true })
   await pestana.click()
   await pagina.waitForURL(/vista=entrega/)
-  const salida = principal.getByText('Salida de la unidad', { exact: true }).first()
-  await salida.waitFor()
+  await principal.getByText('Salida de la unidad', { exact: true }).first().waitFor()
   const siguiente = principal.getByText(/^Siguiente: Administración registra el acta/).first()
-  await tomar('03-entrega', { pestana, siguiente: cenido(siguiente) }, { arriba: salida })
+  await tomar('03-entrega', { pestana, siguiente: cenido(siguiente.locator('xpath=..')) }, { arriba: principal })
 
   // 4. «Registrar entrega»: la ventana del acta.
   const registrar = pagina.getByRole('button', { name: 'Registrar entrega' })
@@ -87,8 +88,9 @@ try {
   await ventana.locator('#obs_entrega').fill(OBSERVACION)
   await ventana.locator('#obs_entrega').blur()
   await tomar('05-ventana', {
-    recibe: ventana.locator('#recibe_nombre'),
-    garantia: ventana.locator('#garantia_meses'),
+    // Del nombre del primer campo al último: solo con los campos, la raya pisaba «Quién recibe».
+    recibe: cenido(ventana.locator('label[for="recibe_nombre"]'), { margenVertical: 2 }),
+    observaciones: ventana.locator('#obs_entrega'),
     guardar: ventana.getByRole('button', { name: 'Registrar entrega' }),
   })
 
@@ -98,13 +100,27 @@ try {
   const entregada = principal.getByText(/^Entregada desde el/).first()
   await entregada.waitFor({ timeout: 30000 })
   await pagina.waitForTimeout(600)
-  await tomar('06-entregada', { estado: cenido(entregada) }, { arriba: principal.locator('h1').first() })
+  // «tarjeta» es para «Antes y ahora»: el número con su estado, sin cortar los renglones de arriba ni de abajo.
+  await tomar('06-entregada', { estado: cenido(principal.locator('[data-estado-de-la-ot]').first(), { margenVertical: -4 }), tarjeta: cenido(principal.locator('h1').first().locator('xpath=..'), { margenVertical: -8 }) }, { arriba: principal })
 
   // 6. Lo que sigue: el aviso a portería, en la misma pestaña.
   const pasos = principal.getByText(/^2 de \d pasos registrados/).first()
   await pasos.waitFor({ timeout: 30000 })
-  const acta = principal.getByText(/^Acta de entrega/).first()
-  await tomar('07-sigue', { acta: cenido(acta), pasos: cenido(pasos) }, { arriba: principal.getByText('Salida de la unidad', { exact: true }).first() })
+  // El recuadro del acta lleva también «Anular el acta», que está pegado a su número (PR 443).
+  const tarjeta = principal.locator('#salida-de-la-unidad')
+  const acta = tarjeta.getByText(/^ACT-/).first()
+  const aviso = principal.getByText(/^Aviso a portería/).first()
+  await tomar(
+    '07-sigue',
+    {
+      acta: cenido(acta.locator('xpath=../..'), { margenVertical: 2 }),
+      anular: tarjeta.getByRole('button', { name: 'Anular el acta' }),
+      aviso: cenido(aviso.locator('xpath=../..'), { margenVertical: 2 }),
+      avisar: principal.getByRole('button', { name: 'Avisar a portería' }),
+    },
+    // Debajo de las pestañas, que se quedan fijas arriba: si no, tapan el título de la tarjeta.
+    { arriba: { evaluate: () => tarjeta.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 122)) } },
+  )
 } finally {
   await cerrar()
 }
