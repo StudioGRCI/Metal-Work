@@ -378,9 +378,23 @@ insert into public.codigo_areas_que_no_lleva (codigo_interno, area_id, motivo) v
 select set_config('session_replication_role', 'origin', true);
 select test.afirmar(public.decir_lo_del_codigo('CHK631_DISENO') = '1 diseño de Trámites, y escrito CHK631/DISENO: 1 área marcada «No la lleva»',
   'el diseño y la marca también se dicen (dijo «' || coalesce(public.decir_lo_del_codigo('CHK631_DISENO'), '') || '»)');
+select test.afirmar(public.traba_del_codigo('CHK631_DISENO') like '%: 1 diseño de Trámites. % Se puede corregir si Trámites quita el diseño.'
+    and public.traba_del_codigo('CHK631/DISENO') like '% Se puede corregir si Recursos Humanos quita la marca.'
+    and public.traba_del_codigo('CHK631_MUCHO_1') like '%la unidad saldría vacía.',
+  'si solo tiene eso, el rechazo dice quién lo quita; con trabajo, no ofrece nada');
 alter table public.codigo_areas_que_no_lleva rename to codigo_areas_que_no_lleva_631;
 select test.afirmar(public.decir_lo_del_codigo('CHK631_DISENO') = '1 diseño de Trámites', 'sin la tabla de la marca, se dice el diseño');
 alter table public.codigo_areas_que_no_lleva_631 rename to codigo_areas_que_no_lleva;
+-- La tabla que guarda dos códigos: el préstamo, en cada punta, y la salida que solo lo dice en su destino.
+select set_config('session_replication_role', 'replica', true);
+insert into public.prestamos_entre_codigos (material_id, cantidad, codigo_dueno, codigo_destino, movimiento_id, de_accesorios, motivo)
+values (gen_random_uuid(), 1, 'CHK631/DUENO', 'CHK631/DESTINO', gen_random_uuid(), false, 'Prueba 631 del préstamo');
+insert into public.movimientos_materiales (id, tipo, origen, cantidad, material_id, documento_referencia, recibido_por_nombre, codigo_unidad)
+values (gen_random_uuid(), 'SALIDA', 'SALIDA_GENERAL', 1, gen_random_uuid(), 'VALE-631', 'Persona de prueba', 'CHK631/VALE');
+select set_config('session_replication_role', 'origin', true);
+select test.afirmar((select string_agg(coalesce((select string_agg(e.codigo, ',') from public.escrituras_con_trabajo(c) e), 'nada'), ' ' order by c)
+    from unnest(array['CHK631_DESTINO', 'CHK631_DUENO', 'CHK631_VALE']) c) = 'CHK631/DESTINO CHK631/DUENO CHK631/VALE',
+  'el préstamo se encuentra por sus dos puntas, y la salida por su destino');
 -- Las tablas de una cuenta y de la otra son las mismas.
 select test.afirmar((
   with t as (

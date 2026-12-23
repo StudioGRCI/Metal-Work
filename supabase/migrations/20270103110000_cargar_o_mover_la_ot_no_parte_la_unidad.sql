@@ -21,7 +21,9 @@
 --     que ya está, con su unidad o con su trabajo, y así lo dicen el PDF y los avisos;
 --   * la factura de toda la cotización registrada antes de sus OT también se avisa al
 --     cargar cada una: la unidad toma ese código y después ya no se corrige;
---   * «Editar OT» dice de qué OT es el código que ya tiene otra unidad.
+--   * «Editar OT» dice de qué OT es el código que ya tiene otra unidad;
+--   * si lo único que lleva el código es el diseño de Trámites o la marca «No la lleva», el
+--     candado dice quién lo quita: con eso, se corrige.
 -- Idempotente. Si se vuelve a correr la 20270103100000, se corre después esta: aquella
 -- vuelve a crear el candado sin la excepción de «Poner cliente».
 
@@ -623,5 +625,33 @@ begin
     return null;
   end if;
   return public.decir_lo_del_codigo(p_codigo);
+end;
+$$;
+
+-- El diseño lo quita Trámites y la marca «No la lleva», Recursos Humanos: si el código no
+-- lleva nada más, el rechazo dice que con eso se puede corregir.
+create or replace function public.traba_del_codigo(p_codigo text)
+returns text
+language plpgsql
+stable security definer
+set search_path to 'public'
+as $$
+declare
+  v_lleva constant text[] := public.lo_que_lleva_el_codigo(p_codigo);
+  v_otros integer;
+  v_diseno boolean;
+  v_marca boolean;
+begin
+  if coalesce(cardinality(v_lleva), 0) = 0 then
+    return null;
+  end if;
+  select count(*) filter (where x !~ '(de Trámites|«No la lleva»)$'), bool_or(x ~ 'de Trámites$'), bool_or(x ~ '«No la lleva»$')
+    into v_otros, v_diseno, v_marca from unnest(v_lleva) x;
+  return format('El código %s ya no se cambia porque tiene trabajo registrado: %s. Con otro código, ese trabajo quedaría en el anterior y la unidad saldría vacía.',
+                public.normalizar_codigo_interno(p_codigo), public.decir_lo_registrado(v_lleva))
+         || case when v_otros > 0 then ''
+                 when v_diseno and v_marca then ' Se puede corregir si Trámites quita el diseño y Recursos Humanos, la marca.'
+                 when v_diseno then ' Se puede corregir si Trámites quita el diseño.'
+                 else ' Se puede corregir si Recursos Humanos quita la marca.' end;
 end;
 $$;
