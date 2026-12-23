@@ -217,6 +217,9 @@ $$;
 create or replace function pg_temp.espera(p_rq text) returns text language sql as $$
   select x.puesto || ' ' || x.espera from public.recorrido_de_requerimientos(array[pg_temp.id(p_rq)]) x where x.situacion = 'AHORA';
 $$;
+create or replace function pg_temp.espera_quien(p_rq text) returns text language sql as $$
+  select x.puesto from public.recorrido_de_requerimientos(array[pg_temp.id(p_rq)]) x where x.situacion = 'AHORA';
+$$;
 create or replace function pg_temp.avisos(p_rq text) returns text language sql security definer as $$
   select coalesce(string_agg(split_part(n.titulo, ':', 1), ' | ' order by n.titulo), 'nada')
     from public.notificaciones n where n.usuario_id = pg_temp.id('requerimientos') and n.origen_id = pg_temp.id(p_rq) and n.creado_en = now();
@@ -503,6 +506,14 @@ select pg_temp.igual((select x.detalle from public.recorrido_de_requerimientos(a
 select pg_temp.entra('almacenero');
 select public.rq_revisar_stock(pg_temp.id('repone b'), '[{"item": 1, "en_stock": 0}]', null);
 select pg_temp.igual(pg_temp.espera('b'), 'Logística PRESTADO', 'Si hay que comprarlo, Logística');
+select pg_temp.entra('comprador');
+select public.emitir_compra_de_requerimientos(pg_temp.id('oc repone'), jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('m1'), 'cantidad', 5, 'precio', 40,
+    'insumos', jsonb_build_array(pg_temp.linea('repone b')))), pg_temp.id('proveedor'), 'COT-665-repone', null, 'CONTADO', 0, 'PEN', true);
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.entra('requerimientos');
+select pg_temp.igual(pg_temp.espera('b'), pg_temp.espera_quien('repone b') || ' PRESTADO', 'Con su orden emitida, lo tiene quien tenga el RQ de reposición');
+select pg_temp.igual(pg_temp.espera_quien('repone b'), 'Gerencia', 'Que es Gerencia, mientras no aprueba la orden');
 rollback to prestado;
 -- El que ya estaba listo tampoco dice que lo recoja el área, y cuenta desde el préstamo.
 rollback to nada;
@@ -520,6 +531,12 @@ select pg_temp.igual(pg_temp.espera('b'), 'Requerimientos PRESTADO_POR_PEDIR', '
 select pg_temp.igual((select (x.en = (select min(p.registrado_en) from public.prestamos_entre_codigos p where p.codigo_dueno = 'CHK665_B'))::text
     from public.recorrido_de_requerimientos(array[pg_temp.id('b')]) x where x.situacion = 'AHORA'), 'true', 'Desde el día del préstamo');
 reset role;
+-- El requerimiento que ya estaba listo vuelve a tener qué recoger, y se le avisa a quien lo pidió.
+create or replace function pg_temp.vuelve_a_tener() returns text language sql security definer as $$
+  select count(*)::text from public.notificaciones n where n.origen_id = pg_temp.id('b') and n.titulo like 'Listo en almacén: %' and n.cuerpo like 'Volvió lo que Almacén había prestado%';
+$$;
+select pg_temp.repone('b', 3);
+select pg_temp.igual(pg_temp.vuelve_a_tener(), '1', 'Al reponerse, quien pidió el requerimiento que ya estaba listo sabe que puede recogerlo');
 rollback to nada;
 select pg_temp.pide('a', 5), pg_temp.pide('b', 5);
 select pg_temp.compra('oc1', 10);

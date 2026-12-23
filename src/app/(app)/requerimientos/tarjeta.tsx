@@ -172,7 +172,9 @@ export function ResumenDeRequerimientos({
     }
   }
   const enCamino = requerimientos.filter((r) => abierto(r.estado)).length
-  const listos = requerimientos.filter((r) => (r.estado === 'LISTO_EN_ALMACEN' && !todoPrestado(r)) || llegoTodo(r)).length
+  // Con algo prestado a otro código no está completo, aunque el resto se pueda recoger.
+  const conPrestado = (r: RequerimientoListado) => r.lineas.some((l) => (partesDelInsumo(l, r.estado)?.prestado ?? 0) > 0)
+  const listos = requerimientos.filter((r) => (r.estado === 'LISTO_EN_ALMACEN' || llegoTodo(r)) && !conPrestado(r)).length
   const quien = compran.size === 1 ? `que trae ${[...compran][0]}` : compran.size > 1 ? 'que traen Logística y Administración' : 'que se compran'
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-resumen-rq>

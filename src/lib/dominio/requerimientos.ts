@@ -380,7 +380,7 @@ export const FALTA_LO_NO_COMPRADO: Def = {
 export const YA_LLEGO_TODO: Def = {
   etiqueta: 'Ya llegó todo',
   tono: 'exito',
-  descripcion: 'Está en almacén todo lo que faltaba. Almacén lo marca listo para recoger.',
+  descripcion: 'No falta que llegue nada. Almacén lo marca listo para recoger.',
 }
 
 /** Lo que dice la insignia del RQ con todo prestado a otro código (`esperaReposicion`). */

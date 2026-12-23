@@ -150,6 +150,7 @@ select pg_temp.cambiar('prestamo_cerrar_con_su_rq(uuid)', '4f6e562d266ed60f8cea0
   array[$t$  v_vivas boolean := true;
 begin$t$, $t$  v_vivas boolean := true;
   v_cerrados numeric;
+  v_dueno public.requerimientos%rowtype;
 begin$t$],
   array[$t$    -- ¿Siguen abiertas las líneas del dueño a las que se les tomó?
     v_vivas := not exists (
@@ -172,6 +173,21 @@ $t$, $t$    v_texto := case when v_vivas and v_cerrados > 0
                   v_p.codigo_dueno, v_p.codigo_destino, trim_scale(v_p.cantidad), v_p.descripcion,
                   trim_scale(v_p.cantidad - v_cerrados), v_p.codigo_dueno, trim_scale(v_cerrados), v_p.codigo_dueno)
       when v_vivas
+$t$],
+  -- El requerimiento del dueño que ya estaba listo vuelve a tener qué recoger, y nadie más se lo dice.
+  array[$t$    v_n := v_n + 1;
+$t$, $t$    for v_dueno in
+      select r.* from public.requerimientos r
+       where r.estado = 'LISTO_EN_ALMACEN'
+         and r.id in (select l.requerimiento_id from jsonb_array_elements(v_p.lineas) x
+                        join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid)
+    loop
+      perform public.fn_rq_avisar(v_dueno, 'Listo en almacén: ' || v_dueno.numero,
+        format('Volvió lo que Almacén había prestado a otro código: %s ya puede recogerlo · %s',
+               coalesce((select a.nombre from public.areas a where a.id = v_dueno.area_id), 'El área'), v_dueno.codigo_interno), x.a)
+         from (values ('AREA'), ('EMISOR')) x(a);
+    end loop;
+    v_n := v_n + 1;
 $t$]]);
 
 -- 4. Lo prestado de cada insumo, para el requerimiento ---------------------------------------------
@@ -232,7 +248,7 @@ select pg_temp.cambiar('recorrido_de_requerimientos(uuid[])', '7a26570ea5e77d70a
   prestadas as (
     select l.requerimiento_id as rq, l.id as linea, p.id as prestamo, x.cantidad, p.estado = 'PENDIENTE' as falta_pedir,
            case when p.estado = 'PENDIENTE' then p.registrado_en else coalesce(p.enlazado_en, p.registrado_en) end as desde,
-           z.numero, z.estado
+           z.id as repone, z.numero, z.estado
       from public.prestamos_entre_codigos p
       cross join lateral jsonb_to_recordset(p.lineas) as x(linea uuid, cantidad numeric)
       join public.requerimiento_lineas l on l.id = x.linea
@@ -240,16 +256,27 @@ select pg_temp.cambiar('recorrido_de_requerimientos(uuid[])', '7a26570ea5e77d70a
      where p.estado in ('PENDIENTE', 'REPOSICION_PEDIDA') and l.requerimiento_id = any(p_ids)
   ),
   -- El RQ al que no le queda nada por recoger fuera de lo prestado: el préstamo sin RQ de reposición
-  -- va primero, y después el que se pidió antes. Quién lo tiene, por dónde va ese RQ.
+  -- va primero, y después el que se pidió antes. Lo tiene quien tenga ese RQ, según su propio
+  -- recorrido (Gerencia, el conductor, Almacén…). Si a ese también le prestaron lo suyo no se sigue
+  -- la cadena, y quien no lo lee por ser de otra área sabe solo si se compra o lo tiene Almacén.
   prestados as (
-    select distinct on (y.rq) y.rq, y.falta_pedir, y.desde, case when not y.falta_pedir then y.numero end as reposicion,
-           case when y.falta_pedir or y.estado = 'PEDIDO' then 'Requerimientos'
-                when y.estado in ('SIN_STOCK', 'EN_ATENCION') then 'Logística' else 'Almacén' end as puesto
-      from prestadas y
-     where not exists (select 1 from public.v_rq_lineas_para_salida v
-                        where v.requerimiento_id = y.rq
-                          and v.pendiente > (select coalesce(sum(o.cantidad), 0) from prestadas o where o.linea = v.linea_id))
-     order by y.rq, y.falta_pedir desc, y.desde, y.prestamo
+    select u.rq, u.falta_pedir, u.desde, case when not u.falta_pedir then u.numero end as reposicion,
+           case when u.falta_pedir then 'Requerimientos'
+                else coalesce(
+                  case when u.estado not in ('LISTO_EN_ALMACEN', 'ENTREGADO', 'ANULADO')
+                             and not exists (select 1 from public.requerimiento_lineas l
+                                               join public.prestamos_entre_codigos p on p.lineas @> jsonb_build_array(jsonb_build_object('linea', l.id))
+                                              where l.requerimiento_id = u.repone and p.estado in ('PENDIENTE', 'REPOSICION_PEDIDA'))
+                       then (select h.puesto from public.recorrido_de_requerimientos(array[u.repone]) h where h.situacion = 'AHORA' limit 1) end,
+                  case when u.estado = 'PEDIDO' then 'Requerimientos'
+                       when u.estado in ('SIN_STOCK', 'EN_ATENCION') then 'Logística' else 'Almacén' end) end as puesto
+      from (
+        select distinct on (y.rq) y.*
+          from prestadas y
+         where not exists (select 1 from public.v_rq_lineas_para_salida v
+                            where v.requerimiento_id = y.rq
+                              and v.pendiente > (select coalesce(sum(o.cantidad), 0) from prestadas o where o.linea = v.linea_id))
+         order by y.rq, y.falta_pedir desc, y.desde, y.prestamo) u
   ),
   -- El único paso sin columna: el RQ listo$t$],
   array[$t$             when q.estado = 'LISTO_EN_ALMACEN' then coalesce(q.area, 'El área que lo pidió')
