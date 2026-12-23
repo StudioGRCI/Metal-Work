@@ -1,0 +1,108 @@
+{
+  "id": "como-comprar-un-rq-que-almacen-no-reviso",
+  "tarea": "Cómo comprar un RQ que Almacén no revisó",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Logística, Almacén, Gerencia, Atención de requerimiento, RQ, Generar OC, Por comprar, orden de compra, Sin revisión de stock, Entre áreas, Dashboard, Te toca.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Compra lo que el área necesita **aunque Almacén no haya revisado el stock**",
+      "frases": ["Compra lo que el área necesita, aunque Almacén todavía no haya revisado el stock."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El RQ esperaba la revisión de stock", "Si Almacén no la hacía, no podías comprar"],
+      "ahora": { "captura": "06-motivo", "resalte": ["aviso"], "puntos": ["A los dos días hábiles compras", "Gerencia y Almacén lo saben"] },
+      "frases": [
+        "Antes, el RQ esperaba la revisión de stock, y si Almacén no la hacía, no podías comprar.",
+        "Ahora, pasados dos días hábiles, compras con un motivo corto, y Gerencia y Almacén lo saben."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca el RQ en Atención",
+      "tomas": [
+        { "captura": "01-fila", "resalte": ["entrada", "rq"] },
+        { "captura": "02-nota", "resalte": ["nota", "generar"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Atención de requerimiento y busca el pedido.",
+        "La fila te dice que Almacén no revisó el stock a tiempo, y te ofrece Generar OC."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Generar OC»",
+      "tomas": [{ "captura": "03-por-comprar", "resalte": ["marca", "boton"] }],
+      "frases": [
+        "Llegas a Por comprar con su insumo marcado. Toca Generar OC."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Arma la orden como siempre",
+      "tomas": [
+        { "captura": "04-ventana", "resalte": "sinRevision" },
+        { "captura": "05-proveedor", "resalte": "proveedor", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La orden dice que este RQ va sin revisión de stock.",
+        "Elige el proveedor y pon el precio, como en cualquier compra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe el motivo",
+      "tomas": [{ "captura": "06-motivo", "resalte": ["aviso", "motivo"] }],
+      "frases": [
+        "Abajo, la orden te dice qué falta y de quién.",
+        "Escribe en una línea por qué compras sin esperar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Emite la orden",
+      "tomas": [{ "captura": "07-emitir", "resalte": "emitir" }],
+      "frases": [
+        "Toca Emitir orden de compra. Va a Gerencia marcada sin revisión de stock, y Almacén recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Míralo en «Te toca»",
+      "tomas": [
+        { "captura": "08-te-toca", "resalte": "fila" },
+        { "captura": "09-hiciste-seguir", "resalte": ["lista", "fila"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En tu Dashboard, Te toca cuenta lo que hiciste seguir.",
+        "Ahí ves tu motivo, y queda abierto hasta que Almacén revise el stock."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El área no espera una revisión", "Gerencia decide sabiéndolo"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el área no se queda esperando una revisión que no llega.",
+        "Y Gerencia aprueba sabiendo que la compra va sin revisión de stock.",
+        "El sistema te avisa qué falta; tú decides si sigues."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca el RQ en Atención", "Compra con un motivo corto", "Almacén revisa después"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca el pedido en Atención.",
+        "Dos: pasados dos días hábiles, cómpralo con un motivo corto.",
+        "Tres: Almacén recibe el aviso y revisa el stock después."
+      ]
+    }
+  ]
+}

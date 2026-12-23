@@ -1,0 +1,91 @@
+{
+  "id": "como-enlazar-un-vehiculo-con-su-ot",
+  "tarea": "Cómo enlazar un vehículo con su OT",
+  "puesto": "Administración",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Vehículos, Administración, Requerimientos, OT por enlazar, Enlazar con su OT, código interno, planta, arenado.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Pon la OT al chasis que **ya entró a la planta**",
+      "frases": ["Ponle su OT al chasis que ya entró a la planta, en dos toques."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El chasis esperaba tu OT en la puerta", "El taller no podía empezar"],
+      "ahora": { "captura": "02-fila", "resalte": ["marca", "boton"], "puntos": ["Entra por enlazar", "Tú lo enlazas con su OT"] },
+      "frases": [
+        "Antes, el chasis esperaba tu OT en la puerta, y el taller no podía empezar.",
+        "Ahora entra por enlazar, y tú lo enlazas con su OT cuando la tienes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira cuántos esperan su OT",
+      "tomas": [{ "captura": "01-lista", "resalte": ["entrada", "linea"] }],
+      "frases": [
+        "En Vehículos, arriba se dice cuántos vehículos esperan su OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Enlazar con su OT»",
+      "tomas": [
+        { "captura": "02-fila", "resalte": ["fila", "marca"] },
+        { "captura": "02-fila", "resalte": "boton", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Su fila dice OT por enlazar.",
+        "Toca Enlazar con su OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige su código",
+      "tomas": [
+        { "captura": "03-codigos", "resalte": ["lista", "opcion"] },
+        { "captura": "04-enlazar", "resalte": ["codigo", "boton"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Solo salen los códigos que ya tienen su OT y esperan su vehículo.",
+        "Elige el suyo y toca Enlazar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda enlazado",
+      "tomas": [
+        { "captura": "05-enlazado", "resalte": "aviso" },
+        { "captura": "06-fila", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Listo: el vehículo queda con su OT, y el código entra a la planta.",
+        "Su fila ya no espera, y tu pendiente se cierra."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El chasis no espera en la puerta", "Cada vehículo queda con su OT"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el chasis no espera en la puerta por un papel.",
+        "Y cada vehículo queda con su OT antes de salir o ir al arenado.",
+        "El sistema te avisa qué falta; tú lo enlazas."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Mira los que esperan su OT", "Enlázalo con su código", "Tu pendiente se cierra"],
+      "frases": [
+        "En resumen.",
+        "Uno: en Vehículos, mira los que esperan su OT.",
+        "Dos: enlaza cada uno con su código.",
+        "Tres: tu pendiente se cierra solo."
+      ]
+    }
+  ]
+}

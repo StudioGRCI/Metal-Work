@@ -1,0 +1,100 @@
+{
+  "id": "como-confirmar-la-etapa-que-armo-un-area",
+  "tarea": "Cómo confirmar la etapa que armó un área",
+  "puesto": "Recursos Humanos",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Entre áreas, Tiempos de entrega, Recursos Humanos, Supervisión, etapa, plazo, por confirmar, Ampliar plazo, No ampliar el plazo, Confirmar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Revisa y confirma **la etapa que armó un área**",
+      "frases": ["Revisa y confirma la etapa que un área armó sin esperarte."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El área esperaba tu etapa para planificar", "Se perdían días esperando"],
+      "ahora": { "captura": "02-etapa", "resalte": ["porConfirmar", "plazo"], "puntos": ["El área la arma por confirmar", "Tú decides el plazo y confirmas"] },
+      "frases": [
+        "Antes, cada área esperaba tu etapa para planificar, y se perdían días.",
+        "Ahora el área la arma por confirmar, y tú decides el plazo y la confirmas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Míralo en «Entre áreas»",
+      "tomas": [{ "captura": "01-entre-areas", "resalte": ["fila", "enlace"] }],
+      "frases": [
+        "En Entre áreas ves lo que el área hizo seguir sin tu paso.",
+        "El enlace te lleva directo a la etapa, en su código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee lo que armó el área",
+      "tomas": [
+        { "captura": "02-etapa", "resalte": ["fila", "armo"] },
+        { "captura": "02-etapa", "resalte": ["porConfirmar", "plazo"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La fila dice quién la armó y con qué fechas.",
+        "Y te dice que está por confirmar, y que decides si amplías el plazo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Decide el plazo",
+      "tomas": [
+        { "captura": "03-plazo", "resalte": "ampliar" },
+        { "captura": "03-plazo", "resalte": "noAmpliar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Si hace falta más tiempo, amplía el plazo: antes de guardar, ves qué se corre.",
+        "Si la entrega no se puede mover, toca No ampliar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe el motivo",
+      "tomas": [{ "captura": "04-motivo", "resalte": ["motivo", "boton"] }],
+      "frases": [
+        "Escribe el motivo en una línea. Al supervisor le llega con tu motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Confirma la etapa",
+      "tomas": [
+        { "captura": "05-confirmar", "resalte": ["anotado", "confirmar"] },
+        { "captura": "06-confirmada", "resalte": "confirmada", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Con el plazo decidido, toca Confirmar.",
+        "La etapa queda confirmada, tu pendiente se cierra y el supervisor recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Las áreas no se quedan paradas", "El plazo lo sigues decidiendo tú"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque las áreas no se quedan paradas esperando una etapa.",
+        "Y el plazo de entrega lo sigues decidiendo tú, con tu motivo.",
+        "El sistema te avisa qué falta; tú decides."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Ábrela desde «Entre áreas»", "Amplía o no, con motivo", "Confírmala"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre la etapa desde Entre áreas.",
+        "Dos: amplía el plazo o no, con tu motivo.",
+        "Tres: confirma la etapa, y el supervisor recibe el aviso."
+      ]
+    }
+  ]
+}

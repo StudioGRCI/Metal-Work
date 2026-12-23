@@ -437,6 +437,52 @@ sus entregas 1, 2, 3 y 7. Uno por tarea y por puesto, en este orden y sobre el b
   «si el taller ya registró el acta»; el detalle del código dice «El taller todavía no registró la
   entrega»). Se rehacen cuando se corrijan esos dos textos de la aplicación.
 
+### Los de las áreas conectadas (entrega 8B, materiales)
+
+La entrega 4 del mismo plan cambió lo que hacen Almacén, Logística y Gerencia con un pedido que se
+queda esperando (reglas 15 y 17). Uno por tarea y por puesto; en un banco recién preparado van en
+este orden, porque «Entre áreas» muestra solo los cinco más viejos de cada área:
+
+| Entrega | Video (puesto) | Banco |
+| --- | --- | --- |
+| 4 | `como-aprobar-una-oc-sin-revision-de-stock` (Gerencia) | recién preparado; deja una OC aprobada y otra, revisada tarde, por aprobar |
+| 4 | `como-comprar-un-rq-que-almacen-no-reviso` (Logística) | detrás del anterior; deja la OC emitida sin revisión de stock |
+| 4 | `como-revisar-un-pedido-que-requerimientos-no-valido` (Almacén) | detrás del anterior; deja el RQ revisado sin validar |
+
+- Cada uno pide sus RQ fuera de cámara con la sesión del puesto que los pide (el supervisor de
+  Producción), por la política de su rol, y lleva su fecha diez días atrás solo en el banco
+  (`session_replication_role = replica`) para que el plazo de la regla ya haya pasado.
+- La búsqueda `?q=` de Atención no filtra la lista: la captura sube hasta la fila del RQ.
+- El precio que se escribe en la OC va borroso aparte (lo escrito en un campo no lo ve `tapando`),
+  y se tapan los importes de la lista.
+
+### Los de las áreas conectadas (entrega 8B, personal, etapas, vehículos y equipos)
+
+La entrega 5 del mismo plan dejó registrar sin esperar la ficha de RR. HH., su etapa, la OT del
+vehículo o el equipo del padrón (reglas 30, 11, 9, 10, 14 y 35): uno registra «por confirmar» y el
+área dueña lo confirma después. Un video por tarea y por puesto; en un banco recién preparado van
+de dos en dos, porque el segundo de cada par confirma lo que dejó el primero:
+
+| Entrega | Video (puesto) | Banco |
+| --- | --- | --- |
+| 5A | `como-marcar-a-alguien-que-no-esta-en-personal` (Portería) | recién preparado, con el reloj del banco: marca a las 07:56 a una persona sin ficha |
+| 5A | `como-poner-en-el-reporte-a-alguien-que-no-esta-en-la-lista` (Supervisión) | detrás del anterior (si no está la marca, Portería la hace fuera de cámara); escribe a otra persona sin ficha |
+| 5A | `como-confirmar-al-personal-por-confirmar` (Recursos Humanos) | detrás de los dos; fuera de cámara hace la ficha de quien se confirma y marca a un visitante que se descarta |
+| 5B | `como-armar-la-etapa-de-tu-area-sin-esperar-a-rrhh` (Supervisión) | recién preparado; fuera de cámara le quita a Maestranza su etapa de un código de demostración |
+| 5B | `como-confirmar-la-etapa-que-armo-un-area` (Recursos Humanos) | detrás del anterior; decide «No ampliar» con su motivo y confirma |
+| 5C | `como-registrar-un-vehiculo-que-todavia-no-tiene-ot` (Requerimientos) | recién preparado; la placa `BNC-101` no tiene que estar en planta |
+| 5C | `como-enlazar-un-vehiculo-con-su-ot` (Administración) | detrás del anterior; el código sale de `vehiculos_codigos_para_enlazar()` |
+| 5C | `como-reportar-una-averia-de-un-equipo-que-no-esta-en-la-lista` (cualquier puesto, con la cuenta de Supervisión) | con el reloj del banco: reporta a las 10:40 |
+| 5C | `como-confirmar-el-equipo-de-una-averia` (Mantenimiento) | detrás del anterior; confirma el equipo del padrón |
+
+- Las personas, la placa y el equipo son de prueba y llevan «Prueba» en el apellido o en el nombre.
+  El DNI de la ficha que se hace fuera de cámara es inventado y no sale en el video.
+- Los dos de vehículos tapan el RUC con `tapando({ patron: '\b\d{7,}\b' })` y el chasis con
+  `tapar`: el código interno que se enlaza es de la tarea y se lee. `tapar` lleva siempre
+  `[data-tapar]`, o el borroso de `tapando` no se ve.
+- Para repetir los de vehículos sin rehacer el banco, se anula antes el ingreso de `BNC-101` con
+  `anular_registro_vehiculo` y la cuenta de Requerimientos: un registro no se borra.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la

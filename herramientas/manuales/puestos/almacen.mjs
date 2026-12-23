@@ -1,8 +1,12 @@
 // Almacén (ALMACEN). Desde el 28/11: no recibe el RQ que espera el visto (PR 340 y 343), revisa
 // el material que Logística dio de alta (PR 328) y filtra su stock por familia y subfamilia (PR 359).
 // Áreas conectadas, entrega 3 (PR 398): recibe la compra que llegó aunque Logística no marcara la entrega.
+// Entrega 4 (PR 399): revisa el pedido que Requerimientos no validó en 2 días hábiles (regla 15), Logística
+// compra el RQ que no revisó a tiempo (regla 17) y le queda confirmar la unidad «por confirmar» (regla 20).
 const puesto = {
   archivo: 'Manual-de-Almacen',
+  // «Revisar sin validar» sale solo en el pedido que ya esperó dos días hábiles: el banco recién preparado no tiene ninguno.
+  botonesSinVer: ['Revisar sin validar'],
   cuenta: 'almacen',
   titulo: 'Almacén',
   subtitulo: 'Atender los requerimientos, el kardex, lo que llega de las compras y el stock',
@@ -37,7 +41,11 @@ const puesto = {
   nuevo: [
     '**Recibes la compra que llegó aunque Logística no haya marcado la entrega**: en Control de compras, esa OC ofrece [[Recibir]]. La ventana dice qué falta y de quién, y pide la guía, la cantidad y un motivo corto. El material entra al kardex y Logística recibe el aviso para revisarla.',
     'En **«Te toca»** del Dashboard ves lo que hiciste seguir sin esperar a otra área, con tu motivo, hasta que esa área lo revisa. Y lo que otra área espera de ti, con el paso que debes.',
-    'Solo te llega el RQ que **Requerimientos ya validó**. El que espera el visto por pasarse del metrado no te llega, ni sus avisos de «corregido» o «anulado», hasta que lo autoricen.',
+    '**El pedido que Requerimientos no validó en 2 días hábiles lo revisas igual**: en Atención, el pedido de hoy dice desde qué día puedes revisarlo sin esperar, y pasado el plazo ofrece [[Revisar sin validar]]. Anotas lo que tienes y un motivo corto; el RQ queda «Sin validar» y Requerimientos recibe el aviso para validarlo.',
+    'Si **no revisas el stock de un RQ en 2 días hábiles**, Logística puede comprarlo sin esperar, y a ti te queda el pendiente. El RQ dice «Sin revisión de stock»: revísalo igual, y lo que tenías queda separado para ese RQ. Gerencia ve qué tenías antes de aprobar.',
+    'Logística puede comprar un material con la **unidad por confirmar**. Te queda el pendiente, que se cierra solo cuando lo recibes (confirmas la unidad) o la confirmas en el catálogo.',
+    'Al registrar un ingreso general o «Llegó material», si ese material ya tiene un **RQ o una OC abiertos**, la ventana te los muestra para unirte a ellos. No frena el registro.',
+    'Solo te llega el RQ que **Requerimientos ya validó**, o el que ya esperó su validación 2 días hábiles. El que espera el visto por pasarse del metrado no te llega, ni sus avisos de «corregido» o «anulado», hasta que lo autoricen.',
     '**Materiales por revisar**, en el Kardex: el material que Logística dio de alta porque no estaba en el catálogo. Lo confirmas, lo corriges o lo unes al que ya estaba.',
     '**Stock en almacén** se filtra por familia (la del catálogo, como CONSUMIBLES E INSUMOS) y, dentro de ella, por subfamilia (PERNERIA, PINTURA, NEUMATICO…). «Sin subfamilia» es lo que todavía falta clasificar.',
     'El precio de un ingreso se escribe **con IGV o sin IGV**, como lo da el proveedor, con hasta diez decimales.',
@@ -66,6 +74,16 @@ const puesto = {
         },
         pie: 'La ventana «Revisar stock».',
       },
+    },
+    {
+      titulo: 'Revisar un pedido que Requerimientos no validó',
+      cuando: 'Cuando un pedido lleva 2 días hábiles esperando la validación de Requerimientos.',
+      pasos: [
+        'En **Atención de requerimiento**, el pedido de hoy dice desde qué día puedes revisarlo sin esperar.',
+        'Pasado el plazo, la fila ofrece [[Revisar sin validar]]. La ventana dice qué falta y de quién.',
+        'Anota cuánto tienes de cada insumo y, junto al botón, en una línea, por qué sigues sin esperar. Toca [[Guardar la revisión]].',
+        'El RQ sigue su camino marcado «Sin validar». En tu Dashboard, «Te toca» lo cuenta como algo que hiciste seguir, hasta que Requerimientos lo valida.',
+      ],
     },
     {
       titulo: 'Registrar una salida',

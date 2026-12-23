@@ -1,0 +1,96 @@
+{
+  "id": "como-poner-en-el-reporte-a-alguien-que-no-esta-en-la-lista",
+  "tarea": "Cómo poner en el reporte a alguien que no está en la lista",
+  "puesto": "Supervisión",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reporte diario, Supervisión, Maestranza, Portería, Recursos Humanos, No está en la lista, por confirmar, ficha de taller, planilla, costos.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Sube tu reporte **con toda tu gente**, aunque falte su ficha",
+      "frases": ["Sube tu reporte diario con toda tu gente, aunque a alguien le falte su ficha."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Quien no tenía ficha no salía en la lista", "Sus horas se perdían"],
+      "ahora": { "captura": "04-escrita", "resalte": ["nueva", "explica"], "puntos": ["Lo escribes por confirmar", "Recursos Humanos lo confirma"] },
+      "frases": [
+        "Antes, quien no tenía ficha no salía en la lista, y sus horas se perdían.",
+        "Ahora lo pones por confirmar, y Recursos Humanos lo confirma después."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Arma tu reporte como siempre",
+      "tomas": [{ "captura": "01-reporte", "resalte": ["entrada", "codigo", "trabajo"] }],
+      "frases": [
+        "En Reporte diario, arma el reporte de hoy como siempre: el código y el trabajo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Quien marcó Portería ya sale",
+      "tomas": [{ "captura": "02-en-la-lista", "resalte": ["lista", "opcion"] }],
+      "frases": [
+        "Al poner a tu gente, quien marcó Portería sin ficha ya sale en la lista.",
+        "Sale dicho por confirmar: elígelo como a cualquiera."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «No está en la lista»",
+      "tomas": [{ "captura": "03-no-esta", "resalte": "boton" }],
+      "frases": [
+        "Si alguien no está en ninguna lista, toca No está en la lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe su nombre y sus horas",
+      "tomas": [
+        { "captura": "04-escrita", "resalte": "nueva" },
+        { "captura": "04-escrita", "resalte": "explica", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe sus nombres, sus apellidos y sus horas.",
+        "Debajo se dice que sus horas quedan en el reporte, pero no van a planilla ni a costos todavía."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube el reporte",
+      "tomas": [
+        { "captura": "05-subir", "resalte": ["resumen", "subir"] },
+        { "captura": "06-subido", "resalte": ["tabla", "fila"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El resumen del día suma a todos. Toca Subir reporte.",
+        "En el reporte, los que esperan su ficha quedan aparte, por confirmar por Recursos Humanos."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El trabajo del día queda completo", "Las horas no se pierden"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el trabajo del día queda completo, con todos los que trabajaron.",
+        "Y sus horas no se pierden: pasan al costo cuando Recursos Humanos confirma su ficha.",
+        "El sistema te avisa qué falta; tú no dejas de reportar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Elige a quien marcó Portería", "Escribe a quien no está", "Recursos Humanos lo confirma"],
+      "frases": [
+        "En resumen.",
+        "Uno: elige a quien marcó Portería, aunque esté por confirmar.",
+        "Dos: escribe a quien no está en la lista, con sus horas.",
+        "Tres: Recursos Humanos confirma su ficha y sus horas pasan al costo."
+      ]
+    }
+  ]
+}

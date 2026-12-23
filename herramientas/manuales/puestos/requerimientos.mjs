@@ -1,5 +1,7 @@
 // Requerimientos (REQUERIMIENTOS). Valida los pedidos de las áreas (PR 320), autoriza lo que se
-// pasa del metrado (PR 337) y completa el RQ corto del colaborador de Diseño (PR 357).
+// pasa del metrado (PR 337) y completa el RQ corto del colaborador de Diseño (PR 357). Áreas conectadas,
+// entrega 4 (PR 399): el pedido que no valida en 2 días hábiles, Almacén lo revisa igual (regla 15). Entrega 5
+// (PR 407): el vehículo que llega a fabricación sin OT entra «por enlazar» (regla 14).
 const abrirPrimerPedido = async (p) => {
   await p.getByRole('button', { name: /^Validar el pedido/ }).first().click()
   await p.waitForTimeout(1000)
@@ -42,12 +44,14 @@ const puesto = {
   },
   nuevo: [
     'El RQ de un área nace como **pedido** y te llega a «Por validar». Lo validas, lo corriges o lo rechazas; solo validado pasa a Almacén.',
+    'Si **no validas un pedido en 2 días hábiles**, Almacén lo revisa sin esperar, con un motivo corto. El RQ sale «Sin validar» y te queda en «Te toca» con ese motivo; al validarlo se cierra el pendiente, y la nota ya va para quien lo pidió.',
     'Lo que se pasa del metrado lo **autorizas tú** en «Insumos por autorizar» (antes era Diseño, que ahora solo consulta).',
     'El colaborador de Diseño pide **solo los insumos y su cantidad** desde la OT. Al validarlo, tú pones el área que lo necesita, la justificación y, si quieres, la fecha.',
     'El colaborador ya no corrige ni anula sus RQ: si algo salió mal, te lo pide a ti.',
     'Si un RQ se frena esperando el visto, Almacén y Logística no reciben avisos de él hasta que lo autorices.',
     '**Préstamos entre códigos**: cuando Almacén presta material de un código a otro, te llega el aviso y sale en «Te toca». Registras el **RQ de reposición** del dueño, con el mismo material y la misma cantidad, o enlazas uno ya registrado. Cuando ese RQ queda listo en almacén, el préstamo queda repuesto.',
     'En **Stock en almacén** el dueño de lo prestado ve «Le deben N: prestado a …».',
+    '**El chasis que llega a fabricación sin OT entra igual**: al registrar su ingreso eliges «Todavía no tiene código ni OT». Entra a la planta «OT por enlazar» y Administración lo enlaza con su OT cuando la tiene.',
   ],
   tareas: [
     {
@@ -58,6 +62,7 @@ const puesto = {
         'Revisa el código, los insumos y las cantidades. Si algo está mal, toca [[Corregir]] antes; si no procede, [[Rechazar]] con su motivo (queda anulado como evidencia).',
         'Toca [[Validar]]. Si lo pidió el colaborador de Diseño, pon el área que lo necesita y la justificación.',
         'Toca [[Validar y pasar a Almacén]]. A quien lo pidió le llega que lo validaste; si se pasa del metrado, Almacén lo revisa cuando tenga su sustento y tu visto.',
+        'Si el pedido dice «Sin validar», Almacén ya lo revisó porque pasaron 2 días hábiles: la ventana cita su motivo. Valídalo igual y el pendiente se cierra.',
       ],
       captura: { ruta: '/requerimientos', antes: abrirPrimerPedido, pie: 'La ventana para validar un pedido y pasarlo a Almacén.' },
     },
@@ -94,6 +99,7 @@ const puesto = {
       pasos: [
         'En **Vehículos**, toca [[Registrar ingreso]].',
         'Elige el motivo: fabricación (con su código interno), mantenimiento o garantía (con el N.º de su OT), o vuelta del arenado. Pon la fecha y hora y las fotos de cómo entró.',
+        'Si un chasis de fabricación todavía no tiene su código ni su OT, elige «Todavía no tiene código ni OT» y escribe la placa, la unidad y la empresa. Entra «OT por enlazar» y Administración recibe el aviso.',
         'Al salir, registra su salida con fotos. En planta va primero el que lleva más días, y cada uno dice qué le falta para salir.',
       ],
     },

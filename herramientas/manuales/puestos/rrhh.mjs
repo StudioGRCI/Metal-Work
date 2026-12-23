@@ -2,6 +2,8 @@
 // 323), las etapas por área (PR 321), los subcontratos de mano de obra (PR 326), el plazo de cada área y su
 // ampliación (PR 347 y 349), el término del código (PR 353) y la OC de su oficina (PR 348). Desde la entrega 6
 // de Administración: el buscador y la ficha del contratista, su reporte, y Gerencia aprueba el costo.
+// Áreas conectadas, entrega 5 (PR 404 y 405): la bandeja «Por confirmar» de Personal (reglas 30 y 11) y la
+// etapa que arma un área (reglas 9 y 10).
 const puesto = {
   archivo: 'Manual-de-Recursos-Humanos',
   cuenta: 'rrhh',
@@ -39,6 +41,8 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Personal por confirmar**: Portería marca y el supervisor reporta a quien todavía no tiene ficha, y te llega en la bandeja «Por confirmar» de Personal, con de dónde vino y sus marcas y horas. Lo confirmas con su ficha (sus marcas pasan a su asistencia y sus horas al tareo con su costo) o lo descartas con su motivo: no se borra.',
+    '**La etapa que arma un área**: si un área no espera tu etapa, la arma por confirmar. En **Entre áreas** ves cuál, con el enlace a la etapa en Tiempos de entrega: decides el plazo (ampliar o «No ampliar», con su motivo) y la confirmas. Una actividad que sale del plazo del área también espera tu decisión.',
     '**Costo del subcontrato por Gerencia**: cada subcontrato de mano de obra que registras espera que Gerencia apruebe su costo; Tesorería paga sus recibos después. Si Gerencia lo observa, lo corriges y le respondes desde el subcontrato; el filtro «Costo observado» los junta.',
     '**Ficha del contratista**: su foto, su cuenta, sus trabajos y sus recibos con el archivo y el voucher; el buscador encuentra por nombre, apellido, RUC o número, y el reporte de sus trabajos sale por año, mes, semana o día, en Excel o PDF.',
     '**Etapas por área**: en Tiempos de entrega das a cada área su etapa del código, con inicio y fecha comprometida; la mueves con su motivo y queda el historial. Diseño solo consulta.',
@@ -72,6 +76,7 @@ const puesto = {
         'En **Tiempos de entrega**, abre el código y da a cada área su etapa, con su inicio y su fecha comprometida. Al área le llega el aviso.',
         'Cada supervisor arma dentro su cronograma de actividades. A ti te llega el aviso de cada etapa terminada.',
         'Si un área necesita más días, toca «Ampliar plazo» en su etapa: por días hábiles o hasta una fecha, con el motivo. Revisa la vista previa y confirma: las áreas siguientes se corren solas.',
+        'La etapa que un área armó sin esperarte dice quién la armó y con qué fechas, y que está por confirmar. Decide el plazo (amplíalo, o «No ampliar» con el motivo en una línea) y toca «Confirmar»: al supervisor le llega el aviso.',
       ],
       captura: { ruta: '/rrhh/tiempos-de-entrega', pie: 'Tiempos de entrega: cada código con su semáforo, sus etapas y su término.' },
     },
@@ -101,6 +106,16 @@ const puesto = {
         'En **Personal**, toca [[Registrar persona]].',
         'Escribe nombres, apellidos, DNI, cargo, fecha de ingreso, área y planilla; su horario; dónde se le paga; y lo que gana y lo que cuesta al mes.',
         'Con el horario la portería sabe si llegó tarde; con el costo se calcula la hora que va a cada código (el costo mensual entre 240).',
+      ],
+    },
+    {
+      titulo: 'Confirmar al personal por confirmar',
+      cuando: 'Cuando Portería o un supervisor registra a alguien que todavía no tiene ficha.',
+      pasos: [
+        'En **Personal**, arriba, está la bandeja «Por confirmar». Cada fila dice de dónde vino la persona y qué marcas y horas tiene.',
+        'Toca «Confirmar»: va elegida la ficha con su mismo nombre. Si es ella, toca «Confirmar con esta ficha»; si todavía no tiene ficha, regístrala primero con [[Registrar persona]].',
+        'Sus marcas pasan a su asistencia y sus horas al tareo con su costo.',
+        'Si no es del personal (un visitante), toca «Descartar» y escribe el motivo. No se borra: queda con su motivo y sus marcas no pasan a nadie.',
       ],
     },
     {
