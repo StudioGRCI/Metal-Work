@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { catalogoDeAlmacen } from '@/lib/datos/atencion-materiales'
 import { materialesDelKardex, unidadesParaSalida } from '@/lib/datos/kardex'
 import { generarPlanillaAlmacen } from '@/lib/documentos/excel-almacen'
+import { unidadConSuDuda } from '@/lib/dominio/almacen'
 import { hoyLima } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
@@ -13,12 +14,12 @@ import { exigirPermiso } from '@/lib/sesion'
  */
 export async function GET() {
   const perfil = await exigirPermiso(['almacen.recibir', 'almacen.despachar'])
-  const [catalogo, existencias, unidades] = await Promise.all([catalogoDeAlmacen(), materialesDelKardex(), unidadesParaSalida()])
+  const [catalogo, existencias, unidades] = await Promise.all([catalogoDeAlmacen({ conUnidadPorConfirmar: true }), materialesDelKardex(), unidadesParaSalida()])
   const saldo = new Map(existencias.map((m) => [m.material_id, m]))
 
   const archivo = await generarPlanillaAlmacen({
     materiales: catalogo
-      .map((m) => ({ codigo: m.codigo, descripcion: m.descripcion, unidad: m.unidad, saldo: saldo.get(m.id)?.existencia ?? 0, libre: saldo.get(m.id)?.disponible ?? 0 }))
+      .map((m) => ({ codigo: m.codigo, descripcion: m.descripcion, unidad: unidadConSuDuda(m), saldo: saldo.get(m.id)?.existencia ?? 0, libre: saldo.get(m.id)?.disponible ?? 0 }))
       .sort((a, b) => a.codigo.localeCompare(b.codigo, 'es')),
     unidades: unidades
       .map((u) => ({ identificador: (u.codigo_interno?.trim() || u.placa?.trim() || '').toUpperCase(), placa: u.placa, vehiculo: u.vehiculo, ordenes: u.ordenes }))
