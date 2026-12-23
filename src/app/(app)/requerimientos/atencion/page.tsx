@@ -577,7 +577,7 @@ function Fila({
 
   return (
     // El ancla de la fila: la salida del kardex vuelve aquí para marcarlo entregado.
-    <TR id={`rq-${rq.id}`} className="scroll-mt-20 outline-none data-del-aviso:bg-acento-suave" data-grupo={grupo}>
+    <TR id={`rq-${rq.id}`} data-fila-de={rq.id} className="scroll-mt-20 data-del-aviso:bg-acento-suave" data-grupo={grupo}>
       <TD className="align-top">
         <p className="tabular font-semibold text-texto">
           {rq.numero}

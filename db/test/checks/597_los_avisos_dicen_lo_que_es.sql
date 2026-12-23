@@ -7,7 +7,7 @@
 --     anulado abre la lista que muestra los anulados, y el material corregido,
 --     la orden que lo lleva;
 --   * la OT terminada con la salida ya liberada no le pide a Tesorería liberarla;
---   * a Almacén, que no abre las OT, no se le anotan observaciones de una;
+--   * a Almacén, que no abre las OT, la observación le llega entera y sin enlace;
 --   * si quien pidió ya no tiene cuenta, la respuesta va a su puesto;
 --   * el recordatorio de lo vencido dice todo lo que sigue vencido, el último vale
 --     por los anteriores, y sin nada vencido se da por leído.
@@ -143,15 +143,19 @@ reset role;
 select pg_temp.igual((select ruta from public.notificaciones where usuario_id = pg_temp.id('jefe') and origen_id = pg_temp.id('plano')),
   '/planos?q=QA597+SR%2F1', 'el aviso del plano abre los de su código');
 
--- 4. A Almacén no se le anota lo que no puede abrir --------------------------------------------
+-- 4. A Almacén la observación le llega en el aviso: no abre las OT --------------------------------
 select test.como_usuario(pg_temp.id('ger'));
 set local role authenticated;
-select test.debe_fallar(format('select public.levantar_observacion_ot(%L, (select id from public.areas where codigo = ''ALM''), ''Falta el candado'')',
-  pg_temp.id('ot')), 'la observación no va a un área que no abre la OT', 'no abre las órdenes de trabajo');
+select public.levantar_observacion_ot(pg_temp.id('ot'), (select id from public.areas where codigo = 'ALM'), 'Falta el candado');
 select public.levantar_observacion_ot(pg_temp.id('ot'), pg_temp.id('mtz'), 'El chasis no lleva el refuerzo');
 reset role;
 select test.afirmar(pg_temp.ruta('jefe', 'Observación en la orden') like '/ordenes/' || pg_temp.id('ot') || '%',
-  'a Maestranza sí, y le llega con su OT');
+  'a Maestranza le llega con su OT');
+select pg_temp.igual((select coalesce(ruta, 'sin enlace') || ' · ' || cuerpo from public.notificaciones
+                       where usuario_id = pg_temp.id('alm') and titulo like 'Observación en la orden%'),
+  format('sin enlace · Para %s: Falta el candado. Cuando esté, avísale a %s, que la da por resuelta.',
+         (select nombre from public.areas where codigo = 'ALM'), public.puesto_de(pg_temp.id('ger'))),
+  'a Almacén le llega la observación y a quién responderle, sin un enlace que no abre');
 
 -- Administración recibe dos: el de entregar, que se llama solo «Orden … terminada», es el que se mira.
 create or replace function pg_temp.de_la_terminada() returns text language sql volatile as $$

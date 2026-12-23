@@ -208,7 +208,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
           conteo inicial, que se hace una vez, va al final (iba segundo y
           empujaba «Registrar ingreso» al cuarto lugar). */}
       {(puedeSalida || puedeIngreso) && (
-        <div className="-mt-3 mb-5 flex flex-wrap items-start gap-2">
+        <div className="-mt-3 mb-5 flex [[data-aviso-sin-su-fila]+&]:mt-0 flex-wrap items-start gap-2">
           {puedeSalida && (
             <NuevaSalida
               materiales={materiales.map((m) => {

@@ -44,8 +44,24 @@ function abrirSusPliegues(fila: HTMLElement) {
   for (let d = fila.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true
 }
 
-/** Tapada por la barra de arriba o por la de pestañas del teléfono es como no estar a la vista. */
-const estaALaVista = (top: number) => top >= 64 && top < window.innerHeight - 96
+/**
+ * Entera a la vista: ni tapada por la barra de arriba, ni cortada por la de
+ * pestañas del teléfono. La que empezaba a media pantalla dejaba sus botones
+ * debajo de las pestañas.
+ */
+const estaALaVista = ({ top, bottom }: DOMRect) => top >= 64 && bottom <= window.innerHeight - 96
+
+/**
+ * La tarjeta (`article`) y la fila de una tabla reciben el cursor sin nombre, y
+ * el lector de pantalla no decía en cuál cayó: llevan el de su título.
+ */
+function nombrar(fila: HTMLElement) {
+  if (!fila.matches('article, tr') || fila.hasAttribute('aria-label') || fila.hasAttribute('aria-labelledby')) return
+  const titulo = fila.querySelector('h2, h3, h4') ?? fila.querySelector(fila.tagName === 'TR' ? 'td' : 'p')
+  if (!titulo) return
+  if (!titulo.id) titulo.id = `titulo-del-aviso-${documentoDe(idDeLaDireccion()) ?? 'fila'}`
+  fila.setAttribute('aria-labelledby', titulo.id)
+}
 
 /**
  * El aviso de la campana llega a la pantalla con `#<id>` de lo que anuncia: la
@@ -64,6 +80,12 @@ const estaALaVista = (top: number) => top >= 64 && top < window.innerHeight - 96
  * donde no la hay, la tarjeta igual baja (Next lo hace en esa ida) y solo no se
  * marca.
  *
+ * Mira una vez por aviso: mientras la dirección nombre el mismo documento, la
+ * pantalla puesta al día no lo vuelve a buscar. Gerencia aprobaba la compra, la
+ * lista se ponía al día y la marca, con el cursor, saltaba sola a esa compra en
+ * «Aprobadas que se pueden anular», sobre el botón «Anular»; o arriba salía «ya
+ * no espera tu aprobación», de lo que la persona acababa de decidir.
+ *
  * Toda lista a la que lleva un aviso lo monta bajo su encabezado, y cada fila
  * lleva su id o su `data-fila-de`. La revisión de los avisos del 2026-12-23
  * abrió 129 clases con la cuenta de cada puesto: en 17 pantallas la lista se
@@ -81,8 +103,11 @@ export function IrALaTarjetaDelAviso({ siNoEsta }: { siNoEsta?: string } = {}) {
   useEffect(() => {
     let marcada: HTMLElement | null = null
     let cuadro = 0
+    let buscado: string | null = null
     function irALaTarjeta() {
       const id = idDeLaDireccion()
+      if (id === buscado) return
+      buscado = id
       const tarjeta = id ? filaDe(id) : null
       setFalta(tarjeta ? null : documentoDe(id))
       if (tarjeta === marcada) return
@@ -92,7 +117,8 @@ export function IrALaTarjetaDelAviso({ siNoEsta }: { siNoEsta?: string } = {}) {
       abrirSusPliegues(tarjeta)
       tarjeta.setAttribute('data-del-aviso', '')
       tarjeta.tabIndex = -1
-      if (!estaALaVista(tarjeta.getBoundingClientRect().top)) tarjeta.scrollIntoView({ block: 'start' })
+      nombrar(tarjeta)
+      if (!estaALaVista(tarjeta.getBoundingClientRect())) tarjeta.scrollIntoView({ block: 'start' })
       tarjeta.focus({ preventScroll: true })
     }
     // Después de que Next termine su ida y su desplazamiento.

@@ -30,7 +30,7 @@
 -- Diseño quién leyó el plano, así que ahí solo se cierra el de quien lo recibió
 -- con su firma en la pantalla de Planos, a él y no a los demás.
 --
--- Idempotente. Check 596.
+-- Idempotente. Checks 596 y 598.
 -- =============================================================================
 
 -- 1. Qué avisos dicen lo mismo, y el último vale por todos ------------------------------------
@@ -70,8 +70,7 @@ as $$
       when p_titulo like 'Recojo programado: %' then 'RECOJO'
       when p_titulo like 'Guía de remisión por emitir: %' or p_titulo like 'Guía de remisión anulada: %' then 'GUIA' end
     when 'requerimientos' then case
-      when p_titulo like 'Por autorizar: %' then 'AUTORIZAR'
-      when p_titulo like 'Requerimiento corregido: %' then 'CORREGIDO' end
+      when p_titulo like 'Por autorizar: %' then 'AUTORIZAR' end
     when 'materiales' then case
       when p_titulo like 'Stock bajo: %' then 'STOCK' end
     when 'cotizaciones_pdf' then case
@@ -110,6 +109,9 @@ begin
         and public.familia_del_aviso(n.origen_tabla, n.titulo) = v_familia
         for update skip locked);
   return null;
+exception when others then
+  raise warning 'No se pudo dar por leído el aviso anterior a «%»: %', new.titulo, sqlerrm;
+  return null;
 end;
 $$;
 revoke all on function public.fn_aviso_reemplaza_al_anterior() from public, anon, authenticated;
@@ -121,7 +123,8 @@ create trigger trg_aviso_reemplaza_al_anterior
 
 -- 2. Una OC, ¿ya no le debe nada a nadie? -----------------------------------------------------
 
--- Pagada directo con el pago que la cancela, o por sus facturas registradas, todas sin saldo.
+-- Pagada directo con el pago que la cancela, o por sus facturas registradas, todas sin saldo
+-- y entre todas la OC entera: con una factura parcial pagada, falta la siguiente.
 create or replace function public.oc_ya_esta_pagada(p_compra uuid)
 returns boolean
 language sql
@@ -131,13 +134,35 @@ set search_path to 'public'
 as $$
   select exists (select 1 from public.pagos_orden_compra p
                   where p.orden_compra_id = p_compra and p.anulado_en is null and p.cancela)
-      or (exists (select 1 from public.facturas_de_la_compra(p_compra) f)
+      or (public.compra_facturada_entera(p_compra)
+          and exists (select 1 from public.facturas_de_la_compra(p_compra) f)
           and not exists (select 1 from public.facturas_de_la_compra(p_compra) f
                             join public.adquisiciones a on a.id = f.adquisicion_id
                            where a.total > coalesce((select sum(p.monto) from public.pagos_adquisicion p
                                                       where p.adquisicion_id = a.id and p.anulado_en is null), 0)));
 $$;
 revoke all on function public.oc_ya_esta_pagada(uuid) from public, anon, authenticated;
+
+-- Lo que Almacén le devolvió al proveedor sin reposición y nadie resolvió todavía: ni
+-- su nota de crédito, ni el dinero de vuelta que alcance para cubrirlo. Es la misma
+-- cuenta de `devoluciones_sin_nota_credito`, de una sola OC y sin pedir permiso.
+create or replace function public.oc_con_devolucion_por_resolver(p_compra uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select exists (
+    select 1 from public.movimientos_materiales m
+      join public.orden_compra_material_detalles d on d.id = m.orden_compra_detalle_id
+     where d.orden_compra_id = p_compra and m.tipo = 'DEVOLUCION_PROVEEDOR' and not m.se_repone
+       and m.cantidad::numeric > coalesce((select sum(r.cantidad::numeric) from public.movimientos_materiales r
+                                            where r.repone_devolucion = m.id), 0)
+       and not exists (select 1 from public.notas_credito_compra n where n.devolucion_id = m.id and n.anulado_en is null)
+       and not public.devolucion_reembolsada(m.id));
+$$;
+revoke all on function public.oc_con_devolucion_por_resolver(uuid) from public, anon, authenticated;
 
 -- 3. Cuándo está hecho lo que pide cada aviso -------------------------------------------------
 
@@ -161,10 +186,12 @@ declare
   v_raiz uuid;
   v_fuera boolean;
   v_pagada boolean;
+  v_devuelto boolean;
   v_planos boolean;
-  v_etapas boolean;
+  v_lista boolean;
   v_acta boolean;
   v_con_ot integer;
+  v_comprado boolean;
   t record;
 begin
   -- Lo de casi siempre: ese documento no tiene avisos sin leer.
@@ -180,11 +207,20 @@ begin
   when 'requerimientos' then
     select * into t from public.requerimientos x where x.id = p_id;
     if not found then return 0; end if;
+    -- Todo lo que Almacén no tiene ya va en una OC viva: es la misma cuenta con
+    -- que `avance_de_requerimientos` dice «Por comprar» y con que
+    -- `emitir_compra_del_requerimiento` dice que ya no falta nada. «Lo estoy
+    -- comprando» sin su OC sigue por comprar.
+    v_comprado := t.estado in ('LISTO_EN_ALMACEN', 'ENTREGADO', 'ANULADO')
+      or not exists (select 1 from public.requerimiento_lineas l
+                       left join public.ordenes_compra_materiales c on c.id = l.orden_compra_id
+                      where l.requerimiento_id = p_id and coalesce(l.cantidad_en_stock, 0) < l.cantidad
+                        and (c.id is null or c.aprobacion in ('RECHAZADA', 'ANULADA')));
     v_ya := array[
       case when t.estado <> 'PEDIDO' then 'Pedido por validar: %' end,
       case when t.estado <> 'POR_ATENDER' then 'Requerimiento por revisar: %' end,
       case when t.estado <> 'POR_ATENDER' then 'Ya puedes revisar: %' end,
-      case when t.estado in ('LISTO_EN_ALMACEN', 'ENTREGADO', 'ANULADO') then 'Requerimiento por comprar: %' end,
+      case when v_comprado then 'Requerimiento por comprar: %' end,
       case when t.estado in ('LISTO_EN_ALMACEN', 'ENTREGADO', 'ANULADO') then 'Por comprar: %' end,
       case when t.estado in ('LISTO_EN_ALMACEN', 'ENTREGADO', 'ANULADO') then 'Por comprar otra vez: %' end,
       case when t.estado in ('LISTO_EN_ALMACEN', 'ENTREGADO', 'ANULADO') then 'Almacén tenía parte: %' end,
@@ -197,15 +233,22 @@ begin
              or not exists (select 1 from public.requerimiento_sustentos s
                               join public.requerimiento_lineas l on l.id = s.requerimiento_linea_id
                              where l.requerimiento_id = p_id and s.decision is null) then 'Por autorizar: %' end,
-      case when t.estado in ('ENTREGADO', 'ANULADO')
-             or exists (select 1 from public.requerimiento_sustentos s
-                          join public.requerimiento_lineas l on l.id = s.requerimiento_linea_id
-                         where l.requerimiento_id = p_id and s.decision is null) then 'No autorizado: %' end,
+      -- Sigue mientras quede un insumo rechazado sin corregir ni volver a sustentar.
+      case when t.estado in ('ENTREGADO', 'ANULADO') then 'No autorizado: %'
+           -- Medir el RQ contra su metrado cuesta: solo si ese aviso está sin leer.
+           when not exists (select 1 from public.notificaciones n
+                             where n.origen_id = p_id and n.origen_tabla = p_tabla and n.leida_en is null
+                               and n.titulo like 'No autorizado: %') then null
+           when not exists (select 1 from public.metrado_por_linea(array[p_id]) m where m.estado = 'RECHAZADO')
+           then 'No autorizado: %' end,
       case when not exists (select 1 from public.conformidad_salidas c
                              where c.requerimiento_id = p_id and c.atendido_en is null) then 'Llegó incompleto: %' end,
       case when not exists (select 1 from public.conformidad_salidas c
                              where c.requerimiento_id = p_id and c.atendido_en is null) then 'No llegó: %' end
     ];
+    -- A quien lo pidió le cuenta que se compra otra vez: espera a que llegue.
+    v_permiso := 'compras.crear';
+    v_ya_del_permiso := array[case when v_comprado then 'Por comprar otra vez: %' end];
 
   -- Compras -----------------------------------------------------------------------------------
   when 'ordenes_compra_materiales' then
@@ -213,6 +256,7 @@ begin
       into t from public.ordenes_compra_materiales o where o.id = p_id;
     if not found then return 0; end if;
     v_pagada := t.anulada_en is not null or t.aprobacion in ('ANULADA', 'RECHAZADA') or public.oc_ya_esta_pagada(p_id);
+    v_devuelto := t.anulada_en is not null or not public.oc_con_devolucion_por_resolver(p_id);
     v_ya := array[
       case when t.aprobacion <> 'POR_APROBAR' then 'Compra por aprobar: %' end,
       case when t.anulada_en is not null or t.recibida_en is not null or t.recojo in ('EN_RECOJO', 'RECOGIDO', 'DEJADO')
@@ -235,18 +279,11 @@ begin
                              where i.orden_compra_id = p_id and i.estado = 'PENDIENTE') then 'Ingreso por validar: %' end,
       case when v_pagada then 'OC de % aprobada: %' end,
       case when v_pagada then 'Falta pagar: %' end,
-      case when v_pagada then 'Págala sin lo devuelto: %' end
+      case when v_pagada then 'Págala sin lo devuelto: %' end,
+      -- Una OC puede tener varias devoluciones: siguen hasta que ninguna espere su nota ni su dinero.
+      case when v_devuelto then 'Pide el reembolso: %' end,
+      case when v_devuelto then 'Espera la nota de crédito: %' end
     ];
-    -- Lo que se hace con un documento posterior al aviso: el reembolso y la nota de crédito.
-    v_sueltos := array(select n.id from public.notificaciones n
-     where n.origen_tabla = p_tabla and n.origen_id = p_id and n.leida_en is null
-       and ((n.titulo like 'Pide el reembolso: %'
-             and exists (select 1 from public.devoluciones_orden_compra d
-                          where d.orden_compra_id = p_id and d.anulado_en is null and d.creado_en >= n.creado_en))
-         or (n.titulo like 'Espera la nota de crédito: %'
-             and exists (select 1 from public.notas_credito_compra c
-                          where c.adquisicion_id in (select f.adquisicion_id from public.facturas_de_la_compra(p_id) f)
-                            and c.anulado_en is null and c.creado_en >= n.creado_en))));
 
   when 'documentos_compra_material' then
     select d.*, (select coalesce(sum(p.monto), 0) from public.pagos_parte_con_boleta p
@@ -364,7 +401,7 @@ begin
   when 'ordenes_tributo' then
     select o.*,
            exists (select 1 from public.ordenes_tributo_pagos p where p.orden_id = o.id and p.anulado_en is null) as pagada,
-           exists (select 1 from public.ordenes_tributo c where c.corrige_a = o.id) as corregida
+           exists (select 1 from public.ordenes_tributo c where c.corrige_a = o.id and c.anulada_en is null) as corregida
       into t from public.ordenes_tributo o where o.id = p_id;
     if not found then return 0; end if;
     v_ya := array[
@@ -470,14 +507,17 @@ begin
     -- La unidad ya está terminada, o la OT se anuló: lo que pedía empezar ya no va.
     v_fuera := t.estado::text in ('TERMINADA', 'ENTREGADA', 'FACTURADA', 'ANULADA');
     v_planos := v_fuera or exists (select 1 from public.codigo_planos p where p.codigo_interno = t.codigo and p.anulado_en is null);
-    v_etapas := v_fuera or exists (select 1 from public.codigo_etapas e where e.codigo_interno = t.codigo and e.quitada_en is null);
+    v_lista := v_fuera or exists (select 1 from public.codigo_materiales m where m.codigo_interno = t.codigo and m.quitado_en is null);
     v_acta := t.estado::text not in ('TERMINADA', 'ENTREGADA')
               or exists (select 1 from public.ot_entregas a where a.orden_id = p_id);
     v_ya := array[
       case when t.estado <> 'BORRADOR' then 'Orden % por aprobar' end,
+      case when t.estado <> 'BORRADOR' then 'Orden por revisar' end,
+      -- Las etapas las pone Recursos Humanos: a Diseño le tocan los planos y la lista.
       case when v_planos then 'Orden % aprobada: falta el desglose' end,
-      case when v_planos then 'Código nuevo con su OT' end,
-      case when v_planos or v_etapas then 'Código nuevo en el taller' end,
+      case when v_planos and v_lista then 'Código nuevo con su OT' end,
+      -- Al taller le cuenta que viene un código: espera a que cada área lo lea.
+      case when v_fuera then 'Código nuevo en el taller' end,
       case when v_fuera then 'Orden % aprobada' end,
       case when t.estado::text not in ('TERMINADA', 'ENTREGADA')
              or exists (select 1 from public.liberaciones_tesoreria l where l.orden_id = p_id)
@@ -595,10 +635,12 @@ begin
     select * into t from public.averias x where x.id = p_id;
     if not found then return 0; end if;
     v_ya := array[
-      case when t.estado in ('CERRADA', 'ANULADA') then 'Avería AV-%' end,
-      case when t.estado in ('CERRADA', 'ANULADA') then 'Posible avería AV-%' end,
-      case when t.estado in ('CERRADA', 'ANULADA') then 'No quedó bien: %' end,
-      case when t.estado in ('CERRADA', 'ANULADA') then 'Riesgo para las personas: %' end,
+      -- Cerrada todavía puede volver: al jefe del área le espera hasta que quien la reportó confirme.
+      case when t.estado in ('CONFIRMADA', 'ANULADA') then 'Avería AV-%' end,
+      case when t.estado in ('CONFIRMADA', 'ANULADA') then 'Posible avería AV-%' end,
+      case when t.estado in ('CERRADA', 'CONFIRMADA', 'ANULADA') then 'No quedó bien: %' end,
+      -- El riesgo para las personas lo lee SSOMA aunque el equipo ya esté reparado.
+      case when t.estado = 'ANULADA' then 'Riesgo para las personas: %' end,
       case when t.estado <> 'CERRADA' or t.confirmada_en is not null then 'Mantenimiento cerró %' end
     ];
     v_permiso := 'averias.atender';
@@ -731,6 +773,7 @@ begin
     f := new;
   end if;
 
+  begin
   case tg_table_name
   -- El aviso cuelga del documento mismo.
   when 'requerimientos', 'ordenes_compra_materiales', 'materiales', 'planillas_diarias', 'informes_mensuales', 'cotizaciones_pdf',
@@ -739,6 +782,8 @@ begin
     perform public.cerrar_avisos_cumplidos(tg_table_name, f.id);
 
   -- Requerimientos
+  when 'requerimiento_lineas' then
+    perform public.cerrar_avisos_cumplidos('requerimientos', f.requerimiento_id);
   when 'requerimiento_sustentos' then
     perform public.cerrar_avisos_cumplidos('requerimientos', l.requerimiento_id)
        from public.requerimiento_lineas l where l.id = f.requerimiento_linea_id;
@@ -819,6 +864,12 @@ begin
   when 'tramites' then
     perform public.cerrar_avisos_cumplidos('tramites', f.id);
     perform public.cerrar_avisos_cumplidos('tramites', f.renueva_a);
+    -- El plazo volvió a una fecha de la que ya se avisó (se había cambiado por error, y su
+    -- aviso se fue): la revisión siguiente avisa otra vez. Lo anotado de las otras fechas se queda.
+    if tg_op = 'UPDATE' and new.fecha_limite is distinct from old.fecha_limite then
+      delete from public.tramite_avisos a
+       where a.tramite_id = f.id and a.tipo in ('POR_VENCER', 'VENCIDO') and a.fecha = new.fecha_limite;
+    end if;
   when 'activo_polizas' then
     perform public.cerrar_avisos_cumplidos('activo_polizas', p.id)
        from public.activo_polizas p where p.activo_id = f.activo_id and p.tipo = f.tipo;
@@ -826,6 +877,12 @@ begin
     perform public.cerrar_avisos_cumplidos('activo_polizas', f.poliza_id);
   when 'activos' then
     perform public.cerrar_avisos_cumplidos('activo_polizas', p.id) from public.activo_polizas p where p.activo_id = f.id;
+    -- Se anuló su venta o su baja: la revisión de mañana vuelve a avisar de lo que
+    -- tenga por vencer o vencido (su aviso se fue con la venta).
+    if new.estado = 'EN_USO' and old.estado <> 'EN_USO' then
+      delete from public.activo_avisos a using public.activo_polizas p
+       where p.id = a.poliza_id and p.activo_id = f.id;
+    end if;
   when 'areas' then
     if new.jefe_id is distinct from old.jefe_id then
       perform public.cerrar_avisos_cumplidos('informes_mensuales', i.id)
@@ -848,13 +905,15 @@ begin
     end if;
   when 'liberaciones_tesoreria', 'ot_entregas', 'ot_estados_sin_poner_al_dia' then
     perform public.cerrar_avisos_cumplidos('ordenes_trabajo', f.orden_id);
-  when 'codigo_planos', 'codigo_etapas' then
+  when 'codigo_planos', 'codigo_etapas', 'codigo_materiales' then
     if tg_table_name = 'codigo_etapas' then
       perform public.cerrar_avisos_cumplidos('codigo_etapas', f.id);
       perform public.cerrar_avisos_cumplidos('codigo_etapas', f.padre_id);
     end if;
-    -- El primer plano (o la primera etapa) del código: su OT ya no lo espera.
-    if tg_op = 'INSERT' then
+    -- El primer plano o material del código: su OT ya no lo espera. La lista de
+    -- materiales entra de a cientos de filas: con la primera de la transacción basta.
+    if tg_op = 'INSERT' and tg_table_name <> 'codigo_etapas' and current_setting('avisos.codigo_visto', true) is distinct from tg_table_name || ' ' || f.codigo_interno then
+      perform set_config('avisos.codigo_visto', tg_table_name || ' ' || f.codigo_interno, true);
       for x in select o.id from public.ordenes_trabajo o
                  left join public.unidades u on u.id = o.unidad_id
                 where o.estado <> 'ANULADA'
@@ -893,6 +952,9 @@ begin
   else
     null;
   end case;
+  exception when others then
+    raise warning 'No se pudieron revisar los avisos de %: %', tg_table_name, sqlerrm;
+  end;
   return null;
 end;
 $$;
@@ -904,7 +966,7 @@ declare
   v_cuando text;
 begin
   foreach v_tabla in array array[
-    'requerimientos', 'requerimiento_sustentos', 'conformidad_salidas',
+    'requerimientos', 'requerimiento_lineas', 'requerimiento_sustentos', 'conformidad_salidas',
     'ordenes_compra_materiales', 'programacion_recojo', 'guias_remision_compra', 'ingresos_pendientes_almacen',
     'pagos_orden_compra', 'devoluciones_orden_compra', 'documentos_compra_material', 'pagos_parte_con_boleta',
     'adquisiciones', 'adquisiciones_ordenes_compra', 'pagos_adquisicion', 'notas_credito_compra', 'reembolsos_nota_credito',
@@ -917,7 +979,7 @@ begin
     'cotizaciones_pdf', 'facturas_venta', 'cobros_factura_venta',
     'ordenes_trabajo', 'liberaciones_tesoreria', 'ot_entregas', 'ot_estados_sin_poner_al_dia',
     'ot_observaciones', 'ot_avances', 'ot_actividad_avances', 'flota_avances',
-    'codigo_etapas', 'codigo_planos', 'codigo_plano_revisiones',
+    'codigo_etapas', 'codigo_planos', 'codigo_materiales', 'codigo_plano_revisiones',
     'registro_vehiculos', 'registro_vehiculo_revisiones',
     'garantia_reclamos', 'averias', 'calidad_inspecciones', 'ssoma_acciones', 'ssoma_reportes',
     'diseno_informes', 'diseno_evaluaciones', 'reportes_diarios']
@@ -927,9 +989,12 @@ begin
       when 'areas' then 'update'
       when 'activos' then 'update'
       when 'codigo_plano_revisiones' then 'update'
+      when 'codigo_materiales' then 'insert'
       -- Estos se borran de verdad: la OC anulada sale de la lista del recojo y la
       -- OT que ya se puso al día sale de la lista de las que fallan.
       when 'programacion_recojo' then 'insert or update or delete'
+      -- El insumo que se quita del RQ puede ser el único que faltaba comprar.
+      when 'requerimiento_lineas' then 'insert or update or delete'
       when 'ot_estados_sin_poner_al_dia' then 'delete'
       else 'insert or update' end;
     execute format('drop trigger if exists trg_avisos_cumplidos on public.%I', v_tabla);

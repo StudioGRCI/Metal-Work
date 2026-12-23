@@ -27,8 +27,9 @@
 --     celular: ahora sale otra vez.
 --   · Avisos sin quién los atienda: la respuesta de Tesorería, la OT enlazada y
 --     la anulación del trámite iban a quien lo pidió aunque ya no tuviera cuenta
---     o hubiera cambiado de puesto; ahora van a su puesto. Y a Almacén se le
---     anotaban observaciones de una OT que su cuenta no puede abrir.
+--     o hubiera cambiado de puesto; ahora van a su puesto.
+--   · La observación de una OT dirigida a Almacén llevaba a la OT, que su cuenta
+--     no abre: ahora el aviso trae la observación y a quién decirle que ya está.
 --
 -- Cada función se corrige sobre la que hay en la base, por el trozo exacto que
 -- cambia: si alguien la corrigió a mano y el trozo ya no está, se detiene con el
@@ -360,24 +361,25 @@ begin
   end if;
   return v_id;$n$);
 
-  -- Almacén no abre las OT --------------------------------------------------------------------
+  -- La observación de la OT llega a quien puede leerla -----------------------------------------
+  -- Almacén no abre las OT: a su gente el aviso le lleva la observación más
+  -- larga y a quién decirle que ya está, y no la manda a una pantalla que no abre.
   perform pg_temp.corregir('levantar_observacion_ot',
-    $v$  if length(v_texto) < 3 then$v$,
-    $n$  if not exists (select 1 from public.usuarios u
-                    join public.roles_permisos rp on rp.rol_id = u.rol_id and rp.permiso_codigo = 'ordenes.ver'
-                   where u.area_id = p_area and u.activo)
-     and exists (select 1 from public.usuarios u where u.area_id = p_area and u.activo) then
-    raise exception '% no abre las órdenes de trabajo: no podría leer la observación ni resolverla. Elige el área que tiene que corregir.', v_area
-      using errcode = 'check_violation';
-  end if;
-
-  if length(v_texto) < 3 then$n$);
+    $v$         format('Para %s: %s', v_area, left(v_texto, 200)),
+         '/ordenes/' || p_orden, 'ot_observaciones', v_id$v$,
+    $n$         case when a.abre then format('Para %s: %s', v_area, public.resumen_para_aviso(v_texto, 200))
+              else format('Para %s: %s Cuando esté, avísale a %s, que la da por resuelta.', v_area,
+                          public.resumen_para_aviso(v_texto, 400), coalesce(public.puesto_de(v_yo), 'quien la anotó')) end,
+         case when a.abre then '/ordenes/' || p_orden end, 'ot_observaciones', v_id$n$);
   perform pg_temp.corregir('levantar_observacion_ot',
-    $v$     and (u.area_id = p_area
-          or r.codigo = 'ADMIN'$v$,
-    $n$     and ((u.area_id = p_area
-           and exists (select 1 from public.roles_permisos rp where rp.rol_id = r.id and rp.permiso_codigo = 'ordenes.ver'))
-          or r.codigo = 'ADMIN'$n$);
+    $v$    join public.roles r on r.id = u.rol_id
+   where u.activo
+     and u.id <> v_yo$v$,
+    $n$    join public.roles r on r.id = u.rol_id
+   cross join lateral (select r.codigo = 'ADMIN' or exists (
+           select 1 from public.roles_permisos rp where rp.rol_id = r.id and rp.permiso_codigo = 'ordenes.ver') as abre) a
+   where u.activo
+     and u.id <> v_yo$n$);
 
   -- El recordatorio de lo vencido -------------------------------------------------------------
   perform pg_temp.corregir('revisar_tiempos_de_entrega',

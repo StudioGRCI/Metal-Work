@@ -7,7 +7,7 @@
 --   * lo que solo cuenta algo («Compra aprobada» a quien la hizo, la respuesta a
 --     quien pidió) no se cierra solo;
 --   * la avería: al atenderla se va el de Mantenimiento y no el del jefe, que
---     espera hasta que se cierra;
+--     espera hasta que quien la reportó confirma (check 598);
 --   * el aviso nuevo de lo mismo reemplaza al anterior, solo en esa cuenta, ese
 --     documento y esa clase;
 --   * el plano: el aviso se cierra solo a quien firmó que lo recibió;
@@ -81,7 +81,8 @@ select test.afirmar(
   and not has_function_privilege('authenticated', 'public.familia_del_aviso(text, text)', 'execute')
   and not has_function_privilege('authenticated', 'public.fn_avisos_cumplidos()', 'execute')
   and not has_function_privilege('authenticated', 'public.fn_aviso_reemplaza_al_anterior()', 'execute')
-  and not has_function_privilege('authenticated', 'public.oc_ya_esta_pagada(uuid)', 'execute'),
+  and not has_function_privilege('authenticated', 'public.oc_ya_esta_pagada(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.oc_con_devolucion_por_resolver(uuid)', 'execute'),
   'los avisos los cierra el sistema: ni la gente ni anon llaman a estas funciones');
 
 -- 1. El requerimiento y sus compras ---------------------------------------------------------
@@ -108,9 +109,20 @@ set local role authenticated;
 select public.emitir_compra_del_requerimiento(pg_temp.id('oc' || n), pg_temp.id('rq'), array[n::smallint], pg_temp.id('proveedor'), null,
     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
     null, 'CONTADO', 0, 'PEN', false)
-  from generate_series(1, 2) n;
+  from generate_series(1, 1) n;
 set constraints all immediate;
 reset role;
+-- Una parte sigue por comprar: el aviso espera. Con todo en su OC, ya no le pide nada.
+select pg_temp.debe_estar('log', 'rq', 'Requerimiento por comprar', 'sin leer');
+set local role authenticated;
+select public.emitir_compra_del_requerimiento(pg_temp.id('oc2'), pg_temp.id('rq'), array[2::smallint], pg_temp.id('proveedor'), null,
+    jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
+    null, 'CONTADO', 0, 'PEN', false);
+set constraints all immediate;
+reset role;
+select pg_temp.debe_estar('log', 'rq', 'Requerimiento por comprar', 'leído');
+-- A quien lo pidió «Por comprar» le cuenta en qué va: ese sigue hasta que esté en almacén.
+select pg_temp.debe_estar('req', 'rq', 'Por comprar', 'sin leer');
 select pg_temp.debe_estar(q, o, 'Compra por aprobar', 'sin leer') from unnest(array['ger', 'ger2']) q, unnest(array['oc1', 'oc2']) o;
 
 select test.como_usuario(pg_temp.id('ger'));
@@ -180,8 +192,14 @@ select test.como_usuario(pg_temp.id('mnt'));
 set local role authenticated;
 select public.averias_cerrar(pg_temp.id('av'), 'Se cambiaron los carbones y se probó.', 1);
 reset role;
-select pg_temp.debe_estar('jefe', 'av', 'Avería AV-', 'leído');
+select pg_temp.debe_estar('jefe', 'av', 'Avería AV-', 'sin leer');
 select pg_temp.debe_estar('ven', 'av', 'Mantenimiento cerró', 'sin leer');
+select test.como_usuario(pg_temp.id('ven'));
+set local role authenticated;
+select * from public.averias_confirmar(pg_temp.id('av'), true, null);
+reset role;
+select pg_temp.debe_estar('jefe', 'av', 'Avería AV-', 'leído');
+select pg_temp.debe_estar('ven', 'av', 'Mantenimiento cerró', 'leído');
 
 -- 4. El aviso nuevo de lo mismo reemplaza al anterior ------------------------------------------
 do $$

@@ -144,7 +144,8 @@ export default async function PaginaAprobacionCompras() {
                   {decididas.map((c) => {
                     const estado = APROBACION_COMPRA[c.aprobacion]
                     return (
-                      <TR key={`${c.tipo}-${c.id}`}>
+                      // El aviso de lo ya decidido cae aquí, donde dice quién y cuándo, no en «Anular».
+                      <TR key={`${c.tipo}-${c.id}`} data-fila-de={c.id}>
                         <TD>
                           <NombreDeLaOrden numero={c.sin_numero ? null : c.numero} referencia={c.referencia} proveedor={c.proveedor} />
                           <p className="text-xs text-texto-suave">{destinoDeCompra(c)}</p>
@@ -228,7 +229,7 @@ function ComprasAnulables({ compras }: { compras: CompraAnulable[] }) {
               {se.map((c) => {
                 const situacion = situacionCompra({ aprobacion: c.aprobacion, recojo: c.recojo, entregado_almacen_en: null, area: c.area, recibida_en: c.recibida_en })
                 return (
-                  <TR key={c.id} data-anulable={c.numero} data-fila-de={c.id}>
+                  <TR key={c.id} data-anulable={c.numero}>
                     <TD>
                       <NombreDeLaOrden numero={c.sin_numero ? null : c.numero} referencia={c.referencia} proveedor={c.proveedor} />
                       <p className="text-xs text-texto-suave">

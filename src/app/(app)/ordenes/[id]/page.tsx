@@ -350,13 +350,10 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   // Las observaciones van con la orden en papel, con las áreas a las que se
   // dirigen, y con los archivos de la orden (099) y si ya tiene su PDF aunque
   // este puesto no lo abra. Todo a la vez.
-  const [observaciones, areasLeidas, tienePdf, adjuntos] =
+  const [observaciones, areasParaObservar, tienePdf, adjuntos] =
     vista === 'resumen'
       ? await Promise.all([observacionesDeOrden(id), areasDelTaller(), ordenTienePdf(id), adjuntosDeOrden(id)])
       : [[], [], false, null]
-  // Almacén no abre las OT: la observación dirigida a su área le llegaba como
-  // un aviso que no podía abrir, y nadie la resolvía. La base tampoco la acepta.
-  const areasParaObservar = areasLeidas.filter((a) => a.codigo !== 'ALM')
   // El PDF de cada versión de la ficha (OT emitida en el sistema): se nombra
   // con su versión y no se ofrece para quitar, como en la base.
   // La ficha emitida en el sistema se corrige mientras el taller no empiece

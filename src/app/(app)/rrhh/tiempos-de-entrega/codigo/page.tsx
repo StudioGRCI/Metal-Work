@@ -103,7 +103,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
           <SinDatos
             enTabla={false}
             titulo="Este código no tiene nada por entregar"
-            descripcion="Su orden ya se entregó o se anuló, y no quedan etapas ni reportes suyos. Los que siguen por entregar están en «Tiempos de entrega»."
+            descripcion="No quedan etapas ni reportes suyos: su orden ya se entregó, se anuló, o ninguna lleva este código. Los que siguen por entregar están en «Tiempos de entrega»."
           />
         </Tarjeta>
       </>
