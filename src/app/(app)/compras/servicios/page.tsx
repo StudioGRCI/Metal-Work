@@ -304,10 +304,12 @@ function FilaServicio({
               tipos={tipos}
               codigos={codigos}
               cambiaCodigo={emite && abierta}
+              detraccionFija={s.detraccion_fija}
+              pagada={s.pagada === 'TODA'}
             />
           )}
           {emite && s.aprobacion !== 'RECHAZADA' && abierta && (
-            <AvanceServicio id={s.id} numero={s.numero} iniciar={false} conformar={false} anular />
+            <AvanceServicio id={s.id} numero={s.numero} iniciar={false} conformar={false} anular pagada={s.pagada} />
           )}
         </AccionesDeFila>
       </TD>

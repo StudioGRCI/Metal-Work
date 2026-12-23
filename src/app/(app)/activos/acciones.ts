@@ -3,7 +3,11 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { mensajeDeError, NO_TOCO_NADA, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
+import { esDeOtroDespliegue } from '@/lib/compilacion'
+import { pagadoEnOtraMoneda, pagadoEnSuMoneda, pagoDePoliza, polizaDeLaLista, YA_NO_ESTA_EN_LA_LISTA, type TipoPoliza } from '@/lib/dominio/activos'
+import { cambioDesdeQueAbrio, cambioLoQueFalta, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
+import { hoyLima, moneda } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -193,6 +197,28 @@ export async function adjuntarDocumento(_previo: unknown, formulario: FormData):
   return { ok: true, mensaje: 'Documento adjunto.' }
 }
 
+/**
+ * Lo pagado de la póliza, si todavía se debe (sin anular y sin un pago que la
+ * deje pagada) y si la pantalla de detrás la sigue ofreciendo: la ficha, mientras
+ * se deba; la lista de «Control de activos», además, mientras sea la que vale de
+ * un activo en uso. Si no, su fila se va y se lleva la ventana.
+ */
+async function loPagadoDeLaPoliza(db: Awaited<ReturnType<typeof createClient>>, id: string, desdeLaLista: boolean) {
+  const { data: p, error } = await db.from('activo_polizas')
+    .select('tipo,monto,moneda,anulada_en,pagos:activo_pagos!activo_pagos_poliza_id_fkey(monto,moneda,cancela,anulado_en),activo:activos!activo_polizas_activo_id_fkey(estado,polizas:activo_polizas!activo_polizas_activo_id_fkey(id,tipo,vigente_hasta,anulada_en))').eq('id', id).maybeSingle()
+  const vivos = (p?.pagos ?? []).filter((g) => !g.anulado_en)
+  const porPagar = p !== null && !p.anulada_en && pagoDePoliza(p, vivos).etiqueta !== 'Pagado'
+  const enLaLista = Boolean(p?.activo && polizaDeLaLista(p.activo, p.tipo as TipoPoliza, hoyLima())?.id === id)
+  return {
+    error,
+    p,
+    pagado: p ? pagadoEnSuMoneda(p, vivos) : 0,
+    pagadoOtra: p ? pagadoEnOtraMoneda(p, vivos) : 0,
+    porPagar,
+    aLaVista: porPagar && (!desdeLaLista || enLaLista),
+  }
+}
+
 /** Tesorería registra un pago (o el cobro de la venta) con su comprobante, que ya subió a `activos/{id}/…`. */
 export async function registrarPagoDeActivo(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -209,7 +235,10 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
     ruta: ruta.min(1),
     nombre: z.string().max(200),
     cancela: z.enum(['', 'si']),
-  }).safeParse(Object.fromEntries(['id', 'activo', 'destino', 'fecha', 'monto', 'moneda', 'descripcion', 'ruta', 'nombre', 'cancela'].map((k) => [k, dato(formulario, k)])))
+    // Lo que la ventana mostraba pagado de la póliza, en la moneda de la prima y en la otra; vacío, desde una pestaña de antes de que se mandara.
+    pagado_al_abrir: z.string().regex(/^(\d+(\.\d+)?)?$/),
+    pagado_otra_al_abrir: z.string().regex(/^(\d+(\.\d+)?)?$/),
+  }).safeParse(Object.fromEntries(['id', 'activo', 'destino', 'fecha', 'monto', 'moneda', 'descripcion', 'ruta', 'nombre', 'cancela', 'pagado_al_abrir', 'pagado_otra_al_abrir'].map((k) => [k, dato(formulario, k)])))
   if (!v.success) return { ok: false, error: 'Revisa qué se pagó, el día, el importe (hasta dos decimales) y el comprobante.' }
   const d = v.data
   const [clase, enlace, conceptoDeVenta] = d.destino.split(':')
@@ -229,6 +258,23 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
     return { ok: false, error: 'Elige qué se pagó.' }
   }
   const db = await createClient()
+  // Desde una pestaña de otro despliegue no se repinta tras un rechazo: Next recargaría el documento entero, con el motivo.
+  const deOtroDespliegue = esDeOtroDespliegue(formulario.get('compilacion'))
+  const desdeLaLista = formulario.get('desde_la_lista') === 'si'
+  // La marca «queda pagada» sale sola del importe: con la póliza de antes, cerraría una que todavía se debe.
+  if (poliza !== null && d.cancela === 'si') {
+    const { error: sinLeer, p, pagado, pagadoOtra, porPagar, aLaVista } = await loPagadoDeLaPoliza(db, poliza, desdeLaLista)
+    if (sinLeer) return { ok: false, error: mensajeDeError(sinLeer) }
+    // Cada moneda por su lado: sumadas, un pago en dólares anulado se tapaba con uno en soles registrado después.
+    // La que ya quedó pagada con menos, o se anuló, no «falta más»: por qué no se paga lo dice la base.
+    if (p && porPagar && (pagado < Number(d.pagado_al_abrir) - 0.005 || pagadoOtra < Number(d.pagado_otra_al_abrir) - 0.005)) {
+      const sePone = aLaVista && !deOtroDespliegue
+      if (sePone) alDia()
+      const consejo = sePone ? undefined : aLaVista ? VUELVE_A_CARGAR : YA_NO_ESTA_EN_LA_LISTA
+      const falta = moneda(Math.max(0, Number(p.monto ?? 0) - pagado), p.moneda === 'USD' ? 'USD' : 'PEN')
+      return { ok: false, error: cambioLoQueFalta(`faltan ${falta} de la prima`, 'pagada', consejo), alCerrarSePoneAlDia: !aLaVista && !deOtroDespliegue }
+    }
+  }
   const { data, error } = await db.rpc('activos_registrar_pago', {
     p_id: d.id,
     p_activo: d.activo,
@@ -243,7 +289,20 @@ export async function registrarPagoDeActivo(_previo: unknown, formulario: FormDa
     p_nombre: d.nombre || 'comprobante',
     p_cancela: poliza !== null && d.cancela === 'si',
   })
-  if (error) return { ok: false, error: mensajeDeError(error) }
+  if (error) {
+    if (poliza === null) return { ok: false, error: rechazoConConsejo(error, null), alCerrarSePoneAlDia: !deOtroDespliegue }
+    // La ventana sigue abierta con lo que faltaba antes: se pone al día si la póliza todavía se paga. Si ya no, su
+    // fila se va de la pantalla y se llevaba la ventana con el motivo a medio leer (auditoría del 2026-12-23): al cerrarla.
+    const { pagado, pagadoOtra, porPagar, aLaVista } = await loPagadoDeLaPoliza(db, poliza, desdeLaLista)
+    if (aLaVista && !deOtroDespliegue && !yaEntroLaPrimeraVez(error.message)) alDia()
+    const cambio = cambioDesdeQueAbrio(pagado, d.pagado_al_abrir) || cambioDesdeQueAbrio(pagadoOtra, d.pagado_otra_al_abrir)
+    const consejo = !porPagar ? null : !aLaVista ? YA_NO_ESTA_EN_LA_LISTA : deOtroDespliegue && cambio ? VUELVE_A_CARGAR : null
+    return {
+      ok: false,
+      error: rechazoConConsejo(error, consejo),
+      alCerrarSePoneAlDia: !aLaVista && !deOtroDespliegue,
+    }
+  }
   if (data !== d.id) return { ok: false, error: NO_TOCO_NADA }
   alDia()
   return { ok: true, mensaje: concepto === 'COBRO_DE_VENTA' ? 'Cobro registrado con su comprobante.' : 'Pago registrado con su comprobante.' }

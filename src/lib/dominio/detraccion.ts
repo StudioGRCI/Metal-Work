@@ -182,6 +182,33 @@ export type SaldoDeServicio = {
 
 export type DestinoPagoServicio = 'PROVEEDOR' | 'DETRACCION'
 
+/**
+ * Lo que el redondeo de la detracción a soles enteros y el de la factura del
+ * proveedor pueden mover lo pagado: la base deja pagarle hasta 1.00 de más en
+ * toda la orden (`registrar_pago_servicio`, migración 20270104100000). La
+ * detracción, exacta.
+ */
+export const MARGEN_DEL_PAGO = 1
+
+/**
+ * Cómo quedaría la orden si entra este pago: lo que faltaría de cada parte, en
+ * su moneda, hasta cuánto se puede pagar a la elegida y si lo escrito pasa de
+ * eso. Un importe vacío o a medio escribir cuenta como nada pagado.
+ */
+export function trasElPagoDelServicio(s: Pick<SaldoDeServicio, 'alProveedor' | 'pagadoProveedor' | 'saldoProveedor' | 'saldoDetraccion'>, destino: DestinoPagoServicio, importe: string | number) {
+  const escrito = Number(importe)
+  const pago = Number.isFinite(escrito) && escrito > 0 ? escrito : 0
+  const centimos = (n: number) => Math.round(n * 100) / 100
+  const deLaDetraccion = destino === 'DETRACCION'
+  const tope = centimos(deLaDetraccion ? s.saldoDetraccion : s.alProveedor + MARGEN_DEL_PAGO - s.pagadoProveedor)
+  return {
+    proveedor: Math.max(0, centimos(s.saldoProveedor - (deLaDetraccion ? 0 : pago))),
+    detraccion: Math.max(0, centimos(s.saldoDetraccion - (deLaDetraccion ? pago : 0))),
+    tope,
+    pasa: pago > tope,
+  }
+}
+
 /** Lo que falta de la orden entera, en su moneda: al proveedor, más la detracción que falta pasada a esa moneda. */
 export function faltaDelServicio(s: SaldoDeServicio): number {
   const detraccion = s.detraccion > 0 ? (s.saldoDetraccion * s.detraccionEnMoneda) / s.detraccion : 0

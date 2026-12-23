@@ -23,6 +23,10 @@ export async function comprimirFoto(original: File, { ladoMaximo = 1600, calidad
     lienzo.height = alto
     const contexto = lienzo.getContext('2d')
     if (!contexto) throw new Error('Sin lienzo')
+    // La JPEG no guarda la transparencia: sin este fondo, el dibujo que Diseño
+    // exporta en PNG sin fondo salía con las líneas negras sobre negro.
+    contexto.fillStyle = '#ffffff'
+    contexto.fillRect(0, 0, ancho, alto)
     contexto.drawImage(imagen.fuente, 0, 0, ancho, alto)
 
     const blob = await new Promise<Blob | null>((listo) => lienzo.toBlob(listo, 'image/jpeg', calidad))

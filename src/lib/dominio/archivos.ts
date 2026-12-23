@@ -11,6 +11,7 @@ export type ClaseDeArchivo = 'pdf' | 'imagen' | 'dxf' | 'otro'
 /** Las rutas de la aplicación que entregan un archivo y no una página. La prueba las cruza con los `route.ts`. */
 export const RUTAS_DE_ARCHIVO: readonly RegExp[] = [
   /^\/almacen\/movimientos\/[^/]+\/(evidencia|formato-firmado)$/,
+  /^\/codigos-internos\/imagen\/[^/]+\/pdf$/,
   /^\/compras\/[^/]+\/pdf$/,
   /^\/compras\/guia\/[^/]+$/,
   /^\/compras\/servicios\/[^/]+\/pdf$/,

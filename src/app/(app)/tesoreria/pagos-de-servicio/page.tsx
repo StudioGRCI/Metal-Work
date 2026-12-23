@@ -16,7 +16,7 @@ import { etiquetaDocumentoServicio } from '@/lib/dominio/adquisiciones'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import { cambioDeLaVispera, diaDelCambio, faltaDelServicio, resumenDetraccion } from '@/lib/dominio/detraccion'
 import { faltaDelServicio as queLeFaltaAlServicio } from '@/lib/dominio/lo-que-falta'
-import { resumenPorMoneda } from '@/lib/dominio/finanzas'
+import { elQueCerroContandoEste, resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { ESTADO_SERVICIO } from '@/lib/dominio/logistica'
 import { esCuentaDeDetracciones } from '@/lib/dominio/proveedores'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
@@ -101,6 +101,12 @@ export default async function PaginaPagosDeServicio() {
       )}
     </AvisoDeLaCaja>
   )
+}
+
+/** «S/ 142.00 del 12/12/2026»: el pago que dejó pagada la orden contando este, que se anula antes. */
+function pagoPrimero(s: ServicioPorPagar, p: ServicioPorPagar['pagos'][number]): string | undefined {
+  const c = elQueCerroContandoEste(s.pagos, p)
+  return c ? `${moneda(c.monto, codigoMoneda(c.moneda))} del ${fecha(c.fecha_pago)}` : undefined
 }
 
 function Servicio({
@@ -283,7 +289,7 @@ function Servicio({
                     Voucher
                   </a>
                 )}
-                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} />}
+                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} primero={pagoPrimero(s, p)} />}
               </span>
             </li>
           ))}

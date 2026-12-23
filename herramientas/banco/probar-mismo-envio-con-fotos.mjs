@@ -261,7 +261,7 @@ const SIN_RESPUESTA = 'No llegó la respuesta'
   const [ot] = await consulta(`select id from ordenes_trabajo where numero = '0001-2026'`)
   const { pagina, contexto, errores, corte } = await entrar(CUENTAS.logistica)
   await ir(pagina, `${BASE}/ordenes/${ot.id}?vista=costos`)
-  await pagina.getByText('Registrar gasto de mi área').click()
+  await pagina.getByText('Registrar gasto de mi área', { exact: true }).click()
   const form = pagina.locator('form', { has: pagina.locator('#gasto-monto') })
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })
   const aviso = form.locator('[role="alert"], [role="status"]')

@@ -3,6 +3,7 @@ import Link from 'next/link'
 
 import { DelDocumento } from '@/components/estructura/del-documento'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { BASE_BOTON, Boton, TAMANOS, VARIANTES, type Tamano, type Variante } from '@/components/ui/boton'
 import { Entrada } from '@/components/ui/campos'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
@@ -189,6 +190,8 @@ export default async function PaginaCajaDiaria({ searchParams }: PageProps<'/tes
               />
             ))}
           </div>
+          {/* Desde el aviso de un cobro o de los días cerrados: sin esto, la página llegaba por partes y se quedaba arriba. */}
+          <IrALaTarjetaDelAviso />
         </DelDocumento>
       )}
 
@@ -429,7 +432,7 @@ function BloqueDeCuenta({ cuenta: c, dia, hoy, movimientos, reabiertos, abiertas
   const yo: CuentaElegible = { id: c.id, nombre: c.nombre, moneda: c.moneda, tipo: c.tipo }
 
   return (
-    <Tarjeta id={`cuenta-${c.id}`} className="scroll-mt-20">
+    <Tarjeta id={`cuenta-${c.id}`} className="scroll-mt-20 outline-none data-del-aviso:border-acento">
       <TarjetaCabecera
         titulo={
           <span className="flex flex-wrap items-center gap-2">

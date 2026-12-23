@@ -5,6 +5,7 @@ import { AvisoSinCronograma, AvisoSinEntreAreas } from '@/components/codigo-inte
 import { ListaEtapas, resumenEtapas } from '@/components/codigo-interno/etapas'
 import { TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/codigo-interno/materiales'
 import { ListaDxf } from '@/components/codigo-interno/dxf'
+import { ImagenDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { TarjetaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
 import { ListaPlanos } from '@/components/codigo-interno/planos'
 import { FranjaCambioDeAccesorios } from '@/components/documentos/franja-cambio-de-accesorios'
@@ -38,6 +39,7 @@ import { quienSubioYQuienLeyo, type LecturasDelCodigo } from '@/lib/datos/quien-
 import { QUE_DICE_EL_AVISO } from '@/components/codigo-interno/quien-subio-y-quien-leyo'
 import { ultimoCambioDeCliente } from '@/lib/datos/cambios-de-cliente'
 import { limitePorVencer } from '@/lib/datos/limite-por-vencer'
+import { imagenDelCodigo } from '@/lib/datos/imagenes-de-codigo'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { etapasEntreAreas, responsablesDeEtapas } from '@/lib/datos/tiempos-entrega'
 import { esUnidadDeDiseno, normalizarCodigo } from '@/lib/dominio/codigos-internos'
@@ -85,7 +87,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
   const vista = completo ? vistaDisenoValida(params.vista) : 'materiales'
   const titulo = VISTAS_DISENO.find((v) => v.valor === vista)?.titulo ?? 'Planos'
 
-  const [codigos, ordenes, debe, cambioDeCliente] = await Promise.all([
+  const [codigos, ordenes, debe, cambioDeCliente, imagen] = await Promise.all([
     codigosDeDiseno(),
     // La OT y lo que Diseño entrega son de quien tiene `diseno.codigos`: el colaborador no lee
     // la unidad ni el cliente, y la pantalla le diría «sin OT» de una unidad que sí la tiene.
@@ -100,6 +102,8 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
         }),
     // Si la unidad cambió de cliente, Diseño lo lee y marca su «Enterado» aquí también.
     esUnidadDeDiseno(codigo) ? ultimoCambioDeCliente({ codigo }) : Promise.resolve(null),
+    // Su diseño, que pone el Tramitador.
+    esUnidadDeDiseno(codigo) ? imagenDelCodigo(codigo) : Promise.resolve(null),
   ])
   const resumen = codigos.find((c) => c.codigo === codigo)
 
@@ -109,6 +113,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
         titulo={<span className="font-mono break-all">{codigo}</span>}
         descripcion={resumen?.unidad ?? (resumen ? undefined : 'Código nuevo: todavía no aparece en ningún documento. Aparece en las listas apenas cargues algo.')}
         migas={[{ titulo, ruta: `/diseno/${vista}` }, { titulo: codigo }]}
+        imagen={imagen && <ImagenDelCodigo codigo={codigo} unidad={resumen?.unidad} imagen={imagen} />}
       />
       <IrALaTarjetaDelAviso />
       <FranjaCambioDeCliente cambio={cambioDeCliente} />

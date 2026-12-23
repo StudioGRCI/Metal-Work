@@ -7,7 +7,7 @@ registerHooks({
   resolve: (ruta, contexto, siguiente) =>
     siguiente(ruta.startsWith('@/') ? new URL(`../../${ruta.slice(2)}.ts`, import.meta.url).href : ruta, contexto),
 })
-const { diaDelCambio, resumenDetraccion } = await import('./detraccion.ts')
+const { diaDelCambio, resumenDetraccion, trasElPagoDelServicio } = await import('./detraccion.ts')
 
 const os = (mas = {}) => ({
   afecta: true, codigo: '025', descripcion: 'Fabricación por encargo', porcentaje: 10, minimo: 700, motivo: null,
@@ -63,4 +63,21 @@ test('cuando falta el tipo de cambio dice de qué día, y si es el de su factura
   assert.match(resumenDetraccion({ ...sin, origen_del_cambio: 'FACTURA' }).detalle, /Falta el tipo de cambio del 23\/11\/2026, la fecha de su factura: lo registran Contabilidad o Administración\.$/)
   assert.match(resumenDetraccion({ ...sin, origen_del_cambio: 'SIN_FACTURA' }).detalle, /Falta el tipo de cambio del 23\/11\/2026: lo registran/)
   assert.equal(diaDelCambio({ dia_del_cambio: null }), null)
+})
+
+test('un pago de servicio dice lo que queda de cada parte y hasta cuánto se puede pagar', () => {
+  const s = { alProveedor: 1038.4, pagadoProveedor: 0, saldoProveedor: 1038.4, saldoDetraccion: 142 }
+  assert.deepEqual(trasElPagoDelServicio(s, 'PROVEEDOR', '400'), { proveedor: 638.4, detraccion: 142, tope: 1039.4, pasa: false })
+  // Hasta 1.00 de más por el redondeo de la detracción; ni un céntimo después.
+  assert.equal(trasElPagoDelServicio(s, 'PROVEEDOR', '1039.40').pasa, false)
+  assert.equal(trasElPagoDelServicio(s, 'PROVEEDOR', '1039.41').pasa, true)
+  assert.equal(trasElPagoDelServicio(s, 'PROVEEDOR', '1039.40').proveedor, 0)
+  // El margen es uno para toda la orden: pagado con ese sol de más, ya no cabe otro.
+  assert.equal(trasElPagoDelServicio({ ...s, pagadoProveedor: 1039.4, saldoProveedor: 0 }, 'PROVEEDOR', '0.01').pasa, true)
+  assert.equal(trasElPagoDelServicio({ ...s, pagadoProveedor: 1038.4, saldoProveedor: 0 }, 'PROVEEDOR', '1').pasa, false)
+  // La detracción es exacta, y no toca lo del proveedor.
+  assert.deepEqual(trasElPagoDelServicio(s, 'DETRACCION', 142), { proveedor: 1038.4, detraccion: 0, tope: 142, pasa: false })
+  assert.equal(trasElPagoDelServicio(s, 'DETRACCION', 143).pasa, true)
+  // A medio escribir cuenta como nada pagado.
+  for (const importe of ['', '-', '-20', 'abc']) assert.equal(trasElPagoDelServicio(s, 'PROVEEDOR', importe).proveedor, 1038.4, importe)
 })
