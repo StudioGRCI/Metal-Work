@@ -52,7 +52,8 @@ select x, 'cuenta' from unnest(array[
   'tareos.codigo_interno', 'codigo_etapas.codigo_interno', 'codigo_planos.codigo_interno', 'codigo_dxf.codigo_interno',
   'codigo_materiales.codigo_interno', 'calidad_inspecciones.codigo_interno', 'registro_vehiculos.codigo_interno',
   'facturas_venta.codigo_interno', 'facturas_venta_unidades.codigo_interno', 'movimientos_caja.codigo_interno',
-  'observaciones_personal.codigo_interno', 'codigo_areas_que_no_lleva.codigo_interno']) x
+  'observaciones_personal.codigo_interno', 'codigo_areas_que_no_lleva.codigo_interno',
+  'codigo_imagenes.codigo_interno']) x
 union all
 -- Llevan un código interno y no cuentan: el porqué, al pie de lo_que_lleva_el_codigo.
 select x, 'no cuenta' from unnest(array[
@@ -230,7 +231,12 @@ insert into piezas values
   (21, '1 área marcada «No la lleva»',
    $q$insert into public.codigo_areas_que_no_lleva (id, codigo_interno, area_id, motivo)
       values ('63000000-0000-4000-8000-000000000001', 'CHK630 SUELTO', gen_random_uuid(), 'Prueba 630 no lleva')$q$,
-   $q$update public.codigo_areas_que_no_lleva set quitada_en = now(), quitada_por = gen_random_uuid() where id = '63000000-0000-4000-8000-000000000001'$q$);
+   $q$update public.codigo_areas_que_no_lleva set quitada_en = now(), quitada_por = gen_random_uuid() where id = '63000000-0000-4000-8000-000000000001'$q$),
+  -- El diseño que el Tramitador le puso al código.
+  (22, '1 diseño de Trámites',
+   $q$insert into public.codigo_imagenes (id, codigo_interno, ruta, mime_type, tamano_bytes)
+      values ('63000000-0000-4000-8000-000000000001', 'CHK630 SUELTO', 'prueba-630.jpg', 'image/jpeg', 1)$q$,
+   $q$update public.codigo_imagenes set quitada_en = now(), quitada_por = gen_random_uuid() where id = '63000000-0000-4000-8000-000000000001'$q$);
 
 select test.como_usuario(pg_temp.id('admin'));
 do $$

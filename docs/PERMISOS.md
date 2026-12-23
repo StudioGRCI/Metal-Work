@@ -1544,7 +1544,8 @@ código. Lo comprueban el check 587 y
 
 Desde la `20270103100000` nadie cambia ni quita el código interno de una unidad
 si ese código ya lleva algo vigente (requerimientos, compras, servicios, horas,
-etapas, planos, reportes, facturas, caja, un área marcada «No la lleva»…), ni
+etapas, planos, reportes, facturas, caja, un área marcada «No la lleva», el
+diseño que le puso Trámites…), ni
 Administración ni el administrador: todo eso lo guarda escrito y se quedaba en el
 código de antes, con la unidad partida en dos. Va en un disparador de `unidades`, no en un permiso:
 

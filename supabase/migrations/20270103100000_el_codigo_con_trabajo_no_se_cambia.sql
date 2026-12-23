@@ -31,7 +31,14 @@
 -- que todavía no es de una unidad.
 -- Idempotente: funciones y disparadores se vuelven a crear.
 -- Entra antes o después de la 20270101100000: la marca «No la lleva» que trae aquella
--- cuenta desde que existe su tabla.
+-- cuenta desde que existe su tabla. Va después de la 20261231100000, que trae el diseño
+-- de cada código.
+do $$
+begin
+  if to_regclass('public.codigo_imagenes') is null then
+    raise exception 'Falta la migración 20261231100000 (codigo_imagenes): se aplica antes que esta.';
+  end if;
+end $$;
 
 -- 1. Qué lleva un código -------------------------------------------------------------
 -- «5 requerimientos», «2 órdenes de compra», «3 etapas», o null si no lleva nada
@@ -140,6 +147,11 @@ begin
       select 17, 'observación de personal', 'observaciones de personal',
              (select count(*) from public.observaciones_personal o
                where public.normalizar_codigo_interno(o.codigo_interno) = v_codigo and o.anulado_en is null)
+      union all
+      -- El PDF o la imagen que el Tramitador le puso al código.
+      select 18, 'diseño de Trámites', 'diseños de Trámites',
+             (select count(*) from public.codigo_imagenes i
+               where public.normalizar_codigo_interno(i.codigo_interno) = v_codigo and i.quitada_en is null)
       -- No cuentan, y no se quedan huérfanos de nada:
       --   codigo_actividades: el nombre de un trabajo; vive de su reporte, su plano, su
       --     etapa o su subcontrato, que ya cuentan.
