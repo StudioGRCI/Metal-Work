@@ -204,14 +204,17 @@ const soltarLaTocada = () => {
  * que la vuelve a poner.
  */
 class SujetaLaTocada extends Component<{ lista: string }> {
+  // Uno por lista: `window` no repite la misma función, y la lista que se iba dejaba a la otra sin el suyo.
+  soltar = () => soltarLaTocada()
+
   componentDidMount() {
-    window.addEventListener('pointerdown', soltarLaTocada, true)
-    window.addEventListener('pointercancel', soltarLaTocada, true)
+    window.addEventListener('pointerdown', this.soltar, true)
+    window.addEventListener('pointercancel', this.soltar, true)
   }
 
   componentWillUnmount() {
-    window.removeEventListener('pointerdown', soltarLaTocada, true)
-    window.removeEventListener('pointercancel', soltarLaTocada, true)
+    window.removeEventListener('pointerdown', this.soltar, true)
+    window.removeEventListener('pointercancel', this.soltar, true)
     if (laTocada?.lista === this.props.lista) soltarLaTocada()
   }
 

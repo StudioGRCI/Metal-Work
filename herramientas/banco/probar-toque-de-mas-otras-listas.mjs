@@ -487,7 +487,7 @@ if (corre('metrado')) {
       JSON.stringify({ lineas: [{ item, cantidad }] }),
     ])
   }
-  const [a, b, c, d, e, f, g, h, i, j, k] = [
+  const [a, b, c, d, e, f, g, h, i, j, k, l] = [
     await pedido(1),
     await pedido(2),
     await pedido(3),
@@ -499,6 +499,7 @@ if (corre('metrado')) {
     await pedido(1),
     await pedido(2),
     await pedido(2),
+    await pedido(3),
   ]
   const estados = async (rq) =>
     (await comoPuesto('requerimientos', 'select item, estado from public.metrado_de_requerimientos(array[$1::uuid]) order by item', [rq.id])).map((x) => x.estado).join()
@@ -610,7 +611,7 @@ if (corre('metrado')) {
   const suParte = await hasta(() => tarjeta(j).locator('[data-marca="AUTORIZADO"]').count(), (cuantas) => cuantas === 0)
   comprobar(suParte === 0 && (await tarjeta(j).locator('[data-otros-frenan]').count()) === 1, `ni el insumo de una tarjeta que sigue esperando (${limpio(await tarjeta(j).locator('[data-otros-frenan]').textContent().catch(() => ''))})`)
   const deParte = async (rq) => limpio(await tarjeta(rq).locator('form [role="status"]').textContent({ timeout: 500 }).catch(() => ''))
-  comprobar((await deParte(j)) === 'Ítem 1: ya no espera tu visto.', `ni sigue diciendo «Ítem 1 autorizado» («${await deParte(j)}»)`)
+  comprobar((await deParte(j)) === 'Ítem 1: ya no espera tu visto. El ítem 2 sigue esperando tu visto: márcalo arriba para decidirlo.', `ni sigue diciendo «Ítem 1 autorizado», y dice qué falta («${await deParte(j)}»)`)
   await foto(pagina, 'metrado-corregida')
   await sustentar(j.id, [1])
   await alVolver(pagina)
@@ -618,6 +619,27 @@ if (corre('metrado')) {
   comprobar(vuelveUna === 'El ítem 1 vuelve a esperar tu visto: mira el sustento de ahora.', `y sustentado otra vez, lo dice («${vuelveUna}»)`)
   comprobar((await insumo(j, 1).locator('input').isChecked()) && !(await insumo(j, 2).locator('input').isChecked()), 'marcado, y el que se había apartado sigue apartado')
   await foto(pagina, 'metrado-parte-vuelve')
+
+  // En dos partes, y vuelve la primera: lo dice aunque la última siga valiendo, y también al cancelar un «No autorizar»
+  for (const item of [2, 3]) await insumo(l, item).locator('input[type="checkbox"]').uncheck()
+  await boton(l).click()
+  await tarjeta(l).locator('[data-marca="AUTORIZADO"]').waitFor({ timeout: 15000 })
+  await insumo(l, 2).locator('input[type="checkbox"]').check()
+  await boton(l).click()
+  await hasta(() => tarjeta(l).locator('[data-marca="AUTORIZADO"]').count(), (cuantas) => cuantas === 2)
+  await esperar(1000)
+  await corregir(l, 1, 80)
+  await sustentar(l.id, [1])
+  await alVolver(pagina)
+  const laPrimera = await hasta(() => deParte(l), (t) => t.includes('vuelve'))
+  comprobar(laPrimera === 'Ítem 2 autorizado. El ítem 1 vuelve a esperar tu visto: mira el sustento de ahora.', `si vuelve el que se autorizó antes, lo dice («${laPrimera}»)`)
+  await boton(l, 'No autorizar').click()
+  await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Cancelar' }).click()
+  const trasCancelar = limpio(await tarjeta(l).locator('[data-vuelve-a-esperar]').textContent({ timeout: 2000 }).catch(() => ''))
+  comprobar(trasCancelar === 'El ítem 1 vuelve a esperar tu visto: mira el sustento de ahora.', `y lo sigue diciendo si se cancela «No autorizar» («${trasCancelar}»)`)
+  await insumo(l, 3).locator('input[type="checkbox"]').check()
+  await boton(l).click()
+  comprobar((await hasta(() => dice(l), Boolean)).includes('autorizados') && (await estados(l)) === 'AUTORIZADO,AUTORIZADO,AUTORIZADO', `y se autoriza lo que faltaba (${await estados(l)})`)
 
   // Corrigen el sustento del que se apartó entre los dos toques: sigue apartado
   await insumo(k, 2).locator('input[type="checkbox"]').uncheck()
