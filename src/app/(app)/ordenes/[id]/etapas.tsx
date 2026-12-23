@@ -1,7 +1,8 @@
 'use client'
 
 import { CalendarDays, Pencil } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useEffect, useRef, useState, useTransition } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
@@ -10,9 +11,9 @@ import { Progreso } from '@/components/ui/progreso'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { SinDatos } from '@/components/ui/tabla'
 import { ESTADO_ETAPA, definir } from '@/lib/dominio/estados'
-import { programaDeEtapa } from '@/lib/dominio/programa-etapa'
+import { lasEtapasCambiaron, programaDeEtapa } from '@/lib/dominio/programa-etapa'
 import { cantidad, fecha, fechaHora, porcentaje, porcentajeCorto } from '@/lib/format'
-import { useEnvio } from '@/lib/envio'
+import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 import type { Vistas } from '@/types/database'
 
@@ -51,6 +52,25 @@ export function Etapas({
   // Corregir o agregar etapas reemplaza la lista por el formulario: las dos a
   // la vez repetían cada etapa en pantalla.
   const [editando, setEditando] = useState(false)
+  // Al cerrarse el formulario, el lector oye qué se guardó y el cursor, que se
+  // quedaba en la página, vuelve al botón que lo abre; solo si quedó sin lugar
+  // (como el lápiz del plano, en `cumplimiento.tsx`).
+  const conFormulario = puedeDefinir && (etapas.length === 0 || editando)
+  const lapiz = useRef<HTMLButtonElement>(null)
+  const volverAlLapiz = useRef(false)
+  const [dicho, setDicho] = useState('')
+  function alCerrarElFormulario(mensaje?: string) {
+    volverAlLapiz.current = true
+    setEditando(false)
+    if (mensaje) setDicho(mensaje)
+  }
+  useEffect(() => {
+    if (conFormulario || !volverAlLapiz.current) return
+    volverAlLapiz.current = false
+    const activo = document.activeElement
+    if (activo && activo !== document.body) return
+    lapiz.current?.focus()
+  }, [conFormulario])
 
   if (etapas.length === 0 && !puedeDefinir) {
     return (
@@ -92,7 +112,7 @@ export function Etapas({
           <div className="flex flex-wrap items-center gap-2">
             {vencidas > 0 && <Insignia tono="peligro">{vencidas} {vencidas === 1 ? 'vencida' : 'vencidas'}</Insignia>}
             {puedeDefinir && etapas.length > 0 && !editando && (
-              <Boton variante="secundario" tamano="sm" onClick={() => setEditando(true)}>
+              <Boton ref={lapiz} variante="secundario" tamano="sm" onClick={() => { setDicho(''); setEditando(true) }}>
                 <Pencil aria-hidden className="size-3.5" />
                 Editar o agregar etapa
               </Boton>
@@ -101,6 +121,7 @@ export function Etapas({
         }
       />
       <TarjetaCuerpo className="space-y-3 p-3 sm:p-4">
+        <p role="status" className="sr-only">{dicho}</p>
         {esNueva && etapas.length > 0 && !editando && (
           <div className="rounded-[var(--radius-base)] border border-borde p-3">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
@@ -115,13 +136,12 @@ export function Etapas({
             )}
           </div>
         )}
-        {puedeDefinir && (etapas.length === 0 || editando) ? (
+        {conFormulario ? (
           <div className="rounded-[var(--radius-base)] border border-borde bg-superficie-2 p-4 sm:p-5">
             <FormularioDefinicion ordenId={ordenId} areas={areas} etapas={etapas}
               conversion={etapas.length === 0 && !esNueva}
               actividadesPorVincular={etapas.length === 0 ? actividadesPorVincular : []}
-              alTerminar={etapas.length > 0 ? () => setEditando(false) : undefined}
-              alCancelar={etapas.length > 0 ? () => setEditando(false) : undefined} />
+              alCerrar={alCerrarElFormulario} />
           </div>
         ) : (
           <ol className="space-y-2">
@@ -207,22 +227,34 @@ export function Etapas({
     </Tarjeta>
   )
 }
-function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesPorVincular, alTerminar, alCancelar }: {
+function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesPorVincular, alCerrar }: {
   ordenId: string
   areas: Area[]
   etapas: Etapa[]
   conversion: boolean
   actividadesPorVincular: ActividadPorVincular[]
-  /** Guardadas las etapas, vuelve a la lista. */
-  alTerminar?: () => void
-  /** Sin cambios, vuelve a la lista. */
-  alCancelar?: () => void
+  /** Vuelve a la lista: con el mensaje de lo guardado, o sin él al cancelar. */
+  alCerrar: (mensaje?: string) => void
 }) {
   // Al corregirlas, la lista vuelve ya con las etapas guardadas (`corrige`): al
   // contestar, mostraba un segundo las de antes (R30 de realización,
   // quincuagésima tercera pasada). La primera vez es un alta.
   const corrigiendo = etapas.length > 0
-  const { alEnviar, enviando, error, resultado } = useEnvio(definirEtapas, alTerminar, { corrige: corrigiendo })
+  const { alEnviar, enviando, error, resultado } = useEnvio(definirEtapas, (r) => alCerrar(r.mensaje), { corrige: corrigiendo })
+  const aviso = useRef<HTMLParagraphElement>(null)
+  useCursorAlRechazo(enviando, error, () => aviso.current)
+  // Las etapas como estaban al abrir el formulario, no como lleguen después: si la
+  // página se pone al día con el formulario abierto, lo escrito sigue siendo sobre
+  // estas. La base compara y no guarda encima de lo que cambió otra persona: antes
+  // la etapa que no venía en el envío se borraba sin aviso (migración 20270111200000).
+  const [vistas] = useState(() => JSON.stringify(etapas.filter((e) => e.etapa_id !== null).map((e) => ({
+    id: e.etapa_id, nombre: e.etapa, area_id: e.area_id, peso_pct: e.peso_pct === null ? null : Number(e.peso_pct),
+    inicio: e.fecha_inicio_programada, fin: e.fecha_fin_programada,
+  }))))
+  // Reenviar lo mismo daría lo mismo: queda ver cómo están ahora y repetir el cambio.
+  const cambiaron = lasEtapasCambiaron(error)
+  const router = useRouter()
+  const [poniendoAlDia, ponerAlDia] = useTransition()
   const [seleccion, setSeleccion] = useState(() => etapas
     .filter((e) => e.etapa_id !== null)
     .map((e) => ({ id: e.etapa_id!, nombre: e.etapa ?? '', area: e.area_id ?? '', peso: e.peso_pct ?? 0,
@@ -254,6 +286,7 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
   return (
     <form onSubmit={alEnviar} className="max-w-5xl space-y-5">
       <input type="hidden" name="orden_id" value={ordenId} />
+      <input type="hidden" name="vistas" value={vistas} />
       {conversion && <input type="hidden" name="conversion" value="1" />}
       <div>
         <h3 className="text-base font-semibold text-texto">{corrigiendo ? 'Editar o agregar etapas' : 'Definir etapas de esta OT'}</h3>
@@ -323,17 +356,31 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
         <p className="font-medium">Para guardar falta:</p>
         <ul className="mt-1 list-inside list-disc space-y-1">{bloqueos.map((bloqueo) => <li key={bloqueo}>{bloqueo}</li>)}</ul>
       </div>}
-      {error && <p role="alert" className="text-sm text-peligro">{error}</p>}
-      {resultado?.ok && <p role="status" className="text-sm text-exito">{resultado.mensaje}</p>}
+      {error && (
+        <p ref={aviso} role="alert" tabIndex={-1} className="scroll-mt-20 scroll-mb-24 text-sm text-peligro outline-none">
+          {error}{cambiaron && ' Si lo necesitas, anótalo: al ver cómo están ahora, lo que escribiste aquí se borra.'}
+        </p>
+      )}
+      {/* Lo anuncia la región de la tarjeta, que sigue al cerrarse el formulario. */}
+      {resultado?.ok && <p className="text-sm text-exito">{resultado.mensaje}</p>}
       <div className="flex flex-wrap gap-2">
-        <Boton type="submit" tamano="sm" cargando={enviando}
-          disabled={bloqueos.length > 0}>
-          Guardar etapas
-        </Boton>
-        {alCancelar && (
-          <Boton type="button" variante="fantasma" tamano="sm" onClick={alCancelar} disabled={enviando}>
-            Cancelar
+        {cambiaron ? (
+          <Boton type="button" tamano="sm" cargando={poniendoAlDia}
+            onClick={() => ponerAlDia(() => { alCerrar(); refrescarSiEsDeLaPestana(router) })}>
+            Ver cómo están ahora
           </Boton>
+        ) : (
+          <>
+            <Boton type="submit" tamano="sm" cargando={enviando}
+              disabled={bloqueos.length > 0}>
+              Guardar etapas
+            </Boton>
+            {corrigiendo && (
+              <Boton type="button" variante="fantasma" tamano="sm" onClick={() => alCerrar()} disabled={enviando}>
+                Cancelar
+              </Boton>
+            )}
+          </>
         )}
       </div>
     </form>

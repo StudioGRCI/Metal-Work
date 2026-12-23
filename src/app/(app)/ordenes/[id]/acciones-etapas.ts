@@ -10,6 +10,20 @@ import { createClient } from '@/lib/supabase/server'
 const uuid = z.guid()
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
+/** Las etapas que el formulario tenía a la vista al abrirse, para no pisar lo que cambió después. */
+const etapasVistas = z.array(z.object({
+  id: uuid, nombre: z.string().nullable(), area_id: uuid.nullable(), peso_pct: z.number().nullable(),
+  inicio: fecha.nullable(), fin: fecha.nullable(),
+})).max(100)
+
+function leerVistas(valor: FormDataEntryValue | null) {
+  try {
+    return etapasVistas.safeParse(JSON.parse(String(valor)))
+  } catch {
+    return etapasVistas.safeParse(undefined)
+  }
+}
+
 export async function definirEtapas(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'diseno.planos')) return { ok: false, error: 'No tienes permiso para definir las etapas.' }
@@ -42,8 +56,12 @@ export async function definirEtapas(_previo: unknown, datos: FormData): Promise<
   if (conversion && (!etapaActividad.success || !seleccion.some((id) => id.success && id.data === etapaActividad.data))) {
     return { ok: false, error: 'Elige la etapa de la actividad que ya existe en esta OT.' }
   }
+  // La pantalla abierta desde antes de la migración 20270111200000 no las manda:
+  // la base guarda, pero no quita ninguna.
+  const vistas = datos.has('vistas') ? leerVistas(datos.get('vistas')) : null
+  if (vistas && !vistas.success) return { ok: false, error: 'No se pudo leer qué etapas tenías a la vista. Vuelve a cargar la pantalla antes de guardar.' }
   const { data, error } = await supabase.rpc('guardar_etapas_libres', {
-    p_orden_id: orden.data, p_config: configuracion,
+    p_orden_id: orden.data, p_config: configuracion, p_vistas: vistas?.data ?? null,
     p_etapa_actividad: conversion && etapaActividad.success ? etapaActividad.data : null,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }

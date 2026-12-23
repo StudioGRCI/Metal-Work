@@ -5,13 +5,15 @@ import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabl
 import type { LineaDeMaterial, LineaPedida, MaterialComparado } from '@/lib/datos/diseno-codigos'
 import { comparacionMaterial } from '@/lib/dominio/diseno-codigos'
 import { definir } from '@/lib/dominio/estados'
+import { textoDelReemplazo } from '@/lib/dominio/reemplazos-de-material'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { cantidad, fecha, parteDe, porcentaje } from '@/lib/format'
 
 /**
  * Material por material: lo que puso Diseño, lo comprado por OC y lo salido del
  * almacén para el código (salidas menos devoluciones). Lo comprado o salido
- * que Diseño no puso en su lista también sale, marcado.
+ * que Diseño no puso en su lista también sale, marcado; si va en lugar de uno de
+ * la lista (otra marca, otra medida), justo debajo de él y diciéndolo.
  */
 export function TablaComparada({ materiales }: { materiales: MaterialComparado[] }) {
   return (
@@ -31,6 +33,7 @@ export function TablaComparada({ materiales }: { materiales: MaterialComparado[]
         ) : (
           materiales.map((m) => {
             const como = comparacionMaterial(m)
+            const enSuLugar = textoDelReemplazo(m.reemplazado_por)
             return (
               <TR key={m.material_id} data-material={m.material_codigo}>
                 <TD className="align-top">
@@ -39,6 +42,8 @@ export function TablaComparada({ materiales }: { materiales: MaterialComparado[]
                     {m.material_codigo}
                     {m.unidad && ` · ${m.unidad}`}
                   </p>
+                  {enSuLugar && <p className="text-xs text-texto">{enSuLugar}</p>}
+                  {m.en_lugar_de.length > 0 && <p className="text-xs text-texto">En lugar de {m.en_lugar_de.join(' y ')}.</p>}
                   <p className="sm:hidden">
                     <Insignia tono={como.tono}>{como.etiqueta}</Insignia>
                   </p>

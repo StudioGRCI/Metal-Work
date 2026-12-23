@@ -1,4 +1,5 @@
 import type { Tono } from '@/components/ui/etiqueta-estado'
+import type { ConReemplazos } from '@/lib/dominio/reemplazos-de-material'
 import { fecha } from '@/lib/format'
 
 /**
@@ -144,10 +145,10 @@ export function plazoEtapa(e: EtapaConFechas, hoy: string, limite?: string | nul
 }
 
 /** Lo comprado o salido contra lo que puso Diseño, en una palabra. */
-export function comparacionMaterial(m: { disenado: number | null; comprado: number; salido: number }): Def {
-  if (m.disenado === null) return { etiqueta: 'Fuera de la lista', tono: 'aviso' }
+export function comparacionMaterial(m: { disenado: number | null; comprado: number; salido: number } & Pick<ConReemplazos, 'reemplazado_por' | 'en_lugar_de'>): Def {
+  if (m.disenado === null) return m.en_lugar_de.length > 0 ? { etiqueta: 'Reemplazo', tono: 'info' } : { etiqueta: 'Fuera de la lista', tono: 'aviso' }
   const usado = Math.max(m.comprado, m.salido)
-  if (usado === 0) return { etiqueta: 'Sin pedir', tono: 'neutro' }
+  if (usado === 0) return m.reemplazado_por.length > 0 ? { etiqueta: 'Con reemplazo', tono: 'info' } : { etiqueta: 'Sin pedir', tono: 'neutro' }
   if (usado > m.disenado) return { etiqueta: 'Pasa lo diseñado', tono: 'aviso' }
   if (m.salido >= m.disenado) return { etiqueta: 'Completo', tono: 'exito' }
   return { etiqueta: 'En camino', tono: 'info' }

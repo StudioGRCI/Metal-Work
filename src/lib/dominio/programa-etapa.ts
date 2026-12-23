@@ -12,3 +12,9 @@ export function programaDeEtapa(
   const tocaAhora = !cerrada && !vencida && inicio !== null && inicio <= hoy
   return { vencida, tocaAhora, inicio, fin }
 }
+
+/**
+ * El rechazo de `guardar_etapas_libres` cuando las etapas de la OT ya no están
+ * como las tenía a la vista quien guarda (migración 20270111200000).
+ */
+export const lasEtapasCambiaron = (mensaje: string | null | undefined) => Boolean(mensaje && /cambiaron mientras las editabas/.test(mensaje))
