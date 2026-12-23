@@ -24,14 +24,25 @@ export function esFallaDelServicio(error: unknown): boolean {
   return isAuthRetryableFetchError(error) || error.name === 'AuthUnknownError' || ahoraNoPuede(error.status)
 }
 
+/** Lo mismo, en la respuesta: el servicio siempre contesta JSON. */
+const noPudo = (respuesta: Response) =>
+  ahoraNoPuede(respuesta.status) || (!respuesta.ok && !respuesta.headers.get('content-type')?.includes('json'))
+
+const direccionDe = (entrada: Parameters<typeof fetch>[0]) =>
+  typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : entrada.url
+
+/** La renovación del pase vencido, el único pedido cuya falla le cuesta la sesión a la persona. */
+const esRenovacion = (direccion: string) => direccion.includes('/auth/v1/token?grant_type=refresh_token')
+
 /** Cuánto se insiste en renovar un pase vencido antes de decir que el servicio falla. */
 const INSISTIR_MS = 2_000
+/** Y cuánto se espera cada respuesta del servicio, que normalmente llega en milisegundos. */
+const ESPERAR_MS = 5_000
 
 /**
- * El `fetch` del cliente de Supabase, que además lleva la cuenta de si el
- * servicio de cuentas está fallando. Es por el pase vencido (una pestaña que
- * quedó quieta más de una hora), que la biblioteca renueva antes de preguntar
- * quién es:
+ * El `fetch` del cliente de Supabase en el servidor. Es por el pase vencido (una
+ * pestaña que quedó quieta más de una hora), que la biblioteca renueva antes de
+ * preguntar quién es:
  *
  * - Si a esa renovación el servicio contesta 429, la biblioteca da la sesión por
  *   perdida y manda borrar sus cookies. Reintentar ya no servía: la persona
@@ -41,19 +52,21 @@ const INSISTIR_MS = 2_000
  *   de fallas se le contesta 429, que es con lo que deja de insistir.
  */
 export function vigilarElServicioDeCuentas() {
-  let fallaDesde: number | null = null
+  let sinRenovarDesde: number | null = null
 
   const pedir: typeof fetch = async (entrada, opciones) => {
-    const direccion = typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : entrada.url
+    const direccion = direccionDe(entrada)
     if (!direccion.includes('/auth/v1/')) return fetch(entrada, opciones)
+    const conTope = { ...opciones, signal: opciones?.signal ?? AbortSignal.timeout(ESPERAR_MS) }
+    if (!esRenovacion(direccion)) return fetch(entrada, conTope)
 
-    const respuesta = await fetch(entrada, opciones).catch((corte: unknown) => corte)
-    if (respuesta instanceof Response && !ahoraNoPuede(respuesta.status)) {
-      fallaDesde = null
+    sinRenovarDesde ??= Date.now()
+    const respuesta = await fetch(entrada, conTope).catch((corte: unknown) => corte)
+    if (respuesta instanceof Response && !noPudo(respuesta)) {
+      sinRenovarDesde = null
       return respuesta
     }
-    fallaDesde ??= Date.now()
-    if (Date.now() - fallaDesde > INSISTIR_MS) {
+    if (Date.now() - sinRenovarDesde > INSISTIR_MS) {
       return Response.json({ message: 'El servicio de cuentas no contesta.' }, { status: 429 })
     }
     if (respuesta instanceof Response) return respuesta
@@ -62,7 +75,19 @@ export function vigilarElServicioDeCuentas() {
 
   return {
     fetch: pedir,
-    /** Si estas cookies solo borran la sesión, y el motivo es que el servicio falló. */
-    borraPorUnaFalla: (cookies: { value: string }[]) => fallaDesde !== null && cookies.every(({ value }) => !value),
+    /** Si estas cookies solo borran la sesión, y el motivo es que no se pudo renovar. */
+    borraPorUnaFalla: (cookies: { value: string }[]) =>
+      sinRenovarDesde !== null && cookies.every(({ value }) => !value),
   }
+}
+
+/**
+ * El `fetch` del cliente del navegador, que renueva el pase por su cuenta: la
+ * falla del servicio le llega siempre como un 503, con el que la biblioteca
+ * vuelve a intentarlo más tarde en vez de borrar la sesión.
+ */
+export const renovarSinPerderLaSesion: typeof fetch = async (entrada, opciones) => {
+  const respuesta = await fetch(entrada, opciones)
+  if (!esRenovacion(direccionDe(entrada)) || !noPudo(respuesta)) return respuesta
+  return Response.json({ message: 'El servicio de cuentas no contesta.' }, { status: 503 })
 }

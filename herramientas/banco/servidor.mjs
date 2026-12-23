@@ -233,29 +233,33 @@ function sesionParaUsuario(usuario) {
 
 /**
  * Las fallas del servicio de cuentas que pide un recorrido con `PUT
- * /falla-de-cuentas`: una lista de `{ ruta: '/user' o '/token', estado: 429,
- * saltar: 1, veces: 1 }`. `estado: 0` corta la conexión sin contestar, `saltar`
- * deja pasar los primeros pedidos y `veces` dice cuántos fallan después (todos,
- * si no viene). La lista vacía las quita. Solo existe en el banco: el servicio
- * de verdad tropieza cuando quiere.
+ * /falla-de-cuentas`: una lista de `{ ruta: '/user', '/token' o '/logout',
+ * estado: 429, saltar: 1, veces: 1, tarda: 5000 }`. `estado: 0` corta la
+ * conexión sin contestar, `saltar` deja pasar los primeros pedidos, `veces` dice
+ * cuántos fallan después (todos, si no viene) y `tarda`, los milisegundos antes
+ * de contestar. Con `pagina: true` contesta HTML, como un intermediario. La lista
+ * vacía las quita. Solo existe en el banco: el servicio de verdad tropieza cuando
+ * quiere.
  */
 let fallasDeCuentas = []
 
 /** Si a este pedido le tocaba fallar, lo contesta con la falla y devuelve cierto. */
-function fallarComoSePidio(res, ruta) {
+async function fallarComoSePidio(res, ruta) {
   const falla = fallasDeCuentas.find((f) => f.ruta === ruta)
   if (!falla) return false
   falla.vistos = (falla.vistos ?? 0) + 1
   const turno = falla.vistos - (falla.saltar ?? 0)
   if (turno < 1 || turno > (falla.veces ?? Infinity)) return false
-  if (falla.estado) responder(res, falla.estado, { code: 'falla_pedida', message: 'Falla pedida por el recorrido' })
-  else res.destroy()
+  if (falla.tarda) await new Promise((listo) => setTimeout(listo, falla.tarda))
+  if (!falla.estado) res.destroy()
+  else if (falla.pagina) res.writeHead(falla.estado, { 'content-type': 'text/html' }).end('<h1>Error</h1>')
+  else responder(res, falla.estado, { code: 'falla_pedida', message: 'Falla pedida por el recorrido' })
   return true
 }
 
 async function manejarSesion(req, res, url) {
   const ruta = url.pathname.replace('/auth/v1', '')
-  if (fallarComoSePidio(res, ruta)) return
+  if (await fallarComoSePidio(res, ruta)) return
 
   if (ruta === '/token' && req.method === 'POST') {
     const tipo = url.searchParams.get('grant_type')
@@ -751,9 +755,8 @@ const servidor = createServer(async (req, res) => {
     if (url.pathname.startsWith('/storage/v1')) return await manejarArchivos(req, res, url)
     if (url.pathname === '/salud') return responder(res, 200, { estado: 'bien' })
     if (url.pathname === '/falla-de-cuentas' && req.method === 'PUT') {
-      const antes = fallasDeCuentas
       fallasDeCuentas = JSON.parse((await leerCuerpo(req)).toString() || '[]')
-      return responder(res, 200, antes)
+      return responder(res, 204, null)
     }
     return responder(res, 404, { message: `Ruta desconocida: ${url.pathname}` })
   } catch (fallo) {

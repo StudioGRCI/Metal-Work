@@ -31,8 +31,9 @@ export async function createClient() {
               cookieStore.set(name, value, options),
             )
           } catch {
-            // Los Server Components no pueden escribir cookies. El middleware ya
-            // refrescó la sesión, así que aquí se puede ignorar sin perder nada.
+            // Los Server Components no pueden escribir cookies. El proxy ya
+            // refrescó la sesión; si no pudo y se refresca aquí, el pase nuevo se
+            // pierde y el pedido siguiente vuelve a renovar el de antes.
           }
         },
       },

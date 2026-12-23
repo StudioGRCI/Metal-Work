@@ -18,7 +18,9 @@ const RUTAS_PUBLICAS = ['/ingresar', '/restablecer-clave', '/auth', '/api/health
  *
  * Si el servicio de cuentas falla, el pedido pasa con la sesión que traía: la
  * pantalla y el RLS vuelven a comprobar la cuenta, y si sigue fallando sale la
- * pantalla de error con «Reintentar» (`obtenerSesion`), no la de ingreso.
+ * pantalla de error con «Reintentar» (`obtenerSesion`), no la de ingreso. Por eso
+ * el proxy no es una barrera: toda página, acción o ruta nueva comprueba la
+ * sesión por su cuenta.
  */
 export async function actualizarSesion(request: NextRequest) {
   let response = NextResponse.next({ request })

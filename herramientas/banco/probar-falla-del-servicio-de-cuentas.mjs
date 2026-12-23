@@ -14,6 +14,9 @@
 //   6. El sondeo de cada minuto no saca a quien no está haciendo nada.
 //   7. Lo que sí es quedarse sin sesión sigue llevando al ingreso, con la
 //      dirección completa: al entrar se vuelve a la pantalla con sus filtros.
+//   8. «Cerrar sesión» cierra aunque el servicio falle: quien se siente después
+//      en esa computadora no entra con la cuenta de antes.
+//   9. La pestaña que renueva su pase por su cuenta tampoco pierde la sesión.
 //
 // Uso (banco local arriba):
 //   BANCO_CLAVE=… node herramientas/banco/probar-falla-del-servicio-de-cuentas.mjs
@@ -128,13 +131,14 @@ const partes = {
   },
 
   async 3() {
-    for (const estado of [429, 503, 0]) {
-      const que = `pase vencido y ${estado || 'sin respuesta'} al renovarlo`
+    for (const falla of [{ estado: 429 }, { estado: 503 }, { estado: 0 }, { estado: 404, pagina: true }, { estado: 504, tarda: 30_000 }]) {
+      const { estado } = falla
+      const que = `pase vencido y ${falla.tarda ? 'el servicio colgado' : falla.pagina ? 'una página de error' : estado || 'sin respuesta'} al renovarlo`
       const { pagina, contexto } = await entrar()
       // Quieta: si la pantalla de llegada todavía está pidiendo algo, lo renueva ella.
       await pagina.waitForLoadState('networkidle')
       await cambiarLaSesion(contexto, vencida())
-      await fallar({ ruta: '/token', estado }, { ruta: '/user', estado: estado || 503 })
+      await fallar({ ruta: '/token', ...falla }, { ruta: '/user', estado: 503 })
       const inicio = Date.now()
       await pagina.goto(BASE + PANTALLA, { waitUntil: 'load', timeout: 90000 })
       const segundos = (Date.now() - inicio) / 1000
@@ -204,6 +208,17 @@ const partes = {
     await escribirLaClave(pagina)
     comprobar(donde(pagina) === PANTALLA, `al entrar vuelve a la pantalla con sus filtros (quedó en ${donde(pagina)})`)
 
+    // La sesión ya no vale y el proxy no lo supo: lo dice la pantalla, sin inventar que falta el perfil.
+    await pagina.waitForLoadState('networkidle')
+    await cambiarLaSesion(contexto, { ...vencida(), refresh_token: 'ya-no-vale' })
+    await fallar({ ruta: '/token', estado: 429, veces: 1 })
+    await pagina.goto(BASE + PANTALLA, { waitUntil: 'load' })
+    comprobar(donde(pagina).startsWith('/ingresar') && !/perfil/.test(await texto(pagina)), `si solo el proxy tropieza, ingreso sin «no tiene un perfil» (quedó en ${donde(pagina)})`)
+    await fallar()
+    await contexto.clearCookies()
+    await pagina.goto(`${BASE}/ingresar?redirigir=${encodeURIComponent(PANTALLA)}`, { waitUntil: 'load' })
+    await escribirLaClave(pagina)
+
     await pagina.waitForLoadState('networkidle')
     await contexto.clearCookies()
     const { ruta, enlace } = await otroDelMenu(pagina)
@@ -211,6 +226,46 @@ const partes = {
     await pagina.waitForURL((u) => u.pathname === '/ingresar', { timeout: 15000 }).catch(() => {})
     comprobar(donde(pagina) === `/ingresar?redirigir=${encodeURIComponent(ruta)}`, `sin sesión, el menú también lleva al ingreso (quedó en ${donde(pagina)})`)
     await contexto.close()
+  },
+
+  async 8() {
+    for (const { que, vence, fallas } of [
+      { que: 'el cierre contesta 429', fallas: [{ ruta: '/logout', estado: 429 }] },
+      { que: 'el cierre contesta 503', fallas: [{ ruta: '/logout', estado: 503 }] },
+      { que: 'el cierre se corta', fallas: [{ ruta: '/logout', estado: 0 }] },
+      { que: 'el pase venció y todo contesta 503', vence: true, fallas: ['/logout', '/token', '/user'].map((ruta) => ({ ruta, estado: 503 })) },
+    ]) {
+      const { pagina, contexto } = await entrar()
+      await pagina.waitForLoadState('networkidle')
+      if (vence) await cambiarLaSesion(contexto, vencida())
+      await fallar(...fallas)
+      await Promise.all([
+        pagina.waitForURL((u) => u.pathname === '/ingresar', { timeout: 30000 }).catch(() => {}),
+        pagina.locator('form[action="/auth/salir"] button').first().click(),
+      ])
+      comprobar(!(await tieneSesion(contexto)), `${que}: la sesión se borra del navegador`)
+      await fallar()
+      await pagina.goto(`${BASE}/ordenes`, { waitUntil: 'load' })
+      comprobar(donde(pagina).startsWith('/ingresar'), `y al volver el servicio pide la clave (quedó en ${donde(pagina)})`)
+      await contexto.close()
+    }
+  },
+
+  async 9() {
+    for (const estado of [429, 503]) {
+      const { pagina, contexto } = await entrar()
+      // «Olvidé mi clave» crea el cliente del navegador, que mira la sesión al abrir.
+      await pagina.goto(`${BASE}/restablecer-clave`, { waitUntil: 'networkidle' })
+      await cambiarLaSesion(contexto, vencida())
+      await fallar({ ruta: '/token', estado, saltar: 0 }, { ruta: '/user', estado: 503 })
+      const pedido = pagina.waitForResponse((r) => r.url().includes('/token?grant_type=refresh_token'), { timeout: 40000 }).catch(() => null)
+      await pagina.goto(`${BASE}/restablecer-clave`, { waitUntil: 'load' })
+      comprobar((await pedido)?.status() === estado, `la pestaña quiso renovar su pase y el servicio contestó ${estado}`)
+      await pagina.waitForTimeout(1500)
+      comprobar(await tieneSesion(contexto), 'y la sesión sigue en el navegador')
+      await fallar()
+      await contexto.close()
+    }
   },
 }
 
