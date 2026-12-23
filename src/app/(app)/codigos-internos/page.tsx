@@ -22,6 +22,7 @@ import {
   costoDelCodigo,
   dondeAparece,
   enlaceCodigo,
+  esCodigoDeOt,
   faltaElPrecio,
   llaveParecido,
   montoMixto,
@@ -31,6 +32,7 @@ import {
   parecidos,
 } from '@/lib/dominio/codigos-internos'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { margenDelCodigo } from '@/lib/dominio/margen-del-cierre'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { cantidad, fecha, moneda, parteDe, porcentaje } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
@@ -61,6 +63,15 @@ const ESTADOS: Record<string, (c: ResumenCodigo) => boolean> = {
 const abierto = (c: ResumenCodigo) => c.cierre === null
 
 /**
+ * Un código escrito en un requerimiento, una salida o un subcontrato que no lleva
+ * ninguna unidad ni ninguna OT: o la unidad está por registrar, o está mal
+ * escrito. Su costo no llega a ninguna OT y nadie lo tenía como pendiente
+ * (supervisión del 23/12/2026). El «OT N» es el de una garantía o un
+ * mantenimiento, no el de una unidad.
+ */
+const sinUnidad = (c: ResumenCodigo) => c.unidades === 0 && c.ordenes === 0 && esUnidadDeDiseno(c.codigo) && !esCodigoDeOt(c.codigo)
+
+/**
  * Los filtros de la lista. «Parecidos» es lo que Gerencia tiene que verificar a
  * mano. «Sin nada de Diseño» junta lo que cada fila dice con sus cinco puntos
  * vacíos (antes del plan 6.1, «Diseño todavía no cargó planos ni etapas»):
@@ -72,6 +83,7 @@ const FILTROS: Record<string, (c: ResumenCodigo, parecido: boolean, diseno: Codi
   costo: (c) => tieneCosto(c),
   parecidos: (_, parecido) => parecido,
   'por-completar': (c) => porCompletar(c),
+  'sin-unidad': (c) => sinUnidad(c),
   'sin-diseno': (c, _, d) => esUnidadDeDiseno(c.codigo) && (!d || d.planos + d.etapas + d.materiales === 0),
 }
 
@@ -210,6 +222,7 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
               { valor: 'costo', etiqueta: `Con costo (${cantidad(cuantos('costo'))})` },
               { valor: 'parecidos', etiqueta: `Parecidos a otro (${cantidad(cuantos('parecidos'))})` },
               { valor: 'por-completar', etiqueta: `Sin precio, sin costo o sin cambio (${cantidad(cuantos('por-completar'))})` },
+              { valor: 'sin-unidad', etiqueta: `Sin unidad registrada (${cantidad(cuantos('sin-unidad'))})` },
               { valor: 'sin-diseno', etiqueta: `Sin planos, materiales ni etapas (${cantidad(cuantos('sin-diseno'))})` },
             ]}
           />
@@ -224,6 +237,12 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
             )}{' '}
             costados · <span className="tabular">{horasCortas(horas)}</span> de personal
           </p>
+          {filtro === 'sin-unidad' && codigos.length > 0 && (
+            <p className="text-sm text-texto" data-que-hacer-sin-unidad>
+              Están en documentos, pero ninguna unidad ni ninguna OT los lleva, así que su costo no llega a ninguna OT. Si la unidad existe, regístrala con
+              ese mismo código y todo se junta solo; si el código está mal escrito, se corrige en su documento.
+            </p>
+          )}
           {imagenes === null && <AvisoSinImagenes />}
         </div>
 
@@ -284,7 +303,11 @@ function FilaCodigo({
   const costo = costoDelCodigo(c)
   const sinPrecio = faltaElPrecio(costo.pen + costo.usd, c.materiales_sin_precio + c.horas_sin_costo)
   const presupuesto = c.venta?.presupuesto_pen ?? null
-  const margen = c.venta?.margen_pct ?? null
+  // Con el costeo cerrado, el margen que quedó congelado; el de hoy, solo si ya es otro.
+  const margen = margenDelCodigo(
+    { pct: c.venta?.margen_pct ?? null, pen: c.venta?.margen_pen ?? null },
+    c.cierre && { pct: c.cierre.margen_pct, pen: c.cierre.margen_pen },
+  )
   // Cada parte del costo con lo que pesa en el total en soles: se lee de un
   // vistazo qué se lleva la plata (DKS, 27/10/2026: porcentaje y costo).
   const partes = [
@@ -360,12 +383,23 @@ function FilaCodigo({
             )}
             {costo.usd > 0 && <span className="block font-normal text-texto">+ {moneda(costo.usd, 'USD')} sin cambio</span>}
           </dd>
-          {margen !== null && (
+          {(margen.pct !== null || margen.hoy !== null) && (
             <>
-              <dt className="text-texto-suave">{c.cierre ? 'Margen al cierre' : 'Margen a hoy'}</dt>
-              <dd data-margen={margen}>
-                <PorcentajeYCosto porcentaje={margen} costo={c.venta?.margen_pen} decimales={1} tono={margen < 0 ? 'text-peligro' : 'text-texto'} />
-                <span className="sr-only">, sobre la venta sin IGV</span>
+              <dt className="text-texto-suave">{margen.alCierre ? 'Margen al cierre' : 'Margen a hoy'}</dt>
+              <dd data-margen={margen.pct ?? 'sin-margen'}>
+                {margen.pct === null ? (
+                  <span className="text-texto-suave">Se cerró sin margen</span>
+                ) : (
+                  <>
+                    <PorcentajeYCosto porcentaje={margen.pct} costo={margen.pen} decimales={1} tono={margen.pct < 0 ? 'text-peligro' : 'text-texto'} />
+                    <span className="sr-only">, sobre la venta sin IGV</span>
+                  </>
+                )}
+                {margen.hoy && (
+                  <span className="tabular block text-texto-suave" data-margen-hoy={margen.hoy.pct}>
+                    hoy sería {porcentaje(margen.hoy.pct, 1)}
+                  </span>
+                )}
               </dd>
             </>
           )}

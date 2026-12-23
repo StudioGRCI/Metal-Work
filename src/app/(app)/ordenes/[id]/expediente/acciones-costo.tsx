@@ -81,7 +81,16 @@ export function CerrarCosto({ ordenId }: { ordenId: string }) {
  * Fija a mano lo que se puede gastar en la unidad, con su motivo, o la devuelve
  * al presupuesto de la cotización. El botón tocado viaja como `accion`.
  */
-export function FijarPresupuesto({ ordenId, manual }: { ordenId: string; manual: boolean }) {
+export function FijarPresupuesto({
+  ordenId,
+  manual,
+  seVe = true,
+}: {
+  ordenId: string
+  manual: boolean
+  /** La tarjeta de arriba ya muestra el presupuesto: el del código sale recién con su primer costo. */
+  seVe?: boolean
+}) {
   // Al guardar, la tarjeta de arriba cambia sola; el mensaje dice que ya pasó
   // (el auditor de funcionalidad halló el 27/10/2026 que no se veía nada).
   const [mensaje, setMensaje] = useState<string | null>(null)
@@ -122,7 +131,7 @@ export function FijarPresupuesto({ ordenId, manual }: { ordenId: string; manual:
         )}
         {mensaje && (
           <p role="status" className="text-sm text-exito">
-            {mensaje} Arriba ya se ve el presupuesto nuevo.
+            {mensaje} {seVe ? 'Arriba ya se ve el presupuesto nuevo.' : 'Se verá arriba con el primer costo del código.'}
           </p>
         )}
         <div className="flex flex-wrap gap-2">

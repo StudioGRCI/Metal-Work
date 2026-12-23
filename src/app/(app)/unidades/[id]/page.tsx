@@ -5,13 +5,13 @@ import type { Metadata } from 'next'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia, type Tono } from '@/components/ui/etiqueta-estado'
 import { tramos } from '@/components/ui/indicador'
-import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
+import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { costoDeOrdenes } from '@/lib/datos/costos-ot'
 import { historiaDeUnidad, obtenerUnidad, type HistoriaDeUnidad } from '@/lib/datos/unidades'
 import { TIPO_TRABAJO, definir, estadoDeOrden } from '@/lib/dominio/estados'
 import { dias, diasEntre } from '@/lib/dominio/expediente'
-import { CODIGO_SIN_AVANCE, normalizarCodigo } from '@/lib/dominio/codigos-internos'
+import { CODIGO_SIN_AVANCE, codigoDeCosteoDeLaOt, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { nombreDeUnidad, tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { fecha, hoyLima, moneda, numero, porcentaje, porcentajeYMonto } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -45,18 +45,24 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
   const verMargen = verCosto && puede(perfil, 'cotizaciones.ver_pdf_comercial')
 
   const historia = await historiaDeUnidad(unidad)
-  // Con código interno, la unidad tiene un solo costo, el de su código: todas
-  // sus órdenes, garantías incluidas, cargan al mismo código y no se reparten.
+  // Con código interno, la unidad tiene un solo costo, el de su código: su fabricación y sus
+  // reparaciones cargan ahí y no se reparten. La garantía y el mantenimiento no: cada uno cuesta
+  // en el código de su OT (`codigoDeCosteoDeLaOt`, migración 20261120500000), y van aparte.
   const codigo = normalizarCodigo(unidad.codigo_interno ?? '') || null
   const porCodigo = codigo !== null && codigo !== CODIGO_SIN_AVANCE
+  const codigoDe = (o: (typeof historia.ordenes)[number]) => codigoDeCosteoDeLaOt({ tipo_trabajo: o.tipo_trabajo ?? '', numero: o.numero }, codigo)
   const costos =
     verCosto && historia.ordenes.length > 0
       ? await costoDeOrdenes(
-          historia.ordenes.map((o) => ({ id: o.id, codigo_interno: unidad.codigo_interno })),
+          [
+            // El del código va por la unidad y no por una de sus OT: la única puede ser una garantía.
+            ...(porCodigo ? [{ id: unidad.id, codigo_interno: codigo }] : []),
+            ...historia.ordenes.map((o) => ({ id: o.id, codigo_interno: codigoDe(o) })),
+          ],
           { conMargen: verMargen },
         )
       : null
-  const delCodigo = porCodigo && historia.ordenes[0] ? (costos?.get(historia.ordenes[0].id) ?? null) : null
+  const delCodigo = porCodigo ? (costos?.get(unidad.id) ?? null) : null
 
   const hoy = hoyLima()
   const nombre = nombreDeUnidad(unidad)
@@ -84,6 +90,22 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
     if (o.tipo_trabajo === 'GARANTIA') costoGarantias += c.pen
   }
   const garantias = historia.ordenes.filter((o) => o.tipo_trabajo === 'GARANTIA').length
+
+  // Las que cuestan en su propia OT, para que la cifra del código no se lea como todo lo que costó la unidad.
+  const aparte = porCodigo ? historia.ordenes.filter((o) => codigoDe(o) !== codigo) : []
+  const mantenimientos = aparte.filter((o) => o.tipo_trabajo !== 'GARANTIA').length
+  const costosAparte = aparte.map((o) => costos?.get(o.id) ?? null)
+  const costoAparte = costosAparte.reduce((s, c) => s + (c?.pen ?? 0), 0)
+  const aparteSinCifra = costosAparte.filter((c) => c === null).length
+  const aparteIncompleto = costosAparte.some((c) => c !== null && c.sinPrecio + c.sinCambio + c.sinCosto > 0)
+  const nombreDeLoAparte = garantias === 0 ? 'mantenimientos' : mantenimientos === 0 ? 'garantías' : 'garantías y mantenimientos'
+  const cuantasAparte = [
+    garantias > 0 && `${garantias} ${garantias === 1 ? 'garantía' : 'garantías'}`,
+    mantenimientos > 0 && `${mantenimientos} ${mantenimientos === 1 ? 'mantenimiento' : 'mantenimientos'}`,
+  ]
+    .filter(Boolean)
+    .join(' y ')
+  const conColumnaDeCosto = verCosto && (!porCodigo || aparte.length > 0)
 
   return (
     <>
@@ -117,7 +139,10 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
           {verOrdenes && <Garantia historia={historia} hoy={hoy} />}
 
           {verCosto && historia.ordenes.length > 0 && porCodigo && (
-            <section aria-label="Costo de la unidad" className={cn('grid grid-cols-2 gap-3', verMargen && 'sm:grid-cols-3')}>
+            <section
+              aria-label="Costo de la unidad"
+              className={cn('grid grid-cols-2 gap-3', Number(verMargen) + Number(aparte.length > 0) === 1 && 'sm:grid-cols-3', verMargen && aparte.length > 0 && 'xl:grid-cols-4')}
+            >
               <Cifra
                 etiqueta="Costo hasta hoy"
                 valor={delCodigo ? moneda(delCodigo.pen) : '—'}
@@ -128,7 +153,7 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                       ? `Lo cargado al código ${codigo}. Cerrado el ${fecha(delCodigo.cierre.en)} en ${moneda(delCodigo.cierre.costo)}`
                       : delCodigo.sinPrecio + delCodigo.sinCambio + delCodigo.sinCosto > 0
                         ? 'Incompleto: hay salidas sin precio, horas sin costo o dólares sin cambio'
-                        : `Lo cargado al código ${codigo}, garantías incluidas`
+                        : `Lo cargado al código ${codigo}${aparte.length > 0 ? `; sus ${nombreDeLoAparte} van aparte` : ''}`
                 }
                 tono={!delCodigo || delCodigo.sinPrecio + delCodigo.sinCambio + delCodigo.sinCosto > 0 ? 'aviso' : undefined}
               />
@@ -136,19 +161,38 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                 <Cifra
                   etiqueta={delCodigo?.cierre ? 'Margen al cierre' : 'Margen a hoy'}
                   valor={delCodigo?.margenPct != null ? porcentaje(delCodigo.margenPct, 1) : '—'}
-                  pie={
+                  pie={[
                     delCodigo?.margenPct != null
                       ? `${delCodigo.margenPen != null ? `${moneda(delCodigo.margenPen)} · ` : ''}sobre la cotización aprobada sin IGV`
-                      : 'Sin cotización aprobada con precio, o sin costo todavía'
-                  }
+                      : delCodigo?.cierre
+                        ? 'Se cerró sin margen: no tenía cotización aprobada con precio'
+                        : 'Sin cotización aprobada con precio, o sin costo todavía',
+                    delCodigo?.margenDeHoy && `hoy sería ${porcentaje(delCodigo.margenDeHoy.pct, 1)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                   tono={delCodigo?.margenPct != null && delCodigo.margenPct < 0 ? 'peligro' : undefined}
                 />
               )}
-              <Cifra
-                etiqueta="Órdenes"
-                valor={String(historia.ordenes.length)}
-                pie={garantias === 0 ? 'Ninguna garantía' : `${garantias} ${garantias === 1 ? 'garantía' : 'garantías'}, en el mismo código`}
-              />
+              {aparte.length > 0 && (
+                <Cifra
+                  etiqueta={`En ${nombreDeLoAparte}`}
+                  valor={aparteSinCifra === aparte.length ? '—' : moneda(costoAparte)}
+                  pie={
+                    aparteSinCifra > 0
+                      ? `No se pudo calcular el costo de ${aparteSinCifra} de ${aparte.length}`
+                      : [
+                          'Cada OT lleva su propio costo',
+                          delCodigo && `con lo del código, la unidad suma ${moneda(delCodigo.pen + costoAparte)}`,
+                          aparteIncompleto && 'incompleto',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                  }
+                  tono={costoAparte > 0 || aparteSinCifra > 0 ? 'aviso' : undefined}
+                />
+              )}
+              <Cifra etiqueta="Órdenes" valor={String(historia.ordenes.length)} pie={cuantasAparte || 'Ninguna garantía'} />
             </section>
           )}
           {verCosto && historia.ordenes.length > 0 && !porCodigo && (
@@ -182,13 +226,13 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                     <TH>Trabajo</TH>
                     <TH className="hidden sm:table-cell">Entrega</TH>
                     <TH className="text-right">Avance</TH>
-                    {verCosto && !porCodigo && <TH className="text-right">Costo</TH>}
+                    {conColumnaDeCosto && <TH className="hidden text-right xl:table-cell">Costo</TH>}
                   </tr>
                 </TablaCabecera>
                 <tbody>
                   {historia.ordenes.length === 0 ? (
                     <SinDatos
-                      colSpan={verCosto && !porCodigo ? 5 : 4}
+                      colSpan={conColumnaDeCosto ? 5 : 4}
                       titulo="Todavía sin órdenes"
                       descripcion="Cuando se le abra una orden de trabajo, aparece aquí con su avance y su entrega."
                     />
@@ -197,6 +241,22 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                       const estado = estadoDeOrden(o.estado, o.abierta_en_taller)
                       const trabajo = definir(TIPO_TRABAJO, o.tipo_trabajo)
                       const costo = costos?.get(o.id) ?? null
+                      const enElCodigo = porCodigo && codigoDe(o) === codigo
+                      // Hasta 1279 px la columna no entra: el costo va bajo el trabajo.
+                      const elCosto = costo ? (
+                        <>
+                          <span className={costo.pen > 0 ? 'text-texto' : 'text-texto-tenue'}>{moneda(costo.pen)}</span>
+                          {costo.margenPct !== null && (
+                            <span className={cn('block text-xs', costo.margenPct < 0 ? 'text-peligro' : 'text-texto-suave')}>
+                              {costo.cierre ? 'Margen al cierre' : 'Margen a hoy'} {porcentajeYMonto(costo.margenPct, costo.margenPen, 'PEN', 1)}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-texto-tenue" title="No se pudo calcular el costo de esta orden">
+                          —
+                        </span>
+                      )
                       return (
                         <TR key={o.id}>
                           <TD className="whitespace-nowrap">
@@ -211,6 +271,11 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                               <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
                             </span>
                             {o.descripcion && <span className="mt-1 line-clamp-2 text-xs text-texto-suave">{o.descripcion}</span>}
+                            {conColumnaDeCosto && (
+                              <DetalleEnTelefono className="tabular text-xs text-texto-suave sm:block xl:hidden">
+                                {enElCodigo ? 'Costo en el código' : <>Costo {elCosto}</>}
+                              </DetalleEnTelefono>
+                            )}
                           </TD>
                           <TD className="tabular hidden whitespace-nowrap sm:table-cell">
                             {o.acta ? (
@@ -225,22 +290,9 @@ export default async function PaginaUnidad({ params }: PageProps<'/unidades/[id]
                             )}
                           </TD>
                           <TD className="tabular text-right whitespace-nowrap">{porcentaje(o.avance_porcentaje ?? 0, 0)}</TD>
-                          {verCosto && !porCodigo && (
-                            <TD className="tabular whitespace-nowrap text-right">
-                              {costo ? (
-                                <>
-                                  <span className={costo.pen > 0 ? 'text-texto' : 'text-texto-tenue'}>{moneda(costo.pen)}</span>
-                                  {costo.margenPct !== null && (
-                                    <span className={cn('block text-xs', costo.margenPct < 0 ? 'text-peligro' : 'text-texto-suave')}>
-                                      {costo.cierre ? 'Margen al cierre' : 'Margen a hoy'} {porcentajeYMonto(costo.margenPct, costo.margenPen, 'PEN', 1)}
-                                    </span>
-                                  )}
-                                </>
-                              ) : (
-                                <span className="text-texto-tenue" title="No se pudo calcular el costo de esta orden">
-                                  —
-                                </span>
-                              )}
+                          {conColumnaDeCosto && (
+                            <TD className="tabular hidden whitespace-nowrap text-right xl:table-cell">
+                              {enElCodigo ? <span className="text-xs text-texto-suave">En el código</span> : elCosto}
                             </TD>
                           )}
                         </TR>

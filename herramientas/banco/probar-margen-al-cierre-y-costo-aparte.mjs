@@ -1,0 +1,495 @@
+/**
+ * El margen congelado, lo que cuesta aparte y lo que no llega a ninguna OT
+ * (supervisión del 23/12/2026, punto 02: codi2, nuevo-1, estr8 y nuevo-0), con
+ * clic real y la cuenta de cada puesto (nunca ADMIN):
+ *
+ *   1. Gerencia ve «Margen a hoy» en la lista y en el detalle del código, y
+ *      cierra el costeo con su botón: pasa a «Margen al cierre», el mismo número.
+ *   2. Tesorería registra después otro egreso con el código. La lista, el
+ *      detalle, el expediente, la ficha de la unidad y el Dashboard siguen
+ *      diciendo el margen congelado, y aparte cuánto sería hoy.
+ *   3. Un código cerrado sin margen (sin cotización) al que después se le pone
+ *      precio dice «Se cerró sin margen», no el de hoy.
+ *   4. Administración, en la ficha de la unidad: el costo del código sin las
+ *      garantías, lo que costaron la garantía y el mantenimiento aparte, y cada
+ *      uno en su fila. En el Dashboard, la OT de garantía con su costo y no con
+ *      el de la fabricación de su unidad. Quien ve el costo y no el precio
+ *      (Supervisión General) ve lo mismo sin ningún margen.
+ *   5. Gerencia filtra «Sin unidad registrada»: están los códigos que ninguna
+ *      unidad ni OT lleva, los mismos que cuenta la base, con qué hacer.
+ *   6. Contabilidad, en Facturación: la corrección por revisar dice «En
+ *      corrección» y, rechazada, «Corrección rechazada»; el total no se mueve.
+ *      En el detalle del código, Gerencia lee que hay una corrección abierta.
+ *   7. Gerencia fija a mano el presupuesto de un código sin costo: el aviso dice
+ *      cuándo se va a ver, y no que ya se ve.
+ *
+ * Todo lo de la corrida lleva su sello; nada numerado se borra después.
+ * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
+ * BANCO_ARCHIVOS (el mismo del servidor del banco).
+ */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+import pg from 'pg'
+import { chromium } from 'playwright-core'
+
+const BASE = process.env.BASE ?? 'http://localhost:3111'
+const CLAVE = process.env.BANCO_CLAVE
+const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
+const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
+const ALMACEN = process.env.BANCO_ARCHIVOS ?? '/tmp/banco-archivos'
+const CUENTAS = {
+  gerencia: 'gerencia.local@metalwork.test',
+  administracion: 'administracion.local@metalwork.test',
+  contabilidad: 'contabilidad.local@metalwork.test',
+  tesoreria: 'tesoreria.local@metalwork.test',
+  ventas: 'ventas.local@metalwork.test',
+  general: 'general.margen@banco.test',
+  costos: 'costos.margen@banco.test',
+}
+if (!CLAVE) {
+  console.error('Falta BANCO_CLAVE.')
+  process.exit(1)
+}
+mkdirSync(CAPTURAS, { recursive: true })
+
+const base = new pg.Client({
+  host: process.env.PGHOST ?? '/tmp',
+  port: Number(process.env.PGPORT ?? 5433),
+  user: process.env.PGUSER ?? 'postgres',
+  database: process.env.BANCO_BASE ?? 'mw_demo',
+})
+await base.connect()
+const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
+const uno = async (sql, valores = []) => (await consulta(sql, valores))[0]
+
+const fallas = []
+function comprobar(cond, texto) {
+  console.log(`${cond ? '  ok' : 'FALLA'} · ${texto}`)
+  if (!cond) fallas.push(texto)
+}
+const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
+const soles = (n) => `S/ ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const pct = (n) => `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`
+
+/** Lo que hace un puesto por SQL va con su sesión y su RLS, como desde la pantalla. */
+async function como(usuario, sql, valores = []) {
+  await base.query('begin')
+  try {
+    await base.query(
+      `select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claim.role', 'authenticated', true),
+              set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`,
+      [usuario],
+    )
+    await base.query('set local role authenticated')
+    const r = await base.query(sql, valores)
+    await base.query('commit')
+    return r
+  } catch (e) {
+    await base.query('rollback')
+    throw e
+  }
+}
+const idDe = async (correo) => {
+  const fila = await uno('select id from public.usuarios where correo = $1', [correo])
+  if (!fila) throw new Error(`Falta la cuenta ${correo}: rehaz la base con preparar.sh.`)
+  return fila.id
+}
+
+// ---------------------------------------------------------------- siembra
+const sello = Date.now().toString().slice(-6)
+// Los dos puestos que ven costos sin ver el precio de venta: la demostración no trae una cuenta de cada uno con esta clave.
+for (const [correo, rol, area] of [
+  [CUENTAS.general, 'SUPERVISOR_GENERAL', 'PRD'],
+  [CUENTAS.costos, 'COSTOS_MATERIALES', 'ADM'],
+]) {
+  if (!(await uno('select 1 from public.usuarios where correo = $1', [correo]))) {
+    const { id } = await uno(`insert into auth.users (id, email) values (gen_random_uuid(), $1) returning id`, [correo])
+    await consulta(
+      `insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
+       select $1, $2, 'Banco margen', $3, r.id, (select id from public.areas where codigo = $4)
+         from public.roles r where r.codigo = $2`,
+      [id, rol, correo, area],
+    )
+  }
+  await consulta(`update auth.users set encrypted_password = crypt($2, gen_salt('bf')) where email = $1`, [correo, CLAVE])
+}
+
+const gerencia = await idDe(CUENTAS.gerencia)
+const administracion = await idDe(CUENTAS.administracion)
+const tesoreria = await idDe(CUENTAS.tesoreria)
+const ventas = await idDe(CUENTAS.ventas)
+const anio = (await uno(`select to_char((now() at time zone 'America/Lima')::date, 'YYYY') as a`)).a
+const { ruc } = await uno(
+  `select n::text as ruc from generate_series(20990150000::bigint, 20990199999::bigint) n
+    where public.ruc_es_valido(n::text) and not exists (select 1 from public.clientes c where c.numero_documento = n::text) limit 1`,
+)
+const CLIENTE = `TRANSPORTES DEL MARGEN ${sello} S.A.C.`
+const cliente = (
+  await uno(`insert into public.clientes (tipo_documento, numero_documento, razon_social, direccion_fiscal) values ('RUC', $1, $2, 'Av. de Prueba 345') returning id`, [ruc, CLIENTE])
+).id
+const carroceria = (await uno(`select id from public.tipos_carroceria where activo order by orden_secuencia limit 1`)).id
+const sede = (await uno(`select id from public.sedes order by nombre limit 1`)).id
+
+/** Una cotización de Ventas en soles, con su archivo en el almacenamiento del banco. */
+async function cotizacion(monto) {
+  const { id } = await uno('select gen_random_uuid() as id')
+  const { numero } = await uno(
+    `select n || '-' || $1 as numero from generate_series(3900, 8999) n
+      where not exists (select 1 from public.cotizaciones_pdf c where c.numero = n || '-' || $1) order by n limit 1`,
+    [anio],
+  )
+  const subir = async (ruta) => {
+    const contenido = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n', 'latin1')
+    const destino = join(ALMACEN, 'cotizaciones-pdf', ruta)
+    mkdirSync(dirname(destino), { recursive: true })
+    writeFileSync(destino, contenido)
+    await consulta(
+      `insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+       values ('cotizaciones-pdf', $1, $2::uuid, $2::text, jsonb_build_object('mimetype', 'application/pdf', 'size', $3::bigint))`,
+      [ruta, ventas, contenido.length],
+    )
+    return contenido.length
+  }
+  const ruta = `cot/${id}/${numero}.pdf`
+  const tamano = await subir(ruta)
+  await consulta(
+    `insert into public.cotizaciones_pdf (id, numero, cliente_id, tipo_carroceria_id, nombre_archivo, ruta_storage, mime_type, tamano_bytes, registrado_por, monto_venta, moneda)
+     values ($1, $2, $3, $4, $5, $6, 'application/pdf', $7, $8, $9, 'PEN')`,
+    [id, numero, cliente, carroceria, `${numero}.pdf`, ruta, tamano, ventas, monto],
+  )
+  return { id, numero, subir }
+}
+const unidad = async (codigo, placa) =>
+  (
+    await uno(
+      `insert into public.unidades (cliente_id, placa, marca, modelo, tipo_vehiculo, codigo_interno) values ($1, $2, 'VOLVO', 'FMX', 'VOLQUETE', $3) returning id`,
+      [cliente, placa, codigo],
+    )
+  ).id
+// Con la entrega comprometida hace meses, y antes que las de otra corrida: el Dashboard muestra las ocho que primero tienen que salir.
+const corridas = Number((await uno(`select count(*)::int as n from public.clientes where razon_social like 'TRANSPORTES DEL MARGEN %'`)).n)
+const orden = async (unidadId, tipo, descripcion, dias, cot = null) =>
+  uno(
+    `insert into public.ordenes_trabajo (sede_id, tipo_trabajo, descripcion, cliente_id, unidad_id, cotizacion_pdf_id, fecha_entrega_comprometida)
+     values ($1, $2, $3, $4, $5, $6, (now() at time zone 'America/Lima')::date - $7::int) returning id, numero`,
+    [sede, tipo, descripcion, cliente, unidadId, cot, dias + corridas * 5],
+  )
+const abrirEnElTaller = (id) => como(gerencia, `update public.ordenes_trabajo set estado = 'APROBADA' where id = $1 and estado = 'BORRADOR'`, [id])
+const caja = (
+  await uno(
+    `insert into public.cajas (nombre, tipo, banco, moneda, saldo_inicial, fecha_inicio, creado_por)
+     values ($1, 'BANCO', 'BANCO DE PRUEBA', 'PEN', 500000, (now() at time zone 'America/Lima')::date - 30, $2) returning id`,
+    [`Caja del margen ${sello}`, tesoreria],
+  )
+).id
+const egreso = (codigo, monto, que) =>
+  como(
+    tesoreria,
+    `select public.registrar_movimiento_caja(gen_random_uuid(), $1, (now() at time zone 'America/Lima')::date - 1, 'EGRESO', $2, $3, $4, null, null)`,
+    [caja, monto, que, codigo],
+  )
+/** Un gasto que Administración ya aprobó en esa OT: entra al costo del código con que se costea. */
+const gastoDeLaOt = (ot, monto, que) =>
+  consulta(
+    `insert into public.ot_gastos_areas (id, orden_id, area_id, tipo, descripcion, fecha, monto, moneda, comprobante_ruta, comprobante_nombre,
+                                         estado, registrado_por, revisado_por, revisado_en)
+     select g.id, $1::uuid, (select id from public.areas where codigo = 'ADM'), 'TRAMITE', $4, (now() at time zone 'America/Lima')::date, $2, 'PEN',
+            'ot/' || $1::text || '/gastos/' || g.id || '.pdf', 'banco.pdf', 'APROBADO', $3::uuid, $3::uuid, now()
+       from (select gen_random_uuid() as id) g`,
+    [ot, monto, administracion, que],
+  )
+
+// La unidad vendida en 118 000 con IGV (100 000 sin él), con 60 000 de costo, y sus dos OT aparte.
+const CODIGO = `MGN_A_${sello}`
+const cot = await cotizacion(118000)
+const unidadA = await unidad(CODIGO, `M${sello.slice(0, 2)}-${sello.slice(3)}`)
+const fabricacion = await orden(unidadA, 'FABRICACION', 'Volquete de prueba del margen', 400, cot.id)
+await como(gerencia, `update public.cotizaciones_pdf set estado = 'APROBADA' where id = $1`, [cot.id])
+await como(ventas, `select public.confirmar_igv_cotizacion($1, true)`, [cot.id])
+const garantia = await orden(unidadA, 'GARANTIA', 'Garantía: fuga en el pistón', 401)
+const mantenimiento = await orden(unidadA, 'MANTENIMIENTO', 'Mantenimiento de frenos', 402)
+for (const o of [fabricacion, garantia, mantenimiento]) await abrirEnElTaller(o.id)
+await egreso(CODIGO, 60000, 'Pago de prueba de la unidad')
+await gastoDeLaOt(garantia.id, 2000, 'Repuesto de la garantía (prueba)')
+await gastoDeLaOt(mantenimiento.id, 350, 'Trámite del mantenimiento (prueba)')
+
+// Otra unidad que se cierra con su cotización todavía sin aprobar: recién después tiene precio.
+const SIN_MARGEN = `MGN_B_${sello}`
+const unidadB = await unidad(SIN_MARGEN, `N${sello.slice(0, 2)}-${sello.slice(3)}`)
+const cotB = await cotizacion(11800)
+const otB = await orden(unidadB, 'FABRICACION', 'Unidad con la cotización por aprobar', 1, cotB.id)
+await abrirEnElTaller(otB.id)
+await egreso(SIN_MARGEN, 5000, 'Pago de prueba de la segunda unidad')
+await como(gerencia, `select public.cerrar_costeo_codigo($1, 'Entregada con la cotización por aprobar (prueba del banco)')`, [SIN_MARGEN])
+await como(gerencia, `update public.cotizaciones_pdf set estado = 'APROBADA' where id = $1`, [cotB.id])
+await como(ventas, `select public.confirmar_igv_cotizacion($1, true)`, [cotB.id])
+
+// Una unidad sin nada costeado, para el presupuesto fijado a mano.
+const SIN_COSTO = `MGN_C_${sello}`
+const otC = await orden(await unidad(SIN_COSTO, `P${sello.slice(0, 2)}-${sello.slice(3)}`), 'FABRICACION', 'Unidad sin costo todavía', 1)
+await abrirEnElTaller(otC.id)
+
+// Un código que nadie registró como unidad.
+const SUELTO = `MGN_SIN_UNIDAD_${sello}`
+await egreso(SUELTO, 75, 'Pago de prueba con un código sin unidad')
+
+const costoDe = async (codigo) =>
+  uno(
+    `select costo_pen::float as costo, margen_pct::float as margen, margen_pen::float as margen_pen, margen_cerrado_pct::float as cerrado, margen_cerrado_pen::float as cerrado_pen
+       from public.codigos_internos_costo_calculado($1)`,
+    [codigo],
+  )
+
+// --------------------------------------------------------------- navegador
+const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+const errores = []
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, url) {
+  await pagina.goto(url.startsWith('http') ? url : `${BASE}${url}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
+async function entrar(correo, viewport = { width: 1440, height: 900 }) {
+  const contexto = await navegador.newContext({ viewport, deviceScaleFactor: 2, isMobile: viewport.width < 500, hasTouch: viewport.width < 500, timezoneId: 'America/Lima' })
+  const pagina = await contexto.newPage()
+  pagina.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
+  })
+  await ir(pagina, '/ingresar')
+  await pagina.fill('input[type="email"]', correo)
+  await pagina.fill('input[type="password"]', CLAVE)
+  await Promise.all([pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}), pagina.click('button[type="submit"]')])
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  await quieta(pagina)
+  return { pagina, contexto }
+}
+const TELEFONO = { width: 390, height: 844 }
+const sobra = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+const texto = async (l) => limpio(await l.first().innerText({ timeout: 5000 }).catch(() => ''))
+const dato = (l, nombre) => l.first().getAttribute(nombre, { timeout: 5000 }).catch(() => null)
+const detalle = (codigo, vista) => `/codigos-internos/detalle?${new URLSearchParams({ codigo, ...(vista ? { vista } : {}) })}`
+const buscado = (codigo, mas = {}) => `/codigos-internos?${new URLSearchParams({ q: codigo, ...mas })}`
+const captura = (pagina, nombre) => pagina.screenshot({ path: join(CAPTURAS, `${nombre}.png`), fullPage: true })
+/** La misma pantalla en el teléfono: que no se salga de costado, y su captura. */
+async function enElTelefono(correo, paradas) {
+  const { pagina, contexto } = await entrar(correo, TELEFONO)
+  for (const [url, nombre] of paradas) {
+    await ir(pagina, url)
+    comprobar((await sobra(pagina)) <= 0, `a 390 px, ${nombre} no se sale de costado`)
+    await captura(pagina, `${nombre}-390`)
+  }
+  await contexto.close()
+}
+
+const abierto = await costoDe(CODIGO)
+comprobar(abierto.margen === 40, `la siembra deja el código con 40 % de margen (base ${abierto.margen})`)
+
+// ------------------------------------------------- 1. Gerencia cierra el costeo
+{
+  const { pagina, contexto } = await entrar(CUENTAS.gerencia)
+  await ir(pagina, buscado(CODIGO))
+  const fila = pagina.locator(`[data-codigo="${CODIGO}"]`)
+  comprobar((await texto(fila)).includes(`Margen a hoy ${pct(40)}`), 'abierto, la lista dice «Margen a hoy 40.0 %»')
+  comprobar((await fila.locator('[data-margen-hoy]').count()) === 0, 'y no repite el de hoy')
+  await ir(pagina, `/unidades/${unidadA}`)
+  const enLaFicha = await texto(pagina.locator('section[aria-label="Costo de la unidad"]'))
+  comprobar(
+    enLaFicha.includes(soles(60000)) && enLaFicha.includes('sus garantías y mantenimientos van aparte') && !enLaFicha.includes('incluidas'),
+    'la ficha de la unidad, abierta: lo del código, y que lo demás va aparte',
+  )
+  await captura(pagina, 'unidad-abierta-1440')
+  await ir(pagina, detalle(CODIGO))
+  comprobar(Number(await dato(pagina.locator('main [data-margen]'), 'data-margen')) === 40, 'el indicador del detalle dice 40 %')
+  comprobar((await texto(pagina.locator('main'))).includes('previsto al cotizar'), 'con el costeo abierto dice lo previsto al cotizar')
+  await pagina.click('[data-cerrar-costeo]')
+  await pagina.fill('#cierre-observacion', 'Unidad entregada al cliente (prueba del banco)')
+  await pagina.locator('[role="dialog"] button[type="submit"]').click()
+  await pagina.locator('[data-cierre="cerrado"]').waitFor({ timeout: 20000 }).catch(() => {})
+  comprobar((await pagina.locator('[data-cierre="cerrado"]').count()) === 1, 'Gerencia cierra el costeo con su botón')
+  const recien = await texto(pagina.locator('main'))
+  comprobar(recien.includes('Margen al cierre') && !recien.includes('hoy sería'), 'recién cerrado, «Margen al cierre» y nada del de hoy: es el mismo')
+  await contexto.close()
+}
+
+// ------------------------------------ 2. entra un pago después, y el del cierre no se mueve
+await egreso(CODIGO, 30000, 'Recibo que llegó tarde (prueba)')
+const cerrado = await costoDe(CODIGO)
+comprobar(cerrado.cerrado === 40 && cerrado.margen === 10, `la base: congelado ${cerrado.cerrado} %, hoy ${cerrado.margen} %`)
+{
+  const { pagina, contexto } = await entrar(CUENTAS.gerencia)
+  await ir(pagina, buscado(CODIGO, { costeo: 'cerrados' }))
+  const fila = pagina.locator(`[data-codigo="${CODIGO}"]`)
+  const enLista = await texto(fila)
+  comprobar(
+    Number(await dato(fila.locator('[data-margen]'), 'data-margen')) === 40 && enLista.includes(`Margen al cierre ${pct(40)} · ${soles(40000)}`),
+    'la lista sigue en «Margen al cierre 40.0 % · S/ 40,000.00»',
+  )
+  comprobar(enLista.includes(`hoy sería ${pct(10)}`), 'y aparte, «hoy sería 10.0 %»')
+  await captura(pagina, 'lista-cerrado-1440')
+
+  await ir(pagina, detalle(CODIGO))
+  const margenes = await pagina.locator('main [data-margen]').evaluateAll((es) => es.map((e) => e.dataset.margen))
+  comprobar(margenes.length === 1 && Number(margenes[0]) === 40, `el detalle pinta un solo margen, el congelado (${margenes.join(', ')})`)
+  const enDetalle = await texto(pagina.locator('main'))
+  comprobar(enDetalle.includes(`${soles(40000)} de ${soles(100000)} sin IGV`) && enDetalle.includes(`hoy sería ${pct(10)}`), 'con la venta de ese día y cuánto sería hoy')
+  comprobar((await texto(pagina.locator('[data-cierre="cerrado"]'))).includes(`margen ${pct(40)}`), 'la línea del cierre dice el mismo margen que el indicador')
+  comprobar(Number(await dato(pagina.locator('[data-despues-del-cierre]'), 'data-despues-del-cierre')) === 30000, 'y que el costo subió S/ 30,000.00')
+  await captura(pagina, 'detalle-cerrado-1440')
+
+  // Cerrado sin margen y con precio después: no se pinta el de hoy como si fuera el del cierre.
+  const b = await costoDe(SIN_MARGEN)
+  comprobar(b.cerrado === null && b.margen === 50, `la base: cerrado sin margen, hoy ${b.margen} %`)
+  await ir(pagina, buscado(SIN_MARGEN, { costeo: 'cerrados' }))
+  const filaB = await texto(pagina.locator(`[data-codigo="${SIN_MARGEN}"]`))
+  comprobar(filaB.includes('Se cerró sin margen') && filaB.includes(`hoy sería ${pct(50)}`), 'el cerrado sin margen lo dice en la lista')
+  await ir(pagina, detalle(SIN_MARGEN))
+  comprobar((await dato(pagina.locator('main [data-margen]'), 'data-margen')) === 'sin-margen', 'y en el detalle, «—» y no 50 %')
+  await captura(pagina, 'detalle-cerrado-sin-margen-1440')
+
+  // ------------------------------------------------- 5. lo que ninguna unidad lleva
+  await ir(pagina, '/codigos-internos?costeo=todos&ver=sin-unidad')
+  const pastilla = await texto(pagina.locator('a', { hasText: 'Sin unidad registrada' }))
+  const enPantalla = Number(pastilla.replace(/\D/g, ''))
+  // La lista la da la base con la cuenta de Gerencia; si alguna unidad los lleva se mira aparte, en su tabla.
+  const { rows: todos } = await como(
+    gerencia,
+    `select codigo from public.codigos_internos_resumen() union select codigo from public.codigos_internos_de_diseno() where planos + materiales + etapas > 0`,
+  )
+  const { n } = await uno(
+    `select count(*)::int as n from unnest($1::text[]) c
+      where c not in ('PLANTA', 'OFICINA', 'TODOS LOS ACTIVOS') and not public.es_codigo_de_ot(c)
+        and not exists (select 1 from public.unidades u where public.normalizar_codigo_interno(u.codigo_interno) = c)`,
+    [todos.map((t) => t.codigo)],
+  )
+  comprobar(enPantalla === n && enPantalla > 0, `«Sin unidad registrada» cuenta ${enPantalla} (base ${n})`)
+  comprobar((await texto(pagina.locator('[data-que-hacer-sin-unidad]'))).includes('regístrala con ese mismo código'), 'y dice qué hacer')
+  await ir(pagina, buscado(SUELTO, { ver: 'sin-unidad' }))
+  comprobar((await pagina.locator(`[data-codigo="${SUELTO}"]`).count()) === 1, 'el código sin unidad está en el filtro')
+  await ir(pagina, buscado(`MGN_C_${sello}`, { ver: 'sin-unidad' }))
+  comprobar((await pagina.locator('[data-codigo]').count()) === 0, 'y el que tiene unidad y OT, no')
+  await ir(pagina, buscado(`OT ${garantia.numero}`, { ver: 'sin-unidad' }))
+  comprobar((await pagina.locator('[data-codigo]').count()) === 0, 'ni el código de una garantía («OT N»)')
+  await ir(pagina, '/codigos-internos?ver=sin-unidad')
+  await captura(pagina, 'sin-unidad-1440')
+
+  // ------------------------------------------------- 7. el presupuesto de un código sin costo
+  await ir(pagina, `/ordenes/${otC.id}/expediente`)
+  await pagina.getByText('Fijar el presupuesto a mano', { exact: true }).first().click()
+  await pagina.fill('#presupuesto-monto', '80000')
+  await pagina.fill('#presupuesto-motivo', 'Adicional aprobado por el cliente (prueba)')
+  await pagina.getByRole('button', { name: 'Guardar el presupuesto' }).click()
+  const listo = pagina.locator('#costo [role="status"]', { hasText: 'presupuesto' })
+  await listo.first().waitFor({ timeout: 20000 }).catch(() => {})
+  const dice = await texto(listo)
+  comprobar(dice.includes('Se verá arriba con el primer costo del código') && !dice.includes('ya se ve'), `sin costo todavía, el aviso no dice que ya se ve: «${dice}»`)
+  await contexto.close()
+}
+
+// ----------------------------------------- 2 y 4. Administración: expediente, unidad y Dashboard
+{
+  const { pagina, contexto } = await entrar(CUENTAS.administracion)
+  await ir(pagina, `/ordenes/${fabricacion.id}/expediente`)
+  const enExpediente = await texto(pagina.locator('main'))
+  comprobar(enExpediente.includes(`Margen al cierre ${pct(40)} · ${soles(40000)}`), 'el indicador del expediente dice el margen al cierre')
+  const tarjeta = await texto(pagina.locator('[data-costo-del-codigo]'))
+  comprobar(tarjeta.includes('Margen al cierre') && tarjeta.includes(pct(40)) && tarjeta.includes(`hoy sería ${pct(10)}`), 'la tarjeta del costo, el congelado y cuánto sería hoy')
+  await captura(pagina, 'expediente-cerrado-1440')
+
+  await ir(pagina, `/unidades/${unidadA}`)
+  const seccion = await texto(pagina.locator('section[aria-label="Costo de la unidad"]'))
+  comprobar(seccion.includes(soles(90000)) && seccion.includes(`en ${soles(60000)}`) && !seccion.includes('incluidas'), 'la ficha: el costo del código a hoy y el del cierre')
+  comprobar(
+    seccion.includes('En garantías y mantenimientos') && seccion.includes(soles(2350)) && seccion.includes(`la unidad suma ${soles(92350)}`),
+    'lo que costaron la garantía y el mantenimiento, y lo que suma la unidad',
+  )
+  comprobar(seccion.includes('1 garantía y 1 mantenimiento') && !seccion.includes('mismo código'), 'y cuántas son')
+  const filaDe = (o) => texto(pagina.locator('tr', { has: pagina.locator(`a[href="/ordenes/${o.id}"]`) }))
+  comprobar((await filaDe(garantia)).includes(soles(2000)), 'la fila de la garantía, con lo suyo')
+  comprobar((await filaDe(mantenimiento)).includes(soles(350)), 'la del mantenimiento, con lo suyo')
+  comprobar((await filaDe(fabricacion)).includes('En el código'), 'la de fabricación, en el código')
+  comprobar(seccion.includes(`Margen al cierre ${pct(40)}`) && seccion.includes(`hoy sería ${pct(10)}`), 'la ficha de la unidad, el margen congelado')
+  await captura(pagina, 'unidad-1440')
+
+  await ir(pagina, '/')
+  const enTablero = async (o) => texto(pagina.locator(`a[href="/ordenes/${o.id}"]`, { has: pagina.locator('[data-costo-orden]') }))
+  const f = await enTablero(fabricacion)
+  comprobar(f.includes(`Margen al cierre ${pct(40)}`) && f.includes(`Hoy sería ${pct(10)}`), 'el Dashboard: la OT de fabricación con el margen congelado')
+  const g = await enTablero(garantia)
+  comprobar(g.includes(soles(2000)) && !g.includes(soles(90000)), 'la de garantía, con su costo y no con el de la unidad')
+  await captura(pagina, 'dashboard-1440')
+  await contexto.close()
+}
+{
+  // Ve costos, pero ni el precio ni las órdenes: la ficha no le muestra costo ni margen, como antes.
+  const { pagina, contexto } = await entrar(CUENTAS.general)
+  await ir(pagina, `/unidades/${unidadA}`)
+  const ficha = await texto(pagina.locator('main'))
+  comprobar(ficha.includes(CODIGO) && !/margen al cierre|margen a hoy|S\/ /i.test(ficha), 'Supervisión General abre la ficha y no ve ni un sol ni un margen')
+  await contexto.close()
+}
+{
+  // Costos y Materiales sí ve las órdenes: el costo del código y lo que va aparte, sin ningún margen.
+  const { pagina, contexto } = await entrar(CUENTAS.costos)
+  await ir(pagina, `/unidades/${unidadA}`)
+  const seccion = await texto(pagina.locator('section[aria-label="Costo de la unidad"]'))
+  comprobar(seccion.includes(soles(90000)) && seccion.includes(soles(2350)) && !/margen/i.test(seccion), 'Costos y Materiales ve los dos costos en la ficha, y ningún margen')
+  await ir(pagina, `/ordenes/${fabricacion.id}/expediente`)
+  const suExpediente = await texto(pagina.locator('main'))
+  comprobar(suExpediente.includes(fabricacion.numero) && !/margen al cierre|margen a hoy|hoy sería|se cerró sin margen/i.test(suExpediente), 'ni en el expediente')
+  await captura(pagina, 'expediente-costos-1440')
+  await contexto.close()
+}
+
+// ------------------------------------------------- 6. la corrección, por revisar y rechazada
+const corregir = async () => {
+  const ruta = `cot/${cot.id}/v2-${sello}.pdf`
+  await cot.subir(ruta)
+  await como(
+    ventas,
+    `update public.cotizaciones_pdf set monto_venta = 59000, motivo_correccion = 'El cliente pide descuento', ruta_storage = $2, nombre_archivo = 'v2.pdf', estado = 'POR_REVISAR' where id = $1`,
+    [cot.id, ruta],
+  )
+}
+const enFacturacion = async (insignia, frase, nombre) => {
+  const { pagina, contexto } = await entrar(CUENTAS.contabilidad)
+  await ir(pagina, '/contabilidad/facturacion')
+  const tarjeta = pagina.locator(`[data-cotizacion="${cot.numero}"]`)
+  const t = await texto(tarjeta)
+  comprobar(t.includes(insignia) && (await texto(tarjeta.locator('[data-correccion]'))).includes(frase), `Facturación: «${insignia}», y el aviso dice «${frase}»`)
+  comprobar(t.includes(`Total de venta: ${soles(118000)}`), 'el total sigue siendo el aprobado')
+  comprobar((await texto(pagina.locator(`[data-por-facturar="${CODIGO}"]`))).includes(insignia), `y en «Por facturar», «${insignia}»`)
+  await tarjeta.first().scrollIntoViewIfNeeded()
+  await tarjeta.first().screenshot({ path: join(CAPTURAS, `${nombre}-1440.png`) })
+  await contexto.close()
+}
+await corregir()
+await enFacturacion('En corrección', 'todavía no aprueba la versión nueva', 'facturacion-en-correccion')
+await como(gerencia, `update public.cotizaciones_pdf set estado = 'RECHAZADA', observacion = 'No va el descuento' where id = $1`, [cot.id])
+await enFacturacion('Corrección rechazada', 'Ventas tiene que subir otra', 'facturacion-rechazada')
+{
+  const { pagina, contexto } = await entrar(CUENTAS.gerencia)
+  await ir(pagina, detalle(CODIGO, 'facturacion'))
+  const tarjeta = await texto(pagina.locator(`[data-cotizacion="${cot.numero}"]`))
+  comprobar(tarjeta.includes('Tiene una corrección sin aprobar') && tarjeta.includes(soles(118000)), 'en el detalle del código, el total aprobado y que hay una corrección abierta')
+  await captura(pagina, 'detalle-factura-y-cobro-1440')
+  await contexto.close()
+}
+
+await enElTelefono(CUENTAS.gerencia, [
+  [buscado(CODIGO, { costeo: 'cerrados' }), 'lista-cerrado'],
+  ['/codigos-internos?ver=sin-unidad', 'sin-unidad'],
+  [detalle(CODIGO), 'detalle-cerrado'],
+  [detalle(CODIGO, 'facturacion'), 'detalle-factura-y-cobro'],
+])
+await enElTelefono(CUENTAS.administracion, [
+  [`/ordenes/${fabricacion.id}/expediente`, 'expediente-cerrado'],
+  [`/unidades/${unidadA}`, 'unidad'],
+  ['/', 'dashboard'],
+])
+await enElTelefono(CUENTAS.contabilidad, [[`/contabilidad/facturacion#${cot.id}`, 'facturacion-rechazada']])
+
+comprobar(errores.length === 0, `sin errores de consola${errores.length ? `: ${errores.slice(0, 3).join(' | ')}` : ''}`)
+await navegador.close()
+await base.end()
+console.log(fallas.length === 0 ? '\nTodo bien.' : `\n${fallas.length} fallas:\n- ${fallas.join('\n- ')}`)
+process.exit(fallas.length === 0 ? 0 : 1)

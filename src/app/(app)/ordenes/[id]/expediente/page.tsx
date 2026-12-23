@@ -286,7 +286,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
               pie={
                 faltanteDelCosto({ sinPrecio: delCodigo.sinPrecio, horasSinCosto: delCodigo.sinCosto, sinCambio: delCodigo.sinCambio })
                   ?? (delCodigo.margenPct !== null
-                    ? `Margen a hoy ${porcentajeYMonto(delCodigo.margenPct, delCodigo.margenPen, 'PEN', 1)} · el costo del código ${delCodigo.codigo}`
+                    ? `${delCodigo.cierre ? 'Margen al cierre' : 'Margen a hoy'} ${porcentajeYMonto(delCodigo.margenPct, delCodigo.margenPen, 'PEN', 1)} · el costo del código ${delCodigo.codigo}`
                     : `El costo del código ${delCodigo.codigo}`)
               }
               tono={delCodigo.sinPrecio + delCodigo.sinCosto + delCodigo.sinCambio > 0 ? 'aviso' : 'neutro'}
@@ -567,7 +567,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
                 </section>
               )}
               {puedeFijarPresupuesto && !delCodigo.cierre && (
-                <FijarPresupuesto ordenId={orden.id} manual={expediente.presupuesto?.origen === 'MANUAL'} />
+                <FijarPresupuesto ordenId={orden.id} manual={expediente.presupuesto?.origen === 'MANUAL'} seVe={delCodigo.presupuestoPen !== null} />
               )}
               {puede(perfil, 'codigos_internos.ver') && (
                 <p className="text-sm">
@@ -1284,6 +1284,7 @@ function PresupuestoDeLaCarroceria({
 /** El costo del código de la unidad: lo mismo que la lista de Códigos internos, con su cierre. */
 function CostoDelCodigo({ costo, verMargen }: { costo: CostoDeOrden; verMargen: boolean }) {
   const falta = faltanteDelCosto({ sinPrecio: costo.sinPrecio, horasSinCosto: costo.sinCosto, sinCambio: costo.sinCambio })
+  const hoySeria = costo.margenDeHoy ? ` · hoy sería ${porcentaje(costo.margenDeHoy.pct, 1)}` : ''
   return (
     <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
       <CifraMargen
@@ -1297,8 +1298,10 @@ function CostoDelCodigo({ costo, verMargen }: { costo: CostoDeOrden; verMargen: 
           valor={costo.margenPct === null ? '—' : porcentaje(costo.margenPct, 1)}
           pie={
             costo.margenPct === null
-              ? 'Sin cotización aprobada con precio, o sin costo todavía'
-              : `${costo.margenPen === null ? '' : `${moneda(costo.margenPen)} · `}sobre la cotización aprobada sin IGV`
+              ? costo.cierre
+                ? `Se cerró sin margen: no tenía cotización aprobada con precio${hoySeria}`
+                : 'Sin cotización aprobada con precio, o sin costo todavía'
+              : `${costo.margenPen === null ? '' : `${moneda(costo.margenPen)} · `}sobre la cotización aprobada sin IGV${hoySeria}`
           }
           tono={costo.margenPct !== null && costo.margenPct < 0 ? 'peligro' : undefined}
         />
