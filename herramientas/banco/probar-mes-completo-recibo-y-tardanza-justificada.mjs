@@ -7,7 +7,10 @@
  *      (su remuneración entera), con sus domingos y feriados; trabajó un domingo
  *      y la pantalla dice que va sin recargo. Carla cobra con recibo por
  *      honorarios: no entra y la pantalla la nombra con sus horas.
- *   2. Horas extras: las de Carla van aparte y solo se reservan.
+ *   2. Horas extras: las de Carla van aparte y solo se reservan. Al cargar su
+ *      recibo, la ventana dice las que caen en su periodo y lo que valen; a
+ *      Contabilidad, que carga el que falta, solo las horas. En Permisos, en
+ *      Tardanzas y en su hoja no se le promete ningún descuento de la planilla.
  *   3. Tardanzas: Ana tenía permiso un día que llegó tarde. RR. HH. la justifica
  *      con su motivo: la marca queda con su hora, deja de contar, y su hoja y la
  *      asistencia lo dicen. Gerencia la ve sin botón.
@@ -19,8 +22,8 @@
  *      quita mientras no tiene personas y se puede crear otra vez.
  *   7. Administración no puede quitar planillas ni justificar tardanzas.
  *
- * Necesita las cuentas `*.local@metalwork.test` de RR. HH., Gerencia y
- * Administración. Las personas y sus horas del mes pasado las crea el script,
+ * Necesita las cuentas `*.local@metalwork.test` de RR. HH., Gerencia,
+ * Administración, Contabilidad y Portería. Las personas y sus horas del mes pasado las crea el script,
  * inventadas y distintas en cada corrida; al terminar deja todo anulado para no
  * colarse en las otras sondas. Variables: BANCO_CLAVE, BASE
  * (http://localhost:3111), CAPTURAS, BANCO_BASE.
@@ -38,6 +41,8 @@ const CUENTAS = {
   rrhh: process.env.RRHH ?? 'rrhh.local@metalwork.test',
   gerencia: process.env.GERENCIA ?? 'gerencia.local@metalwork.test',
   administracion: process.env.ADMINISTRACION ?? 'administracion.local@metalwork.test',
+  contabilidad: process.env.CONTABILIDAD ?? 'contabilidad.local@metalwork.test',
+  porteria: process.env.PORTERIA ?? 'porteria.local@metalwork.test',
 }
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
@@ -132,6 +137,19 @@ for (const [i, dia] of deTaller.slice(0, 3).entries()) {
   )
   marcas[i] = { id, dia }
 }
+// Carla, que cobra con recibo, también llegó tarde tres veces y pidió un permiso.
+const marcasDeCarla = []
+for (const dia of deTaller.slice(0, 3)) {
+  const [{ id }] = await consulta(
+    `insert into public.asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, registrado_por) values ($1, $2, 'INGRESO', '08:40', 40, true, $3) returning id`,
+    [carla.id, dia, rrhhId],
+  )
+  marcasDeCarla.push(id)
+}
+const [{ id: permisoDeCarla }] = await consulta(
+  `insert into public.permisos_personal (trabajador_id, fecha, horas, motivo, registrado_por) values ($1, $2, 2, $3, $4) returning id`,
+  [carla.id, deTaller[2], `Trámite personal ${sello}`, rrhhId],
+)
 const [{ id: marcaDeAyer }] = await consulta(
   `insert into public.asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, registrado_por) values ($1, $2, 'INGRESO', '08:00', 0, false, $3) returning id`,
   [ana.id, ayer, rrhhId],
@@ -188,7 +206,10 @@ const rrhh = await entrar(CUENTAS.rrhh)
   const { pagina } = rrhh
   await abrir(pagina, '/planilla-diaria')
   const porEnviar = pagina.locator('[data-por-enviar]')
-  const deAna = await texto(porEnviar.locator('tr', { hasText: ana.nombres }))
+  const filaAna = porEnviar.locator('tr', { hasText: ana.nombres })
+  const resumido = await texto(filaAna.locator('[data-dias-de] summary'))
+  await filaAna.locator('[data-dias-de] summary').click()
+  const deAna = await texto(filaAna)
   const [suma] = await como(rrhhId, async () =>
     (
       await base.query(
@@ -202,12 +223,14 @@ const rrhh = await entrar(CUENTAS.rrhh)
   )
   comprobar(suma.mes === 240, `Ana no faltó en ${mes}: 240 h, su remuneración entera (${suma.mes} h, con ${suma.descansos} domingos y feriados)`)
   comprobar(suma.domingo === 8, `y el domingo que trabajó va aparte, 8 h (${suma.domingo})`)
+  comprobar(/ordinarias · .* de domingos y feriados/.test(resumido), `con el mes entero, su fila va resumida (${resumido})`)
   comprobar(/por domingo/.test(deAna), `la fila de Ana dice cuáles son sus domingos (${deAna.slice(0, 160)}…)`)
   const avisoDescanso = await texto(porEnviar.locator('[data-trabajo-en-descanso]'))
   comprobar(avisoDescanso.includes(ana.nombres) && /recargo/.test(avisoDescanso), `y la pantalla dice que trabajó un domingo, sin recargo todavía (${avisoDescanso})`)
   const fuera = await texto(porEnviar.locator('[data-fuera-por-recibo]'))
   comprobar(fuera.includes(carla.nombres) && fuera.includes('40 h'), `Carla cobra con recibo: no entra y se dice con sus 40 h (${fuera.slice(0, 200)})`)
   comprobar((await porEnviar.locator('table').filter({ hasText: carla.nombres }).count()) === 0, 'y no está en la lista de lo que se envía')
+  await filaAna.locator('[data-dias-de] summary').click()
   await captura(pagina, 'planilla-diaria-1440')
 
   // ------------------------------------------------ 2. Las horas extras
@@ -218,6 +241,55 @@ const rrhh = await entrar(CUENTAS.rrhh)
   comprobar((await pagina.locator('[data-por-decidir]').getByText(carla.nombres).count()) === 0, 'y no entre las que se pagan en la planilla')
   comprobar((await filaCarla.locator('[data-decidir="PAGAR"]').count()) === 0 && (await filaCarla.getByRole('button', { name: /Reservar/ }).count()) === 1, 'solo se pueden reservar')
   await captura(pagina, 'horas-extras-1440')
+
+  // ------------------------------------------------ 2b. Su recibo dice las extras que nadie sumó
+  const conExtras = deTaller[1]
+  await abrir(pagina, '/rrhh/recibos-por-honorarios')
+  await pagina.locator('[data-cargar-rxh]').click()
+  const recibo = ventana(pagina)
+  await recibo.locator('select[name="trabajador_id"]').selectOption(carla.id)
+  comprobar((await recibo.locator('input[name="desde"]').inputValue()) !== '', 'al elegir a la persona, el periodo se propone')
+  await recibo.locator('input[name="desde"]').fill(desde)
+  await recibo.locator('input[name="hasta"]').fill(hasta)
+  const extras = recibo.locator('[data-extras-sin-sumar]')
+  const dicen = await texto(extras)
+  comprobar(/Tiene 2 h extras/.test(dicen) && /25[.,]00/.test(dicen), `la ventana dice sus 2 h extras de ese periodo y lo que valen (${dicen})`)
+  await captura(pagina, 'recibo-extras-1440', {})
+  await recibo.locator('input[name="monto"]').fill('1225')
+  comprobar((await texto(extras)) === '', 'sumadas al monto, deja de avisar')
+  await recibo.locator('input[name="monto"]').fill('1200')
+  await recibo.locator('input[name="hasta"]').fill(desde)
+  comprobar(conExtras > desde && (await texto(extras)) === '', `y un periodo que no las toca tampoco avisa (son del ${conExtras})`)
+  await recibo.getByRole('button', { name: 'Cancelar' }).click()
+  await cerrada(pagina)
+
+  // ------------------------------------------------ 2c. A Carla no se le promete un descuento de la planilla
+  await abrir(pagina, '/rrhh/permisos')
+  await pagina.locator(`[data-descontar="${permisoDeCarla}"]`).first().click()
+  const promete = await texto(ventana(pagina))
+  comprobar(/Cobra con recibo por honorarios/.test(promete) && !/próxima planilla/.test(promete), `descontar su permiso no promete restarlo en la planilla (${promete.slice(0, 260)})`)
+  await captura(pagina, 'permiso-con-recibo-1440', {})
+  await ventana(pagina).getByRole('button', { name: 'Cancelar' }).click()
+  await abrir(pagina, `/rrhh/tardanzas?mes=${mes}`)
+  const deCarla = await texto(pagina.locator(`tr[data-tardanzas="${carla.id}"]`))
+  comprobar(/Cobra con recibo: no se le resta/.test(deCarla), `Tardanzas lo dice en su fila (${deCarla})`)
+  await abrir(pagina, `/rrhh/personal/${carla.id}?mes=${mes}`)
+  const cifras = await texto(pagina.locator('[data-cifras-hoja]'))
+  comprobar(/cobra con recibo: no se le resta/.test(cifras) && !/se descuenta/.test(cifras), `y su hoja también (${cifras.slice(0, 160)})`)
+  await captura(pagina, 'hoja-con-recibo-1440')
+}
+{
+  const { pagina, contexto, errores } = await entrar(CUENTAS.contabilidad)
+  await abrir(pagina, '/rrhh/recibos-por-honorarios')
+  await pagina.locator('[data-cargar-rxh]').click()
+  const recibo = ventana(pagina)
+  await recibo.locator('select[name="trabajador_id"]').selectOption(carla.id)
+  await recibo.locator('input[name="desde"]').fill(desde)
+  await recibo.locator('input[name="hasta"]').fill(hasta)
+  const dicen = await texto(recibo.locator('[data-extras-sin-sumar]'))
+  comprobar(/2 h extras/.test(dicen) && !/S\//.test(dicen), `Contabilidad ve las horas, no lo que valen (${dicen})`)
+  comprobar(errores.length === 0, `Contabilidad sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+  await contexto.close()
 }
 
 {
@@ -237,11 +309,12 @@ const rrhh = await entrar(CUENTAS.rrhh)
   await ventana(pagina).waitFor()
   const motivo = await ventana(pagina).locator('textarea[name="motivo"]').inputValue()
   comprobar(motivo.includes(motivoDelPermiso), `la ventana propone el permiso como motivo (${motivo})`)
+  comprobar(/confirma que era para entrar más tarde/.test(await texto(ventana(pagina).locator('[data-confirma-el-permiso]'))), 'y pide confirmar que el permiso era para entrar más tarde')
   await captura(pagina, 'tardanzas-ventana-1440', {})
   await ventana(pagina).getByRole('button', { name: 'Justificar', exact: true }).click()
   await cerrada(pagina)
   const [enBase] = await consulta(
-    `select es_tardanza, tardanza_minutos::int minutos, to_char(hora, 'HH24:MI') hora, tardanza_motivo motivo, tardanza_justificada_por quien, tardanza_justificada_en is not null justificada from public.asistencias where id = $1`,
+    `select es_tardanza, tardanza_minutos::int minutos, to_char(hora, 'HH24:MI') hora, (select motivo from public.tardanzas_justificadas j where j.id = a.id) motivo, tardanza_justificada_por quien, tardanza_justificada_en is not null justificada from public.asistencias a where id = $1`,
     [marca.id],
   )
   comprobar(
@@ -249,7 +322,11 @@ const rrhh = await entrar(CUENTAS.rrhh)
     `en la base queda justificada con quién y por qué, y la marca con su hora (${JSON.stringify(enBase)})`,
   )
   comprobar(enBase.es_tardanza === false, 'y ya no cuenta como tardanza')
-  comprobar(/justificad/i.test(await texto(pagina.locator('[data-cada-tardanza] [role="status"]'))), 'la tarjeta lo dice')
+  const dicho = await texto(pagina.locator('[data-cada-tardanza] [role="status"]'))
+  comprobar(dicho.includes(ana.nombres) && dicho.includes(ddmm(marca.dia)), `la tarjeta dice de quién y de qué día (${dicho})`)
+  const [porteria] = await consulta('select id from public.usuarios where correo = $1', [CUENTAS.porteria])
+  const ve = await como(porteria.id, async () => (await base.query(`select (select count(*)::int from public.asistencias where id = $1) marca, (select count(*)::int from public.tardanzas_justificadas) motivos`, [marca.id])).rows[0])
+  comprobar(ve.marca === 1 && ve.motivos === 0, `Portería ve la marca y no el motivo (${JSON.stringify(ve)})`)
   const despues = await texto(resumenDeAna)
   comprobar(!/120[.,]00/.test(despues) && /Le falta 1/.test(despues), `con dos, Ana ya no tiene descuento (${despues})`)
   await pagina.locator('[data-justificadas] summary').click()
@@ -319,6 +396,7 @@ const rrhh = await entrar(CUENTAS.rrhh)
     const quitar = pagina.locator('[data-quitar-planilla]').first()
     await quitar.waitFor({ timeout: 20000 })
     const [creada] = await cuantas()
+    if (vez === 2) comprobar((await pagina.getByText(/^Se quitó la planilla/).count()) === 0, 'crear la siguiente se lleva el aviso de la quitada')
     comprobar(creada?.moneda === 'PEN', `${vez === 1 ? 'se crea' : 'se vuelve a crear'} la de este mes, en soles`)
     if (vez === 1) {
       await captura(pagina, 'planillas-1440')
@@ -334,6 +412,7 @@ const rrhh = await entrar(CUENTAS.rrhh)
     comprobar((await cuantas()).length === 0, 'y se quita con su botón')
     const dicho = await texto(pagina.getByText(/^Se quitó la planilla de taller/))
     comprobar(dicho !== '', `la pantalla lo dice (${dicho})`)
+    comprobar((await seccion.getByRole('status').filter({ hasText: /crea/i }).count()) === 0, 'y ya no dice que se creó')
   }
   const conGente = await consulta(`select p.id from public.planillas p where exists (select 1 from public.planilla_personas d where d.planilla_id = p.id)`)
   let sinBoton = true
@@ -388,7 +467,8 @@ await navegador.close()
 // ------------------------------------------------ al terminar, lo de la prueba deja de contar
 const deLaPrueba = 'Prueba del banco: se deja anulado al terminar'
 await como(rrhhId, () => base.query('select public.rrhh_anular_permiso($1, $2)', [permiso, deLaPrueba])).catch((e) => fallas.push(`no se anuló el permiso: ${e.message}`))
-for (const id of [marcaDeAyer, ...Object.values(marcas).map((m) => m.id)]) {
+await como(rrhhId, () => base.query('select public.rrhh_anular_permiso($1, $2)', [permisoDeCarla, deLaPrueba])).catch((e) => fallas.push(`no se anuló el permiso de Carla: ${e.message}`))
+for (const id of [marcaDeAyer, ...marcasDeCarla, ...Object.values(marcas).map((m) => m.id)]) {
   await como(rrhhId, () => base.query('select public.anular_asistencia($1, $2)', [id, deLaPrueba])).catch((e) => fallas.push(`no se anuló la marca: ${e.message}`))
 }
 await base.query('begin')
