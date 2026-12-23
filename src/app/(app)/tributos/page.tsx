@@ -24,12 +24,12 @@ import {
   type OtraOrden,
   type VistaTributos,
 } from '@/lib/dominio/tributos'
-import { diaLima, fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
+import { diaLima, fecha, fechaHora, hoyLima, moneda, sumarDias } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
 
 import { EnlaceArchivo } from '../subcontratos/enlace-archivo'
 import { Vencimiento } from '../tesoreria/vencimiento'
-import { AnularOrden, AnularPagoDeOrden, DecidirOrden, EmitirOrden, EstadoDeLasOrdenes, PagarOrden, PagoQueNoEntro } from './formularios'
+import { AnularOrden, AnularPagoDeOrden, DecidirOrden, EmitirOrden, EstadoDeLasOrdenes, PagarOrden, PagoQueNoEntro, PagosDeAnuladas } from './formularios'
 
 export const metadata = { title: 'Pago de tributos' }
 
@@ -110,6 +110,12 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
     .filter((o) => o.enQueVa !== 'ANULADA' && o.enQueVa !== 'RECHAZADA')
     .map(resumida)
     .reverse()
+  // La orden que anularon mientras Tesorería la pagaba se fue de su pestaña: lo
+  // dice arriba. Una semana basta, el aviso vive en la pestaña del navegador.
+  const muestraLasAnuladas = ver === 'anuladas' || ver === 'todas'
+  const anuladasHacePoco = enVista('anuladas')
+    .filter((o) => o.anulada_en && diaLima(o.anulada_en) >= sumarDias(hoy, -7))
+    .map(({ id, numero }) => ({ id, numero }))
   const rechazadas = [...porReemitir].sort((a, b) => (b.decidida_en ?? '').localeCompare(a.decidida_en ?? '')).map(resumida)
 
   return (
@@ -126,7 +132,7 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
         }
         migas={[{ titulo: 'Contabilidad' }, { titulo: 'Pago de tributos' }]}
         acciones={emite && <EmitirOrden hoy={hoy} vigentes={vigentes} rechazadas={rechazadas} />}
-        estado={emite || aprueba ? <EstadoDeLasOrdenes /> : undefined}
+        estado={emite || aprueba ? <EstadoDeLasOrdenes /> : paga && !muestraLasAnuladas ? <PagosDeAnuladas ordenes={anuladasHacePoco} /> : undefined}
       />
       <IrALaTarjetaDelAviso siNoEsta="La orden del aviso no está en lo que se ve aquí: cambió de estado. Mírala en las otras pestañas." />
 

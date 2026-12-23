@@ -5,7 +5,7 @@ import { consultarEnvio } from '@/app/(app)/acciones-envio'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
 import { contarLoQueEntro, MAXIMO_PENDIENTES, type ClaveDelEnvio, type LoQueEntro } from '@/lib/dominio/envios'
 import { cuentaDeEnvios } from '@/lib/dominio/envios-en-camino'
-import { alCerrarLaVentana, anotarQueSePoneAlDia, cuandoSeCerro, hayVentanaAbierta, laRecargaSeLlevoLaVentana, trabarLaVentana, vecesQueSeCerro, type TrabaDeLaVentana } from '@/lib/ventanas-abiertas'
+import { alCerrarLaVentana, anotarQueSePoneAlDia, cuandoSeCerro, hayVentanaAbierta, laRecargaSeLlevoLaVentana, tituloDeLaVentana, trabarLaVentana, vecesQueSeCerro, type TrabaDeLaVentana } from '@/lib/ventanas-abiertas'
 
 type Exito<T> = Extract<ResultadoAccion<T>, { ok: true }>
 
@@ -62,6 +62,16 @@ export const esPorSesionCerrada = (motivo: string | null | undefined) => motivo 
  * desde aquí no sirve: hay que recargar.
  */
 export const SE_ACTUALIZO_EL_SISTEMA = 'El sistema se actualizó mientras tenías la pantalla abierta. Copia lo escrito y vuelve a cargar la pantalla.'
+
+/** Lo mismo cuando la ventana o el formulario ya no está: no hay nada escrito que copiar. */
+export const SE_ACTUALIZO_SIN_VENTANA = 'el sistema se actualizó mientras tenías la pantalla abierta. Vuelve a cargar la pantalla y envíalo otra vez.'
+
+/** Y lo mismo con la sesión cerrada (`SESION_CERRADA`): no hay un «desde aquí». */
+export const SE_CERRO_SIN_VENTANA = 'tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo.'
+
+/** El motivo, dicho donde lo escrito ya no está a la vista. También el de la ventana con fotos (`SE_ACTUALIZO_CON_FOTOS`). */
+export const sinNadaQueCopiar = (motivo: string) =>
+  /^El sistema se actualizó.*Copia lo escrito/.test(motivo) ? SE_ACTUALIZO_SIN_VENTANA : motivo === SESION_CERRADA ? SE_CERRO_SIN_VENTANA : motivo
 
 /** La fila de una tanda que no salió por eso: la causa la dice una sola vez el resumen. */
 export const NO_SALIO_SE_ACTUALIZO = 'No salió: el sistema se actualizó.'
@@ -246,11 +256,15 @@ export async function mientrasSeEnvia<T>(
 /**
  * Las acciones cuyo desenlace con la ventana cerrada ya se dice junto al botón
  * que la abre (`useFotosDelEnvio`): `useAccion` no se lo da al aviso de arriba.
+ * `alVolver`: se guarda y se dice ahí también cuando la persona se fue de la
+ * pantalla y vuelve, así que la línea de arriba (`IdaQueNoSalio`) no lo repite.
  */
 const seDiceJuntoAlBoton = new WeakSet<object>()
+const seDiceAlVolver = new WeakSet<object>()
 
-export function dichoJuntoAlBoton<F extends object>(accion: F): F {
+export function dichoJuntoAlBoton<F extends object>(accion: F, { alVolver }: { alVolver: boolean }): F {
   seDiceJuntoAlBoton.add(accion)
+  if (alVolver) seDiceAlVolver.add(accion)
   return accion
 }
 
@@ -544,6 +558,14 @@ export type SiSeVa = { que: string; enlace: string; yaEntro?: () => { url: strin
  */
 export const SI_SE_VA_DE_LA_PANTALLA: SiSeVa = { que: 'lo que enviaste', enlace: 'Volver adonde lo enviaste' }
 
+/**
+ * Lo mismo para lo que se envió desde una ventana: se nombra con su título, que
+ * dice de cuál es («Pagar la orden TR-0012»). La que tiene su nombre
+ * (`siSeVa` de `Opciones`) lo conserva.
+ */
+const deLaVentana = (siSeVa: SiSeVa, titulo: string | null): SiSeVa =>
+  titulo && siSeVa === SI_SE_VA_DE_LA_PANTALLA ? { ...siSeVa, que: `${siSeVa.que} en «${titulo}»` } : siSeVa
+
 const conMayuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`
 
 /**
@@ -589,7 +611,7 @@ export function decirElRechazoSiSeFue(
   if (!arriba && !enDuda && de && idaQueNoSalio && aMediasAlSalir.get(de) === idaQueNoSalio) return
   if (arriba) return ponerIdaQueNoSalio({ dice: arriba, enlace, url: desde.direccion, rechazo: true, de, tono: 'aviso', documento })
   // «No se guardó: en otra pestaña…» ya lo dice la frase de delante.
-  const porque = conMayuscula(motivo.replace(/^No se guardó: /, ''))
+  const porque = conMayuscula(sinNadaQueCopiar(motivo).replace(/^No se guardó: /, ''))
   // Con la sesión cerrada, este envío no entró; uno de antes sin respuesta, quizás sí.
   if (esPorSesionCerrada(motivo)) {
     const dice = `${conMayuscula(que)} no se guardó esta vez: tu sesión se cerró. Entra con tu contraseña y mira si ya estaba antes de repetirlo.`
@@ -618,7 +640,7 @@ export function decirElRechazoSiSeFue(
 export function decirQueYaHabiaEntradoSiSeFue(desde: Partida, { que, enlace }: SiSeVa, ida?: { url: string; enlace: string }, de?: DeFormulario) {
   if (!seFueDelFormulario(desde, de)) return
   // «Lo que enviaste ya había quedado la primera vez que lo enviaste»: sin nombre, sin la vez.
-  const vez = que === SI_SE_VA_DE_LA_PANTALLA.que ? 'la primera vez' : 'la primera vez que lo enviaste'
+  const vez = que.startsWith(SI_SE_VA_DE_LA_PANTALLA.que) ? 'la primera vez' : 'la primera vez que lo enviaste'
   ponerIdaQueNoSalio({
     dice: `${conMayuscula(que)} ya había quedado ${vez}; lo que cambiaste después no se guardó.`,
     enlace: ida?.enlace ?? enlace,
@@ -817,8 +839,9 @@ type Opciones = {
    * Si su rechazo vuelve cuando la persona ya pidió otra pantalla, arriba se
    * dice qué no se guardó (`que`, «la orden») y `enlace` vuelve al formulario
    * (`decirElRechazoSiSeFue`). Sin decirlo, «lo que enviaste»
-   * (`SI_SE_VA_DE_LA_PANTALLA`); `null`, lo que sigue a la vista aunque la
-   * persona cambie de pantalla (los avisos de la campana).
+   * (`SI_SE_VA_DE_LA_PANTALLA`), y desde una ventana, «lo que enviaste en» y su
+   * título; `null`, lo que sigue a la vista aunque la persona cambie de
+   * pantalla (los avisos de la campana).
    */
   siSeVa?: SiSeVa | null
   /**
@@ -1001,12 +1024,18 @@ export function useAccion<T = never>(
    * al reabrirla se limpia o se suelta—: el aviso de arriba dice su motivo en
    * vez de mandar a leer un aviso que no existe (funcionalidad H1 de la
    * trigesimoquinta pasada). Salvo que se diga junto al botón (`conFotos`).
+   *
+   * Si la persona ya pidió otra pantalla, la ventana se va con el rechazo
+   * adentro y nada lo decía: «Armar la etapa» rechazada, el subcontrato que
+   * quedó sin respuesta (auditoría del PR 439). Lo dice la línea de arriba,
+   * igual que el del formulario sin ventana (`dicho`), salvo el que se guarda
+   * para decirlo junto a su botón al volver (`dichoJuntoAlBoton`).
    */
   async function despuesDelRechazo(
     salida: ResultadoAccion<T>,
     desde: Partida,
     lanzo: boolean,
-    { entro, noEntro, otraVezAMedias, de, datos }: { entro: () => void; noEntro: (motivo: string) => void; otraVezAMedias: () => void; de: DeFormulario; datos: FormData },
+    { entro, noEntro, otraVezAMedias, de, dicho, datos }: { entro: () => void; noEntro: (motivo: string) => void; otraVezAMedias: () => void; de: DeFormulario; dicho: SiSeVa | null; datos: FormData },
   ) {
     if (salida.ok) return
     const { ventana } = desde
@@ -1044,15 +1073,15 @@ export function useAccion<T = never>(
     if (alDiaYa && !suVentana() && montado.current) traba.current = anotarQueSePoneAlDia(siSeVa?.que ?? SI_SE_VA_DE_LA_PANTALLA.que)
     if (salida.arriba) otraVezAMedias()
     if (yaEntro) entro()
-    else if (desdeVentana && ventana !== vecesQueSeCerro() && !seDiceJuntoAlBoton.has(accion)) noEntro(salida.error)
+    else if (desdeVentana && (ventana !== vecesQueSeCerro() || pidioOtraPantalla(desde)) && !seDiceJuntoAlBoton.has(accion)) noEntro(sinNadaQueCopiar(salida.error))
     if (alDiaYa) iniciar(() => refrescarSiEsDeLaPestana(router))
     const ponerAlDia = refrescar && !alDiaYa && (yaEntro || salida.alCerrarSePoneAlDia || (pudoEntrar && desdeVentana))
+    if (dicho && (!desdeVentana || (pidioOtraPantalla(desde) && !seDiceAlVolver.has(accion)))) {
+      if (yaEntro) decirQueYaHabiaEntradoSiSeFue(desde, dicho, dicho.yaEntro?.(), de)
+      else decirElRechazoSiSeFue(desde, salida.error, dicho, { de, arriba: salida.arriba, documento: salida.documento })
+    }
     if (!desdeVentana) {
       if (yaEntro) alYaEntrar?.()
-      if (siSeVa) {
-        if (yaEntro) decirQueYaHabiaEntradoSiSeFue(desde, siSeVa, siSeVa.yaEntro?.(), de)
-        else decirElRechazoSiSeFue(desde, salida.error, siSeVa, { de, arriba: salida.arriba, documento: salida.documento })
-      }
       if (ponerAlDia) iniciar(() => refrescarSiEsDeLaPestana(router))
       return
     }
@@ -1092,11 +1121,16 @@ export function useAccion<T = never>(
     enCurso.current = true
     setResultado(null)
     trabar(corrige && hayVentanaAbierta() ? { trabada: true, guardado: false } : null)
-    const de: DeFormulario = { instancia, campos: camposDe(formulario ?? datos, documento), nombre: siSeVa ? nombreDe(siSeVa, documento) : undefined, documento, propio: opciones.documento }
+    // La ventana de cada fila manda los mismos campos: su título dice cuál es, y
+    // el envío de la orden B no se lleva la línea de la A.
+    const titulo = tituloDeLaVentana()
+    const dicho = siSeVa && deLaVentana(siSeVa, titulo)
+    const campos = camposDe(formulario ?? datos, documento)
+    const de: DeFormulario = { instancia, campos: titulo ? `${campos}«${titulo}»` : campos, nombre: dicho ? nombreDe(dicho, documento) : undefined, documento, propio: opciones.documento }
     const desde: Partida = { ...partida(), de }
 
     iniciar(() => mientrasSeEnvia(async (entro, noEntro, otraVezAMedias) => {
-      const desenlace = { entro, noEntro, otraVezAMedias, de, datos }
+      const desenlace = { entro, noEntro, otraVezAMedias, de, dicho, datos }
       // Mientras Next navega por la redirección de la acción, el botón sigue
       // bloqueado: soltarlo dejaba pasar un segundo envío en ese instante.
       let soltar = true
@@ -1176,7 +1210,7 @@ export function useAccion<T = never>(
       } finally {
         if (soltar) enCurso.current = false
       }
-    }, desde.ventana === null ? de : undefined))
+    }, de))
   }
 
   return {

@@ -103,6 +103,29 @@ export function PagoQueNoEntro({ ordenId }: { ordenId: string }) {
   return <EstadoDelEnvio id={`pago-que-no-entro-${ordenId}`} sigue={sigue} desenlace={desenlace} registro="El pago" />
 }
 
+/**
+ * Lo mismo arriba, en la pestaña que no muestra las anuladas: Tesorería paga
+ * desde «En Tesorería», y de ahí la fila se iba con la orden, sin que nada
+ * dijera que su pago no se registró.
+ */
+export function PagosDeAnuladas({ ordenes }: { ordenes: { id: string; numero: string }[] }) {
+  return ordenes.map((o) => <PagoDeUnaAnulada key={o.id} orden={o} />)
+}
+
+function PagoDeUnaAnulada({ orden }: { orden: { id: string; numero: string } }) {
+  const { desenlace, sigue } = useLoQueDiceLaVentana(claveDelPago(orden.id))
+  return (
+    <div className={desenlace && !sigue ? 'flex flex-wrap items-baseline gap-x-2' : 'contents'} data-pago-de-anulada={desenlace ? orden.numero : undefined}>
+      <EstadoDelEnvio id={`pago-de-anulada-${orden.id}`} sigue={sigue} desenlace={desenlace} registro={`El pago de la orden ${orden.numero}`} className="text-sm" />
+      {desenlace && !sigue && (
+        <Link href={rutaDeLaOrden(orden.id)} className="text-sm font-medium text-acento underline underline-offset-2">
+          Ver la orden
+        </Link>
+      )}
+    </div>
+  )
+}
+
 /** La orden que Gerencia rechazó: la nueva sale con sus datos, para cambiar lo que estaba mal. */
 export type OrdenRechazada = {
   id: string

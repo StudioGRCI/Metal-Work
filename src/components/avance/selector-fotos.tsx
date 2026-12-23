@@ -17,11 +17,13 @@ import {
   partida,
   quitarConLaCuenta,
   SE_ACTUALIZO_EL_SISTEMA,
+  SE_ACTUALIZO_SIN_VENTANA,
+  SE_CERRO_SIN_VENTANA,
   seCerroLaSesion,
-  SESION_CERRADA,
   SesionCerrada,
   sigueDondeSalio,
   SIN_RESPUESTA,
+  sinNadaQueCopiar,
   vigilarLaVersion,
 } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
@@ -209,14 +211,12 @@ export type Desenlace = {
 }
 
 const CORTADO_OTRA_CUENTA = 'en otra pestaña entró otra cuenta. Cuando vuelva la tuya, vuelve a enviarlo.'
-const CORTADO_SIN_SESION = 'tu sesión se cerró. Entra con tu contraseña en otra pestaña y vuelve a enviarlo.'
 
 // La pestaña es de antes del último despliegue (`SE_ACTUALIZO_EL_SISTEMA`): en
 // la ventana, y junto al botón si se cerró mientras se enviaba. Las fotos se
 // quitan, así que se dice que hay que elegirlas otra vez. También el reporte diario.
 export const SE_ACTUALIZO_CON_FOTOS =
   'El sistema se actualizó mientras tenías la pantalla abierta: no se registró. Copia lo escrito, vuelve a cargar la pantalla y elige las fotos otra vez.'
-const SE_ACTUALIZO_SIN_VENTANA = 'el sistema se actualizó mientras tenías la pantalla abierta. Vuelve a cargar la pantalla y envíalo otra vez.'
 
 /** El registro entró, pero sus fotos no (`fotosSueltas` de la acción): ninguna fila las nombra. */
 const entroSinFotos = (datos: unknown) =>
@@ -264,7 +264,9 @@ const entroSinFotos = (datos: unknown) =>
  * se dice también al volver, si la persona cerró la ventana y pasó a otra pestaña
  * o pantalla (`useEstadoCompartido`): el pago de un tributo que no entró no se
  * decía en ningún lado. Si se desmonta con la ventana abierta y el envío en
- * camino («Atrás»), cuenta como cerrada, como en `useEnvioDeLaVentana`.
+ * camino («Atrás»), cuenta como cerrada, como en `useEnvioDeLaVentana`. Sin
+ * `guardar`, si la persona se fue de la pantalla lo dice la línea de arriba
+ * (`useAccion`), y las fotos de un rechazo se quitan al desmontarse la ventana.
  * `seActualizo`, lo que se dice en una pestaña de antes del último despliegue
  * donde no hay nada escrito que copiar (`VentanaDeFoto`).
  */
@@ -318,13 +320,18 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
 
   function conFotos<T>(accion: (previo: unknown, datos: FormData) => Promise<ResultadoAccion<T>>) {
     // Cómo terminó con la ventana cerrada lo dice `EstadoDelEnvio`: el aviso de arriba manda aquí.
-    return dichoJuntoAlBoton(async (previo: unknown, datos: FormData): Promise<ResultadoAccion<T>> => {
+    const enviar = async (previo: unknown, datos: FormData): Promise<ResultadoAccion<T>> => {
       const este: Intento = { fotos, sinVentana: false, termino: false }
       const desde = partida()
       intento.current = este
       const decir = (como: Desenlace) => {
-        if (este.sinVentana) setDesenlace(como)
-        else if (guardar && !sigueDondeSalio(desde)) este.alIrse = () => setDesenlace(como)
+        if (este.sinVentana) return setDesenlace(como)
+        if (sigueDondeSalio(desde)) return
+        este.alIrse = () => {
+          // Rechazado, y la ventana se fue con sus fotos: nadie las va a nombrar.
+          if (como.tono === 'no-entro') quitarFotosSueltas(bucket, este.fotos.filter((f) => !(f.ruta && enDuda.current.has(f.ruta))))
+          if (guardar) setDesenlace(como)
+        }
       }
       for (const f of fotos) enCamino.current.add(f)
       const dudar = () => {
@@ -340,7 +347,7 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
         else if (este.sinVentana) quitarFotosSueltas(bucket, este.fotos)
         // «Ya quedó la primera vez» no es un rechazo: se dice sin rojo, y que lo
         // cambiado al reenviarlo no se guardó (vigesimoséptima pasada).
-        if (!r.ok) decir({ tono: yaEntro ? 'ya-entro' : enDudaR ? 'en-duda' : 'no-entro', motivo: r.error })
+        if (!r.ok) decir({ tono: yaEntro ? 'ya-entro' : enDudaR ? 'en-duda' : 'no-entro', motivo: sinNadaQueCopiar(r.error) })
         return r
       } catch (e) {
         // Una pestaña de antes del último despliegue: el servidor no conoce la
@@ -360,7 +367,7 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
           return { ok: false, error: conFotosQueElegir ? seActualizo : SE_ACTUALIZO_EL_SISTEMA }
         }
         // Lo cortó la traba antes de salir, o la sesión se cerró: no se envió nada. Lo demás no se sabe.
-        const corte = e instanceof OtraCuentaEnLaPestana ? CORTADO_OTRA_CUENTA : e instanceof SesionCerrada ? CORTADO_SIN_SESION : null
+        const corte = e instanceof OtraCuentaEnLaPestana ? CORTADO_OTRA_CUENTA : e instanceof SesionCerrada ? SE_CERRO_SIN_VENTANA : null
         if (!corte) dudar()
         else if (este.sinVentana) quitarFotosSueltas(bucket, este.fotos)
         decir(corte ? { tono: 'no-entro', motivo: corte } : { tono: 'en-duda', motivo: SIN_RESPUESTA })
@@ -370,7 +377,8 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
         for (const f of este.fotos) enCamino.current.delete(f)
         if (este.sinVentana) setSigue(false)
       }
-    })
+    }
+    return dichoJuntoAlBoton(enviar, { alVolver: guardar })
   }
 
   function cerrar() {
@@ -512,7 +520,7 @@ export function useEnvioDeLaVentana(
       if (!motivo) return decir(alEntrar ? { tono: 'entro', motivo: alEntrar.dice, mientras: alEntrar.mientras } : null)
       // La pestaña es de antes del último despliegue: «copia lo escrito» no
       // tiene dónde, la ventana se abre vacía (funcionalidad H5).
-      const dicho = motivo === SE_ACTUALIZO_EL_SISTEMA ? SE_ACTUALIZO_SIN_VENTANA : motivo === SESION_CERRADA ? CORTADO_SIN_SESION : motivo
+      const dicho = sinNadaQueCopiar(motivo)
       decirArriba?.(dicho)
       if (dicho !== motivo) return decir({ tono: 'no-entro', motivo: dicho })
       // Sin respuesta, o el servidor cayó a medio camino: pudo entrar.

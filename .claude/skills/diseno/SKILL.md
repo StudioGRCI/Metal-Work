@@ -640,7 +640,18 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   lo nombra. Lo que pudo entrar (sin respuesta, o el servidor caído a medio
   envío: un 502 de la pasarela) no se dice «no se guardó» sino «No se sabe
   si … se guardó»: decía lo contrario de lo que pasó, y su enlace llevaba a
-  registrarlo dos veces (H1 de funcionalidad de la cuadragésima segunda). Y
+  registrarlo dos veces (H1 de funcionalidad de la cuadragésima segunda). Lo
+  enviado **desde una ventana** se dice igual, y se nombra con el título de la
+  ventana («Lo que enviaste en «Pagar la orden TR-0012» no se guardó…»): con
+  «Atrás» la ventana se va con su rechazo adentro, y «Armar la etapa» o el
+  subcontrato sin respuesta no lo decían en ningún lado (auditoría del PR
+  439). Por eso la ventana de cada fila lleva en su título de cuál es. No va
+  arriba lo que se guarda para decirlo junto a su botón al volver
+  (`dichoJuntoAlBoton`, `alVolver`): sería dos veces. Y si lo que se guarda
+  cuelga de una fila que puede irse de esa pestaña (la orden de tributos que
+  Contabilidad anula mientras Tesorería la paga), también lo dice el encabezado
+  de la pestaña que la pierde (`PagosDeAnuladas`). Lo que se lee sin el
+  formulario delante no pide «copia lo escrito» (`sinNadaQueCopiar`). Y
   lo que ya había quedado la primera vez se dice igual arriba, con el enlace
   a lo que quedó (`siSeVa.yaEntro`, H3), en azul de información y no en el
   verde de lo que entró (H2 de diseño de la cuadragésima tercera). Sin adónde
