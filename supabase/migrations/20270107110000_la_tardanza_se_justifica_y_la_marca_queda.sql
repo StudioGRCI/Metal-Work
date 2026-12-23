@@ -149,6 +149,11 @@ begin
   if not found then
     raise exception 'Esa marca no está. Recarga la pantalla.' using errcode = 'check_violation';
   end if;
+  if v_marca.anulado_en is not null then
+    raise exception '%', case when v_marca.tardanza_justificada_en is not null
+                              then 'Esa tardanza ya quedó justificada y después la marca se anuló: recarga la pantalla para ver cómo quedó.'
+                              else 'Esa marca está anulada: ya no cuenta como tardanza.' end using errcode = 'check_violation';
+  end if;
   if v_marca.tardanza_justificada_en is not null then
     -- El mismo envío repetido no cambia nada; otro motivo no reemplaza al primero.
     if v_marca.tardanza_justificada_por = public.usuario_actual() then
@@ -158,9 +163,6 @@ begin
     end if;
     raise exception 'Otra persona de Recursos Humanos ya justificó esa tardanza. Recarga la pantalla para ver su motivo.'
       using errcode = 'check_violation';
-  end if;
-  if v_marca.anulado_en is not null then
-    raise exception 'Esa marca está anulada: ya no cuenta como tardanza.' using errcode = 'check_violation';
   end if;
   if not v_marca.es_tardanza then
     raise exception 'Esa marca no cuenta como tardanza: no hay nada que justificar.' using errcode = 'check_violation';

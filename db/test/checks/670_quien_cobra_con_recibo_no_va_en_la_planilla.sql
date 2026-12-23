@@ -41,7 +41,7 @@ select set_config('prueba.' || k, gen_random_uuid()::text, true)
 select set_config('prueba.ruc', (select '1070000670' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000670' || d) limit 1), true);
 select set_config('prueba.ruc2', (select '1070000671' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000671' || d) limit 1), true);
 -- Cinco días seguidos del mismo mes, ya pasados (como el check 445).
-select set_config('prueba.base', (case when extract(day from (now() at time zone 'America/Lima')::date) >= 7
+select set_config('prueba.base', (case when extract(day from (now() at time zone 'America/Lima')::date) >= 5
                                        then (now() at time zone 'America/Lima')::date
                                        else date_trunc('month', (now() at time zone 'America/Lima')::date)::date end)::text, true);
 

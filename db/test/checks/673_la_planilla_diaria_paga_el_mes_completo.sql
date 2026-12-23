@@ -8,8 +8,10 @@
 --   3. El domingo trabajado se paga aparte, a la hora ordinaria y sin recargo, y la
 --      pantalla sabe cuál es.
 --   4. Entre su ingreso y su baja; tampoco lo que ya paga un recibo por honorarios
---      o un pago de la oficina, ni a quien es de la oficina.
---   5. RR. HH. manda la planilla: cobra su remuneración entera, una sola vez;
+--      o un pago de la oficina.
+--   5. Quien entra o se va a mitad de mes cobra sus días de calendario, cualquiera
+--      sea el día; una semana de cierre se paga; faltar cuesta igual en toda semana.
+--   6. RR. HH. manda la planilla: cobra su remuneración entera, una sola vez;
 --      anulada, el descanso vuelve a esperar. Al costo de los códigos no va.
 -- Los reportes se ponen a mano, ya validados: el supervisor solo registra los de
 -- los últimos días y aquí hacen falta meses enteros. Termina en rollback.
@@ -24,10 +26,11 @@ select test.crear_usuario('Mario', 'Maestranza', 'sup.mtz673@demo.pe', 'SUPERVIS
 select set_config('prueba.rrhh', :'rrhh_id', true);
 select set_config('prueba.sup', :'sup_id', true);
 select set_config('prueba.' || k, gen_random_uuid()::text, true)
-  from unnest(array['ana', 'beto', 'caro', 'dora', 'elsa', 'fito', 'gina', 'hugo', 'pd1', 'pd2']) k;
+  from unnest(array['ana', 'beto', 'caro', 'dora', 'elsa', 'fito', 'hugo', 'pd1', 'pd2']) k;
 -- El calendario de la prueba no depende del de la empresa: de lunes a sábado, con
 -- un feriado entre semana y otro en domingo.
 update public.empresa set dias_laborables = '{1,2,3,4,5,6}';
+delete from public.dias_de_taller_anteriores;
 update public.feriados set laborable = true where fecha between date '2026-01-01' and date '2026-12-20';
 insert into public.feriados (fecha, nombre, laborable)
 values (date '2026-10-08', 'Feriado de la prueba', false), (date '2026-11-01', 'Feriado en domingo', false)
@@ -63,7 +66,7 @@ declare v uuid; k text; n integer := 0;
 begin
   perform pg_temp.como('rrhh');
   set local role authenticated;
-  foreach k in array array['ana', 'beto', 'caro', 'dora', 'elsa', 'fito', 'gina', 'hugo'] loop
+  foreach k in array array['ana', 'beto', 'caro', 'dora', 'elsa', 'fito', 'hugo'] loop
     n := n + 1;
     v := public.rrhh_guardar_trabajador(pg_temp.id(k), initcap(k), 'Prueba 673', '7067300' || n, 'Soldador',
            (select id from public.areas where codigo = 'MTZ'), '08:00', '17:00', 'Banco de Pruebas', 'AHORROS', '191-0000673-0-0' || n, null);
@@ -91,15 +94,14 @@ update public.trabajadores set fecha_ingreso = date '2026-10-09', fecha_baja = d
 insert into public.trabajador_periodos (trabajador_id, ingreso, baja, registrado_por)
 values (pg_temp.id('dora'), date '2026-09-14', date '2026-09-22', pg_temp.id('rrhh'));
 -- Elsa cobra la primera mitad de noviembre con un recibo; Fito, ese mismo tramo, con un pago de la oficina.
-select pg_temp.trabajo_de(k, date '2026-11-02', date '2026-11-28') from unnest(array['elsa', 'fito', 'gina', 'hugo']) k;
+select pg_temp.trabajo_de(k, date '2026-11-02', date '2026-11-28') from unnest(array['elsa', 'fito', 'hugo']) k;
 insert into public.rxh_personal (trabajador_id, nombre, ruc, numero, fecha_emision, periodo_desde, periodo_hasta, monto_fijo, monto_bruto,
                                  archivo_ruta, archivo_mime, archivo_tamano, registrado_por)
 values (pg_temp.id('elsa'), 'Elsa Prueba 673', '10700006731', 'E001-673', date '2026-11-15', date '2026-11-01', date '2026-11-15', 1200, 1200,
         'prueba/673.pdf', 'application/pdf', 1000, pg_temp.id('rrhh'));
 insert into public.oficina_pagos (trabajador_id, desde, hasta, monto, registrado_por)
 values (pg_temp.id('fito'), date '2026-11-01', date '2026-11-15', 1200, pg_temp.id('rrhh'));
--- Gina es de la oficina; Hugo emite recibo por honorarios.
-update public.trabajadores set planilla = 'ADMINISTRATIVA' where id = pg_temp.id('gina');
+-- Hugo emite recibo por honorarios.
 insert into public.trabajador_rxh (trabajador_id, ruc, monto_fijo, actualizado_por) values (pg_temp.id('hugo'), '10700006740', 2400, pg_temp.id('rrhh'));
 set local session_replication_role = origin;
 
@@ -116,7 +118,10 @@ begin
     format('noviembre, de 30 días: 200 h de taller y 240 en total (da %s)', pg_temp.horas('ana', '2026-11-01')));
   perform test.afirmar((select array_agg(e.horas order by e.fecha) from public.planilla_diaria_por_enviar() e
                          where e.trabajador_id = pg_temp.id('ana') and e.concepto = 'DESCANSO' and e.fecha between '2026-02-01' and '2026-02-28')
-                       = array[8, 8, 8, 24]::numeric[], 'en febrero, el último domingo completa los 30 días con 24 horas');
+                       = array[8, 8, 8, 8, 16]::numeric[], 'en febrero, cada domingo paga sus 8 horas y el último día completa los 30');
+  perform test.afirmar((select e.dia_de_descanso from public.planilla_diaria_por_enviar() e
+                         where e.trabajador_id = pg_temp.id('ana') and e.concepto = 'DESCANSO' and e.fecha = '2026-02-28') = false,
+    'y se sabe que ese día, sábado, no era de descanso');
   perform test.afirmar((select array_agg(e.fecha order by e.fecha) from public.planilla_diaria_por_enviar() e
                          where e.trabajador_id = pg_temp.id('ana') and e.concepto = 'DESCANSO' and e.fecha between '2026-10-01' and '2026-10-31')
                        = array['2026-10-04', '2026-10-08', '2026-10-11', '2026-10-18']::date[],
@@ -146,7 +151,6 @@ begin
   perform test.afirmar(pg_temp.horas('elsa', '2026-11-01') = 96 + 16, format('lo que paga un recibo no lo paga la planilla, tampoco el domingo (da %s)', pg_temp.horas('elsa', '2026-11-01')));
   perform test.afirmar((select min(e.fecha) from public.planilla_diaria_por_enviar() e where e.trabajador_id = pg_temp.id('fito') and e.concepto = 'DESCANSO') = '2026-11-22',
     'ni el domingo que ya cubre un pago de la oficina');
-  perform test.afirmar(pg_temp.horas('gina', '2026-11-01', 'DESCANSO') = 0, 'a quien es de la oficina se lo paga su sueldo');
   perform test.afirmar(pg_temp.horas('hugo', '2026-11-01') = 0, 'y a quien cobra con recibo, su recibo');
   perform test.debe_fallar('select * from public.descansos_sin_pagar()', 'la cuenta de los descansos es de la base', 'permission denied');
   reset role;
@@ -157,7 +161,71 @@ begin
   perform test.afirmar(not has_function_privilege('anon', 'public.planilla_diaria_por_enviar()', 'execute'), 'sin sesión no se ejecuta');
 end $$;
 
--- ------------------------------------------------- 5. La planilla
+-- ------------------------------------------------- 5. Entradas, salidas, cierres y semanas sin ir
+-- Una persona por cada día de entrada y otra por cada día de salida de febrero,
+-- octubre y noviembre, sin ninguna falta entre sus fechas; y otra por cada semana
+-- entera que se puede faltar. Lo esperado se cuenta aparte: 8 horas por cada día de
+-- calendario, y 240 a quien estuvo todo el mes.
+savepoint fechas;
+set local session_replication_role = replica;
+create temporary table quien (id uuid primary key default gen_random_uuid(), mes date, ingreso date, baja date, falta date, esperado numeric) on commit drop;
+insert into quien (mes, ingreso, baja)
+select m, d::date, null from unnest(array['2026-02-01', '2026-10-01', '2026-11-01']::date[]) m, generate_series(m, m + interval '1 month - 1 day', interval '1 day') d
+union all
+select m, date '2025-01-01', d::date from unnest(array['2026-02-01', '2026-10-01', '2026-11-01']::date[]) m, generate_series(m, m + interval '1 month - 1 day', interval '1 day') d;
+-- Las semanas de lunes a domingo que caen enteras en el mes.
+insert into quien (mes, ingreso, falta)
+select m, date '2025-01-01', d::date from unnest(array['2026-02-01', '2026-11-01']::date[]) m, generate_series(m, m + interval '1 month - 7 days', interval '1 day') d
+ where extract(isodow from d) = 1;
+update quien set esperado = case
+  when ingreso <= mes and coalesce(baja, 'infinity') >= mes + interval '1 month - 1 day'
+       then 240 - case when falta is null then 0 else 56 end
+  else 8 * (least(coalesce(baja, 'infinity'), (mes + interval '1 month - 1 day')::date) - greatest(ingreso, mes) + 1) end;
+insert into public.trabajadores (id, nombres, apellidos, dni, planilla, fecha_ingreso, fecha_baja, activo, area_id)
+select q.id, 'Prueba', 'Fechas 673', '7' || lpad(row_number() over ()::text, 7, '0'), 'TALLER', q.ingreso, q.baja, q.baja is null, (select id from public.areas where codigo = 'MTZ')
+  from quien q;
+insert into public.trabajador_remuneraciones (trabajador_id, remuneracion_mensual) select id, 2400 from quien;
+insert into public.reportes_diarios (id, fecha, codigo_interno, asunto, descripcion, registrado_por, visto_gerencia_por, visto_gerencia_en, visto_rrhh_por, visto_rrhh_en)
+select md5('673' || d::date)::uuid, d::date, 'PLANTA', 'Fechas de la prueba 673', 'Trabajo del día, para la prueba.', pg_temp.id('sup'),
+       pg_temp.id('sup'), now(), pg_temp.id('rrhh'), now()
+  from generate_series(date '2026-01-26', date '2026-12-05', interval '1 day') d;
+insert into public.reporte_diario_personal (reporte_id, trabajador_id, nombre, fecha, horas)
+select md5('673' || d::date)::uuid, q.id, 'Prueba', d::date, 8
+  from quien q, generate_series(q.mes - 6, q.mes + interval '1 month 5 days', interval '1 day') d
+ where public.es_laborable(d::date) and d::date between q.ingreso and coalesce(q.baja, 'infinity')
+   and (q.falta is null or d::date not between q.falta and q.falta + 6);
+set local session_replication_role = origin;
+
+do $$
+declare v_mal text;
+begin
+  select string_agg(format('%s al %s%s: %s h y debían ser %s', q.ingreso, coalesce(q.baja::text, 'hoy'), coalesce(', faltó la semana del ' || q.falta, ''), q.da, q.esperado), '; ')
+    into v_mal
+    from (select q.*, coalesce((select sum(p.horas) from public.planilla_diaria_pendiente() p
+                                 where p.trabajador_id = q.id and date_trunc('month', p.fecha) = q.mes), 0) as da from quien q) q
+   where q.da <> q.esperado;
+  perform test.afirmar(v_mal is null, format('quien entra o se va a mitad de mes cobra sus días, y la semana que falta cuesta 56 horas cualquiera sea (%s)', coalesce(v_mal, 'bien')));
+end $$;
+rollback to savepoint fechas;
+
+-- Un cierre de lunes a sábado: esa semana no tuvo día al que ir, y quien no faltó cobra su mes entero.
+savepoint cierre;
+set local session_replication_role = replica;
+delete from public.reporte_diario_personal where trabajador_id = pg_temp.id('ana') and fecha between '2026-11-16' and '2026-11-21';
+set local session_replication_role = origin;
+do $$
+begin
+  insert into public.feriados (fecha, nombre, laborable)
+  select d::date, 'Cierre de la prueba', false from generate_series(date '2026-11-16', date '2026-11-21', interval '1 day') d
+  on conflict (fecha) do update set laborable = false;
+  perform pg_temp.como('rrhh');
+  set local role authenticated;
+  perform test.afirmar(pg_temp.horas('ana', '2026-11-01') = 240, format('una semana entera de cierre no le quita nada a quien fue los demás días (da %s)', pg_temp.horas('ana', '2026-11-01')));
+  reset role;
+end $$;
+rollback to savepoint cierre;
+
+-- ------------------------------------------------- 6. La planilla
 do $$
 declare v_p public.planilla_diaria_personas%rowtype;
 begin

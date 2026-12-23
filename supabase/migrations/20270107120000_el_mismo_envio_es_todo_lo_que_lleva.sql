@@ -15,6 +15,10 @@
 -- el que ya entró; distinto, dice que ya quedó la primera vez. Es la regla que ya
 -- cumplen los demás registros (migración 20261023200000).
 --
+-- El pago de la oficina, además, no acepta un día que ya está en una planilla diaria:
+-- a quien pasaba del taller a la oficina se le podían pagar los mismos días por los
+-- dos lados. El otro sentido lo cierra la 20270107140000.
+--
 -- Redefine dos funciones con la guarda de su texto. Idempotente. No toca datos.
 -- =============================================================================
 
@@ -22,7 +26,7 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "rrhh_registrar_pago_oficina(uuid,uuid,date,date,numeric,numeric,text)": ["f2efbe4ac388861918710dc10c11d73e", "fca7597b7f1c43f2200ec8fa0549a1dc"],
+    "rrhh_registrar_pago_oficina(uuid,uuid,date,date,numeric,numeric,text)": ["f2efbe4ac388861918710dc10c11d73e", "7b2e73cdc57253caec70309c66630464"],
     "solicitar_revision_salida(uuid,uuid,text)": ["1d60bde514eab7a968037e6c22b285f9", "e43628a73cdcd728b366f87594cabf80"]
   }';
   firma text;
@@ -52,6 +56,7 @@ declare
   v_w      public.trabajadores;
   v_previo public.oficina_pagos;
   v_cruce  public.oficina_pagos;
+  v_diaria record;
   v_d      record;
   v_libre  numeric;
   v_aplica numeric;
@@ -86,6 +91,10 @@ begin
       using errcode = 'check_violation';
   end if;
 
+  -- La llave de la planilla diaria, antes que la ficha y en el mismo orden que el
+  -- recibo por honorarios: ni un descuento lo toman dos pagos a la vez, ni un día se
+  -- paga por dos lados, ni los dos registros se quedan esperando uno al otro.
+  perform pg_advisory_xact_lock(hashtextextended('planilla_diaria', 0));
   -- Bloquear la ficha: dos registros a la vez de la misma persona no se cruzan sin verse.
   select * into v_w from public.trabajadores where id = p_trabajador_id for update;
   if not found then raise exception 'Elige a la persona a quien se le pagó.' using errcode = 'check_violation'; end if;
@@ -134,10 +143,23 @@ begin
       -- check_violation y no unique_violation: mensajeDeError cambia este último por un texto genérico.
       using errcode = 'check_violation';
   end if;
+  -- Ni lo que ya le pagó la planilla diaria cuando era del taller.
+  select p.numero, min(d.fecha) as desde, max(d.fecha) as hasta into v_diaria
+    from public.planilla_diaria_detalle d
+    join public.planilla_diaria_personas pp on pp.id = d.persona_id
+    join public.planillas_diarias p on p.id = pp.planilla_id
+   where d.trabajador_id = p_trabajador_id and p.anulado_en is null and d.concepto <> 'EXTRAS'
+     and d.fecha between p_desde and p_hasta
+   group by p.id, p.numero order by max(d.fecha) desc limit 1;
+  if found then
+    raise exception '% % ya cobra % en la planilla diaria %: el pago de la oficina no paga los mismos días. Empieza el pago después o, si esa planilla está mal, que se anule antes.',
+      v_w.nombres, v_w.apellidos,
+      case when v_diaria.desde = v_diaria.hasta then 'el ' || to_char(v_diaria.desde, 'DD/MM/YYYY')
+           else 'días del ' || to_char(v_diaria.desde, 'DD/MM/YYYY') || ' al ' || to_char(v_diaria.hasta, 'DD/MM/YYYY') end,
+      v_diaria.numero using errcode = 'check_violation';
+  end if;
 
-  -- Lo que hay por restar o devolver hasta el último día que paga, con la misma
-  -- llave que la planilla diaria: un descuento no lo toman dos pagos a la vez.
-  perform pg_advisory_xact_lock(hashtextextended('planilla_diaria', 0));
+  -- Lo que hay por restar o devolver hasta el último día que paga.
   v_libre := round(p_monto, 2);
   for v_d in
     select d.* from public.descuentos_pendientes(p_hasta) d

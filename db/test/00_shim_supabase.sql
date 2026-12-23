@@ -201,6 +201,8 @@ create or replace function test.sin_descansos()
 returns void language plpgsql security definer set search_path to 'public' as $$
 begin
   update public.empresa set dias_laborables = '{1,2,3,4,5,6,7}';
+  -- También para las fechas pasadas: el cambio rige desde hoy (20270107135000).
+  delete from public.dias_de_taller_anteriores;
   update public.feriados set laborable = true;
 end;
 $$;

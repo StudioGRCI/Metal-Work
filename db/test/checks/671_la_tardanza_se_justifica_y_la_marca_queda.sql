@@ -157,6 +157,7 @@ begin
   perform test.afirmar((pg_temp.marca('m2')).anulado_en is not null and pg_temp.motivo('m2') is not null, 'una marca justificada se anula y conserva su motivo');
   perform public.anular_asistencia(pg_temp.id('m4'), 'Se marcó a otra persona por error');
   perform test.debe_fallar(pg_temp.justificar('m4', 'Tenía permiso por la mañana'), 'una marca anulada no se justifica', 'está anulada');
+  perform test.debe_fallar(pg_temp.justificar('m2', 'Llegó tarde por el paro de transporte'), 'el envío repetido no dice que quedó lo que después se anuló', 'después la marca se anuló');
   reset role;
 end $$;
 

@@ -10,15 +10,19 @@
 -- como en la boleta en Excel (30 días, 240 horas).
 --
 --   * Cada domingo o feriado (`es_laborable` dice que no hay taller) entra a la
---     planilla con 8 horas a la hora ordinaria: el renglón DESCANSO. El último del
---     mes lleva lo que falte para que los días del mes sean 30: nada en un mes de 31
---     días, 24 horas en un febrero de 28. Con sus días de taller completos, el mes
---     da 240 horas justas, tenga los feriados que tenga.
---   * Lo cobra quien trabajó, o tuvo un permiso pagado, al menos un día de taller de
---     esa semana (de lunes a domingo), entre su ingreso y su baja. Una falta resta
---     su día y nada más; quien no fue ningún día de la semana no cobra su descanso.
---   * No entra el día que ya paga un recibo por honorarios ni el que ya paga un pago
---     de la oficina, y ninguno entra dos veces.
+--     planilla con 8 horas a la hora ordinaria: el renglón DESCANSO. Lo cobra quien
+--     trabajó, o tuvo un permiso pagado, al menos un día de taller de esa semana (de
+--     lunes a domingo). Una falta resta su día y nada más; quien no fue ningún día de
+--     la semana no cobra tampoco su descanso.
+--   * A quien estuvo todo el mes, el mes le cuenta 30 días: en uno de 31 el último
+--     domingo o feriado no suma, y en febrero el último día lleva lo que falta (16
+--     horas si tiene 28 días). Con sus días de taller completos son 240 horas justas,
+--     tenga los feriados que tenga. Quien entra o se va a mitad de mes cobra 8 horas
+--     por cada día de calendario que estuvo.
+--   * Lo que cubre un pago de la oficina o un recibo por honorarios no entra: ni el
+--     descanso ni las horas. Quien pasó del taller a la oficina cobra por la planilla
+--     hasta su último día de taller, con el domingo que le sigue. Y el pago de la
+--     oficina no acepta días que ya están en una planilla (20270107120000).
 --   * Las horas trabajadas un domingo o un feriado se siguen pagando aparte, a la
 --     hora ordinaria. El recargo que les toca lo confirma el contador: queda
 --     pendiente, y la pantalla lo dice. Cuando se decida, `planilla_al_costo` y
@@ -36,7 +40,7 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "planilla_diaria_pendiente()": ["4c4d84bec5760e3ab374ddd7e41d8534", "34bb0c58e097fb02d03bcecbf55e84a3"],
+    "planilla_diaria_pendiente()": ["4c4d84bec5760e3ab374ddd7e41d8534", "a8846c4371be1fcd849f67d579d518b2"],
     "planilla_diaria_por_enviar()": ["a4dcdc0f893e773be2aee980a1634a5c", "ff634a33a57a071d791599ed39923e0f"],
     "enviar_planilla_diaria(uuid)": ["4bb907b618b59f345407bc7043d56cb4", "23fdfd01b23b867fd3fad5dae8b27e21"]
   }';
@@ -59,7 +63,7 @@ alter table public.planilla_diaria_personas
   add column if not exists horas_descanso numeric(6, 2) not null default 0,
   add column if not exists monto_descanso numeric(12, 2) not null default 0;
 comment on column public.planilla_diaria_personas.horas_descanso is
-  'Las horas de los domingos y feriados que completan el mes (30 días de 8 horas). No son horas trabajadas.';
+  'Las horas de los domingos y feriados, y las que completan un febrero a 30 días de 8 horas. No son horas trabajadas.';
 
 alter table public.planilla_diaria_personas drop constraint if exists ck_planilla_diaria_persona;
 alter table public.planilla_diaria_personas add constraint ck_planilla_diaria_persona check (
@@ -71,7 +75,7 @@ alter table public.planilla_diaria_personas add constraint ck_planilla_diaria_pe
 alter table public.planilla_diaria_detalle drop constraint if exists ck_planilla_diaria_detalle;
 alter table public.planilla_diaria_detalle add constraint ck_planilla_diaria_detalle check (
   concepto in ('ORDINARIAS', 'EXTRAS', 'PERMISO', 'DESCANSO') and horas > 0 and valor_hora >= 0 and monto >= 0
-  -- El último descanso de un febrero de 28 días completa el mes con 24 horas.
+  -- El último día de un febrero de 28 días, si es domingo, lleva 24 horas.
   and horas <= case when concepto = 'DESCANSO' then 24 else 16 end
   and ((concepto in ('ORDINARIAS', 'PERMISO', 'DESCANSO') and decision_id is null and horas_tramo1 = 0 and horas_tramo2 = 0)
        or (concepto = 'EXTRAS' and decision_id is not null and horas_tramo1 + horas_tramo2 = horas))
@@ -87,58 +91,83 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with presente as (
+  with presente as materialized (
     -- Los días con horas validadas o con permiso pagado.
     select j.trabajador_id, j.fecha from public.jornadas_validadas() j where j.horas > 0
     union
     select x.trabajador_id, x.fecha from public.permisos_por_dia() x where x.a_pagar > 0
-  ), meses as (
-    -- Los meses enteros que tocan esas semanas: hace falta el mes para saber cuál es su último descanso.
-    select date_trunc('month', min(p.fecha) - 6)::date as desde,
-           (date_trunc('month', max(p.fecha) + 6) + interval '1 month - 1 day')::date as hasta
-      from presente p
   ), dia as materialized (
-    select d::date as fecha, public.es_laborable(d::date) as laborable
-      from meses m, generate_series(m.desde, m.hasta, interval '1 day') d
-     where m.desde is not null
-  ), descanso as (
-    select d.fecha,
-           case when d.fecha = max(d.fecha) over (partition by date_trunc('month', d.fecha))
-                -- 8 horas, más 8 por cada día que le falta al mes para 30 (menos, si se pasa).
-                then 8 * (31 - extract(day from date_trunc('month', d.fecha) + interval '1 month - 1 day')::int)
-                else 8 end::numeric as horas
-      from dia d
-     where not d.laborable
-  ), semana as (
-    -- La semana de lunes a domingo en que fue al menos un día de taller.
-    select distinct p.trabajador_id, p.fecha - extract(isodow from p.fecha)::int + 1 as lunes
-      from presente p
-      join dia d on d.fecha = p.fecha and d.laborable
+    -- El calendario de los meses que tocan esas semanas, con las semanas enteras de sus bordes.
+    select d::date as fecha, public.es_laborable(d::date) as laborable,
+           d::date - extract(isodow from d)::int + 1 as lunes, date_trunc('month', d)::date as mes
+      from (select min(p.fecha) - 6 as de, max(p.fecha) + 6 as a from presente p) r
+      cross join generate_series(date_trunc('month', r.de) - interval '6 days',
+                                 date_trunc('month', r.a) + interval '1 month 14 days', interval '1 day') d
+     where r.de is not null
+  ), fue as materialized (
+    select p.trabajador_id, p.fecha, d.lunes, d.mes from presente p join dia d on d.fecha = p.fecha and d.laborable
+  ), persona as materialized (
+    select w.id, w.fecha_ingreso, w.fecha_baja,
+           -- Quien pasó a la oficina: hasta la víspera del día de taller que sigue a su último día.
+           case when w.planilla = 'TALLER' then 'infinity'::date
+                else (select min(d.fecha) from dia d where d.laborable and d.fecha > u.ultimo) - 1 end as hasta
+      from (select f.trabajador_id, max(f.fecha) as ultimo from fue f group by f.trabajador_id) u
+      join public.trabajadores w on w.id = u.trabajador_id
+  ), meses as materialized (
+    select distinct f.trabajador_id, date_trunc('month', x.d)::date as mes
+      from fue f cross join lateral (values (f.lunes), (f.lunes + 6)) x(d)
+  ), de_alta as materialized (
+    -- Los días que le tocan a la planilla diaria: entre su ingreso y su baja (o en un
+    -- periodo anterior) y sin un pago de la oficina ni un recibo que los cubra.
+    select m.trabajador_id, m.mes, d.fecha, d.laborable, d.lunes, d.mes = m.mes as del_mes
+      from meses m
+      join persona w on w.id = m.trabajador_id
+      join dia d on d.fecha between m.mes - 6 and (m.mes + interval '1 month')::date + 5 and d.fecha <= w.hasta
+     where ((d.fecha >= coalesce(w.fecha_ingreso, d.fecha) and d.fecha <= coalesce(w.fecha_baja, d.fecha))
+            or exists (select 1 from public.trabajador_periodos e
+                        where e.trabajador_id = m.trabajador_id and d.fecha between coalesce(e.ingreso, d.fecha) and e.baja))
+       and not exists (select 1 from public.oficina_pagos o
+                        where o.trabajador_id = m.trabajador_id and o.anulado_en is null and d.fecha between o.desde and o.hasta)
+       and not exists (select 1 from public.dias_que_paga_un_recibo() q
+                        where q.trabajador_id = m.trabajador_id and d.fecha between q.desde and q.hasta)
+  ), cuenta as (
+    select a.*, extract(day from a.mes + interval '1 month - 1 day')::int as dias_del_mes,
+           count(*) filter (where a.del_mes) over (partition by a.trabajador_id, a.mes)
+             = extract(day from a.mes + interval '1 month - 1 day')::int as todo_el_mes,
+           max(a.fecha) filter (where a.del_mes and not a.laborable) over (partition by a.trabajador_id, a.mes) as ultimo_descanso,
+           bool_or(a.laborable) over (partition by a.trabajador_id, a.mes, a.lunes) as semana_con_taller
+      from de_alta a
+  ), toca as (
+    select c.trabajador_id, c.fecha,
+           -- El descanso de la semana en que fue; si esa semana no tuvo ningún día de
+           -- taller al que ir (un cierre, o entró ese domingo), el de quien fue ese mes.
+           case when not c.laborable and (s.lunes is not null or (not c.semana_con_taller and v.mes is not null))
+                     and not (c.todo_el_mes and c.dias_del_mes = 31 and c.fecha = c.ultimo_descanso)
+                then 8 else 0 end
+           -- Un febrero se completa a 30 días en su último día.
+           + case when c.todo_el_mes and v.mes is not null and extract(day from c.fecha)::int = c.dias_del_mes
+                  then 8 * greatest(30 - c.dias_del_mes, 0) else 0 end as horas
+      from cuenta c
+      left join (select distinct f.trabajador_id, f.lunes from fue f) s on s.trabajador_id = c.trabajador_id and s.lunes = c.lunes
+      left join (select distinct f.trabajador_id, f.mes from fue f) v on v.trabajador_id = c.trabajador_id and v.mes = c.mes
+     where c.del_mes and c.fecha <= (now() at time zone 'America/Lima')::date
+  ), pagado as (
+    select x.trabajador_id, x.fecha, sum(x.horas) as horas
+      from public.planilla_diaria_detalle x
+      join public.planilla_diaria_personas pp on pp.id = x.persona_id
+      join public.planillas_diarias p on p.id = pp.planilla_id
+     where x.concepto = 'DESCANSO' and p.anulado_en is null
+     group by x.trabajador_id, x.fecha
   )
-  select s.trabajador_id, d.fecha, d.horas
-    from semana s
-    join public.trabajadores t on t.id = s.trabajador_id and t.planilla = 'TALLER'
-    join descanso d on d.fecha between s.lunes and s.lunes + 6
-   where d.horas > 0
-     and d.fecha <= (now() at time zone 'America/Lima')::date
-     -- Entre su ingreso y su baja, o en un periodo anterior.
-     and ((d.fecha >= coalesce(t.fecha_ingreso, d.fecha) and d.fecha <= coalesce(t.fecha_baja, d.fecha))
-          or exists (select 1 from public.trabajador_periodos e
-                      where e.trabajador_id = s.trabajador_id
-                        and d.fecha between coalesce(e.ingreso, d.fecha) and e.baja))
-     and not exists (select 1 from public.oficina_pagos o
-                      where o.trabajador_id = s.trabajador_id and o.anulado_en is null
-                        and d.fecha between o.desde and o.hasta)
-     and not exists (select 1 from public.planilla_diaria_detalle x
-                       join public.planilla_diaria_personas pp on pp.id = x.persona_id
-                       join public.planillas_diarias p on p.id = pp.planilla_id
-                      where x.trabajador_id = s.trabajador_id and x.fecha = d.fecha
-                        and x.concepto = 'DESCANSO' and p.anulado_en is null);
+  select t.trabajador_id, t.fecha, t.horas - coalesce(g.horas, 0)
+    from toca t
+    left join pagado g on g.trabajador_id = t.trabajador_id and g.fecha = t.fecha
+   where t.horas > coalesce(g.horas, 0);
 end;
 $$;
 revoke all on function public.descansos_sin_pagar() from public, anon, authenticated;
 comment on function public.descansos_sin_pagar() is
-  'Los domingos y feriados que faltan pagar a cada persona de taller, con sus horas: 8, y en el último del mes lo que falte para 30 días. Los cobra quien fue al menos un día de taller de esa semana.';
+  'Los domingos y feriados que faltan pagar a cada persona, con sus 8 horas. Los cobra quien fue al menos un día de taller de esa semana. A quien estuvo todo el mes le cuenta 30 días: en uno de 31 el último no suma y en febrero el último día lleva lo que falta.';
 
 -- 3. La planilla los paga ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.planilla_diaria_pendiente()
@@ -154,11 +183,16 @@ AS $function$
     select x.trabajador_id, x.fecha, 'DESCANSO', x.horas, 0::numeric, 0::numeric, null::uuid
       from public.descansos_sin_pagar() x
   )
-  -- Lo que paga un recibo por honorarios no lo paga también la planilla diaria.
+  -- Lo que paga un recibo por honorarios no lo paga también la planilla diaria. Lo
+  -- que cubre un pago de la oficina, tampoco: solo las extras, que van aparte del sueldo.
   select v.trabajador_id, v.fecha, v.concepto, v.horas, v.horas_tramo1, v.horas_tramo2, v.decision_id
     from todo v
    where not exists (select 1 from public.dias_que_paga_un_recibo() q
-                      where q.trabajador_id = v.trabajador_id and v.fecha between q.desde and q.hasta);
+                      where q.trabajador_id = v.trabajador_id and v.fecha between q.desde and q.hasta)
+     and (v.concepto = 'EXTRAS'
+          or not exists (select 1 from public.oficina_pagos o
+                          where o.trabajador_id = v.trabajador_id and o.anulado_en is null
+                            and v.fecha between o.desde and o.hasta));
 $function$;
 
 -- La pantalla marca las horas trabajadas un domingo o un feriado: van sin recargo
