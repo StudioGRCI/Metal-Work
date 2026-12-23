@@ -7,6 +7,44 @@
 /** La jornada ordinaria: lo que pasa de estas horas en un día son horas extras. */
 export const JORNADA_HORAS = 8
 
+/**
+ * Lo que falta decidir del domingo o feriado trabajado: se paga, además del
+ * descanso, a la hora ordinaria. El recargo lo confirma el contador de la
+ * empresa (decisión 15 de la supervisión del 23/12/2026).
+ */
+export const RECARGO_DEL_DESCANSO_PENDIENTE =
+  'Esas horas van a la hora ordinaria, sin recargo: falta que el contador confirme cuánto se le suma.'
+
+/** Por qué un día no hubo taller. «día sin taller»: la empresa no abre ese día de la semana, y no es domingo ni feriado. */
+export type SinTaller = 'domingo' | 'feriado' | 'día sin taller'
+
+/** El porqué de un día que la base dice que no fue de taller (`dias_sin_taller`). */
+export function porQueSinTaller(dia: string, feriado: boolean): SinTaller {
+  if (new Date(`${dia}T00:00:00Z`).getUTCDay() === 0) return 'domingo'
+  return feriado ? 'feriado' : 'día sin taller'
+}
+
+/** Las horas que le faltan a un febrero para los 30 días de 8 horas: van en su último día. Cualquier otro día, 0. */
+function loQueCompletaFebrero(dia: string): number {
+  const [anio, mes, d] = dia.split('-').map(Number)
+  const ultimo = new Date(Date.UTC(anio, 2, 0)).getUTCDate()
+  return mes === 2 && d === ultimo ? (30 - ultimo) * JORNADA_HORAS : 0
+}
+
+/**
+ * Por qué se pagan las horas del renglón DESCANSO: 8 por el domingo o el feriado.
+ * El último día de febrero lleva además lo que falta para los 30 días del mes,
+ * aunque ese día haya taller: «16 h por feriado» a secas parecía un error.
+ */
+export function porElDescanso(dia: string, horas: number, clase: SinTaller | null): string {
+  const completa = loQueCompletaFebrero(dia)
+  // Sin clase, el día se cambió a uno de taller después de pagarlo.
+  if (completa === 0) return `por ${clase ?? 'descanso'}`
+  // Quien no estuvo todo el mes cobra ese domingo o feriado con sus 8 horas, como cualquier otro.
+  if (clase !== null && horas === JORNADA_HORAS) return `por ${clase}`
+  return clase !== null && horas > completa ? `por ${clase} y para completar los 30 días de febrero` : 'para completar los 30 días de febrero'
+}
+
 /** El bucket privado de los comprobantes y las boletas: la ruta es `{planilla}/{archivo}`. */
 export const BUCKET_PLANILLA_DIARIA = 'planilla-diaria'
 
@@ -23,8 +61,12 @@ export const TIPOS_ARCHIVO_PLANILLA: Record<string, string> = {
 
 type Tono = 'neutro' | 'exito' | 'aviso' | 'peligro' | 'info' | 'acento'
 
-/** Lo que paga cada renglón de la planilla: las horas del reporte, las extras y el permiso justificado con extras. */
-export type ConceptoPlanilla = 'ORDINARIAS' | 'EXTRAS' | 'PERMISO'
+/**
+ * Lo que paga cada renglón de la planilla: las horas del reporte, las extras, el
+ * permiso justificado con extras, y los domingos y feriados que completan el mes
+ * (30 días de 8 horas; migración 20270107140000).
+ */
+export type ConceptoPlanilla = 'ORDINARIAS' | 'EXTRAS' | 'PERMISO' | 'DESCANSO'
 
 /** Qué decidió RR. HH. con las horas extras de un día. */
 export const DECISION_EXTRAS: Record<string, { etiqueta: string; tono: Tono }> = {

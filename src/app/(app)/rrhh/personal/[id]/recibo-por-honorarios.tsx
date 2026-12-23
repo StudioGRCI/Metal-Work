@@ -4,7 +4,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { FichaRxh, ReciboRxh } from '@/lib/datos/rxh-personal'
-import { CADA_CUANTO_RXH, EN_QUE_VA_EL_RXH, FRECUENCIA_RXH, diferenciaConElFijo, enQueVaElRxh } from '@/lib/dominio/rxh-personal'
+import { CADA_CUANTO_RXH, EN_QUE_VA_EL_RXH, FRECUENCIA_RXH, diferenciaConElFijo, enQueVaElRxh, type PorSumar } from '@/lib/dominio/rxh-personal'
 import { fecha, fechaHora, moneda } from '@/lib/format'
 
 import { CargarRxh, FichaRxhDeLaPersona } from '../../recibos-por-honorarios/formularios'
@@ -20,16 +20,21 @@ const ULTIMOS = 6
 export function ReciboPorHonorariosDeLaPersona({
   trabajadorId,
   nombre,
+  deTaller,
   ficha,
   recibos,
+  porSumar,
   carga,
   aprueba,
   hoy,
 }: {
   trabajadorId: string
   nombre: string
+  deTaller: boolean
   ficha: FichaRxh | null
   recibos: ReciboRxh[]
+  /** Lo que hay por sumar a su recibo además del monto fijo: se dice al cargarlo. */
+  porSumar: PorSumar[]
   carga: boolean
   /** Gerencia: lo que espera su visto se le dice «Por aprobar», como en su lista. */
   aprueba: boolean
@@ -65,6 +70,7 @@ export function ReciboPorHonorariosDeLaPersona({
                       frecuencia: ficha.frecuencia,
                       suspension_cuarta: ficha.suspension_cuarta,
                       ultimo_hasta: ultimoHasta,
+                      porSumar,
                     },
                   ]}
                 />
@@ -72,6 +78,7 @@ export function ReciboPorHonorariosDeLaPersona({
               <FichaRxhDeLaPersona
                 trabajadorId={trabajadorId}
                 nombre={nombre}
+                deTaller={deTaller}
                 ficha={
                   ficha && {
                     ruc: ficha.ruc,

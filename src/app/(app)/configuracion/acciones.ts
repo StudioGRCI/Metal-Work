@@ -46,7 +46,7 @@ export async function guardarDiasLaborables(_previo: unknown, datos: FormData): 
   if (!data) return { ok: false, error: NO_TOCO_NADA }
 
   revalidatePath('/configuracion')
-  return { ok: true, mensaje: 'Calendario guardado. Los plazos en días hábiles ya lo usan.' }
+  return { ok: true, mensaje: 'Días de taller guardados. Rigen desde hoy; los días anteriores quedan como estaban.' }
 }
 
 /** Trae los feriados nacionales del año: la base no pisa lo ya cargado. */
