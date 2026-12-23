@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
 import {
   AlertTriangle,
@@ -9,7 +10,9 @@ import {
 } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { Llego, SiNoLlega } from '@/components/estructura/si-no-llega'
 import { Indicador, tramos } from '@/components/ui/indicador'
+import { Esqueleto, EsqueletoCifras } from '@/components/ui/esqueleto'
 import { Insignia, Punto, TONOS, type Tono } from '@/components/ui/etiqueta-estado'
 import { Progreso } from '@/components/ui/progreso'
 import { SinDatos } from '@/components/ui/tabla'
@@ -21,7 +24,7 @@ import { nombreDeUnidadOCodigo, nombreVaTenue } from '@/lib/dominio/unidades'
 import { fecha, fechaLarga, hoyLima, moneda, porcentajeYMonto, porcentaje } from '@/lib/format'
 import { costoDeOrdenes } from '@/lib/datos/costos-ot'
 import { dashboardDelPuesto, type Cifra, type CodigoEnCurso } from '@/lib/datos/dashboard'
-import { listaLoQueHizoSeguir, pendientesGlobales, type TareaPendiente } from '@/lib/datos/pendientes-globales'
+import { listaLoQueHizoSeguir, pendientesGlobales, rutasConCuenta, type TareaPendiente } from '@/lib/datos/pendientes-globales'
 import { indicadoresTablero, ordenesAtrasadas, ordenesPorEntrega } from '@/lib/datos/ordenes'
 import { moduloDelCatalogo, modulosDelInicio, rutasDeTrabajo, type ItemNavegacion } from '@/lib/navegacion'
 import { exigirSesion, puede, type PerfilSesion } from '@/lib/sesion'
@@ -57,7 +60,15 @@ export default async function PaginaDashboard() {
   // mismos de «Tus módulos»: lo que solo consulta no le trae pendientes.
   const modulos = modulosDelInicio(perfil.permisos, esAdmin, perfil.rol.codigo).flatMap((g) => g.items)
 
-  const [area, pendientes] = await Promise.all([dashboardDelPuesto(perfil), pendientesGlobales(perfil)])
+  // El puesto que no lleva ninguna cuenta no tiene «Te toca», ni su sitio.
+  const llevaCuentas = (await rutasConCuenta(perfil)).length > 0
+  const hizoSeguir = listaLoQueHizoSeguir(perfil)
+
+  // Las cifras se empiezan a leer ya, a la vez que lo pendiente, aunque se
+  // pinten después: el `catch` es para que un corte antes de pintarlas no
+  // quede sin dueño; quien las pinta lo recibe igual.
+  const area = dashboardDelPuesto(perfil)
+  area.catch(() => undefined)
 
   return (
     <>
@@ -66,15 +77,80 @@ export default async function PaginaDashboard() {
       <EncabezadoPagina titulo="Dashboard" descripcion={`${perfil.puesto} · ${fechaLarga(hoy)}`} />
       {/* 20 px entre bloques, como pide la escala de separaciones (skill `diseno`). */}
       <div className="space-y-5">
-        {pendientes.cuentas > 0 && (
-          <TeToca tareas={pendientes.tareas} sinComprobar={pendientes.sinComprobar} modulos={modulos} hizoSeguir={listaLoQueHizoSeguir(perfil)} />
-        )}
-        {area && area.cifras.length > 0 && <CifrasDelArea titulo={area.titulo} cifras={area.cifras} />}
-        {area?.codigos && area.codigos.length > 0 && <CodigosEnCurso codigos={area.codigos} />}
-        {llevaOrdenes && <OrdenesDelTaller perfil={perfil} />}
-        <TusModulos perfil={perfil} />
+        {/* Lo que espera sale en cuanto se cuenta, sin aguardar las cifras. Al
+            revés no: «Te toca» mide lo que haya, y las cifras que salieran
+            antes se correrían al llegar él. Por eso van adentro. */}
+        <SiNoLlega aviso={llevaCuentas ? 'No se pudo contar lo que te espera ni leer tus cifras' : 'No se pudieron leer tus cifras'}>
+          <Suspense fallback={<>{llevaCuentas && <ContandoTeToca hizoSeguir={hizoSeguir} />}<EsqueletoCifras /></>}>
+            {llevaCuentas && <LoQueTeToca perfil={perfil} modulos={modulos} hizoSeguir={hizoSeguir} />}
+            <Llego />
+            <SiNoLlega aviso="No se pudieron leer tus cifras">
+              <Suspense fallback={<EsqueletoCifras />}>
+                <LoDelArea area={area} />
+                {llevaOrdenes && <OrdenesDelTaller perfil={perfil} />}
+                <TusModulos perfil={perfil} />
+                <Llego />
+              </Suspense>
+            </SiNoLlega>
+          </Suspense>
+        </SiNoLlega>
       </div>
     </>
+  )
+}
+
+/** «Te toca» con sus cuentas, las mismas de los globos del menú. */
+async function LoQueTeToca({ perfil, modulos, hizoSeguir }: { perfil: PerfilSesion; modulos: ItemNavegacion[]; hizoSeguir: boolean }) {
+  const { tareas, sinComprobar } = await pendientesGlobales(perfil)
+  return <TeToca tareas={tareas} sinComprobar={sinComprobar} modulos={modulos} hizoSeguir={hizoSeguir} />
+}
+
+/** Las cifras del puesto y, en Gerencia, los códigos que se movieron. */
+async function LoDelArea({ area }: { area: ReturnType<typeof dashboardDelPuesto> }) {
+  const a = await area
+  return (
+    <>
+      {a && a.cifras.length > 0 && <CifrasDelArea titulo={a.titulo} cifras={a.cifras} />}
+      {a?.codigos && a.codigos.length > 0 && <CodigosEnCurso codigos={a.codigos} />}
+    </>
+  )
+}
+
+/** La cabecera de «Te toca», la misma mientras se cuenta. */
+function CabeceraTeToca({ descripcion, hizoSeguir }: { descripcion: string | null; /** Si a este puesto se le lista lo que hizo seguir sin esperar a otra área: la ayuda lo dice solo entonces. */ hizoSeguir: boolean }) {
+  return (
+    <TarjetaCabecera
+      titulo="Te toca"
+      descripcion={descripcion}
+      ayuda={
+        'Lo que espera por tu puesto, con el enlace a donde se atiende. Cuando llega algo nuevo, aparece aquí. Los globos del menú cuentan lo mismo; lo que se atiende en una pantalla que tu menú no trae sale solo aquí.' +
+        // A quien ve el tablero «Entre áreas» entero no se le lista: lo tiene ahí (`listaLoQueHizoSeguir`).
+        (hizoSeguir ? ' También lista lo que hiciste seguir sin esperar a otra área, mientras esa área no dé su paso: no espera por ti, pero sigue abierto.' : '')
+      }
+    />
+  )
+}
+
+/** El sitio de «Te toca» mientras se cuenta: dice que cuenta, para que no se lea como que no hay nada. */
+function ContandoTeToca({ hizoSeguir }: { hizoSeguir: boolean }) {
+  return (
+    <Tarjeta data-te-toca-contando="" role="status" aria-busy="true">
+      <CabeceraTeToca descripcion="Contando lo que te espera…" hizoSeguir={hizoSeguir} />
+      <TarjetaCuerpo className="p-2">
+        <ul aria-hidden className="gap-x-4 lg:columns-2">
+          {Array.from({ length: 4 }, (_, i) => (
+            <li key={i} className="flex min-h-11 break-inside-avoid items-center gap-2 px-2 py-2.5">
+              <Esqueleto className="size-8 shrink-0" />
+              {/* 36 px: los dos renglones de una fila ya contada. */}
+              <span className="flex h-9 flex-1 flex-col justify-center gap-1.5">
+                <Esqueleto className="h-3.5 w-4/5" />
+                <Esqueleto className="h-3 w-2/5" />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </TarjetaCuerpo>
+    </Tarjeta>
   )
 }
 
@@ -121,7 +197,6 @@ function TeToca({
   tareas: TareaPendiente[]
   sinComprobar: string[]
   modulos: ItemNavegacion[]
-  /** Si a este puesto se le lista lo que hizo seguir sin esperar a otra área: la ayuda lo dice solo entonces. */
   hizoSeguir: boolean
 }) {
   const base = (ruta: string) => ruta.split(/[?#]/)[0]
@@ -159,15 +234,7 @@ function TeToca({
 
   return (
     <Tarjeta data-te-toca="">
-      <TarjetaCabecera
-        titulo="Te toca"
-        descripcion={descripcion}
-        ayuda={
-          'Lo que espera por tu puesto, con el enlace a donde se atiende. Cuando llega algo nuevo, aparece aquí. Los globos del menú cuentan lo mismo; lo que se atiende en una pantalla que tu menú no trae sale solo aquí.' +
-          // A quien ve el tablero «Entre áreas» entero no se le lista: lo tiene ahí (`listaLoQueHizoSeguir`).
-          (hizoSeguir ? ' También lista lo que hiciste seguir sin esperar a otra área, mientras esa área no dé su paso: no espera por ti, pero sigue abierto.' : '')
-        }
-      />
+      <CabeceraTeToca descripcion={descripcion} hizoSeguir={hizoSeguir} />
       <TarjetaCuerpo className="p-2">
         {filas.length === 0 ? (
           <div className="px-2 py-1">

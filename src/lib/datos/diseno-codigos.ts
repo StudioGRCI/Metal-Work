@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { cache } from 'react'
+
 import { ESTADOS_ABIERTOS } from '@/lib/datos/ordenes'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { tramosDeLasEtapas } from '@/lib/dominio/cronograma'
@@ -95,6 +97,19 @@ export type PlanoDeCodigo = {
   peso: number | null
 }
 
+/**
+ * La lista de planos, una vez por carga: el globo del menú de Producción y de
+ * Maestranza cuenta los que faltan recibir en la misma lista que pinta
+ * `/planos`, y las dos la pedían (supervisión del 2026-12-23).
+ */
+const leerLosPlanos = cache(async (codigo: string | null) => {
+  const supabase = await createClient()
+  return todasLasFilas(
+    () => supabase.rpc('codigo_interno_planos', { p_codigo: codigo }),
+    ['codigo', 'anulado_en.asc.nullsfirst', 'area', 'numero', 'id'],
+  )
+})
+
 /** Los planos de un código, o todos los que la persona ve si no se da código. Sin `conPeso` no se lee su % (donde solo se cuentan). */
 export async function planosDeCodigo(codigo: string | null, { conPeso = true }: { conPeso?: boolean } = {}): Promise<PlanoDeCodigo[]> {
   const supabase = await createClient()
@@ -107,7 +122,7 @@ export async function planosDeCodigo(codigo: string | null, { conPeso = true }: 
     return codigo ? q.eq('codigo_interno', normalizarCodigo(codigo)) : q
   }
   const [{ data, error }, { data: filas, error: errorPeso }] = await Promise.all([
-    todasLasFilas(() => supabase.rpc('codigo_interno_planos', { p_codigo: codigo }), ['codigo', 'anulado_en.asc.nullsfirst', 'area', 'numero', 'id']),
+    leerLosPlanos(codigo),
     !conPeso ? Promise.resolve({ data: [], error: null }) : todasLasFilas(delPeso, ['id']),
   ])
   if (error) throw new Error(`No se pudieron leer los planos: ${error.message}`)

@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 export type AccesorioOT = {
@@ -112,8 +113,7 @@ const funcionQueNoExiste = (error: { code?: string }) => error.code === 'PGRST20
  * esperan el V°B° de quien pregunta. Vacío para quien no da ninguno.
  */
 export async function verificacionPorMarcar(): Promise<Map<string, { pasos: number; porMarcar: number }>> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('verificacion_por_marcar')
+  const { data, error } = await unaVez('verificacion_por_marcar')
   if (error && funcionQueNoExiste(error)) return new Map()
   if (error) throw new Error(`No se pudo contar la verificación por marcar: ${error.message}`)
   return new Map(
