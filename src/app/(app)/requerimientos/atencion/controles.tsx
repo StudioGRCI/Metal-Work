@@ -410,6 +410,9 @@ function FormularioStock({
                 : (stockDelCatalogo[elegido] ?? { existencia: 0, libre: 0, reservado_ot: 0, unidad: l.unidad, codigos: [] })
           // Anotar más de lo que el sistema tiene para este RQ no se impide —Almacén
           // cuenta lo que ve—, pero se avisa: separaría de más.
+          // La unidad por confirmar pasa a la del insumo, salvo que ya se haya contado en otra: la base lo rechaza y se dice antes.
+          const queSeConfirma = l.unidad_pendiente || (elegido ? opciones.find((o) => o.valor === elegido)?.unidad_pendiente : false)
+          const contadoEn = queSeConfirma && sistema && sistema !== 'no_se_pudo' && sistema.existencia !== 0 && sistema.unidad !== l.unidad ? sistema.unidad : null
           const partes = sistema && sistema !== 'no_se_pudo' && sistema.unidad === l.unidad ? partesDelSistema(sistema, codigo) : null
           const usable = partes ? partes.usable : null
           // Lo separado lleva tres decimales y el kardex, cuatro: con 1.0005 en el
@@ -434,8 +437,18 @@ function FormularioStock({
                         : ` · se compran ${formatoCantidad(falta)} ${l.unidad}`)}
                 </p>
                 <EnElSistema sistema={sistema} codigo={codigo} />
-                {l.unidad_pendiente && (
-                  <p className="text-xs text-texto-suave">La unidad de este material era provisional: queda en {l.unidad}.</p>
+                {contadoEn ? (
+                  <p className="text-xs text-aviso" data-unidad-que-choca>
+                    Ya se contó en {contadoEn}: así no se puede revisar en {l.unidad}.{' '}
+                    {l.nuevo ? 'Elige otro material' : `Pide que lo anulen y lo registren en ${contadoEn}`} o, si de verdad va en {l.unidad}, haz antes un
+                    «Conteo físico» de 0 en el kardex.
+                  </p>
+                ) : (
+                  l.unidad_pendiente && (
+                    <p className="text-xs text-texto-suave">
+                      La unidad de este material es provisional: queda en {l.unidad}, si ningún otro pedido lo espera en otra.
+                    </p>
+                  )
                 )}
               </div>
               <Campo etiqueta={`Tienes (${l.unidad || 'cantidad'})`} htmlFor={`rq-stock-${id}-${l.item}`} requerido>

@@ -22,12 +22,15 @@ export type MaterialAValorizar = {
   moneda: 'PEN' | 'USD' | null
   ultimaCompra: number | null
   monedaCompra: 'PEN' | 'USD' | null
+  /** La última compra entró con su OC: ese precio manda aunque Logística fije otro. */
+  compraConOc: boolean
 }
 
 /**
  * Fijar el precio unitario de un material del almacén. Cada vez es un precio
  * nuevo, vigente desde ahora: el anterior queda en el historial y lo que ya
- * salió del almacén no cambia de costo.
+ * salió del almacén no cambia de costo. Vale más que el que Almacén anotó a mano
+ * en un ingreso, y no más que el de una compra con OC: la ventana lo dice.
  */
 export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
   const [abierta, setAbierta] = useState(false)
@@ -62,7 +65,9 @@ export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Precio de ${material.descripcion}`}
-        descripcion="Precio unitario con el que se valoriza el almacén. Rige desde ahora; lo que ya salió conserva su costo."
+        descripcion={material.compraConOc
+          ? 'Precio unitario de Logística, para comparar con el de la compra. No cambia el costo mientras mande la OC.'
+          : 'Precio unitario con el que se valoriza el almacén. Rige desde ahora; lo que ya salió conserva su costo.'}
       >
         <form key={id} onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="operacion_id" value={id} />
@@ -71,9 +76,14 @@ export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
           <p className="text-sm text-texto-suave">
             {material.codigo}
             {material.ultimaCompra !== null && material.monedaCompra
-              ? ` · última compra ${precioUnitario(material.ultimaCompra, material.monedaCompra)} por ${material.unidad ?? 'unidad'}`
+              ? ` · última compra ${precioUnitario(material.ultimaCompra, material.monedaCompra)} por ${material.unidad ?? 'unidad'}, ${material.compraConOc ? 'con OC' : 'anotada a mano al ingresar'}`
               : ' · nunca se compró por el sistema'}
           </p>
+          {material.compraConOc && (
+            <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-manda-la-oc>
+              Su última compra fue con OC y ese precio manda: el costeo lo sigue usando aunque fijes otro aquí.
+            </p>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
             <PrecioConOSinIgv
