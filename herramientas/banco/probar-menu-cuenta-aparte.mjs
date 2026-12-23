@@ -16,7 +16,7 @@
  *   5. Si una cuenta falla, su entrada lleva «!», la cabecera del menú dice qué
  *      es y nada cambia de sitio.
  *   6. Si la conexión se corta a media carga, no se queda «contando»: a los 30 s
- *      dice que no se pudo.
+ *      dice que no se pudo, también en «Te toca», y «Volver a cargar» lo trae.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO, CAPTURAS,
  * BANCO_BASE, BANCO_CHROMIUM. `SOLO=1,3` corre esas partes.
@@ -276,6 +276,19 @@ const partes = {
       const despues = await leer(pagina, barra)
       comprobar(despues.entradas.some((e) => e.globo === '!') && !despues.entradas.some((e) => e.contando), `no se queda contando: dice que no se pudo (${despues.entradas.filter((e) => e.globo).map((e) => e.nombre).join(' · ')})`)
       comprobar((await pagina.locator('button[data-cuentas]').getAttribute('aria-label')) === 'Avisos, no se pudieron leer', 'y la campana también')
+      const noLlego = pagina.locator('main [data-no-llego]')
+      await noLlego.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
+      comprobar((await noLlego.count()) === 1 && !(await pagina.locator('[data-te-toca-contando]').isVisible()), `«Te toca» tampoco: «${(await noLlego.innerText().catch(() => '')).replace(/\s+/g, ' ')}»`)
+      await pagina.getByRole('button', { name: /^Más/ }).click()
+      const cajon = pagina.locator('[role="dialog"] [data-aviso-cuentas]')
+      await cajon.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
+      const alto = await cajon.evaluate((e) => Math.round(e.getBoundingClientRect().height)).catch(() => 0)
+      comprobar(/Vuelve a cargar/.test(await cajon.innerText().catch(() => '')) && alto > 0 && alto <= 18, `y el cajón «Más» dice cómo se arregla, en un renglón (${alto} px)`)
+      await pagina.screenshot({ path: join(CAPTURAS, 'menu-cuenta-aparte-sin-senal-390.png') })
+      await pagina.keyboard.press('Escape')
+      await noLlego.getByRole('button', { name: 'Volver a cargar' }).click()
+      await pagina.locator('[data-te-toca]:visible').waitFor({ state: 'visible', timeout: 20000 }).catch(() => {})
+      comprobar((await pagina.locator('[data-te-toca]:visible').count()) === 1 && (await noLlego.count()) === 0, '«Volver a cargar» trae lo que faltaba')
       await contexto.close()
     } finally {
       paso.closeAllConnections()

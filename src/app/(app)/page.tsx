@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { Llego, SiNoLlega } from '@/components/estructura/si-no-llega'
 import { Indicador, tramos } from '@/components/ui/indicador'
 import { Esqueleto, EsqueletoCifras } from '@/components/ui/esqueleto'
 import { Insignia, Punto, TONOS, type Tono } from '@/components/ui/etiqueta-estado'
@@ -79,14 +80,20 @@ export default async function PaginaDashboard() {
         {/* Lo que espera sale en cuanto se cuenta, sin aguardar las cifras. Al
             revés no: «Te toca» mide lo que haya, y las cifras que salieran
             antes se correrían al llegar él. Por eso van adentro. */}
-        <Suspense fallback={<>{llevaCuentas && <ContandoTeToca hizoSeguir={hizoSeguir} />}<EsqueletoCifras /></>}>
-          {llevaCuentas && <LoQueTeToca perfil={perfil} modulos={modulos} hizoSeguir={hizoSeguir} />}
-          <Suspense fallback={<EsqueletoCifras />}>
-            <LoDelArea area={area} />
-            {llevaOrdenes && <OrdenesDelTaller perfil={perfil} />}
-            <TusModulos perfil={perfil} />
+        <SiNoLlega falta={llevaCuentas ? 'contar lo que te espera ni leer tus cifras' : 'leer tus cifras'}>
+          <Suspense fallback={<>{llevaCuentas && <ContandoTeToca hizoSeguir={hizoSeguir} />}<EsqueletoCifras /></>}>
+            {llevaCuentas && <LoQueTeToca perfil={perfil} modulos={modulos} hizoSeguir={hizoSeguir} />}
+            <Llego />
+            <SiNoLlega falta="leer tus cifras">
+              <Suspense fallback={<EsqueletoCifras />}>
+                <LoDelArea area={area} />
+                {llevaOrdenes && <OrdenesDelTaller perfil={perfil} />}
+                <TusModulos perfil={perfil} />
+                <Llego />
+              </Suspense>
+            </SiNoLlega>
           </Suspense>
-        </Suspense>
+        </SiNoLlega>
       </div>
     </>
   )

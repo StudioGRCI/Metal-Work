@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
  * última consulta); pasado, la respuesta se cortó en el camino —el teléfono se
  * quedó sin señal— y React no lo dice: la promesa queda sin contestar.
  */
-const SE_ESPERA_MS = 30_000
+export const SE_ESPERA_MS = 30_000
 
 /**
  * Lo que el servidor manda después de la pantalla: el layout lo empieza a leer
