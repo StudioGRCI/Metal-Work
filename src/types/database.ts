@@ -2567,6 +2567,69 @@ export type Database = {
           }
         ]
       }
+      codigo_imagenes: {
+        Row: {
+          id: string
+          codigo_interno: string
+          ruta: string
+          mime_type: string
+          tamano_bytes: number
+          pdf_ruta: string | null
+          pdf_bytes: number | null
+          subida_por: string | null
+          subida_en: string
+          quitada_por: string | null
+          quitada_en: string | null
+          creado_en: string
+          actualizado_en: string
+        }
+        Insert: {
+          id?: string
+          codigo_interno: string
+          ruta: string
+          mime_type: string
+          tamano_bytes: number
+          pdf_ruta?: string | null
+          pdf_bytes?: number | null
+          subida_por?: string | null
+          subida_en?: string
+          quitada_por?: string | null
+          quitada_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Update: {
+          id?: string
+          codigo_interno?: string
+          ruta?: string
+          mime_type?: string
+          tamano_bytes?: number
+          pdf_ruta?: string | null
+          pdf_bytes?: number | null
+          subida_por?: string | null
+          subida_en?: string
+          quitada_por?: string | null
+          quitada_en?: string | null
+          creado_en?: string
+          actualizado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "codigo_imagenes_quitada_por_fkey"
+            columns: ["quitada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "codigo_imagenes_subida_por_fkey"
+            columns: ["subida_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       codigo_interno_cierres: {
         Row: {
           id: string
@@ -18666,6 +18729,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      archivo_de_diseno_subido: {
+        Args: {
+          p_ruta: string | null
+          p_tipos: string[] | null
+          p_tope: number | null
+        }
+        Returns: Json
+      }
       archivo_ot_vinculado: {
         Args: {
           p_ruta: string | null
@@ -20528,6 +20599,22 @@ export type Database = {
           ultimo_reporte: string | null
         }[]
       }
+      codigos_internos_con_imagen: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          codigo: string | null
+          placa: string | null
+          vehiculo: string | null
+          carroceria: string | null
+          cliente: string | null
+          registrada: boolean | null
+          imagen_id: string | null
+          imagen_ruta: string | null
+          imagen_en: string | null
+          imagen_de: string | null
+          con_pdf: boolean | null
+        }[]
+      }
       codigos_internos_costo: {
         Args: {
           p_codigo?: string | null
@@ -20755,6 +20842,10 @@ export type Database = {
         Returns: {
           codigo: string | null
         }[]
+      }
+      codigos_que_llevan_imagen: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
       }
       completar_cuenta_acceso: {
         Args: {
@@ -23488,6 +23579,12 @@ export type Database = {
           tipo_unidad: string | null
         }[]
       }
+      imagen_de_codigo_anotada: {
+        Args: {
+          p_ruta: string | null
+        }
+        Returns: boolean
+      }
       importar_planilla_excel: {
         Args: {
           p_id: string | null
@@ -25191,6 +25288,15 @@ export type Database = {
         }
         Returns: null
       }
+      poner_imagen_de_codigo: {
+        Args: {
+          p_codigo: string | null
+          p_ruta: string | null
+          p_antes: string | null
+          p_pdf: string | null
+        }
+        Returns: string
+      }
       poner_unidad_del_material: {
         Args: {
           p_material: string | null
@@ -25663,6 +25769,13 @@ export type Database = {
       quitar_etapa_codigo: {
         Args: {
           p_id: string | null
+        }
+        Returns: string
+      }
+      quitar_imagen_de_codigo: {
+        Args: {
+          p_codigo: string | null
+          p_ruta: string | null
         }
         Returns: string
       }
@@ -29758,6 +29871,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      ve_imagen_de_codigos: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       ve_la_orden_de_compra: {
         Args: {
           p_compra: string | null
@@ -29779,6 +29896,10 @@ export type Database = {
         Returns: boolean
       }
       ve_ordenes_de_servicio: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      ve_pdf_de_codigos: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
