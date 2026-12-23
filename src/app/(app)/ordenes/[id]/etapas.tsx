@@ -13,12 +13,12 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { SinDatos } from '@/components/ui/tabla'
 import { ESTADO_ETAPA, definir } from '@/lib/dominio/estados'
 import {
-  lasEtapasCambiaron, leerSinGuardar, notaDeAhora, sumarALaNota, textoDelPedido, trasGuardar,
+  lasEtapasCambiaron, leerSinGuardar, loQueHabiasPuesto, notaDeAhora, sumarALaNota, textoDelPedido, trasGuardar,
   type EtapasSinGuardar, type EtapaEscrita,
 } from '@/lib/dominio/etapas-sin-guardar'
 import { programaDeEtapa } from '@/lib/dominio/programa-etapa'
 import { cantidad, fecha, fechaHora, porcentaje, porcentajeCorto } from '@/lib/format'
-import { porQueNoSePoneAlDia, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, volverACargar, type SinPonerseAlDia } from '@/lib/envio'
+import { porQueNoSePoneAlDia, refrescarSiEsDeLaPestana, sePuedePonerAlDia, useCursorAlRechazo, useEnvio, volverACargar, type SinPonerseAlDia } from '@/lib/envio'
 import { useGuardadoEnLaPestana } from '@/lib/guardado-en-la-pestana'
 import { cn } from '@/lib/utils'
 import type { Vistas } from '@/types/database'
@@ -89,11 +89,6 @@ export function Etapas({
   useEffect(() => {
     if (yaNoFalta) guardarNota(null)
   }, [yaNoFalta, guardarNota])
-  // Los envíos sin respuesta siguen aquí al cancelar: si uno entró, al abrir otra vez
-  // el formulario con la lista de antes, lo propio salía como cambio de otra persona.
-  // Solo los que tienen las mismas etapas que se ven: con el que agregó otra, guardar
-  // quitaba de la base una etapa que la persona no tenía a la vista.
-  const [enDuda, setEnDuda] = useState<string[]>([])
   const nombreDelArea = (id: string) => areas.find((a) => a.id === id)?.nombre ?? ''
   function alCerrarElFormulario() {
     llevarElCursor.current = true
@@ -147,12 +142,7 @@ export function Etapas({
           <div className="flex flex-wrap items-center gap-2">
             {vencidas > 0 && <Insignia tono="peligro">{vencidas} {vencidas === 1 ? 'vencida' : 'vencidas'}</Insignia>}
             {puedeDefinir && etapas.length > 0 && !editando && (
-              <Boton ref={lapiz} variante="secundario" tamano="sm" onClick={() => {
-                setDicho('')
-                setEnDuda((antes) => antes.filter((envio) => sonLasMismas(envio, etapas)))
-                llevarElCursor.current = true
-                setEditando(true)
-              }}>
+              <Boton ref={lapiz} variante="secundario" tamano="sm" onClick={() => { setDicho(''); llevarElCursor.current = true; setEditando(true) }}>
                 <Pencil aria-hidden className="size-3.5" />
                 Editar o agregar etapa
               </Boton>
@@ -200,11 +190,8 @@ export function Etapas({
               actividadesPorVincular={etapas.length === 0 ? actividadesPorVincular : []}
               refTitulo={titulo}
               alEmpezar={() => setEditando(true)}
-              enDuda={enDuda}
-              alQuedarEnDuda={(envio) => setEnDuda((antes) => [...antes, envio])}
               alGuardar={(mensaje, partida, guardadas) => {
                 setDicho(mensaje)
-                setEnDuda([])
                 anotar((actual) => trasGuardar(actual, partida, guardadas))
                 alCerrarElFormulario()
               }}
@@ -212,7 +199,7 @@ export function Etapas({
                 setRechazado({ habia: vigente, sola: sumarALaNota(null, rechazo, partida, escrito) })
                 anotar((actual) => sumarALaNota(actual, rechazo, partida, escrito))
               }}
-              alPonerseAlDia={() => { setEnDuda([]); setRechazado(null); alCerrarElFormulario() }}
+              alPonerseAlDia={() => { setRechazado(null); alCerrarElFormulario() }}
               alCerrar={alCerrarElFormulario} />
           </div>
         ) : (
@@ -335,12 +322,6 @@ const comoEscritas = (etapas: Etapa[]): EtapaEscrita[] => etapas
 const etapasDelEnvio = (envio: string): EtapaEscrita[] =>
   (JSON.parse(envio) as { id: string; nombre: string; area_id: string; peso_pct: number }[]).map((e) => ({ id: e.id, nombre: e.nombre, area: e.area_id, peso: e.peso_pct }))
 
-/** Si el envío tenía esas etapas, ni una más ni una menos. */
-const sonLasMismas = (envio: string, etapas: Etapa[]) => {
-  const ids = etapasDelEnvio(envio).map((e) => e.id)
-  return ids.length === etapas.length && etapas.every((e) => e.etapa_id !== null && ids.includes(e.etapa_id))
-}
-
 /** Las etapas de los envíos en duda que no están en `conocidas`, una vez cada una. */
 const agregadasYQuitadas = (enDuda: string[], conocidas: EtapaEscrita[]): EtapaEscrita[] => {
   const otras = new Map(enDuda.flatMap(etapasDelEnvio).map((e) => [e.id, e]))
@@ -348,7 +329,7 @@ const agregadasYQuitadas = (enDuda: string[], conocidas: EtapaEscrita[]): EtapaE
   return [...otras.values()]
 }
 
-function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesPorVincular, refTitulo, enDuda, alEmpezar, alQuedarEnDuda, alGuardar, alAnotar, alPonerseAlDia, alCerrar }: {
+function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesPorVincular, refTitulo, alEmpezar, alGuardar, alAnotar, alPonerseAlDia, alCerrar }: {
   ordenId: string
   areas: Area[]
   etapas: Etapa[]
@@ -361,9 +342,6 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
    */
   alEmpezar: () => void
   refTitulo: Ref<HTMLHeadingElement>
-  /** Los envíos de esta pantalla que quedaron sin respuesta (`enviadas`, en la acción). */
-  enDuda: string[]
-  alQuedarEnDuda: (envio: string) => void
   /** `partida`: las etapas de las que partió. */
   alGuardar: (mensaje: string, partida: EtapaEscrita[], guardadas: EtapaEscrita[]) => void
   /** Las etapas cambiaron y no se guardó: deja anotado lo escrito. */
@@ -391,6 +369,10 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
       avance: e.avance_porcentaje ?? 0,
       iniciada: e.fecha_inicio_real !== null || e.fecha_fin_real !== null || (e.horas_reales ?? 0) > 0 })))
   const [seleccion, setSeleccion] = useState(alAbrir)
+  // Los envíos sin respuesta (`enviadas`, en la acción) se olvidan al cancelar: abierto
+  // otra vez con la lista de antes, darlos por propios deshacía sin aviso lo que sí
+  // había entrado. Sin ellos, la base no guarda encima y dice qué cambió.
+  const [enDuda, setEnDuda] = useState<string[]>([])
   // De dónde partió quien escribe: lo que había al abrir y la etapa que agregó en un
   // envío sin respuesta y después quitó, que puede estar guardada.
   const partida: EtapaEscrita[] = [...alAbrir, ...agregadasYQuitadas(enDuda, [...alAbrir, ...seleccion])]
@@ -404,10 +386,10 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
     // Sin respuesta, lo enviado pudo entrar: si entró, lo que cambió no fue de otra
     // persona. Van todos con el siguiente envío, para que la base reconozca el suyo:
     // con dos seguidos sin respuesta, el que entró puede ser el primero.
-    alQuedarEnDuda: () => alQuedarEnDuda(JSON.stringify(seleccion.map((e) => {
+    alQuedarEnDuda: () => setEnDuda((antes) => [...antes, JSON.stringify(seleccion.map((e) => {
       const era = vistas.find((v) => v.id === e.id)
       return { id: e.id, nombre: e.nombre.trim(), area_id: e.area, peso_pct: e.peso, inicio: era?.inicio ?? null, fin: era?.fin ?? null }
-    }))),
+    }))]),
   })
   const aviso = useRef<HTMLDivElement>(null)
   useCursorAlRechazo(enviando, error, () => aviso.current)
@@ -418,6 +400,11 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
   const [poniendoAlDia, ponerAlDia] = useTransition()
   const [preguntando, setPreguntando] = useState(false)
   const [noSePudo, setNoSePudo] = useState<SinPonerseAlDia | null>(null)
+  /** Con un envío sin respuesta la lista puede ser la de antes: se pone al día, si se puede sin recargar. */
+  function cancelar() {
+    alCerrar()
+    if (enDuda.length > 0) void sePuedePonerAlDia().then((si) => { if (si) refrescarSiEsDeLaPestana(router) })
+  }
   async function verComoEstan() {
     setPreguntando(true)
     setNoSePudo(null)
@@ -536,7 +523,9 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
         <div ref={aviso} role="alert" tabIndex={-1} className="scroll-mt-20 scroll-mb-24 space-y-2 text-sm text-peligro outline-none">
           <p>{cambiaron ? cambiaron.que : error}</p>
           {cambiaron && cambiaron.cambios.length > 0 && <Lineas lineas={cambiaron.cambios} />}
-          {cambiaron && <p>Mira cómo están ahora: lo que habías puesto te queda anotado encima de la lista para repetirlo.</p>}
+          {cambiaron && <p>{loQueHabiasPuesto(partida, seleccion).length > 0
+            ? 'Mira cómo están ahora: lo que te falte repetir queda anotado encima de la lista.'
+            : 'Mira cómo están ahora.'}</p>}
         </div>
       )}
       {/* Lo anuncia la región de la tarjeta, que sigue al cerrarse el formulario. */}
@@ -553,7 +542,7 @@ function FormularioDefinicion({ ordenId, areas, etapas, conversion, actividadesP
               Guardar etapas
             </Boton>
             {corrigiendo && (
-              <Boton type="button" variante="fantasma" tamano="sm" onClick={() => alCerrar()} disabled={enviando}>
+              <Boton type="button" variante="fantasma" tamano="sm" onClick={cancelar} disabled={enviando}>
                 Cancelar
               </Boton>
             )}

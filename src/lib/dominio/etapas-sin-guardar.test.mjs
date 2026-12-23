@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { cuantoCambiaron, lasEtapasCambiaron, leerSinGuardar, loQueFalta, loQueHabiasPuesto, notaDeAhora, sumarALaNota, textoDelPedido, trasGuardar } from './etapas-sin-guardar.ts'
 
 const area = (id) => ({ mtz: 'Maestranza', prd: 'Producción' })[id] ?? ''
-const textos = (pedidos) => pedidos.map((p) => textoDelPedido(p, area))
+const textos = (pedidos) => pedidos.map((p) => textoDelPedido(p, area).replaceAll('\u00a0', ' '))
 const antes = [
   { id: 'a', nombre: 'Corte', area: 'mtz', peso: 40 },
   { id: 'b', nombre: 'Armado', area: 'prd', peso: 20 },
@@ -38,6 +38,29 @@ test('lo que habías puesto dice solo lo distinto de como estaban al abrir', () 
     'Quitabas «Pintura».',
     'Cambiabas el orden: «Armado final», «Corte».',
   ])
+})
+
+test('la cifra y su signo no se parten en dos renglones', () => {
+  assert.equal(textoDelPedido({ tipo: 'agregar', ...soldadura }, area), 'Agregabas «Soldadura», Producción, 5\u00a0%.')
+  assert.equal(textoDelPedido({ tipo: 'cambiar', id: 'a', era: 'Corte', peso: 30 }, area), 'En «Corte» ponías peso 30\u00a0%.')
+})
+
+test('la etapa nueva puesta entre otras dice su lugar, y falta hasta que quede ahí', () => {
+  const pedidos = loQueHabiasPuesto(antes, [antes[0], soldadura, antes[1], antes[2]])
+  const lugar = 'Cambiabas el orden: «Corte», «Soldadura», «Armado», «Pintura».'
+  assert.deepEqual(textos(pedidos), ['Agregabas «Soldadura», Producción, 5 %.', lugar])
+  assert.deepEqual(textos(loQueHabiasPuesto(antes, [soldadura, antes[2]])), ['Agregabas «Soldadura», Producción, 5 %.', 'Quitabas «Corte».', 'Quitabas «Armado».', 'Cambiabas el orden: «Soldadura», «Pintura».'])
+  // Sin ella en la lista, su lugar sigue anotado aunque las demás estén en orden.
+  assert.deepEqual(textos(loQueFalta(pedidos, [...antes, { id: 'l', nombre: 'Lijado', area: 'prd', peso: 5 }])), textos(pedidos))
+  // Repetida al final (otro identificador), falta el lugar; puesta en su sitio, nada.
+  const nota = { que: 'Cambiaron.', cambios: [], pedidos }
+  const repetida = { ...soldadura, id: 'm' }
+  assert.deepEqual(textos(trasGuardar(nota, antes, [...antes, repetida]).pedidos), [lugar])
+  assert.equal(trasGuardar(nota, antes, [antes[0], repetida, antes[1], antes[2]]), null)
+  assert.equal(notaDeAhora(nota, [antes[0], soldadura, antes[1], antes[2]]), null)
+  // Guardada al final, la lista de la pantalla tarda un instante en traerla: la nota no se va por eso.
+  const queda = trasGuardar(nota, antes, [...antes, repetida])
+  assert.deepEqual(notaDeAhora(queda, antes), queda)
 })
 
 test('de lo pedido falta solo lo que las etapas de ahora no tienen', () => {

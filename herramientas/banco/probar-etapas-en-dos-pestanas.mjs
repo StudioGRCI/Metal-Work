@@ -19,9 +19,10 @@
  *      guardar entra, no dice que otra persona cambió las etapas. Con dos seguidos
  *      sin respuesta, también; y si además otra persona las cambió, dice solo eso.
  *      Si ese envío nunca llegó y otra persona cambió la misma etapa, el aviso lo
- *      dice y la nota guarda lo escrito. Cancelado y vuelto a abrir, corregir entra
- *      sin quitar la etapa que no está a la vista. La nota dice solo lo que falta:
- *      sobrevive a recargar y se va cuando ya está hecho desde otra pestaña.
+ *      dice y la nota guarda lo escrito. Cancelado y vuelto a abrir con la lista de
+ *      antes, guardar no deshace lo que sí entró. La nota dice solo lo que falta,
+ *      con el lugar de la etapa nueva: sobrevive a recargar y se va cuando ya está
+ *      hecho desde otra pestaña.
  *   5. Logística compra otra marca, para todo o para una parte. Diseño y Gerencia
  *      ven lo pedido «Con reemplazo», con lo comprado justo debajo y cuánto es; no
  *      «Sin pedir». El que también está en la lista dice si lo suyo falta, y un
@@ -150,6 +151,8 @@ async function ir(pagina, ruta) {
   await pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
 }
 const capturar = (pagina, nombre) => pagina.screenshot({ path: `${CAPTURAS}/${nombre}.png`, fullPage: true, caret: 'initial' })
+/** Una tarjeta entera, sin las barras fijas: si es más alta que la pantalla quedaban encima. */
+const capturarParte = (parte, nombre) => parte.screenshot({ path: `${CAPTURAS}/${nombre}.png`, style: '.sticky, .fixed { visibility: hidden !important }' })
 const desborda = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const formularioDe = (pagina) => pagina.locator('form').filter({ hasText: /Editar o agregar etapas|Definir etapas de esta OT/ })
 const lapizDe = (pagina) => pagina.getByRole('button', { name: 'Editar o agregar etapa' })
@@ -251,7 +254,7 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
   )
   comprobar((await desborda(vieja)) <= 0, `a ${ancho}: con el aviso la pantalla no se desliza de costado`)
   await capturar(vieja, `1-cambiaron-${ancho}`)
-  await formulario.screenshot({ path: `${CAPTURAS}/1-cambiaron-${ancho}-formulario.png` })
+  await capturarParte(formulario, `1-cambiaron-${ancho}-formulario`)
 
   // Sin conexión no se pide la página: se recargaría entera y se llevaría lo escrito.
   await contexto.setOffline(true)
@@ -285,6 +288,7 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
   comprobar((await conElCursor(vieja)) === 'Editar o agregar etapa', `a ${ancho}: y deja el cursor en «Editar o agregar etapa»`)
   comprobar((await desborda(vieja)) <= 0, `a ${ancho}: con la nota la pantalla no se desliza de costado`)
   await capturar(vieja, `1-como-estan-ahora-${ancho}`)
+  await capturarParte(nota(vieja).locator('xpath=ancestor::*[.//li[starts-with(@id, "etapa-")]][1]/..'), `1-como-estan-ahora-${ancho}-tarjeta`)
   await lapizDe(vieja).click()
   comprobar((await nota(vieja).count()) === 1, `a ${ancho}: la nota sigue a la vista mientras se repite`)
   comprobar((await conElCursor(vieja)) === 'Editar o agregar etapas', `a ${ancho}: al abrir el formulario el cursor va a su título (${await conElCursor(vieja)})`)
@@ -323,7 +327,7 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
   await pagina.getByText('Tu sesión se cerró.').waitFor({ timeout: 15000 }).catch(() => {})
   comprobar((await pagina.getByText('Tu sesión se cerró. Entra de nuevo en otra pestaña').count()) === 1 && (await formularioDe(pagina).count()) === 1, 'sesión cerrada: pide entrar de nuevo y lo escrito sigue ahí')
   comprobar((await conElCursor(pagina)) === 'Ver cómo están ahora', `y el cursor sigue en el botón (${await conElCursor(pagina)})`)
-  await formularioDe(pagina).screenshot({ path: `${CAPTURAS}/1b-sesion-cerrada-390.png` })
+  await capturarParte(formularioDe(pagina), '1b-sesion-cerrada-390')
   await contexto.addCookies(galletas)
   errores.splice(0)
 
@@ -658,32 +662,70 @@ for (const [ancho, prefijo] of [[1440, '5'], [390, '6']]) {
   await nota(pagina).getByRole('button', { name: 'Quitar esta nota' }).click()
   comprobar((await desenlace(pagina)) === '' && (await nota(pagina).count()) === 0, 'quitada mientras se guardaba, la nota no vuelve')
 
-  // Sin respuesta, cancelar y volver a abrir con la lista de antes: corregir lo propio
-  // entra, y la etapa que sí entró no se quita por no estar a la vista.
-  for (const [cual, escribe, corrige, quedan] of [
-    ['el peso', () => campoDe(pagina, 'peso', 0).fill('45'), '48', 'Planos de fabricación 48'],
-    ['una etapa nueva', () => sumar(pagina, 'Corte', mtz, 35), '45', 'Planos de fabricación 40, Corte 35'],
+  // La etapa nueva puesta entre otras dice su lugar, y sigue faltando si se repite al final.
+  ot = await ordenConPlanos('24')
+  await agrega(ot, 'Doblez')
+  await abrirFormulario(pagina, ot)
+  await sumar(pagina, 'Armado', prd, 20)
+  await formularioDe(pagina).getByRole('button', { name: /^Subir/ }).nth(2).click()
+  await agrega(ot, 'Biselado')
+  await guardar(pagina)
+  await desenlace(pagina)
+  await verLaLista(pagina)
+  comprobar(/Agregabas «Armado», .*Cambiabas el orden: «Planos de fabricación», «Armado», «Doblez»\./.test(await enLaNota(pagina)), `la etapa nueva en medio dice su lugar («${await enLaNota(pagina)}»)`)
+  await lapizDe(pagina).click()
+  await sumar(pagina, 'Armado', prd, 20)
+  await guardar(pagina)
+  await desenlace(pagina)
+  comprobar(/todavía falta: Cambiabas el orden: «Planos de fabricación», «Armado», «Doblez»\. Quitar/.test(await enLaNota(pagina)), `repetida al final, falta su lugar («${await enLaNota(pagina)}»)`)
+  await lapizDe(pagina).click()
+  for (const n of [3, 2]) await formularioDe(pagina).getByRole('button', { name: /^Subir/ }).nth(n).click()
+  await guardar(pagina)
+  comprobar((await desenlace(pagina)) === '' && (await nota(pagina).count()) === 0, `puesta en su lugar, la nota se va (${await etapasDe(ot)})`)
+
+  // Guardar sin haber cambiado nada: el aviso no promete una nota que no sale.
+  await lapizDe(pagina).click()
+  await agrega(ot, 'Lijado')
+  await guardar(pagina)
+  const sinCambios = await desenlace(pagina)
+  await verLaLista(pagina)
+  comprobar(sinCambios.endsWith('Se agregó «Lijado» (5 %). Mira cómo están ahora.') && (await nota(pagina).count()) === 0, `sin nada propio que repetir, no se promete («${sinCambios}»)`)
+
+  // Sin respuesta y sin señal, cancelar deja la lista de antes: guardar desde ahí no
+  // deshace lo que sí entró, sea la misma etapa, otra o una que no está a la vista.
+  for (const [cual, prefijo, escribe, despues, quedan, cambio] of [
+    ['el mismo peso', '31', () => campoDe(pagina, 'peso', 0).fill('45'), () => campoDe(pagina, 'peso', 0).fill('48'), 'Planos de fabricación 45', '«Planos de fabricación» pasó de 40 a 45 %'],
+    ['otra etapa', '32', () => campoDe(pagina, 'peso', 0).fill('45'), () => sumar(pagina, 'Pintura', prd, 10), 'Planos de fabricación 45', '«Planos de fabricación» pasó de 40 a 45 %'],
+    ['una que no se ve', '33', () => sumar(pagina, 'Corte', mtz, 35), () => campoDe(pagina, 'peso', 0).fill('45'), 'Planos de fabricación 40, Corte 35', 'Se agregó «Corte» (35 %)'],
   ]) {
-    ot = await ordenConPlanos(corrige)
+    ot = await ordenConPlanos(prefijo)
     await abrirFormulario(pagina, ot)
     await escribe()
     await sinRespuesta(pagina, ot, ['entra'])
     await pagina.route('**/auth/sesion?comprobar', (ruta) => ruta.fulfill({ status: 503 }))
     await guardarSinRespuesta(pagina)
-    await pagina.unroute('**/auth/sesion?comprobar')
-    await pagina.route(`**/ordenes/${ot.id}**`, (ruta) => (ruta.request().headers()['rsc'] ? ruta.abort() : ruta.fallback()))
     await formularioDe(pagina).getByRole('button', { name: 'Cancelar' }).click()
     await lapizDe(pagina).click()
     await formularioDe(pagina).waitFor({ timeout: 15000 })
     const antes = `${await campoDe(pagina, 'peso', 0).inputValue()} con ${await formularioDe(pagina).locator('input[id^="nombre-"]').count()}`
-    await campoDe(pagina, 'peso', 0).fill(corrige)
+    await despues()
     await guardar(pagina)
     const dicho = await desenlace(pagina)
-    comprobar(
-      antes === '40 con 1' && (await etapasDe(ot)) === quedan && (cual === 'el peso' ? dicho === '' : dicho.includes('Se agregó «Corte» (35 %)')),
-      `cancelado tras un envío sin respuesta de ${cual}: queda ${await etapasDe(ot)} (se abrió con ${antes}; «${dicho}»)`,
-    )
+    await pagina.unroute('**/auth/sesion?comprobar')
+    comprobar(antes === '40 con 1' && dicho.includes(cambio) && (await etapasDe(ot)) === quedan, `cancelado sin señal y corregido ${cual}: no deshace lo que entró (${await etapasDe(ot)}; se abrió con ${antes}; «${dicho}»)`)
   }
+
+  // Con señal, cancelar pone la lista al día.
+  ot = await ordenConPlanos('34')
+  await abrirFormulario(pagina, ot)
+  await sumar(pagina, 'Corte', mtz, 35)
+  await sinRespuesta(pagina, ot, ['entra'])
+  await pagina.route('**/auth/sesion?comprobar', (ruta) => ruta.fulfill({ status: 503 }))
+  await guardarSinRespuesta(pagina)
+  await pagina.unroute('**/auth/sesion?comprobar')
+  await formularioDe(pagina).getByRole('button', { name: 'Cancelar' }).click()
+  await pagina.locator('li[id^="etapa-"]').filter({ hasText: 'Corte' }).waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar((await enLaLista(pagina)).includes('Corte'), `cancelado con señal, la lista ya trae lo que entró (${await enLaLista(pagina)})`)
   await contexto.close()
 }
 
@@ -807,7 +849,7 @@ for (const ancho of [1440, 390]) {
     comprobar(errores.length === 0, `sin errores de consola como ${quien} a ${ancho} ${errores.join(' | ')}`)
     await capturar(pagina, `4-otra-marca-${quien}-${ancho}`)
     const tarjeta = pagina.locator('div').filter({ has: pagina.locator('tr[data-material]') }).filter({ hasText: 'contra lo comprado y lo salido' }).last()
-    await tarjeta.screenshot({ path: `${CAPTURAS}/4-otra-marca-${quien}-${ancho}-tarjeta.png` })
+    await capturarParte(tarjeta, `4-otra-marca-${quien}-${ancho}-tarjeta`)
 
     await ir(pagina, enMateriales(ruta, conDecimales))
     const suyas = await filas(pagina)
@@ -823,7 +865,7 @@ for (const ancho of [1440, 390]) {
     )
     comprobar((await seSale(pagina)) <= 0, `${quien} a ${ancho}: la tabla cabe entera, con «Salió» a la vista (se sale ${await seSale(pagina)} px)`)
     comprobar(errores.length === 0, `sin errores de consola como ${quien} a ${ancho} en el segundo código ${errores.join(' | ')}`)
-    await tarjeta.screenshot({ path: `${CAPTURAS}/4-solo-reemplazo-${quien}-${ancho}-tarjeta.png` })
+    await capturarParte(tarjeta, `4-solo-reemplazo-${quien}-${ancho}-tarjeta`)
 
     await ir(pagina, enMateriales(ruta, enCadena))
     const enlazadas = await filas(pagina)
@@ -832,7 +874,7 @@ for (const ancho of [1440, 390]) {
       comprobar(texto.includes('Con reemplazo') && !texto.includes('todavía no se compra') && !texto.includes('Sin pedir'), `${quien} a ${ancho}: en cadena o cruzado, lo pedido está cubierto (${texto})`)
     }
     comprobar((await seSale(pagina)) <= 0, `${quien} a ${ancho}: con nombres largos la tabla cabe entera (se sale ${await seSale(pagina)} px)`)
-    await tarjeta.screenshot({ path: `${CAPTURAS}/4-en-cadena-${quien}-${ancho}-tarjeta.png` })
+    await capturarParte(tarjeta, `4-en-cadena-${quien}-${ancho}-tarjeta`)
     await contexto.close()
   }))
 }
