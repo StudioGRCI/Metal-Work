@@ -969,9 +969,11 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   donde irían los botones. Y lo decidido no se quita solo, ni al volver tras un
   rato en otra aplicación: se probó, y la lista saltaba igual, con otra compra
   donde estaba el dedo y una que nadie había mirado arriba, fuera de la vista. Se
-  va al salir de la pantalla. Lo que pide hacer algo
-  «antes de aprobarla» va en `MientrasEspera`. Se prueba con el dedo, por
-  coordenadas y con el segundo toque apenas se repinta: `probar-toque-de-mas.mjs`.
+  va al salir de la pantalla. La que se decidió aquí y vuelve a esperar lo dice
+  sobre sus botones (`antes`): callada, parecía que el toque no había entrado. Lo
+  que pide hacer algo «antes de aprobarla» va en `MientrasEspera`. Se prueba con el
+  dedo, por coordenadas y con el segundo toque apenas se repinta, a 360, 390 y
+  1440 px: `probar-toque-de-mas.mjs`.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.
   Los estados marcables llevan `aria-pressed`.
 

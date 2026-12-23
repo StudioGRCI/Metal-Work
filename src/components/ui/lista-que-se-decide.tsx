@@ -2,6 +2,8 @@
 
 import { Component, createContext, createRef, useContext, useState } from 'react'
 
+import { cn } from '@/lib/utils'
+
 /**
  * `pedido` dice cuál de sus pedidos es (en una compra, la hora en que se pidió): la
  * que ya se decidió puede volver a esperar, y es otro. `muestra`: lo que la fila enseña
@@ -68,12 +70,14 @@ export function ListaQueSeDecide({
   const esperan = new Set(filas.map((f) => f.id))
   const pedidos = new Map(vistas.map((f) => [f.id, f.pedido]))
   const decididas = new Map<string, ComoQuedo>()
+  const vuelven = new Map<string, string>()
   for (const { id, pedido, muestra } of vistas) {
     const suyo = dichos.get(id)
     const dicho = suyo?.pedido === pedido ? suyo : undefined
     const base = comoQuedaron[id]
     if (esperan.has(id)) {
       if (dicho) decididas.set(id, { ...dicho, cambio: false })
+      else if (suyo) vuelven.set(id, suyo.estado)
     } else if (dicho && (!base || (base.pedido === pedido && base.estado === dicho.estado))) {
       decididas.set(id, { ...dicho, cambio: false })
     } else {
@@ -82,7 +86,7 @@ export function ListaQueSeDecide({
     }
   }
   return (
-    <LoDecidido value={{ decididas, pedidos, quedo }}>
+    <LoDecidido value={{ decididas, vuelven, pedidos, quedo }}>
       {vistas.map((f) => (
         <Sitio key={f.id} decidida={decididas.has(f.id)}>
           {f.nodo}
@@ -95,16 +99,23 @@ export function ListaQueSeDecide({
 
 const LoDecidido = createContext<{
   decididas: ReadonlyMap<string, ComoQuedo>
+  /** Las que se decidieron aquí y vuelven a esperar con otro `pedido`: cómo habían quedado. */
+  vuelven: ReadonlyMap<string, string>
   pedidos: ReadonlyMap<string, string>
   quedo: (id: string, dicho: Dicho) => void
 } | null>(null)
 
-/** Cómo quedó `id` (`null` mientras espera), y `quedo` para decirlo desde el `alTerminar` del envío. */
+/**
+ * Cómo quedó `id` (`null` mientras espera), y `quedo` para decirlo desde el `alTerminar` del
+ * envío. `antes`: el estado en que quedó aquí la que vuelve a esperar. Callado, sus botones
+ * volvían al mismo punto donde decía «Aprobada», y parecía que el toque no había entrado.
+ */
 export function useLoDecidido(id: string) {
   const lista = useContext(LoDecidido)
   const pedido = lista?.pedidos.get(id)
   return {
     dice: lista?.decididas.get(id) ?? null,
+    antes: lista?.vuelven.get(id) ?? null,
     quedo: (como: { estado: string; texto: string }) => {
       if (pedido !== undefined) lista?.quedo(id, { ...como, pedido })
     },
@@ -168,9 +179,10 @@ class Sitio extends Component<{ decidida: boolean; children: React.ReactNode }> 
   }
 
   render() {
-    // `grid`: la tarjeta llena el alto guardado.
+    // `grid`: la tarjeta llena el alto guardado. Y el navegador no se sujeta de la decidida:
+    // sus insignias pasan de dos renglones a uno, y Chrome bajaba la lista esos 24 px.
     return (
-      <div ref={this.caja} className="grid">
+      <div ref={this.caja} className={cn('grid', this.props.decidida && '[overflow-anchor:none]')}>
         {this.props.children}
       </div>
     )

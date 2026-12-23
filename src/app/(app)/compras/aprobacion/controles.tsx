@@ -144,7 +144,7 @@ export function DecisionCompra({
   // Vive aquí y no en la ventana: se cierra para mirar la tarjeta y lo escrito sigue.
   const [motivo, setMotivo] = useState('')
   const conMotivo = sinCuenta !== null && sinEsperarCuenta !== null
-  const { dice, quedo } = useLoDecidido(`${tipo}-${id}`)
+  const { dice, antes, quedo } = useLoDecidido(`${tipo}-${id}`)
   const alAprobarse = (r: { mensaje?: string }) => quedo({ texto: `${numero}: ${r.mensaje ?? ''}`, estado: 'APROBADA' })
   const aprobacion = useAccion(aprobarCompra, alAprobarse, { documento: id })
   const sinLaCuenta = useEnvio(aprobarCompra, alAprobarse, { documento: `aprobar-sin-cuenta:${id}` })
@@ -204,6 +204,16 @@ export function DecisionCompra({
   )
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {antes === 'APROBADA' && (
+        // En el monitor, al lado de los botones: en su propio renglón bajaba las tarjetas que siguen.
+        <p
+          id={`vuelve-${id}`}
+          className="basis-full text-sm text-aviso sm:order-last sm:min-w-0 sm:flex-1 sm:basis-0"
+          data-vuelve-a-esperar={numero}
+        >
+          La aprobaste y después cambió: vuelve a esperar. Mira su monto de ahora.
+        </p>
+      )}
       {conMotivo && sinCuenta ? (
         <form
           onSubmit={(e) => {
@@ -241,7 +251,7 @@ export function DecisionCompra({
             cargando={aprobacion.enviando}
             onClick={aprobar}
             disabled={sinCuenta !== null}
-            aria-describedby={sinCuenta ?? undefined}
+            aria-describedby={sinCuenta ?? (antes === 'APROBADA' ? `vuelve-${id}` : undefined)}
             data-aprobar={numero}
           >
             {!aprobacion.enviando && <Check aria-hidden className="size-4" />}

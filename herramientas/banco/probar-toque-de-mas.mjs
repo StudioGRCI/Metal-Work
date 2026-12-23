@@ -15,7 +15,8 @@
  *   5. Logística le sube el precio a una aprobada antes que otras dos: al ponerse al
  *      día, con dos toques en la siguiente, se aprueba una sola, la lista sigue en
  *      el orden que estaba y la que volvió está en su sitio con el monto nuevo y CON
- *      sus botones. La base la trae al final, y arrastraba a las ya decididas.
+ *      sus botones, y dice que ya se había aprobado. La base la trae al final, y
+ *      arrastraba a las ya decididas.
  *      Y si el precio sube con otra aprobación todavía en camino, la pantalla nunca
  *      llega a verla sin esperar: igual vuelve con sus botones. La que además volvió a
  *      aprobar otra persona dice que lo que se ve es de antes.
@@ -45,7 +46,8 @@
  * Solo en el banco. Prende la regla de aprobación y la deja como estaba; aparta
  * las compras que otras pruebas dejaron esperando y las devuelve al final.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo),
- * BANCO_CHROMIUM, CAPTURAS, ANCHO (390 o 1440).
+ * BANCO_CHROMIUM, CAPTURAS, ANCHO (390 o 1440; y 360: ahí las insignias de cada
+ * tarjeta ocupan dos renglones, y al decidirla quedan en uno).
  */
 import { mkdirSync } from 'node:fs'
 
@@ -384,6 +386,10 @@ try {
   const vuelve = limpio(await tarjeta(oc[8]).innerText())
   comprobar(/90[.,]00/.test(vuelve) && vuelve.includes('Por aprobar') && (await aprobar(oc[8]).count()) === 1 && (await loQueQuedo(oc[8]).count()) === 0,
     'al ponerse al día vuelve con el monto nuevo, por aprobar y con sus botones')
+  comprobar(vuelve.includes('La aprobaste y después cambió: vuelve a esperar.') && !limpio(await tarjeta(oc[11]).innerText()).includes('La aprobaste'),
+    'y dice que la había aprobado y cambió; la que nunca se decidió, no')
+  await centro(oc[8])
+  await pagina.screenshot({ path: `${CAPTURAS}/toque-vuelve-a-esperar-${ANCHO}.png` })
   await punto(...(await centro(oc[8])))
   comprobar((await decidida(oc[8], 'APROBADA')) === 'APROBADA', 'y se aprueba otra vez')
   await loQueQuedo(oc[8]).waitFor({ timeout: 10000 })
