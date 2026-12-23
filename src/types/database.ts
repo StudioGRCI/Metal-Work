@@ -21281,6 +21281,10 @@ export type Database = {
         }
         Returns: null
       }
+      completar_monto_pen_de_compras: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       completar_monto_pen_de_servicios: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -26559,6 +26563,14 @@ export type Database = {
           p_etapa_id: string | null
         }
         Returns: null
+      }
+      recalcular_monto_pen_de_compras: {
+        Args: {
+          p_fecha: string | null
+          p_venta_vieja: number | null
+          p_venta_nueva: number | null
+        }
+        Returns: number
       }
       recalcular_monto_pen_de_servicios: {
         Args: {

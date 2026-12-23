@@ -167,7 +167,7 @@ try {
     `select count(*)::int as n, count(distinct usuario_id)::int as personas from notificaciones where origen_id = $1 and titulo like 'Compra anulada:%'`,
     [oc[0].id],
   )
-  comprobar(avisos >= 1 && avisos === personas, `a cada persona de Logística le llegó un solo aviso de la anulación (${avisos} para ${personas})`)
+  comprobar(avisos >= 1 && avisos === personas, `a cada cuenta de Logística le llegó un solo aviso de la anulación (${avisos} para ${personas})`)
   // La ventana se cierra con el resultado de la acción; la pantalla repintada
   // llega después. `waitForLoadState('networkidle')` no la esperaba: la página
   // ya había llegado a ese estado al abrirse y vuelve en el acto.

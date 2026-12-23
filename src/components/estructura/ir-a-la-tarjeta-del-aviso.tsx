@@ -66,15 +66,15 @@ const estaALaVista = ({ top, bottom }: DOMRect) => top >= 64 && bottom <= window
 /**
  * La tarjeta (`article`, o el `div` de `Tarjeta`) y la fila de una tabla reciben
  * el cursor sin nombre, y el lector de pantalla no decía en cuál cayó: llevan el
- * de su título. La fila de una tabla, además, el de sus celdas con
- * `data-nombra-la-fila` («Aprobada»), si están a la vista.
+ * de su título y el de lo que adentro lleve `data-nombra-la-fila` («Aprobada»), si
+ * está a la vista.
  */
 function nombrar(fila: HTMLElement) {
   if (!fila.matches('article, tr, div') || fila.hasAttribute('aria-label') || fila.hasAttribute('aria-labelledby')) return
   const esFila = fila.tagName === 'TR'
   const titulo = fila.querySelector('h2, h3, h4') ?? fila.querySelector(esFila ? 'td' : 'p')
   if (!titulo) return
-  const partes = [titulo, ...(esFila ? fila.querySelectorAll('td[data-nombra-la-fila]') : [])].filter((p) => p.getClientRects().length > 0)
+  const partes = [titulo, ...fila.querySelectorAll('[data-nombra-la-fila]')].filter((p) => p.getClientRects().length > 0)
   if (partes.length === 0) return
   partes.forEach((parte, n) => {
     if (!parte.id) parte.id = `titulo-del-aviso-${documentoDe(idDeLaDireccion()) ?? 'fila'}-${n}`

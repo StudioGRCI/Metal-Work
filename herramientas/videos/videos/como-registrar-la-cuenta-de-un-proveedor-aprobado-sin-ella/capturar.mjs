@@ -55,7 +55,7 @@ if (aprobacion === 'POR_APROBAR') {
   const form = tarjeta.locator(`form[data-aprobar-sin-cuenta-form="${OS}"]`)
   await form.locator('input[name="motivo_para_seguir"]').fill(MOTIVO)
   await form.locator(`[data-aprobar-sin-cuenta="${OS}"]`).click()
-  await tarjeta.waitFor({ state: 'detached', timeout: 30000 })
+  await tarjeta.locator(`[data-decidida="${OS}"]`).waitFor({ timeout: 30000 })
   await gerencia.pagina.context().close()
 }
 const [abierto] = fila(

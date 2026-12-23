@@ -68,7 +68,7 @@ export type CompraParaAprobar = {
   ordenes: string[]
   unidades: string[]
   lineas: LineaParaAprobar[]
-  /** En la orden de servicio: el código de la unidad y su detracción. */
+  /** El de la orden misma, y en la de servicio también su detracción. Vacío si compra insumos de RQ: va el de cada uno, en `codigos`. */
   codigo_interno: string | null
   /** Los RQ cuyos insumos compra la OC, y el código interno de cada uno. Vacíos si no compra de un RQ. */
   requerimientos: string[]
@@ -117,6 +117,8 @@ export type CompraAnulable = {
   recojo: string | null
   /** `DIRECTA` es la del almacén, o la de la oficina de su área; null si no se pudo leer. */
   origen: string | null
+  /** El de la orden misma: el de la directa, que no lo toma de un requerimiento. */
+  codigo_interno: string | null
   ordenes: string[]
   codigos: string[]
   /** Lo que impide anularla (algo entró, se recogió, se facturó o quedó pagado); null si se puede. */
@@ -135,14 +137,14 @@ export async function cargarComprasAnulables(): Promise<CompraAnulable[]> {
   // la referencia aparte, como en Facturas, para que no se parta en el teléfono.
   // Sin poder leerla, queda el nombre de la base.
   const ids = (data ?? []).flatMap((c) => (c.id ? [c.id] : []))
-  const crudas = new Map<string, { numero: string | null; referencia: string; origen: string; area: string | null; recibida_en: string | null }>()
+  const crudas = new Map<string, { numero: string | null; referencia: string; origen: string; codigo_interno: string | null; area: string | null; recibida_en: string | null }>()
   if (ids.length > 0) {
     const r = await supabase
       .from('ordenes_compra_materiales')
-      .select('id, numero, referencia, origen, recibida_en, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
+      .select('id, numero, referencia, origen, codigo_interno, recibida_en, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
       .in('id', ids)
     if (r.error) console.error('No se pudo leer la referencia de las compras que se pueden anular', r.error)
-    for (const o of r.data ?? []) crudas.set(o.id, { numero: o.numero, referencia: o.referencia, origen: o.origen, area: o.area?.nombre ?? null, recibida_en: o.recibida_en })
+    for (const o of r.data ?? []) crudas.set(o.id, { numero: o.numero, referencia: o.referencia, origen: o.origen, codigo_interno: o.codigo_interno, area: o.area?.nombre ?? null, recibida_en: o.recibida_en })
   }
   return (data ?? []).map((c) => ({
     id: c.id ?? '',
@@ -158,6 +160,7 @@ export async function cargarComprasAnulables(): Promise<CompraAnulable[]> {
     creado_en: c.creado_en,
     recojo: c.recojo,
     origen: (c.id && crudas.get(c.id)?.origen) || null,
+    codigo_interno: (c.id && crudas.get(c.id)?.codigo_interno) || null,
     ordenes: c.ordenes ?? [],
     codigos: c.codigos ?? [],
     impide: c.impide,
@@ -186,6 +189,7 @@ function loQueSeVe(
   conFactura: boolean | undefined,
   servicio: { codigo_interno: string | null; detraccion_afecta: boolean | null; detraccion_codigo: string | null; detraccion_motivo: string | null } | undefined,
   codigos: string[],
+  codigoPropio: string | undefined,
 ): string {
   if (c.tipo === 'OS') {
     return JSON.stringify({
@@ -203,6 +207,8 @@ function loQueSeVe(
     dias: c.dias_credito ?? 0,
     // Los de sus requerimientos: Requerimientos puede pasar uno a otra unidad mientras se mira.
     codigos,
+    // El de la orden misma, que Logística o el área corrigen en ella. Vista sin código es ''.
+    codigo: codigoPropio,
     fecha: c.fecha_estimada,
     lineas: ((c.lineas as LineaParaAprobar[] | null) ?? []).map((l) => [l.material_codigo ?? '', l.cantidad, l.precio_unitario, l.precio_con_igv ?? null, l.material ?? '', l.unidad ?? '']),
   })
@@ -269,7 +275,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
     }),
     insumosPorCompra(supabase, idsOc),
     idsOc.length
-      ? supabase.from('ordenes_compra_materiales').select('id, con_factura, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)').in('id', idsOc)
+      ? supabase.from('ordenes_compra_materiales').select('id, con_factura, codigo_interno, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)').in('id', idsOc)
       : Promise.resolve({ data: [], error: null }),
     idsOc.length ? supabase.rpc('stock_al_aprobar_compras', { p_compras: idsOc }) : Promise.resolve({ data: [], error: null }),
     // Si se corrigió, Gerencia ve también la del documento: la compra puede nacer ya atrasada.
@@ -290,6 +296,7 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
   }
   if (comprobante.error) throw new Error(`No se pudo leer si las compras van con factura: ${comprobante.error.message}`)
   const conFactura = new Map((comprobante.data ?? []).map((o) => [o.id, o.con_factura ?? true]))
+  const codigoDeLaOc = new Map((comprobante.data ?? []).map((o) => [o.id, o.codigo_interno ?? '']))
   // La OC directa de un área administrativa (migración 20261204420000): Gerencia ve para qué oficina es.
   const areaQueCompra = new Map((comprobante.data ?? []).flatMap((o) => (o.area?.nombre ? [[o.id, o.area.nombre] as const] : [])))
   // Sin el stock, la orden se aprueba igual: solo no dice cuánto hay.
@@ -323,6 +330,14 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
       : null,
     compras: (compras.data ?? []).map((c): CompraParaAprobar => {
       const montos = montosDelDocumento(c, c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true))
+      // La OC que compra insumos de RQ lleva el código de cada uno. La de antes del 2026-10-16 enlaza el RQ
+      // sin decir qué insumo cubre cada línea: vale el de la orden, que es el que se corrige y al que va el
+      // gasto. La rechazada y la anulada ya soltaron sus líneas, y no se distinguen: se quedan con los del RQ.
+      const deRq = insumos.get(c.id ?? '')
+      const codigoPropio =
+        deRq?.requerimientos.length && (deRq.porInsumo || c.aprobacion === 'RECHAZADA' || c.aprobacion === 'ANULADA')
+          ? undefined
+          : codigoDeLaOc.get(c.id ?? '')
       return {
         tipo: c.tipo === 'OS' ? 'OS' : 'OC',
         id: c.id ?? '',
@@ -360,14 +375,14 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
                 stock: stockDe.get(`${c.id}:${l.material_codigo}`) ?? null,
               },
         ),
-        codigo_interno: c.tipo === 'OS' ? (porId.get(c.id ?? '')?.codigo_interno ?? null) : null,
+        codigo_interno: c.tipo === 'OS' ? (porId.get(c.id ?? '')?.codigo_interno ?? null) : codigoPropio || null,
         requerimientos: c.tipo === 'OS' ? [] : (insumos.get(c.id ?? '')?.requerimientos ?? []),
         codigos: c.tipo === 'OS' ? [] : (insumos.get(c.id ?? '')?.codigos ?? []),
         detraccion: c.tipo === 'OS' ? detraccionDeFila(porId.get(c.id ?? ''), tipos, conFacturaODeposito(cambios.get(c.id ?? ''))) : null,
         con_factura: c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true),
         area_que_compra: c.tipo === 'OS' ? null : (areaQueCompra.get(c.id ?? '') ?? null),
         cuenta: c.tipo === 'OS' ? cuentaDelProveedor(c.id ?? '', c.moneda) : null,
-        visto: loQueSeVe(c, montos.subtotal, conFactura.get(c.id ?? ''), porId.get(c.id ?? ''), insumos.get(c.id ?? '')?.codigos ?? []),
+        visto: loQueSeVe(c, montos.subtotal, conFactura.get(c.id ?? ''), porId.get(c.id ?? ''), insumos.get(c.id ?? '')?.codigos ?? [], codigoPropio),
       }
     }),
     // Operario y Solo consulta quedan fuera: la base tampoco los acepta. ADMIN

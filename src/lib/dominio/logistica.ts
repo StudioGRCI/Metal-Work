@@ -322,8 +322,8 @@ export function comprasDelDia(pasos: readonly PasoDelDia[]): CompraDelDia[] {
 
 /**
  * Para qué es una compra por aprobar: el código y el RQ de cada insumo, la OT y
- * su unidad, o el almacén en la compra directa. Lo dicen igual Aprobación de
- * compras y «Por decidir».
+ * su unidad, o en la compra directa su código y que va al almacén. Lo dicen
+ * igual Aprobación de compras y «Por decidir».
  */
 export function destinoDeCompra(c: {
   tipo: 'OC' | 'OS'
@@ -336,12 +336,11 @@ export function destinoDeCompra(c: {
   /** La OC directa de un área administrativa (migración 20261204420000). */
   area_que_compra?: string | null
 }): string {
-  // La que compra insumos de RQ va al código interno de cada uno.
-  if (c.requerimientos.length > 0) return [c.codigos.join(', '), c.requerimientos.join(', ')].filter(Boolean).join(' · ')
-  if (c.area_que_compra) return `Oficina de ${c.area_que_compra}: la recibe el área`
-  if (c.origen === 'DIRECTA') return 'Para el almacén'
-  // La unidad ya llega como «placa · código»: con el código delante se leía dos veces.
-  const yaLoDiceLaUnidad = c.unidades.some((u) => u.split(' · ').includes(c.codigo_interno ?? ''))
-  const partes = [yaLoDiceLaUnidad ? null : c.codigo_interno, c.ordenes.length ? `OT ${c.ordenes.join(', ')}` : null, ...c.unidades].filter(Boolean)
+  // La que compra insumos de RQ va al código interno de cada uno; la de antes del 2026-10-16, al de la orden.
+  if (c.requerimientos.length > 0) return [[...new Set([c.codigo_interno, ...c.codigos])].filter(Boolean).join(', '), c.requerimientos.join(', ')].filter(Boolean).join(' · ')
+  if (c.area_que_compra) return [c.codigo_interno, `Oficina de ${c.area_que_compra}: la recibe el área`].filter(Boolean).join(' · ')
+  if (c.origen === 'DIRECTA') return c.codigo_interno ? `${c.codigo_interno} · Almacén` : 'Para el almacén'
+  // La unidad ya trae su código («ABC-123 · TV11»): no se dice dos veces.
+  const partes = [...new Set([c.codigo_interno, c.ordenes.length ? `OT ${c.ordenes.join(', ')}` : null, ...c.unidades.flatMap((u) => u.split(' · '))])].filter(Boolean)
   return partes.length ? partes.join(' · ') : c.tipo === 'OS' ? 'Sin OT' : 'OT —'
 }

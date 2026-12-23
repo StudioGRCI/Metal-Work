@@ -169,8 +169,23 @@ test('la OC de un área no va a recojo y dice quién la recibe', () => {
   assert.deepEqual(situacionCompra(observada), { etiqueta: 'Observada por Almacén', tono: 'peligro' })
   assert.deepEqual(situacionCompra({ ...observada, completa: true }), { etiqueta: 'Llegó completa', tono: 'exito' })
   const directa = { tipo: 'OC', origen: 'DIRECTA', requerimientos: [], codigos: [], codigo_interno: 'OFICINA', ordenes: [], unidades: [] }
-  assert.equal(destinoDeCompra(directa), 'Para el almacén')
-  assert.equal(destinoDeCompra({ ...directa, area_que_compra: 'Contabilidad' }), 'Oficina de Contabilidad: la recibe el área')
+  assert.equal(destinoDeCompra({ ...directa, area_que_compra: 'Contabilidad' }), 'OFICINA · Oficina de Contabilidad: la recibe el área')
+})
+
+// Gerencia aprueba la directa sabiendo para qué unidad es (migración 20270110130000).
+test('la compra por aprobar dice el código interno al que va', () => {
+  const directa = { tipo: 'OC', origen: 'DIRECTA', requerimientos: [], codigos: [], codigo_interno: 'TV11', ordenes: [], unidades: [] }
+  assert.equal(destinoDeCompra(directa), 'TV11 · Almacén')
+  assert.equal(destinoDeCompra({ ...directa, codigo_interno: null }), 'Para el almacén')
+  // La que compra insumos de RQ: el de cada uno. La de antes del 2026-10-16 también lleva el de la orden.
+  const deRq = { ...directa, origen: 'REQUERIMIENTO', codigo_interno: null, requerimientos: ['RQ-1'], codigos: ['A', 'B'] }
+  assert.equal(destinoDeCompra(deRq), 'A, B · RQ-1')
+  assert.equal(destinoDeCompra({ ...deRq, codigo_interno: 'A' }), 'A, B · RQ-1')
+  assert.equal(destinoDeCompra({ ...deRq, codigo_interno: 'Z' }), 'Z, A, B · RQ-1')
+  // La de una OT: el código que la unidad ya trae no se repite.
+  const deOt = { ...directa, origen: 'REQUERIMIENTO', ordenes: ['12'], unidades: ['ABC-123 · TV11'] }
+  assert.equal(destinoDeCompra(deOt), 'TV11 · OT 12 · ABC-123')
+  assert.equal(destinoDeCompra({ ...deOt, codigo_interno: 'PLANTA' }), 'PLANTA · OT 12 · ABC-123 · TV11')
 })
 
 test('lo que Almacén observó sigue observado mientras falte algo, o si llegó entero y con una nota', () => {
@@ -184,7 +199,7 @@ test('lo que Almacén observó sigue observado mientras falte algo, o si llegó 
 
 test('para qué es una orden de servicio: su código interno sale una sola vez', () => {
   const os = { tipo: 'OS', origen: 'OT', requerimientos: [], codigos: [], codigo_interno: 'FUL_10_26/43', ordenes: ['0003-2026'], unidades: ['F3P-772 · FUL_10_26/43'] }
-  assert.equal(destinoDeCompra(os), 'OT 0003-2026 · F3P-772 · FUL_10_26/43')
+  assert.equal(destinoDeCompra(os), 'FUL_10_26/43 · OT 0003-2026 · F3P-772')
   // El código 4 no es el 43: la unidad de otro código no se calla el suyo.
   assert.equal(destinoDeCompra({ ...os, codigo_interno: 'FUL_10_26/4' }), 'FUL_10_26/4 · OT 0003-2026 · F3P-772 · FUL_10_26/43')
   assert.equal(destinoDeCompra({ ...os, ordenes: [], unidades: [] }), 'FUL_10_26/43')

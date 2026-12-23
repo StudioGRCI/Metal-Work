@@ -4,8 +4,9 @@
  * de cada puesto (nunca ADMIN):
  *
  *   1. Logística emite una OS a un proveedor nuevo sin cuenta bancaria.
- *   2. Gerencia la ve en Aprobación con el aviso de que no tiene cuenta y
- *      «Aprobar» apagado; la base tampoco la deja aprobar.
+ *   2. Gerencia la ve en Aprobación con el aviso de que no tiene cuenta y solo
+ *      «Aprobar sin la cuenta», que sin su motivo no sale; la base tampoco la deja
+ *      aprobar sin él.
  *   3. Logística le agrega la cuenta en el padrón: Gerencia ve la cuenta y la
  *      aprueba con un clic.
  *   4. Logística ve en Órdenes de servicio la cuenta bajo el proveedor y el
@@ -122,7 +123,7 @@ try {
   ;[{ numero }] = await consulta('select numero from ordenes_servicio where id = $1', [OS])
   console.log(`  · ${numero} de ${PROVEEDOR}`)
 
-  // ------------------------------------------------------------------ 2. Gerencia: sin cuenta no se aprueba
+  // ------------------------------------------------------------------ 2. Gerencia: sin cuenta no se aprueba sin un motivo
   const g = await entrar(CUENTAS.gerencia)
   await g.pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
   const tarjeta = g.pagina.locator(`[id="OS-${OS}"]`)
@@ -130,13 +131,15 @@ try {
   const aviso = tarjeta.locator('[data-sin-cuenta-proveedor]')
   comprobar((await aviso.count()) === 1, `Gerencia ve que ${numero} no tiene cuenta: «${limpio(await aviso.textContent().catch(() => ''))}»`)
   const aprobar = tarjeta.locator('[data-aprobar]')
-  comprobar(await aprobar.isDisabled(), '«Aprobar» va apagado')
-  comprobar((await aprobar.getAttribute('aria-describedby')) === (await aviso.getAttribute('id')), 'y nombra el aviso que dice por qué')
+  comprobar(limpio(await aprobar.innerText()) === 'Aprobar sin la cuenta', '«Aprobar» dice «sin la cuenta»')
+  await aprobar.click()
+  await g.pagina.waitForTimeout(1500)
+  comprobar((await consulta('select aprobacion from ordenes_servicio where id = $1', [OS]))[0].aprobacion === 'POR_APROBAR', 'y sin su motivo no sale')
   await tarjeta.scrollIntoViewIfNeeded()
   await tarjeta.screenshot({ path: `${CAPTURAS}/os-sin-cuenta-1440.png` })
   await g.pagina.setViewportSize({ width: 390, height: 844 })
   await tarjeta.scrollIntoViewIfNeeded()
-  comprobar((await aviso.isVisible()) && (await aprobar.isDisabled()), 'en el teléfono también se ve el aviso y «Aprobar» apagado')
+  comprobar((await aviso.isVisible()) && (await aprobar.isVisible()), 'en el teléfono también se ven el aviso y su botón')
   await tarjeta.screenshot({ path: `${CAPTURAS}/os-sin-cuenta-390.png` })
   let rechazo = ''
   try {
@@ -144,7 +147,7 @@ try {
   } catch (e) {
     rechazo = e.message
   }
-  comprobar(rechazo.includes('no tiene una cuenta bancaria'), `la base tampoco la aprueba: «${rechazo}»`)
+  comprobar(rechazo.includes('no tiene una cuenta bancaria'), `la base tampoco la aprueba sin él: «${rechazo}»`)
 
   // ------------------------------------------------------------------ 3. Logística agrega la cuenta; Gerencia aprueba
   await comoPuesto(CUENTAS.logistica, `select public.guardar_cuentas_proveedor($1, $2::jsonb)`, [
@@ -157,9 +160,9 @@ try {
   comprobar((await tarjeta.locator('[data-sin-cuenta-proveedor]').count()) === 0, 'con la cuenta, el aviso se va')
   const textoCuenta = limpio(await linea.textContent().catch(() => ''))
   comprobar(textoCuenta.includes(`19${sello}0417`) || textoCuenta.includes('registrada'), `Gerencia ve la cuenta: «${textoCuenta}»`)
-  comprobar(await tarjeta.locator('[data-aprobar]').isEnabled(), '«Aprobar» se enciende')
+  comprobar(await tarjeta.locator('[data-aprobar]').isEnabled(), 'y «Aprobar» es de un toque')
   await tarjeta.locator('[data-aprobar]').click()
-  await tarjeta.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  await tarjeta.locator('[data-decidida]').waitFor({ timeout: 15000 }).catch(() => {})
   const [{ aprobacion }] = await consulta('select aprobacion from ordenes_servicio where id = $1', [OS])
   comprobar(aprobacion === 'APROBADA', `con un clic queda ${aprobacion}`)
   comprobar(g.errores.length === 0, `sin errores en la consola de Gerencia (${g.errores.join(' | ')})`)

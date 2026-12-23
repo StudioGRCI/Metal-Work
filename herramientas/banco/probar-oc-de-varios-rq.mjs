@@ -151,12 +151,14 @@ const und = (await uno(`select id from public.unidades_medida where codigo = 'UN
 const cat = (await uno(`select id from public.categorias_material where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1`)).id
 const plancha = `Plancha LAF 2 mm QA ${sello}`
 const disco = `Disco de corte QA ${sello}`
+// La administradora elige de los insumos de oficina, no del catálogo de planta (pedido 24).
+const papel = `Papel bond A4 QA ${sello}`
 const mat = {}
-for (const [clave, nombre] of [['plancha', plancha], ['disco', disco]]) {
+for (const [clave, nombre] of [['plancha', plancha], ['disco', disco], ['papel', papel]]) {
   mat[clave] = (await uno(
-    `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente, activo)
-     values ($1, $2, $3, $4, false, true) returning id`,
-    [`QA-VRQ-${sello}-${clave}`, nombre, cat, und],
+    `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente, activo, de_oficina)
+     values ($1, $2, $3, $4, false, true, $5) returning id`,
+    [`QA-VRQ-${sello}-${clave}`, nombre, cat, und, clave === 'papel'],
   )).id
 }
 // Dos RQ de dos áreas y dos códigos: los dos piden planchas; el segundo, también discos.
@@ -180,9 +182,9 @@ for (const [area, codigo, lineas] of [
 const [rqA, rqB] = await Promise.all(rqIds.map(async (id) => (await uno('select numero from public.requerimientos where id = $1', [id])).numero))
 // Y uno de Administración (RQA), que compra la administradora, no Logística.
 const rqaId = (await uno('select gen_random_uuid() as id')).id
-await como('administracion', `select public.emitir_requerimiento($1, 'ADMINISTRACION', (select id from public.areas where codigo = 'RRH'), 'PLANTA', 'Planchas para la oficina del banco', null, $2::jsonb)`, [
+await como('administracion', `select public.emitir_requerimiento($1, 'ADMINISTRACION', (select id from public.areas where codigo = 'RRH'), 'PLANTA', 'Papel para la oficina del banco', null, $2::jsonb)`, [
   rqaId,
-  JSON.stringify([{ material_id: mat.plancha, cantidad: 1 }]),
+  JSON.stringify([{ material_id: mat.papel, cantidad: 1 }]),
 ])
 const rqa = (await uno('select numero from public.requerimientos where id = $1', [rqaId])).numero
 // Almacén revisa por insumo: no tiene planchas; de los discos, tiene todos.
@@ -192,9 +194,12 @@ await como('almacen', `select public.rq_revisar_stock($1, '[{"item": 1, "en_stoc
 
 const ruc = (await uno(`select n::text as ruc from generate_series(20100038300::bigint, 20100038399::bigint) n where public.ruc_es_valido(n::text) limit 1`)).ruc
 const proveedor = `ACEROS VARIOS RQ QA ${sello}`
+// Le compran las dos: Logística elige de su padrón y la administradora, del de oficina (migración 20261212100000).
 await consulta(
-  `insert into public.proveedores (numero_documento, razon_social, direccion, telefono) values ($1, $2, 'Av. Argentina 457, Lima', '999 333 447')
-   on conflict (tipo_documento, numero_documento) do update set razon_social = excluded.razon_social, activo = true`,
+  `insert into public.proveedores (numero_documento, razon_social, direccion, telefono, de_logistica, de_administracion)
+     values ($1, $2, 'Av. Argentina 457, Lima', '999 333 447', true, true)
+   on conflict (tipo_documento, numero_documento) do update
+     set razon_social = excluded.razon_social, activo = true, de_logistica = true, de_administracion = true`,
   [ruc, proveedor],
 )
 
@@ -319,7 +324,7 @@ if (!ocId) throw new Error('No salió la OC: no se puede seguir.')
   const texto = limpio(await pagina.locator('main').innerText())
   comprobar(texto.includes('Por comprar · requerimientos de Administración') && texto.includes(rqa), `la administradora ve su ${rqa} por comprar`)
   comprobar(!texto.includes('Por comprar · requerimientos de operación') && !texto.includes(rqA), 'y no los RQ de operación')
-  await pagina.getByRole('checkbox', { name: `Marcar ${plancha} del ${rqa}` }).check()
+  await pagina.getByRole('checkbox', { name: `Marcar ${papel} del ${rqa}` }).check()
   await pagina.getByRole('button', { name: /Generar OC · 1 insumo/ }).click()
   const ventana = pagina.locator('[role="dialog"]')
   await ventana.waitFor()
@@ -346,7 +351,7 @@ if (!ocId) throw new Error('No salió la OC: no se puede seguir.')
     .filter({ has: pagina.getByRole('button', { name: 'Aprobar' }) })
     .last()
   const t = limpio(await tarjeta.innerText().catch(() => ''))
-  comprobar(t.includes('De RQ') && !t.includes('Para el almacén'), 'Gerencia la ve como compra de RQ, no para el almacén')
+  comprobar(t.includes('De RQ') && !t.includes('Para el almacén') && !t.includes('· Almacén'), 'Gerencia la ve como compra de RQ, no para el almacén')
   comprobar(t.includes(codigoA) && t.includes(codigoB) && t.includes(rqA) && t.includes(rqB), 'con los dos códigos y los dos RQ')
   await tarjeta.getByRole('button', { name: 'Aprobar' }).click()
   await pagina.waitForTimeout(2000)

@@ -210,7 +210,7 @@ async function mirarRq(cuenta, ruta, captura) {
   const tarjeta = pagina.getByText(oc).first().locator('xpath=ancestor::*[.//button[contains(., "Rechazar")]][1]')
   comprobar((await tarjeta.count()) === 1, `Gerencia ve la ${oc} por aprobar`)
   await tarjeta.getByRole('button', { name: 'Aprobar' }).click()
-  await pagina.getByText(oc).first().waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  await pagina.locator(`[data-decidida="${oc}"]`).waitFor({ timeout: 20000 }).catch(() => {})
   await pagina.waitForTimeout(800)
   await contexto.close()
 }
@@ -270,7 +270,8 @@ async function mirarRq(cuenta, ruta, captura) {
   await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
   const tarjeta = tarjetaDe(pagina)
   await tarjeta.getByRole('button', { name: 'Ya la recogí' }).click()
-  await pagina.getByRole('button', { name: 'Sí, ya la recogí' }).click()
+  // Abre la ventana de las fotos, que son opcionales.
+  await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Sí, ya la recogí' }).click()
   await tarjeta.getByRole('button', { name: 'La dejé en almacén' }).waitFor({ timeout: 20000 })
   comprobar((await texto(tarjeta)).includes('Recogida'), 'la tarjeta dice «Recogida»')
   await contexto.close()
