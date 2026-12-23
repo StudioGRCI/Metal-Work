@@ -48,6 +48,7 @@ import { cn, esUuid } from '@/lib/utils'
 
 import { VistaEtapas } from '../../../codigos-internos/detalle/vistas-diseno'
 import { ListaDeActasAnuladas, NoSeLeyeronLasAnuladas } from '../anular-acta'
+import { EtapasPorSuCodigo } from '../en-su-codigo'
 import { Pestanas } from '../pestanas'
 import { queMeToca } from '../te-toca'
 import { CerrarCosto, ConfirmarIgv, FijarPresupuesto } from './acciones-costo'
@@ -201,7 +202,14 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
           <>
             {cliente?.razon_social && <span className="block font-medium text-texto">{cliente.razon_social}</span>}
             <span className="block">
-              {[unidad ? nombreDeUnidad(unidad) : null, tipoCarroceria?.nombre, orden.descripcion].filter(Boolean).join(' · ')}
+              {[
+                unidad ? nombreDeUnidad(unidad) : null,
+                // La descripción que arma la cotización empieza por la carrocería: no se dice dos veces.
+                tipoCarroceria && !(orden.descripcion ?? '').toLowerCase().startsWith(tipoCarroceria.nombre.toLowerCase()) ? tipoCarroceria.nombre : null,
+                orden.descripcion,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
           </>
         }
@@ -399,10 +407,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
           <TarjetaCuerpo className="space-y-5">
             {orden.avance_del_codigo ? (
               // Desde el 2026-10-15 las etapas son del código interno: las de la OT ya no las mueve nadie.
-              <p className="text-sm text-texto-suave">
-                Las etapas se llevan por el código interno <span className="font-mono">{orden.avance_del_codigo}</span>: Diseño
-                las marca y Supervisión reporta por código.
-              </p>
+              <EtapasPorSuCodigo codigo={orden.avance_del_codigo} abreTiempos={puede(perfil, 'rrhh.tiempos_entrega')} />
             ) : expediente.etapas.length === 0 ? (
               <SinDatos
                 compacto
@@ -597,9 +602,14 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
               {expediente.costo.lineas.length > 0 && (
                 <SeccionDesplegable
                   titulo="Lo cargado solo a esta OT"
-                  descripcion="Como se costeaba la OT antes del código: despachos de su requerimiento, la planilla del mes que RR. HH. repartía a la OT (hasta octubre de 2026) y los gastos de las áreas. No es el costo de la unidad, que es el de su código: los gastos aprobados y la merma de esta OT ya están en él, y la planilla repartida no, porque el código cuenta las horas de cada persona y el ajuste de la planilla de taller."
+                  descripcion="No es el costo de la unidad: ese es el de su código."
                 >
                   <div className="space-y-5">
+                    <p className="text-sm text-texto-suave">
+                      Como se costeaba la OT antes del código: despachos de su requerimiento, la planilla del mes que RR. HH. repartía a la OT
+                      (hasta octubre de 2026) y los gastos de las áreas. Los gastos aprobados y la merma de esta OT ya están en el costo del
+                      código; la planilla repartida no, porque el código cuenta las horas de cada persona y el ajuste de la planilla de taller.
+                    </p>
                     {composicion.monedas.length > 0 && (
                       <div className={composicion.monedas.length > 1 ? 'grid gap-6 lg:grid-cols-2' : undefined}>
                         {composicion.monedas.map((m) => (

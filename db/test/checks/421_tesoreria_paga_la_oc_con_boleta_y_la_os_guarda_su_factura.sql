@@ -451,9 +451,44 @@ select test.afirmar((select cancelada from public.compras_con_boleta_por_pagar()
   'y la OC queda pagada con S/ 50 por debajo de su total');
 select test.debe_fallar($$ select pg_temp.pagar('p3', 'oc4', 1, false, pg_temp.subir('pagos-compras', 'oc4')) $$,
   'ya no se le paga más', 'ya está pagada');
+-- El pago que la dio por pagada con menos se registró contando el anterior.
+-- Si se anula ese anterior, la marca deja de valer: antes la OC seguía pagada
+-- debiéndolo y la base rechazaba pagar lo que faltaba (supervisión del
+-- 2026-12-23, informe 04; migración 20270122100000).
+-- La ventana «Anular el pago» lo lee de la base antes de anular: sin p4b, la marca deja de valer.
+select test.afirmar((select sin_completar_al_anular ? pg_temp.id('p4b')::text
+                            and not (sin_completar_al_anular ->> pg_temp.id('p4b')::text)::boolean
+                            and not (sin_completar_al_anular ->> pg_temp.id('p4c')::text)::boolean
+                       from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
+  'la ventana «Anular» sabe por la base que, sin el anterior, la OC deja de estar pagada con menos');
 select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo');
-select test.afirmar((select cancelada from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
-  'anulado otro pago, sigue pagada: la dio por cancelada un pago vigente');
+select test.afirmar((select pagos_vigentes = 1 and not cancelada and saldo = current_setting('prueba.total1')::numeric - 50
+                       from public.situacion_de_pago_de_compra(pg_temp.id('oc4')))
+                    and (select not cancelada and not sin_completar from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4'))
+                    and pg_temp.pago('oc4') = 'PAGO_PARCIAL',
+  'anulado el anterior, la marca que contaba con él deja de valer: la OC vuelve a deber lo que falta');
+-- Y sus avisos («Falta pagar») ya no se cierran como si estuviera pagada: p4c guarda `cancela`, pero no vale.
+-- (`oc_ya_esta_pagada` es interna: la llama el sistema, no Tesorería.)
+reset role;
+select test.afirmar(not public.oc_ya_esta_pagada(pg_temp.id('oc4')),
+  'oc_ya_esta_pagada lee la marca como la base: sin p4b, la OC no está pagada');
+set local role authenticated;
+savepoint se_le_paga;
+select set_config('prueba.p4x', gen_random_uuid()::text, true);
+select pg_temp.pagar('p4x', 'oc4', current_setting('prueba.total1')::numeric - 50, false, pg_temp.subir('pagos-compras', 'oc4'));
+select test.afirmar((select cancelada and not sin_completar from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
+  'y se le paga lo que falta: la base ya no dice «ya está pagada»');
+reset role;
+select test.afirmar(public.oc_ya_esta_pagada(pg_temp.id('oc4')), 'y con lo que faltaba pagado, sus avisos sí se cierran');
+set local role authenticated;
+rollback to savepoint se_le_paga;
+savepoint otra_vez_con_menos;
+select set_config('prueba.p4y', gen_random_uuid()::text, true);
+select pg_temp.pagar('p4y', 'oc4', 10, true, pg_temp.subir('pagos-compras', 'oc4'));
+select test.afirmar((select cancelada and sin_completar and pago_que_cancela = pg_temp.id('p4y')
+                      from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
+  'o, si el descuento sigue en pie, Tesorería lo vuelve a decir con el pago siguiente');
+rollback to savepoint otra_vez_con_menos;
 select public.anular_pago_compra(pg_temp.id('p4c'), 'Se registró en la OC que no era');
 select test.afirmar((select pagos_vigentes = 0 and not cancelada and saldo = current_setting('prueba.total1')::numeric
                        from public.situacion_de_pago_de_compra(pg_temp.id('oc4'))),

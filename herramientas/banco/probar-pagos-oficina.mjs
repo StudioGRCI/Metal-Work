@@ -164,6 +164,8 @@ try {
       const hasta = await v.locator('input[name="hasta"]').inputValue()
       await v.locator('input[name="monto"]').fill(String(monto))
       await v.locator('input[name="aportes"]').fill(String(aportes))
+      // De los días que ya pasaron, el formulario pide decir si el sueldo ya se depositó.
+      await v.locator('select[name="deposito"]').selectOption('falta')
       const boton = v.getByRole('button', { name: 'Registrar' })
       for (let i = 0; i < veces; i++) await boton.click({ noWaitAfter: true, force: true }).catch(() => {})
       return { v, hasta }

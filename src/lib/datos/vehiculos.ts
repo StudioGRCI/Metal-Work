@@ -322,6 +322,29 @@ export async function idDeLaOtDeLaSalida(numero: string): Promise<string | null>
   return data?.id ?? null
 }
 
+/**
+ * El último ingreso vigente del vehículo de una OT: donde va su ficha única de
+ * ingreso y salida desde el 2026-10-15. `null` si no tiene ninguno enlazado: el
+ * vehículo pudo entrar y seguir «OT por enlazar». `'sin-leer'` si la base no
+ * contestó; la pantalla que lo pide sale igual y lo dice.
+ */
+export async function ultimoIngresoDeLaOt(ordenId: string): Promise<{ id: string; ingreso_en: string } | null | 'sin-leer'> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('registro_vehiculos')
+    .select('id, ingreso_en')
+    .eq('orden_id', ordenId)
+    .is('anulado_en', null)
+    .order('ingreso_en', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) {
+    console.error(`OT: no se pudo leer el ingreso de su vehículo: ${error.message}`)
+    return 'sin-leer'
+  }
+  return data
+}
+
 /** Una foto del ingreso o de la salida, con su enlace firmado por una hora. */
 export type FotoVehiculo = { id: string; momento: 'INGRESO' | 'SALIDA'; orden: number; enlace: string | null }
 
