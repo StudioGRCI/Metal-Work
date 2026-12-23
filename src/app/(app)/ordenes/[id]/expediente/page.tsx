@@ -47,6 +47,7 @@ import { cierraElCostoDeLaOt, exigirPermiso, puede } from '@/lib/sesion'
 import { cn, esUuid } from '@/lib/utils'
 
 import { VistaEtapas } from '../../../codigos-internos/detalle/vistas-diseno'
+import { ListaDeActasAnuladas, NoSeLeyeronLasAnuladas } from '../anular-acta'
 import { Pestanas } from '../pestanas'
 import { queMeToca } from '../te-toca'
 import { CerrarCosto, ConfirmarIgv, FijarPresupuesto } from './acciones-costo'
@@ -739,6 +740,18 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
             {expediente.salida?.constancia && (
               <p className="mt-3 text-sm text-texto-suave">{expediente.salida.constancia}</p>
             )}
+            {/* Su número no se vuelve a usar: el expediente dice qué pasó con él. */}
+            {!expediente.actasAnuladas && (
+              <div className="mt-3"><NoSeLeyeronLasAnuladas /></div>
+            )}
+            {expediente.actasAnuladas && expediente.actasAnuladas.length > 0 && (
+              <div className="mt-4 border-t border-borde pt-3">
+                <h3 className="mb-2 text-xs font-medium text-texto-suave">
+                  {expediente.actasAnuladas.length === 1 ? 'Acta de conformidad anulada' : 'Actas de conformidad anuladas'}
+                </h3>
+                <ListaDeActasAnuladas actas={expediente.actasAnuladas} constanciaVigente={expediente.salida?.constancia ?? null} />
+              </div>
+            )}
           </TarjetaCuerpo>
         </Tarjeta>
 
@@ -964,7 +977,7 @@ function Proceso({ expediente, eventos }: { expediente: Expediente; eventos: Eve
                           </>
                         )}
                       </p>
-                      {p.detalle && <p className="mt-0.5 text-sm text-texto-suave">{p.detalle}</p>}
+                      {p.detalle && <p className="mt-0.5 text-sm wrap-break-word text-texto-suave">{p.detalle}</p>}
                       <p className="mt-0.5 text-xs text-texto-tenue">
                         {hora(p.cuando)}
                         {p.quien && ` · ${p.quien}`}

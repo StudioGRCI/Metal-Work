@@ -194,6 +194,9 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const verFicha = vista === 'ficha'
   // La salida importa cuando la orden se acerca a la puerta.
   const verSalida = vista === 'entrega'
+  // El acta mal registrada la anula quien la registra, mientras la OT no esté
+  // facturada (migración 20270120100000).
+  const puedeAnularElActa = !['FACTURADA', 'ANULADA'].includes(orden.estado) && puede(perfil, 'ordenes.entregar')
 
   const [etapas, timeline, accesorios, repuestos, verificaciones, personal] =
     await Promise.all([
@@ -223,7 +226,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
       ? { id: orden.cotizacion_pdf_id, numero: cotizacionPdf?.numero ?? null }
       : null
   const [salida, fechasClave, tramitesDeLaOt, recorridoDeLaCotizacion, cambioDeCliente] = await Promise.all([
-    verSalida ? estadoDeSalida(id) : Promise.resolve(null),
+    verSalida ? estadoDeSalida(id, { anulaElActa: puedeAnularElActa }) : Promise.resolve(null),
     vista === 'resumen' && !soloLaOrden && !orden.plan_etapas_manual ? fechasClaveDeOrden(id) : Promise.resolve(null),
     // Los trámites que abrió al terminar (entrega 4 del Tramitador), en todas
     // las OT: las nuevas no tienen «Fechas clave» y van en su propia tarjeta.
@@ -991,6 +994,8 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
           {salida && <SalidaDeUnidad ordenId={orden.id} tipoTrabajo={orden.tipo_trabajo}
             soloCambiaDeEstado={soloCambiaDeEstadoHoy(orden.tipo_trabajo, comoAvanza.reglas)}
             liberacion={salida.liberacion} entrega={salida.entrega} fisica={salida.fisica}
+            anuladas={salida.anuladas} dondeEsta={salida.dondeEsta} actaAnteriorAlVehiculo={salida.actaAnteriorAlVehiculo}
+            puedeAnularElActa={puedeAnularElActa} estaEntregada={orden.estado === 'ENTREGADA'}
             puedeRegistrarSalida={puede(perfil, 'ordenes.entregar')}
             puedeLiberar={puede(perfil, 'tesoreria.liberar')}
             puedeConfirmar={puede(perfil, ['ordenes.entregar', 'produccion.actividades'])}

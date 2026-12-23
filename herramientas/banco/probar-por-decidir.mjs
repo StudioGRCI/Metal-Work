@@ -175,7 +175,7 @@ let unidadPrestada = null
     await base.query('update public.unidades set codigo_interno = $1 where id = $2', [CODIGO, ot.unidad_id])
     await base.query(
       `insert into public.ot_entregas (numero, orden_id, fecha_entrega, recibe_nombre, conforme) values ('PD-ACTA-1', $1, (now() at time zone 'America/Lima')::date - 8, 'Cliente PD', true)
-       on conflict (orden_id) do nothing`,
+       on conflict (orden_id) where anulada_en is null do nothing`,
       [ot.id],
     )
     await base.query('commit')

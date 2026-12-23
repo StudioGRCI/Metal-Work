@@ -2,6 +2,7 @@
 
 import { Check, DoorOpen, Landmark } from 'lucide-react'
 import Link from 'next/link'
+import { useCallback, useRef, useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
@@ -12,6 +13,7 @@ import { fecha as formatearFecha, fechaHora, hoyLima, puesto } from '@/lib/forma
 import { cn } from '@/lib/utils'
 
 import { confirmarSalida, liberarTesoreria, registrarSalidaFisica } from '../acciones'
+import { ActasAnuladas, AnularActa } from './anular-acta'
 import type { estadoDeSalida } from '@/lib/datos/ordenes'
 import type { TramiteDeLaOrden } from '@/lib/datos/tramites'
 import { SITUACION_TRAMITE } from '@/lib/dominio/tramites'
@@ -96,12 +98,22 @@ function Compuerta({
  * invitaban a liberar para que el vehículo saliera, que es otro visto de
  * Tesorería, el del registro de vehículos. Una liberación hecha por si acaso no
  * convierte el acta en obligatoria: los pasos se cuentan desde que hay acta.
+ *
+ * El acta mal registrada se anula desde su paso (migración 20270120100000). Si
+ * la unidad ya se había entregado, la correcta nace con la fecha, el aviso y la
+ * constancia de la anulada: los pasos lo dicen mientras se espera. Las anuladas
+ * quedan al final de la tarjeta, con su motivo.
  */
 export function SalidaDeUnidad({
   ordenId,
   liberacion,
   entrega,
   fisica,
+  anuladas,
+  dondeEsta,
+  actaAnteriorAlVehiculo,
+  puedeAnularElActa,
+  estaEntregada,
   puedeRegistrarSalida,
   puedeLiberar,
   puedeConfirmar,
@@ -120,6 +132,15 @@ export function SalidaDeUnidad({
   liberacion: Liberacion
   entrega: Entrega
   fisica: Awaited<ReturnType<typeof estadoDeSalida>>['fisica']
+  /** Las actas que se anularon, la última primero; `null` si no se pudieron leer. */
+  anuladas: Awaited<ReturnType<typeof estadoDeSalida>>['anuladas']
+  /** Dónde está la unidad según el registro de vehículos; solo le llega a quien puede anular el acta. */
+  dondeEsta: Awaited<ReturnType<typeof estadoDeSalida>>['dondeEsta']
+  /** La última acta se registró antes de que entrara el vehículo: su aviso y su constancia no pasan a la que la reemplace. */
+  actaAnteriorAlVehiculo: boolean
+  /** Tiene el permiso del acta y la OT no está facturada ni anulada, como lo exige la base. */
+  puedeAnularElActa: boolean
+  estaEntregada: boolean
   /** Tiene el permiso del acta y de la constancia de salida (`ordenes.entregar`). */
   puedeRegistrarSalida: boolean
   puedeLiberar: boolean
@@ -138,6 +159,16 @@ export function SalidaDeUnidad({
   const liberar = useEnvio(liberarTesoreria)
   const confirmar = useEnvio(confirmarSalida)
   const salidaFisica = useEnvio(registrarSalidaFisica)
+  // Anular el acta se lleva el botón que lo hizo: lo que pasó se dice aquí
+  // arriba, donde cambian los pasos, y el cursor va a eso. Deja de decirse en
+  // cuanto hay otra acta.
+  const [anulada, setAnulada] = useState<string | null>(null)
+  const actaAnulada = entrega ? null : anulada
+  const loQuePaso = useRef<HTMLParagraphElement>(null)
+  const alAnularElActa = useCallback((texto: string) => {
+    setAnulada(texto)
+    requestAnimationFrame(() => loQuePaso.current?.focus())
+  }, [])
   const completados = Number(Boolean(liberacion)) + Number(Boolean(entrega)) + Number(Boolean(entrega?.salida_confirmada_en)) + Number(Boolean(fisica))
   // La unidad ya cruzó la puerta: lo dice una vez, arriba, con su fecha; cada
   // paso que falta dice solo lo suyo.
@@ -146,6 +177,20 @@ export function SalidaDeUnidad({
   // Garantía o mantenimiento sin acta: no hay nada pendiente, aunque Tesorería
   // haya liberado por si acaso.
   const sinObligacion = soloCambiaDeEstado && !entrega
+  // La unidad se entregó con un acta que después se anuló: la correcta conserva
+  // lo que esa ya tenía hecho, y nadie lo registra dos veces.
+  const porReemplazar = !entrega && entregadaSinActa && !actaAnteriorAlVehiculo && anuladas?.[0]?.unidad_ya_entregada ? anuladas[0] : null
+  // La constancia que recibe la correcta: la última que hubo de esa salida, aunque el
+  // acta de después no la llevara (sin conformidad). La misma que `fn_acta_recoge_la_constancia`.
+  const suConstancia = porReemplazar?.aviso_en
+    ? (anuladas?.find((a) => a.constancia && a.unidad_ya_entregada && a.aviso_en === porReemplazar.aviso_en) ?? null)
+    : null
+  // Se anuló con la unidad todavía en la planta, o su vehículo entró después: lo
+  // que esa acta ya tenía hecho se queda con ella, y el paso lo dice para que no
+  // parezca que se perdió.
+  const deLaAnulada = !entrega && !porReemplazar ? (anuladas?.[0] ?? null) : null
+  // La garantía y el mantenimiento no esperan otra: es la que se registre, si el cliente la pide.
+  const cual = soloCambiaDeEstado ? 'nueva' : 'correcta'
 
   // Los cuatro pasos: a la vista, o plegados en la garantía y el mantenimiento
   // que no tienen acta (`sinObligacion`).
@@ -210,13 +255,25 @@ export function SalidaDeUnidad({
             ? `${entrega.numero} del ${formatearFecha(entrega.fecha_entrega)}`
             : liberacion
               ? puedeRegistrarEntrega
-                ? `Salida liberada. Usa «${entregadaSinActa || soloCambiaDeEstado ? 'Registrar acta' : 'Registrar entrega'}» en la cabecera para guardar la conformidad del cliente.`
+                ? <>
+                    Salida liberada. Usa{' '}
+                    <Link href={`/ordenes/${ordenId}?vista=entrega#registrar-el-acta`} className="font-medium text-acento underline-offset-2 hover:underline">
+                      «{entregadaSinActa || soloCambiaDeEstado ? 'Registrar acta' : 'Registrar entrega'}»
+                    </Link>{' '}
+                    en la cabecera para guardar la conformidad del cliente.
+                  </>
                 // Tiene el permiso y la OT todavía no admite el acta: no le falta otra persona, le falta que termine.
                 : puedeRegistrarSalida
                   ? 'Salida liberada. El acta se registra cuando la OT esté terminada.'
                   : `Salida liberada. Falta que ${registraElActa} registre el acta de conformidad del cliente.`
               : 'Primero se necesita la liberación de Tesorería.'}
         />
+        {entrega && puedeAnularElActa && dondeEsta && (
+          // Es del paso de arriba: va pegado a su texto, con la misma sangría.
+          <div className="-mt-2 ml-8">
+            <AnularActa ordenId={ordenId} acta={entrega} conAviso={Boolean(entrega.salida_confirmada_en)} constancia={fisica?.constancia ?? null} entregada={estaEntregada} soloCambiaDeEstado={soloCambiaDeEstado} dondeEsta={dondeEsta} actaAnteriorAlVehiculo={actaAnteriorAlVehiculo} alQuedar={alAnularElActa} />
+          </div>
+        )}
 
         <Compuerta
           cumplida={Boolean(entrega?.salida_confirmada_en)}
@@ -234,6 +291,10 @@ export function SalidaDeUnidad({
               yaSalio
                 ? 'La unidad ya cruzó la puerta: confirmar el aviso deja el circuito completo.'
                 : 'El acta está registrada; falta avisar a portería que la unidad puede cruzar.'
+            ) : porReemplazar?.aviso_en ? (
+              `Se dio con el acta anulada: queda hecho al registrar la ${cual}.`
+            ) : deLaAnulada?.aviso_en ? (
+              `El que se dio quedó con el acta anulada: se da de nuevo con la ${cual}.`
             ) : (
               'Se habilita al registrar el acta de entrega.'
             )
@@ -257,9 +318,12 @@ export function SalidaDeUnidad({
             el registro del vehículo: deja la constancia de quién la retiró. */}
         <Compuerta cumplida={Boolean(fisica)} titulo={yaSalio ? 'Constancia de salida' : 'Salida física del vehículo'}
           detalle={fisica ? <>{fechaHora(fisica.creado_en)} · {fisica.responsable?.cargo || 'Responsable de entrega'}<span className="block">{fisica.constancia}</span></>
+            : suConstancia?.constancia_tambien_mal ? `La que se registró también estaba mal: se registra otra con el acta ${cual}.`
+            : suConstancia ? `Se registró con el acta anulada: queda hecha al registrar la ${cual}.`
+            : deLaAnulada?.constancia ? `La que se registró quedó con el acta anulada: se registra de nuevo ${yaSalio ? `con la ${cual}` : 'cuando el vehículo salga'}.`
             : yaSalio
               // Quién retiró la unidad lo pide el campo de abajo: aquí no se repite.
-              ? 'La salida del vehículo ya está registrada. Falta la constancia de quien entregó.'
+              ? 'La unidad ya salió. Falta la constancia de quien entregó.'
               : 'El aviso a portería no sustituye la constancia de que el vehículo salió.'} />
         {entrega?.salida_confirmada_en && !fisica && puedeRegistrarSalida && <form onSubmit={salidaFisica.alEnviar} className="space-y-3 sm:ml-8">
           <input type="hidden" name="entrega_id" value={entrega.id} />
@@ -289,6 +353,15 @@ export function SalidaDeUnidad({
         ayuda="Liberación, acta, aviso y constancia de salida física."
       />
       <TarjetaCuerpo className="space-y-4">
+        <p
+          ref={loQuePaso}
+          role="status"
+          tabIndex={-1}
+          data-acta-anulada-ahora=""
+          className={cn('scroll-mt-20 outline-none', actaAnulada ? 'rounded-[var(--radius-base)] bg-exito-suave px-3 py-2 text-sm text-pretty text-exito' : 'sr-only')}
+        >
+          {actaAnulada}
+        </p>
         <div className="rounded-[var(--radius-base)] bg-acento-suave px-3 py-2 text-sm text-acento">
           {sinObligacion ? (
             <>
@@ -309,7 +382,7 @@ export function SalidaDeUnidad({
                     portería», «Constancia de salida»), y cada uno con el área
                     que lo da, la misma que dicen la cabecera y «Entre áreas». */}
                 {!liberacion ? 'Siguiente: Tesorería libera la salida.'
-                  : !entrega ? `Siguiente: ${registraElActa} registra el acta de conformidad.`
+                  : !entrega ? `Siguiente: ${registraElActa} registra el acta ${porReemplazar || deLaAnulada ? 'correcta' : 'de conformidad'}.`
                     : !entrega.salida_confirmada_en ? (yaSalio ? 'Siguiente: quien coordina la entrega confirma el aviso a portería.' : 'Siguiente: quien coordina la entrega avisa a portería.')
                       : !fisica ? (yaSalio ? 'Siguiente: el responsable de entrega deja la constancia de salida.' : 'Siguiente: el responsable de entrega registra la salida física cuando el vehículo haya salido.')
                         : yaSalio ? 'Constancia de salida registrada. El circuito de entrega está completo.'
@@ -325,6 +398,7 @@ export function SalidaDeUnidad({
         ) : (
           pasos
         )}
+        <ActasAnuladas actas={anuladas} constanciaVigente={fisica?.constancia ?? null} />
       </TarjetaCuerpo>
     </Tarjeta>
   )
