@@ -68,7 +68,7 @@ export function Galeria({ codigos, cuentaId }: { codigos: TarjetaDeCodigo[]; cue
                   {c.cliente && <p className="line-clamp-2 text-xs break-words text-texto-suave">{c.cliente}</p>}
                 </>
               ) : (
-                <p className="text-xs text-texto-suave">Ninguna unidad registrada lleva este código.</p>
+                <p className="text-xs text-texto-suave">Ninguna unidad activa lleva este código.</p>
               )}
               {c.puesta && <p className="text-xs break-words text-texto-tenue">{c.puesta}</p>}
             </div>

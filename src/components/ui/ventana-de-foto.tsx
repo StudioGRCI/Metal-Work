@@ -290,7 +290,7 @@ export function VentanaDeFoto({
                   cosa={cosa}
                   ladoMaximo={ladoMaximo}
                 />
-                {hayPorReintentar(fotos) && !subiendo && <p className="pt-2 text-sm text-peligro">La {cosa} no subió: vuelve a intentarlo o elige otra.</p>}
+                {hayPorReintentar(fotos) && !subiendo && <p className="pt-2 text-sm text-peligro">La {cosa} no subió: vuelve a intentarlo, o quítala con la ✕ y elige otra.</p>}
               </fieldset>
               <PieDeVentana
                 error={envio.error}

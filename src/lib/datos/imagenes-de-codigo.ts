@@ -69,7 +69,7 @@ export type CodigoConSuImagen = {
   vehiculo: string | null
   carroceria: string | null
   cliente: string | null
-  /** Si alguna unidad registrada lleva el código; si no, solo está en otros documentos o en su imagen. */
+  /** Si alguna unidad activa lleva el código; si no, solo está en otros documentos o en su imagen. */
   registrada: boolean
   /** Su imagen; el enlace se firma solo para las que se pintan. */
   imagen: { id: string; ruta: string } | null

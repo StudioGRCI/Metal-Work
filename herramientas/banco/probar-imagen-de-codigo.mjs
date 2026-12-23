@@ -21,7 +21,8 @@
  *      Diseño (Planos y su ficha), Almacén y Supervisión (seguimiento) y
  *      Contabilidad (documentación) la ven cargada, sin «Cambiar» ni «Quitar».
  *   7. Portería y Gerencia no entran a «Diseños por código», y a Portería el
- *      enlace de la imagen no se la da.
+ *      enlace de la imagen no se la da, tampoco en el navegador donde la abrió
+ *      Gerencia.
  *   8. Capturas en 390 y 1440; en 390 nada se sale de costado.
  *
  * Deja en el banco dos códigos con su imagen y las anteriores en el registro:
@@ -393,6 +394,31 @@ for (const tanda of [
   [() => mira('contabilidad', 'Contabilidad', null, `/tramites/documentacion/${una.id}`)],
 ]) {
   await Promise.all(tanda.map((f) => f()))
+}
+
+// Lo que el navegador guardó con una cuenta no se le da a la que entra después en la misma computadora.
+{
+  const { pagina, contexto } = await entrar('gerencia')
+  const pedir = () =>
+    pagina.evaluate(async (r) => {
+      const respuesta = await fetch(r)
+      // La medida sale recién cuando se leyó la respuesta entera.
+      await respuesta.arrayBuffer()
+      await new Promise((listo) => setTimeout(listo, 100))
+      const medida = performance.getEntriesByName(new URL(r, location.href).href).at(-1)
+      return { status: respuesta.status, bajado: medida?.transferSize }
+    }, enlaceDeUna)
+  await pedir()
+  const otraVez = await pedir()
+  comprobar(otraVez.status === 200 && otraVez.bajado === 0, `con la misma cuenta, la segunda vez no se vuelve a bajar (${otraVez.bajado} bytes)`)
+  await contexto.clearCookies()
+  await ir(pagina, '/ingresar')
+  await pagina.fill('input[type="email"]', 'porteria.local@metalwork.test')
+  await pagina.fill('input[type="password"]', CLAVE)
+  await Promise.all([pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }), pagina.click('button[type="submit"]')])
+  const { status } = await pedir()
+  comprobar(status === 404, `si después entra Portería en el mismo navegador, no se la da (${status})`)
+  await contexto.close()
 }
 
 await navegador.close()
