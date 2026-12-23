@@ -190,8 +190,11 @@ export function laDelMismoComprobante(numero: string, ordenes: readonly OtraOrde
   return igual(numero) === '' ? null : (ordenes.findLast((v) => igual(v.compensacion_numero ?? null) === igual(numero)) ?? null)
 }
 
-/** Lo que tiene que hacer quien pagó en el banco una orden que otra persona ya había pagado. */
-export const SI_TU_TAMBIEN_LA_PAGASTE = 'Si tú también la pagaste en el banco, avísale a Contabilidad.'
+/**
+ * Lo que tiene que hacer quien pagó en el banco una orden que otra persona ya
+ * había pagado. El que figura puede ser el suyo, registrado desde otro equipo.
+ */
+export const SI_TU_TAMBIEN_LA_PAGASTE = 'Si ese pago no es tuyo y tú también la pagaste en el banco, avísale a Contabilidad.'
 
 /**
  * Por qué no entró el pago de una orden ya pagada. La base le habla a quien la

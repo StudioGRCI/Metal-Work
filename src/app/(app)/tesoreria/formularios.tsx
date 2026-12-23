@@ -620,7 +620,7 @@ export function PagarFactura({
       pago.otro()
       avisar(r.mensaje ?? null)
     },
-    { alYaEntrar: pago.otro },
+    { alYaEntrar: pago.otro, ...deLaFila(adquisicionId, `el pago de la factura ${numero} de ${proveedor}`) },
   )
   const campo = (nombre: string) => `${nombre}-${adquisicionId}`
 

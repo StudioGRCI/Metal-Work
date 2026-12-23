@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import { anularDocumentoCompra } from '@/app/(app)/materiales/atencion/acciones-documentos'
 
 /**
@@ -38,7 +38,7 @@ export function AnularAnexo({
   borrador?: string | null
 }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(anularDocumentoCompra, () => setAbierta(false))
+  const { alEnviar, enviando, error } = useEnvio(anularDocumentoCompra, () => setAbierta(false), deLaFila(id, `la anulación de ${etiqueta} de la ${oc}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} aria-label={`Anular ${etiqueta} de la ${oc}`}>

@@ -78,9 +78,10 @@ export const sinNadaQueCopiar = (motivo: string) =>
  * El motivo, dicho en una pantalla que ya se volvió a leer: sin su «Recarga la
  * pantalla para ver cómo quedó». Quien hacía caso perdía el aviso, que no se
  * guarda, y del pago que no se registró no quedaba rastro (H1 de diseño,
- * auditoría de los avisos al salir de la pantalla).
+ * auditoría de los avisos al salir de la pantalla). Tras una coma no: ahí es el
+ * final de otra frase («Si es el mismo vehículo, recarga la pantalla.»).
  */
-export const sinPedirRecargar = (motivo: string) => motivo.replace(/[.:,] recarga la pantalla(?: para ver cómo quedó)?\.$/i, '.')
+export const sinPedirRecargar = (motivo: string) => motivo.replace(/[.:] recarga la pantalla(?: para ver[^.,;]*)?\.$/i, '.')
 
 /** La fila de una tanda que no salió por eso: la causa la dice una sola vez el resumen. */
 export const NO_SALIO_SE_ACTUALIZO = 'No salió: el sistema se actualizó.'
@@ -265,18 +266,16 @@ export async function mientrasSeEnvia<T>(
 /**
  * Las acciones cuyo desenlace con la ventana cerrada ya se dice junto al botón
  * que la abre (`useFotosDelEnvio`): `useAccion` no se lo da al aviso de arriba.
- * `alVolver`: se guarda y se dice ahí también cuando la persona se fue de la
- * pantalla y vuelve. La línea de arriba (`IdaQueNoSalio`) lo dice mientras esté
- * en otra, y se va al llegar a la suya (`seDiceAlla`): callada, el pago que no
- * entró no se sabía hasta volver a Pago de tributos (hallazgo 1 de realización,
- * auditoría de los avisos al salir de la pantalla).
+ * `clave`: la de su ventana. Si la persona se fue, lo dice la línea de arriba
+ * (`IdaQueNoSalio`), que calla donde la pantalla ya lo dice (`seDiceAlla`):
+ * callada siempre, el pago que no entró no se sabía hasta volver a Pago de
+ * tributos (hallazgo 1 de realización, auditoría de los avisos al salir de la
+ * pantalla).
  */
-const seDiceJuntoAlBoton = new WeakSet<object>()
-const seDiceAlVolver = new WeakSet<object>()
+const seDiceJuntoAlBoton = new WeakMap<object, string>()
 
-export function dichoJuntoAlBoton<F extends object>(accion: F, { alVolver }: { alVolver: boolean }): F {
-  seDiceJuntoAlBoton.add(accion)
-  if (alVolver) seDiceAlVolver.add(accion)
+export function dichoJuntoAlBoton<F extends object>(accion: F, clave: string): F {
+  seDiceJuntoAlBoton.set(accion, clave)
   return accion
 }
 
@@ -519,9 +518,12 @@ export function useFormularioMontado(documento?: string) {
  * que ya había quedado lleva al reporte, no al formulario). `tono`: lo que
  * quedó a medias (`aviso`) o lo que ya había quedado la primera vez (`info`) no
  * se pinta como el rechazo ni como lo que entró. `documento`: de qué es, para
- * quitarla cuando se resuelve en otro lado (`yaSeResolvio`). `seDiceAlla`: su
- * pantalla lo dice al volver (`dichoJuntoAlBoton`, `alVolver`), así que en ella
- * la línea calla, y se va.
+ * quitarla cuando se resuelve en otro lado (`yaSeResolvio`). `seDiceAlla`: la
+ * clave de su ventana (`dichoJuntoAlBoton`, `useEnvioDeLaVentana`). Donde la
+ * pantalla ya lo dice, junto al botón o en el encabezado
+ * (`useDecirEnLaPantalla`), la línea calla, y al volver allí se va. Si su botón
+ * ya no está, nadie lo dice y la línea se queda: la OT que otra persona cargó
+ * mientras tanto (realización, segunda vuelta de esa auditoría).
  */
 export type IdaQueNoSalio = {
   dice: string
@@ -535,7 +537,7 @@ export type IdaQueNoSalio = {
   desde?: string
   tono?: 'aviso' | 'info'
   documento?: string
-  seDiceAlla?: boolean
+  seDiceAlla?: string
 }
 let idaQueNoSalio: IdaQueNoSalio | null = null
 const alCambiarLaIda = new Set<() => void>()
@@ -546,7 +548,7 @@ export function ponerIdaQueNoSalio(ida: IdaQueNoSalio | null) {
 }
 
 // Para «Volver a cargar» (`noEntro`): el rechazo lo dice la línea, no hace falta repetir su motivo.
-const LO_DICE_LA_LINEA = 'lee el aviso que lo nombra, arriba en la pantalla, antes de volver a cargarla.'
+export const LO_DICE_LA_LINEA = 'lee el aviso que lo nombra, arriba en la pantalla, antes de volver a cargarla.'
 
 // La línea ámbar del formulario que estaba arriba cuando salió su envío (`mientrasSeEnvia`).
 const aMediasAlSalir = new WeakMap<DeFormulario, IdaQueNoSalio>()
@@ -589,6 +591,9 @@ export const SI_SE_VA_DE_LA_PANTALLA: SiSeVa = { que: 'lo que enviaste', enlace:
  */
 const citasEnCorto = (que: string) => que.replace(/«([^«»]*)»/g, (_, texto: string) => `«${enCorto(texto, 100)}»`)
 
+/** Las filas se nombran con su artículo («el pago del 12/12/2026…»): «la anulación de el pago» es «del pago». */
+const contraido = (que: string) => que.replace(/«[^«»]*»|\bde el (?=[a-z])/g, (hallado) => (hallado.startsWith('«') ? hallado : 'del '))
+
 /**
  * Lo mismo para lo que se envió desde una ventana: se nombra con su título
  * («Pagar la orden OPT-0012»). La que tiene su nombre (`siSeVa` de `Opciones`)
@@ -608,7 +613,7 @@ const deLaVentana = (siSeVa: SiSeVa, titulo: string | null): SiSeVa =>
  */
 export const deLaFila = (documento: string, que: string): { documento: string; siSeVa: SiSeVa } => ({
   documento,
-  siSeVa: { que: citasEnCorto(que), enlace: SI_SE_VA_DE_LA_PANTALLA.enlace },
+  siSeVa: { que: contraido(citasEnCorto(que)), enlace: SI_SE_VA_DE_LA_PANTALLA.enlace },
 })
 
 const conMayuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`
@@ -636,8 +641,9 @@ const conMayuscula = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto
  * mira aquí: con la pantalla nueva ya en la dirección y la vieja todavía por
  * desmontar, el formulario que se iba contaba como presente y el rechazo no se
  * decía en ningún lado. Sí se mira en la misma dirección (`seFueDelFormulario`).
- * `documento`: de qué es (`yaSeResolvio`). `seDiceAlla`: su pantalla lo guarda y
- * lo dice al volver (`IdaQueNoSalio`).
+ * `documento`: de qué es (`yaSeResolvio`). `seDiceAlla`: la clave con que su
+ * pantalla lo guarda y lo dice al volver (`IdaQueNoSalio`). `ancla`: su tarjeta
+ * en esa pantalla, para que el enlace llegue a ella.
  *
  * Lo que vuelve a fallar entero, sin duda de que no entró, no cambia la línea
  * ámbar que su formulario tenía arriba al salir (`aMediasAlSalir`): lo que
@@ -650,10 +656,11 @@ export function decirElRechazoSiSeFue(
   desde: Partida,
   motivo: string,
   { que, enlace }: SiSeVa,
-  { de, arriba, documento, seDiceAlla }: { de?: DeFormulario; arriba?: string; documento?: string; seDiceAlla?: boolean } = {},
+  { de, arriba, documento, seDiceAlla, ancla }: { de?: DeFormulario; arriba?: string; documento?: string; seDiceAlla?: string; ancla?: string } = {},
 ) {
   if (!seFueDelFormulario(desde, de)) return
-  const poner = (dice: string, tono?: 'aviso') => ponerIdaQueNoSalio({ dice, enlace, url: desde.direccion, rechazo: true, de, tono, documento, seDiceAlla })
+  const url = ancla ? `${desde.direccion}#${ancla}` : desde.direccion
+  const poner = (dice: string, tono?: 'aviso') => ponerIdaQueNoSalio({ dice, enlace, url, rechazo: true, de, tono, documento, seDiceAlla })
   const enDuda = quedoEnDuda(motivo)
   if (!arriba && !enDuda && de && idaQueNoSalio && aMediasAlSalir.get(de) === idaQueNoSalio) return
   if (arriba) return poner(arriba, 'aviso')
@@ -686,7 +693,7 @@ export function decirElRechazoSiSeFue(
  * (Atrás y Adelante) o con la ida al menú todavía en cola, nada decía que lo
  * cambiado no se guardó (H1 de funcionalidad, quincuagésima pasada).
  */
-export function decirQueYaHabiaEntradoSiSeFue(desde: Partida, { que, enlace }: SiSeVa, ida?: { url: string; enlace: string }, de?: DeFormulario, seDiceAlla?: boolean) {
+export function decirQueYaHabiaEntradoSiSeFue(desde: Partida, { que, enlace }: SiSeVa, ida?: { url: string; enlace: string }, de?: DeFormulario, seDiceAlla?: string) {
   if (!seFueDelFormulario(desde, de)) return
   // «Lo que enviaste ya había quedado la primera vez que lo enviaste»: sin nombre, sin la vez.
   const vez = que.startsWith(SI_SE_VA_DE_LA_PANTALLA.que) ? 'la primera vez' : 'la primera vez que lo enviaste'
@@ -1123,7 +1130,7 @@ export function useAccion<T = never>(
     if (alDiaYa && !suVentana() && montado.current) traba.current = anotarQueSePoneAlDia(siSeVa?.que ?? SI_SE_VA_DE_LA_PANTALLA.que)
     if (salida.arriba) otraVezAMedias()
     const loDiceLaLinea = dicho !== null && desdeVentana && pidioOtraPantalla(desde)
-    const seDiceAlla = seDiceAlVolver.has(accion) || undefined
+    const seDiceAlla = seDiceJuntoAlBoton.get(accion)
     if (yaEntro) entro()
     // En su propia pantalla (otra pestaña de la lista) lo dice ella, no la línea.
     else if (loDiceLaLinea && !(seDiceAlla && rutaDe(desde.direccion) === window.location.pathname)) noEntro(LO_DICE_LA_LINEA)

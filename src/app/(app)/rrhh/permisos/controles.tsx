@@ -161,11 +161,13 @@ function FormularioPermiso({
 export function JustificarPermiso({
   permisoId,
   nombre,
+  dia,
   porJustificar,
   saldo,
 }: {
   permisoId: string
   nombre: string
+  dia: string
   porJustificar: number
   saldo: number
 }) {
@@ -198,7 +200,7 @@ export function JustificarPermiso({
         ancho="sm"
       >
         <EnvioAnterior texto={envio.anterior} />
-        {envio.id && <FormularioJustificar key={vez} envio={envio} permisoId={permisoId} tope={tope} alTerminar={() => setAbierta(false)} />}
+        {envio.id && <FormularioJustificar key={vez} envio={envio} permisoId={permisoId} deQuien={`${nombre} del ${dia}`} tope={tope} alTerminar={() => setAbierta(false)} />}
       </Ventana>
     </>
   )
@@ -207,11 +209,13 @@ export function JustificarPermiso({
 function FormularioJustificar({
   envio,
   permisoId,
+  deQuien,
   tope,
   alTerminar,
 }: {
   envio: ReturnType<typeof useIdDelEnvio>
   permisoId: string
+  deQuien: string
   tope: number
   alTerminar: () => void
 }) {
@@ -225,7 +229,7 @@ function FormularioJustificar({
       envio.otro()
       alTerminar()
     },
-    { alYaEntrar: envio.otro },
+    { alYaEntrar: envio.otro, ...deLaFila(permisoId, `la justificación del permiso de ${deQuien}`) },
   )
   return (
     <form onSubmit={alEnviar} className="space-y-4">
@@ -315,7 +319,7 @@ export function DescontarPermiso({
         descripcion={descripcion}
         ancho="sm"
       >
-        <FormularioDescontar key={vez} permisoId={permisoId} conRecibo={conRecibo} alTerminar={() => setAbierta(false)} />
+        <FormularioDescontar key={vez} permisoId={permisoId} deQuien={`${nombre} del ${dia}`} conRecibo={conRecibo} alTerminar={() => setAbierta(false)} />
       </Ventana>
     </>
   )
@@ -380,9 +384,9 @@ function queRestaElTaller({
   return `${deLasHoras}. El reporte de ese día le cuenta ${horasEnTexto(nuevas)} h de ellas como trabajadas: ${pago} se las resta${enSoles(nuevas, valorHora) ? `,${enSoles(nuevas, valorHora)}` : ''}.`
 }
 
-function FormularioDescontar({ permisoId, conRecibo, alTerminar }: { permisoId: string; conRecibo: boolean; alTerminar: () => void }) {
+function FormularioDescontar({ permisoId, deQuien, conRecibo, alTerminar }: { permisoId: string; deQuien: string; conRecibo: boolean; alTerminar: () => void }) {
   const [id] = useState(() => crypto.randomUUID())
-  const { alEnviar, enviando, error } = useEnvio(descontarPermiso, alTerminar)
+  const { alEnviar, enviando, error } = useEnvio(descontarPermiso, alTerminar, deLaFila(permisoId, `el descuento del permiso de ${deQuien}`))
   return (
     <form onSubmit={alEnviar} className="space-y-4">
       <input type="hidden" name="id" value={id} />
@@ -434,15 +438,15 @@ export function ReportarPermiso({ permisoId, nombre, dia }: { permisoId: string;
         descripcion={`El permiso del ${dia} queda en sus observaciones como «Permiso sin justificar», y se avisa a quienes revisan la asistencia del personal.`}
         ancho="sm"
       >
-        <FormularioReportar key={vez} permisoId={permisoId} alTerminar={() => setAbierta(false)} />
+        <FormularioReportar key={vez} permisoId={permisoId} deQuien={`${nombre} del ${dia}`} alTerminar={() => setAbierta(false)} />
       </Ventana>
     </>
   )
 }
 
-function FormularioReportar({ permisoId, alTerminar }: { permisoId: string; alTerminar: () => void }) {
+function FormularioReportar({ permisoId, deQuien, alTerminar }: { permisoId: string; deQuien: string; alTerminar: () => void }) {
   const [id] = useState(() => crypto.randomUUID())
-  const { alEnviar, enviando, error } = useEnvio(reportarPermiso, alTerminar)
+  const { alEnviar, enviando, error } = useEnvio(reportarPermiso, alTerminar, deLaFila(permisoId, `el reporte del permiso de ${deQuien}`))
   return (
     <form onSubmit={alEnviar} className="space-y-4">
       <input type="hidden" name="id" value={id} />

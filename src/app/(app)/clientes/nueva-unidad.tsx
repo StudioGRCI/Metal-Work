@@ -7,7 +7,8 @@ import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
 import { esPlacaRepetida, TIPOS_VEHICULO } from '@/lib/dominio/unidades'
-import { suVentanaSigueAbierta, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { nombreDeUnidad } from '@/lib/dominio/unidades'
+import { deLaFila, suVentanaSigueAbierta, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import type { Tablas } from '@/types/database'
 
 import { guardarUnidad } from './acciones'
@@ -66,7 +67,12 @@ export function NuevaUnidad({
     },
     // Con `unidad` corrige la que la ficha muestra: se cierra con la ficha ya
     // al día (`corrige`). El alta se cierra al contestar.
-    { refrescar: !onCreada, corrige: Boolean(unidad), alQuedarEnDuda: unidad ? undefined : alQuedarEnDuda },
+    {
+      refrescar: !onCreada,
+      corrige: Boolean(unidad),
+      alQuedarEnDuda: unidad ? undefined : alQuedarEnDuda,
+      ...(unidad ? deLaFila(unidad.id, `la corrección de la unidad «${nombreDeUnidad(unidad)}»`) : {}),
+    },
   )
   // La placa que el cliente ya tiene es de su campo: lo marca y el cursor va
   // ahí, con dónde está la que ya existe. Abajo mandaba a buscarla en la ficha,

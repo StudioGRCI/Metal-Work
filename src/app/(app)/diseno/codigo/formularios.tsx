@@ -1378,7 +1378,7 @@ export function CargarDxf({ codigo }: { codigo: string }) {
 /** Quitar de una vez todos los archivos de un envío que se subió por error. */
 export function QuitarEnvioDxf({ envio, descripcion, cuantos }: { envio: string; descripcion: string; cuantos: number }) {
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarEnvioDxf, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarEnvioDxf, () => setAbierta(false), deLaFila(envio, `lo de quitar los ${cuantos} DXF de «${descripcion}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" className="shrink-0" onClick={() => setAbierta(true)} aria-label={`Quitar los ${cuantos} de «${descripcion}»`}>

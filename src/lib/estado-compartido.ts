@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 
 /**
  * Un estado que comparten los componentes montados con la misma `clave`. La
@@ -101,4 +101,43 @@ export function useClavesConAlgo(claves: readonly string[]): string[] {
 export function olvidarLoGuardado(clave: string) {
   if (!valores.delete(clave)) return
   for (const avisar of oyentes.get(clave) ?? []) avisar()
+}
+
+// Lo que alguna ventana de la pantalla que se ve ya dice de su envío, por su clave, y cuántos lo dicen.
+const seDicen = new Map<string, number>()
+const alCambiarLoQueSeDice = new Set<() => void>()
+
+function contarQuienLoDice(clave: string, cuantos: 1 | -1) {
+  const quedan = (seDicen.get(clave) ?? 0) + cuantos
+  if (quedan > 0) seDicen.set(clave, quedan)
+  else seDicen.delete(clave)
+  for (const avisar of alCambiarLoQueSeDice) avisar()
+}
+
+/**
+ * Mientras `dice`, la pantalla ya dice cómo terminó el envío de `clave`: junto al
+ * botón de su ventana, o en el encabezado. La línea de arriba (`IdaQueNoSalio`)
+ * calla por él. Antes de pintar: al volver, la línea asomaba un instante.
+ */
+export function useDecirEnLaPantalla(clave: string, dice: boolean) {
+  useLayoutEffect(() => {
+    if (!dice) return
+    contarQuienLoDice(clave, 1)
+    return () => contarQuienLoDice(clave, -1)
+  }, [clave, dice])
+}
+
+/** Lo mismo ahora, para un efecto: el que corre al cambiar de pantalla se pintó con lo que decía la que ya se desmontó. */
+export const seDiceEnLaPantalla = (clave: string) => seDicen.has(clave)
+
+/** Si la pantalla que se ve ya dice lo de `clave` (`useDecirEnLaPantalla`). */
+export function useSeDiceEnLaPantalla(clave: string | undefined): boolean {
+  return useSyncExternalStore(
+    (avisar) => {
+      alCambiarLoQueSeDice.add(avisar)
+      return () => void alCambiarLoQueSeDice.delete(avisar)
+    },
+    () => clave !== undefined && seDicen.has(clave),
+    () => false,
+  )
 }

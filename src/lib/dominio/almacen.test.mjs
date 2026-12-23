@@ -51,3 +51,11 @@ test('lo que quedó de un archivo que se registra por partes se dice sin dar por
     'Del conteo inicial se registraron 2 de 5 materiales, y del resto no se sabe. Vuelve a cargar el archivo.',
   )
 })
+
+test('el punto de una abreviatura citada no corta el motivo', () => {
+  const planilla = { el: 'la planilla', del: 'De la planilla', cosa: 'ningún movimiento', cosas: 'movimientos', total: 10, sinSaber: false, otraVez: 'Vuelve a cargarla.' }
+  assert.equal(
+    loQueQuedoDelArchivo({ ...planilla, entraron: 9, motivos: ['«TUBO REDONDO GALV. 1.8 mm. Negro» no puede pasar de UND a KG: está pedido en OC-0012. Corrige la planilla.'] }),
+    'De la planilla se registraron 9 de 10 movimientos. «TUBO REDONDO GALV. 1.8 mm. Negro» no puede pasar de UND a KG: está pedido en OC-0012. Vuelve a cargarla.',
+  )
+})

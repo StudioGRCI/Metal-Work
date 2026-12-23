@@ -142,13 +142,21 @@ function quitarElAviso(e: MouseEvent<HTMLButtonElement>, clave: string) {
 
 function EnvioSinBoton({ orden, clave, registro, pago }: { orden: OrdenSinBoton; clave: string; registro: string; pago: boolean }) {
   const { desenlace, sigue } = useLoQueDiceLaVentana(clave)
-  const { estado, alerta } = loQueDiceElEnvio({ sigue, desenlace, registro, femenino: !pago, lejos: true })
+  // Ya pagada, el motivo no vale: «vuelve a enviarlo», el de la sesión cerrada, mandaba a registrar otro pago.
+  const yaPagada = pago && desenlace?.tono === 'no-entro' && orden.va === 'PAGADA'
+  const { estado, alerta } = loQueDiceElEnvio({
+    sigue,
+    desenlace: yaPagada ? { ...desenlace, motivo: 'la orden ya figura pagada.' } : desenlace,
+    registro,
+    femenino: !pago,
+    lejos: true,
+  })
   // El egreso de la caja no quedó: si el dinero ya salió, alguien tiene que saberlo.
   const loQueToca = !pago
     ? ''
     : alerta && orden.va === 'ANULADA'
       ? 'Si el dinero ya salió del banco, avísale a Contabilidad.'
-      : desenlace?.tono === 'no-entro' && orden.va === 'PAGADA'
+      : yaPagada
         ? SI_TU_TAMBIEN_LA_PAGASTE
         : ''
   return (
@@ -157,8 +165,7 @@ function EnvioSinBoton({ orden, clave, registro, pago }: { orden: OrdenSinBoton;
       data-envio-sin-boton={orden.numero}
     >
       <p className="min-w-0 flex-1 text-sm text-texto text-pretty">
-        {/* El motivo ya puede traerlo (`siYaLaPagoOtro`): se dice una vez, y fuera del rojo. */}
-        <span className={alerta ? 'font-medium text-peligro' : 'font-medium'}>{loQueToca ? alerta.replace(` ${loQueToca}`, '') : alerta || estado}</span>
+        <span className={alerta ? 'font-medium text-peligro' : 'font-medium'}>{alerta || estado}</span>
         {loQueToca && ` ${loQueToca}`}
         {!sigue && (
           <>

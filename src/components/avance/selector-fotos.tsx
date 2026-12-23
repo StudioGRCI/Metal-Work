@@ -8,13 +8,17 @@ import { revisarArchivo } from '@/components/ui/elegir-archivo'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
 import { comprimirFoto } from '@/lib/comprimir-foto'
 import {
+  decirElRechazoSiSeFue,
+  deLaFila,
   dichoJuntoAlBoton,
   esDeLaVersionAnterior,
   FALLO_DEL_SERVIDOR,
   laPestanaEsDeLaVersionAnterior,
   laPestanaEsDeOtraCuenta,
+  LO_DICE_LA_LINEA,
   OtraCuentaEnLaPestana,
   partida,
+  pidioOtraPantalla,
   quitarConLaCuenta,
   SE_ACTUALIZO_EL_SISTEMA,
   SE_ACTUALIZO_SIN_VENTANA,
@@ -25,9 +29,11 @@ import {
   SIN_RESPUESTA,
   sinNadaQueCopiar,
   sinPedirRecargar,
+  useFormularioMontado,
   vigilarLaVersion,
+  yaSeResolvio,
 } from '@/lib/envio'
-import { useEstadoCompartido } from '@/lib/estado-compartido'
+import { useDecirEnLaPantalla, useEstadoCompartido } from '@/lib/estado-compartido'
 import { tamanoArchivo } from '@/lib/format'
 import { HojaEnBlanco, primeraHojaDelPdf, SinLectorDePdf } from '@/lib/primera-hoja-del-pdf'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
@@ -171,11 +177,12 @@ type Intento = { fotos: FotoLista[]; sinVentana: boolean; termino: boolean; alIr
 
 /**
  * Lo que contestó un envío con su ventana abierta y la persona ya en otra
- * dirección (`alIrse`). Desde Next 16.4 «Atrás» cambia la dirección en el acto,
- * pero la pantalla se va recién cuando vuelve el envío: la ventana alcanzaba a
- * recibir el rechazo y se iba con él, y al volver nada lo decía. Se dice al
- * desmontarse. Si la pantalla pedida se pintó y esto sigue montado (otra
- * búsqueda de la misma lista), la ventana sigue a la vista y lo dice ella.
+ * dirección, o con un enlace pedido que Next deja en cola (`alIrse`). Desde Next
+ * 16.4 «Atrás» cambia la dirección en el acto, pero la pantalla se va recién
+ * cuando vuelve el envío: la ventana alcanzaba a recibir el rechazo y se iba
+ * con él, y al volver nada lo decía. Se dice al desmontarse. Si la pantalla
+ * pedida se pintó y esto sigue montado (otra búsqueda de la misma lista), la
+ * ventana sigue a la vista y lo dice ella.
  */
 function useLoQueDiceAlIrse(elEnvio: () => { termino: boolean; alIrse?: () => void } | null | undefined) {
   const envio = useRef(elEnvio)
@@ -327,7 +334,7 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
       intento.current = este
       const decir = (como: Desenlace) => {
         if (este.sinVentana) return setDesenlace(como)
-        if (sigueDondeSalio(desde)) return
+        if (!pidioOtraPantalla(desde)) return
         este.alIrse = () => {
           // Rechazado, y la ventana se fue con sus fotos: nadie las va a nombrar.
           if (como.tono === 'no-entro') quitarFotosSueltas(bucket, este.fotos.filter((f) => !(f.ruta && enDuda.current.has(f.ruta))))
@@ -380,7 +387,7 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
         if (este.sinVentana) setSigue(false)
       }
     }
-    return dichoJuntoAlBoton(enviar, { alVolver: guardar })
+    return dichoJuntoAlBoton(enviar, clave ?? propio)
   }
 
   function cerrar() {
@@ -417,6 +424,7 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
     [guardar, setSigue],
   )
   useLoQueDiceAlIrse(() => intento.current)
+  useDecirEnLaPantalla(clave ?? propio, desenlace !== null)
 
   return {
     fotos,
@@ -454,6 +462,12 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
  * `ahora` dice otra cosa. «Gerencia revisa esta versión» seguía en verde junto a
  * la cotización que Gerencia ya había rechazado (D1 de la trigesimosexta pasada).
  *
+ * Con la persona en otra pantalla, lo que no entró lo dice la línea de arriba,
+ * como lo de `useAccion`, con el nombre de `que` («la OT de la cotización 0012»;
+ * `ancla`, su tarjeta): el PDF de la OT rechazado no se decía hasta volver, y si
+ * otra persona la había cargado entretanto, su botón ya no estaba y tampoco
+ * (realización, segunda vuelta de los avisos al salir de la pantalla).
+ *
  * Uso: `empezar()` al salir la cadena devuelve con qué decir cómo terminó
  * (`null` si entró); `cerrar()` va en todo lo que cierra la ventana (también su
  * «Cancelar»: sin él, el desenlace se perdía; realización H1); el botón que la
@@ -464,15 +478,18 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
 export function useEnvioDeLaVentana(
   clave: string,
   {
+    que,
+    ancla,
     alEntrar,
     ahora,
     idDelEstado: aparte,
-  }: { alEntrar?: { dice: string; mientras?: string }; ahora?: string; idDelEstado?: string } = {},
+  }: { que: string; ancla?: string; alEntrar?: { dice: string; mientras?: string }; ahora?: string; idDelEstado?: string },
 ) {
   const [desenlace, setDesenlace] = useEstadoCompartido<Desenlace | null>(`${clave}:desenlace`, null, { guardar: true })
   const [sigue, setSigue] = useEstadoCompartido(`${clave}:sigue`, false, { guardar: true })
   const propio = useId()
   const idDelEstado = aparte ?? propio
+  const instancia = useFormularioMontado()
 
   // Se desmonta con el envío en camino y la ventana abierta: cuenta como
   // cerrada, y el botón que vuelva a montarse gira hasta que conteste.
@@ -503,9 +520,11 @@ export function useEnvioDeLaVentana(
     const este: IntentoDeLaVentana = { sinVentana: false, termino: false }
     const desde = partida()
     intentosDeLaVentana.set(clave, este)
+    // Sale otra vez: lo que conteste ahora lo dice este.
+    yaSeResolvio(clave)
     return (motivo: string | null) => {
       este.termino = true
-      const seFue = !este.sinVentana && !sigueDondeSalio(desde)
+      const seFue = !este.sinVentana && pidioOtraPantalla(desde)
       if (!seFue && intentosDeLaVentana.get(clave) === este) intentosDeLaVentana.delete(clave)
       if (este.sinVentana) setSigue(false)
       else setDesenlace(null)
@@ -523,7 +542,12 @@ export function useEnvioDeLaVentana(
       // La pestaña es de antes del último despliegue: «copia lo escrito» no
       // tiene dónde, la ventana se abre vacía (funcionalidad H5).
       const dicho = sinNadaQueCopiar(motivo)
-      decirArriba?.(dicho)
+      const enOtraRuta = window.location.pathname !== desde.direccion.split('?')[0]
+      decirArriba?.(enOtraRuta ? LO_DICE_LA_LINEA : dicho)
+      if (pidioOtraPantalla(desde)) {
+        const de = { instancia, campos: clave, ventana: desde.ventana ?? undefined }
+        decirElRechazoSiSeFue(desde, motivo, deLaFila(clave, que).siSeVa, { de, documento: clave, seDiceAlla: clave, ancla })
+      }
       if (dicho !== motivo) return decir({ tono: 'no-entro', motivo: dicho })
       // Sin respuesta, o el servidor cayó a medio camino: pudo entrar.
       const enDuda = pudoHaberEntrado(motivo) || motivo === FALLO_DEL_SERVIDOR
@@ -544,6 +568,8 @@ export function useEnvioDeLaVentana(
   // regresa a lo de antes.
   const vigente = desenlace?.tono === 'entro' && desenlace.mientras !== undefined && desenlace.mientras !== ahora ? null : desenlace
 
+  useDecirEnLaPantalla(clave, vigente !== null)
+
   // Cuándo se cerró la ventana del envío en curso (`performance.now()`), o
   // `null` si sigue abierta: lo que la persona hizo después es de otra cosa.
   const cerradaMientrasIba = () => intentosDeLaVentana.get(clave)?.cerradaEn ?? null
@@ -555,6 +581,7 @@ export function useEnvioDeLaVentana(
 export function useLoQueDiceLaVentana(clave: string) {
   const [desenlace] = useEstadoCompartido<Desenlace | null>(`${clave}:desenlace`, null, { guardar: true })
   const [sigue] = useEstadoCompartido(`${clave}:sigue`, false, { guardar: true })
+  useDecirEnLaPantalla(clave, desenlace !== null)
   return { desenlace, sigue }
 }
 

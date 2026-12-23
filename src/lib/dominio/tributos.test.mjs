@@ -144,7 +144,7 @@ test('se compensa después de que termina el mes que se declara; la cuota, desde
 test('el pago de la que otro ya pagó no manda a anular el suyo', () => {
   assert.equal(
     siYaLaPagoOtro('La orden OPT-0012-2026 ya está pagada. Si el pago salió mal, anúlalo y regístralo de nuevo.'),
-    'La orden OPT-0012-2026 ya está pagada. Si tú también la pagaste en el banco, avísale a Contabilidad.',
+    'La orden OPT-0012-2026 ya está pagada. Si ese pago no es tuyo y tú también la pagaste en el banco, avísale a Contabilidad.',
   )
   assert.equal(siYaLaPagoOtro('Contabilidad anuló la orden OPT-0012-2026: no se paga.'), 'Contabilidad anuló la orden OPT-0012-2026: no se paga.')
 })

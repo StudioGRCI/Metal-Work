@@ -45,6 +45,8 @@ type Resultado = { estado: 'enviando' } | { estado: 'ok' } | { estado: 'error'; 
 const NO_SALIO_OTRA_CUENTA = 'No se envió: en otra pestaña entró otra cuenta. Cuando vuelva la tuya, usa «Registrar lo que falta».'
 // Lo que la línea de arriba dice de la planilla que no entró entera (`loQueQuedoDelArchivo`).
 const DOCUMENTO = 'planilla-del-kardex'
+// Cuántas veces se leyó una planilla en esta pestaña (como en `conteo-inicial.tsx`).
+let lecturas = 0
 const NO_SE_CONFIRMO = 'No se confirmó: vuelve a intentar con «Registrar lo que falta»; lo registrado no se duplica.'
 /** Lo que eligió Almacén para una fila sin material: uno del catálogo o darlo de alta. */
 const NUEVO = 'NUEVO'
@@ -151,6 +153,7 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
       else {
         setFilas(r.datos?.filas ?? [])
         // Leída otra vez, la ventana dice qué falta y qué ya estaba.
+        lecturas++
         yaSeResolvio(DOCUMENTO)
       }
     } catch (e) {
@@ -176,6 +179,9 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
     enCurso.current = true
     setRegistrando(true)
     const alSalir = partida()
+    const lectura = lecturas
+    // Las que ya estaban en el kardex al leerla y las que entraron en otra vuelta.
+    const yaEstaban = (filas ?? []).filter((f) => f.estado === 'CARGADA').length + hechas
     // Como en `useAccion`: «Volver a cargar», el del aviso de arriba tras un
     // despliegue, espera a la última fila, y si alguna no entró no recarga
     // encima de su motivo (D17 de la trigesimotercera pasada).
@@ -262,15 +268,20 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
           if (!resultado.ok) fallaron.push(resultado.error)
           setResultados((r) => ({ ...r, [f.id]: resultado.ok ? { estado: 'ok' } : { estado: 'error', mensaje: resultado.error } }))
         }
-        if (fallaron.length === 0) return entro()
+        if (fallaron.length === 0) {
+          yaSeResolvio(DOCUMENTO)
+          return entro()
+        }
+        if (lectura !== lecturas) return
         // Con «Atrás» o el menú, la ventana se fue con el motivo de cada fila.
         const dice = loQueQuedoDelArchivo({
           el: 'la planilla',
           del: 'De la planilla',
           cosa: 'ningún movimiento',
           cosas: 'movimientos',
-          entraron: orden.length - fallaron.length,
-          total: orden.length,
+          entraron: yaEstaban + orden.length - fallaron.length,
+          // También las salidas sin foto y los ingresos por elegir: tampoco entraron.
+          total: yaEstaban + listas.filter((f) => resultados[f.id]?.estado !== 'ok').length + sinElegir.length,
           motivos: fallaron,
           sinSaber: fallaron.some((m) => m === NO_SE_CONFIRMO || quedoEnDuda(m)),
           otraVez: 'Vuelve a cargarla, con sus fotos: lo registrado no se duplica.',

@@ -648,22 +648,30 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   439). La ventana que se pinta **una vez por fila con el mismo título**
   («Anular el pago») lleva `...deLaFila(id, 'la anulación del pago del … por
   …')` en sus opciones: con el título solo no se sabía cuál de los diez, y
-  anular la fila B se llevaba la línea de la A, que seguía vigente. Lo que va
+  anular la fila B se llevaba la línea de la A, que seguía vigente. Igual si la
+  ventana es una sola para toda la lista (la tardanza, el accesorio por quitar),
+  con el de la fila elegida. Lo que va
   entre «» sale cortado a cien letras: la función de un área, de hasta 500,
   dejaba «no se guardó» en el noveno renglón del teléfono. Y el motivo de la
   base se lee ahora lejos de su ventana: el que daba un consejo a otra persona
   («Si el pago salió mal, anúlalo…») se cambia antes de decirlo
   (`siYaLaPagoOtro`). Un aviso que nace arriba con la página bajada sube lo
   justo para verse (`useSubirLoJusto`). Lo que se
-  guarda para decirlo en su pantalla (`dichoJuntoAlBoton`, `alVolver`) también
-  va arriba mientras la persona esté en otra, y la línea se va al llegar a la
-  suya (`seDiceAlla`). Ahí lo dice su botón o, si la fila perdió el botón —la
+  guarda para decirlo en su pantalla (`useFotosDelEnvio` con clave,
+  `useEnvioDeLaVentana`, `alVolver`) también va arriba mientras la persona esté
+  en otra, y la línea se va cuando la pantalla que se ve lo está diciendo de
+  verdad (`seDiceAlla`, la clave; `useDecirEnLaPantalla` lo anota), no por
+  estar en su dirección: con la OT que otra persona cargó mientras tanto el
+  botón ya no está, y en el Resumen de la orden no está el renglón del
+  cronograma. `useEnvioDeLaVentana` pide por eso `que`, cómo se llama arriba, y
+  `ancla`, su tarjeta. Ahí lo dice su botón o, si la fila perdió el botón —la
   orden de tributos que otra persona anuló, pagó o volvió a emitir mientras
   iba— o no está en la pestaña que se ve, el encabezado (`EnviosSinBoton`),
   hasta que se quita. Lo guardado no pide «Recarga la pantalla»: recargarla se
   lleva el aviso, que era el único rastro (`sinPedirRecargar`). Lo que se
   registra por partes (el conteo inicial, la planilla del kardex) dice arriba
-  cuánto entró y cuánto no (`loQueQuedoDelArchivo`). Lo que se lee sin el
+  cuánto entró y cuánto no (`loQueQuedoDelArchivo`), del archivo entero y no de
+  la última vuelta. Lo que se lee sin el
   formulario delante no pide «copia lo escrito» (`sinNadaQueCopiar`). Y
   lo que ya había quedado la primera vez se dice igual arriba, con el enlace
   a lo que quedó (`siSeVa.yaEntro`, H3), en azul de información y no en el

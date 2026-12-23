@@ -149,7 +149,9 @@ export const MAXIMO_MB_FOTO_MATERIAL = 5
  * (el conteo inicial, la planilla sin internet) cuando no entró entero y la
  * persona ya se fue: cuánto quedó, por qué el resto no —si es uno solo el
  * motivo— y qué hacer. `sinSaber`: alguna parte no contestó y pudo entrar; no se
- * dice que no quedó.
+ * dice que no quedó. `entraron` y `total` son del archivo entero, con lo que ya
+ * había entrado antes: contando solo la última vuelta, un reintento rechazado
+ * decía «no se registró ningún material» con treinta ya en el kardex.
  */
 export function loQueQuedoDelArchivo({
   el,
@@ -184,6 +186,17 @@ export function loQueQuedoDelArchivo({
         : `${del} no se registró ${cosa}.`
   const distintos = new Set(motivos)
   // Solo su primera frase: la que sigue dice qué hacer en la ventana, que ya no está.
-  const motivo = !sinSaber && distintos.size === 1 ? `${motivos[0].split('. ')[0].replace(/\.$/, '')}.` : null
+  const motivo = !sinSaber && distintos.size === 1 ? `${primeraFrase(motivos[0])}.` : null
   return [cuanto, motivo, otraVez].filter(Boolean).join(' ')
+}
+
+/** Hasta el primer punto seguido, sin él. El de una abreviatura citada («TUBO REDONDO GALV. 1.8 mm») no corta la frase. */
+function primeraFrase(texto: string): string {
+  let citado = false
+  for (let i = 0; i < texto.length; i++) {
+    if (texto[i] === '«') citado = true
+    else if (texto[i] === '»') citado = false
+    else if (!citado && texto[i] === '.' && (i === texto.length - 1 || /^\s+[\p{Lu}«¿¡]/u.test(texto.slice(i + 1)))) return texto.slice(0, i)
+  }
+  return texto
 }

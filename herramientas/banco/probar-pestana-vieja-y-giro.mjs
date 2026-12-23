@@ -348,7 +348,11 @@
  *       cada pestaña, con su enlace, hasta que se quita, y en el Dashboard la línea
  *       de arriba; igual la que Contabilidad vuelve a emitir. Y el de una pestaña
  *       vieja no pide copiar lo que ya no está a la vista. Lo que la línea cita
- *       (la función de un área, de hasta 500 letras) va cortado.
+ *       (la función de un área, de hasta 500 letras) va cortado. «Subir el PDF
+ *       de la OT» y el cronograma, que envían por su cuenta, también lo dicen, y
+ *       al volver la línea se va si lo dice su botón y se queda si ya no está
+ *       (la OT que cargó otra persona). La tardanza que no se justificó dice de
+ *       quién y de qué día es (RR. HH., a 390).
  *   En las 1z, las 1za, las 1zb, las 1zc y las 1ze, la línea dicha en otra pantalla llega a la vista.
  *   Las vueltas «al menú y Atrás» esperan a ver la otra pantalla
  *       (`irYVolver`): pegadas a su commit, React dejaba montado lo que se
@@ -359,7 +363,7 @@
  * 1i-sondeo y 1i-sin-senal; 1f también corre 1f-conserva; 1o, 1o-conteo; 1p,
  * las cinco de arriba; 1s, las cinco; 1t, las cuatro; 1u, las cuatro; 1v, las cinco;
  * 1x, las ocho; 1y, las tres; 1z, las seis, las seis 1za, las nueve 1zb,
- * las dos 1zc, las dieciocho 1zd y las diez 1ze).
+ * las dos 1zc, las dieciocho 1zd y las trece 1ze).
  */
 import ExcelJS from 'exceljs'
 import { randomUUID } from 'node:crypto'
@@ -8739,6 +8743,190 @@ if (corre('1ze-dos-filas')) {
   await contexto.close()
 }
 
+// «Subir el PDF de la OT» envía por su cuenta (`useEnvioDeLaVentana`): con la
+// persona en otra pantalla su motivo lo guardaba el botón, y si otra persona
+// cargó esa OT mientras tanto, el botón ya no está y nadie lo decía nunca
+// (hallazgo 1 de la segunda vuelta de realización). La línea calla solo donde
+// el botón lo está diciendo.
+if (corre('1ze-ot-de-la-cotizacion')) {
+  const dos = await aprobadasSinOt(2)
+  const libres = await numerosLibres(3)
+  if (dos.length < 2 || libres.length < 3) {
+    comprobar(false, `[Administración 1280] 1ze-ot-de-la-cotizacion. hay dos cotizaciones aprobadas sin OT (${dos.length}) y tres números libres (${libres.length})`)
+  } else {
+    for (const [caso, cot, n] of [['sin-pdf', dos[0], libres[0]], ['cargada-por-otra', dos[1], libres[1]]]) {
+      const { pagina, contexto, errores, corte } = await entrar(CUENTAS.administracion, { width: 1280, height: 900 })
+      const donde = `[Administración 1280] 1ze-ot-de-la-cotizacion. ${caso}`
+      try {
+        await ir(pagina, `${BASE}/`)
+        await marcarDocumento(pagina)
+        await porElMenu(pagina, '/cotizaciones/pdf')
+        const marca = `QA_ZEOT_${caso === 'sin-pdf' ? 'P' : 'O'}${sello}`
+        const { d, guardar } = await llenarLaOt(pagina, cot.id, `${marca}/26`, n)
+        if (caso === 'sin-pdf') corte.cortarSubida = 'adjuntos-ot/ot/'
+        else corte.marca = marca
+        await guardar.click()
+        await hasta(() => corte.retenidas, (r) => r > 0, 30000)
+        if (caso === 'cargada-por-otra') {
+          const otra = await entrar(CUENTAS.administracion, { width: 1280, height: 900 })
+          await ir(otra.pagina, `${BASE}/cotizaciones/pdf`)
+          const suya = await llenarLaOt(otra.pagina, cot.id, `QA_ZEOT_X${sello}/26`, libres[2])
+          await suya.guardar.click()
+          await hasta(() => otDe(cot.id), (k) => k === 1, 30000)
+          await otra.contexto.close()
+        }
+        // Una cierra la ventana y va por el menú; la otra, «Atrás» con la ventana abierta.
+        if (caso === 'sin-pdf') {
+          await d.getByRole('button', { name: 'Cerrar', exact: true }).click()
+          await hasta(() => pagina.getByRole('dialog').count(), (k) => k === 0, 5000)
+          await (await enlaceVisible(pagina, '/')).click()
+        } else await pagina.goBack({ waitUntil: 'commit' }).catch(() => {})
+        await pagina.waitForTimeout(800)
+        corte.soltar()
+        const dice = await hasta(() => idaQueNoSalio(pagina), (t) => t !== '', 30000)
+        await pagina.waitForURL((u) => u.pathname === '/', { timeout: 20000 }).catch(() => {})
+        await pagina.waitForTimeout(600)
+        const aLaVista = await lineaALaVista(pagina)
+        await pagina.screenshot({ path: join(CAPTURAS, `pestana-vieja-1ze-ot-${caso}.png`) })
+        const empieza = `La OT de la cotización ${cot.numero} no se guardó. `
+        comprobar(new URL(pagina.url()).pathname === '/' && dice.startsWith(empieza) && dice.length > empieza.length + VOLVER.length + 5 && dice.endsWith(VOLVER) && aLaVista,
+          `${donde}: en el Dashboard, la línea dice qué OT no entró y por qué (a la vista ${aLaVista}, «${dice}»)`)
+        await pagina.locator('[data-ida-que-no-salio] a').click()
+        await pagina.waitForURL((u) => u.pathname === '/cotizaciones/pdf', { timeout: 20000 }).catch(() => {})
+        await quieta(pagina)
+        await pagina.waitForTimeout(800)
+        const tarjeta = pagina.locator(`li[id="${cot.id}"]`)
+        await tarjeta.waitFor({ timeout: 20000 }).catch(() => {})
+        const boton = await hasta(() => tarjeta.getByRole('button', { name: 'Subir el PDF de la OT' }).count(), (k) => k === (caso === 'sin-pdf' ? 1 : 0), 10000)
+        const junto = limpio(await tarjeta.getByRole('alert').filter({ hasText: 'que se estaba enviando' }).innerText({ timeout: 1000 }).catch(() => ''))
+        const linea = await idaQueNoSalio(pagina)
+        const enSuTarjeta = new URL(pagina.url()).hash === `#${cot.id}`
+        comprobar(
+          enSuTarjeta && (await mismoDocumento(pagina)) &&
+            (caso === 'sin-pdf' ? boton === 1 && junto.startsWith('La OT que se estaba enviando no se registró: ') && linea === '' : boton === 0 && junto === '' && linea === sinSuEnlace(dice, VOLVER)),
+          `${donde}: de vuelta en su tarjeta ${caso === 'sin-pdf' ? 'lo dice el botón, y la línea se va' : 'ya no hay botón, y lo sigue diciendo la línea'} (${boton} botón, junto «${junto}», línea «${linea}»)`)
+        const propios = errores.filter((e) => !/net::ERR_FAILED|Failed to load resource/i.test(e))
+        comprobar(propios.length === 0, `${donde}: sin errores de consola${propios.length ? `: ${propios[0]}` : ''}`)
+      } finally {
+        corte.soltar()
+        await contexto.close()
+      }
+    }
+  }
+}
+
+// El cronograma lo dice su renglón de «Actividades»: en otra pestaña de la misma
+// orden ese renglón no está, y la línea sigue.
+if (corre('1ze-cronograma')) {
+  const orden = await ordenParaElCronograma()
+  const actividad = `QA_ZE pasa de cien ${sello}`
+  const excel = await cronogramaQuePasaDeCien(actividad, `cronograma-ze-${sello}.xlsx`)
+  const { pagina, contexto, errores, corte } = await entrar(CUENTAS.diseno, { width: 390, height: 844 })
+  await ir(pagina, `${BASE}/ordenes/${orden.id}?vista=actividades`)
+  await marcarDocumento(pagina)
+  await pagina.getByRole('button', { name: 'Subir cronograma' }).click()
+  const v = pagina.getByRole('dialog').first()
+  await v.waitFor({ timeout: 20000 })
+  await v.locator(`#cronograma-${orden.id}`).setInputFiles(excel)
+  const cargar = v.getByRole('button', { name: 'Cargar 2 actividades' })
+  await cargar.waitFor({ timeout: 15000 })
+  corte.marca = actividad
+  await cargar.click()
+  await hasta(() => corte.retenidas, (n) => n > 0, 30000)
+  await v.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await hasta(() => pagina.getByRole('dialog').count(), (n) => n === 0, 5000)
+  await (await enlaceVisible(pagina, '/')).click()
+  await pagina.waitForTimeout(800)
+  corte.soltar()
+  const dice = await hasta(() => idaQueNoSalio(pagina), (t) => t !== '', 20000)
+  await pagina.waitForURL((u) => u.pathname === '/', { timeout: 20000 }).catch(() => {})
+  await pagina.waitForTimeout(600)
+  const aLaVista = await lineaALaVista(pagina)
+  await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1ze-cronograma.png') })
+  comprobar(new URL(pagina.url()).pathname === '/' && dice.startsWith('El cronograma no se guardó. ') && dice.endsWith(VOLVER) && aLaVista,
+    `[Diseño 390] 1ze-cronograma. en el Dashboard, la línea dice que el cronograma no entró y por qué (a la vista ${aLaVista}, «${dice}»)`)
+  await pagina.locator('[data-ida-que-no-salio] a').click()
+  await pagina.waitForURL((u) => u.pathname === `/ordenes/${orden.id}`, { timeout: 20000 }).catch(() => {})
+  await quieta(pagina)
+  const renglon = pagina.locator(`#estado-del-cronograma-${orden.id}`).locator('xpath=..').locator('[role="alert"]')
+  const junto = limpio(await hasta(() => renglon.innerText({ timeout: 1000 }).catch(() => ''), Boolean, 20000))
+  await pagina.waitForTimeout(500)
+  const linea = await idaQueNoSalio(pagina)
+  comprobar(junto.startsWith('El cronograma que se estaba enviando no se registró: ') && linea === '' && (await mismoDocumento(pagina)),
+    `[Diseño 390] 1ze-cronograma. de vuelta en Actividades lo dice su renglón, y la línea se va («${junto}», «${linea}»)`)
+  comprobar(errores.length === 0, `[Diseño 390] 1ze-cronograma. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+  await contexto.close()
+}
+
+// Las tardanzas comparten una ventana con el mismo título: la línea dice de quién
+// y de qué día es, y justificar otra no se la lleva.
+if (corre('1ze-tardanza')) {
+  const [{ id: rrhh }] = await consulta(`select id from usuarios where correo = $1`, [CUENTAS.rrhh])
+  const marcas = await consulta(
+    `insert into asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, registrado_por)
+     select t.id, $1::date, 'INGRESO', '08:40', 40, true, $2 from trabajadores t
+      where t.activo and not exists (select 1 from asistencias a where a.trabajador_id = t.id and a.fecha = $1::date)
+        and not exists (select 1 from permisos_personal p where p.trabajador_id = t.id and p.fecha = $1::date)
+      order by t.apellidos, t.nombres limit 2
+     returning id, trabajador_id`, [diaDeLima(), rrhh])
+  const nombres = new Map((await consulta(`select id, apellidos, nombres from trabajadores where id = any($1)`, [marcas.map((m) => m.trabajador_id)])).map((t) => [t.id, t]))
+  if (marcas.length < 2) {
+    comprobar(false, `[RR. HH. 390] 1ze-tardanza. hay dos personas sin marca hoy (${marcas.length})`)
+  } else {
+    const [a, b] = marcas
+    const { pagina, contexto, errores, corte } = await entrar(CUENTAS.rrhh, { width: 390, height: 844 })
+    await ir(pagina, `${BASE}/`)
+    await marcarDocumento(pagina)
+    // Sin bajar el Dashboard: «Atrás» lo devuelve donde estaba, y la línea va arriba.
+    await pagina.locator('a[href="/rrhh/tardanzas"]').first().evaluate((e) => e.click())
+    await pagina.waitForURL((u) => u.pathname === '/rrhh/tardanzas', { timeout: 30000 })
+    await quieta(pagina)
+    const abrir = async (m, motivo) => {
+      const boton = pagina.locator(`[data-justificar="${m.id}"]`)
+      await boton.waitFor({ state: 'attached', timeout: 20000 })
+      if (!(await boton.isVisible().catch(() => false))) await pagina.locator('[data-las-otras] summary').click()
+      await boton.click()
+      const v = pagina.getByRole('dialog').first()
+      await v.waitFor({ timeout: 10000 })
+      await v.locator('#tardanza-motivo').fill(motivo)
+      return { v, justificar: v.getByRole('button', { name: 'Justificar', exact: true }) }
+    }
+    const { justificar } = await abrir(a, `QA_ZE el ómnibus llegó tarde ${sello}`)
+    corte.marca = `QA_ZE el ómnibus llegó tarde ${sello}`
+    await justificar.click()
+    await hasta(() => corte.retenidas, (n) => n > 0, 20000)
+    // Otra persona de RR. HH. la justifica mientras tanto.
+    const [{ correo: otra }] = await consulta(
+      `select u.correo from usuarios u join roles r on r.id = u.rol_id where r.codigo = 'RECURSOS_HUMANOS' and u.activo and u.correo <> $1 limit 1`, [CUENTAS.rrhh])
+    await comoLaCuenta(otra, () => consulta(`select public.rrhh_justificar_tardanza($1, $2)`, [a.id, `Lo justificó otra persona ${sello}`]))
+    await pagina.goBack({ waitUntil: 'commit' }).catch(() => {})
+    await pagina.waitForTimeout(800)
+    corte.soltar()
+    const dice = await hasta(() => idaQueNoSalio(pagina), (t) => t !== '', 20000)
+    await pagina.waitForURL((u) => u.pathname === '/', { timeout: 20000 }).catch(() => {})
+    await pagina.waitForTimeout(600)
+    const aLaVista = await lineaALaVista(pagina)
+    await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1ze-tardanza.png') })
+    const dia = diaDeLima().split('-').reverse().join('/')
+    const suyo = nombres.get(a.trabajador_id)
+    comprobar(dice.startsWith('La justificación de la tardanza de ') && dice.includes(suyo.apellidos) && dice.includes(` del ${dia} no se guardó. Otra persona de Recursos Humanos ya justificó esa tardanza. ${VOLVER}`) && aLaVista,
+      `[RR. HH. 390] 1ze-tardanza. la línea dice de quién y de qué día es la que no se guardó, sin pedir que se recargue (a la vista ${aLaVista}, «${dice}»)`)
+    await pagina.locator('[data-ida-que-no-salio] a').click()
+    await pagina.waitForURL((u) => u.pathname === '/rrhh/tardanzas', { timeout: 20000 }).catch(() => {})
+    await quieta(pagina)
+    const { v, justificar: laOtra } = await abrir(b, `QA_ZE su hijo estaba enfermo ${sello}`)
+    await laOtra.click()
+    await hasta(() => v.count(), (n) => n === 0, 20000)
+    const [{ n }] = await consulta(`select count(*)::int n from asistencias where id = $1 and tardanza_justificada_en is not null`, [b.id])
+    await pagina.waitForTimeout(800)
+    const queda = await idaQueNoSalio(pagina)
+    comprobar(n === 1 && queda === sinSuEnlace(dice, VOLVER) && (await mismoDocumento(pagina)),
+      `[RR. HH. 390] 1ze-tardanza. justificar la de otra persona entra y no se lleva la línea de la primera (${n} justificada, «${queda}»)`)
+    comprobar(errores.length === 0, `[RR. HH. 390] 1ze-tardanza. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+    await contexto.close()
+  }
+}
+
 // La función de un área admite 500 letras: citada entera, «no se guardó» quedaba
 // en el noveno renglón del teléfono (segunda vuelta de diseño).
 if (corre('1ze-nombre-largo')) {
@@ -8777,6 +8965,7 @@ if (corre('1ze-nombre-largo')) {
 // (hallazgo 3 de realización, auditoría de los avisos al salir de la pantalla).
 if (corre('1ze-archivo-del-kardex')) {
   const deVuelta = 'Volver al kardex'
+  const otraVez = `Vuelve a cargar el archivo con la fecha del conteo, ${diaDeLima().split('-').reverse().join('/')}: lo registrado no se duplica.`
   const abrirElConteo = async (pagina, archivo) => {
     await pagina.getByRole('button', { name: 'Conteo inicial' }).click()
     const v = pagina.getByRole('dialog')
@@ -8819,27 +9008,28 @@ if (corre('1ze-archivo-del-kardex')) {
       const registrar = v.getByRole('button', { name: 'Registrar 2 materiales' })
       await registrar.waitFor({ timeout: 30000 })
       const c0 = await contados(ids)
-      const enviarYSalir = async () => {
-        corte.marca = ids[0]
-        if (caso === '502') corte.romper = ids[0]
-        await registrar.click()
-        await hasta(() => corte.retenidas, (n) => n > 0, 20000)
+      const enviarYSalir = async (boton = registrar, id = ids[0]) => {
+        const retenidas = corte.retenidas
+        corte.marca = id
+        if (caso === '502') corte.romper = id
+        await boton.click()
+        await hasta(() => corte.retenidas, (n) => n > retenidas, 20000)
         await pagina.goBack({ waitUntil: 'commit' }).catch(() => {})
         await pagina.waitForTimeout(800)
         corte.soltar()
         return hasta(() => idaQueNoSalio(pagina), (t) => t !== '', 30000)
       }
       const condicion = caso === 'rechazado' ? `new.material_id in ('${ids.join(`'::uuid, '`)}'::uuid)` : `new.material_id = '${ids[1]}'::uuid`
-      const dice = caso === '502' ? await enviarYSalir() : await conLaBaseDiciendoQueNo('qa_ze_conteo_dice_que_no', 'conteos_inventario', condicion, 'El banco no acepta este conteo (QA_ZE).', enviarYSalir)
+      const dice = caso === '502' ? await enviarYSalir() : await conLaBaseDiciendoQueNo('qa_ze_conteo_dice_que_no', 'conteos_inventario', condicion, 'El banco no acepta este conteo (QA_ZE).', () => enviarYSalir())
       await pagina.waitForTimeout(600)
       const aLaVista = await lineaALaVista(pagina)
       const tono = await tonoDeLaLinea(pagina)
       const entraron = (await contados(ids)) - c0
       await pagina.screenshot({ path: join(CAPTURAS, `pestana-vieja-1ze-conteo-${caso}.png`) })
       const espera = {
-        rechazado: 'Del conteo inicial no se registró ningún material. El banco no acepta este conteo (QA_ZE). Vuelve a cargar el archivo: lo registrado no se duplica.',
-        'a-medias': 'Del conteo inicial se registró 1 de 2 materiales. El banco no acepta este conteo (QA_ZE). Vuelve a cargar el archivo: lo registrado no se duplica.',
-        502: 'No se sabe si el conteo inicial se registró. Vuelve a cargar el archivo: lo registrado no se duplica.',
+        rechazado: `Del conteo inicial no se registró ningún material. El banco no acepta este conteo (QA_ZE). ${otraVez}`,
+        'a-medias': `Del conteo inicial se registró 1 de 2 materiales. El banco no acepta este conteo (QA_ZE). ${otraVez}`,
+        502: `No se sabe si el conteo inicial se registró. ${otraVez}`,
       }[caso]
       comprobar(new URL(pagina.url()).pathname === '/' && dice === `${espera} ${deVuelta}` && aLaVista && tono === 'a-medias' && entraron === { rechazado: 0, 'a-medias': 1, 502: 2 }[caso],
         `${donde} después de «Atrás» se dice arriba (${entraron} registrado, a la vista ${aLaVista}, ${tono}, «${dice}»)`)
@@ -8852,6 +9042,13 @@ if (corre('1ze-archivo-del-kardex')) {
       const falta = await hasta(() => otra.getByRole('button', { name: /^Registrar \d/ }).allInnerTexts().then((l) => l.map(limpio).join('')), Boolean, caso === '502' ? 3000 : 20000)
       comprobar(alVolver === espera && leida === '' && (falta ?? '') === { rechazado: 'Registrar 2 materiales', 'a-medias': 'Registrar 1 material', 502: '' }[caso] && (await mismoDocumento(pagina)),
         `${donde}: su enlace vuelve al kardex, y leído otra vez el archivo la línea se va y la ventana dice qué falta («${alVolver}», «${falta}»)`)
+      if (caso === 'a-medias') {
+        // El que faltaba, rechazado otra vez: la cuenta es del archivo entero. Contando solo esta vuelta decía «no se registró ningún material».
+        const deNuevo = await conLaBaseDiciendoQueNo('qa_ze_conteo_dice_que_no', 'conteos_inventario', condicion, 'El banco no acepta este conteo (QA_ZE).', () =>
+          enviarYSalir(otra.getByRole('button', { name: 'Registrar 1 material' }), ids[1]))
+        const van = (await contados(ids)) - c0
+        comprobar(deNuevo === `${espera} ${deVuelta}` && van === 1, `${donde}: el reintento rechazado cuenta también lo que ya había entrado (${van} registrado, «${deNuevo}»)`)
+      }
       const propios = errores.filter((e) => !/502|Bad Gateway|unexpected response/i.test(e))
       comprobar(propios.length === 0, `${donde}, sin errores de consola${propios.length ? `: ${propios[0]}` : ''}`)
     } finally {
@@ -8983,11 +9180,12 @@ if (corre('1ze-tributo') || corre('1ze-reemision') || corre('1ze-otra-orden')) {
       if (caso === 'anulada' || caso === 'fuera') await comoLaCuenta(CUENTAS.contabilidad, () => consulta(`select public.tributos_anular($1, 'Se emitió dos veces por error')`, [o.id]))
       if (caso === 'pagada') await pagarDesdeOtraPestana(o, caja.id)
       const donde = `[Tesorería ${ancho}] 1ze-tributo-${caso}.`
-      const MOTIVO = caso === 'pagada'
-        ? `La orden ${o.numero} ya está pagada. Si tú también la pagaste en el banco, avísale a Contabilidad.`
-        : `Contabilidad anuló la orden ${o.numero}: no se paga.`
-      const QUE_HACER = caso === 'pagada' ? '' : ' Si el dinero ya salió del banco, avísale a Contabilidad.'
-      const ENTERO = `El pago de la orden ${o.numero} no se registró: ${MOTIVO}${QUE_HACER} Ver la orden`
+      const QUE_HACER = caso === 'pagada'
+        ? 'Si ese pago no es tuyo y tú también la pagaste en el banco, avísale a Contabilidad.'
+        : 'Si el dinero ya salió del banco, avísale a Contabilidad.'
+      const MOTIVO = caso === 'pagada' ? `La orden ${o.numero} ya está pagada. ${QUE_HACER}` : `Contabilidad anuló la orden ${o.numero}: no se paga.`
+      // En el encabezado, la ya pagada no repite por qué no entró: «vuelve a enviarlo» mandaba a registrar otro pago.
+      const ENTERO = `El pago de la orden ${o.numero} no se registró: ${caso === 'pagada' ? 'la orden ya figura pagada.' : MOTIVO} ${QUE_HACER} Ver la orden`
       if (caso === 'fuera') {
         // Con la persona ya en el Dashboard: allí lo dice la línea de arriba, y se va al volver, donde lo dice el encabezado.
         await tocarElEnlace(pagina, '/')

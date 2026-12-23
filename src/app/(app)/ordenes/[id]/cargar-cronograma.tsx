@@ -148,7 +148,7 @@ export function CargarCronograma({ ordenId, areasPropias }: { ordenId: string; a
   }, [])
   // Cerrada mientras va: el botón que la abre gira y el desenlace se dice en
   // el renglón de la tarjeta (`EstadoDelCronograma`).
-  const fuera = useEnvioDeLaVentana(`cronograma:${ordenId}`, { idDelEstado: idDelEstado(ordenId), alEntrar: { dice: 'se cargó.' } })
+  const fuera = useEnvioDeLaVentana(`cronograma:${ordenId}`, { que: 'el cronograma', idDelEstado: idDelEstado(ordenId), alEntrar: { dice: 'se cargó.' } })
   // Cerrada mientras va, o mientras la página se pone al día tras el ok: no se abre otra.
   const ocupado = fuera.sigue || (enviando && !abierto)
 

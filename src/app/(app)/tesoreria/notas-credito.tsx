@@ -53,7 +53,7 @@ export function DescontarNota({ nota, facturas }: { nota: NotaParaUsar; facturas
   const { alEnviar, enviando, error, limpiar } = useEnvio(descontarNotaCredito, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(nota.id, `el descuento de la nota de crédito ${nota.numero} de ${nota.proveedor}`))
   const elegida = facturas.find((f) => f.id === factura)
   function abrir() {
     avisar(null)
@@ -178,7 +178,7 @@ export function DevolvioLaNota({ nota, hoy, cuentas }: { nota: NotaParaUsar; hoy
       reembolso.otro()
       avisar(r.mensaje ?? null)
     },
-    { alYaEntrar: reembolso.otro },
+    { alYaEntrar: reembolso.otro, ...deLaFila(nota.id, `la devolución de la nota de crédito ${nota.numero} de ${nota.proveedor}`) },
   )
   function abrir() {
     avisar(null)

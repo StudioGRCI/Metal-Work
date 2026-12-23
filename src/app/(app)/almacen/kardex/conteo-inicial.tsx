@@ -26,7 +26,7 @@ import {
   useFormularioMontado,
   yaSeResolvio,
 } from '@/lib/envio'
-import { cantidad, hoyLima, sumarDias } from '@/lib/format'
+import { cantidad, fecha as formatearFecha, hoyLima, sumarDias } from '@/lib/format'
 
 import { leerConteoInicial, registrarConteoInicial, type FilaConteo } from './acciones'
 
@@ -35,6 +35,9 @@ type Resultado = { estado: 'ok' } | { estado: 'error'; mensaje: string }
 const NO_SALIO_OTRA_CUENTA = 'No se envió: en otra pestaña entró otra cuenta. Cuando vuelva la tuya, vuelve a registrarlo; lo registrado no se duplica.'
 // Lo que la línea de arriba dice del conteo que no entró entero (`loQueQuedoDelArchivo`).
 const DOCUMENTO = 'conteo-inicial'
+// Cuántas veces se leyó el archivo en esta pestaña: el registro que siguió solo,
+// con la ventana ya desmontada, no dice qué falta de un archivo que se leyó después.
+let lecturas = 0
 const NO_SE_CONFIRMO = 'No se confirmó: vuelve a cargar el archivo; lo registrado no se duplica.'
 const ACEPTA_EXCEL = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 /** El tope con que el servidor abre el libro (`abrirLibro`). */
@@ -133,6 +136,7 @@ export function ConteoInicial() {
         setFilas(r.datos?.filas ?? [])
         setFechaLeida(fecha)
         // Leído otra vez, la ventana dice qué falta y qué ya estaba.
+        lecturas++
         yaSeResolvio(DOCUMENTO)
       }
     } catch (e) {
@@ -150,6 +154,9 @@ export function ConteoInicial() {
     enCurso.current = true
     setRegistrando(true)
     const alSalir = partida()
+    const lectura = lecturas
+    // Las que ya estaban en el kardex al leerlo y las que entraron en otra vuelta.
+    const yaEstaban = (filas ?? []).filter((f) => f.estado === 'CARGADA').length + hechas
     // Como en la planilla: «Volver a cargar» espera a la última tanda y no
     // recarga encima de una fila que no entró (D17 de la trigesimotercera pasada).
     await mientrasSeEnvia(async (entro) => {
@@ -196,7 +203,11 @@ export function ConteoInicial() {
           sinRespuesta ||= Object.values(nuevos).some((x) => x.estado === 'error' && (x.mensaje === NO_SE_CONFIRMO || quedoEnDuda(x.mensaje)))
           setResultados((previos) => ({ ...previos, ...nuevos }))
         }
-        if (fallaron.length === 0) return entro()
+        if (fallaron.length === 0) {
+          yaSeResolvio(DOCUMENTO)
+          return entro()
+        }
+        if (lectura !== lecturas) return
         // Con «Atrás» o el menú, la ventana se fue con el motivo de cada fila (hallazgo
         // 3 de realización, auditoría de los avisos al salir de la pantalla).
         const dice = loQueQuedoDelArchivo({
@@ -204,11 +215,12 @@ export function ConteoInicial() {
           del: 'Del conteo inicial',
           cosa: 'ningún material',
           cosas: 'materiales',
-          entraron: pendientes.length - fallaron.length,
-          total: pendientes.length,
+          entraron: yaEstaban + pendientes.length - fallaron.length,
+          total: yaEstaban + pendientes.length,
           motivos: fallaron,
           sinSaber: sinRespuesta,
-          otraVez: 'Vuelve a cargar el archivo: lo registrado no se duplica.',
+          // Con otra fecha es otro conteo, y la ventana vuelve a abrirse con la de hoy.
+          otraVez: `Vuelve a cargar el archivo con la fecha del conteo, ${formatearFecha(fechaLeida)}: lo registrado no se duplica.`,
         })
         decirElRechazoSiSeFue(alSalir, dice, { que: 'el conteo inicial', enlace: 'Volver al kardex' }, {
           de: { instancia, campos: DOCUMENTO, ventana: alSalir.ventana ?? undefined },
