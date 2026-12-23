@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 
 import { Download, FileText } from 'lucide-react'
 
+import { ImagenDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { LineaDeDiseno } from '@/components/codigo-interno/linea-diseno'
 import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
 import { DelDocumento } from '@/components/estructura/del-documento'
@@ -38,6 +39,7 @@ import {
   type ResumenCodigo,
 } from '@/lib/datos/codigos-internos'
 import { etapasDeCodigo } from '@/lib/datos/diseno-codigos'
+import { imagenDelCodigo } from '@/lib/datos/imagenes-de-codigo'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { cotizacionesAprobadas, facturadoDelCodigo, facturasDelCodigo, type FacturadoDelCodigo } from '@/lib/datos/facturacion'
 import { mesesSinPagosDeOficina, mesesSinPlanillaDeTaller, repartoDelMes } from '@/lib/datos/gastos-generales'
@@ -116,6 +118,8 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
   const vista = vistas.some((v) => v.valor === pedida) ? pedida : 'avance'
   // El último cambio de cliente de la unidad, para su franja (entrega 3), a la par de lo demás.
   const elCambio = aTodos ? Promise.resolve(null) : ultimoCambioDeCliente({ codigo })
+  // La imagen de su diseño, que pone el Tramitador.
+  const laImagen = esUnidadDeDiseno(codigo) ? imagenDelCodigo(codigo) : Promise.resolve(null)
 
   const [{ codigos: conDocumentos, diseno: deDiseno, avances }, facturado, reparto, horasDelMes, faltaOficina, faltaPlanilla, lineas, delRecorrido, debe] = await Promise.all([
     leerListaDeCodigos(),
@@ -154,6 +158,7 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
   // Un código que no está en el sistema puede ser uno mal escrito: se ofrecen los parecidos.
   const sugeridos = resumen ? [] : (parecidos([...todos.map((c) => c.codigo), codigo]).get(codigo) ?? [])
   const cambioDeCliente = await elCambio
+  const imagen = await laImagen
 
   return (
     <>
@@ -161,6 +166,7 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
         titulo={<span className="font-mono break-all">{codigo}</span>}
         descripcion={resumen ? `${diseno?.unidad ? `${diseno.unidad} · ` : ''}Aparece en ${dondeAparece(resumen, diseno)}.` : undefined}
         migas={[{ titulo: 'Códigos internos', ruta: '/codigos-internos' }, { titulo: codigo }]}
+        imagen={imagen && <ImagenDelCodigo codigo={codigo} unidad={diseno?.unidad} imagen={imagen} />}
       />
 
       {cambioDeCliente && <FranjaCambioDeCliente cambio={cambioDeCliente} />}

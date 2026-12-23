@@ -12,6 +12,7 @@ export function EncabezadoPagina({
   migas,
   acciones,
   estado,
+  imagen,
 }: {
   titulo: ReactNode
   /** Lo que cambia y hay que ver de un vistazo: la fecha, el área, un total. */
@@ -36,6 +37,8 @@ export function EncabezadoPagina({
    * trigesimoquinta pasada).
    */
   estado?: ReactNode
+  /** La imagen de lo que es la pantalla, a la izquierda del título (el diseño de un código interno). */
+  imagen?: ReactNode
 }) {
   // Unas migas sin ningún enlace no llevan a ninguna parte y casi siempre
   // repiten el título de abajo («Requerimientos» sobre «Requerimientos»): son
@@ -43,6 +46,23 @@ export function EncabezadoPagina({
   const conMigas = migas?.some((miga) => miga.ruta) ?? false
   const texto = descripcion && <p className="mt-1 text-sm text-texto-suave">{descripcion}</p>
   const h1 = <h1 className="text-xl font-semibold tracking-tight text-texto sm:text-2xl">{titulo}</h1>
+  // La descripción se corta a un ancho que se lee de un tirón: a todo lo
+  // ancho de un monitor, un renglón medía 180 caracteres y al volver
+  // al comienzo del siguiente se perdía la línea.
+  const textos = (
+    <div className="min-w-0 max-w-3xl">
+      {ayuda ? (
+        <TituloConAyuda ayuda={ayuda} nombre={typeof titulo === 'string' ? titulo : undefined} rotulo={rotuloDeAyuda} descripcion={texto}>
+          {h1}
+        </TituloConAyuda>
+      ) : (
+        <>
+          {h1}
+          {texto}
+        </>
+      )}
+    </div>
+  )
 
   return (
     <div className="mb-6">
@@ -66,21 +86,14 @@ export function EncabezadoPagina({
       )}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
-        {/* La descripción se corta a un ancho que se lee de un tirón: a todo lo
-            ancho de un monitor, un renglón medía 180 caracteres y al volver
-            al comienzo del siguiente se perdía la línea. */}
-        <div className="min-w-0 max-w-3xl">
-          {ayuda ? (
-            <TituloConAyuda ayuda={ayuda} nombre={typeof titulo === 'string' ? titulo : undefined} rotulo={rotuloDeAyuda} descripcion={texto}>
-              {h1}
-            </TituloConAyuda>
-          ) : (
-            <>
-              {h1}
-              {texto}
-            </>
-          )}
-        </div>
+        {imagen ? (
+          <div className="flex min-w-0 items-start gap-3">
+            {imagen}
+            {textos}
+          </div>
+        ) : (
+          textos
+        )}
         {/* Sin `shrink-0`: cuando las acciones bajan a su propia línea y no caben
             —tres botones en el teléfono—, se acomodan en dos filas en vez de
             empujar la pantalla de costado. */}

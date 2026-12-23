@@ -1,6 +1,7 @@
 import Link from 'next/link'
 
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
+import { AvisoSinImagenes, MiniaturaDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { LineaDeDiseno } from '@/components/codigo-interno/linea-diseno'
 import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -14,7 +15,9 @@ import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { leerListaDeCodigos, sumarCodigosDeDiseno, type AvanceDeCodigo, type ResumenCodigo } from '@/lib/datos/codigos-internos'
 import type { CodigoDeDiseno } from '@/lib/datos/diseno-codigos'
+import { imagenesDeCodigos } from '@/lib/datos/imagenes-de-codigo'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
+import type { ImagenDeCodigo } from '@/lib/dominio/imagen-de-codigo'
 import type { LoQueDebeDiseno } from '@/lib/dominio/lo-que-debe-diseno'
 import {
   costoDelCodigo,
@@ -100,11 +103,19 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
   const pagina = Math.min(Math.max(1, Math.trunc(Number(params.pagina)) || 1), paginas)
   const mostrar = codigos.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
   // Lo que Diseño le debe a cada unidad de esta página (plan 6.1), en lectura.
-  // Si no se puede leer, cada fila lo dice y la lista sigue.
-  const debe = await loQueDebeDiseno(mostrar.filter((c) => esUnidadDeDiseno(c.codigo)).map((c) => c.codigo)).catch((e: unknown) => {
-    console.error('[codigos-internos] lo que debe Diseño:', e)
-    return null
-  })
+  // Si no se puede leer, cada fila lo dice y la lista sigue. Y la imagen de su
+  // diseño, que pone el Tramitador.
+  const deUnidad = mostrar.filter((c) => esUnidadDeDiseno(c.codigo)).map((c) => c.codigo)
+  const [debe, imagenes] = await Promise.all([
+    loQueDebeDiseno(deUnidad).catch((e: unknown) => {
+      console.error('[codigos-internos] lo que debe Diseño:', e)
+      return null
+    }),
+    imagenesDeCodigos(deUnidad).catch((e: unknown) => {
+      console.error('[codigos-internos] las imágenes:', e)
+      return null
+    }),
+  ])
   const cerrados = buscados.filter(ESTADOS.cerrados).length
   // El «Todos» del segundo grupo es de lo elegido en el primero: dicho a secas se leía como todos los códigos.
   const todosDelEstado = estado === 'cerrados' ? 'Todos los cerrados' : estado === 'todos' ? 'Todos' : 'Todos los abiertos'
@@ -212,6 +223,7 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
             )}{' '}
             costados · <span className="tabular">{horasCortas(horas)}</span> de personal
           </p>
+          {imagenes === null && <AvisoSinImagenes />}
         </div>
 
         {codigos.length === 0 ? (
@@ -228,6 +240,7 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
                   diseno={diseno.get(c.codigo)}
                   debe={debe === null ? null : debe.get(c.codigo)}
                   avance={avances.get(c.codigo)}
+                  imagen={imagenes?.get(c.codigo)}
                 />
               </li>
             ))}
@@ -253,6 +266,7 @@ function FilaCodigo({
   diseno,
   debe,
   avance,
+  imagen,
 }: {
   codigo: ResumenCodigo
   parecidos: string[]
@@ -260,6 +274,7 @@ function FilaCodigo({
   /** `null`: no se pudo leer. */
   debe: LoQueDebeDiseno | undefined | null
   avance: AvanceDeCodigo | undefined
+  imagen: ImagenDeCodigo | undefined
 }) {
   const costo = costoDelCodigo(c)
   const sinPrecio = faltaElPrecio(costo.pen + costo.usd, c.materiales_sin_precio + c.horas_sin_costo)
@@ -311,10 +326,13 @@ function FilaCodigo({
       data-codigo={c.codigo}
     >
       <div className="grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="min-w-0">
-          <p className="font-mono font-semibold break-all text-texto">{c.codigo}</p>
-          {diseno?.unidad && <p className="text-xs text-texto">{diseno.unidad}</p>}
-          <p className="text-xs text-texto-suave">{dondeAparece(c, diseno)}</p>
+        <div className="flex min-w-0 items-start gap-3">
+          <MiniaturaDelCodigo imagen={imagen} />
+          <div className="min-w-0">
+            <p className="font-mono font-semibold break-all text-texto">{c.codigo}</p>
+            {diseno?.unidad && <p className="text-xs text-texto">{diseno.unidad}</p>}
+            <p className="text-xs text-texto-suave">{dondeAparece(c, diseno)}</p>
+          </div>
         </div>
         {/* Las tres cifras del código, cada una en sus dos unidades. En el
             teléfono van debajo del código, en una rejilla de rótulo y cifra. */}

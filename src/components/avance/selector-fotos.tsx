@@ -578,7 +578,11 @@ function explicarFalla(mensaje: string) {
  * pesar ya achicada. Con `comprimir="siempre"` se vuelve a guardar también la
  * JPEG chica que no hace falta achicar: así sale sin lo que la cámara anota
  * dentro (la ubicación, entre otras cosas). Lo pide el recojo del conductor,
- * cuya ubicación no se sigue.
+ * cuya ubicación no se sigue. `ladoMaximo` es a cuántos píxeles se achica: un
+ * dibujo con sus cotas pide más que una foto del taller.
+ *
+ * `cosa` es cómo se llama lo que se elige. El diseño de una unidad es una
+ * «imagen»: pedirle una «foto» a quien exporta un dibujo lo hacía dudar.
  */
 export function SelectorFotos({
   fotos,
@@ -589,6 +593,8 @@ export function SelectorFotos({
   comprimir = false,
   maximoMb = MAXIMO_MB,
   titulo = 'Fotos',
+  cosa = 'foto',
+  ladoMaximo,
 }: {
   fotos: FotoLista[]
   alCambiar: Dispatch<SetStateAction<FotoLista[]>>
@@ -599,6 +605,9 @@ export function SelectorFotos({
   maximoMb?: number
   /** `null` cuando el formulario ya le pone su propio título a la sección. */
   titulo?: string | null
+  cosa?: 'foto' | 'imagen'
+  /** Con `comprimir`: el lado más largo, en píxeles, con que se guarda (1600 si no se dice). */
+  ladoMaximo?: number
 }) {
   /**
    * Sube la foto con la sesión que haya. La sesión se mira justo antes de que
@@ -656,13 +665,15 @@ export function SelectorFotos({
       // Mientras se achica, la miniatura ya está con «subiendo…» encima.
       let achicada: File | null = null
       try {
-        achicada = await comprimirFoto(foto.archivo, { siempre: comprimir === 'siempre' })
+        achicada = await comprimirFoto(foto.archivo, { siempre: comprimir === 'siempre', ladoMaximo })
       } catch {
         achicada = null
       }
       if (retiradas.has(foto)) return quitadas.has(foto) ? 'quitada' : 'retirada'
       const falla = !achicada
-        ? 'No se pudo abrir esta foto: tómala de nuevo o elige otra.'
+        ? cosa === 'imagen'
+          ? 'No se pudo abrir esta imagen: elige otra.'
+          : 'No se pudo abrir esta foto: tómala de nuevo o elige otra.'
         : achicada.size > maximoMb * 1024 * 1024
           ? `Aun achicada pesa más de ${maximoMb} MB.`
           : null
@@ -693,7 +704,7 @@ export function SelectorFotos({
       // Con las mismas palabras que el campo de los documentos (ElegirArchivo).
       const tope = comprimir ? MAXIMO_ORIGINAL_MB : maximoMb
       const noSirve = !TIPOS.includes(archivo.type)
-        ? `No es una foto ${TIPOS_TEXTO}: elige otra.`
+        ? `No es una ${cosa} ${TIPOS_TEXTO}: elige otra.`
         : archivo.size === 0
           ? 'Está vacía: elige otra.'
           : archivo.size > tope * 1024 * 1024
@@ -752,13 +763,15 @@ export function SelectorFotos({
           <div
             key={`${foto.archivo.name}-${i}`}
             className={cn(
-              'relative size-24 overflow-hidden rounded-[var(--radius-base)] border',
+              'relative overflow-hidden rounded-[var(--radius-base)] border',
+              // El dibujo se ve entero antes de guardarlo: recortado al cuadro no se sabía si era ese.
+              cosa === 'imagen' ? 'h-40 w-full max-w-72 bg-superficie' : 'size-24',
               foto.error ? 'border-peligro' : 'border-borde',
             )}
           >
             {foto.vistaPrevia ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={foto.vistaPrevia} alt={foto.archivo.name} className="size-full object-cover" />
+              <img src={foto.vistaPrevia} alt={foto.archivo.name} className={cn('size-full', cosa === 'imagen' ? 'object-contain' : 'object-cover')} />
             ) : (
               <p className="p-1.5 text-xs text-peligro">{foto.error === SE_QUITO_SE_ACTUALIZO ? 'Se quitó' : 'No entró'}</p>
             )}
@@ -822,7 +835,7 @@ export function SelectorFotos({
         {(maximo === undefined || fotos.length < maximo) && <label className={MOSAICO}>
           <Images aria-hidden className="size-5" />
           <span className="text-xs pointer-fine:hidden">De la galería</span>
-          <span className="hidden text-xs pointer-fine:inline">{maximo === 1 ? 'Elegir foto' : 'Elegir fotos'}</span>
+          <span className="hidden text-xs pointer-fine:inline">{maximo === 1 ? `Elegir ${cosa}` : cosa === 'imagen' ? 'Elegir imágenes' : 'Elegir fotos'}</span>
           <input
             type="file"
             accept="image/*"
@@ -846,7 +859,7 @@ export function SelectorFotos({
           {quitadasAlActualizar > 0 && (
             <li role="alert" className="text-xs text-peligro" data-fotos-quitadas>
               {quitadasAlActualizar === 1
-                ? 'La foto ya subida se quitó: el sistema se actualizó. Vuelve a cargar la pantalla y elígela otra vez.'
+                ? `La ${cosa} ya subida se quitó: el sistema se actualizó. Vuelve a cargar la pantalla y elígela otra vez.`
                 : `Las ${quitadasAlActualizar} fotos ya subidas se quitaron: el sistema se actualizó. Vuelve a cargar la pantalla y elígelas otra vez.`}
             </li>
           )}
@@ -856,7 +869,7 @@ export function SelectorFotos({
       <p className="mt-1 text-xs text-texto-tenue">
         {comprimir
           ? maximo === 1
-            ? `Una foto, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB. Se achica en el teléfono antes de subir.`
+            ? `Una ${cosa}, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB. Se achica ${cosa === 'imagen' ? 'sola' : 'en el teléfono'} antes de subir.`
             : `${maximo ? `Hasta ${maximo} fotos` : 'Varias a la vez desde la galería'}, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB cada una. Se achican en el teléfono antes de subir.`
           : `${maximo === 1 ? 'Una foto' : 'Varias a la vez desde la galería'}. Hasta ${maximoMb} MB por foto, en ${TIPOS_TEXTO}.`}
       </p>
