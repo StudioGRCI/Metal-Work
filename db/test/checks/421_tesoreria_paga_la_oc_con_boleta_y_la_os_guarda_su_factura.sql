@@ -457,6 +457,26 @@ select test.debe_fallar($$ select pg_temp.pagar('p3', 'oc4', 1, false, pg_temp.s
 -- anula el que la dio por pagada (migración 20270116100000).
 select test.debe_fallar($$ select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo') $$,
   'el pago anterior al que la dio por pagada con menos no se anula antes que ese', 'anula primero ese');
+-- Con su factura anexada, la OC ya no se paga por la boleta: «vuelve a
+-- registrarlo» no se podría, y el aviso dice por dónde se paga lo que falte.
+savepoint con_su_factura;
+reset role;
+select set_config('prueba.d4x', gen_random_uuid()::text, true);
+insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+values ('documentos-compras', 'compra/' || pg_temp.id('oc4') || '/' || pg_temp.id('d4x') || '.pdf', pg_temp.id('comprador'),
+        pg_temp.id('comprador')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048));
+select pg_temp.como('comprador');
+set local role authenticated;
+insert into public.documentos_compra_material (id, orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por,
+                                               numero_documento, fecha_emision)
+values (pg_temp.id('d4x'), pg_temp.id('oc4'), 'FACTURA', 'factura.pdf', 'compra/' || pg_temp.id('oc4') || '/' || pg_temp.id('d4x') || '.pdf',
+        'application/pdf', 2048, pg_temp.id('comprador'), 'F004-4216', current_setting('prueba.hoy')::date);
+reset role;
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.debe_fallar($$ select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo') $$,
+  'con su factura anexada, tampoco: lo que falte se paga por ella', 'se paga por su comprobante F004-4216');
+rollback to savepoint con_su_factura;
 select test.afirmar((select count(*) = 2 from public.pagos_orden_compra
                       where id in (pg_temp.id('p4b'), pg_temp.id('p4c')) and anulado_en is null)
                     and (select cancelada from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),

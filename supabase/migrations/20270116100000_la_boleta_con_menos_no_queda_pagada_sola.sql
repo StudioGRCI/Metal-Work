@@ -13,7 +13,9 @@
 -- Desde aquí, ese pago anterior no se anula mientras esté vigente el que dio
 -- la OC por pagada contando con él: primero se anula ese y se vuelve a
 -- registrar con lo que de verdad quedó pagado. Es la misma regla de la orden
--- de servicio (migración 20261022165000). El pago que completa el total no
+-- de servicio (migración 20261022165000). Si la OC ya tiene su comprobante
+-- registrado o en camino, ya no se paga por la boleta: el aviso dice que lo
+-- que falte se paga por él. El pago que completa el total no
 -- cambia: anulado uno anterior, la OC vuelve a deber lo que falta, como ya
 -- hacía.
 --
@@ -27,7 +29,7 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "a8550f9e6b3b1c1f64610563eedb358a"]
+    "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "f20f8366ef84b95e879f1d4e740bbbe8"]
   }';
   firma text;
   huella text;
@@ -58,6 +60,7 @@ declare
   v_n      integer;
   v_dev    record;
   v_marca  record;
+  v_comp   text;
 begin
   perform public.exigir_permiso('tesoreria.registrar_pagos');
   if char_length(btrim(coalesce(p_motivo, ''))) not between 10 and 500 then
@@ -100,9 +103,21 @@ begin
      and (x.creado_en, -x.monto, x.id) > (v_pago.creado_en, -v_pago.monto, v_pago.id)
    order by x.creado_en desc limit 1;
   if found then
-    raise exception 'El pago de % % del % dio por pagada la % con menos de su total contando este: anula primero ese y vuelve a registrarlo con lo que de verdad quedó pagado.',
+    -- Con su comprobante ya registrado o en camino, la OC ya no se paga por la
+    -- boleta: lo que falte se paga por él, y «vuelve a registrarlo» no se podría.
+    select a.numero_documento into v_comp
+      from public.facturas_de_la_compra(v_pago.orden_compra_id) f
+      join public.adquisiciones a on a.id = f.adquisicion_id
+     order by a.fecha_emision, a.creado_en limit 1;
+    if v_comp is null then
+      select e.numero into v_comp from public.comprobante_en_camino(v_pago.orden_compra_id) e
+       where e.origen in ('LOGISTICA', 'BORRADOR');
+    end if;
+    raise exception 'El pago de % % del % dio por pagada la % con menos de su total contando este: %',
       case when v_marca.moneda = 'USD' then 'US$' else 'S/' end, to_char(v_marca.monto, 'FM999G999G990D00'),
-      to_char(v_marca.fecha_pago, 'DD/MM/YYYY'), v_nombre
+      to_char(v_marca.fecha_pago, 'DD/MM/YYYY'), v_nombre,
+      case when v_comp is null then 'anula primero ese y vuelve a registrarlo con lo que de verdad quedó pagado.'
+           else 'anula primero ese. Lo que de verdad falte se paga por su comprobante ' || v_comp || ' en Cuentas por pagar.' end
       using errcode = 'check_violation';
   end if;
   perform public.caja_anular_por_pago('PAGO_ORDEN_COMPRA', p_id, p_motivo, 'pago');
@@ -117,4 +132,4 @@ end;
 $function$;
 
 comment on function public.anular_pago_compra(uuid, text) is
-  'Tesorería anula un pago de una OC con boleta, con su motivo. No anula el que se registró antes del pago vigente que dio la OC por pagada con menos de su total: primero se anula ese (20270116100000).';
+  'Tesorería anula, con su motivo, un pago directo de una OC con boleta que no salió o que se registró mal: su egreso sale de la caja y, si una factura lo había tomado, deja de tomarlo. No mientras la OC tenga una devolución vigente, ni antes del pago vigente que dio la OC por pagada con menos de su total contando este: primero se anula ese (20270116100000). Exige tesoreria.registrar_pagos.';

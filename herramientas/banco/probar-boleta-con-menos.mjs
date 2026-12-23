@@ -220,6 +220,10 @@ async function filaBloqueada(pagina) {
   if ((await plegada.count()) > 0 && !(await plegada.first().evaluate((d) => d.open))) await plegada.first().locator('summary').first().click()
   const texto = limpio(await motivo.first().innerText().catch(() => ''))
   const boton = await pagina.locator(`[data-anular-pago-compra="${aCuenta}"]`).count()
+  // El aviso lleva a la fila del pago que se anula antes.
+  const href = await motivo.first().locator('a').getAttribute('href').catch(() => null)
+  const destino = await pagina.locator(`li#pago-compra-${conMenos} [data-anular-pago-compra="${conMenos}"]`).count()
+  comprobar(href === `#pago-compra-${conMenos}` && destino === 1, `el aviso enlaza la fila del pago que se anula antes (${href})`)
   return { texto, boton }
 }
 const esperado = `Para anularlo, anula antes el pago del`
