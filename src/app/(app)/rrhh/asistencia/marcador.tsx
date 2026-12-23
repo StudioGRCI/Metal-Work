@@ -215,7 +215,9 @@ export function Marcador({
   // dice («Sí entró, a las…») hasta que se toca «Entendido»; irse callado
   // dejaba sin saber si entró o se perdió.
   const conRespuesta = pendientes.map((x) => ({ ...x, entro: marcas.find((m) => m.id === x.id) ?? null }))
-  const sinConfirmar = conRespuesta.filter((x) => !x.entro && !x.error)
+  const porReintentar = conRespuesta.filter((x) => !x.entro && !x.error)
+  // La que no salió porque la sesión se cerró no deja duda: no se cuenta con las que no contestaron.
+  const sinConfirmar = porReintentar.filter((x) => !x.sinSesion)
 
   const contestado = dni !== null && respuesta?.dni === dni ? respuesta : null
   const palabras = palabrasDeBusqueda(busqueda)
@@ -325,7 +327,7 @@ export function Marcador({
           className="mb-3 max-w-xl scroll-mt-20 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave p-3"
         >
           <h2 id="sin-confirmar-titulo" className="text-sm font-semibold text-texto">
-            Lo que salió sin respuesta
+            {sinConfirmar.length === 0 && porReintentar.length > 0 ? 'Lo que no se envió' : 'Lo que salió sin respuesta'}
           </h2>
           {sinConfirmar.length > 0 && (
             <p className="mt-0.5 text-xs text-texto">
@@ -340,6 +342,7 @@ export function Marcador({
                 pendiente={x}
                 entro={x.entro}
                 alRechazo={(error) => alQuedarEnDuda({ id: x.id, tipo: x.tipo, persona: x.persona, error })}
+                alDudar={() => alQuedarEnDuda({ id: x.id, tipo: x.tipo, persona: x.persona })}
                 alMarcar={alMarcar}
                 alGastar={gastar}
                 alQuitar={() => {
@@ -434,7 +437,7 @@ export function Marcador({
                 marcas={porPersona.get(p.id) ?? []}
                 marca={marca && esHoy}
                 anula={anula}
-                pendiente={sinConfirmar.find((x) => x.persona.id === p.id) ?? null}
+                pendiente={porReintentar.find((x) => x.persona.id === p.id) ?? null}
                 gastados={gastados}
                 alMarcar={alMarcar}
                 alQuedarEnDuda={alQuedarEnDuda}
@@ -567,6 +570,7 @@ function PendienteDeMarca({
   pendiente: x,
   entro,
   alRechazo,
+  alDudar,
   alMarcar,
   alGastar,
   alQuitar,
@@ -576,6 +580,8 @@ function PendienteDeMarca({
   entro: Marca | null
   /** No entró, sin duda: deja de estar «sin confirmar» y la tarjeta vuelve a ofrecer el botón. */
   alRechazo: (error: string) => void
+  /** No había salido (`sinSesion`), y este reintento se quedó sin respuesta: ahora sí hay duda. */
+  alDudar: () => void
   alMarcar: (guardada: MarcaGuardada, persona: Persona, tipo: Tipo, tarjeta: HTMLElement | null) => boolean
   alGastar: (id: string) => void
   alQuitar: () => void
@@ -600,7 +606,7 @@ function PendienteDeMarca({
     // La respuesta ya trae la pantalla al día (`revalidatePath`): otra ida
     // después del ok, con la señal que va y viene, caía en la página sin
     // conexión y se llevaba la confirmación y lo que estaba sin confirmar.
-    { documento: `pendiente-${x.id}`, refrescar: false, siSeVa: siSeVaDe(x.persona) },
+    { documento: `pendiente-${x.id}`, refrescar: false, siSeVa: siSeVaDe(x.persona), alQuedarEnDuda: x.sinSesion ? alDudar : undefined },
   )
   // Con la sesión cerrada no salió, y se puede volver a tocar: el de antes, si lo hubo, sigue en duda.
   const sinSesion = envio.error ? esPorSesionCerrada(envio.error) : x.sinSesion
@@ -630,7 +636,7 @@ function PendienteDeMarca({
         <span className="text-texto-suave">
           {' '}
           · {que}
-          {entro ? '' : x.error ? ' que no entró' : ' sin confirmar'}
+          {entro ? '' : x.error ? ' que no entró' : x.sinSesion ? ' sin enviar' : ' sin confirmar'}
         </span>
       </p>
       {/* Siempre puesta: la región que nace con su texto no se anuncia. */}
@@ -762,7 +768,7 @@ function TarjetaPersona({
   marcas: Marca[]
   marca: boolean
   anula: boolean
-  /** Lo suyo que salió sin respuesta: se reintenta en «Sin confirmar», arriba. */
+  /** Lo suyo que salió sin respuesta, o que no se envió: se reintenta arriba. */
   pendiente: Pendiente | null
   gastados: ReadonlySet<string>
   alMarcar: (guardada: MarcaGuardada, persona: Persona, tipo: Tipo, tarjeta: HTMLElement | null) => boolean
@@ -868,11 +874,11 @@ function TarjetaPersona({
           {ingreso ? (
             <LineaMarca marca={ingreso} anula={anula} de={nombreDe(p)} />
           ) : pendiente?.tipo === 'INGRESO' ? (
-            <Insignia tono="aviso">Ingreso sin confirmar</Insignia>
+            <Insignia tono="aviso">Ingreso sin {pendiente.sinSesion ? 'enviar' : 'confirmar'}</Insignia>
           ) : (
             <Insignia tono="neutro">Sin ingreso</Insignia>
           )}
-          {salida ? <LineaMarca marca={salida} anula={anula} de={nombreDe(p)} /> : pendiente?.tipo === 'SALIDA' && <Insignia tono="aviso">Salida sin confirmar</Insignia>}
+          {salida ? <LineaMarca marca={salida} anula={anula} de={nombreDe(p)} /> : pendiente?.tipo === 'SALIDA' && <Insignia tono="aviso">Salida sin {pendiente.sinSesion ? 'enviar' : 'confirmar'}</Insignia>}
         </div>
       </div>
       {anuladas.length > 0 && (
@@ -922,7 +928,15 @@ function TarjetaPersona({
       )}
       {pendiente && (
         <p className="mt-2 text-sm text-texto">
-          No se sabe si {queEs(pendiente.tipo)} quedó: <a href="#sin-confirmar" className="font-medium text-acento underline underline-offset-2">reintenta en «Sin confirmar»</a>.
+          {pendiente.sinSesion ? (
+            <>
+              No se envió {queEs(pendiente.tipo)}: <a href="#sin-confirmar" className="font-medium text-acento underline underline-offset-2">reintenta arriba</a>.
+            </>
+          ) : (
+            <>
+              No se sabe si {queEs(pendiente.tipo)} quedó: <a href="#sin-confirmar" className="font-medium text-acento underline underline-offset-2">reintenta en «Sin confirmar»</a>.
+            </>
+          )}
         </p>
       )}
       {rechazo && (

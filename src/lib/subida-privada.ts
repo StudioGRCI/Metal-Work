@@ -117,8 +117,11 @@ export async function anotarSinDejarloSuelto<T = never>({
       await quitarSiSuelto()
       return { ok: false, error: SE_ACTUALIZO_EL_SISTEMA }
     }
-    // La sesión se cerró: tampoco corrió, y no es la señal.
-    if (e instanceof SesionCerrada) {
+    // La sesión se cerró: tampoco corrió, y no es la señal. Con la cookie puesta
+    // pudo ser el servicio de cuentas, que no contestó un momento: se pregunta
+    // otra vez, como sin respuesta.
+    const sinSesion = e instanceof SesionCerrada
+    if (sinSesion && seCerroLaSesion()) {
       void quitarSiSuelto()
       return { ok: false, error: SESION_CERRADA }
     }
@@ -134,13 +137,19 @@ export async function anotarSinDejarloSuelto<T = never>({
     let otraVez: ResultadoAccion<T> | null
     // El despliegue llegó durante la pausa.
     let vieja = false
+    let sigueSinSesion = false
     try {
       otraVez = await anotar()
     } catch (e) {
       otraVez = null
       vieja = esDeLaVersionAnterior(e)
+      sigueSinSesion = e instanceof SesionCerrada
     }
     if (otraVez?.ok) return otraVez
+    if (sinSesion && sigueSinSesion) {
+      void quitarSiSuelto()
+      return { ok: false, error: SESION_CERRADA }
+    }
     // Quitado quiere decir que ninguna fila lo nombraba: no quedó, y lo que
     // dijo la base la segunda vez es el motivo de verdad.
     if ((await quitarSiSuelto()) === 'quitado') return otraVez ?? { ok: false, error: vieja ? SE_ACTUALIZO_EL_SISTEMA : NO_QUEDO_SIN_RESPUESTA }

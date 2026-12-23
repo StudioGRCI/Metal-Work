@@ -9,14 +9,16 @@
 // entrar cada marca entra una vez, también la que estaba «Sin confirmar» y la que
 // volvió con la tarjeta ya fuera de la vista. Administración, que sube la OC del
 // cliente, lo lee en vez de «no tienes permiso», y al volver a entrar no queda un
-// archivo suelto. Y el administrador que cambia la suya alcanza a leer que se
-// cambió.
+// archivo suelto; si la anterior quedó sin respuesta, lee que mire si ya está.
+// Diseño, con uno de tres DXF ya subido, lee cuál quedó y cuáles faltan sin que la
+// pantalla se le vaya, y los que faltan entran en el mismo envío. Y el
+// administrador que cambia la suya alcanza a leer que se cambió.
 //
 // Uso (banco local arriba):
 //   BANCO_CLAVE=… node herramientas/banco/probar-clave-cierra-sesiones.mjs
-// Al terminar repone las claves que había. Deja dos clientes QA_CLAVE_…, una OC
-// del cliente en una OT en proceso y tres personas inventadas del taller, dadas de
-// baja, con su ingreso de hoy.
+// Al terminar repone las claves que había. Deja dos clientes QA_CLAVE_…, dos OC
+// del cliente en una OT en proceso, tres DXF en un código y tres personas
+// inventadas del taller, dadas de baja, con su ingreso de hoy.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import pg from 'pg'
@@ -31,6 +33,7 @@ const VENTAS = 'ventas.local@metalwork.test'
 const PORTERIA = 'porteria.local@metalwork.test'
 const RRHH = 'rrhh.local@metalwork.test'
 const ADMINISTRACION = 'administracion.local@metalwork.test'
+const DISENO = 'diseno.local@metalwork.test'
 const NUEVA = `clave-nueva-${Date.now()}`
 if (!CLAVE) throw new Error('Falta BANCO_CLAVE')
 mkdirSync(CAPTURAS, { recursive: true })
@@ -169,12 +172,11 @@ try {
 
   // Otro cliente entra sin que llegue la respuesta, y al repetirlo la sesión ya se cerró.
   const cerrarSesion = (correo) => db.query('delete from auth.sessions where user_id = (select id from usuarios where correo = $1)', [correo])
-  /** La próxima acción de esa pantalla corre, y su respuesta se pierde. */
-  const perderLaRespuesta = async (pagina, ruta) => {
-    let armado = true
+  /** Las próximas `veces` acciones de esa pantalla corren, y su respuesta se pierde. */
+  const perderLaRespuesta = async (pagina, ruta, veces = 1) => {
     await pagina.route(ruta, async (r) => {
-      if (!armado || r.request().method() !== 'POST' || !r.request().headers()['next-action']) return r.fallback()
-      armado = false
+      if (veces === 0 || r.request().method() !== 'POST' || !r.request().headers()['next-action']) return r.fallback()
+      veces--
       await r.fetch({ maxRedirects: 0 }).catch(() => {})
       await r.abort('connectionreset')
     })
@@ -256,6 +258,14 @@ try {
   const sinTarjeta = porteria.locator(`[data-pendiente-de="${caro.id}"]`)
   await sinTarjeta.getByText('Tu sesión se cerró').waitFor({ timeout: 15000 }).catch(() => {})
   comprobar((await sinTarjeta.getByText('Tu sesión se cerró').count()) === 1 && (await marcas(caro)) === 0, 'la que volvió con su tarjeta fuera de la vista también lo dice')
+  const arriba = (await porteria.locator('[data-sin-confirmar]').innerText()).replace(/\s+/g, ' ')
+  await porteria.getByRole('searchbox').fill(caro.nombres)
+  const suTarjeta = (await tarjeta(caro).innerText()).replace(/\s+/g, ' ')
+  await porteria.screenshot({ path: `${CAPTURAS}/clave-porteria-sin-enviar-390.png` })
+  comprobar(
+    /Lo que no se envió/.test(arriba) && !/No llegó la respuesta/.test(arriba) && /Ingreso sin enviar/.test(suTarjeta) && !/No se sabe/.test(suTarjeta),
+    'como que no se envió, sin ponerlo en duda, arriba y en su tarjeta',
+  )
   comprobar(await volverAEntrar(), 'Portería vuelve a entrar otra vez')
   await sinTarjeta.getByRole('button', { name: /^Reintentar/ }).click()
   comprobar((await entro(caro)) && (await marcas(caro)) === 1, 'y su «Reintentar» la marca, una vez')
@@ -275,20 +285,78 @@ try {
         where o.bucket_id = 'adjuntos-ot' and o.name like 'ot/' || $1 || '/oc-cliente-%'`,
       [ot.id],
     )
+  /** Las que hay de más en Storage y en la orden, sobre las de antes. */
+  const alEmpezar = await ocs()
+  const deMas = async () => {
+    const o = await ocs()
+    return `${o.archivos - alEmpezar.archivos} en Storage, ${o.anotadas - alEmpezar.anotadas} en la orden`
+  }
   await cerrarSesion(ADMINISTRACION)
   await elegirLaOc()
   await tarjetaOc.getByText('tu sesión se cerró').waitFor({ timeout: 20000 }).catch(() => {})
   await tarjetaOc.screenshot({ path: `${CAPTURAS}/clave-con-archivo-390.png` })
   comprobar((await tarjetaOc.getByText('tu sesión se cerró').count()) === 1, 'al subir un archivo, la tarjeta le dice a Administración que su sesión se cerró')
-  comprobar(((o) => o.archivos === deAntes + 1 && o.anotadas === deAntes)(await ocs()), 'el archivo llegó a Storage, sin anotarse')
+  comprobar((await deMas()) === '1 en Storage, 0 en la orden', 'el archivo llegó a Storage, sin anotarse')
   const deVuelta = await administracion.context().newPage()
   comprobar(await entrar(deVuelta, ADMINISTRACION, CLAVE), 'Administración entra en otra pestaña')
   await administracion.bringToFront()
-  for (let i = 0; i < 40 && (await ocs()).archivos > deAntes; i++) await administracion.waitForTimeout(250)
-  comprobar((await ocs()).archivos === deAntes, 'y el que quedó suelto se quita solo')
+  const seQuitaElSuelto = async (quedan) => {
+    for (let i = 0; i < 40 && (await deMas()) !== quedan; i++) await administracion.waitForTimeout(250)
+    return (await deMas()) === quedan
+  }
+  comprobar(await seQuitaElSuelto('0 en Storage, 0 en la orden'), 'y el que quedó suelto se quita solo')
   await elegirLaOc()
   await administracion.waitForFunction((n) => Number(document.querySelector('[data-oc-del-cliente]')?.getAttribute('data-oc-del-cliente')) === n, deAntes + 1, { timeout: 20000 }).catch(() => {})
-  comprobar(((o) => o.archivos === deAntes + 1 && o.anotadas === deAntes + 1)(await ocs()), 'al elegirlo otra vez queda uno, anotado')
+  comprobar((await deMas()) === '1 en Storage, 1 en la orden', 'al elegirlo otra vez queda uno, anotado')
+
+  // Otra entra, pero se pierden las dos respuestas; y al elegirla de nuevo la sesión ya se cerró.
+  await tarjetaOc.getByRole('button', { name: 'Subir otra' }).click()
+  await perderLaRespuesta(administracion, `**/ordenes/${ot.id}*`, 2)
+  await elegirLaOc()
+  await tarjetaOc.getByText('mira si el archivo quedó').waitFor({ timeout: 20000 }).catch(() => {})
+  await cerrarSesion(ADMINISTRACION)
+  await elegirLaOc()
+  await tarjetaOc.getByText('del envío anterior no se sabe si quedó').waitFor({ timeout: 20000 }).catch(() => {})
+  comprobar(
+    (await tarjetaOc.getByText('del envío anterior no se sabe si quedó').count()) === 1 && /2 en la orden/.test(await deMas()),
+    'si la anterior quedó sin respuesta (y entró), le pide mirar si ya está, no repetirla',
+  )
+  await entrar(deVuelta, ADMINISTRACION, CLAVE)
+  await administracion.bringToFront()
+  comprobar(await seQuitaElSuelto('2 en Storage, 2 en la orden'), 'y al volver a entrar quedan esas dos, sin otra suelta')
+
+  // Una cadena a medias: con uno de tres DXF ya anotado, la sesión se cierra.
+  const { codigo } = await uno('select codigo_interno as codigo from codigo_dxf order by 1 limit 1')
+  const envio = `QA clave ${Date.now()}`
+  const dxf = (n) => ({ name: `qa-clave-${n}.dxf`, mimeType: 'application/dxf', buffer: Buffer.from(`  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nLINE\r\n  8\r\nCORTE\r\n 10\r\n${n}.0\r\n 20\r\n0.0\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n`) })
+  const cargados = async () => (await db.query('select envio from codigo_dxf where descripcion = $1 and quitado_en is null', [envio])).rows
+  const diseno = await abrir(TELEFONO)
+  if (!(await entrar(diseno, DISENO, CLAVE))) throw new Error('No entró Diseño')
+  const enSuVista = `/diseno/codigo?${new URLSearchParams({ codigo, vista: 'dxf' })}`
+  await diseno.goto(`${BASE}${enSuVista}`, { waitUntil: 'networkidle' })
+  await diseno.fill('#dxf-descripcion', envio)
+  await diseno.setInputFiles('#dxf-archivos', [dxf(1), dxf(2), dxf(3)])
+  let subidas = 0
+  await diseno.route('**/storage/v1/object/dxf-codigo/**', async (r) => {
+    if (r.request().method() === 'POST' && ++subidas === 2) await cerrarSesion(DISENO)
+    await r.fallback()
+  })
+  const cargar = diseno.getByRole('button', { name: 'Cargar DXF', exact: true })
+  await cargar.click()
+  const aMedias = diseno.getByText('Quedó 1 de 3').first()
+  await aMedias.waitFor({ timeout: 20000 }).catch(() => {})
+  await diseno.waitForTimeout(2500)
+  const seLee = (await aMedias.isVisible()) ? (await aMedias.innerText()).replace(/\s+/g, ' ') : ''
+  comprobar(/Tu sesión se cerró/.test(seLee) && !enElIngreso(diseno) && (await cargados()).length === 1, 'Diseño, con uno de tres DXF ya cargado, lee qué quedó y la pantalla no se le va')
+  await aMedias.scrollIntoViewIfNeeded().catch(() => {})
+  await diseno.screenshot({ path: `${CAPTURAS}/clave-dxf-a-medias-390.png` })
+  const otraDeDiseno = await diseno.context().newPage()
+  comprobar(await entrar(otraDeDiseno, DISENO, CLAVE), 'Diseño entra en otra pestaña')
+  await diseno.bringToFront()
+  await cargar.click()
+  await diseno.getByText('3 archivos cargados').waitFor({ timeout: 20000 }).catch(() => {})
+  const losTres = await cargados()
+  comprobar(losTres.length === 3 && new Set(losTres.map((f) => f.envio)).size === 1, 'y sin volver a elegirlos entran los que faltaban, en el mismo envío')
 
   // La suya.
   const propia = await cambiarLaClave(administrador, admin.correo)

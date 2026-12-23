@@ -1846,10 +1846,11 @@ export async function pasoTrasLoQueQuedo<T>(paso: () => Promise<ResultadoAccion<
  * la pintaba con la cuenta que entró en la otra pestaña, se llevaba la traba sin
  * que nadie recargara y anunciaba «Volvió la cuenta de» la que nunca estuvo
  * (vigesimotercera pasada). Entonces espera a que vuelva la de la pantalla,
- * como `RefrescoAlVolver`.
+ * como `RefrescoAlVolver`. Con la sesión cerrada, igual: el refresco se iba a
+ * /ingresar con el aviso de lo que faltó y los archivos elegidos.
  */
 export function refrescarSiEsDeLaPestana(router: { refresh(): void }) {
-  if (!laPestanaEsDeOtraCuenta()) return router.refresh()
+  if (!laPestanaEsDeOtraCuenta() && !seCerroLaSesion()) return router.refresh()
   cuandoVuelvaLaCuenta(() => startTransition(() => router.refresh()))
 }
 
