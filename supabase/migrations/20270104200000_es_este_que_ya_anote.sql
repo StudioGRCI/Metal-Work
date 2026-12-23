@@ -129,9 +129,11 @@ create or replace trigger trg_caja_reconocido_guardia before update or delete on
   for each row execute function public.fn_caja_registro_guardia();
 
 -- 2. Las palabras de cada origen, en un solo sitio ------------------------------------------------------
+-- Con los tres que la 20270104300000 empieza a dejar: el gasto del mes, el pago
+-- de un activo y el cobro de su venta.
 create or replace function public.caja_origen_entra(p_origen text)
 returns boolean language sql immutable set search_path to 'public' as $$
-  select p_origen in ('COBRO_FACTURA_VENTA', 'DEVOLUCION_ORDEN_COMPRA', 'REEMBOLSO_NOTA_CREDITO');
+  select p_origen in ('COBRO_FACTURA_VENTA', 'DEVOLUCION_ORDEN_COMPRA', 'REEMBOLSO_NOTA_CREDITO', 'COBRO_VENTA_ACTIVO');
 $$;
 comment on function public.caja_origen_entra(text) is
   'Si lo de ese origen entra a la caja (un cobro, una devolución del proveedor); si no, sale.';
@@ -147,6 +149,9 @@ returns text language sql immutable set search_path to 'public' as $$
     when 'PAGO_RXH_PERSONAL' then 'pago del recibo por honorarios de una persona de la casa'
     when 'PAGO_TRIBUTO' then 'pago de una orden de tributos'
     when 'PAGO_PLANILLA_DIARIA' then 'pago de la planilla diaria'
+    when 'GASTO_DEL_MES' then 'pago de un gasto del mes'
+    when 'PAGO_ACTIVO' then 'pago de un activo de la empresa'
+    when 'COBRO_VENTA_ACTIVO' then 'cobro de la venta de un activo'
     when 'DEVOLUCION_ORDEN_COMPRA' then 'devolución del proveedor de una OC con boleta'
     when 'REEMBOLSO_NOTA_CREDITO' then 'devolución del proveedor por una nota de crédito'
     when 'COBRO_FACTURA_VENTA' then 'cobro de una factura de venta'
