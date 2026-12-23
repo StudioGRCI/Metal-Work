@@ -33,7 +33,7 @@ const campo = (l) => l.locator('xpath=ancestor::div[contains(@class,"space-y-1.5
 
 // 1. Códigos internos: el código de la unidad que ya salió.
 await ir('/codigos-internos')
-const fila = pagina.locator('a', { has: pagina.getByText(CODIGO, { exact: true }) }).first()
+const fila = pagina.locator('article', { has: pagina.getByText(CODIGO, { exact: true }) }).first()
 await fila.waitFor()
 await tomar('01-lista', { entrada: menu.getByRole('link', { name: /^Códigos internos/ }), codigo: cenido(pagina.getByText(CODIGO, { exact: true }).first()) }, { arriba: fila })
 await ir(`/codigos-internos/detalle?codigo=${encodeURIComponent(CODIGO)}`)
