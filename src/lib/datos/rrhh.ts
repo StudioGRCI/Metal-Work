@@ -4,6 +4,7 @@ import { cache } from 'react'
 
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { porSumarAlRecibo } from '@/lib/datos/rxh-personal'
+import { unaVez } from '@/lib/datos/una-vez'
 import { DESCUENTOS_DESDE, descuentoSinElRecibo } from '@/lib/dominio/rrhh'
 import { createClient } from '@/lib/supabase/server'
 
@@ -568,8 +569,7 @@ export type Permiso = {
  * lo restado en soles.
  */
 export async function listarPermisos(mes?: string): Promise<Permiso[]> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('rrhh_permisos_con_estado', mes ? { p_mes: `${mes}-01` } : {})
+  const { data, error } = await unaVez('rrhh_permisos_con_estado', mes ? { p_mes: `${mes}-01` } : {})
   if (error) throw new Error(`No se pudieron leer los permisos: ${error.message}`)
   return (data ?? []).flatMap((f) =>
     f.id && f.trabajador_id && f.fecha && f.creado_en

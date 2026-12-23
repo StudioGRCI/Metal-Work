@@ -349,7 +349,7 @@ async function lineaDelEstado(pagina) {
 /** Las filas de «Te toca» del Dashboard: lo que dicen, adónde llevan y cuántas cuentan. */
 async function teToca(pagina) {
   await ir(pagina, '/')
-  await pagina.locator('[data-te-toca]').waitFor({ timeout: 30000 })
+  await pagina.locator('[data-te-toca]:visible').waitFor({ timeout: 30000 })
   return pagina.evaluate(() =>
     [...document.querySelectorAll('[data-te-toca] li a')].map((a) => ({
       texto: a.innerText.replace(/\s+/g, ' ').trim(),

@@ -2,6 +2,7 @@ import 'server-only'
 
 import type { EstadoMetrado } from '@/lib/dominio/metrado-rq'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -73,8 +74,7 @@ export async function metradoDeRequerimientos(ids: string[]): Promise<Map<string
 
 /** Los RQ con algún insumo sustentado que espera el visto de quien autoriza (Requerimientos; Diseño y Gerencia lo consultan). */
 export async function requerimientosPorAutorizar(): Promise<string[]> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('requerimientos_por_autorizar')
+  const { data, error } = await unaVez('requerimientos_por_autorizar')
   if (error) throw new Error(`No se pudieron leer los requerimientos por autorizar: ${error.message}`)
   return (data ?? []).flatMap((f) => (f.requerimiento_id ? [f.requerimiento_id] : []))
 }
