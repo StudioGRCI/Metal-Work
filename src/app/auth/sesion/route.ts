@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { compilacionDelServidor } from '@/lib/compilacion'
@@ -40,7 +41,10 @@ export async function GET(request: NextRequest) {
   if (!request.nextUrl.searchParams.has('comprobar')) return new NextResponse(null, { status: 204, headers: SIN_GUARDAR })
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser()
-  if (!user) return new NextResponse(null, { status: 401, headers: SIN_GUARDAR })
+  // El servicio de cuentas no contestó: no se sabe si hay sesión, y «Tu sesión se
+  // cerró» mandaría a la persona a entrar otra vez, que tampoco podría.
+  if (!user) return new NextResponse(null, { status: isAuthRetryableFetchError(error) ? 503 : 401, headers: SIN_GUARDAR })
   return new NextResponse(null, { status: 204, headers: { ...SIN_GUARDAR, 'x-compilacion': compilacionDelServidor() ?? '' } })
 }

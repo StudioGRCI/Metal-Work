@@ -3,15 +3,18 @@ import type { ReactNode } from 'react'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import type { LineaDeMaterial, LineaPedida, MaterialComparado } from '@/lib/datos/diseno-codigos'
-import { comparacionMaterial } from '@/lib/dominio/diseno-codigos'
+import { comparacionMaterial, textoDelReemplazo, textoEnLugarDe } from '@/lib/dominio/diseno-codigos'
 import { definir } from '@/lib/dominio/estados'
+import { compradoParaSi } from '@/lib/dominio/reemplazos-de-material'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { cantidad, fecha, parteDe, porcentaje } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 /**
  * Material por material: lo que puso Diseño, lo comprado por OC y lo salido del
  * almacén para el código (salidas menos devoluciones). Lo comprado o salido
- * que Diseño no puso en su lista también sale, marcado.
+ * que Diseño no puso en su lista también sale, marcado; si va en lugar de uno de
+ * la lista (otra marca, otra medida), justo debajo de él y diciéndolo.
  */
 export function TablaComparada({ materiales }: { materiales: MaterialComparado[] }) {
   return (
@@ -31,27 +34,35 @@ export function TablaComparada({ materiales }: { materiales: MaterialComparado[]
         ) : (
           materiales.map((m) => {
             const como = comparacionMaterial(m)
+            const enSuLugar = textoDelReemplazo(m)
+            const enLugarDe = textoEnLugarDe(m)
+            // Fuera de la lista y por uno solo: va justo debajo de él, que ya lo nombra.
+            const yaDicho = m.disenado === null && m.en_lugar_de.length === 1 && compradoParaSi(m) === 0
             return (
               <TR key={m.material_id} data-material={m.material_codigo}>
                 <TD className="align-top">
-                  <p className="text-texto">{m.material}</p>
+                  {/* El nombre largo y la insignia se parten si no caben: enteros, ensanchaban la tabla y dejaban «Salió» fuera del teléfono. */}
+                  <p className="wrap-anywhere text-texto">{m.material}</p>
                   <p className="text-xs text-texto-suave">
                     {m.material_codigo}
                     {m.unidad && ` · ${m.unidad}`}
                   </p>
                   <p className="sm:hidden">
-                    <Insignia tono={como.tono}>{como.etiqueta}</Insignia>
+                    <Insignia tono={como.tono} className="whitespace-normal">{como.etiqueta}</Insignia>
                   </p>
+                  {enSuLugar && <p className="wrap-anywhere text-xs text-texto">{enSuLugar}</p>}
+                  {enLugarDe && <p className={cn('wrap-anywhere text-xs text-texto', yaDicho && 'hidden sm:block')}>{enLugarDe}</p>}
                 </TD>
                 <TD className="tabular text-right align-top">{m.disenado === null ? '—' : cantidad(m.disenado)}</TD>
-                {/* Cada cantidad con su parte de lo diseñado (DKS, 27/10/2026: porcentaje y costo); sin soles, que Diseño y el taller no ven. */}
+                {/* Cada cantidad con su parte de lo diseñado (DKS, 27/10/2026: porcentaje y costo); sin soles, que Diseño y el taller no ven.
+                    Lo comprado en lugar de otro material no cubre lo diseñado de este; de lo que salió no se sabe por cuál fue, y va sin parte. */}
                 <TD className="tabular text-right align-top">
                   {cantidad(m.comprado)}
-                  {m.disenado !== null && m.disenado > 0 && <p className="text-xs text-texto-suave">{porcentaje(parteDe(m.comprado, m.disenado))}</p>}
+                  {m.disenado !== null && m.disenado > 0 && <p className="text-xs text-texto-suave">{porcentaje(parteDe(compradoParaSi(m), m.disenado))}</p>}
                 </TD>
                 <TD className="tabular text-right align-top">
                   {cantidad(m.salido)}
-                  {m.disenado !== null && m.disenado > 0 && <p className="text-xs text-texto-suave">{porcentaje(parteDe(m.salido, m.disenado))}</p>}
+                  {m.disenado !== null && m.disenado > 0 && m.en_lugar_de.length === 0 && <p className="text-xs text-texto-suave">{porcentaje(parteDe(m.salido, m.disenado))}</p>}
                 </TD>
                 <TD className="hidden align-top sm:table-cell">
                   <Insignia tono={como.tono}>{como.etiqueta}</Insignia>

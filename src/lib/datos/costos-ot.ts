@@ -4,6 +4,7 @@ import { cache } from 'react'
 
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { CODIGO_SIN_AVANCE, codigoDeCosteoDeLaOt, normalizarCodigo } from '@/lib/dominio/codigos-internos'
+import { margenDelCodigo, type MargenDelCodigo } from '@/lib/dominio/margen-del-cierre'
 import { createClient } from '@/lib/supabase/server'
 
 /** Los estados de la OT en que `cerrar_costo_ot` deja cerrar su costo: el trabajo ya terminó. */
@@ -115,9 +116,12 @@ export type CostoDeOrden = {
   sinCambio: number
   /** Horas del reporte de quien todavía no tiene costo: solo en el costo del código. */
   sinCosto: number
+  /** El margen que se pinta: el de hoy o, con el costeo del código cerrado, el que quedó congelado (`margenDelCodigo`). */
   margenPct: number | null
   /** El margen en soles: la venta sin IGV menos el costo. Va con `margenPct`, para leerlo en las dos unidades. */
   margenPen: number | null
+  /** Con el costeo cerrado, el margen de hoy si ya no se lee igual que el congelado. */
+  margenDeHoy: MargenDelCodigo['hoy']
   consumidoPct: number | null
   /** Lo que se podía gastar, en soles; con `consumidoPct` dice cuánto queda o cuánto se pasó. */
   presupuestoPen: number | null
@@ -179,6 +183,7 @@ export async function costoDeOrdenes(
           sinCosto: Number(f?.horas_sin_costo ?? 0),
           margenPct: null,
           margenPen: null,
+          margenDeHoy: null,
           consumidoPct: null,
           presupuestoPen: null,
           // `codigos_internos_costo` mide el presupuesto y el margen con el costo vivo del código.
@@ -192,10 +197,18 @@ export async function costoDeOrdenes(
               ? { costo: Number(f.costo_cerrado_pen ?? 0), en: f.cerrado_en, por: f.cerrado_por ?? null }
               : null,
         }
-        // Sin costo cargado la base no da margen (saldría 100 %).
+        if (opciones.conMargen && f) {
+          const cifra = (v: number | null) => (v === null ? null : Number(v))
+          const m = margenDelCodigo(
+            // Sin costo cargado la base no da margen (saldría 100 %).
+            total.pen > 0 ? { pct: cifra(f.margen_pct), pen: cifra(f.margen_pen) } : { pct: null, pen: null },
+            total.cierre && { pct: cifra(f.margen_cerrado_pct), pen: cifra(f.margen_cerrado_pen) },
+          )
+          total.margenPct = m.pct
+          total.margenPen = m.pen
+          total.margenDeHoy = m.hoy
+        }
         if (opciones.conMargen && f && total.pen > 0) {
-          total.margenPct = f.margen_pct === null ? null : Number(f.margen_pct)
-          total.margenPen = f.margen_pen === null ? null : Number(f.margen_pen)
           total.consumidoPct = f.consumido_pct === null ? null : Number(f.consumido_pct)
           total.presupuestoPen = f.presupuesto_pen === null ? null : Number(f.presupuesto_pen)
           total.semaforo = f.semaforo === 'EN_RANGO' || f.semaforo === 'AJUSTADO' || f.semaforo === 'EXCEDIDO' ? f.semaforo : null
@@ -229,9 +242,10 @@ export async function costoDeOrdenes(
             sinCosto: 0,
             margenPct: null,
             margenPen: null,
+            margenDeHoy: null,
             consumidoPct: null,
             presupuestoPen: null,
-          costoDelPresupuesto: 0,
+            costoDelPresupuesto: 0,
             semaforo: null,
             presupuestoFijado: false,
             codigo: null,
