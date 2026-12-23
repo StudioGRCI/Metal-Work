@@ -156,7 +156,7 @@ comment on function public.lo_que_lleva_el_codigo(text) is
 revoke all on function public.lo_que_lleva_el_codigo(text) from public, anon, authenticated;
 
 -- «5 requerimientos, 2 órdenes de compra y 3 etapas». Con más de cinco clases, las
--- cuatro primeras y cuántas faltan: la ventana trae la lista entera aparte.
+-- cuatro primeras y que hay más: la ventana trae la lista entera aparte.
 create or replace function public.decir_lo_registrado(p_lleva text[])
 returns text
 language sql
@@ -167,7 +167,7 @@ as $$
     when coalesce(cardinality(p_lleva), 0) = 0 then null
     when cardinality(p_lleva) = 1 then p_lleva[1]
     when cardinality(p_lleva) > 5
-      then array_to_string(p_lleva[1:4], ', ') || format(' y %s clases de registro más', cardinality(p_lleva) - 4)
+      then array_to_string(p_lleva[1:4], ', ') || ' y otros registros'
     else array_to_string(p_lleva[1:cardinality(p_lleva) - 1], ', ') || ' y ' || p_lleva[cardinality(p_lleva)]
   end;
 $$;
@@ -257,7 +257,7 @@ comment on function public.codigo_en_la_direccion(text) is
   'Un código interno como va en el enlace de un aviso (?codigo=…). Interna. Migración 20270103100000.';
 revoke all on function public.codigo_en_la_direccion(text) from public, anon, authenticated;
 
--- El código entero, no el comienzo de otro: «…/4» no toca «…/45».
+-- El código entero, no el comienzo de otro: «…/4» no toca «…/45» ni «…/4-B».
 create or replace function public.cambiar_codigo_en_el_texto(p_texto text, p_antes text, p_ahora text)
 returns text
 language sql
@@ -265,7 +265,7 @@ immutable
 set search_path to 'public'
 as $$
   select regexp_replace(p_texto,
-    '(^|[^[:alnum:]])' || regexp_replace(p_antes, '([^[:alnum:]])', '\\\1', 'g') || '(?![[:alnum:]])',
+    '(^|[^[:alnum:]_/.%-])' || regexp_replace(p_antes, '([^[:alnum:]])', '\\\1', 'g') || '(?![[:alnum:]]|[_/.%-][[:alnum:]])',
     '\1' || replace(p_ahora, '\', '\\'), 'g');
 $$;
 comment on function public.cambiar_codigo_en_el_texto(text, text, text) is
@@ -279,7 +279,7 @@ security definer
 set search_path to 'public'
 as $$
 declare
-  v_antes constant text := public.normalizar_codigo_interno(old.codigo_interno);
+  v_antes text := public.normalizar_codigo_interno(old.codigo_interno);
   v_ahora constant text := public.normalizar_codigo_interno(new.codigo_interno);
   v_de_la_unidad uuid[];
   v_orden uuid;
@@ -287,7 +287,19 @@ declare
   -- «… pasa la entrega prometida» habla de las fechas de aquel código, no de la
   -- unidad: avisar_si_el_codigo_pasa_la_entrega vuelve a mirar el nuevo.
   v_de_las_fechas constant text := '^El código .+ (pasa|termina después de) la entrega prometida';
+  -- El que pone esta función a quien ya leyó el de antes.
+  v_corregido constant text := '^El código (.+) ahora es ';
 begin
+  -- Al quitarlo no hay cuál decir. Al darle otro después, el de antes es el último
+  -- que tuvo: sus avisos lo siguen nombrando.
+  if v_antes is null and v_ahora is not null then
+    select public.normalizar_codigo_interno(a.datos_antes ->> 'codigo_interno') into v_antes
+      from public.audit_log a
+     where a.tabla = 'unidades' and a.registro_id = new.id and a.accion = 'UPDATE'
+       and public.normalizar_codigo_interno(a.datos_antes ->> 'codigo_interno') is not null
+     order by a.creado_en desc, a.id desc
+     limit 1;
+  end if;
   if v_antes is null or v_ahora is null or v_antes = v_ahora then
     return null;
   end if;
@@ -304,8 +316,14 @@ begin
    order by o.creado_en desc
    limit 1;
 
+  -- «El código X ahora es Y» conserva el X, que es el que esa persona leyó, salvo que
+  -- vuelva a ser X.
   update public.notificaciones n
-     set titulo = public.cambiar_codigo_en_el_texto(n.titulo, v_antes, v_ahora),
+     set titulo = case
+           when n.titulo !~ v_corregido then public.cambiar_codigo_en_el_texto(n.titulo, v_antes, v_ahora)
+           when substring(n.titulo from v_corregido) = v_ahora then format('Se corrigió el código de la OT %s: es %s', v_numero, v_ahora)
+           else format('El código %s ahora es %s', substring(n.titulo from v_corregido), v_ahora)
+         end,
          cuerpo = public.cambiar_codigo_en_el_texto(n.cuerpo, v_antes, v_ahora),
          ruta = public.cambiar_codigo_en_el_texto(n.ruta, public.codigo_en_la_direccion(v_antes), public.codigo_en_la_direccion(v_ahora))
    where n.origen_id = any (v_de_la_unidad) and n.leida_en is null and n.titulo !~ v_de_las_fechas;

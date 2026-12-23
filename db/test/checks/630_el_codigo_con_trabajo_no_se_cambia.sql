@@ -11,7 +11,7 @@
 --   5. La ventana dice también lo otro que la edición rechaza (la unidad con otra
 --      OT, el costo cerrado) y pregunta por el código que ya tiene algo.
 --   6. El código corregido se avisa: lo sin leer pasa al nuevo, quien ya leyó el de
---      antes recibe otro.
+--      antes recibe otro; también si se quitó y se dio otro después, o se deshizo.
 --   7. Se pregunta con el permiso del cambio, y las funciones de adentro no las
 --      llama nadie desde la API.
 -- Cada paso con el rol que lo da y `set local role authenticated`. Termina en rollback.
@@ -25,6 +25,7 @@ select set_config('prueba.sede', :'sede_id', true),
        set_config('prueba.diseno', test.crear_usuario('Dora', 'Diseño', 'dis630@demo.pe', 'DISENO', :'sede_id')::text, true),
        set_config('prueba.ventas', test.crear_usuario('Vera', 'Ventas', 'ven630@demo.pe', 'VENDEDOR', :'sede_id')::text, true),
        set_config('prueba.almacen', test.crear_usuario('Alma', 'Almacén', 'alm630@demo.pe', 'ALMACENERO', :'sede_id')::text, true),
+       set_config('prueba.baja', test.crear_usuario('Beto', 'De baja', 'baj630@demo.pe', 'DISENO', :'sede_id')::text, true),
        set_config('prueba.admin', test.crear_usuario('Ada', 'Admin', 'admin630@demo.pe', 'ADMIN', :'sede_id')::text, true);
 
 create or replace function pg_temp.id(p_clave text) returns uuid language sql as $$
@@ -242,9 +243,9 @@ begin
   end loop;
 end $$;
 select test.afirmar(public.decir_lo_registrado(array['1 a', '2 b', '3 c', '4 d', '5 e']) = '1 a, 2 b, 3 c, 4 d y 5 e'
-    and public.decir_lo_registrado(array['1 a', '2 b', '3 c', '4 d', '5 e', '6 f']) = '1 a, 2 b, 3 c, 4 d y 2 clases de registro más'
+    and public.decir_lo_registrado(array['1 a', '2 b', '3 c', '4 d', '5 e', '6 f']) = '1 a, 2 b, 3 c, 4 d y otros registros'
     and public.decir_lo_registrado('{}') is null and public.decir_lo_registrado(null) is null,
-  'hasta cinco clases se dicen todas; con más, las cuatro primeras y cuántas faltan');
+  'hasta cinco clases se dicen todas; con más, las cuatro primeras y que hay más');
 
 -- ============================================ 3. «Editar OT», con la cuenta de Administración
 do $$
@@ -403,7 +404,7 @@ select test.debe_fallar($q$select pg_temp.editar('cerrada', 'CHK630_OTRA')$q$, '
 select test.afirmar(public.lo_que_ya_tiene_el_codigo_nuevo(pg_temp.id('ot_libre'), 'chk630_adelantado') = '1 requerimiento',
   'el código que todavía no es de una unidad y ya tiene un requerimiento se confirma antes de darlo');
 select test.afirmar(public.lo_que_ya_tiene_el_codigo_nuevo(pg_temp.id('ot_libre'), 'CHK630_NADIE') is null, 'el que no tiene nada no se pregunta');
-select test.afirmar(public.lo_que_ya_tiene_el_codigo_nuevo(pg_temp.id('ot_libre'), 'chk630 usada') is null,
+select test.afirmar(public.lo_que_ya_tiene_el_codigo_nuevo(pg_temp.id('ot_libre'), 'CHK630_USADA') is null,
   'ni el que ya es de otra unidad: ese no se le puede dar');
 select test.debe_fallar($q$select pg_temp.editar('libre', 'CHK630_USADA')$q$, 'y la edición lo dice', 'ya identifica otra unidad');
 reset role;
@@ -426,10 +427,13 @@ select test.afirmar(pg_temp.traba('libre') is null, 'y reabierto, se puede');
 do $$
 declare v_ot constant uuid := pg_temp.id('ot_nueva');
 begin
+  perform test.como_usuario(pg_temp.id('admin'));
+  update public.usuarios set activo = false where id = pg_temp.id('baja');
   delete from public.notificaciones where origen_id = v_ot;
   insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id, leida_en) values
     (pg_temp.id('diseno'), 'Código nuevo con su OT', 'OT 1-2630 · código CHK630_NUEVA. Sube sus planos.', '/diseno/codigo?codigo=CHK630_NUEVA', 'ordenes_trabajo', v_ot, now()),
-    (pg_temp.id('ventas'), 'CHK630_NUEVA: código nuevo', 'CHK630_NUEVA, no CHK630_NUEVA5 ni XCHK630_NUEVA.', '/ordenes?q=CHK630_NUEVA&otro=CHK630_NUEVA5', 'ordenes_trabajo', v_ot, null),
+    (pg_temp.id('ventas'), 'CHK630_NUEVA: código nuevo', 'CHK630_NUEVA, no CHK630_NUEVA5 ni XCHK630_NUEVA ni CHK630_NUEVA-B ni CHK630_NUEVA_2 ni OT/CHK630_NUEVA.', '/ordenes?q=CHK630_NUEVA&otro=CHK630_NUEVA5', 'ordenes_trabajo', v_ot, null),
+    (pg_temp.id('baja'), 'Código nuevo con su OT', 'OT 1-2630 · código CHK630_NUEVA.', '/ordenes/1', 'ordenes_trabajo', v_ot, now()),
     (pg_temp.id('almacen'), 'La OT 1-2630 se pausó', 'Sin el código en el texto.', '/ordenes/1', 'ordenes_trabajo', v_ot, now()),
     (pg_temp.id('administracion'), 'Código nuevo con su OT', 'OT 1-2630 · código CHK630_NUEVA.', '/ordenes/1', 'ordenes_trabajo', v_ot, now()),
     (pg_temp.id('ventas'), 'El código CHK630_NUEVA pasa la entrega prometida por 3 días hábiles', 'CHK630_NUEVA termina tarde.', '/ordenes/1', 'ordenes_trabajo', v_ot, null),
@@ -439,7 +443,7 @@ select test.como_usuario(pg_temp.id('administracion'));
 set local role authenticated;
 select pg_temp.editar('nueva', 'CHK630/N&A 2');
 reset role;
-select test.afirmar((select titulo = 'CHK630/N&A 2: código nuevo' and cuerpo = 'CHK630/N&A 2, no CHK630_NUEVA5 ni XCHK630_NUEVA.'
+select test.afirmar((select titulo = 'CHK630/N&A 2: código nuevo' and cuerpo = 'CHK630/N&A 2, no CHK630_NUEVA5 ni XCHK630_NUEVA ni CHK630_NUEVA-B ni CHK630_NUEVA_2 ni OT/CHK630_NUEVA.'
       and ruta = '/ordenes?q=CHK630%2FN%26A+2&otro=CHK630_NUEVA5' and leida_en is null
     from public.notificaciones where origen_id = pg_temp.id('ot_nueva') and usuario_id = pg_temp.id('ventas') and titulo like '%código nuevo'),
   'el aviso sin leer pasa al código nuevo en su título, su texto y su enlace, y solo donde el código está entero');
@@ -450,10 +454,31 @@ select test.afirmar((select titulo = 'El código CHK630_NUEVA ahora es CHK630/N&
 select test.afirmar((select cuerpo like '%CHK630_NUEVA%' from public.notificaciones
     where origen_id = pg_temp.id('ot_nueva') and usuario_id = pg_temp.id('diseno') and leida_en is not null), 'y el que ya leyó queda como lo leyó');
 select test.afirmar(not exists (select 1 from public.notificaciones where origen_id = pg_temp.id('ot_nueva') and leida_en is null
-    and usuario_id in (pg_temp.id('administracion'), pg_temp.id('almacen'))), 'ni a quien lo corrigió, ni a quien nunca leyó ese código, les llega nada');
+    and usuario_id in (pg_temp.id('administracion'), pg_temp.id('almacen'), pg_temp.id('baja'))),
+  'ni a quien lo corrigió, ni a quien nunca leyó ese código, ni a quien ya no trabaja, les llega nada');
 select test.afirmar(exists (select 1 from public.notificaciones where origen_id = pg_temp.id('ot_nueva') and titulo like 'El código CHK630_NUEVA pasa la entrega%')
     and exists (select 1 from public.notificaciones where origen_id = pg_temp.id('ot_usada') and titulo = 'Otra OT con CHK630_NUEVA'),
   'ni se tocan el de las fechas de aquel código ni el de otra unidad');
+
+-- Corregido otra vez, deshecho, y quitado para dar otro después.
+create or replace function pg_temp.sin_leer(p_quien text) returns text language sql security definer as $$
+  select string_agg(n.titulo || ' → ' || n.ruta, ' | ' order by n.creado_en, n.titulo) from public.notificaciones n
+   where n.origen_id = pg_temp.id('ot_nueva') and n.usuario_id = pg_temp.id(p_quien) and n.leida_en is null
+     and n.titulo not like '%pasa la entrega%' $$;
+set local role authenticated;
+select pg_temp.editar('nueva', 'CHK630_DOS');
+select test.afirmar(pg_temp.sin_leer('diseno') = 'El código CHK630_NUEVA ahora es CHK630_DOS → /diseno/codigo?codigo=CHK630_DOS',
+  'corregido otra vez, quien leyó el primero tiene un solo aviso, del primero al último (dijo «' || coalesce(pg_temp.sin_leer('diseno'), '') || '»)');
+select pg_temp.editar('nueva', 'CHK630_NUEVA');
+select test.afirmar(pg_temp.sin_leer('diseno') = 'Se corrigió el código de la OT ' || (select numero from public.ordenes_trabajo where id = pg_temp.id('ot_nueva'))
+    || ': es CHK630_NUEVA → /diseno/codigo?codigo=CHK630_NUEVA',
+  'deshecho, no dice que un código ahora es él mismo (dijo «' || coalesce(pg_temp.sin_leer('diseno'), '') || '»)');
+select pg_temp.editar('nueva', '');
+select test.afirmar(pg_temp.sin_leer('ventas') = 'CHK630_NUEVA: código nuevo → /ordenes?q=CHK630_NUEVA&otro=CHK630_NUEVA5', 'al quitarlo no hay otro que decir');
+select pg_temp.editar('nueva', 'CHK630_TRES');
+select test.afirmar(pg_temp.sin_leer('ventas') = 'CHK630_TRES: código nuevo → /ordenes?q=CHK630_TRES&otro=CHK630_NUEVA5',
+  'y al darle otro después, los avisos del que tenía pasan a ese (dijo «' || coalesce(pg_temp.sin_leer('ventas'), '') || '»)');
+reset role;
 
 -- ============================================ 7. Quién pregunta, y qué queda cerrado
 select test.como_usuario(pg_temp.id('almacen'));

@@ -59,19 +59,20 @@ export function EditarOrden({ orden, trabaDelCodigo = null }: {
   // a enviar y se llevaba la casilla de la vista.
   const [porConfirmar, pedirConfirmar] = useState<{ codigo: string; texto: string } | null>(null)
   // La base rechazó el código por algo que esta pantalla no sabía (se registró con
-  // la ventana abierta): al cerrar se pone al día, y vuelve a abrirse diciéndolo.
-  const pantallaVieja = useRef(false)
+  // la ventana abierta): ya no se ofrece corregirlo, y al cerrar se pone al día y
+  // vuelve a abrirse diciéndolo.
+  const [rechazado, anotarRechazo] = useState(false)
   // Corrige lo que la OT muestra: se cierra con la OT ya al día (`corrige`).
   const { alEnviar, enviando, error, limpiar } = useEnvio(async (previo: unknown, datos: FormData) => {
     const r = await editarOrdenConHistorial(previo, datos)
     if (!r.ok) {
       const codigo = codigoPorConfirmar(r.error)
       if (codigo) pedirConfirmar({ codigo, texto: r.error })
-      else if (esDelCodigoInterno(r.error)) pantallaVieja.current = true
+      else if (esDelCodigoInterno(r.error)) anotarRechazo(true)
     }
     return r
   }, r => {
-    pantallaVieja.current = false
+    anotarRechazo(false)
     pedirConfirmar(null)
     abrir(false); avisar(r.mensaje ?? 'Cambio guardado.')
   }, { corrige: true })
@@ -79,8 +80,8 @@ export function EditarOrden({ orden, trabaDelCodigo = null }: {
     if (enviando) return
     abrir(false)
     pedirConfirmar(null)
-    if (!pantallaVieja.current) return
-    pantallaVieja.current = false
+    if (!rechazado) return
+    anotarRechazo(false)
     startTransition(() => refrescarSiEsDeLaPestana(router))
   }
   // El código con trabajo no se cambia: los requerimientos, las compras, las horas
@@ -89,7 +90,7 @@ export function EditarOrden({ orden, trabaDelCodigo = null }: {
   const codigoDeAntes = orden.unidad?.codigo_interno ?? ''
   const ayudaDelCodigo = !orden.unidad
     ? 'Esta OT no tiene una unidad registrada.'
-    : trabaDelCodigo === null && codigoDeAntes ? 'Puedes corregirlo mientras no tenga nada registrado.' : undefined
+    : trabaDelCodigo === null && codigoDeAntes && !rechazado && !porConfirmar ? 'Puedes corregirlo mientras no tenga nada registrado.' : undefined
   const motivoDeLaTraba = trabaDelCodigo === SIN_LEER
     ? 'No se pudo comprobar si el código interno se puede cambiar, así que por ahora queda como está. Lo demás sí se guarda. Para cambiarlo, vuelve a cargar la pantalla en un momento.'
     : trabaDelCodigo?.motivo ?? null
@@ -116,6 +117,7 @@ export function EditarOrden({ orden, trabaDelCodigo = null }: {
         <input type="hidden" name="orden_id" value={orden.id} />
         <input type="hidden" name="version" value={orden.actualizado_en} />
         <input type="hidden" name="unidad_version" value={orden.unidad?.actualizado_en ?? ''} />
+        <input type="hidden" name="codigo_de_antes" value={codigoDeAntes} />
         <p className="text-sm text-texto-suave">Se conserva el número de OT. Cada edición registra el motivo, quién la hizo y los valores anteriores.</p>
         <Campo etiqueta="Descripción del trabajo" htmlFor="editar-descripcion" requerido>
           <AreaTexto id="editar-descripcion" name="descripcion" defaultValue={orden.descripcion} required minLength={5} maxLength={5000} />

@@ -1500,11 +1500,11 @@ la unidad partida en dos. Va en un disparador de `unidades`, no en un permiso:
 | Administrador, por la API | Lo mismo; tampoco borra la unidad si su código lleva trabajo: la desactiva. |
 
 Lo anulado, lo quitado, lo rechazado y la salida que volvió entera no cuentan. Al
-corregir un código, los avisos sin leer de la OT pasan al nuevo y quien ya leyó el
-de antes recibe otro (Diseño, el taller y quien lo haya recibido). La
-cuenta (`lo_que_lleva_el_codigo`) lee por encima del RLS y no la llama nadie desde
-la API. Comprobado con el check `630` y con clic por puesto en el banco
-(`probar-codigo-con-trabajo.mjs`).
+corregir un código (también si se quitó y se dio otro después), los avisos sin leer
+de la OT pasan al nuevo y quien ya leyó el de antes recibe otro (Diseño, el taller
+y quien lo haya recibido). La cuenta (`lo_que_lleva_el_codigo`) lee por encima del
+RLS y no la llama nadie desde la API. Comprobado con el check `630` y con clic por
+puesto en el banco (`probar-codigo-con-trabajo.mjs`).
 
 ## La garantía sin esperar
 

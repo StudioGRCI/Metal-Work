@@ -21,6 +21,8 @@ const esquema = z.object({
   motivo: z.string().trim().min(5, 'Explica el motivo del cambio').max(1000),
   // El código que la ventana pidió confirmar, si se marcó su casilla.
   codigo_confirmado: z.string().optional(),
+  // El que la OT mostraba: si no cambió, no hay nada que preguntar.
+  codigo_de_antes: z.string().optional(),
   // Solo para reconocer la pantalla de antes, que todavía lo mandaba.
   cotizacion_nueva_id: z.string().optional(),
 })
@@ -34,7 +36,7 @@ export async function editarOrdenConHistorial(_previo: unknown, datos: FormData)
   // todas las áreas (migración 20261226200000).
   // Una pestaña de antes del despliegue todavía lo manda: guardar solo lo demás y
   // decir «OT actualizada» mentía, porque el cliente no cambiaba.
-  const { orden_id, version, motivo, cotizacion_nueva_id, codigo_confirmado, ...cambios } = entrada.data
+  const { orden_id, version, motivo, cotizacion_nueva_id, codigo_confirmado, codigo_de_antes, ...cambios } = entrada.data
   if (cotizacion_nueva_id) {
     return { ok: false, error: 'El cliente ya no se cambia desde «Editar OT»: vuelve a cargar la pantalla y usa «Cambiar de cliente», que avisa a todas las áreas. No se guardó nada.' }
   }
@@ -42,7 +44,7 @@ export async function editarOrdenConHistorial(_previo: unknown, datos: FormData)
   // El código que todavía no es de ninguna unidad y ya tiene algo se confirma
   // antes: dado, ya no se cambia. Solo pregunta; lo que no se puede lo dice la base.
   const codigo = normalizarCodigo(cambios.codigo_interno)
-  if (codigo && normalizarCodigo(codigo_confirmado ?? '') !== codigo) {
+  if (codigo && ![codigo_confirmado, codigo_de_antes].some((c) => normalizarCodigo(c ?? '') === codigo)) {
     const { data: lleva, error: sinLeer } = await supabase.rpc('lo_que_ya_tiene_el_codigo_nuevo', { p_orden: orden_id, p_codigo: codigo })
     // Una base sin la migración 20270103100000 no la conoce (PGRST202): se guarda como antes.
     if (sinLeer && sinLeer.code !== 'PGRST202' && sinLeer.code !== '42883') {

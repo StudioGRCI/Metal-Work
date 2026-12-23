@@ -79,6 +79,9 @@ export type TrabaDelCodigo = { motivo: string; lleva: string[] }
 export async function trabaDelCambioDeCodigo(ordenId: string): Promise<TrabaDelCodigo | typeof TRABA_SIN_LEER | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('traba_del_cambio_de_codigo', { p_orden: ordenId })
+  // Una base sin la migración 20270103100000 no conoce la función (PGRST202, 42883):
+  // el código se da y se corrige como antes de ella.
+  if (error?.code === 'PGRST202' || error?.code === '42883') return null
   // Si no se pudo preguntar, la ventana lo dice y no deja tocar el código.
   if (error) {
     console.error('No se pudo preguntar si el código interno se puede corregir:', error.message)

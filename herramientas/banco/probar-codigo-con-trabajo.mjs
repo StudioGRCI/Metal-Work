@@ -8,7 +8,8 @@
  *      monitor, claro y oscuro. Escribir en él no hace nada, y la descripción se
  *      corrige igual.
  *   2. En la que nadie usó, el código se corrige: tres toques, un solo cambio. A
- *      Diseño, que ya había leído su aviso, le llega el código nuevo con su enlace.
+ *      Diseño, que ya había leído su aviso, le llega el código nuevo con su enlace;
+ *      el que tenía pintado o el que ya salió al celular también llevan al nuevo.
  *   3. Si se registra algo con la ventana ya abierta, la base lo rechaza: el
  *      motivo sale en el campo, con el cursor ahí y lo escrito todavía puesto.
  *      «Volver a …» repone el código, y al cerrar y abrir ya está para leer.
@@ -16,7 +17,7 @@
  *      ya tiene algo registrado y no es de ninguna unidad se confirma antes.
  *   5. La unidad con otra OT, aunque esté anulada, dice cuál y no deja tocarlo.
  *   6. Si no se pudo preguntar qué lleva, el código queda para leer y lo dice, y
- *      lo demás se guarda.
+ *      lo demás se guarda. En una base sin la migración se corrige como antes.
  *   7. Diseño y Ventas, que escriben la unidad por la API, tampoco lo cambian.
  *   8. Gerencia, que consulta, no tiene «Editar OT».
  *
@@ -131,7 +132,8 @@ await base.query(`insert into public.codigo_etapas (codigo_interno, orden, nombr
 await base.query(`insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, descripcion, estado, motivo_anulacion)
                   values ($1, $2, $3, $4, $5, 'ANULADA', 'Prueba: se anuló')`, [`9${sello}-2026`, cliente, compartida.unidad, sede, `Prueba ${sello} · la anulada`])
 await base.query('commit')
-// Diseño ya leyó el aviso de la OT con el código mal escrito; Ventas todavía no.
+// Diseño ya leyó el aviso de la OT con el código mal escrito; Ventas todavía no. A
+// Diseño le queda otro sin leer: el de su lista ya pintada y el que salió al celular.
 const { id: aDiseno } = await uno(`select id from public.usuarios where correo = 'diseno.local@metalwork.test'`)
 const { id: aVentas } = await uno(`select id from public.usuarios where correo = 'ventas.local@metalwork.test'`)
 for (const [usuario, leida] of [[aDiseno, 'now()'], [aVentas, 'null']]) {
@@ -139,6 +141,9 @@ for (const [usuario, leida] of [[aDiseno, 'now()'], [aVentas, 'null']]) {
                     values ($1, 'Código nuevo con su OT', $2, $3, 'ordenes_trabajo', $4, ${leida})`,
   [usuario, `OT ${libre.numero} · código PRB_COD${sello}_04. Sube sus planos.`, `/diseno/codigo?codigo=PRB_COD${sello}_04`, libre.orden])
 }
+const { id: enElCelular } = await uno(`insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
+  values ($1, 'Código nuevo en el taller', $2, $3, 'ordenes_trabajo', $4) returning id`,
+[aDiseno, `OT ${libre.numero} · código PRB_COD${sello}_04.`, `/diseno/codigo?codigo=PRB_COD${sello}_04`, libre.orden])
 const usada = await uno(
   `select o.id as orden, o.numero, o.descripcion, u.id as unidad, u.codigo_interno as codigo,
           public.traba_del_codigo(u.codigo_interno) as traba, public.lo_que_lleva_el_codigo(u.codigo_interno) as lleva
@@ -147,8 +152,21 @@ const usada = await uno(
 if (!usada?.traba) throw new Error('La OT 0001-2026 de la demostración no lleva trabajo: rehaz mw_demo con preparar.sh.')
 console.log(`     con trabajo: ${usada.numero} (${usada.codigo}); sembradas ${[libre, enVivo, sinCodigo, adelantada, compartida].map((o) => o.numero).join(', ')}`)
 
-const FUNCION = 'traba_del_cambio_de_codigo'
-let escondida = false
+// Las dos preguntas de «Editar OT»: sin permiso no contestan; sin su nombre, es una base de antes de la migración.
+const PREGUNTAS = [['traba_del_cambio_de_codigo', 'uuid'], ['lo_que_ya_tiene_el_codigo_nuevo', 'uuid, text']]
+let como = null
+async function esconder(modo) {
+  como = modo
+  for (const [f, args] of PREGUNTAS) {
+    await base.query(modo === 'revoke' ? `revoke execute on function public.${f}(${args}) from authenticated` : `alter function public.${f}(${args}) rename to ${f}_escondida`)
+  }
+}
+async function reponer() {
+  for (const [f, args] of como ? PREGUNTAS : []) {
+    await base.query(como === 'revoke' ? `grant execute on function public.${f}(${args}) to authenticated` : `alter function public.${f}_escondida(${args}) rename to ${f}`)
+  }
+  como = null
+}
 try {
   // -------------------------------------------- 1. El código con trabajo, para leer
   for (const [nombre, tamano, tema] of [['390', TELEFONO], ['1440', MONITOR], ['390-oscuro', TELEFONO, 'dark']]) {
@@ -190,6 +208,11 @@ try {
 
   // -------------------------------------------- 2. El que nadie usó se corrige
   {
+    const diseno = await entrar('diseno.local@metalwork.test', MONITOR)
+    await diseno.pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
+    const pintado = diseno.pagina.getByText(`OT ${libre.numero} · código PRB_COD${sello}_04.`, { exact: true }).first()
+    await pintado.waitFor({ timeout: 15000 })
+
     const { pagina, contexto, errores } = await entrar('administracion.local@metalwork.test', TELEFONO)
     const { v, campo } = await editar(pagina, libre.orden)
     comprobar(await campo.isEditable(), '[Administración 390] el código que nadie usó se puede escribir')
@@ -204,7 +227,7 @@ try {
     const { n } = await uno(`select count(*)::int as n from public.audit_log where tabla = 'unidades' and registro_id = $1 and accion = 'UPDATE'`, [libre.unidad])
     comprobar(n === 1, `[Administración 390] tres toques, un solo cambio (${n})`)
     const avisos = await consulta(`select usuario_id, titulo, cuerpo, ruta, leida_en is null as sin_leer from public.notificaciones where origen_id = $1`, [libre.orden])
-    const nuevoDeDiseno = avisos.find((a) => a.usuario_id === aDiseno && a.sin_leer)
+    const nuevoDeDiseno = avisos.find((a) => a.usuario_id === aDiseno && a.sin_leer && a.titulo.startsWith('El código'))
     comprobar(nuevoDeDiseno?.titulo === `El código PRB_COD${sello}_04 ahora es PRB_COD${sello}_O4` && nuevoDeDiseno.ruta === `/diseno/codigo?codigo=PRB_COD${sello}_O4`,
       `[Avisos] a Diseño, que ya había leído el de antes, le llega el nuevo («${nuevoDeDiseno?.titulo}»)`)
     const deVentas = avisos.filter((a) => a.usuario_id === aVentas)
@@ -212,12 +235,25 @@ try {
     comprobar(errores.length === 0, `[Administración 390] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
     await contexto.close()
 
-    // Con la cuenta de Diseño: el aviso está en su lista y lleva al código nuevo.
-    const diseno = await entrar('diseno.local@metalwork.test', MONITOR)
+    // Con la cuenta de Diseño, que tenía su lista abierta desde antes: el aviso pintado
+    // con el código viejo lleva al nuevo, y el mismo, tocado en el celular, también.
+    const llega = async (que) => {
+      await diseno.pagina.waitForURL((u) => u.pathname === '/diseno/codigo', { timeout: 20000 }).catch(() => {})
+      const url = new URL(diseno.pagina.url())
+      comprobar(url.pathname === '/diseno/codigo' && url.searchParams.get('codigo') === `PRB_COD${sello}_O4`, `[Avisos] ${que}, Diseño llega al código nuevo (${url.pathname}${url.search})`)
+    }
+    await pintado.click()
+    await llega('al tocar el que ya estaba pintado con el de antes')
+    await base.query('update public.notificaciones set leida_en = null where id = $1', [enElCelular])
+    await diseno.pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
+    await diseno.pagina.evaluate((m) => {
+      const canal = new MessageChannel()
+      navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: m, ports: [canal.port2] }))
+    }, { tipo: 'metal-work:abrir-aviso', id: enElCelular, usuario: aDiseno, ruta: `/diseno/codigo?codigo=PRB_COD${sello}_04`, origen: libre.orden })
+    await llega('al tocar el que ya había salido al celular')
     await diseno.pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
     await diseno.pagina.getByText(`El código PRB_COD${sello}_04 ahora es PRB_COD${sello}_O4`).first().click()
-    await diseno.pagina.waitForURL((u) => u.pathname === '/diseno/codigo', { timeout: 20000 }).catch(() => {})
-    comprobar(new URL(diseno.pagina.url()).searchParams.get('codigo') === `PRB_COD${sello}_O4`, `[Avisos] y al tocarlo, Diseño llega al código nuevo (${new URL(diseno.pagina.url()).search})`)
+    await llega('al tocar el que dice el cambio')
     await diseno.contexto.close()
   }
 
@@ -249,6 +285,7 @@ try {
     comprobar((await campo.inputValue()) === `PRB_COD${sello}_VIVO` && (await v.locator('[role="alert"]').count()) === 0
         && (await pagina.evaluate(() => document.activeElement?.id)) === 'editar-codigo' && (await v.locator('#editar-motivo').inputValue()) !== '',
       `[En vivo ${nombre}] «Volver a …» repone el código, quita el rechazo y deja lo demás`)
+    comprobar(!(await v.innerText()).includes('Puedes corregirlo'), `[En vivo ${nombre}] y ya no dice que se puede corregir`)
     await v.getByRole('button', { name: 'Cancelar' }).click()
     await v.waitFor({ state: 'hidden', timeout: 5000 })
     await pagina.waitForLoadState('networkidle')
@@ -333,10 +370,9 @@ try {
     await contexto.close()
   }
 
-  // -------------------------------------------- 6. No se pudo preguntar
+  // -------------------------------------------- 6. No se pudo preguntar, y la base sin la migración
   {
-    await base.query(`alter function public.${FUNCION}(uuid) rename to ${FUNCION}_escondida`)
-    escondida = true
+    await esconder('revoke')
     const { pagina, contexto } = await entrar('administracion.local@metalwork.test', TELEFONO)
     const { v, campo } = await editar(pagina, libre.orden)
     comprobar(!(await campo.isEditable()) && (await loQueDice(campo)).startsWith('No se pudo comprobar si el código interno se puede cambiar'),
@@ -347,9 +383,18 @@ try {
     await v.waitFor({ state: 'hidden', timeout: 20000 })
     comprobar((await uno('select descripcion from public.ordenes_trabajo where id = $1', [libre.orden])).descripcion === `Prueba ${sello} · lo demás se guarda`,
       '[Sin respuesta] y lo demás se guarda')
+    await reponer()
+
+    await esconder('rename')
+    const sinMigrar = await editar(pagina, libre.orden)
+    comprobar(await sinMigrar.campo.isEditable(), '[Sin la migración] el código se escribe como antes')
+    await sinMigrar.campo.fill(`PRB_COD${sello}_FIN`)
+    await sinMigrar.v.locator('#editar-motivo').fill('Se corrige el código')
+    await sinMigrar.v.getByRole('button', { name: 'Guardar con historial' }).click()
+    await sinMigrar.v.waitFor({ state: 'hidden', timeout: 20000 })
+    comprobar((await codigoDe(libre.unidad)) === `PRB_COD${sello}_FIN`, '[Sin la migración] y se guarda')
     await contexto.close()
-    await base.query(`alter function public.${FUNCION}_escondida(uuid) rename to ${FUNCION}`)
-    escondida = false
+    await reponer()
   }
 
   // -------------------------------------------- 7. Por la API, Diseño y Ventas
@@ -380,7 +425,7 @@ try {
   }
 } finally {
   await navegador.close()
-  if (escondida) await base.query(`alter function public.${FUNCION}_escondida(uuid) rename to ${FUNCION}`)
+  await reponer()
   await base.query('update public.ordenes_trabajo set descripcion = $2 where id = $1', [usada.orden, usada.descripcion])
   await base.end()
 }
