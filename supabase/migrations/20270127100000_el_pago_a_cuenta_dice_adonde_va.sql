@@ -18,7 +18,9 @@
 --      todavía, por OC, con su RUC y moneda. Para Contabilidad (lo que la factura
 --      que registre va a descontar) y para Tesorería.
 --
--- Las dos son de lectura y exigen el permiso de quien mira esas pantallas. Con la
+-- Las dos son de lectura y exigen el mismo permiso que las tablas de donde salen:
+-- la primera, el de pagar (`tesoreria.registrar_pagos`); la segunda, el de leer
+-- las facturas y sus pagos (`adquisiciones.ver`). Con la
 -- regla 24 apagada no devuelven nada, como el reparto (`pago_a_cuenta_en_marcha`).
 
 -- 1. Las facturas que tomarían un pago a cuenta de la OC ------------------------------------------
@@ -34,7 +36,9 @@ declare
   v_oc  public.ordenes_compra_materiales%rowtype;
   v_ruc text;
 begin
-  if not (public.es_admin() or public.tiene_permiso('tesoreria.registrar_pagos') or public.tiene_permiso('tesoreria.ver_documentos')) then
+  -- Solo quien paga: es la vista previa de su ventana. Con `tesoreria.ver_documentos` bastaba, y Costos, que no lee
+  -- las facturas (la política de `adquisiciones` pide `adquisiciones.ver`), leía aquí su número, su saldo y su OC.
+  if not (public.es_admin() or public.tiene_permiso('tesoreria.registrar_pagos')) then
     raise exception 'No tienes permiso para ver las facturas por pagar.' using errcode = 'insufficient_privilege';
   end if;
   select * into v_oc from public.ordenes_compra_materiales c where c.id = p_compra;
@@ -89,8 +93,9 @@ set search_path to 'public'
 as $$
 #variable_conflict use_column
 begin
-  if not (public.es_admin() or public.tiene_permiso('adquisiciones.ver')
-          or public.tiene_permiso('tesoreria.registrar_pagos') or public.tiene_permiso('tesoreria.ver_documentos')) then
+  -- El mismo permiso que la política de `pagos_adquisicion`, de donde sale la cifra: quien no lee lo que tomaron
+  -- las facturas no lee lo que queda sin tomar.
+  if not (public.es_admin() or public.tiene_permiso('adquisiciones.ver')) then
     raise exception 'No tienes permiso para ver los pagos a cuenta.' using errcode = 'insufficient_privilege';
   end if;
   if not public.pago_a_cuenta_en_marcha() then return; end if;

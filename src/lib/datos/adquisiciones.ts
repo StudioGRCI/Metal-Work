@@ -877,7 +877,8 @@ export type TomaDelPagoACuenta = { factura_id: string; numero: string; ordenes: 
 export type FacturaQueToma = { id: string; numero: string; ordenes: string; saldo: number; de_su_oc: boolean }
 export type CompraConFacturaACuenta = CompraConFacturaFila & {
   /** Lo pagado a cuenta, vigente o anulado, con su voucher y las facturas que lo tomaron. */
-  pagos: (PagoCompraFila & { url: string | null; tomas: TomaDelPagoACuenta[] })[]
+  /** `tomas` en `null`: quien mira no lee lo que tomaron las facturas (`adquisiciones.ver`), y la pantalla no lo afirma. */
+  pagos: (PagoCompraFila & { url: string | null; tomas: TomaDelPagoACuenta[] | null })[]
   cuentasProveedor: CuentaDelProveedor[]
   /**
    * Las facturas registradas con saldo que tomarían hoy un pago a cuenta de esta
@@ -893,7 +894,15 @@ export type CompraConFacturaACuenta = CompraConFacturaFila & {
  * paga a cuenta con su voucher, y al registrarse la factura lo pagado ya
  * figura descontado. Con lo pagado y cada voucher, y las cuentas del proveedor.
  */
-export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Promise<CompraConFacturaACuenta[]> {
+/**
+ * `verTomas`: quien mira lee las facturas y lo que tomaron (`adquisiciones.ver`, la política de
+ * `pagos_adquisicion`); sin él la lectura vuelve vacía sin error, y la pantalla diría que todo sigue a
+ * cuenta (Costos, auditoría de la 24B). `paga`: solo para quien paga se pregunta qué facturas tomarían el pago.
+ */
+export async function comprasConFacturaPorPagarACuenta(
+  verCuentas: boolean,
+  { verTomas, paga }: { verTomas: boolean; paga: boolean },
+): Promise<CompraConFacturaACuenta[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('compras_con_factura_sin_registrar')
   // Sin la función todavía en la base (la pantalla salió antes que la migración
@@ -919,15 +928,17 @@ export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Pro
   // se puede pagar a cuenta, qué facturas lo tomarían hoy (entrega 24B).
   const [vouchers, tomas, tomarian] = await Promise.all([
     enlaces(BUCKET_PAGOS_COMPRAS, pagos.map((p) => p.archivo_ruta)),
-    tomasDeLosPagosACuenta(
+    verTomas
+      ? tomasDeLosPagosACuenta(
       supabase,
       pagos.flatMap((p) => (p.anulado_en ? [] : [p.id])),
       new Map(pagos.map((p) => [p.id, p.orden_compra_id])),
-    ),
+    )
+      : null,
     Promise.all(
       filas.map(async (f) => {
         type Par = [string | null, FacturaQueToma[] | null]
-        if (!f.id || f.cancelada) return [f.id, []] as Par
+        if (!f.id || f.cancelada || !paga) return [f.id, []] as Par
         const r = await supabase.rpc('facturas_que_toman_el_pago_a_cuenta', { p_compra: f.id })
         if (r.error) {
           console.error('No se pudieron leer las facturas que toman el pago a cuenta', r.error)
@@ -948,7 +959,7 @@ export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Pro
     ...f,
     pagos: pagos
       .filter((p) => p.orden_compra_id === f.id)
-      .map((p) => ({ ...p, url: (p.archivo_ruta && vouchers.get(p.archivo_ruta)) || null, tomas: tomas.get(p.id) ?? [] })),
+      .map((p) => ({ ...p, url: (p.archivo_ruta && vouchers.get(p.archivo_ruta)) || null, tomas: tomas ? (tomas.get(p.id) ?? []) : null })),
     cuentasProveedor: (f.proveedor_id && cuentas.get(f.proveedor_id)) || [],
     // Sin leer queda en `null` (no se pudo), no en «ninguna».
     tomarian: tomarian.has(f.id) ? (tomarian.get(f.id) ?? null) : [],
@@ -1012,7 +1023,9 @@ export async function anticiposSinDescontar(): Promise<AnticipoSinDescontar[] | 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('anticipos_sin_descontar')
   if (error) {
-    if (error.code !== 'PGRST202' && error.code !== '42883') console.error('No se pudo leer lo pagado a cuenta sin descontar', error)
+    // Sin la función (la base todavía sin la migración 20270127100000) no hay nada que decir; otro error sí se dice.
+    if (error.code === 'PGRST202' || error.code === '42883') return []
+    console.error('No se pudo leer lo pagado a cuenta sin descontar', error)
     return null
   }
   return (data ?? []).flatMap((a) =>

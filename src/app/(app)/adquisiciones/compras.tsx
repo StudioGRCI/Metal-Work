@@ -184,7 +184,10 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
     controlDeFacturas([...new Set(visibles.flatMap((f) => f.facturas.filter((x) => x.estado === 'REGISTRADA').map((x) => x.id)))]),
     visibles.some((f) => f.tipo === 'OC' && f.con_factura && f.pagos.length > 0) ? anticiposSinDescontar() : Promise.resolve([]),
   ])
-  const sinDescontar = new Map((anticipos ?? []).map((a) => [a.orden_compra_id, a.monto]))
+  // Sin leerse, cada OC con factura pagada a cuenta lo dice (`null`), en vez de callar como si no quedara nada.
+  const sinDescontar = anticipos === null ? null : new Map(anticipos.map((a) => [a.orden_compra_id, a.monto]))
+  // El nombre de cada OC, para decir de cuál salió lo pagado a cuenta que tomó una factura (`compra` del pago).
+  const nombresDeOc = new Map(todas.map((f) => [f.id, nombreDe(f)]))
   const hayFiltros = Boolean(busqueda || tipo || situacion)
   // El aviso del Excel (`?excel=`) es de una sola vuelta: los filtros y la paginación no lo arrastran.
   const { excel: avisoDelExcel, ...filtrosDeLaLista } = params
@@ -301,7 +304,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
                       <Documentos f={f} urls={urls} acceso={acceso} />
                     </ConRotulo>
                     <ConRotulo rotulo="Pago">
-                      <Pago f={f} urls={urls} acceso={acceso} control={control} sinDescontar={sinDescontar.get(f.id) ?? 0} />
+                      <Pago f={f} urls={urls} acceso={acceso} control={control} sinDescontar={sinDescontar ? (sinDescontar.get(f.id) ?? 0) : null} nombresDeOc={nombresDeOc} />
                     </ConRotulo>
                   </dl>
                 </li>
@@ -357,7 +360,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
                     <Documentos f={f} urls={urls} acceso={acceso} />
                   </TD>
                   <TD className="min-w-40 align-top">
-                    <Pago f={f} urls={urls} acceso={acceso} control={control} sinDescontar={sinDescontar.get(f.id) ?? 0} />
+                    <Pago f={f} urls={urls} acceso={acceso} control={control} sinDescontar={sinDescontar ? (sinDescontar.get(f.id) ?? 0) : null} nombresDeOc={nombresDeOc} />
                   </TD>
                 </TR>
               ))
@@ -379,20 +382,28 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
 }
 
 /**
+ * Lo pagado a cuenta que tomó una factura, por la OC de la que salió: la del pago (`compra`), y si no
+ * está entre las que se leyeron, la que nombra su referencia («Pago a cuenta de la OC-… del …»).
+ */
+function anticiposPorOc(
+  pagos: { monto: number; referencia: string | null; compra: string | null }[],
+  nombres: Map<string, string>,
+): { clave: string; compra: string | null; oc: string | null; monto: number }[] {
+  const porOc = new Map<string, { clave: string; compra: string | null; oc: string | null; monto: number }>()
+  for (const p of pagos) {
+    const oc = (p.compra && nombres.get(p.compra)) || (/^Pago a cuenta de la (.+?) del \d/.exec(p.referencia ?? '')?.[1] ?? null)
+    const clave = p.compra ?? oc ?? ''
+    const antes = porOc.get(clave)
+    porOc.set(clave, { clave, compra: p.compra, oc, monto: Math.round(((antes?.monto ?? 0) + p.monto) * 100) / 100 })
+  }
+  return [...porOc.values()]
+}
+
+/**
  * El número de la OC o de la OS. Las OC de antes de la serie OC-…-MW no tienen
  * número propio: su referencia es la cotización del proveedor y no se muestra
  * como si fuera el número (así salía «OC-0001» en Adquisiciones).
  */
-/** Lo pagado a cuenta que tomó una factura, por la OC de la que salió (la referencia del pago la nombra). */
-function anticiposPorOc(pagos: { monto: number; referencia: string | null }[]): [string | null, number][] {
-  const porOc = new Map<string | null, number>()
-  for (const p of pagos) {
-    const oc = /^Pago a cuenta de la (.+?) del \d/.exec(p.referencia ?? '')?.[1] ?? null
-    porOc.set(oc, Math.round(((porOc.get(oc) ?? 0) + p.monto) * 100) / 100)
-  }
-  return [...porOc]
-}
-
 function nombreDe(f: CompraTrazada) {
   return f.numero ?? (f.tipo === 'OC' ? 'OC sin número' : 'OS sin número')
 }
@@ -786,13 +797,15 @@ function Pago({
   acceso,
   control,
   sinDescontar,
+  nombresDeOc,
 }: {
   f: Fila
   urls: Map<string, string>
   acceso: Acceso
   control: Map<string, ControlDeFactura>
-  /** Lo pagado a cuenta de esta OC con factura que ninguna factura tomó todavía (`anticipos_sin_descontar`). */
-  sinDescontar: number
+  /** Lo pagado a cuenta de esta OC con factura que ninguna factura tomó todavía (`anticipos_sin_descontar`); null si no se pudo leer. */
+  sinDescontar: number | null
+  nombresDeOc: Map<string, string>
 }) {
   const estado = definir(ESTADO_PAGO, f.pago)
   const enPartes = f.documentos.some((d) => d.monto_de_la_parte !== null && !d.anulado_en)
@@ -861,10 +874,20 @@ function Pago({
             {/* Lo pagado a cuenta que tomó, con la OC de la que salió cada anticipo (regla 24: puede ser otra OC del proveedor). */}
             {tomado > 0 &&
               aCuenta &&
-              anticiposPorOc(x.pagos.filter((p) => p.boleta && !p.a_mano)).map(([oc, monto]) => (
-                <p key={oc ?? ''} className="tabular text-texto-suave" data-tomo-anticipo-de={oc ?? ''}>
+              anticiposPorOc(
+                x.pagos.filter((p) => p.boleta && !p.a_mano),
+                nombresDeOc,
+              ).map(({ clave, compra, oc, monto }) => (
+                <p key={clave} className="tabular text-texto-suave" data-tomo-anticipo-de={oc ?? ''}>
                   Tomó <span className="whitespace-nowrap">{moneda(monto, m)}</span> de lo pagado a cuenta
-                  {oc && (oc === nombreDe(f) ? ' de esta OC' : <> de la <span className="whitespace-nowrap">{oc}</span>, otra OC del proveedor</>)}
+                  {compra === f.id || (!compra && oc === nombreDe(f)) ? (
+                    ' de esta OC'
+                  ) : oc ? (
+                    <>
+                      {' '}
+                      de la <span className="whitespace-nowrap">{oc}</span>, otra OC del proveedor
+                    </>
+                  ) : null}
                 </p>
               ))}
             {enSuMoneda > 0 && (
@@ -907,11 +930,16 @@ function Pago({
         <p key={numero} className="tabular text-texto-suave" data-descontado-de={numero}>
           <span className="whitespace-nowrap">{moneda(monto, mOc)}</span> de lo {aCuenta ? 'pagado a cuenta' : 'pagado de más'} se descontaron de la
           factura <span className="whitespace-nowrap">{numero}</span>
-          {aCuenta && ', de otra OC del proveedor: la factura de esta OC no los trae'}.
+          {aCuenta && ', de otra OC del proveedor'}.
         </p>
       ))}
       {/* El pendiente de Contabilidad (regla 24): Tesorería pagó a cuenta sin esperar la factura y queda algo sin descontar. */}
-      {aCuenta && sinDescontar > 0.005 && (
+      {aCuenta && sinDescontar === null && f.pagos.length > 0 && (
+        <p className="text-texto-suave" data-sin-descontar="sin-leer">
+          No se pudo leer cuánto de lo pagado a cuenta sigue sin descontar: míralo en Cuentas por pagar.
+        </p>
+      )}
+      {aCuenta && sinDescontar !== null && sinDescontar > 0.005 && (
         <p className="text-texto" data-sin-descontar>
           Tesorería pagó a cuenta sin esperar la factura: <span className="tabular whitespace-nowrap font-medium">{moneda(sinDescontar, mOc)}</span>{' '}
           siguen sin descontar. Los descuenta sola la factura de este proveedor que registres.

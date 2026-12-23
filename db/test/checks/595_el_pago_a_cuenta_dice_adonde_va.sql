@@ -15,7 +15,7 @@ grant select, insert, delete on storage.objects to authenticated;
 do $$
 declare v text; v_id uuid;
 begin
-  foreach v in array array['REQUERIMIENTOS:REQ', 'COMPRADOR:LOG', 'ALMACENERO:ALM', 'GERENTE:GGE', 'CONTABILIDAD:CON', 'TESORERIA:TES'] loop
+  foreach v in array array['REQUERIMIENTOS:REQ', 'COMPRADOR:LOG', 'ALMACENERO:ALM', 'GERENTE:GGE', 'CONTABILIDAD:CON', 'TESORERIA:TES', 'COSTOS:CON'] loop
     v_id := gen_random_uuid();
     insert into auth.users (id, email) values (v_id, lower(replace(v, ':', '.')) || '.595@prueba.local');
     insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
@@ -195,6 +195,15 @@ reset role;
 select pg_temp.como('almacenero');
 set local role authenticated;
 select test.debe_fallar($$ select * from public.anticipos_sin_descontar() $$, 'Almacén no lee lo pagado a los proveedores', 'permiso');
+select test.debe_fallar($$ select * from public.facturas_que_toman_el_pago_a_cuenta(pg_temp.id('od')) $$, 'ni la vista previa del pago', 'permiso');
+reset role;
+-- Costos tiene `tesoreria.ver_documentos` y no `adquisiciones.ver`: no lee las facturas ni sus pagos en las tablas, y
+-- tampoco por estas dos funciones (la puerta que vio la auditoría de la 24B).
+select pg_temp.como('costos');
+set local role authenticated;
+select test.afirmar(not exists (select 1 from public.pagos_adquisicion where pago_orden_compra_id = pg_temp.id('pc')),
+  'Costos no lee en la tabla lo que tomaron las facturas');
+select test.debe_fallar($$ select * from public.anticipos_sin_descontar() $$, 'ni lo que sigue sin tomar, por la función', 'permiso');
 select test.debe_fallar($$ select * from public.facturas_que_toman_el_pago_a_cuenta(pg_temp.id('od')) $$, 'ni la vista previa del pago', 'permiso');
 reset role;
 

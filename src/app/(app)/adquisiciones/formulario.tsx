@@ -775,6 +775,15 @@ function Formulario({
           ruc={rucEscrito.length === 11 ? rucEscrito : (elegidas.find((c) => c.ruc)?.ruc ?? elegida?.ruc ?? null)}
           monedaFactura={monedaFactura}
           total={total}
+          noLoToma={
+            // Lo mismo que deja fuera `facturas_a_cuenta_del_ruc`: la parcial de varias OC, y la OC del anexo que
+            // no espera su factura (con boleta o sin aprobar, que `compras_sin_factura` no trae).
+            enParte.length > 0 && elegidas.length + (elegida && !elegidas.some((c) => c.orden_compra_id === elegida.orden_compra_id) ? 1 : 0) > 1
+              ? 'parcial'
+              : elegida && !compras.some((c) => c.orden_compra_id === elegida.orden_compra_id)
+                ? 'anexo'
+                : null
+          }
         />
       )}
       <DetectorDeFactura
@@ -1043,35 +1052,74 @@ function AvisoDeMonto({
  * moneda lo descuenta sola. Se dice antes de registrar, con la OC de la que sale,
  * para que no sorprenda que en «Facturas por pagar» salga con menos saldo.
  */
+/**
+ * Lo pagado a cuenta a este proveedor que la factura descontará al registrarla (regla 24,
+ * entrega 24B). La región está siempre puesta: la que nace con su texto no se anuncia.
+ * `noLoToma`: la factura que la base deja fuera del reparto (`facturas_a_cuenta_del_ruc`),
+ * para no prometer un descuento que no llega.
+ */
 function AnticipoDelProveedor({
   anticipos,
   ruc,
   monedaFactura,
   total,
+  noLoToma,
 }: {
   anticipos: Props['anticipos']
   ruc: string | null
   monedaFactura: string
   total: string
+  noLoToma: 'parcial' | 'anexo' | null
 }) {
   const clase = 'text-sm sm:col-span-2 xl:col-span-3'
-  if (!ruc || anticipos === undefined) return null
-  if (anticipos === null) {
-    return (
-      <p className={`${clase} text-texto-suave`} data-anticipo-del-proveedor="sin-leer">
-        No se pudo leer si Tesorería le pagó algo a cuenta a este proveedor: después de registrarla, mira su saldo en Cuentas por pagar.
-      </p>
-    )
-  }
-  const del = anticipos.filter((a) => a.ruc === ruc && a.moneda === monedaFactura)
-  if (del.length === 0) return null
+  const del = ruc && anticipos ? anticipos.filter((a) => a.ruc === ruc && a.moneda === monedaFactura) : []
+  const sinLeer = Boolean(ruc) && anticipos === null
+  const visible = sinLeer || del.length > 0
+  return (
+    <div
+      className={visible ? `${clase} rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-texto` : 'sr-only'}
+      role="status"
+      data-anticipo-del-proveedor={sinLeer ? 'sin-leer' : visible ? '' : undefined}
+    >
+      {sinLeer ? (
+        <p>No se pudo leer si Tesorería le pagó algo a cuenta a este proveedor: después de registrarla, mira su saldo en Cuentas por pagar.</p>
+      ) : (
+        del.length > 0 && <LoQueDescuenta del={del} monedaFactura={monedaFactura} total={total} noLoToma={noLoToma} />
+      )}
+    </div>
+  )
+}
+
+function LoQueDescuenta({
+  del,
+  monedaFactura,
+  total,
+  noLoToma,
+}: {
+  del: NonNullable<Props['anticipos']>
+  monedaFactura: string
+  total: string
+  noLoToma: 'parcial' | 'anexo' | null
+}) {
   const m = codigo(monedaFactura)
   const suma = Math.round(del.reduce((t, a) => t + a.monto, 0) * 100) / 100
   const escrito = Number(total)
   const conTotal = Boolean(total) && Number.isFinite(escrito) && escrito > 0
-  const descuenta = conTotal ? Math.min(suma, escrito) : suma
+  const r = (x: number) => Math.round(x * 100) / 100
+  let despues: string
+  if (noLoToma === 'parcial') {
+    despues = 'Esta no lo descuenta: una factura parcial de varias OC no toma lo pagado a cuenta. Lo descuenta la próxima factura del proveedor.'
+  } else if (noLoToma === 'anexo') {
+    despues = 'Esta no lo descuenta mientras su OC no espere su factura (con boleta o sin aprobar): lo descuenta la próxima factura del proveedor.'
+  } else if (!conTotal) {
+    despues = 'Al registrarla, la factura lo descuenta sola, hasta su total: en Cuentas por pagar ya sale con ese saldo.'
+  } else if (escrito > suma) {
+    despues = `Al registrarla, esta factura descuenta ${dinero(suma, m)} y le quedan ${dinero(r(escrito - suma), m)} por pagar: en Cuentas por pagar ya sale con ese saldo.`
+  } else {
+    despues = `Al registrarla, esta factura queda pagada con lo pagado a cuenta${escrito < suma ? `, y ${dinero(r(suma - escrito), m)} siguen a cuenta para la próxima factura del proveedor` : ''}.`
+  }
   return (
-    <div className={`${clase} rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-texto`} role="status" data-anticipo-del-proveedor>
+    <>
       <p>
         Tesorería ya le pagó a cuenta a este proveedor <span className="tabular whitespace-nowrap font-medium">{dinero(suma, m)}</span> que
         ninguna factura descontó: {del.length === 1 ? 'salió' : 'salieron'} de{' '}
@@ -1083,12 +1131,8 @@ function AnticipoDelProveedor({
         ))}
         .
       </p>
-      <p className="text-texto-suave">
-        {conTotal
-          ? `Al registrarla, esta factura descuenta ${dinero(descuenta, m)}${escrito > suma ? ` y le quedan ${dinero(Math.round((escrito - suma) * 100) / 100, m)} por pagar` : ''}: en Cuentas por pagar ya sale con ese saldo.`
-          : 'Al registrarla, la factura lo descuenta sola, hasta su total: en Cuentas por pagar ya sale con ese saldo.'}
-      </p>
-    </div>
+      <p className="text-texto-suave">{despues}</p>
+    </>
   )
 }
 

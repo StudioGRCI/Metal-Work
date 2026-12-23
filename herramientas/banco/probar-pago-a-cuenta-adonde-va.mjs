@@ -273,12 +273,27 @@ for (const ancho of [ANCHO_A, ANCHO_B]) {
   comprobar(dice.includes(ocB.nombre) && /S\/ 7\.00/.test(dice), `C ${ancho} · al escribir el RUC dice cuánto pagaron a cuenta y de qué OC: ${dice}`)
   await p.locator('input[name="total"]').fill('5')
   const conTotal = limpio(await aviso.innerText().catch(() => ''))
-  comprobar(/descuenta S\/ 5\.00/.test(conTotal), `C ${ancho} · con total 5 dice que descuenta S/ 5.00: ${conTotal.slice(-120)}`)
+  comprobar(
+    /queda pagada con lo pagado a cuenta, y S\/ 2\.00 siguen a cuenta/.test(conTotal),
+    `C ${ancho} · con total 5 dice que queda pagada y S/ 2.00 siguen a cuenta: ${conTotal.slice(-120)}`,
+  )
   await p.locator('input[name="total"]').fill('100')
   const conMas = limpio(await aviso.innerText().catch(() => ''))
   comprobar(/descuenta S\/ 7\.00 y le quedan S\/ 93\.00 por pagar/.test(conMas), `C ${ancho} · con total 100 descuenta 7 y le quedan 93`)
   await aviso.scrollIntoViewIfNeeded()
   await p.screenshot({ path: join(CAPTURAS, `24b-contabilidad-formulario-${ancho}.png`) })
+  // La parcial de varias OC no toma lo pagado a cuenta (`facturas_a_cuenta_del_ruc`): no se le promete el descuento.
+  const casilla = (oc) => p.locator(`input[name="ordenes_compra"][value="${oc.id}"]`)
+  if ((await casilla(ocA).count()) && (await casilla(ocB).count())) {
+    await casilla(ocA).check()
+    await casilla(ocB).check()
+    await p.locator(`input[name="parciales"][value="${ocA.id}"]`).check()
+    const parcial = limpio(await aviso.innerText().catch(() => ''))
+    comprobar(/Esta no lo descuenta: una factura parcial de varias OC/.test(parcial), `C ${ancho} · la parcial de dos OC no promete el descuento: ${parcial.slice(-140)}`)
+    await p.locator(`input[name="parciales"][value="${ocA.id}"]`).uncheck()
+    const entera = limpio(await aviso.innerText().catch(() => ''))
+    comprobar(!/no lo descuenta/.test(entera), `C ${ancho} · sin marcarla parcial vuelve a decir que lo descuenta: ${entera.slice(-120)}`)
+  } else comprobar(false, `C ${ancho} · las OC A y B se ofrecen para marcarlas en la factura`)
   comprobar(errores.length === 0, `C ${ancho} · sin errores en la consola${errores.length ? `: ${errores[0]}` : ''}`)
   await ctx.close()
 }

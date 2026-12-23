@@ -95,7 +95,7 @@ export default async function PaginaPorPagar() {
     // Las OC con factura que Contabilidad no registra: se pagan a cuenta (regla 24). Mientras
     // su candado no esté conectado, la regla solo frena y no se leen.
     reglasDeCompras().then((r) =>
-      r?.[REGLAS_DE_COMPRAS.pagarACuenta]?.gobernada ? comprasConFacturaPorPagarACuenta(verCuentas) : [],
+      r?.[REGLAS_DE_COMPRAS.pagarACuenta]?.gobernada ? comprasConFacturaPorPagarACuenta(verCuentas, { verTomas: puede(perfil, 'adquisiciones.ver'), paga }) : [],
     ),
     reglasDeCompras(),
   ])
@@ -1489,7 +1489,7 @@ function Factura({
                       <span data-anticipo-de={ocDelAnticipo(p, nombresOc)}>
                         Anticipo descontado · <span className="tabular text-texto">{moneda(p.monto, m)}</span> · lo pagó a cuenta la{' '}
                         <span className="whitespace-nowrap">{ocDelAnticipo(p, nombresOc)}</span> el {fecha(p.fecha)}
-                        {p.ordenCompraDeLaBoleta && !ordenes.some((o) => o.id === p.ordenCompraDeLaBoleta) && ', otra OC del proveedor'}
+                        {p.ordenCompraDeLaBoleta && ordenes.length > 0 && !ordenes.some((o) => o.id === p.ordenCompraDeLaBoleta) && ', otra OC del proveedor'}
                         {p.montoDeLaBoletaEntero != null && Math.abs(Number(p.montoDeLaBoletaEntero) - Number(p.monto)) > 0.005 && (
                           <>
                             {' '}
@@ -2102,7 +2102,7 @@ function CompraACuentaFila({
   // Con una factura en otra moneda o de varias OC no se paga a cuenta: la cabecera dice el total. Si lo que falta
   // es el total, el total una sola vez.
   // Lo que tomaron facturas de otras OC del mismo RUC (regla 24): el riesgo que el plan dejó dicho.
-  const deOtras = redondear(c.pagos.flatMap((p) => (p.anulado_en ? [] : p.tomas)).filter((t) => !t.de_su_oc).reduce((x, t) => x + t.monto, 0))
+  const deOtras = redondear(c.pagos.flatMap((p) => (p.anulado_en ? [] : (p.tomas ?? []))).filter((t) => !t.de_su_oc).reduce((x, t) => x + t.monto, 0))
   // Eso ya se cuenta en la fila de la factura que lo tomó, como anticipo descontado: aquí no baja lo que falta, porque
   // la factura de esta OC llega sin él (la cifra salía en dos filas). El tope del pago a cuenta sigue siendo `saldo`.
   const falta = deOtras > 0 ? redondear(Math.min(saldo + deOtras, Math.max(total - facturado, 0))) : saldo
@@ -2266,7 +2266,7 @@ function CompraACuentaFila({
               cuentas={cuentasCaja}
               paraPagar={<ParaPagar documentos={documentos} cuentas={c.cuentasProveedor} monedaDocumento={m} sinCuentas={sinCuentas(verCuentas, true)} />}
               principal={false}
-              aCuenta={{ motivo: !c.siguio_motivo, parciales: c.facturas_parciales, debe: Number(c.parciales_deben ?? 0), tomarian: c.tomarian }}
+              aCuenta={{ motivo: !c.siguio_motivo, parciales: c.facturas_parciales, debe: Number(c.parciales_deben ?? 0), tomarian: c.tomarian, otras: deOtras }}
             />
           </div>
         )}
@@ -2283,7 +2283,7 @@ function CompraACuentaFila({
                 <CajaDeLaLinea cajas={cajas} id={p.id} tipo="pago" monedaDocumento={m} />
                 {/* Adónde fue (entrega 24B): la factura que lo tomó, con su OC, y lo que sigue a cuenta. Sin esto, la cifra
                     salía aquí como pagada y en la factura de otra OC como pago, y parecía pagada dos veces. */}
-                {!p.anulado_en && <AdondeFueElPago monto={Number(p.monto)} tomas={p.tomas} m={m} />}
+                {!p.anulado_en && p.tomas && <AdondeFueElPago monto={Number(p.monto)} tomas={p.tomas} m={m} />}
               </span>
               <span className="flex flex-wrap items-center gap-2">
                 {p.anulado_en && <span className="text-peligro">Anulado: {p.motivo_anulacion}</span>}

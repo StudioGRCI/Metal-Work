@@ -423,7 +423,10 @@ async function loQueTomoACuenta(supabase: Awaited<ReturnType<typeof createClient
   if (tomado <= 0) return null
   // De qué OC salió (entrega 24B): sin su nombre, «lo pagado a cuenta» no decía de cuál compra era.
   const ids = [...new Set((data ?? []).flatMap((p) => (p.pago?.orden_compra_id ? [p.pago.orden_compra_id] : [])))]
-  const { data: ocs } = ids.length > 0 ? await supabase.from('ordenes_compra_materiales').select('numero, referencia').in('id', ids) : { data: [] }
+  const { data: ocs, error: errorOcs } =
+    ids.length > 0 ? await supabase.from('ordenes_compra_materiales').select('numero, referencia').in('id', ids) : { data: [], error: null }
+  // Sin los nombres se dice el monto igual: lo que descontó sí se leyó.
+  if (errorOcs) console.error('No se pudo leer de qué OC salió lo pagado a cuenta', errorOcs)
   const nombres = (ocs ?? []).map((o) => nombreDeOc(o))
   const de = nombres.length === 0 ? '' : ` de la ${nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y la ${nombres.at(-1)}`}`
   return `: descontó ${moneda(tomado, codigo)} que Tesorería pagó a cuenta a este proveedor${de}. Si le falta algo, se paga en Cuentas por pagar.`
