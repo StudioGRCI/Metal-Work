@@ -18486,6 +18486,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      anticipo_sin_descontar_del_ruc: {
+        Args: {
+          p_ruc: string | null
+          p_moneda: string | null
+        }
+        Returns: {
+          monto: number | null
+          compras: string | null
+        }[]
+      }
       anular_asistencia: {
         Args: {
           p_id: string | null
@@ -20867,6 +20877,12 @@ export type Database = {
         }
         Returns: string
       }
+      compra_a_cuenta_viva: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
       compra_con_factura_registrada: {
         Args: {
           p_compra: string | null
@@ -20906,6 +20922,13 @@ export type Database = {
           p_compra: string | null
         }
         Returns: boolean
+      }
+      compras_a_cuenta_del_ruc: {
+        Args: {
+          p_ruc: string | null
+          p_moneda: string | null
+        }
+        Returns: string[]
       }
       compras_con_boleta_por_pagar: {
         Args: Record<PropertyKey, never>
@@ -22845,6 +22868,15 @@ export type Database = {
           facturado: number | null
           completa: boolean | null
           facturas: Json | null
+        }[]
+      }
+      facturas_a_cuenta_del_ruc: {
+        Args: {
+          p_ruc: string | null
+          p_moneda: string | null
+        }
+        Returns: {
+          adquisicion_id: string | null
         }[]
       }
       facturas_de_la_compra: {
@@ -24873,6 +24905,12 @@ export type Database = {
       pago_a_cuenta_en_marcha: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      pago_a_cuenta_reabre_el_pendiente: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: null
       }
       pago_directo_de_la_compra: {
         Args: {
