@@ -933,6 +933,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
 
       {vista === 'etapas' && !(orden.avance_del_codigo && etapas.length === 0) && (
         <Etapas
+          cuenta={perfil.id}
           ordenId={orden.id}
           etapas={etapas}
           areas={areasEtapas}

@@ -75,7 +75,8 @@ import {
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
 import { totalConIgv } from '@/lib/dominio/finanzas'
 import { situacionCompra, validacionDeCompra } from '@/lib/dominio/logistica'
-import { describirRecorridoDeLaCotizacion, recorridoDeLaUnidad, type PasoDescrito } from '@/lib/dominio/recorrido'
+import { margenDelCodigo } from '@/lib/dominio/margen-del-cierre'
+import { describirRecorridoDeLaCotizacion, quienTieneLaCorreccion, recorridoDeLaUnidad, type PasoDescrito } from '@/lib/dominio/recorrido'
 import { ESTADO_REPORTE, type EstadoReporte } from '@/lib/dominio/reporte-diario'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { horasCortas } from '@/lib/dominio/rrhh'
@@ -626,6 +627,34 @@ function IndicadorMargen({ c, codigo }: { c: ResumenCodigo; codigo: string }) {
   const v = c.venta
   if (codigo === CODIGO_SIN_AVANCE) return <Indicador titulo="Margen" valor="No aplica" pie="PLANTA no se vende" />
   if (codigo === CODIGO_TODOS_LOS_ACTIVOS) return <Indicador titulo="Margen" valor="No aplica" pie="No se vende: se reparte entre las unidades" />
+  const z = c.cierre
+  if (z) {
+    // Cerrado, manda lo congelado, aunque la cotización o el costo hayan cambiado después.
+    const m = margenDelCodigo({ pct: v?.margen_pct ?? null, pen: v?.margen_pen ?? null }, { pct: z.margen_pct, pen: z.margen_pen })
+    const hoy = m.hoy && `hoy sería ${porcentaje(m.hoy.pct, 1)}`
+    if (m.pct === null || m.pen === null) {
+      return (
+        <Indicador
+          titulo="Margen al cierre"
+          valor={<span data-margen="sin-margen">—</span>}
+          pie={['Se cerró sin margen: el código no tenía cotización aprobada con precio', hoy].filter(Boolean).join(' · ')}
+        />
+      )
+    }
+    // El margen se congeló con su costo: los dos dan la venta de ese día.
+    const venta = m.pen + z.costo_pen
+    // El presupuesto de ese día no se guarda, y el fijado a mano se puede cambiar después: vale solo el de la cotización, si la venta es la misma.
+    const presupuesto = v && !v.presupuesto_fijado && Math.abs((v.precio_neto_pen ?? 0) - venta) < 0.01 ? v.presupuesto_pen : null
+    const sePaso = presupuesto !== null && z.costo_pen > presupuesto
+    return (
+      <Indicador
+        titulo="Margen al cierre"
+        valor={<span data-margen={m.pct}>{porcentaje(m.pct, 1)}</span>}
+        tono={m.pct < 0 || sePaso ? 'peligro' : 'exito'}
+        pie={[`${moneda(m.pen)} de ${moneda(venta)} sin IGV`, sePaso && 'se pasó del presupuesto', hoy].filter(Boolean).join(' · ')}
+      />
+    )
+  }
   if (!v) return <Indicador titulo="Margen" valor="Sin cotización" pie="Sale cuando Gerencia aprueba la cotización con este código" />
   if (v.precio_neto_pen !== null && c.costo_pen <= 0) {
     // Sin nada costeado saldría 100 %: la base no da margen hasta que algo cueste.
@@ -654,20 +683,20 @@ function IndicadorMargen({ c, codigo }: { c: ResumenCodigo; codigo: string }) {
     )
   }
   const incompleto = c.materiales_sin_precio > 0 || c.horas_sin_costo > 0 || c.lineas_sin_cambio > 0
-  // Verde solo al cierre: con el costeo abierto un 98 % no es una buena noticia, es que falta costear (auditoría 27/10/2026).
-  const tono = v.margen_pct < 0 || v.semaforo === 'EXCEDIDO' ? 'peligro' : v.semaforo === 'AJUSTADO' || incompleto ? 'aviso' : c.cierre ? 'exito' : 'neutro'
+  // Sin verde: con el costeo abierto un 98 % no es una buena noticia, es que falta costear (auditoría 27/10/2026).
+  const tono = v.margen_pct < 0 || v.semaforo === 'EXCEDIDO' ? 'peligro' : v.semaforo === 'AJUSTADO' || incompleto ? 'aviso' : 'neutro'
   // Lo que se espera dejar si se gasta el presupuesto entero: ancla el margen a hoy.
   const previsto = v.presupuesto_pen === null ? null : parteDe(v.precio_neto_pen - v.presupuesto_pen, v.precio_neto_pen)
   return (
     <Indicador
       // «A hoy»: es la venta menos lo costado hasta ahora, no lo que va a dejar la unidad (auditoría 27/10/2026).
-      titulo={c.cierre ? 'Margen al cierre' : 'Margen a hoy'}
+      titulo="Margen a hoy"
       valor={<span data-margen={v.margen_pct}>{porcentaje(v.margen_pct, 1)}</span>}
       tono={tono}
       pie={[
         `${moneda(v.margen_pen)} de ${moneda(v.precio_neto_pen)} sin IGV`,
         v.consumido_pct !== null && `${porcentaje(v.consumido_pct, 0)} gastado del presupuesto${v.presupuesto_fijado ? ' fijado en la OT' : ''}`,
-        !c.cierre && previsto !== null && `previsto al cotizar: ${porcentaje(previsto, 1)}`,
+        previsto !== null && `previsto al cotizar: ${porcentaje(previsto, 1)}`,
         incompleto && 'con el costo incompleto',
       ]
         .filter(Boolean)
@@ -1199,6 +1228,9 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
     (l) => l.fuente === 'MANO_OBRA_SUBCONTRATADA' || l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_PAGAR' || l.fuente === 'MANO_OBRA_SUBCONTRATADA_POR_RECIBIR',
   )
   const gastos = lineas.filter((l) => l.fuente === 'GASTOS_DEL_MES' || l.fuente === 'GASTOS_OT' || l.fuente === 'CAJA')
+  // La nota de cada OC la da su línea del costeo («Sin lo devuelto al proveedor que no se repone»): sin
+  // ella, su importe no cuadraba con el del PDF y nada decía por qué.
+  const notaDeLaCompra = new Map(lineas.flatMap((l) => (l.fuente === 'COMPRAS' && l.referencia_id && l.detalle ? [[l.referencia_id, l.detalle] as const] : [])))
   const suma = (ls: typeof lineas, m: 'PEN' | 'USD') => ls.reduce((n, l) => n + (l.moneda === m ? (l.monto ?? 0) : 0), 0)
   // Lo que los servicios aprobados pesan en el costo: los soles de cada OS (la que está en dólares,
   // con el monto en soles que guarda) y, aparte, los dólares de las que todavía no lo tienen. Null
@@ -1667,6 +1699,8 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                         {oc.requerimientos && ` · ${oc.requerimientos}`}
                       </p>
                       <p className="text-xs text-texto sm:hidden">{oc.proveedor}</p>
+                      {/* En el teléfono, aquí: la columna del importe la partía en seis renglones. */}
+                      {notaDeLaCompra.has(oc.id) && <p className="text-xs text-texto-suave sm:hidden">{notaDeLaCompra.get(oc.id)}</p>}
                     </TD>
                     <TD className="hidden align-top sm:table-cell">{oc.proveedor}</TD>
                     <TD className="align-top">
@@ -1677,6 +1711,11 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                       {oc.sin_precio > 0 && (
                         <p className="text-xs text-aviso">
                           {oc.sin_precio} de {oc.lineas} {oc.lineas === 1 ? 'línea' : 'líneas'} sin precio
+                        </p>
+                      )}
+                      {notaDeLaCompra.has(oc.id) && (
+                        <p className="hidden text-xs text-texto-suave sm:block" data-nota-de-la-compra>
+                          {notaDeLaCompra.get(oc.id)}
                         </p>
                       )}
                     </TD>
@@ -1815,6 +1854,12 @@ async function VistaDocumentos({ codigo, perfil }: { codigo: string; perfil: Per
   )
 }
 
+const ESTADO_DE_LA_CORRECCION = {
+  VENTAS: 'Gerencia rechazó la corrección y Ventas tiene que subir otra',
+  GERENCIA: 'Ventas la corrigió y Gerencia todavía no aprueba la versión nueva',
+  SIN_SABER: 'Tiene una corrección sin aprobar',
+}
+
 /**
  * La cotización aprobada de este código y sus facturas de venta con cada cobro
  * y su voucher (migración 20261015124000). Solo lectura: factura Contabilidad y
@@ -1823,6 +1868,15 @@ async function VistaDocumentos({ codigo, perfil }: { codigo: string; perfil: Per
 async function VistaFacturacion({ codigo, perfil }: { codigo: string; perfil: PerfilSesion }) {
   const puedeBajar = puede(perfil, PERMISOS_BAJAR_COTIZACION)
   const [cotizaciones, facturas] = await Promise.all([cotizacionesAprobadas(codigo), facturasDelCodigo(codigo)])
+  // Quién tiene la corrección abierta lo dice el recorrido; sin él, solo que hay una.
+  const enCorreccion = cotizaciones.flatMap((c) => (c.en_correccion && c.cotizacion_id ? [c.cotizacion_id] : []))
+  const recorridos =
+    enCorreccion.length === 0
+      ? null
+      : await recorridoDeCotizaciones(enCorreccion).catch((e: unknown) => {
+          console.error('Código interno: no se pudo leer quién tiene la corrección de la cotización.', e)
+          return null
+        })
   const deMoneda = (m: string | null): CodigoMoneda => (m === 'USD' ? 'USD' : 'PEN')
   const otraMoneda = (m: CodigoMoneda): CodigoMoneda => (m === 'USD' ? 'PEN' : 'USD')
   return (
@@ -1866,6 +1920,12 @@ async function VistaFacturacion({ codigo, perfil }: { codigo: string; perfil: Pe
                         )}
                       </p>
                       <p className="text-xs text-texto-suave">{c.cliente ?? 'Cliente sin registrar'}</p>
+                      {c.en_correccion && (
+                        <p className="text-xs text-aviso" data-correccion>
+                          {ESTADO_DE_LA_CORRECCION[quienTieneLaCorreccion((c.cotizacion_id && recorridos?.get(c.cotizacion_id)) || []) ?? 'SIN_SABER']}: el
+                          monto es el último aprobado y puede cambiar.
+                        </p>
+                      )}
                       {/* Lo facturado en la otra moneda va aparte: sumarlo mezclaba soles con dólares (20261126960000).
                           Facturada solo en la otra moneda, no se pinta «Facturado US$ 0.00»: diría que no se facturó nada. */}
                       {(facturas === 0 || facturado > 0 || facturadoOtra === 0) && (

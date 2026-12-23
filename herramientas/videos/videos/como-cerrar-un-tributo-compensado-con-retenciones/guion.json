@@ -1,0 +1,204 @@
+{
+  "id": "como-cerrar-un-tributo-compensado-con-retenciones",
+  "tarea": "Cómo cerrar un tributo compensado con retenciones",
+  "puesto": "Contabilidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, Pago de tributos, Emitir orden de pago, IGV, retenciones, compensé, comprobante, Compensadas, detracciones, saldo, Tesorería, Gerencia, SUNAT.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "El IGV que compensaste con retenciones **lo cierras tú**",
+      "frases": [
+        "El IGV que compensaste con retenciones ahora lo cierras tú."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Toda orden esperaba un pago de Tesorería",
+        "Lo compensado no tenía dónde quedar"
+      ],
+      "ahora": {
+        "captura": "05-cerrada",
+        "resalte": [
+          "nombre",
+          "va"
+        ],
+        "puntos": [
+          "La cierras tú, con su comprobante",
+          "Gerencia recibe el aviso"
+        ]
+      },
+      "frases": [
+        "Antes, toda orden de tributos esperaba un pago de Tesorería, y lo compensado no tenía dónde quedar.",
+        "Ahora la cierras tú con su comprobante, y Gerencia recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Pago de tributos y toca «Emitir orden de pago»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "emitir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú de Contabilidad, entra a Pago de tributos.",
+        "Toca Emitir orden de pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el tributo y marca «Ya lo compensé con retenciones»",
+      "tomas": [
+        {
+          "captura": "02-forma",
+          "resalte": [
+            "tributo",
+            "mes"
+          ]
+        },
+        {
+          "captura": "02-forma",
+          "resalte": "retenciones",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige el tributo. En el IGV, el mes anterior ya viene puesto.",
+        "En cómo se paga, marca que ya lo compensaste con retenciones."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el monto que cubrieron las retenciones",
+      "tomas": [
+        {
+          "captura": "03-datos",
+          "resalte": "monto"
+        },
+        {
+          "captura": "03-datos",
+          "resalte": "declaracion",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En el monto va lo que cubrieron las retenciones.",
+        "Si queda un saldo por pagar, ese va en otra orden, con su nota.",
+        "Pon el vencimiento y adjunta la declaración."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sube el comprobante de la compensación",
+      "tomas": [
+        {
+          "captura": "04-comprobante",
+          "resalte": [
+            "dia",
+            "numero"
+          ]
+        },
+        {
+          "captura": "04-comprobante",
+          "resalte": "comprobante",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-comprobante",
+          "resalte": "emitir",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Escribe el día y el número que dice el comprobante de la compensación.",
+        "Adjunta ese comprobante, en PDF o en foto.",
+        "Toca Emitir y cerrar la orden."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda cerrada en «Compensadas»",
+      "tomas": [
+        {
+          "captura": "05-cerrada",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "05-cerrada",
+          "resalte": [
+            "nombre",
+            "va"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La orden toma su número y queda cerrada, en la pestaña Compensadas.",
+        "Gerencia recibe el aviso, Tesorería no la paga y la caja no se mueve."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "¿Con la cuenta de detracciones? La paga Tesorería",
+      "tomas": [
+        {
+          "captura": "06-detracciones",
+          "resalte": "tesoreria"
+        },
+        {
+          "captura": "06-detracciones",
+          "resalte": "nota",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si se paga con la cuenta de detracciones, deja marcado que lo paga Tesorería.",
+        "Escríbelo en la nota. Con el visto de Gerencia, Tesorería paga desde esa cuenta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El tributo queda sustentado",
+        "Nadie lo paga dos veces"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el tributo queda sustentado con su comprobante,",
+        "y nadie lo paga por segunda vez.",
+        "Si una orden quedó mal, no se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Con retenciones, la cierras tú",
+        "Siempre con su comprobante",
+        "Con detracciones, paga Tesorería"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: lo que compensas con retenciones lo cierras tú.",
+        "Dos: siempre va con su comprobante.",
+        "Tres: con la cuenta de detracciones, el pago lo hace Tesorería."
+      ]
+    }
+  ]
+}
