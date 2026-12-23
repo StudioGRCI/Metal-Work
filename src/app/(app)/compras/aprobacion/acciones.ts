@@ -144,14 +144,15 @@ export async function aprobarCompra(_previo: unknown, datos: FormData): Promise<
     sinCuenta = !abierto.error && (abierto.count ?? 0) > 0
   }
   refrescar()
+  // Cortos: se leen en la tarjeta, detrás del número, donde estaban los botones.
   return {
     ok: true,
     mensaje:
       tipo === 'OS'
         ? sinCuenta
-          ? 'Orden de servicio aprobada sin la cuenta del proveedor. Logística recibe el aviso para registrarla antes del pago.'
-          : 'Orden de servicio aprobada. Logística ya puede encargar el trabajo.'
-        : 'Compra aprobada. Quien la emitió recibe el aviso y ya puede enviarla al proveedor.',
+          ? 'Aprobada sin la cuenta del proveedor. Logística recibe el aviso para registrarla antes del pago.'
+          : 'Aprobada. Logística ya puede encargar el trabajo.'
+        : 'Aprobada. Quien la emitió recibe el aviso.',
   }
 }
 
@@ -181,8 +182,8 @@ export async function rechazarCompra(_previo: unknown, datos: FormData): Promise
     ok: true,
     mensaje:
       tipo === 'OS'
-        ? 'Orden de servicio rechazada. Logística recibió el motivo.'
-        : 'Compra rechazada. Quien la emitió recibe el motivo; si venía de un requerimiento, sus insumos volvieron a quedar por comprar.',
+        ? 'Rechazada. Logística recibió el motivo.'
+        : 'Rechazada. Quien la emitió recibe el motivo.',
   }
 }
 

@@ -245,7 +245,11 @@ select test.debe_fallar(format('select public.fijar_condicion_pago_compra(%L, ''
 select test.debe_fallar(format('select public.fijar_condicion_pago_compra(%L, ''CONTADO'', 0, ''PEN'')', pg_temp.id('recibida')), 'la recibida, tampoco');
 select test.debe_fallar(format('select public.fijar_condicion_pago_compra(%L, ''CONTADO'', 0, ''PEN'')', pg_temp.id('pagada')), 'la pagada, tampoco', 'ya tiene un pago de Tesorería');
 select test.debe_fallar(format('select public.fijar_condicion_pago_compra(%L, ''CONTADO'', 0, ''USD'')', pg_temp.id('factura')), 'la que ya tiene factura, tampoco', 'ya tiene factura en Adquisiciones');
+-- La que Gerencia rechazó con Logística mirando: guardar le cambiaba el pago y la moneda.
+select test.debe_fallar(format('select public.fijar_condicion_pago_compra(%L, ''CREDITO'', 30, ''PEN'')', pg_temp.id('rechazada')), 'la rechazada, tampoco', 'está rechazada');
+select test.debe_fallar(format('select public.fijar_condicion_pago_compra(%L, ''CREDITO'', 30, ''USD'')', pg_temp.id('rechazada')), 'ni siquiera su plazo', 'está rechazada');
 reset role;
+select pg_temp.es('rechazada', 'USD vacío vacío RECHAZADA', 'y queda como la vio Gerencia');
 select pg_temp.es('factura', 'PEN 100.00 vacío NO_REQUERIDA', 'y queda como estaba');
 
 -- ------------------------------------------------ 5. Corregir un cambio de otro día

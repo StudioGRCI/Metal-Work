@@ -19,12 +19,17 @@
 --      Gerencia. La que ya espera sigue esperando, aunque el monto baje.
 --   2. Al registrar un tipo de cambio, cada OC en dólares sin monto en soles lo
 --      toma con el de venta del día en que se pidió su aprobación (o se emitió),
---      o el último de los diez días anteriores: `cambio_del_dia`, como la orden de
+--      o el último de los nueve anteriores: `cambio_del_dia`, como la orden de
 --      servicio (20261126626000). Es solo la cifra: ninguna cambia de estado ni
 --      sale un aviso. La ya aprobada toma también su monto aprobado; vacío, bajar
 --      un precio la devolvía a Gerencia.
 --   3. Si el cambio de un día se corrige (un 37.50 escrito por 3.75), las OC que
 --      se calcularon con el valor equivocado se recalculan con el corregido.
+--
+--   4. La rechazada no cambia su pago ni su moneda. «Guardar pago» sale ahora
+--      también en la que espera a Gerencia: si ella la rechazaba con Logística
+--      mirando, guardar le cambiaba la moneda y decía «guardada para Tesorería».
+--      La anulada ya la congela `fn_compra_anulada_congelada`.
 --
 -- No toca la rechazada ni la anulada, que son evidencia. Y la que se emitió con
 -- un cambio viejo se queda con él, aunque después se registre el de su día: es la
@@ -59,6 +64,41 @@ create or replace trigger trg_compra_cambia_de_moneda
   for each row
   when (old.moneda is distinct from new.moneda)
   execute function public.fn_compra_cambia_de_moneda();
+
+-- La función de siempre, más la rechazada; con su candado, para que un
+-- rechazo que entra a la vez se vea.
+create or replace function public.fijar_condicion_pago_compra(p_compra uuid, p_condicion text, p_dias integer, p_moneda text)
+returns uuid
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_id uuid;
+  v_oc public.ordenes_compra_materiales%rowtype;
+begin
+  perform public.exigir_permiso('compras.crear');
+  select * into v_oc from public.ordenes_compra_materiales where id = p_compra for update;
+  if v_oc.area_id is not null and not public.es_compra_de_mi_area(p_compra) then
+    raise exception 'La % es de %: su condición de pago y su moneda las fijó el área al emitirla. Si hay un error, que Gerencia la rechace o la anule.',
+      public.nombre_de_oc(v_oc.numero, v_oc.referencia), (select a.nombre from public.areas a where a.id = v_oc.area_id)
+      using errcode = 'insufficient_privilege';
+  end if;
+  if v_oc.aprobacion = 'RECHAZADA' then
+    raise exception 'La % está rechazada: su pago y su moneda ya no cambian. Genera otra.', public.nombre_de_oc(v_oc.numero, v_oc.referencia)
+      using errcode = 'check_violation';
+  end if;
+  if p_moneda not in ('PEN','USD') or not ((p_condicion='CONTADO' and p_dias=0) or
+          (p_condicion='CREDITO' and p_dias between 1 and 365)) then
+    raise exception 'Indica contado o crédito con plazo de 1 a 365 días.';
+  end if;
+  update public.ordenes_compra_materiales set condicion_pago=p_condicion,dias_credito=p_dias,moneda=p_moneda
+   where id=p_compra and entregado_almacen_en is null
+     and not exists (select 1 from public.adquisiciones a where a.orden_compra_id=p_compra)
+   returning id into v_id;
+  if v_id is null then raise exception 'La compra no existe o ya tiene entrega o comprobante.'; end if;
+  return v_id;
+end $$;
 
 -- 2. Administración registra el cambio, y la base completa las OC de Logística -----------------
 -- El mismo disparador de la 20261026160000, con su condición. No se exime «solo cambió
@@ -186,7 +226,30 @@ create or replace trigger trg_tipo_de_cambio_recalcula_compras
   when (old.venta is distinct from new.venta and old.fecha = new.fecha)
   execute function public.fn_tipo_de_cambio_completa_compras();
 
--- 6. Las que ya estaban vacías -----------------------------------------------------------------
+-- 6. Las de antes ------------------------------------------------------------------------------
 -- Al final: un UPDATE antes de los disparadores deja eventos pendientes y Postgres no deja
--- alterar la tabla. En producción, al 2026-12-23, no hay ninguna.
+-- alterar la tabla. En producción, al 2026-12-23, no hay ninguna de las dos clases.
 select public.completar_monto_pen_de_compras();
+
+-- La que Logística pasó de soles a dólares antes de esto cuenta sus dólares como soles. Se
+-- mira otra vez como si la moneda cambiara hoy, y solo donde hoy se puede cambiar: si llega
+-- al monto, espera a Gerencia y le sale el aviso. La aprobada no: su moneda no cambia.
+do $$
+declare
+  v_compra uuid;
+begin
+  for v_compra in
+    select c.id
+      from public.ordenes_compra_materiales c
+     where c.moneda = 'USD'
+       and c.monto_pen > 0
+       and c.aprobacion in ('NO_REQUERIDA', 'POR_APROBAR')
+       and c.entregado_almacen_en is null
+       and not exists (select 1 from public.adquisiciones a where a.orden_compra_id = c.id)
+       and c.monto_pen = (select round(sum(d.cantidad * coalesce(d.precio_unitario, 0)), 2)
+                            from public.orden_compra_material_detalles d where d.orden_compra_id = c.id)
+  loop
+    perform public.evaluar_aprobacion_compra(v_compra);
+  end loop;
+end;
+$$;

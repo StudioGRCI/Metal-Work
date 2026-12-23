@@ -144,9 +144,11 @@ export async function fijarCondicionCompra(_previo: unknown, formulario: FormDat
   revalidatePath('/tesoreria/por-pagar')
   return {
     ok: true,
-    mensaje: compra?.aprobacion === 'POR_APROBAR'
-      ? 'Condición de pago guardada. La compra espera la aprobación de Gerencia.'
-      : 'Condición de pago guardada para Tesorería.',
+    mensaje: !compra
+      ? 'Condición de pago guardada. No se pudo leer si ahora espera la aprobación de Gerencia: recarga la pantalla.'
+      : compra.aprobacion === 'POR_APROBAR'
+        ? 'Condición de pago guardada. La compra espera la aprobación de Gerencia.'
+        : 'Condición de pago guardada para Tesorería.',
   }
 }
 

@@ -73,10 +73,17 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
   )
 }
 
-/** «Por aprobar» y, decidida aquí, cómo quedó: la tarjeta sigue en su sitio y su cabecera no puede seguir pidiéndola. */
+/**
+ * «Por aprobar» y, decidida aquí, cómo quedó: la tarjeta sigue en su sitio y su
+ * cabecera no puede seguir pidiéndola. Nombra la tarjeta a la que lleva un aviso.
+ */
 export function EstadoDeLaCompra({ fila }: { fila: string }) {
   const estado = APROBACION_COMPRA[useLoDecidido(fila).dice?.estado ?? 'POR_APROBAR']
-  return <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
+  return (
+    <Insignia tono={estado.tono} data-nombra-la-fila>
+      {estado.etiqueta}
+    </Insignia>
+  )
 }
 
 /**
@@ -154,13 +161,14 @@ export function DecisionCompra({
   if (dice)
     return (
       <div data-decidida={numero}>
-        {/* El alto de los botones, para que la siguiente no suba. El verde, solo para la aprobada. */}
+        {/* Centrado en el alto de los botones. El verde, solo para la aprobada. */}
         <AvisoEnfocado
           soloSiQuedoSuelto
           sinMoverLaPagina
-          className={cn('flex min-h-11 items-center sm:min-h-9', dice.estado === 'RECHAZADA' && 'text-texto')}
+          className={cn('flex min-h-11 items-center sm:min-h-9', dice.estado !== 'APROBADA' && 'text-texto')}
         >
-          {dice.texto}
+          {/* Sin texto, lo dice la base: se anuló después, o la decidió otra persona. */}
+          {dice.texto ?? `${numero}: ahora está ${(APROBACION_COMPRA[dice.estado]?.etiqueta ?? 'decidida').toLowerCase()}.`}
         </AvisoEnfocado>
       </div>
     )
@@ -196,7 +204,8 @@ export function DecisionCompra({
             />
           </fieldset>
           <Boton type="submit" cargando={sinLaCuenta.enviando} data-aprobar-sin-cuenta={numero} data-aprobar={numero}>
-            <Check aria-hidden className="size-4" />
+            {/* La rueda ocupa su lugar: con los dos, «Rechazar» bajaba de renglón y corría las de abajo. */}
+            {!sinLaCuenta.enviando && <Check aria-hidden className="size-4" />}
             Aprobar sin la cuenta
           </Boton>
           {botonRechazar}
@@ -212,7 +221,7 @@ export function DecisionCompra({
             aria-describedby={sinCuenta ?? undefined}
             data-aprobar={numero}
           >
-            <Check aria-hidden className="size-4" />
+            {!aprobacion.enviando && <Check aria-hidden className="size-4" />}
             Aprobar
           </Boton>
           {botonRechazar}

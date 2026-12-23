@@ -114,6 +114,7 @@ export default async function PaginaAprobacionCompras() {
           )}
           {/* Siempre puesta, también vacía: guarda la que se acaba de decidir. */}
           <ListaQueSeDecide
+            comoQuedaron={Object.fromEntries(decididas.map((c) => [`${c.tipo}-${c.id}`, c.aprobacion]))}
             filas={pendientes.map((c, i) => ({
               id: `${c.tipo}-${c.id}`,
               nodo: (
@@ -364,7 +365,7 @@ function CompraPorAprobar({
         }
       />
       <TarjetaCuerpo className="space-y-4">
-        <RevisionDeStock sinRevision={sinRevision} />
+        <RevisionDeStock fila={fila} sinRevision={sinRevision} />
         {c.motivo && (
           <p className="text-sm text-texto">
             <span className="text-xs text-texto-suave">{c.tipo === 'OS' ? 'Qué se hace: ' : deRq ? 'Para qué: ' : c.area_que_compra ? 'Para qué se compra: ' : 'Por qué sin requerimiento: '}</span>
@@ -521,7 +522,9 @@ function CompraPorAprobar({
             sinEsperarCuenta={sinEsperarCuenta && c.proveedor ? { proveedor: c.proveedor } : null}
           />
         ) : (
-          <p className="text-xs text-texto-suave">La decide quien aprueba las compras; te avisa el sistema cuando lo haga.</p>
+          <MientrasEspera id={fila}>
+            <p className="text-xs text-texto-suave">La decide quien aprueba las compras; te avisa el sistema cuando lo haga.</p>
+          </MientrasEspera>
         )}
       </TarjetaCuerpo>
     </Tarjeta>
@@ -558,7 +561,7 @@ function NumerosDeRq({ numeros }: { numeros: string[] }) {
  * (regla 17): qué RQ se compran sin ella, si Almacén revisó después, qué tenía
  * de lo que compra esta orden, y si ya dio el RQ por listo sin revisarlo.
  */
-function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
+function RevisionDeStock({ fila, sinRevision }: { fila: string; sinRevision?: CompraSinRevision }) {
   if (!sinRevision) return null
   const { porRevisar, revisadosTarde, yaListos } = sinRevision
   const conParte = revisadosTarde.filter((r) => r.tenia)
@@ -575,7 +578,8 @@ function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
       {conParte.map((r) => (
         <p key={r.requerimiento} data-revisado-tarde>
           <span className="font-medium">Almacén revisó tarde el <span className="tabular whitespace-nowrap">{r.requerimiento}</span>:</span>{' '}
-          tenía {r.tenia}, ya separado para ese requerimiento. Mira si esta orden compra de más antes de aprobarla.
+          tenía {r.tenia}, ya separado para ese requerimiento.
+          <MientrasEspera id={fila}> Mira si esta orden compra de más antes de aprobarla.</MientrasEspera>
         </p>
       ))}
       {sinParte.length > 0 && (
@@ -595,7 +599,7 @@ function RevisionDeStock({ sinRevision }: { sinRevision?: CompraSinRevision }) {
               ? `Almacén revisó tarde y tenía ${r.tenia}. `
               : `Almacén revisó tarde y no tenía nada, pero ya lo ${r.entregado ? 'entregó' : 'dio por listo'}. `
             : `Almacén lo ${r.entregado ? 'entregó' : 'dio por listo'} sin anotar qué tenía. `}
-          Esta orden puede sobrar: pregúntale a Almacén antes de aprobarla.
+          Esta orden puede sobrar<MientrasEspera id={fila}>: pregúntale a Almacén antes de aprobarla</MientrasEspera>.
         </p>
       ))}
     </div>

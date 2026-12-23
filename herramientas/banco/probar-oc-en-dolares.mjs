@@ -9,6 +9,8 @@
  *      detenida, sin recojo, y Logística le puede corregir la moneda ahí mismo (ya
  *      pedida, sigue esperando a Gerencia). La que en dólares tampoco llega al
  *      monto sigue su camino.
+ *      La que Gerencia rechaza con la OT abierta delante de Logística no cambia de
+ *      moneda ni de pago, y el formulario dice por qué.
  *   2. Gerencia la ve por aprobar, en dólares y con su monto en soles, y la aprueba.
  *   3. Sin ningún tipo de cambio registrado, una OC directa en dólares sale sin su
  *      monto en soles. Contabilidad registra el del día en su pantalla: Gerencia
@@ -104,7 +106,7 @@ const { n: ruc } = await uno(
     where public.ruc_es_valido(n) and not exists (select 1 from public.proveedores p where p.numero_documento = n) order by random() limit 1`,
 )
 const proveedor = await uno(`insert into public.proveedores (numero_documento, razon_social) values ($1, $2) returning id`, [ruc, `PROVEEDOR EN DÓLARES ${SUFIJO}`])
-const materiales = await consulta(`select id from public.materiales where activo and not coalesce(unidad_pendiente, false) order by codigo offset 90 limit 3`)
+const materiales = await consulta(`select id from public.materiales where activo and not coalesce(unidad_pendiente, false) order by codigo offset 90 limit 4`)
 
 // La OT con sus materiales ya derivados a compra: el armazón, como dueño. No es lo que se prueba.
 const ot = await uno(
@@ -219,6 +221,23 @@ try {
   await pasar(pasa, 'USD')
   const otra = await pasar(chica, 'USD')
   comprobar((await enBase(chica)).aprobacion === 'NO_REQUERIDA' && otra === 'Condición de pago guardada para Tesorería.', `la ${chica.numero}, de US$ 100, no llega al monto y sigue su camino («${otra}»)`)
+
+  // Gerencia la rechaza mientras Logística la mira: el formulario sigue ahí hasta recargar.
+  const rechaza = await deLaOt('RECHAZA', materiales[3].id, 250)
+  await ir(log, `/ordenes/${ot.id}?vista=materiales`)
+  await pasar(rechaza, 'USD')
+  const vista = await enBase(rechaza)
+  await comoPuesto('gerencia', `select public.rechazar_compra($1, 'El precio está por encima de la última compra')`, [rechaza.id])
+  await form(rechaza).locator('select[name="moneda"]').selectOption('PEN')
+  await form(rechaza).getByRole('button', { name: 'Guardar pago' }).click()
+  const rojo = form(rechaza).locator('[role="alert"]').filter({ hasText: /./ })
+  await rojo.first().waitFor({ timeout: 15000 }).catch(() => {})
+  const dijoRojo = limpio(await rojo.first().innerText().catch(() => ''))
+  const quedo = await enBase(rechaza)
+  comprobar(dijoRojo.includes(`La ${rechaza.numero} está rechazada`) && !(await form(rechaza).innerText()).includes('guardada'), `rechazada mientras Logística la mira, «Guardar pago» lo dice («${dijoRojo}»)`)
+  comprobar(quedo.aprobacion === 'RECHAZADA' && quedo.moneda === vista.moneda && quedo.pen === vista.pen, `y queda como la vio Gerencia (${quedo.moneda}, S/ ${soles(quedo.pen ?? 0)})`)
+  await form(rechaza).scrollIntoViewIfNeeded()
+  await log.screenshot({ path: `${CAPTURAS}/dolares-rechazada-${ANCHO}.png` })
 
   // ---------------------------------------------- 2. Gerencia
   const ger = await entrar('gerencia')

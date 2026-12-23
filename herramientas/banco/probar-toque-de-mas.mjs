@@ -10,15 +10,22 @@
  *   2. La aprobada se queda en su sitio, dice cómo quedó y toma el cursor; la
  *      siguiente no se mueve, y su «Aprobar» sirve.
  *   3. Tres seguidas, cada una en su botón, entran las tres.
- *   4. «Rechazar» termina con el cursor en lo que quedó, no perdido en la página.
- *   5. Logística le sube el precio a la recién aprobada: al ponerse al día, la
- *      tarjeta vuelve con el monto nuevo y CON sus botones.
+ *   4. «Rechazar» termina con el cursor en lo que quedó, no perdido en la página,
+ *      y la siguiente no se mueve.
+ *   5. Logística le sube el precio a una aprobada antes que otras dos: al ponerse al
+ *      día, con dos toques en la siguiente, se aprueba una sola, la lista sigue en
+ *      el orden que estaba y la que volvió está en su sitio con el monto nuevo y CON
+ *      sus botones. La base la trae al final, y arrastraba a las ya decididas.
  *   6. Escribir en otra tarjeta mientras la respuesta llega: ni se pierde una
  *      letra ni salta la página.
- *   7. La OS sin la cuenta del proveedor: aprobada, ya no dice «puedes aprobarla».
+ *   7. La OS sin la cuenta del proveedor: aprobada, ya no dice «puedes aprobarla», y
+ *      la siguiente no sube aunque se vayan el motivo y sus dos botones.
  *   8. Con el teclado: dos Enter aprueban una y Tab llega a la siguiente.
  *   9. Si la base la rechaza, siguen los botones y el rojo.
- *  10. La última: lo que quedó y, debajo, «Nada espera aprobación». Al volver a
+ *  10. Aprobada y anulada en la misma pantalla: la tarjeta dice «Anulada», no que
+ *      quien la emitió recibe el aviso. Y la que decide otra persona se queda en su
+ *      sitio y dice cómo quedó.
+ *  11. La última: lo que quedó y, debajo, «Nada espera aprobación». Al volver a
  *      entrar, lo decidido ya no está arriba.
  *
  * Solo en el banco. Prende la regla de aprobación y la deja como estaba; aparta
@@ -145,7 +152,7 @@ async function proveedorNuevo(nombre, conCuenta) {
 const conCuenta = await proveedorNuevo(`PROVEEDOR DEL TOQUE ${SUFIJO}`, true)
 const sinCuenta = await proveedorNuevo(`PROVEEDOR DEL TOQUE SIN CUENTA ${SUFIJO}`, false)
 // Un insumo distinto en cada una: con el mismo, cada tarjeta nombraba a las otras y medía 1 500 px.
-const materiales = await consulta(`select id from public.materiales where activo and not coalesce(unidad_pendiente, false) order by codigo offset 60 limit 16`)
+const materiales = await consulta(`select id from public.materiales where activo and not coalesce(unidad_pendiente, false) order by codigo offset 60 limit 18`)
 const area = await uno(`select id from public.areas where codigo = 'ACB'`)
 
 async function compra(ref, material) {
@@ -169,9 +176,9 @@ async function servicio(proveedor, codigo) {
   return { tabla: 'ordenes_servicio', fila: `OS-${id}`, ...(await uno('select id, numero from public.ordenes_servicio where id = $1', [id])) }
 }
 const oc = []
-for (let i = 1; i <= 15; i += 1) oc.push(await compra(String(i), materiales[i - 1].id))
+for (let i = 1; i <= 17; i += 1) oc.push(await compra(String(i), materiales[i - 1].id))
 const os = await servicio(sinCuenta, `QTM_${SUFIJO}_26/01`)
-const ultima = await compra('ULTIMA', materiales[15].id)
+const ultima = await compra('ULTIMA', materiales[17].id)
 console.log(`Sembradas de la ${oc[0].numero} a la ${ultima.numero}, y la ${os.numero} de un proveedor sin cuenta`)
 
 // ------------------------------------------------ navegador
@@ -221,6 +228,18 @@ async function centro(o) {
   return [c.x + c.width / 2, c.y + c.height / 2]
 }
 const arribaDe = (o) => tarjeta(o).evaluate((e) => Math.round(e.getBoundingClientRect().top)).catch(() => null)
+/** El orden de las tarjetas, como se leen. */
+const enPantalla = () => pagina.locator('[id^="OC-"], [id^="OS-"]').evaluateAll((es) => es.map((e) => e.id).join(' '))
+/** Dos toques en el mismo punto, el segundo apenas la pantalla se pone al día. */
+async function dosToques(o) {
+  const [x, y] = await centro(o)
+  const habia = await porAprobar()
+  await punto(x, y)
+  await hasta(porAprobar, (n) => n !== habia)
+  await punto(x, y)
+  await esperar(3500)
+}
+const seMovio = (antes, ahora) => antes === null || ahora === null || Math.abs(ahora - antes) > 2
 /** A la vista y con el cursor: ni debajo de la barra de arriba ni de la del teléfono. */
 const conElCursor = (o) =>
   hasta(
@@ -265,7 +284,7 @@ try {
     const aprobadas = (await cuantas('APROBADA')) - habia[0]
     comprobar(aprobadas === 1, `dos toques en el mismo punto, el segundo ${cuando}: se aprueba una sola (${aprobadas})`)
     const dice = limpio(await loQueQuedo(oc[i]).innerText({ timeout: 2000 }).catch(() => ''))
-    comprobar(dice === `${oc[i].numero}: Compra aprobada. Quien la emitió recibe el aviso y ya puede enviarla al proveedor.`, `la tarjeta dice cómo quedó («${dice}»)`)
+    comprobar(dice === `${oc[i].numero}: Aprobada. Quien la emitió recibe el aviso.`, `la tarjeta dice cómo quedó («${dice}»)`)
     comprobar(await conElCursor(oc[i]), 'a la vista y con el cursor')
     const ahora = [await arribaDe(oc[i]), await arribaDe(oc[i + 1])]
     comprobar(antes.every((a, k) => a !== null && ahora[k] !== null && Math.abs(ahora[k] - a) <= 2), `y ni ella ni la siguiente se movieron (${antes.join(' y ')} → ${ahora.join(' y ')} px)`)
@@ -284,6 +303,7 @@ try {
 
   // ---------------------------------------------- 4. Rechazar
   await tarjeta(oc[7]).getByRole('button', { name: 'Rechazar', exact: true }).click()
+  const bajoLaRechazada = await arribaDe(oc[8])
   const ventana = pagina.locator('[role="dialog"]')
   await ventana.locator('textarea[name="motivo"]').fill('El precio está por encima de la última compra')
   await ventana.getByRole('button', { name: 'Rechazar', exact: true }).click()
@@ -291,12 +311,18 @@ try {
   comprobar(await conElCursor(oc[7]), 'y el cursor termina en lo que quedó, no perdido en la página')
   const rechazada = limpio(await tarjeta(oc[7]).innerText())
   comprobar(/\bRechazada\b/.test(rechazada) && rechazada.includes('Quien la emitió recibe el motivo'), 'la tarjeta dice «Rechazada» y que el motivo le llega a quien la emitió')
+  await esperar(1500)
+  const bajoLaRechazada2 = await arribaDe(oc[8])
+  comprobar(!seMovio(bajoLaRechazada, bajoLaRechazada2), `y la siguiente no se movió (${bajoLaRechazada} → ${bajoLaRechazada2} px)`)
   await pagina.screenshot({ path: `${CAPTURAS}/toque-rechazada-${ANCHO}.png` })
 
   // ---------------------------------------------- 5. Aprobada, y Logística le sube el precio
-  await punto(...(await centro(oc[8])))
-  await decidida(oc[8], 'APROBADA')
-  await loQueQuedo(oc[8]).waitFor({ timeout: 10000 })
+  // Con otras dos aprobadas detrás: son las que la que vuelve se llevaba al final.
+  for (const o of [oc[8], oc[15], oc[16]]) {
+    await punto(...(await centro(o)))
+    await decidida(o, 'APROBADA')
+    await loQueQuedo(o).waitFor({ timeout: 10000 })
+  }
   const quedan = await cuantas('POR_APROBAR')
   await hasta(porAprobar, (n) => n === quedan)
   const linea = await uno('select id from public.orden_compra_material_detalles where orden_compra_id = $1', [oc[8].id])
@@ -306,9 +332,16 @@ try {
   ])
   comprobar((await estado(oc[8])) === 'POR_APROBAR', 'Logística le sube el precio a la recién aprobada: vuelve a esperar')
   comprobar((await loQueQuedo(oc[8]).count()) === 1, 'la pantalla todavía no se entera, y sigue diciendo cómo quedó')
-  // Se pone al día con lo que siga: aprobar otra.
-  await punto(...(await centro(oc[9])))
-  await decidida(oc[9], 'APROBADA')
+  // Se pone al día con lo que siga: aprobar otra, con un toque de más.
+  const orden = await enPantalla()
+  const habiaAprobadas = await cuantas('APROBADA')
+  await centro(oc[9])
+  const vecinas = [await arribaDe(oc[8]), await arribaDe(oc[10])]
+  await dosToques(oc[9])
+  comprobar((await estado(oc[9])) === 'APROBADA' && (await cuantas('APROBADA')) === habiaAprobadas + 1, 'dos toques en la siguiente mientras la otra vuelve: se aprueba una sola')
+  comprobar((await enPantalla()) === orden, 'la lista sigue en el orden que estaba')
+  const vecinas2 = [await arribaDe(oc[8]), await arribaDe(oc[10])]
+  comprobar(!seMovio(vecinas[1], vecinas2[1]), `y la de abajo no se movió (${vecinas.join(' y ')} → ${vecinas2.join(' y ')} px)`)
   await aprobar(oc[8]).waitFor({ timeout: 15000 }).catch(() => {})
   const vuelve = limpio(await tarjeta(oc[8]).innerText())
   comprobar(/90[.,]00/.test(vuelve) && vuelve.includes('Por aprobar') && (await aprobar(oc[8]).count()) === 1 && (await loQueQuedo(oc[8]).count()) === 0,
@@ -336,6 +369,7 @@ try {
   comprobar((await tarjeta(os).innerText()).includes('puedes aprobarla igual con un motivo'), 'la OS sin cuenta dice que se puede aprobar igual')
   {
     const [x, y] = await centro(os)
+    const bajoLaOs = await arribaDe(ultima)
     await punto(x, y)
     await esperar(1200)
     await punto(x, y)
@@ -344,7 +378,9 @@ try {
     await esperar(2000)
     comprobar((await estado(os)) === 'APROBADA' && (await estado(ultima)) === 'POR_APROBAR', `la ${os.numero} se aprueba sin la cuenta, y el segundo toque no aprueba la de abajo`)
     const dice = limpio(await tarjeta(os).innerText())
-    comprobar(dice.includes('aprobada sin la cuenta del proveedor') && !dice.includes('puedes aprobarla') && dice.includes('solo para la detracción).'), 'y ya no dice que se puede aprobar')
+    const bajoLaOs2 = await arribaDe(ultima)
+    comprobar(!seMovio(bajoLaOs, bajoLaOs2), `ni la de abajo se movió (${bajoLaOs} → ${bajoLaOs2} px)`)
+    comprobar(dice.includes('Aprobada sin la cuenta del proveedor') && !dice.includes('puedes aprobarla') && dice.includes('solo para la detracción).'), 'y ya no dice que se puede aprobar')
     await pagina.screenshot({ path: `${CAPTURAS}/toque-os-sin-cuenta-${ANCHO}.png` })
   }
 
@@ -372,7 +408,25 @@ try {
   comprobar(limpio(await alerta.innerText().catch(() => '')).includes('cambió mientras la mirabas') && (await aprobar(oc[12]).isEnabled()) && (await loQueQuedo(oc[12]).count()) === 0,
     'la que la base no deja aprobar sigue con sus botones y lo dice en rojo')
 
-  // ---------------------------------------------- 10. La última
+  // ---------------------------------------------- 10. Lo que da la base manda sobre lo que se dijo
+  await abrir()
+  await punto(...(await centro(oc[1])))
+  await decidida(oc[1], 'APROBADA')
+  await loQueQuedo(oc[1]).waitFor({ timeout: 10000 })
+  await pagina.locator(`[data-anulable="${oc[1].numero}"]`).getByRole('button', { name: /Anular/ }).click()
+  await ventana.locator('textarea[name="motivo"]').fill('Se aprobó por error: era la de otro proveedor')
+  // Mientras tanto otra persona de Gerencia aprueba la de abajo.
+  await comoPuesto('gerencia', [`select public.aprobar_compra($1)`, [oc[14].id]])
+  await ventana.getByRole('button', { name: 'Anular la compra' }).click()
+  comprobar((await decidida(oc[1], 'ANULADA')) === 'ANULADA', `la ${oc[1].numero} se aprueba y se anula en la misma pantalla`)
+  const anulada = await hasta(async () => limpio(await tarjeta(oc[1]).innerText()), (t) => /\bAnulada\b/.test(t))
+  comprobar(/\bAnulada\b/.test(anulada) && anulada.includes(`${oc[1].numero}: ahora está anulada.`) && !/\bAprobada\b|recibe el aviso/.test(anulada), 'y la tarjeta dice «Anulada», ya no que quien la emitió recibe el aviso')
+  await tarjeta(oc[1]).evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await pagina.screenshot({ path: `${CAPTURAS}/toque-anulada-${ANCHO}.png` })
+  const ajena = limpio(await tarjeta(oc[14]).innerText({ timeout: 5000 }).catch(() => ''))
+  comprobar(/\bAprobada\b/.test(ajena) && ajena.includes(`${oc[14].numero}: ahora está aprobada.`) && (await aprobar(oc[14]).count()) === 0, 'la que aprobó otra persona sigue en su sitio y dice cómo quedó, sin botones')
+
+  // ---------------------------------------------- 11. La última
   await comoPuesto('gerencia', [`select public.fijar_regla_aprobacion_compras(true, 1, $1)`, [gerente.id]])
   await abrir()
   for (const o of [oc[1], oc[3], oc[12], oc[14]]) {

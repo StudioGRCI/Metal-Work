@@ -949,10 +949,16 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   tarjeta aprobada se iba al ponerse la pantalla al día, la siguiente subía con
   su «Aprobar» debajo del dedo y un segundo toque aprobaba otra orden, sin que
   nada dijera qué había pasado (2026-12-23). La fila decidida conserva su lugar
-  y cambia sus botones por lo que quedó, con el cursor ahí si se quedó sin
-  lugar; la que vuelve (la aprobada a la que le subieron el precio) vuelve con
-  sus botones. Se prueba con el dedo, por coordenadas y con el segundo toque
-  apenas se repinta: `probar-toque-de-mas.mjs`.
+  y su alto, y cambia sus botones por lo que quedó, con el cursor ahí si se
+  quedó sin lugar. Manda el orden que ya está a la vista, no el que trae el
+  servidor: la que vuelve (la aprobada a la que le subieron el precio) vuelve a
+  su sitio con sus botones; puesta al final, como la traía la base, arrastraba a
+  las decididas, la lista saltaba y dos toques volvían a aprobar dos órdenes. El
+  estado que da la base (`comoQuedaron`) manda sobre lo que se dijo: aprobada y
+  anulada en la misma pantalla, la tarjeta seguía diciendo «ya puede enviarla al
+  proveedor». Lo que pide hacer algo «antes de aprobarla» va en
+  `MientrasEspera`. Se prueba con el dedo, por coordenadas y con el segundo
+  toque apenas se repinta: `probar-toque-de-mas.mjs`.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.
   Los estados marcables llevan `aria-pressed`.
 
