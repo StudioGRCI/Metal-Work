@@ -22,7 +22,7 @@ revoke all on function public.emitir_compra_del_requerimiento(
 
 comment on function public.emitir_compra_del_requerimiento(
   uuid, uuid, smallint[], uuid, text, jsonb, date, text, integer, text, boolean) is
-  'Cerrada a las cuentas (migración 20270122100000): la orden de un RQ se emite con emitir_compra_de_requerimientos, que enlaza cada insumo con su línea y cuida la unidad en que se pidió.';
+  'Cerrada a las cuentas (migración 20270125100000): la orden de un RQ se emite con emitir_compra_de_requerimientos, que enlaza cada insumo con su línea y cuida la unidad en que se pidió.';
 
 -- La de hoy sigue abierta, o Logística se quedaría sin «Generar OC».
 do $$

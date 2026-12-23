@@ -276,7 +276,7 @@ $$;
 
 -- La orden de compra de un solo RQ, para los checks que solo necesitan una orden
 -- ya hecha. La función que la arma está cerrada a las cuentas desde la migración
--- 20270122100000 (check 664): este ayudante la llama como dueño, con la sesión
+-- 20270125100000 (check 664): este ayudante la llama como dueño, con la sesión
 -- de quien compra. Lo que se quiera probar de «Generar OC» se prueba con
 -- `emitir_compra_de_requerimientos`, que es la que usa la pantalla.
 create or replace function test.compra_de_un_rq(

@@ -1,4 +1,4 @@
--- La función de antes para comprar un solo RQ quedó cerrada (migración 20270122100000).
+-- La función de antes para comprar un solo RQ quedó cerrada (migración 20270125100000).
 --
 --   1. Las dos cuentas que compran —Logística y la administradora— no la pueden
 --      llamar por fuera de la pantalla, y el RQ queda como estaba.
