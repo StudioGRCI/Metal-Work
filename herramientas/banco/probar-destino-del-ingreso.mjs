@@ -13,14 +13,13 @@ const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1243/
 const CORREO = 'almacen.local@metalwork.test'
 if (!CLAVE) throw new Error('Falta BANCO_CLAVE')
 
-const { origin: CASA, host } = new URL(BASE)
+const { origin: CASA, host, hostname, protocol } = new URL(BASE)
 const FUERA = [
   'https://otro.test/a',
   '//otro.test/a',
   '///otro.test/a',
   '/\\otro.test/a',
   '\\\\otro.test/a',
-  '/.//otro.test/a',
   '/x/..//otro.test/a',
   '/%2e//otro.test/a',
   '/./\\otro.test/a',
@@ -30,15 +29,22 @@ const FUERA = [
   'http:otro.test/a',
   `${CASA}@otro.test/a`,
   `${CASA}//otro.test/a`,
-  `https://${host}.otro.test/a`,
+  `https://${hostname}.otro.test/a`,
   'javascript:alert(1)',
   'data:text/html,hola',
   'https://[otro',
 ]
 const DENTRO = [
+  // Lo que es de la casa y no es una pantalla va al inicio.
+  ['/.//otro.test/a', '/'],
+  [`blob:${CASA}/a`, '/'],
+  ['/auth/salir', '/'],
+  ['/auth/sesion', '/'],
+  ['/ingresar?motivo=inactivo', '/'],
   ['/almacen/inventario?q=perno&vista=todos#lista', '/almacen/inventario?q=perno&vista=todos#lista'],
   ['/almacen/kardex', '/almacen/kardex'],
   ['almacen/kardex', '/almacen/kardex'],
+  [`${protocol}//alguien:algo@${host}/almacen/kardex`, '/almacen/kardex'],
   ['', '/'],
 ]
 const fallas = []

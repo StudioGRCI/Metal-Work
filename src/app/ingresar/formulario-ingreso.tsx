@@ -15,16 +15,17 @@ import { createClient } from '@/lib/supabase/client'
  * sistema justo después de escribir su contraseña, con la confianza de venir de
  * la pantalla de la empresa.
  *
- * Se devuelve la dirección completa que se comprobó, no solo su ruta: la ruta la
- * volvía a leer el navegador, y `/.//otro-sitio`, que resuelta es de la casa, da
- * la ruta `//otro-sitio`, que sola es otro sitio (auditoría del 2026-12-23). Por
- * lo mismo no se mira cómo empieza el texto: `/\otro-sitio` se lee igual.
+ * Se arma con la casa y la ruta ya resuelta, no con el texto que llegó: la ruta
+ * de `/.//otro-sitio` es `//otro-sitio`, que el navegador volvía a leer como otro
+ * sitio (auditoría del 2026-12-23). Lleva al inicio lo que no es una pantalla: una
+ * ruta con `//` delante, un `blob:` de la casa, `/auth/…` y el ingreso mismo, que
+ * con `?motivo=` diría algo falso de la cuenta.
  */
 function destinoSeguro(ruta: string): string {
   const casa = window.location.origin
   try {
-    const destino = new URL(ruta, casa)
-    if (destino.origin === casa && !destino.pathname.startsWith('//')) return destino.href
+    const { origin, pathname, search, hash } = new URL(ruta, casa)
+    if (origin === casa && /^\/(?!\/|auth\/|ingresar)/.test(pathname)) return casa + pathname + search + hash
   } catch {
     // Lo que no es una dirección lleva al inicio.
   }
