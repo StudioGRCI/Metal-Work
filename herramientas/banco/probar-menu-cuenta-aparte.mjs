@@ -17,7 +17,8 @@
  *      es y nada cambia de sitio.
  *   6. Si la conexión se corta a media carga, no se queda «contando»: a los 30 s
  *      dice que no se pudo, también en «Te toca», y «Volver a cargar» lo trae.
- *   7. Si las cuentas llegan antes que la pantalla, no la hacen empezar de nuevo.
+ *   7. Si las cuentas llegan antes que la pantalla, no la hacen empezar de nuevo;
+ *      abrir «Más» mientras carga, tampoco.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO, CAPTURAS,
  * BANCO_BASE, BANCO_CHROMIUM. `SOLO=1,3` corre esas partes.
@@ -286,6 +287,10 @@ const partes = {
       await cajon.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
       const alto = await cajon.evaluate((e) => Math.round(e.getBoundingClientRect().height)).catch(() => 0)
       comprobar(/Vuelve a cargar/.test(await cajon.innerText().catch(() => '')) && alto > 0 && alto <= 18, `y el cajón «Más» dice cómo se arregla, en un renglón (${alto} px)`)
+      await pagina.setViewportSize({ width: 320, height: 640 })
+      const angosto = await cajon.evaluate((e) => Math.round(e.getBoundingClientRect().height)).catch(() => 0)
+      comprobar(angosto > 0 && angosto <= 18, `también en un teléfono de 320 (${angosto} px)`)
+      await pagina.setViewportSize({ width: 390, height: 844 })
       await pagina.screenshot({ path: join(CAPTURAS, 'menu-cuenta-aparte-sin-senal-390.png') })
       await pagina.keyboard.press('Escape')
       await noLlego.getByRole('button', { name: 'Volver a cargar' }).click()
@@ -320,6 +325,13 @@ const partes = {
       const mientras = await pagina.evaluate(() => ({ cargando: document.querySelector('main h1') === null, elMismo: window.__esqueleto?.isConnected === true }))
       comprobar(mientras.cargando, `${medida.width}: las cuentas llegaron con la pantalla todavía en camino`)
       comprobar(mientras.elMismo, `${medida.width}: y lo que mandó el servidor sigue en su sitio, sin armarse otra vez`)
+      if (medida.width === 390) {
+        await pagina.locator(`${menu} button`).tap()
+        await pagina.waitForSelector('[role="dialog"] nav[aria-label="Menú principal"]')
+        const conMas = await pagina.evaluate(() => document.querySelector('main h1') === null && window.__esqueleto?.isConnected === true)
+        comprobar(conMas, '390: abrir «Más» mientras carga tampoco la arma otra vez')
+        await pagina.keyboard.press('Escape')
+      }
       await pagina.waitForSelector('main h1', { timeout: 20000 })
       comprobar(errores.length === 0, `${medida.width}: abre sin errores en la consola${errores.length ? `: ${errores[0]}` : ''}`)
       await contexto.close()

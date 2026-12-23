@@ -2,7 +2,6 @@ import { cookies } from 'next/headers'
 
 import { VisorDeArchivos } from '@/components/archivos/visor-de-archivos'
 import { BarraInferior } from '@/components/estructura/barra-inferior'
-import { ContextoMenu } from '@/components/estructura/contexto-menu'
 import { BarraLateral } from '@/components/estructura/barra-lateral'
 import { BarraSuperior } from '@/components/estructura/barra-superior'
 import { CuentaDeLaPestana } from '@/components/estructura/cuenta-de-la-pestana'
@@ -35,7 +34,7 @@ export default async function LayoutAplicacion({ children }: LayoutProps<'/'>) {
   const avisos = avisosDeLaCampana()
 
   return (
-    <ContextoMenu><PendientesDelMenu cuentas={cuentas} rutas={rutas}><div className="flex min-h-dvh flex-col">
+    <PendientesDelMenu cuentas={cuentas} rutas={rutas}><div className="flex min-h-dvh flex-col">
       <CuentaDeLaPestana usuario={perfil.id} puesto={perfil.puesto} nombre={`${perfil.nombres} ${perfil.apellidos}`} />
       <BarraSuperior avisos={avisos} />
       <AvisoInstalar />
@@ -61,7 +60,7 @@ export default async function LayoutAplicacion({ children }: LayoutProps<'/'>) {
       <BarraInferior plegado={plegado} usuario={perfil.id} permisos={perfil.permisos} esAdmin={esAdmin} rolCodigo={perfil.rol.codigo}>
         <PerfilMenu puesto={perfil.puesto} rol={perfil.rol.nombre} />
       </BarraInferior>
-    </div></PendientesDelMenu></ContextoMenu>
+    </div></PendientesDelMenu>
   )
 }
 

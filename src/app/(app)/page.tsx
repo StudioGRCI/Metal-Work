@@ -80,11 +80,11 @@ export default async function PaginaDashboard() {
         {/* Lo que espera sale en cuanto se cuenta, sin aguardar las cifras. Al
             revés no: «Te toca» mide lo que haya, y las cifras que salieran
             antes se correrían al llegar él. Por eso van adentro. */}
-        <SiNoLlega falta={llevaCuentas ? 'contar lo que te espera ni leer tus cifras' : 'leer tus cifras'}>
+        <SiNoLlega aviso={llevaCuentas ? 'No se pudo contar lo que te espera ni leer tus cifras' : 'No se pudieron leer tus cifras'}>
           <Suspense fallback={<>{llevaCuentas && <ContandoTeToca hizoSeguir={hizoSeguir} />}<EsqueletoCifras /></>}>
             {llevaCuentas && <LoQueTeToca perfil={perfil} modulos={modulos} hizoSeguir={hizoSeguir} />}
             <Llego />
-            <SiNoLlega falta="leer tus cifras">
+            <SiNoLlega aviso="No se pudieron leer tus cifras">
               <Suspense fallback={<EsqueletoCifras />}>
                 <LoDelArea area={area} />
                 {llevaOrdenes && <OrdenesDelTaller perfil={perfil} />}

@@ -19,7 +19,7 @@ const YaLlego = createContext<() => void>(() => undefined)
  * hasta que llega lo suyo, y no puede contar el tiempo—, y `<Llego />`, al final
  * de lo que va adentro, dice que ya está.
  */
-export function SiNoLlega({ falta, children }: { /** Lo que no llegó, para «No se pudo …»: «contar lo que te espera». */ falta: string; children: ReactNode }) {
+export function SiNoLlega({ aviso, children }: { /** Lo que no se pudo, sin el porqué: «No se pudieron leer tus cifras». */ aviso: string; children: ReactNode }) {
   const [estado, setEstado] = useState<'esperando' | 'llego' | 'no llego'>('esperando')
   const llego = useCallback(() => setEstado('llego'), [])
 
@@ -35,7 +35,7 @@ export function SiNoLlega({ falta, children }: { /** Lo que no llegó, para «No
       {noLlego && (
         <Tarjeta role="alert" data-no-llego="" className="flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="min-w-0 flex-1 basis-60 text-sm text-texto">
-            No se pudo {falta}: no llegó la respuesta.
+            {aviso}: no llegó la respuesta.
           </p>
           <Boton type="button" variante="secundario" onClick={() => window.location.reload()}>
             <RotateCw aria-hidden className="size-4" />

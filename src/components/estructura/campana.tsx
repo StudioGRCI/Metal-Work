@@ -90,18 +90,19 @@ export function Campana({ avisos }: { avisos: Promise<AvisosDeLaCampana | null> 
             </div>
             {error && <p role="alert" className="m-3 rounded-xl bg-peligro-suave p-3 text-sm text-peligro">{error}</p>}
 
-            {lista.length === 0 ? (
-              // Región de estado: con la lista abierta mientras se lee, el lector oye en qué quedó.
-              <div role="status" className="px-3 py-6">
-                {primeraVez ? (
-                  <SinDatos compacto titulo="Leyendo tus avisos…" />
-                ) : fallo ? (
-                  <SinDatos compacto titulo="No se pudieron leer tus avisos" descripcion="Vuelve a cargar la pantalla para verlos." />
-                ) : (
-                  <SinDatos compacto titulo="No hay avisos" descripcion="Acá llega lo que pasa en tu área." />
-                )}
-              </div>
-            ) : (
+            {/* Siempre puesta: con la lista abierta mientras se lee, el lector oye en qué quedó, también si llegan avisos. */}
+            <div role="status" className={lista.length === 0 ? 'px-3 py-6' : 'sr-only'}>
+              {lista.length > 0 ? (
+                `${lista.length} ${lista.length === 1 ? 'aviso' : 'avisos'} en la lista`
+              ) : primeraVez ? (
+                <SinDatos compacto titulo="Leyendo tus avisos…" />
+              ) : fallo ? (
+                <SinDatos compacto titulo="No se pudieron leer tus avisos" descripcion="Vuelve a cargar la pantalla para verlos." />
+              ) : (
+                <SinDatos compacto titulo="No hay avisos" descripcion="Acá llega lo que pasa en tu área." />
+              )}
+            </div>
+            {lista.length > 0 && (
               <ul>
                 {lista.map((a) => {
                   const contenido = (

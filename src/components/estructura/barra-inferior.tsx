@@ -3,8 +3,7 @@
 import { LayoutGrid } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { type ReactNode } from 'react'
-import { useContextoMenu } from './contexto-menu'
+import { useState, type ReactNode } from 'react'
 
 import { AvisosEnElCelular } from '@/components/estructura/avisos-en-el-celular'
 import { conLoQueEspera, GloboSobreElIcono } from '@/components/estructura/globo'
@@ -45,7 +44,7 @@ export function BarraInferior({
 }) {
   const ruta = usePathname()
   const busqueda = useSearchParams()
-  const { abierto, abrir: setAbierto } = useContextoMenu()
+  const [abierto, setAbierto] = useState(false)
 
   const visibles = menuDe(permisos, esAdmin, rolCodigo).flatMap((g) => g.items)
   const pestanas = pestanasDe(permisos, esAdmin, rolCodigo)

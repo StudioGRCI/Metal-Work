@@ -167,8 +167,9 @@ export function NavegacionLista({
                     llegar. Dicho en cada entrada, el menú bajaba hasta 180 px cuando la cuenta fallaba. */}
                 {indice === 0 && (espera.primeraVez || espera.falla) && (
                   <span data-aviso-cuentas="" title={espera.falla ? 'Vuelve a cargar la pantalla para contarlo otra vez.' : undefined} className="font-normal tracking-normal text-texto-suave">
-                    {/* Cómo se arregla, a la vista donde cabe: el cajón «Más» del teléfono no tiene dónde pasar el puntero. */}
-                    {espera.falla ? `«!»: no se pudo contar${compacto ? '' : '. Vuelve a cargar.'}` : 'Contando lo pendiente…'}
+                    {/* Cómo se arregla, a la vista en el cajón «Más» del teléfono, que no tiene dónde pasar el puntero.
+                        Corto: a 320 px un renglón de más bajaba la lista entera. */}
+                    {!espera.falla ? 'Contando lo pendiente…' : compacto ? '«!»: no se pudo contar' : '«!»: sin contar. Vuelve a cargar.'}
                   </span>
                 )}
               </p>
