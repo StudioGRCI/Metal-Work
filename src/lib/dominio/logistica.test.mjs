@@ -141,7 +141,7 @@ test('la OC de un área no va a recojo y dice quién la recibe', () => {
   assert.equal(situacionCompra({ ...aprobada, area: 'Recursos Humanos' }).etiqueta, 'La recibe Recursos Humanos')
   assert.equal(situacionCompra({ ...aprobada, area: 'Recursos Humanos', recibida_en: '2026-12-04T10:00:00Z' }).etiqueta, 'Recibida por Recursos Humanos')
   assert.equal(situacionCompra({ ...aprobada, aprobacion: 'POR_APROBAR', area: 'Contabilidad' }).etiqueta, 'Espera a Gerencia')
-  // La que Almacén observó y se completó después ya no se lee como un problema.
+  // La que Almacén observó porque faltaba y se completó después ya no se lee como un problema.
   const observada = { ...aprobada, recojo: 'DEJADO', validacion: 'OBSERVADO' }
   assert.deepEqual(situacionCompra(observada), { etiqueta: 'Observada por Almacén', tono: 'peligro' })
   assert.deepEqual(situacionCompra({ ...observada, completa: true }), { etiqueta: 'Llegó completa', tono: 'exito' })

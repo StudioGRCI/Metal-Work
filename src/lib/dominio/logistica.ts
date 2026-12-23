@@ -75,7 +75,7 @@ export function situacionCompra(c: {
   /** La OC de un área administrativa (migración 20261204420000): la recibe el área, no el almacén. */
   area?: string | null
   recibida_en?: string | null
-  /** Ya no le falta llegar nada (`completa_en` de su plazo): lo que Almacén observó al recibirla ya llegó. */
+  /** Lo que Almacén observó fue que faltaba, y ya no le falta llegar nada (`completa_en` de su plazo). La que llegó entera y con una nota sigue observada: eso lo resuelve Logística. */
   completa?: boolean
 }): { etiqueta: string; tono: Tono } {
   if (c.aprobacion === 'POR_APROBAR') return { etiqueta: 'Espera a Gerencia', tono: 'aviso' }

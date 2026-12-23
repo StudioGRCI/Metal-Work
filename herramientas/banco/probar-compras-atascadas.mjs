@@ -220,9 +220,10 @@ async function recibirLoQueFalta(ancho, oc, sinEntregar, completa) {
   const aviso = alm.getByRole('status').filter({ hasText: /Cuando llegue lo que falta, recíbelo en el Control de compras/ })
   await aviso.first().waitFor({ timeout: 20000 }).catch(() => {})
   comprobar((await aviso.count()) >= 1, 'validada en parte, el aviso dice dónde se recibe lo que falta')
-  await capturar(alm, `compras-atascadas-${ancho}-01-kardex-validado.png`, aviso.first())
+  // Antes de la captura, que centra el aviso.
   const aLaVista = await aviso.first().evaluate((el) => { const r = el.getBoundingClientRect(); return document.activeElement === el && r.top >= 0 && r.bottom <= innerHeight }).catch(() => false)
   comprobar(aLaVista, 'el aviso queda a la vista y con el cursor')
+  await capturar(alm, `compras-atascadas-${ancho}-01-kardex-validado.png`, aviso.first())
   comprobar((await hasta(() => entro(oc), (n) => n > 0)) === 12, 'entraron 12 de 20')
 
   // El aviso lleva a esa OC en el control.
@@ -276,6 +277,20 @@ async function recibirLoQueFalta(ancho, oc, sinEntregar, completa) {
   const alFinal = limpio(await alm.locator(`tr[data-compra="${oc.numero}"]`).first().innerText())
   comprobar(/Llegó(?! una parte)/.test(alFinal) && (await alm.locator(`[data-recibir-sin-entrega="${oc.numero}"]`).count()) === 0, 'completa, la fila dice «Llegó» y no ofrece recibir nada más')
   await capturar(alm, `compras-atascadas-${ancho}-04-control-llego.png`)
+
+  // Logística: la que se completó ya no es un problema; la que llegó entera con una nota sigue siéndolo, y se lee cuál.
+  const log = await sesion('logistica', ancho)
+  const enLaLista = async (c) => {
+    await ir(log, `/compras/ordenes?q=${encodeURIComponent(c.numero)}`)
+    return log.locator(`tr[data-compra="${c.numero}"]`).first()
+  }
+  const lista = limpio(await (await enLaLista(oc)).innerText())
+  comprobar(/Llegó completa/.test(lista) && !/Observada por Almacén/.test(lista), 'en Órdenes de compra, la que se completó dice «Llegó completa»')
+  const observada = await enLaLista(completa)
+  const deLaNota = limpio(await observada.innerText())
+  comprobar(/Observada por Almacén/.test(deLaNota) && /Almacén anotó: Llegaron todas; dos vinieron rayadas/.test(deLaNota), 'y la que llegó entera con una nota sigue observada, con lo que anotó Almacén')
+  await capturar(log, `compras-atascadas-${ancho}-07-ordenes-observada.png`, observada)
+  await sinDesborde(log, 'Órdenes de compra')
 }
 
 // ------------------------------------------------------------ 3. Rechazar la que ya salió

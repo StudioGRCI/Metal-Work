@@ -66,8 +66,8 @@ do $$
 declare
   conocidas constant jsonb := '{
     "lineas_por_recibir_sin_entrega()": ["9677ae829b875aa458f6ac27d6dc93e7", "54b017f5b451378dc74528d32afbed39"],
-    "rechazar_compra(uuid,text)": ["9d568e3c2745de959caf968332ee2979", "c45962b7ff1fbbac9ba5294178e487d3"],
-    "fn_compra_recojo()": ["8e356aa7725140d32ca0f2b0643d33ba", "d10377c700c776af5335ddbbe0a546c5"],
+    "rechazar_compra(uuid,text)": ["9d568e3c2745de959caf968332ee2979", "e774ab6cfa50df96b0021a91f7107385"],
+    "fn_compra_recojo()": ["8e356aa7725140d32ca0f2b0643d33ba", "0bd6e280e82e8fe0d1c0146b5a09b25f"],
     "en_camino_por_material(uuid)": ["c2f72da5969e1e9bf5395fc23116baf6", "92dcd43ed46da51ed3f02d307e0f535c"]
   }';
   firma text;
@@ -256,7 +256,8 @@ begin
   perform set_config('metalwork.rechazando_oc', '', true);
 
   perform public.notificar_a_usuario(v_compra.creado_por, 'Compra rechazada: ' || v_nombre,
-    btrim(p_motivo) || case when v_compra.origen = 'DIRECTA' then ' Emite otra orden si todavía hace falta.'
+    btrim(p_motivo) || case when right(btrim(p_motivo), 1) in ('.', '!', '?') then '' else '.' end
+      || case when v_compra.origen = 'DIRECTA' then ' Emite otra orden si todavía hace falta.'
                             else ' Sus líneas volvieron a quedar pendientes de compra.' end
       || case when v_doc is null then ''
               when v_compra.area_id is null then ' Tiene anexada la factura ' || v_doc || ': anúlala en Adquisiciones, para que Contabilidad no la registre.'
@@ -303,7 +304,7 @@ begin
                                                       where p.orden_compra_id = new.id and p.posicion is not null))) then
     perform public.avisar_a_quien_tiene('compras.recojo',
       case when new.recojo = 'RECOGIDO' then 'Ya puedes dejar la ' else 'Ya puedes recoger la ' end || public.nombre_de_oc(new.numero, new.referencia),
-      new.proveedor || '. Gerencia ya aprobó lo que Logística corrigió.', '/recojos', new.id, null);
+      rtrim(new.proveedor, '.') || '. Gerencia ya aprobó lo que Logística corrigió.', '/recojos', new.id, null);
   end if;
 
   -- Las señales y el recojo que queda en nulo se comparan con «is not distinct

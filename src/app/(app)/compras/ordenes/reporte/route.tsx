@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
       return null
     }),
   ])
-  const enQueVa = (c: OrdenCompraListada) => situacionCompra({ ...c, completa: Boolean(plazos?.get(c.id)?.completa_en) }).etiqueta
+  const enQueVa = (c: OrdenCompraListada) => situacionCompra({ ...c, completa: Boolean(plazos?.get(c.id)?.completa_en) && !c.observada_entera }).etiqueta
   const precioDe = (c: OrdenCompraListada) => {
     if (!precios) return 'No se pudo comparar'
     const lineas: PrecioAnterior[] = precios.get(c.id) ?? []
