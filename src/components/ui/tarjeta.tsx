@@ -20,6 +20,7 @@ export function TarjetaCabecera({
   descripcion,
   ayuda,
   acciones,
+  imagen,
   className,
 }: {
   titulo: React.ReactNode
@@ -31,10 +32,22 @@ export function TarjetaCabecera({
    */
   ayuda?: React.ReactNode
   acciones?: React.ReactNode
+  /** La imagen de lo que es la tarjeta, a la izquierda del título (el diseño de un código interno). */
+  imagen?: React.ReactNode
   className?: string
 }) {
   const texto = descripcion && <p className="mt-0.5 text-xs text-texto-suave">{descripcion}</p>
   const h2 = <h2 className="text-[15px] leading-snug font-semibold text-texto">{titulo}</h2>
+  const textos = ayuda ? (
+    <TituloConAyuda ayuda={ayuda} nombre={typeof titulo === 'string' ? titulo : undefined} descripcion={texto} claseAyuda="text-xs">
+      {h2}
+    </TituloConAyuda>
+  ) : (
+    <>
+      {h2}
+      {texto}
+    </>
+  )
   return (
     // Las acciones bajan de línea cuando no caben al lado del título. Sin eso, en
     // el teléfono un botón que no parte línea ensanchaba la tarjeta, y con ella
@@ -44,15 +57,13 @@ export function TarjetaCabecera({
       <div className="min-w-0 flex-1 basis-60">
         {/* Un punto más que el texto de adentro: al mismo tamaño, «Cliente y
             unidad» se leía como una fila más de la tarjeta y no como su nombre. */}
-        {ayuda ? (
-          <TituloConAyuda ayuda={ayuda} nombre={typeof titulo === 'string' ? titulo : undefined} descripcion={texto} claseAyuda="text-xs">
-            {h2}
-          </TituloConAyuda>
+        {imagen ? (
+          <div className="flex items-start gap-3">
+            {imagen}
+            <div className="min-w-0 flex-1">{textos}</div>
+          </div>
         ) : (
-          <>
-            {h2}
-            {texto}
-          </>
+          textos
         )}
       </div>
       {/* Y si ni en su propia línea caben, se parten dentro de la tarjeta: los

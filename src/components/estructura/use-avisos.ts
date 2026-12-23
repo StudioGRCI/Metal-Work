@@ -59,8 +59,9 @@ export function useAvisos(sinLeer: number, alAbrir?: () => void) {
         if (typeof id !== 'string') leerAqui(null)
         else if (datos.get('sin_leer')) leerAqui(id)
       }
+      // El de la base: el que se pintó puede ser de antes de que se corrigiera su código.
       const ruta = datos.get('ruta')
-      return { ok: true, datos: { destino: typeof ruta === 'string' ? destinoAviso(ruta, null) : null, abrir: typeof id === 'string' } }
+      return { ok: true, datos: { destino: resultado.datos?.destino ?? (typeof ruta === 'string' ? destinoAviso(ruta, null) : null), abrir: typeof id === 'string' } }
     } catch (e) {
       return { ok: false, error: motivoDelFallo(e, 'No se pudo guardar la lectura. Comprueba tu conexión y vuelve a intentarlo.') }
     }

@@ -36,6 +36,7 @@ import { leerListaDeCodigos, sumarCodigosDeDiseno } from '@/lib/datos/codigos-in
 import { codigosDeDiseno, etapasDeCodigo, planosDeCodigo } from '@/lib/datos/diseno-codigos'
 import { listarGastoPorCodigo } from '@/lib/datos/gasto-por-codigo'
 import { pendientesGlobales } from '@/lib/datos/pendientes-globales'
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { consolidado, sumaEnLaCaja } from '@/lib/dominio/caja'
 import { CODIGO_SIN_AVANCE, costoDelCodigo, enlaceCodigo } from '@/lib/dominio/codigos-internos'
 import { faltaDelServicio } from '@/lib/dominio/detraccion'
@@ -190,15 +191,15 @@ const marcasDeHoy = (c: Contexto) =>
 const bajoMinimo = (c: Contexto) =>
   c.una('minimo', async () => {
     const [minimos, existencias] = await Promise.all([
-      c.supabase.from('materiales').select('id, stock_minimo').not('stock_minimo', 'is', null).eq('activo', true).limit(5000),
-      c.supabase.from('v_existencias_materiales').select('material_id, existencia').limit(5000),
+      todasLasFilas(() => c.supabase.from('materiales').select('id, stock_minimo').not('stock_minimo', 'is', null).eq('activo', true), ['id']),
+      todasLasFilas(() => c.supabase.from('v_existencias_materiales').select('material_id, existencia'), ['material_id']),
     ])
     fallo(minimos)
     fallo(existencias)
-    const saldo = new Map((existencias.data ?? []).map((e) => [e.material_id, num(e.existencia)]))
-    const conSaldo = (existencias.data ?? []).filter((e) => num(e.existencia) > 0).length
+    const saldo = new Map(existencias.data.map((e) => [e.material_id, num(e.existencia)]))
+    const conSaldo = existencias.data.filter((e) => num(e.existencia) > 0).length
     // Como en el kardex: cuenta el que tiene kardex y quedó por debajo de su mínimo.
-    const bajo = (minimos.data ?? []).filter((m) => saldo.has(m.id) && (saldo.get(m.id) ?? 0) < num(m.stock_minimo)).length
+    const bajo = minimos.data.filter((m) => saldo.has(m.id) && (saldo.get(m.id) ?? 0) < num(m.stock_minimo)).length
     return { bajo, conSaldo }
   })
 
@@ -457,18 +458,31 @@ const CIFRAS = {
   facturado_y_cobrado: {
     ruta: '/codigos-internos?costeo=todos',
     calcular: async (c) => {
-      const r = await todas((d, h) => c.supabase.from('v_facturas_venta').select('moneda, total, cobrado, saldo, cancelada').is('anulada_en', null).order('id').range(d, h))
+      const r = await todas((d, h) => c.supabase.from('v_facturas_venta').select('moneda, total, cobrado, saldo').is('anulada_en', null).order('id').range(d, h))
       fallo(r)
-      const pen = (r.data ?? []).filter((f) => f.moneda !== 'USD')
-      const facturado = pen.reduce((n, f) => n + num(f.total), 0)
-      const cobrado = pen.reduce((n, f) => n + num(f.cobrado), 0)
-      const parte = parteDe(cobrado, facturado)
-      return {
-        titulo: 'Facturado',
-        valor: moneda(facturado),
-        pie: parte === null ? 'nada facturado todavía' : `cobrado ${moneda(cobrado)} (${porcentaje(parte)}) · por cobrar ${moneda(facturado - cobrado)}`,
-        icono: ReceiptText,
-      }
+      // Cada moneda con su suma: no se convierten ni se juntan. Lo que falta
+      // cobrar es el saldo de cada factura y no la resta: la que se dio por
+      // cancelada con un cobro menor ya no debe nada.
+      const monedas = (['PEN', 'USD'] as const).map((codigo) => {
+        const suyas = r.data.filter((f) => (f.moneda === 'USD' ? 'USD' : 'PEN') === codigo)
+        const suma = (columna: 'total' | 'cobrado' | 'saldo') => suyas.reduce((n, f) => n + num(f[columna]), 0)
+        return { codigo, facturado: suma('total'), cobrado: suma('cobrado'), saldo: suma('saldo') }
+      })
+      const [pen, usd] = monedas
+      const conFacturas = monedas.filter((m) => m.facturado > 0)
+      const enCadaMoneda = (texto: (m: (typeof monedas)[number]) => string) => conFacturas.map(texto).join(' y ')
+      const pie =
+        conFacturas.length === 0
+          ? 'nada facturado todavía'
+          : [
+              conFacturas.some((m) => m.cobrado > 0)
+                ? `cobrado ${enCadaMoneda((m) => `${moneda(m.cobrado, m.codigo)} (${porcentaje(parteDe(m.cobrado, m.facturado))})`)}`
+                : 'sin cobros todavía',
+              `por cobrar ${enCadaMoneda((m) => moneda(m.saldo, m.codigo))}`,
+            ].join(' · ')
+      const cifra = soles(pen.facturado, usd.facturado, pie)
+      // Con las dos monedas el tramo pasa del renglón: que no se parta entre «US$» y su monto, ni entre el número y su «%».
+      return { titulo: 'Facturado', ...cifra, pie: cifra.pie?.replace(/(S\/|US\$) /g, '$1\u00a0').replace(/ %/g, '\u00a0%'), icono: ReceiptText }
     },
   },
 
@@ -737,17 +751,18 @@ const CIFRAS = {
   reportes_del_mes: {
     ruta: '/reportes-diarios',
     calcular: async (c) => {
-      let consulta = c.supabase
-        .from('reportes_diarios')
-        .select('anulado_en, observado_en, visto_gerencia_en, visto_rrhh_en')
-        .gte('fecha', c.mes)
-        .is('anulado_en', null)
-        .limit(2000)
       // El supervisor ve los suyos; RR. HH. y Gerencia, los de todos.
-      if (!puede(c.perfil, 'reporte_diario.ver')) consulta = consulta.eq('registrado_por', c.perfil.id)
-      const r = await consulta
+      const soloLosSuyos = !puede(c.perfil, 'reporte_diario.ver')
+      const r = await todasLasFilas(() => {
+        const consulta = c.supabase
+          .from('reportes_diarios')
+          .select('anulado_en, observado_en, visto_gerencia_en, visto_rrhh_en')
+          .gte('fecha', c.mes)
+          .is('anulado_en', null)
+        return soloLosSuyos ? consulta.eq('registrado_por', c.perfil.id) : consulta
+      }, ['id'])
       fallo(r)
-      const filas = r.data ?? []
+      const filas = r.data
       // Cada estado con su cuenta: el supervisor ve su observado y RR. HH. lo que espera validar.
       const cuenta = (estado: ReturnType<typeof estadoDeReporte>) => filas.filter((f) => estadoDeReporte(f) === estado).length
       const observados = cuenta('OBSERVADO')

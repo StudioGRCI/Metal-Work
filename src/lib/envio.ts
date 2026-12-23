@@ -999,7 +999,7 @@ export function useAccion<T = never>(
     if (yaEntro) entro()
     else if (desdeVentana && ventana !== vecesQueSeCerro() && !seDiceJuntoAlBoton.has(accion)) noEntro(salida.error)
     if (alDiaYa) iniciar(() => refrescarSiEsDeLaPestana(router))
-    const ponerAlDia = refrescar && !alDiaYa && (yaEntro || (pudoEntrar && desdeVentana))
+    const ponerAlDia = refrescar && !alDiaYa && (yaEntro || salida.alCerrarSePoneAlDia || (pudoEntrar && desdeVentana))
     if (!desdeVentana) {
       if (yaEntro) alYaEntrar?.()
       if (siSeVa) {
@@ -1023,6 +1023,9 @@ export function useAccion<T = never>(
     // con la señal lenta la ventana que se volvía a abrir salía trabada con el
     // «ya quedó» del envío anterior. Sin otra ventana, el rechazo se queda.
     if (yaEntro || hayVentanaAbierta()) soltar()
+    // La que se volvió a abrir puede ser la del mismo documento, que ya no está
+    // por pagar: repintar ahora se la llevaba sin aviso. Se deja para cuando se cierre.
+    if (ponerAlDia && salida.alCerrarSePoneAlDia && !yaEntro && alCerrarLaVentana(() => refrescarSiEsDeLaPestana(router))) return
     if (ponerAlDia) iniciar(() => refrescarSiEsDeLaPestana(router))
   }
 

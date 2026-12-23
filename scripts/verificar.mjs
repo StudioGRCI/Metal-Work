@@ -9,6 +9,7 @@ const pasos = [
   ['tipos de Next', 'node_modules/next/dist/bin/next', ['typegen']],
   ['TypeScript', 'node_modules/typescript/lib/tsc.js', ['--noEmit']],
   ['ESLint', 'node_modules/eslint/bin/eslint.js', []],
+  ['números de migración', 'scripts/migraciones-repetidas.mjs', []],
 ]
 
 let fallos = 0

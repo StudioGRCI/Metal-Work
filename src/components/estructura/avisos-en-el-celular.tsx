@@ -659,8 +659,11 @@ export function AbrirAvisoDelCelular({ usuario }: { usuario: string }) {
       navegarSiEsDeLaPestana(router, '/avisos', desde)
       return
     }
+    // El enlace que salió al celular puede ser de antes de que se corrigiera su código: vale el de la base.
+    let destino = destinoAviso(m.ruta ?? null, m.origen ?? null)
     try {
       const leido = await marcarAvisoLeido(m.id, laCompilacionDeLaPestana())
+      if (leido.ok) destino = leido.datos?.destino ?? destino
       // Desde otro despliegue no se pinta leído aquí: el aviso recién llegado no
       // está en el número pintado, y restarlo dejaría la campana con uno menos.
       if (leido.ok && leido.datos?.otroDespliegue) anotarQueHuboUnDespliegue()
@@ -669,9 +672,9 @@ export function AbrirAvisoDelCelular({ usuario }: { usuario: string }) {
       // lo dice arriba (aquí no hay aviso propio); lo demás no detiene la ida.
       esDeLaVersionAnterior(e, { sinAvisoPropio: true })
     }
-    const destino = destinoAviso(m.ruta ?? null, m.origen ?? null) ?? '/avisos'
-    buscarLaFilaDelAviso(destino)
-    navegarSiEsDeLaPestana(router, destino, desde)
+    const aDonde = destino ?? '/avisos'
+    buscarLaFilaDelAviso(aDonde)
+    navegarSiEsDeLaPestana(router, aDonde, desde)
   })
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return

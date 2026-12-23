@@ -26,5 +26,11 @@ export async function POST(request: NextRequest) {
   await supabase.auth.signOut()
   const respuesta = NextResponse.redirect(new URL('/ingresar', request.url), { status: 303 })
   if (soltado) respuesta.cookies.delete(GALLETA_DEL_APARATO)
+  // La sesión de este aparato se borra aquí pase lo que pase: con el pase vencido
+  // y el servicio de cuentas caído, `signOut` vuelve sin haberla borrado, y en una
+  // computadora compartida el siguiente entraba con ella.
+  for (const { name } of request.cookies.getAll()) {
+    if (/^sb-.+-auth-token/.test(name)) respuesta.cookies.delete(name)
+  }
   return respuesta
 }

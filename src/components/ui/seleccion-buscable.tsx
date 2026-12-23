@@ -13,6 +13,15 @@ export type OpcionBuscable = {
   detalle?: string | null
 }
 
+/** La caja de una Ventana en la que rueda el campo, si está en una. */
+function cajaQueRueda(campo: HTMLElement): HTMLElement | null {
+  const ventana = campo.closest('[role="dialog"]')
+  for (let e = campo.parentElement; ventana && e && e !== ventana; e = e.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(e).overflowY)) return e
+  }
+  return null
+}
+
 /** Cuántas opciones se pintan de una vez. Con los 500 clientes cargados,
  *  pintarlas todas traba el desplegable en el teléfono del taller. */
 const TOPE = 80
@@ -111,7 +120,10 @@ export function SeleccionBuscable({
       const suelta = !campo.closest('[role="dialog"]')
       const pie = suelta ? document.querySelector('[data-barra-inferior]')?.getBoundingClientRect() : undefined
       const pantalla = vista ? vista.offsetTop + vista.height : window.innerHeight
-      const visible = pie && pie.height > 0 ? Math.min(pantalla, pie.top) : pantalla
+      // El contenido de una Ventana rueda en su propia caja, más corta que la
+      // pantalla: en el monitor la lista cabía en la pantalla y salía cortada por ella.
+      const caja = cajaQueRueda(campo)
+      const visible = Math.min(pantalla, pie && pie.height > 0 ? pie.top : pantalla, caja?.getBoundingClientRect().bottom ?? pantalla)
       ul.style.maxHeight = ''
       if (ul.getBoundingClientRect().bottom > visible) {
         // Medida y no fija: con la app instalada en el iPhone, la barra suma

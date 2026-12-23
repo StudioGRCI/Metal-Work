@@ -2,6 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { catalogosDeMateriales, filtroSinInsumosDeOficina } from '@/lib/datos/materiales'
+import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 
 export type MaterialDeOrden = {
   id: string
@@ -93,15 +94,18 @@ export type CatalogoMateriales = {
  */
 export async function catalogoDeMateriales(ordenId: string): Promise<CatalogoMateriales> {
   const supabase = await createClient()
-  // Los útiles de la oficina no van en el desglose de una OT (pedido 24), y le
-  // quitarían lugar al material del taller dentro de las mil filas.
-  const delTaller = filtroSinInsumosDeOficina().then((sinOficina) => {
-    const consulta = supabase
-      .from('materiales')
-      .select('id, codigo, descripcion, especificacion_tecnica, unidad:unidades_medida(codigo)')
-      .eq('activo', true)
-    return (sinOficina ? consulta.or(sinOficina) : consulta).order('descripcion').limit(1000)
-  })
+  // Los útiles de la oficina no van en el desglose de una OT (pedido 24). El
+  // catálogo se lee entero, de mil en mil: con un tope, los últimos por orden
+  // alfabético no se podían elegir y nada lo decía.
+  const delTaller = filtroSinInsumosDeOficina().then((sinOficina) =>
+    todasLasFilas(() => {
+      const consulta = supabase
+        .from('materiales')
+        .select('id, codigo, descripcion, especificacion_tecnica, unidad:unidades_medida(codigo)')
+        .eq('activo', true)
+      return sinOficina ? consulta.or(sinOficina) : consulta
+    }, ['descripcion', 'id']),
+  )
 
   const [materiales, planos, etapas, areas, catalogos] = await Promise.all([
     delTaller,
@@ -127,7 +131,7 @@ export async function catalogoDeMateriales(ordenId: string): Promise<CatalogoMat
   return {
     categorias: catalogos.categorias,
     unidades: catalogos.unidades,
-    materiales: (materiales.data ?? []).map((m) => {
+    materiales: materiales.data.map((m) => {
       const unidad = m.unidad as { codigo: string } | null
       return {
         id: m.id,

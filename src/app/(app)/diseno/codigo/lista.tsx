@@ -2,6 +2,7 @@ import Link from 'next/link'
 
 import { ListaDxf } from '@/components/codigo-interno/dxf'
 import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
+import { AvisoSinImagenes, MiniaturaDelCodigo } from '@/components/codigo-interno/miniatura-del-codigo'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
@@ -9,6 +10,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { codigosDeDiseno, dxfDeCodigo, otPorCodigo, type CodigoDeDiseno, type DxfDeCodigo, type OtDeCodigo } from '@/lib/datos/diseno-codigos'
+import { imagenesDeCodigos } from '@/lib/datos/imagenes-de-codigo'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { esUnidadDeDiseno, llaveParecido } from '@/lib/dominio/codigos-internos'
@@ -129,12 +131,22 @@ export async function ListaDeCodigosDeDiseno({
   // el seguimiento es de Almacén y del Gerente de producción, que el plan no
   // nombra, y Gerencia en Archivos DXF solo descarga. Si no se puede leer, cada
   // fila lo dice y la lista sigue.
-  const debe = !consulta && completo
-    ? await loQueDebeDiseno(codigos.filter((c) => esUnidadDeDiseno(c.codigo)).map((c) => c.codigo)).catch((e: unknown) => {
-        console.error('[diseno] lo que debe Diseño:', e)
-        return 'sin-leer' as const
-      })
-    : null
+  const deUnidad = codigos.filter((c) => esUnidadDeDiseno(c.codigo)).map((c) => c.codigo)
+  const [debe, imagenes] = await Promise.all([
+    !consulta && completo
+      ? loQueDebeDiseno(deUnidad).catch((e: unknown) => {
+          console.error('[diseno] lo que debe Diseño:', e)
+          return 'sin-leer' as const
+        })
+      : null,
+    // La imagen de cada diseño, que pone el Tramitador: la ven todos los que abren esta lista.
+    imagenesDeCodigos(deUnidad).catch((e: unknown) => {
+      console.error('[diseno] las imágenes de los códigos:', e)
+      return null
+    }),
+  ])
+  // Cuando la mitad ya la tiene, las demás filas guardan su ancho en el monitor: los códigos quedan en columna.
+  const conHueco = codigos.filter((c) => imagenes?.has(c.codigo)).length * 2 >= codigos.length
 
   return (
     <>
@@ -178,6 +190,7 @@ export async function ListaDeCodigosDeDiseno({
               ...filtros.map((f) => ({ valor: f.valor, etiqueta: `${f.etiqueta} (${buscados.filter(f.cumple).length})` })),
             ]}
           />
+          {imagenes === null && <AvisoSinImagenes />}
         </div>
 
         {codigos.length === 0 ? (
@@ -203,7 +216,10 @@ export async function ListaDeCodigosDeDiseno({
                 {soloLectura ? (
                   <div className="rounded-[var(--radius-base)] border border-borde bg-superficie p-3" data-codigo={c.codigo}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <Nombre c={c} veOt={veOt} />
+                      <div className="flex min-w-0 items-start gap-3">
+                        <MiniaturaDelCodigo imagen={imagenes?.get(c.codigo)} hueco={conHueco} />
+                        <Nombre c={c} veOt={veOt} />
+                      </div>
                       <Resumen c={c} vista={vista} />
                     </div>
                     {vista === 'dxf' && c.dxf > 0 && (
@@ -223,7 +239,10 @@ export async function ListaDeCodigosDeDiseno({
                   <div className="rounded-[var(--radius-base)] border border-borde bg-superficie p-3 has-[a:hover]:border-acento">
                     <Link href={enlace(c.codigo, vista)} className="block" data-codigo={c.codigo}>
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <Nombre c={c} veOt={veOt} />
+                        <div className="flex min-w-0 items-start gap-3">
+                          <MiniaturaDelCodigo imagen={imagenes?.get(c.codigo)} hueco={conHueco} />
+                          <Nombre c={c} veOt={veOt} />
+                        </div>
                         <Resumen c={c} vista={vista} />
                       </div>
                     </Link>

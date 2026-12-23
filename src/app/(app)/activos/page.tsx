@@ -14,6 +14,7 @@ import {
   TIPO_POLIZA,
   nombreDelActivo,
   pagoDePoliza,
+  polizaDeLaLista,
   polizaVigente,
   pagadoEnOtraMoneda,
   pagadoEnSuMoneda,
@@ -105,8 +106,8 @@ export default async function PaginaActivos({ searchParams }: PageProps<'/activo
   // Lo que Tesorería tiene por pagar: la póliza que vale de cada activo en uso, sin pago que la cubra.
   const porPagar = enUso.flatMap((a) =>
     (['SOAT', 'SEGURO'] as const).flatMap((tipo) => {
-      const p = polizaVigente(a.polizas, tipo)
-      if (!p || p.vigente_hasta < hoy) return []
+      const p = polizaDeLaLista(a, tipo, hoy)
+      if (!p) return []
       const pago = pagoDePoliza({ monto: p.monto === null ? null : Number(p.monto), moneda: p.moneda }, a.pagos.filter((g) => g.poliza_id === p.id))
       return pago.etiqueta === 'Pagado' ? [] : [{ a, tipo, p, pago }]
     }),

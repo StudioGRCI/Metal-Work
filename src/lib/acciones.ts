@@ -23,6 +23,13 @@ export type ResultadoAccion<T = never> =
        * (`yaSeResolvio`).
        */
       documento?: string
+      /**
+       * El documento ya no está como lo muestra la pantalla de detrás (otra
+       * persona terminó de pagarlo o lo anuló): se pone al día cuando la persona
+       * cierra la ventana. Antes seguía ofreciendo pagar lo que ya no se paga;
+       * con la ventana abierta no, que su botón se va y se la lleva con el motivo.
+       */
+      alCerrarSePoneAlDia?: boolean
     }
 
 /**
@@ -83,6 +90,9 @@ export const yaEntroSinVentana = (mensaje: string, donde = 'la lista ya muestra 
 export const pudoHaberEntrado = (mensaje: string) =>
   mensaje.startsWith('No llegó la respuesta') || /^Antes ya se subió .* y no se sabe si quedó/.test(mensaje)
 
+/** El pedido pudo llegar a la base y la respuesta se perdió: `pudoHaberEntrado` la reconoce. */
+export const SIN_RESPUESTA_DE_LA_BASE = 'No llegó la respuesta de la base; recarga la pantalla y mira si se guardó.'
+
 /**
  * Traduce los errores de Postgres a algo que el usuario del taller entienda.
  * Los triggers del esquema ya lanzan mensajes redactados en español, así que se
@@ -134,7 +144,7 @@ export function mensajeDeError(error: { message: string; code?: string }): strin
   }
   // Con estos, en cambio, el pedido pudo llegar y la respuesta perderse.
   if (error.code?.startsWith('08') || error.code === 'PGRST001' || (!error.code && /fetch failed|network|ECONNRESET|socket hang up|other side closed/i.test(m))) {
-    return 'No llegó la respuesta de la base; recarga la pantalla y mira si se guardó.'
+    return SIN_RESPUESTA_DE_LA_BASE
   }
 
   const check = /violates check constraint "([^"]+)"/.exec(m)
