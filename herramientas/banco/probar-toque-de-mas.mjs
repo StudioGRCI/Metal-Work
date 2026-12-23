@@ -504,7 +504,9 @@ try {
   await punto(...(await centro(oc[12])))
   const alerta = tarjeta(oc[12]).locator('[role="alert"]').filter({ hasText: /./ }).first()
   await alerta.waitFor({ timeout: 15000 }).catch(() => {})
-  comprobar(limpio(await alerta.innerText().catch(() => '')).includes('cambió mientras la mirabas') && (await aprobar(oc[12]).isEnabled()) && (await loQueQuedo(oc[12]).count()) === 0,
+  // El aviso sale antes que la pantalla puesta al día, y hasta entonces el botón gira.
+  const conBotones = await hasta(() => aprobar(oc[12]).isEnabled().catch(() => false), (si) => si, 5000)
+  comprobar(limpio(await alerta.innerText().catch(() => '')).includes('cambió mientras la mirabas') && conBotones && (await loQueQuedo(oc[12]).count()) === 0,
     'la que la base no deja aprobar sigue con sus botones y lo dice en rojo')
 
   // ---------------------------------------------- 10. Lo que da la base manda sobre lo que se dijo
