@@ -954,6 +954,37 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
 - Marcar de a uno (un check, un V°B°) es un `<form>` mínimo por casilla con
   campos ocultos — sin modal, sin recargar el formulario entero (ver
   `ficha-taller.tsx`).
+- **Donde se decide con un toque sobre una lista, lo decidido se queda en su
+  sitio y lo dice ahí** (`ListaQueSeDecide` y `useLoDecidido`,
+  `src/components/ui/lista-que-se-decide.tsx`). En Aprobación de compras la
+  tarjeta aprobada se iba al ponerse la pantalla al día, la siguiente subía con
+  su «Aprobar» debajo del dedo y un segundo toque aprobaba otra orden, sin que
+  nada dijera qué había pasado (2026-12-23). La fila decidida conserva su lugar
+  y su alto, y cambia sus botones por lo que quedó, con el cursor ahí si se
+  quedó sin lugar. Manda el orden que ya está a la vista, no el que trae el
+  servidor: la que vuelve (la aprobada a la que le subieron el precio) vuelve a
+  su sitio con sus botones; puesta al final, como la traía la base, arrastraba a
+  las decididas, la lista saltaba y dos toques volvían a aprobar dos órdenes. Por
+  lo mismo **ninguna fila que estuvo a la vista se va**, tampoco la que nadie
+  decidió: la orden de servicio que Logística anulaba desaparecía, y la de abajo
+  subía. El estado que da la base (`comoQuedaron`) manda sobre lo que se dijo:
+  aprobada y anulada en la misma pantalla, la tarjeta seguía diciendo «ya puede
+  enviarla al proveedor». Y cada fila lleva cuál de sus pedidos es (`pedido`, la
+  hora en que se pidió): que llegue otra vez no dice si volvió a esperar o si la
+  lista se leyó antes de decidirla, y la que subía de precio con otra aprobación
+  en camino se quedaba «Aprobada», con el monto nuevo y sin botones. Lleva también
+  lo que muestra (`muestra`): si cambió y otra persona la aprobó sin que dejara de
+  esperar, el `pedido` es el mismo, y la tarjeta daba por aprobado en verde un
+  monto que nadie aprobó. Lo que dice solo la base no le quita el cursor al aviso
+  de la que se acaba de decidir. Quien mira sin decidir (Logística) lee lo mismo
+  donde irían los botones. Y lo decidido no se quita solo, ni al volver tras un
+  rato en otra aplicación: se probó, y la lista saltaba igual, con otra compra
+  donde estaba el dedo y una que nadie había mirado arriba, fuera de la vista. Se
+  va al salir de la pantalla. La que se decidió aquí y vuelve a esperar lo dice
+  sobre sus botones (`antes`): callada, parecía que el toque no había entrado. Lo
+  que pide hacer algo «antes de aprobarla» va en `MientrasEspera`. Se prueba con el
+  dedo, por coordenadas y con el segundo toque apenas se repinta, a 360, 390 y
+  1440 px: `probar-toque-de-mas.mjs`.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.
   Los estados marcables llevan `aria-pressed`.
 

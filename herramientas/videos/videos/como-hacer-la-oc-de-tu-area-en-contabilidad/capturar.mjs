@@ -98,7 +98,7 @@ await tomar('06-espera', { orden: cenido(fila.getByText(numero, { exact: true })
   const tarjeta = gerencia.pagina.locator(`[id="OC-${id}"]`)
   await tarjeta.waitFor({ timeout: 30000 })
   await tarjeta.getByRole('button', { name: 'Aprobar', exact: true }).click()
-  await tarjeta.waitFor({ state: 'detached', timeout: 30000 })
+  await tarjeta.locator(`[data-decidida="${numero}"]`).waitFor({ timeout: 30000 })
   await gerencia.contexto.close()
   console.log(`  fuera de cámara: Gerencia aprobó la ${numero}`)
 }

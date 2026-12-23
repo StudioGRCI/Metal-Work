@@ -136,7 +136,7 @@ try {
   const aprobar = tarjeta.locator(`[data-aprobar="${a.oc.numero}"]`).first()
   await tomar('04-aprobar', { aprobar }, { arriba: tarjeta })
   await aprobar.click()
-  await tarjeta.waitFor({ state: 'detached', timeout: 30000 })
+  await tarjeta.locator(`[data-decidida="${a.oc.numero}"]`).waitFor({ timeout: 30000 })
   await pagina.waitForTimeout(600)
 
   // 5. «Entre áreas»: a Almacén le queda revisar el stock de ese RQ.

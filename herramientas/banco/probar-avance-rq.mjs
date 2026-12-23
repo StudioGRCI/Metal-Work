@@ -66,7 +66,8 @@ async function entrar(correo) {
 
 const texto = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ')
 /** La tarjeta de la OC en Recojos (una por compra, dentro de su sección). */
-const tarjetaDe = (pagina) => pagina.locator('main section > div', { hasText: oc })
+// La que espera al conductor; «Recogido y dejado hoy», al pie, también la nombra.
+const tarjetaDe = (pagina) => pagina.locator('main section:not([aria-labelledby="recojos-de-hoy"]) > div', { hasText: oc })
 /**
  * El RQ en la pantalla: en Requerimientos, su tarjeta (rehecha el 2026-10-20,
  * con «Avance N %» en texto); en Atención, su fila con la barra de avance.
@@ -210,7 +211,7 @@ async function mirarRq(cuenta, ruta, captura) {
   const tarjeta = pagina.getByText(oc).first().locator('xpath=ancestor::*[.//button[contains(., "Rechazar")]][1]')
   comprobar((await tarjeta.count()) === 1, `Gerencia ve la ${oc} por aprobar`)
   await tarjeta.getByRole('button', { name: 'Aprobar' }).click()
-  await pagina.getByText(oc).first().waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  await pagina.locator(`[data-decidida="${oc}"]`).waitFor({ timeout: 20000 }).catch(() => {})
   await pagina.waitForTimeout(800)
   await contexto.close()
 }
@@ -270,6 +271,8 @@ async function mirarRq(cuenta, ruta, captura) {
   await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
   const tarjeta = tarjetaDe(pagina)
   await tarjeta.getByRole('button', { name: 'Ya la recogí' }).click()
+  // Abre la ventana de las fotos, que son opcionales.
+  await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Sí, ya la recogí' }).click()
   await tarjeta.getByRole('button', { name: 'La dejé en almacén' }).waitFor({ timeout: 20000 })
   comprobar((await texto(tarjeta)).includes('Recogida'), 'la tarjeta dice «Recogida»')
   await contexto.close()

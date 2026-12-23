@@ -4,12 +4,17 @@ import { Ban, Check, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
+import { Insignia } from '@/components/ui/etiqueta-estado'
+import { useLoDecidido } from '@/components/ui/lista-que-se-decide'
 import { RechazoDeLaDecision, useLoQueSeVio } from '@/components/ui/rechazo-de-la-decision'
 import { Ventana } from '@/components/ui/ventana'
 import type { PuestoAprobador, ReglaAprobacion } from '@/lib/datos/aprobacion-compras'
+import { APROBACION_COMPRA } from '@/lib/dominio/proveedores'
 import { useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { cn } from '@/lib/utils'
 
 import { anularCompra, aprobarCompra, fijarReglaAprobacion, rechazarCompra } from './acciones'
 
@@ -68,6 +73,42 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
   )
 }
 
+/** La que dejó de esperar sin que la base diga cómo: sin nombre de estado, solo eso. */
+const YA_NO_ESPERA = { etiqueta: 'Ya no espera', tono: 'neutro' } as const
+
+/**
+ * «Por aprobar» y, decidida aquí, cómo quedó: la tarjeta sigue en su sitio y su
+ * cabecera no puede seguir pidiéndola. Nombra la tarjeta a la que lleva un aviso.
+ */
+export function EstadoDeLaCompra({ fila }: { fila: string }) {
+  const { dice } = useLoDecidido(fila)
+  const estado = APROBACION_COMPRA[dice ? (dice.estado ?? '') : 'POR_APROBAR'] ?? YA_NO_ESPERA
+  // Sin el verde si cambió: el monto que está a su lado no es el que se aprobó.
+  return (
+    <Insignia tono={dice?.cambio ? 'neutro' : estado.tono} data-nombra-la-fila>
+      {estado.etiqueta}
+    </Insignia>
+  )
+}
+
+/** Cómo quedó la que no se decidió aquí: la anularon, la decidió otra persona, o las dos cosas tras cambiar. */
+function comoLoDiceLaBase(numero: string, { estado, cambio }: { estado: string | null; cambio: boolean }) {
+  const etiqueta = APROBACION_COMPRA[estado ?? '']?.etiqueta.toLowerCase()
+  if (!etiqueta) return `${numero}: ya no espera aprobación.`
+  // Dos renglones en el teléfono: lo que medían los botones. Con tres, la de abajo se corría.
+  return cambio ? `${numero}: cambió y ahora está ${etiqueta}. Mira cómo quedó en «Decididas».` : `${numero}: ahora está ${etiqueta}.`
+}
+
+/** Lo que lee quien no decide (Logística) donde van los botones: quién la decide y, después, cómo quedó. */
+export function SinDecidirla({ fila, numero }: { fila: string; numero: string }) {
+  const { dice } = useLoDecidido(fila)
+  return (
+    <p className="text-xs text-texto-suave" data-sin-decidirla={numero}>
+      {dice ? comoLoDiceLaBase(numero, dice) : 'La decide quien aprueba las compras; te avisa el sistema cuando lo haga.'}
+    </p>
+  )
+}
+
 /**
  * `visto`: lo que muestra la tarjeta (`loQueSeVe`). Va con «Aprobar» y «Rechazar»:
  * si Logística corrigió la orden entretanto, la base no decide y dice qué cambió.
@@ -78,6 +119,9 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
  * conectadas pero independientes) y quien aprueba puede seguir: el motivo se
  * pide en la misma tarjeta, junto a «Aprobar sin la cuenta», sin ventana (lo
  * decidió DKS en el plan), y Logística recibe el aviso para registrar la cuenta.
+ *
+ * Decidida, los botones dejan su lugar a lo que quedó y la tarjeta no se mueve
+ * (`ListaQueSeDecide`): un segundo toque ahí no decide la compra siguiente.
  */
 export function DecisionCompra({
   id,
@@ -100,14 +144,19 @@ export function DecisionCompra({
   // Vive aquí y no en la ventana: se cierra para mirar la tarjeta y lo escrito sigue.
   const [motivo, setMotivo] = useState('')
   const conMotivo = sinCuenta !== null && sinEsperarCuenta !== null
-  const aprobacion = useAccion(aprobarCompra, undefined, { documento: id })
-  const sinLaCuenta = useEnvio(aprobarCompra, undefined, { documento: `aprobar-sin-cuenta:${id}` })
+  const { dice, antes, quedo } = useLoDecidido(`${tipo}-${id}`)
+  const alAprobarse = (r: { mensaje?: string }) => quedo({ texto: `${numero}: ${r.mensaje ?? ''}`, estado: 'APROBADA' })
+  const aprobacion = useAccion(aprobarCompra, alAprobarse, { documento: id })
+  const sinLaCuenta = useEnvio(aprobarCompra, alAprobarse, { documento: `aprobar-sin-cuenta:${id}` })
   const delMotivo = sinLaCuenta.error !== null && /por qué sigues sin esperar|El motivo va en una línea/.test(sinLaCuenta.error)
   // El rechazo que no es del motivo lo dice `RechazoDeLaDecision`, que se lleva el cursor solo.
   useCursorAlRechazo(sinLaCuenta.enviando, delMotivo ? sinLaCuenta.error : null, () =>
     document.getElementById(`motivo-sin-cuenta-${id}`),
   )
-  const rechazo = useEnvio(rechazarCompra, () => setRechazando(false))
+  const rechazo = useEnvio(rechazarCompra, (r) => {
+    setRechazando(false)
+    quedo({ texto: `${numero}: ${r.mensaje ?? ''}`, estado: 'RECHAZADA' })
+  })
   const alAprobar = useLoQueSeVio(visto, null)
   const alRechazar = useLoQueSeVio(visto, rechazo.error)
 
@@ -132,14 +181,39 @@ export function DecisionCompra({
     setRechazando(false)
   }
 
+  if (dice)
+    return (
+      <div data-decidida={numero}>
+        {/* Centrado en el alto de los botones. El verde, solo para la aprobada que es la que se ve. */}
+        <AvisoEnfocado
+          soloSiQuedoSuelto
+          sinQuitarloAOtroAviso={dice.texto === null}
+          sinMoverLaPagina
+          className={cn('flex min-h-11 items-center sm:min-h-9', (dice.estado !== 'APROBADA' || dice.cambio) && 'text-texto')}
+        >
+          {dice.texto ?? comoLoDiceLaBase(numero, dice)}
+        </AvisoEnfocado>
+      </div>
+    )
+
   const botonRechazar = (
-    <Boton type="button" variante="contornoPeligro" onClick={abrirElRechazo} disabled={sinLaCuenta.enviando}>
+    <Boton type="button" variante="contornoPeligro" onClick={abrirElRechazo} disabled={sinLaCuenta.enviando || aprobacion.enviando}>
       <X aria-hidden className="size-4" />
       Rechazar
     </Boton>
   )
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {antes === 'APROBADA' && (
+        // En el monitor, al lado de los botones: en su propio renglón bajaba las tarjetas que siguen.
+        <p
+          id={`vuelve-${id}`}
+          className="basis-full text-sm text-aviso sm:order-last sm:min-w-0 sm:flex-1 sm:basis-0"
+          data-vuelve-a-esperar={numero}
+        >
+          La aprobaste y después cambió: vuelve a esperar. Mira su monto de ahora.
+        </p>
+      )}
       {conMotivo && sinCuenta ? (
         <form
           onSubmit={(e) => {
@@ -163,7 +237,8 @@ export function DecisionCompra({
             />
           </fieldset>
           <Boton type="submit" cargando={sinLaCuenta.enviando} data-aprobar-sin-cuenta={numero} data-aprobar={numero}>
-            <Check aria-hidden className="size-4" />
+            {/* La rueda ocupa su lugar: con los dos, «Rechazar» bajaba de renglón y corría las de abajo. */}
+            {!sinLaCuenta.enviando && <Check aria-hidden className="size-4" />}
             Aprobar sin la cuenta
           </Boton>
           {botonRechazar}
@@ -176,10 +251,10 @@ export function DecisionCompra({
             cargando={aprobacion.enviando}
             onClick={aprobar}
             disabled={sinCuenta !== null}
-            aria-describedby={sinCuenta ?? undefined}
+            aria-describedby={sinCuenta ?? (antes === 'APROBADA' ? `vuelve-${id}` : undefined)}
             data-aprobar={numero}
           >
-            <Check aria-hidden className="size-4" />
+            {!aprobacion.enviando && <Check aria-hidden className="size-4" />}
             Aprobar
           </Boton>
           {botonRechazar}

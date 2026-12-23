@@ -129,11 +129,27 @@ export async function fijarCondicionCompra(_previo: unknown, formulario: FormDat
   })
   if (error) return { ok: false, error: errorDeMaterial(error) }
   if (data !== v.data.compra_id) return { ok: false, error: 'La condición no cambió. Recarga la compra.' }
+  // En la otra moneda puede llegar al monto que pide aprobación (migración 20270110120000):
+  // la compra queda detenida, y quien la cambió tiene que saberlo.
+  const { data: compra, error: sinLeer } = await supabase
+    .from('ordenes_compra_materiales').select('aprobacion').eq('id', v.data.compra_id).maybeSingle()
+  if (sinLeer) console.error(`No se pudo leer si la compra quedó por aprobar: ${sinLeer.message}`)
   revalidatePath('/ordenes/[id]', 'page')
   revalidatePath('/compras')
+  revalidatePath('/compras/ordenes')
+  revalidatePath('/compras/aprobacion')
+  revalidatePath('/compras/gestion')
+  revalidatePath('/recojos')
   revalidatePath('/almacen/kardex')
   revalidatePath('/tesoreria/por-pagar')
-  return { ok: true, mensaje: 'Condición de pago guardada para Tesorería.' }
+  return {
+    ok: true,
+    mensaje: !compra
+      ? 'Condición de pago guardada. No se pudo leer si ahora espera la aprobación de Gerencia: recarga la pantalla.'
+      : compra.aprobacion === 'POR_APROBAR'
+        ? 'Condición de pago guardada. La compra espera la aprobación de Gerencia.'
+        : 'Condición de pago guardada para Tesorería.',
+  }
 }
 
 export async function crearOrdenCompra(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
