@@ -1574,6 +1574,28 @@ Con la regla en FRENA, vuelve lo de antes: la factura pide la OT con su
 código. Lo comprueban el check 587 y
 `herramientas/banco/probar-factura-antes-de-la-ot.mjs`.
 
+## El código interno con trabajo no se cambia
+
+Desde la `20270103100000` nadie cambia ni quita el código interno de una unidad
+si ese código ya lleva algo vigente (requerimientos, compras, servicios, horas,
+etapas, planos, reportes, facturas, caja, un área marcada «No la lleva», el
+diseño que le puso Trámites…), ni
+Administración ni el administrador: todo eso lo guarda escrito y se quedaba en el
+código de antes, con la unidad partida en dos. Va en un disparador de `unidades`, no en un permiso:
+
+| Quién | Qué puede |
+| --- | --- |
+| Administración (`ordenes.editar`, «Editar OT»). El rol de jefe de taller también lo tiene, pero ya no admite cuentas | Dar el código a la unidad que no lo tiene y corregir el que nadie usó. El que ya lleva trabajo, el de la unidad con otra OT o con el costo cerrado lo leen con su motivo (`traba_del_cambio_de_codigo`) y no lo escriben. Si el código que dan ya tiene algo registrado y no es de ninguna unidad, lo confirman antes (`lo_que_ya_tiene_el_codigo_nuevo`). Las dos preguntas piden el mismo permiso que el cambio. |
+| Diseño (`diseno.unidades`) y Ventas (`clientes.editar`), por la API | Lo mismo: su política deja escribir la unidad y el disparador rechaza el cambio del código. |
+| Administrador, por la API | Lo mismo; tampoco borra la unidad si su código lleva trabajo: la desactiva. |
+
+Lo anulado, lo quitado, lo rechazado y la salida que volvió entera no cuentan. Al
+corregir un código (también si se quitó y se dio otro después), los avisos sin leer
+de la OT pasan al nuevo y quien ya leyó el de antes recibe otro (Diseño, el taller
+y quien lo haya recibido). La cuenta (`lo_que_lleva_el_codigo`) lee por encima del
+RLS y no la llama nadie desde la API. Comprobado con el check `630` y con clic por
+puesto en el banco (`probar-codigo-con-trabajo.mjs`).
+
 ## La garantía sin esperar
 
 Desde la migración `20261229700000` (plan «áreas conectadas pero
