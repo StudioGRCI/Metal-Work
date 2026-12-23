@@ -99,8 +99,8 @@ set search_path to 'public'
 as $$
 declare
   v_yo       constant uuid := public.usuario_actual();
-  v_motivo   constant text := public.resumen_para_aviso(new.motivo_anulacion, 200);
-  v_quien    constant text := coalesce(public.puesto_de(v_yo), 'La oficina');
+  v_motivo   text;
+  v_quien    text;
   v_ruta     constant text := '/ordenes/' || new.id;
   v_codigo   text;
   v_falta_ot boolean := false;
@@ -108,6 +108,8 @@ declare
   c record;
 begin
   begin
+    v_motivo := public.resumen_para_aviso(new.motivo_anulacion, 200);
+    v_quien := coalesce(public.puesto_de(v_yo), 'La oficina');
     -- El código de la garantía y el mantenimiento es la misma OT: no se repite en el título.
     if new.tipo_trabajo::text not in ('MANTENIMIENTO', 'GARANTIA') then
       select public.normalizar_codigo_interno(u.codigo_interno) into v_codigo from public.unidades u where u.id = new.unidad_id;
@@ -216,8 +218,8 @@ create trigger trg_avisa_ot_anulada
 
 -- La OT terminó, o se anuló y su unidad no tiene otra. La garantía, el mantenimiento y la que
 -- termina Administración ya lo avisan en su función (`dar_por_terminada_la_garantia`,
--- `dar_por_terminada_la_ot`).
-create or replace function public.vehiculo_espera_otra_garantia(p_registro uuid)
+-- `dar_por_terminada_la_ot`), pero ninguna mira el vehículo que entró con una garantía anulada.
+create or replace function public.vehiculo_espera_otra_ot(p_registro uuid)
 returns boolean
 language sql
 stable
@@ -229,11 +231,13 @@ as $$
       join public.ordenes_trabajo a on a.id = v.orden_id
       join public.ordenes_trabajo x on x.unidad_id = coalesce(v.unidad_id, a.unidad_id) and x.id <> a.id
      where v.id = p_registro and a.estado = 'ANULADA' and a.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO')
-       and x.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO') and x.estado <> 'ANULADA' and not public.orden_garantia_terminada(x.id));
+       and x.estado <> 'ANULADA' and not public.orden_garantia_terminada(x.id)
+       -- La de fabricación de antes, que quedó sin cerrar, no es la que la reemplaza.
+       and (x.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO') or x.creado_en >= a.creado_en));
 $$;
-comment on function public.vehiculo_espera_otra_garantia(uuid) is
+comment on function public.vehiculo_espera_otra_ot(uuid) is
   'El vehículo que entró con una OT de garantía o mantenimiento que se anuló, si su unidad tiene otra por terminar: vehiculo_lo_que_falta_para_salir mira solo la primera. Solo la usan los avisos. Migración 20270115520000.';
-revoke all on function public.vehiculo_espera_otra_garantia(uuid) from public, anon, authenticated;
+revoke all on function public.vehiculo_espera_otra_ot(uuid) from public, anon, authenticated;
 
 create or replace function public.fn_avisa_vehiculo_ya_puede_salir()
 returns trigger
@@ -242,17 +246,39 @@ security definer
 set search_path to 'public'
 as $$
 declare
-  -- Su venta o su reclamo sigue y a Administración se le pidió otra OT.
-  v_otra constant boolean := new.estado = 'ANULADA'
-    and (exists (select 1 from public.cotizaciones_pdf q where q.id = new.cotizacion_pdf_id and q.estado = 'APROBADA' and q.archivada_en is null)
-         or exists (select 1 from public.garantia_reclamos g where g.orden_id = new.id and g.estado = 'CON_OT'));
+  o          public.ordenes_trabajo%rowtype;
+  v_garantia boolean;
+  v_de_otra  boolean;
+  v_por_que  text;
   r record;
 begin
   begin
-    if new.estado = 'TERMINADA'
-       and (new.tipo_trabajo::text in ('GARANTIA', 'MANTENIMIENTO') or new.estado_segun is not distinct from 'TRABAJO_TERMINADO') then
+    -- La garantía se da por terminada en su tabla; el estado de su OT cambia después, o no cambia
+    -- si «Entre áreas» lo deja a mano.
+    if tg_table_name = 'ot_garantia_terminada' then
+      select * into o from public.ordenes_trabajo t where t.id = new.orden_id;
+    else
+      o := new;
+    end if;
+    v_garantia := o.tipo_trabajo::text in ('GARANTIA', 'MANTENIMIENTO');
+    if tg_table_name = 'ordenes_trabajo' and v_garantia and o.estado = 'TERMINADA'
+       and exists (select 1 from public.ot_garantia_terminada g where g.orden_id = o.id) then
       return null;
     end if;
+    -- De los que entraron con ella ya avisó la función que la terminó.
+    v_de_otra := o.estado <> 'ANULADA' and (v_garantia or o.estado_segun is not distinct from 'TRABAJO_TERMINADO');
+    v_por_que := case
+      -- Su venta o su reclamo sigue y a Administración se le pidió otra OT.
+      when o.estado = 'ANULADA'
+           and (exists (select 1 from public.cotizaciones_pdf q where q.id = o.cotizacion_pdf_id and q.estado = 'APROBADA' and q.archivada_en is null)
+                or exists (select 1 from public.garantia_reclamos g where g.orden_id = o.id and g.estado = 'CON_OT'))
+        then 'Ya no hay trabajo que esperar, salvo que Administración suba otra OT. '
+      when o.estado = 'ANULADA' then 'Ya no hay trabajo que esperar. '
+      when o.tipo_trabajo::text = 'GARANTIA' then 'Administración dio por terminada la garantía. '
+      when o.tipo_trabajo::text = 'MANTENIMIENTO' then 'Administración dio por terminado el mantenimiento. '
+      when v_de_otra then 'Administración la dio por terminada. '
+      when o.estado_segun is not distinct from 'AVANCE_COMPLETO' then 'Las áreas cerraron sus etapas con el código al 100 %. '
+      else 'Ya no hay trabajo que esperar. ' end;
     for r in
       select v.id, coalesce(v.placa, v.chasis, v.codigo_interno, v.unidad) as cual,
              (select s.estado from public.registro_vehiculo_revisiones s
@@ -264,25 +290,24 @@ begin
        where v.salida_en is null and v.anulado_en is null and v.codigo_interno is not null
          and public.vehiculo_motivo_exige_codigo(v.motivo)
          -- También el que entró con la OT que esta reemplazó: sigue enlazado a la primera.
-         and (v.orden_id = new.id or coalesce(v.unidad_id, a.unidad_id) = new.unidad_id)
+         and (v.orden_id = o.id or coalesce(v.unidad_id, a.unidad_id) = o.unidad_id)
+         and (not v_de_otra or (a.id <> o.id and a.estado = 'ANULADA' and a.tipo_trabajo::text in ('GARANTIA', 'MANTENIMIENTO')))
     loop
       -- La misma regla con que se le deja pedir la revisión, sin contar a Tesorería.
-      continue when public.vehiculo_lo_que_falta_para_salir(r.id, false) is not null or public.vehiculo_espera_otra_garantia(r.id)
+      continue when public.vehiculo_lo_que_falta_para_salir(r.id, false) is not null or public.vehiculo_espera_otra_ot(r.id)
                  or r.revision is not distinct from 'PENDIENTE';
       perform public.avisar_a_permiso('vehiculos.registrar',
-        case when new.estado = 'ANULADA' then 'Se anuló la OT ' || new.numero
+        case when o.estado = 'ANULADA' then 'Se anuló la OT ' || o.numero
                     || case when r.revision = 'ATENDIDA' then ': su vehículo ya puede salir' else ': pide la revisión de la salida del vehículo' end
-             else 'La OT ' || new.numero || ' está terminada' end,
-        case when v_otra then 'Ya no hay trabajo que esperar, salvo que Administración suba otra OT. '
-             when new.estado = 'ANULADA' then 'Ya no hay trabajo que esperar. '
-             else 'Las áreas cerraron sus etapas con el código al 100 %. ' end
+             else 'La OT ' || o.numero || ' está terminada' end,
+        v_por_que
           || case when r.revision = 'ATENDIDA' then 'Tesorería ya revisó la salida, así que ya puede salir el vehículo ' || public.con_punto_final(r.cual)
                   when r.ficha_lista then 'Pídele a Tesorería la revisión de la salida del vehículo ' || public.con_punto_final(r.cual)
                   else 'Cierra la ficha de salida del vehículo ' || r.cual || ', adjunta su escaneo firmado y pídele a Tesorería la revisión.' end,
         '/vehiculos/' || r.id, 'registro_vehiculos', r.id);
     end loop;
   exception when others then
-    raise warning 'No se pudo avisar del vehículo de la OT %: %', new.numero, sqlerrm;
+    raise warning 'No se pudo avisar del vehículo de la OT %: %', o.numero, sqlerrm;
   end;
   return null;
 end;
@@ -296,6 +321,10 @@ create trigger trg_avisa_vehiculo_ya_puede_salir
   after update on public.ordenes_trabajo
   for each row when (old.estado is distinct from new.estado and new.estado in ('TERMINADA', 'ANULADA'))
   execute function public.fn_avisa_vehiculo_ya_puede_salir();
+drop trigger if exists trg_avisa_vehiculo_ya_puede_salir on public.ot_garantia_terminada;
+create trigger trg_avisa_vehiculo_ya_puede_salir
+  after insert on public.ot_garantia_terminada
+  for each row execute function public.fn_avisa_vehiculo_ya_puede_salir();
 
 -- 3. Tesorería liberó la salida: falta el acta --------------------------------------------------
 
@@ -491,7 +520,7 @@ set search_path to 'public'
 as $$
 declare
   v_yo      constant uuid := public.usuario_actual();
-  v_motivo  constant text := ' Motivo: ' || public.resumen_para_aviso(new.motivo_anulacion, 200);
+  v_motivo  text;
   v_importe text;
   v_vuelve  text;
   v_boleta  text := '';
@@ -499,6 +528,7 @@ declare
   d record;
 begin
   begin
+  v_motivo := ' Motivo: ' || public.resumen_para_aviso(new.motivo_anulacion, 200);
   if tg_table_name not in ('planilla_diaria_pagos', 'recibos_honorarios') then
     v_importe := case when new.moneda::text = 'USD' then 'US$ ' else 'S/ ' end || to_char(new.monto, 'FM999G999G990D00');
   end if;
@@ -508,11 +538,9 @@ begin
     select f.numero, f.cliente into d from public.facturas_venta f where f.id = new.factura_id;
     perform public.dar_por_leidos(array(select n.id from public.notificaciones n
      where n.origen_tabla = tg_table_name and n.origen_id = new.id and n.leida_en is null));
-    v_vuelve := case when exists (select 1 from public.cobros_factura_venta x
-                                   where x.factura_id = new.factura_id and x.anulado_en is null and x.cancela)
-                     then '. La factura sigue cobrada con otro cobro.' else '. La factura vuelve a estar por cobrar.' end;
     perform public.notificar_a_permiso('contabilidad.facturar', 'Cobro anulado: ' || d.numero,
-      d.cliente || ' · ' || v_importe || v_vuelve || v_motivo,
+      -- Con otro cobro que la deja cobrada, este no se anula (20270104100000).
+      d.cliente || ' · ' || v_importe || '. La factura vuelve a estar por cobrar.' || v_motivo,
       '/contabilidad/facturacion#' || new.factura_id, tg_table_name, new.id, v_yo);
 
   when 'pagos_orden_compra', 'pagos_parte_con_boleta' then
@@ -521,7 +549,8 @@ begin
     if tg_table_name = 'pagos_parte_con_boleta' then
       select coalesce(b.numero_documento || ' · ', '') into v_boleta from public.documentos_compra_material b where b.id = new.documento_compra_id;
     end if;
-    -- El de Logística cuelga del pago; el del área, de su OC, con el importe en el cuerpo.
+    -- «OC pagada» cuelga del pago en Logística y de la OC en el área, con el importe en el cuerpo.
+    -- El anulado cuelga del pago en los dos: así se cierra el de esa boleta y no el de otra.
     perform public.dar_por_leidos(array(select n.id from public.notificaciones n
      where n.leida_en is null
        and ((n.origen_tabla = tg_table_name and n.origen_id = new.id)
@@ -535,7 +564,7 @@ begin
       perform public.notificar_al_area_de_la_compra(d.id,
         case when tg_table_name = 'pagos_orden_compra' then 'Pago anulado: ' else 'Pago anulado de la boleta de una parte: ' end || d.nombre,
         d.proveedor || ' · ' || coalesce(v_boleta, '') || v_importe || v_vuelve || v_motivo,
-        '/compras/mi-area#oc-' || d.id, 'ordenes_compra_materiales', d.id, v_yo);
+        '/compras/mi-area#oc-' || d.id, tg_table_name, new.id, v_yo);
     else
       perform public.notificar_a_permiso('compras.crear',
         case when tg_table_name = 'pagos_orden_compra' then 'Pago anulado: ' else 'Pago anulado de la boleta de una parte: ' end || d.nombre,
@@ -575,7 +604,7 @@ begin
         into d from public.activo_polizas p where p.id = new.poliza_id;
       -- La cuenta de `cerrar_avisos_cumplidos` para «por pagar». El que decía «pagado» lo reemplaza
       -- este (`familia_del_aviso`).
-      select case when coalesce(bool_or(g.cancela or p.monto is null), false) or coalesce(sum(g.monto) filter (where g.moneda = p.moneda), 0) >= p.monto
+      select case when coalesce(bool_or(g.id is not null and (g.cancela or p.monto is null)), false) or coalesce(sum(g.monto) filter (where g.moneda = p.moneda), 0) >= p.monto
                   then '. Sigue pagado con sus otros pagos.' else '. Tesorería lo tiene otra vez por pagar.' end
         into v_vuelve
         from public.activo_polizas p left join public.activo_pagos g on g.poliza_id = p.id and g.anulado_en is null
@@ -647,31 +676,16 @@ begin
   when 'pagos_orden_compra' then
     v_avisos := array(select n.id from public.notificaciones n join public.pagos_orden_compra x on x.id = n.origen_id
                        where n.origen_tabla = tg_table_name and n.leida_en is null and n.titulo like 'Pago anulado: %'
-                         and x.orden_compra_id = new.orden_compra_id
-                      union all
-                      select n.id from public.notificaciones n
-                       where n.origen_tabla = 'ordenes_compra_materiales' and n.origen_id = new.orden_compra_id and n.leida_en is null
-                         and n.titulo like 'Pago anulado: %');
+                         and x.orden_compra_id = new.orden_compra_id);
   when 'pagos_parte_con_boleta', 'documentos_compra_material' then
     v_doc := coalesce(to_jsonb(new)->>'documento_compra_id', new.id::text)::uuid;
     v_avisos := array(select n.id from public.notificaciones n join public.pagos_parte_con_boleta x on x.id = n.origen_id
                        where n.origen_tabla = 'pagos_parte_con_boleta' and n.leida_en is null and n.titulo like 'Pago anulado de la boleta %'
-                         and x.documento_compra_id = v_doc
-                      union all
-                      -- El del área cuelga de la OC: cuando ninguna parte con el pago anulado sigue sin pagar.
-                      select n.id from public.notificaciones n
-                       where n.origen_tabla = 'ordenes_compra_materiales' and n.origen_id = new.orden_compra_id and n.leida_en is null
-                         and n.titulo like 'Pago anulado de la boleta %'
-                         and not exists (select 1 from public.pagos_parte_con_boleta x
-                                           join public.documentos_compra_material b on b.id = x.documento_compra_id and b.anulado_en is null
-                                          where x.orden_compra_id = new.orden_compra_id and x.anulado_en is not null
-                                            and not exists (select 1 from public.pagos_parte_con_boleta y
-                                                             where y.documento_compra_id = x.documento_compra_id and y.anulado_en is null)));
+                         and x.documento_compra_id = v_doc);
   when 'ordenes_compra_materiales' then
     v_avisos := array(select n.id from public.notificaciones n
                        where n.leida_en is null and n.titulo like 'Pago anulado%'
-                         and ((n.origen_tabla = tg_table_name and n.origen_id = new.id)
-                              or (n.origen_tabla = 'pagos_orden_compra'
+                         and ((n.origen_tabla = 'pagos_orden_compra'
                                   and n.origen_id in (select x.id from public.pagos_orden_compra x where x.orden_compra_id = new.id))
                               or (n.origen_tabla = 'pagos_parte_con_boleta'
                                   and n.origen_id in (select x.id from public.pagos_parte_con_boleta x where x.orden_compra_id = new.id))));
@@ -725,10 +739,11 @@ set search_path to 'public'
 as $$
 declare
   v_yo      constant uuid := public.usuario_actual();
-  v_nombre  constant text := public.nombre_de_oc(new.numero, new.referencia);
+  v_nombre  text;
   v_anulada constant boolean := new.anulada_en is not null;
 begin
   begin
+    v_nombre := public.nombre_de_oc(new.numero, new.referencia);
     insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
     select u.id, case when v_anulada then 'Compra anulada: ' else 'Compra rechazada: ' end || v_nombre,
            new.proveedor || '. ' || coalesce('La emitió ' || (select nullif(btrim(concat_ws(' ', e.nombres, e.apellidos)), '')
@@ -747,7 +762,7 @@ begin
                      and not exists (select 1 from public.roles_permisos rp
                                       where rp.rol_id = u.rol_id and rp.permiso_codigo = 'requerimientos.administracion') end;
   exception when others then
-    raise warning 'No se pudo avisar de la OC %: %', v_nombre, sqlerrm;
+    raise warning 'No se pudo avisar de la OC %: %', coalesce(v_nombre, new.id::text), sqlerrm;
   end;
   return null;
 end;
@@ -1105,7 +1120,7 @@ $v$,
        and public.familia_del_aviso(n.origen_tabla, n.titulo) = 'PUEDE_SALIR'
        and (t.salida_en is not null or t.anulado_en is not null
             or exists (select 1 from public.registro_vehiculo_revisiones r where r.registro_id = p_id and r.creado_en >= n.creado_en)
-            or public.vehiculo_lo_que_falta_para_salir(p_id, false) is not null or public.vehiculo_espera_otra_garantia(p_id)));
+            or public.vehiculo_lo_que_falta_para_salir(p_id, false) is not null or public.vehiculo_espera_otra_ot(p_id)));
 $n$);
   perform pg_temp.corregir('cerrar_avisos_cumplidos',
     $v$      case when t.estado in ('CERRADO', 'NO_PROCEDE', 'ANULADO') then 'Reclamo %: su unidad está confirmada' end
