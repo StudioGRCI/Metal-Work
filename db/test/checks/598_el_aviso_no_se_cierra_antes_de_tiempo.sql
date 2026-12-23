@@ -44,7 +44,7 @@ begin
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
   perform set_config('prueba.hoy', (now() at time zone 'America/Lima')::date::text, true);
   foreach v in array array['rq', 'oc', 'ing', 'dev1', 'dev2', 'f1', 'f2', 'nc1', 'nc2', 'pago', 'pago2', 'rqb', 'ocb', 'ingb', 'dev1b', 'dev2b',
-                           'pagob', 'reem1', 'reem2', 'av', 'av2', 'activo', 'soat', 'soat2', 'venta', 'final1', 'final2', 'ren1', 'ren2', 'trb', 'trr', 'trr2', 'pagot', 'tr', 'rqm', 'cli', 'ot', 'plano', 'rev'] loop
+                           'pagob', 'reem1', 'reem2', 'av', 'av2', 'activo', 'soat', 'soat2', 'venta', 'final1', 'final2', 'ren1', 'ren2', 'trb', 'trr', 'trr2', 'pagot', 'tr', 'rqm', 'cli', 'ot', 'plano', 'rev', 'et1', 'et2'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -310,7 +310,8 @@ do $$ begin
   perform pg_temp.poner('diseno', 'ordenes_trabajo', 'ot', 'Código nuevo con su OT');
   perform pg_temp.poner('diseno', 'ordenes_trabajo', 'ot', 'Orden 9598-2026 aprobada: falta el desglose');
   perform pg_temp.poner('supervisor', 'ordenes_trabajo', 'ot', 'Código nuevo en el taller');
-  perform pg_temp.poner('administracion', 'ordenes_trabajo', 'ot', 'El código CHK598_A llegó al 100 % y falta cerrar etapas');
+  perform pg_temp.poner('administracion', 'ordenes_trabajo', 'ot', 'Falta una etapa en CHK598_A');
+  perform pg_temp.poner('administracion', 'ordenes_trabajo', 'ot', 'La OT 9598-2026 no termina sola');
 end $$;
 select pg_temp.como('diseno');
 set local role authenticated;
@@ -327,7 +328,8 @@ select set_config('prueba.metrado', public.guardar_material_codigo(null, 'CHK598
 reset role;
 select pg_temp.quedan('diseno', 'ot', 'Código nuevo con su OT', 0, 'con el plano y la lista de materiales');
 select pg_temp.quedan('supervisor', 'ot', 'Código nuevo en el taller', 1, 'el taller lo lee cada área');
-select pg_temp.quedan('administracion', 'ot', 'El código CHK598_A llegó al 100 % y falta cerrar etapas', 1, 'con la OT sin terminar');
+select pg_temp.quedan('administracion', 'ot', 'Falta una etapa en CHK598_A', 1, 'con la OT sin terminar');
+select pg_temp.quedan('administracion', 'ot', 'La OT 9598-2026 no termina sola', 1, 'con la OT sin terminar');
 
 -- 6. El insumo no autorizado -------------------------------------------------------------------------------
 -- El insumo no autorizado sigue mientras no se corrija, aunque otro del mismo RQ espere su visto.
@@ -586,6 +588,25 @@ select pg_temp.quedan('contabilidad', 'trr', 'Venció sin pagarse', 1, 'anulada 
 -- Dos correcciones de un RQ: cada una dice su motivo, y la segunda no se lleva la primera.
 select test.afirmar(public.familia_del_aviso('requerimientos', 'Requerimiento corregido: RQ-1') is null, 'cada corrección se lee');
 
+-- «Falta cerrar la etapa» espera a esa etapa, no a otra del mismo código: cerrada o quitada, ya no pide nada.
+do $$ begin
+  set local session_replication_role = replica;
+  insert into public.codigo_etapas (id, codigo_interno, orden, nombre, area_id, inicio_real, creado_por)
+  values (pg_temp.id('et1'), 'CHK598_A', 1, 'Armado', pg_temp.id('area_mtz'), current_date, pg_temp.id('diseno')),
+         (pg_temp.id('et2'), 'CHK598_A', 2, 'Pintura', pg_temp.id('area_mtz'), current_date, pg_temp.id('diseno'));
+  set local session_replication_role = origin;
+  perform pg_temp.poner('supervisor', 'codigo_etapas', 'et1', 'Falta cerrar la etapa Armado de CHK598_A');
+  perform pg_temp.poner('supervisor', 'codigo_etapas', 'et2', 'Falta cerrar la etapa Pintura de CHK598_A');
+  perform public.cerrar_avisos_cumplidos('codigo_etapas', pg_temp.id('et1'));
+  perform public.cerrar_avisos_cumplidos('codigo_etapas', pg_temp.id('et2'));
+end $$;
+select pg_temp.quedan('supervisor', 'et1', 'Falta cerrar la etapa', 1, 'con la etapa abierta');
+update public.codigo_etapas set fin_real = current_date where id = pg_temp.id('et1');
+select pg_temp.quedan('supervisor', 'et1', 'Falta cerrar la etapa', 0, 'con la etapa cerrada');
+select pg_temp.quedan('supervisor', 'et2', 'Falta cerrar la etapa', 1, 'con la otra etapa todavía abierta');
+update public.codigo_etapas set quitada_en = now(), quitada_por = pg_temp.id('diseno') where id = pg_temp.id('et2');
+select pg_temp.quedan('supervisor', 'et2', 'Falta cerrar la etapa', 0, 'con la etapa quitada');
+
 -- «Código nuevo en el taller» se va con la unidad ya terminada.
 do $$ begin
   set local session_replication_role = replica;
@@ -594,7 +615,8 @@ do $$ begin
 end $$;
 select public.cerrar_avisos_cumplidos('ordenes_trabajo', pg_temp.id('ot'));
 select pg_temp.quedan('supervisor', 'ot', 'Código nuevo en el taller', 0, 'con la OT terminada');
-select pg_temp.quedan('administracion', 'ot', 'El código CHK598_A llegó al 100 % y falta cerrar etapas', 0, 'con la OT terminada');
+select pg_temp.quedan('administracion', 'ot', 'Falta una etapa en CHK598_A', 0, 'con la OT terminada');
+select pg_temp.quedan('administracion', 'ot', 'La OT 9598-2026 no termina sola', 0, 'con la OT terminada');
 
 -- Si revisar los avisos falla, lo que la persona guardaba se guarda igual.
 create or replace function public.cerrar_avisos_cumplidos(p_tabla text, p_id uuid) returns integer language plpgsql security definer set search_path to 'public' as $$

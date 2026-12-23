@@ -530,8 +530,10 @@ begin
       -- Al taller le cuenta que viene un código: espera a que cada área lo lea.
       case when v_fuera then 'Código nuevo en el taller' end,
       case when v_fuera then 'Orden % aprobada' end,
-      -- A Recursos Humanos (20270101100000): hasta que cierra esas etapas y la OT termina.
-      case when v_fuera then 'El código % llegó al 100 % y falta cerrar etapas%' end,
+      -- El código llegó al 100 % y la OT no pasó sola a Terminada (20270101100000): a Recursos
+      -- Humanos le falta poner la etapa; a Administración, darla por terminada.
+      case when v_fuera then 'Falta una etapa en %' end,
+      case when v_fuera then 'La OT % no termina sola' end,
       case when t.estado::text not in ('TERMINADA', 'ENTREGADA')
              or exists (select 1 from public.liberaciones_tesoreria l where l.orden_id = p_id)
            then 'Orden % terminada: falta liberar la salida' end,
@@ -592,6 +594,8 @@ begin
       case when v_fuera or t.quitada_en is not null or t.inicio_real is not null or t.fin_real is not null
            then 'Fecha para %' end,
       case when v_fuera or t.quitada_en is not null or t.fin_real is not null then 'Cambió la fecha de %' end,
+      -- Al supervisor del área (20270101100000): la etapa que falta cerrar para que la OT termine.
+      case when v_fuera or t.quitada_en is not null or t.fin_real is not null then 'Falta cerrar la etapa % de %' end,
       case when v_fuera or t.quitada_en is not null or t.fin_real is not null
              or not public.etapa_tiene_actividades_fuera_del_plazo(v_raiz) then 'Plazo sin ampliar: %' end
     ];
