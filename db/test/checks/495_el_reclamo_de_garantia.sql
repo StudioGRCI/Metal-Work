@@ -416,7 +416,8 @@ do $$ begin
     'queda cerrado y la OT anulada sigue nombrada como evidencia');
 end $$;
 reset role;
-select test.afirmar(pg_temp.avisos('ven', 'rg6') = 2, 'a Ventas le llegó la OT y después que no procede');
+-- El de en medio, «Se anuló la OT de tu reclamo», desde la 20270115520000.
+select test.afirmar(pg_temp.avisos('ven', 'rg6') = 3, 'a Ventas le llegó la OT, que se anuló y después que no procede');
 select test.como_usuario(:'ven_id');
 set local role authenticated;
 do $$ begin
