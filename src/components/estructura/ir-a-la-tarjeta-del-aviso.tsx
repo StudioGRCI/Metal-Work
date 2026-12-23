@@ -76,14 +76,15 @@ const estaALaVista = (top: number) => top >= 64 && top < window.innerHeight - 96
  * sección.
  */
 export function IrALaTarjetaDelAviso({ siNoEsta }: { siNoEsta?: string } = {}) {
-  const [falta, setFalta] = useState(false)
+  // El id de lo que anunciaba el aviso, cuando no está en la lista.
+  const [falta, setFalta] = useState<string | null>(null)
   useEffect(() => {
     let marcada: HTMLElement | null = null
     let cuadro = 0
     function irALaTarjeta() {
       const id = idDeLaDireccion()
       const tarjeta = id ? filaDe(id) : null
-      setFalta(!tarjeta && documentoDe(id) !== null)
+      setFalta(tarjeta ? null : documentoDe(id))
       if (tarjeta === marcada) return
       marcada?.removeAttribute('data-del-aviso')
       marcada = tarjeta
@@ -112,15 +113,25 @@ export function IrALaTarjetaDelAviso({ siNoEsta }: { siNoEsta?: string } = {}) {
       marcada?.removeAttribute('data-del-aviso')
     }
   }, [])
-  if (!siNoEsta) return null
-  // Siempre puesta: la región que nace con su texto no se anuncia.
+  // Solo cuando hace falta: una región fija en cada lista quedaba delante de la
+  // de la propia pantalla («Pago registrado…»). Con llave, la de otro aviso se vuelve a decir.
+  return siNoEsta && falta ? <YaNoEsta key={falta} texto={siNoEsta} /> : null
+}
+
+/** Nace vacía y su texto llega en la pintada siguiente: la región que nace con él no se anuncia. */
+function YaNoEsta({ texto }: { texto: string }) {
+  const [dicho, setDicho] = useState(false)
+  useEffect(() => {
+    const cuadro = requestAnimationFrame(() => setDicho(true))
+    return () => cancelAnimationFrame(cuadro)
+  }, [])
   return (
     <p
       role="status"
-      data-aviso-sin-su-fila={falta || undefined}
-      className={falta ? 'mb-5 rounded-[var(--radius-base)] border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto' : 'sr-only'}
+      data-aviso-sin-su-fila
+      className="mb-5 rounded-[var(--radius-base)] border border-borde bg-superficie-2 px-3 py-2 text-sm text-texto"
     >
-      {falta && siNoEsta}
+      {dicho && texto}
     </p>
   )
 }
