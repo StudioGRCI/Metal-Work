@@ -117,6 +117,12 @@ const deLaBase = new Map((await comoCuenta('ventas', `select unidad_id, ot_numer
 const cotizacionesDeLaBase = await comoCuenta('ventas', `select id, numero, estado from public.cotizaciones_pdf where cliente_id = $1 and estado <> 'ANULADA' order by creado_en desc limit 20`, [cliente.id])
 
 // ============================================ La pantalla
+/**
+ * La red quieta, sin colgarse: con Next 16 una precarga del menú puede quedar
+ * «abierta» para siempre en Playwright y `networkidle` no llega nunca.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 const errores = []
 
@@ -135,7 +141,8 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'load' })
+  await quieta(pagina)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -143,11 +150,12 @@ async function entrar(puesto, ancho = 1440) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
   await conReact(pagina)
 }
 const filaDeUnidad = (pagina, placa) => pagina.locator('li', { has: pagina.locator(`text=${placa}`) }).first()

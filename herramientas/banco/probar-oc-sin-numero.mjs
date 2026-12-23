@@ -27,7 +27,7 @@
  *      «OC sin número» con su referencia aparte en Órdenes de compra y en
  *      Gestión de compras, y la pone en la lista del conductor; Requerimientos
  *      y Supervisión la ven nombrada en su RQ; el conductor, en el teléfono, la
- *      recoge y la deja; Almacén valida su ingreso con la guía en blanco y el
+ *      recoge (lo confirma en su ventana, sin fotos) y la deja; Almacén valida su ingreso con la guía en blanco y el
  *      kardex guarda su nombre, no la referencia; y Gerencia y Requerimientos
  *      la ven nombrada en el Costeo y en el gasto del código, con la línea del
  *      IGV de la boleta de una parte del paso 3b.
@@ -104,13 +104,29 @@ const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 const errores = []
 
+/**
+ * La red quieta, sin colgarse: Chromium deja a veces una precarga del menú abierta
+ * para siempre y `networkidle` no llega nunca (ver probar-oc-de-varios-rq.mjs). Se
+ * espera la carga completa y, a lo sumo diez segundos, la red quieta.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, url) {
+  const respuesta = await pagina.goto(url, { waitUntil: 'load' })
+  await quieta(pagina)
+  return respuesta
+}
+async function recargar(pagina) {
+  await pagina.reload({ waitUntil: 'load' })
+  await quieta(pagina)
+}
+
 async function entrar(correo, viewport = { width: 1280, height: 900 }) {
   const contexto = await navegador.newContext({ viewport, timezoneId: 'America/Lima' })
   const pagina = await contexto.newPage()
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -118,7 +134,7 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
@@ -140,7 +156,7 @@ async function terminarVentana(pagina) {
 }
 
 /** Los textos del menú, sin el contador del final. */
-const menu = async (pagina) => (await pagina.locator('nav[aria-label="Menú principal"] a').allTextContents()).map((t) => limpio(t).replace(/\d+$/, ''))
+const menu = async (pagina) => (await pagina.locator('nav[aria-label="Menú principal"] a').allTextContents()).map((t) => limpio(t).replace(/(\d+\+?|···)$/, ''))
 const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date())
 
 // ---------------------------------------------------------------- siembra
@@ -280,9 +296,9 @@ writeFileSync(
   }
   const enlace = pagina.locator('nav[aria-label="Menú principal"] a', { hasText: 'Adquisiciones' }).first()
   if (await enlace.count()) await enlace.click()
-  else await pagina.goto(`${BASE}/adquisiciones`)
+  else await ir(pagina, `${BASE}/adquisiciones`)
   await pagina.waitForURL((u) => u.pathname === '/adquisiciones', { timeout: 30000 }).catch(() => {})
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   const h1 = limpio(await pagina.locator('h1').first().textContent().catch(() => ''))
   const filas = await pagina.locator('tbody tr').count()
   comprobar(pagina.url().endsWith('/adquisiciones') && h1 === 'Adquisiciones' && filas > 0, `la pantalla abre con su tabla: «${h1}», ${filas} filas`)
@@ -290,7 +306,7 @@ writeFileSync(
   comprobar(fila.includes('OC sin número') && fila.includes(`Ref. del proveedor: ${REFERENCIA}`), 'la OC sin número sale «OC sin número», con su referencia aparte')
   await pagina.screenshot({ path: join(CAPTURAS, 'oc-sin-numero-gerencia.png'), fullPage: true, caret: 'initial' })
   // En Aprobación, las que puede anular: el nombre lo arma la base (migración 20261022220000).
-  await pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/compras/aprobacion`)
   const anulables = await pagina.locator('tr[data-anulable]').evaluateAll((filas) => filas.map((f) => f.getAttribute('data-anulable')))
   const filaAnulable = limpio(await pagina.locator(`tr[data-anulable="${NOMBRE}"]`).first().textContent().catch(() => ''))
   comprobar(anulables.includes(NOMBRE) && !anulables.includes(REFERENCIA) && !anulables.includes(`OC ${REFERENCIA}`) &&
@@ -302,7 +318,7 @@ writeFileSync(
     `entre las decididas también sale «OC sin número», con su referencia aparte («${decidida.slice(0, 80)}»)`)
   await contexto.close()
   const tel = await entrar(CUENTAS.gerencia, { width: 390, height: 844 })
-  await tel.pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
+  await ir(tel.pagina, `${BASE}/compras/aprobacion`)
   const ref3 = tel.pagina.locator(`tr[data-anulable="${NOMBRE_3}"] span.whitespace-nowrap`, { hasText: REFERENCIA_3 }).first()
   const renglones = await ref3.evaluate((e) => e.getClientRects().length).catch(() => 0)
   const ancho = await tel.pagina.evaluate(() => document.documentElement.scrollWidth)
@@ -314,7 +330,7 @@ writeFileSync(
 // ------------------------------------------------------------- 2. Contabilidad
 {
   const { pagina, contexto } = await entrar(CUENTAS.contabilidad)
-  await pagina.goto(`${BASE}/adquisiciones?vista=facturas`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/adquisiciones?vista=facturas`)
   const casilla = pagina.locator(`input[name="ordenes_compra"][value="${oc}"]`)
   const etiqueta = limpio(await casilla.locator('xpath=ancestor::label').textContent().catch(() => ''))
   comprobar(etiqueta.startsWith('OC sin número ·') && etiqueta.includes(`Ref. del proveedor: ${REFERENCIA}`),
@@ -407,7 +423,7 @@ writeFileSync(
     [FACTURA, [oc, oc2]],
   )
   comprobar(!alerta && corregida?.total === 590 && corregida?.ordenes === 2, `corrige la factura y le suma la otra OC sin número${alerta ? ` (dijo «${alerta}»)` : ''}`)
-  await pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(pagina)
   const cuerpo = pagina.locator('tbody', { hasText: FACTURA }).first()
   await cuerpo.getByText('Corregido una vez').first().click()
   const historial = limpio(await cuerpo.textContent().catch(() => ''))
@@ -422,7 +438,7 @@ writeFileSync(
 
   // En el teléfono, la lista de facturas.
   const tel = await entrar(CUENTAS.contabilidad, { width: 390, height: 844 })
-  await tel.pagina.goto(`${BASE}/adquisiciones?vista=facturas`, { waitUntil: 'networkidle' })
+  await ir(tel.pagina, `${BASE}/adquisiciones?vista=facturas`)
   const tarjeta = limpio(await tel.pagina.locator(`[data-factura-telefono="${FACTURA}"]`).textContent().catch(() => ''))
   comprobar(tarjeta.includes('OC sin número') && tarjeta.includes(`Ref. del proveedor: ${REFERENCIA}`) && tarjeta.includes(`Ref. del proveedor: ${REFERENCIA_2}`),
     'en el teléfono la factura nombra sus OC igual')
@@ -435,20 +451,20 @@ writeFileSync(
 // ---------------------------------------------------------------- 3. Tesorería
 {
   const { pagina, contexto } = await entrar(CUENTAS.tesoreria)
-  await pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/tesoreria/por-pagar`)
   const factura = pagina.locator('article', { hasText: FACTURA })
   const texto = limpio(await factura.textContent().catch(() => ''))
   comprobar(texto.includes(NOMBRE) && !texto.includes(`OC ${REFERENCIA}`), 'en Cuentas por pagar la factura nombra la OC sin hacer pasar la referencia por su número')
   comprobar(texto.includes(`PDF de la ${NOMBRE}`), 'y el PDF de la OC lleva el mismo nombre')
   await pagina.screenshot({ path: join(CAPTURAS, 'oc-sin-numero-tesoreria.png'), fullPage: true, caret: 'initial' })
-  await pagina.goto(`${BASE}/adquisiciones?vista=facturas`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/adquisiciones?vista=facturas`)
   const enFacturas = limpio(await grupo(pagina, FACTURA))
   comprobar(enFacturas.includes('Pagar en Cuentas por pagar'), 'en Facturas, Tesorería tiene «Pagar en Cuentas por pagar»')
   await contexto.close()
 
   // La OC con boleta, en el teléfono: su nombre largo se parte dentro de la tarjeta.
   const tel = await entrar(CUENTAS.tesoreria, { width: 390, height: 844 })
-  await tel.pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
+  await ir(tel.pagina, `${BASE}/tesoreria/por-pagar`)
   const boleta = tel.pagina.locator(`#compra-${oc3}`)
   await boleta.waitFor({ timeout: 15000 }).catch(() => {})
   const textoBoleta = limpio(await boleta.textContent().catch(() => ''))
@@ -467,7 +483,7 @@ writeFileSync(
 {
   const BOLETA_PARTE = `B903-${SUFIJO}`
   const { pagina, contexto } = await entrar(CUENTAS.logistica)
-  await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/compras/ordenes`)
   // La fila de la OC sin número se busca por su referencia, que es lo que cita el proveedor.
   await pagina.locator(`tr[data-compra="${REFERENCIA_4}"]`).first().getByRole('button', { name: 'Adjuntar', exact: true }).click()
   const v = pagina.locator('[role="dialog"]')
@@ -493,14 +509,14 @@ writeFileSync(
     `el aviso a Tesorería la nombra bien (${avisos.map((a) => a.titulo).join(' / ') || 'sin aviso'})`)
 
   const t = await entrar(CUENTAS.tesoreria)
-  await t.pagina.goto(`${BASE}/tesoreria/por-pagar#partes-con-boleta`, { waitUntil: 'networkidle' })
+  await ir(t.pagina, `${BASE}/tesoreria/por-pagar#partes-con-boleta`)
   const tarjeta = limpio(await t.pagina.locator(`article#parte-${parte?.id}`).textContent().catch(() => ''))
   comprobar(tarjeta.includes(`Una parte de la ${NOMBRE_4}`) && tarjeta.includes(`PDF de la ${NOMBRE_4}`) && !tarjeta.includes(`OC ${REFERENCIA_4}`),
     `en «Boletas de una parte» la tarjeta dice «Una parte de la ${NOMBRE_4}» y su PDF, sin «OC ${REFERENCIA_4}»`)
   await t.pagina.screenshot({ path: join(CAPTURAS, 'oc-sin-numero-parte.png'), fullPage: true, caret: 'initial' })
   await t.contexto.close()
   const tel = await entrar(CUENTAS.tesoreria, { width: 390, height: 844 })
-  await tel.pagina.goto(`${BASE}/tesoreria/por-pagar#partes-con-boleta`, { waitUntil: 'networkidle' })
+  await ir(tel.pagina, `${BASE}/tesoreria/por-pagar#partes-con-boleta`)
   const caja = tel.pagina.locator(`article#parte-${parte?.id}`)
   const medida = await caja.evaluate((e) => ({ dentro: e.scrollWidth, caja: e.clientWidth })).catch(() => null)
   const ancho = await tel.pagina.evaluate(() => document.documentElement.scrollWidth)
@@ -513,7 +529,7 @@ writeFileSync(
 // ------------------------------------------------- 4. Gerencia, en Facturas
 {
   const { pagina, contexto } = await entrar(CUENTAS.gerencia)
-  await pagina.goto(`${BASE}/adquisiciones?vista=facturas`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/adquisiciones?vista=facturas`)
   const enFacturas = limpio(await grupo(pagina, FACTURA))
   comprobar(enFacturas.includes('Ver en Cuentas por pagar') && !enFacturas.includes('Pagar en Cuentas por pagar'),
     `Gerencia, que no paga, tiene «Ver en Cuentas por pagar» (${enFacturas ? 'la fila está' : 'no encontró la fila'})`)
@@ -533,14 +549,14 @@ writeFileSync(
   // Logística: Órdenes de compra y Gestión de compras.
   {
     const { pagina, contexto } = await entrar(CUENTAS.logistica)
-    await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/ordenes`)
     const fila = pagina.locator(`tr[data-compra="${REFERENCIA_5}"]`).first()
     const enFila = limpio(await fila.textContent().catch(() => ''))
     comprobar(enFila.startsWith('OC sin número') && enFila.includes(`Ref. del proveedor: ${REFERENCIA_5}`),
       `en Órdenes de compra sale «OC sin número» con «Ref. del proveedor: ${REFERENCIA_5}» (${enFila.slice(0, 80) || 'no está'})`)
     comprobar((await fila.getByRole('link', { name: `Descargar el PDF de la ${NOMBRE_5}` }).count()) === 1, 'y su PDF la nombra entera')
 
-    await pagina.goto(`${BASE}/compras/gestion`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/gestion`)
     const enSeccion = (id) => pagina.locator(`section[aria-labelledby="${id}"] > div`).filter({ hasText: REFERENCIA_5 })
     const porProgramar = limpio(await enSeccion('titulo-por-programar').textContent().catch(() => ''))
     comprobar(porProgramar.startsWith(`OC sin número · ${PROVEEDOR}`) && porProgramar.includes(`Ref. del proveedor: ${REFERENCIA_5}`),
@@ -561,7 +577,7 @@ writeFileSync(
       `la base le da a la pantalla el número vacío y la referencia aparte, y la deja en la lista (${JSON.stringify(enGestion)})`)
     await contexto.close()
     const tel = await entrar(CUENTAS.logistica, { width: 390, height: 844 })
-    await tel.pagina.goto(`${BASE}/compras/gestion`, { waitUntil: 'networkidle' })
+    await ir(tel.pagina, `${BASE}/compras/gestion`)
     const px = await ancho(tel.pagina)
     comprobar(px <= 390, `Gestión de compras en el teléfono no ensancha la página (${px} px)`)
     await tel.pagina.screenshot({ path: join(CAPTURAS, 'oc-sin-numero-gestion-telefono.png'), fullPage: true, caret: 'initial' })
@@ -571,7 +587,7 @@ writeFileSync(
   // Requerimientos y Supervisión ven su RQ con la OC nombrada (el avance lo arma la base).
   for (const puesto of ['requerimientos', 'supervision']) {
     const { pagina, contexto } = await entrar(CUENTAS[puesto], { width: 390, height: 844 })
-    await pagina.goto(`${BASE}/requerimientos?rq=${rq5}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/requerimientos?rq=${rq5}`)
     const tarjeta = limpio(await pagina.locator('[data-rq]').first().textContent().catch(() => ''))
     comprobar(tarjeta.includes(NOMBRE_5) && !tarjeta.includes(`· ${REFERENCIA_5} ·`),
       `${puesto} ve en su RQ la ${NOMBRE_5}, no «${REFERENCIA_5}» suelta (${tarjeta ? 'la tarjeta está' : 'no está'})`)
@@ -583,7 +599,7 @@ writeFileSync(
   // El conductor, en el teléfono, la recoge y la deja.
   {
     const { pagina, contexto } = await entrar(CUENTAS.conductor, { width: 390, height: 844 })
-    await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/recojos`)
     const tarjeta = pagina.locator('main section > div').filter({ hasText: REFERENCIA_5 }).first()
     const enTarjeta = limpio(await tarjeta.textContent().catch(() => ''))
     comprobar(/^\d+\.º · OC sin número · /.test(enTarjeta) && enTarjeta.includes(`Ref. del proveedor: ${REFERENCIA_5}`),
@@ -592,7 +608,13 @@ writeFileSync(
     comprobar(px <= 390, `Recojos en el teléfono no ensancha la página (${px} px)`)
     await pagina.screenshot({ path: join(CAPTURAS, 'oc-sin-numero-recojos-telefono.png'), fullPage: true, caret: 'initial' })
     await tarjeta.getByRole('button', { name: 'Salgo a recoger' }).click()
-    await tarjeta.getByRole('button', { name: 'Ya la recogí' }).click({ timeout: 20000 })
+    // «Ya la recogí» se confirma en una ventana, con fotos opcionales (migración 20261125500000).
+    await tarjeta.getByRole('button', { name: 'Ya la recogí', exact: true }).click({ timeout: 20000 })
+    const recogida = pagina.locator('[role="dialog"]')
+    await recogida.waitFor({ timeout: 10000 }).catch(() => {})
+    const preguntaRecojo = limpio(await recogida.textContent().catch(() => ''))
+    comprobar(preguntaRecojo.includes(`¿Ya recogiste la ${NOMBRE_5}?`) && preguntaRecojo.includes('puedes marcarla sin fotos'), 'la pregunta de recogerla la nombra entera, y las fotos son opcionales')
+    await recogida.getByRole('button', { name: 'Sí, ya la recogí' }).click()
     await tarjeta.getByRole('button', { name: 'La dejé en almacén' }).click({ timeout: 20000 })
     const pregunta = limpio(await pagina.locator('[role="dialog"]').textContent().catch(() => ''))
     comprobar(pregunta.includes(`¿Dejaste ${NOMBRE_5} en almacén?`), 'la pregunta de dejarla la nombra entera')
@@ -606,7 +628,7 @@ writeFileSync(
   // Almacén valida el ingreso con la guía en blanco: el kardex guarda su nombre.
   {
     const { pagina, contexto } = await entrar(CUENTAS.almacen)
-    await pagina.goto(`${BASE}/almacen/kardex`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/almacen/kardex`)
     const entrega = pagina.locator(`form[aria-labelledby="pv-${oc5.slice(0, 8)}-titulo"]`)
     const cabecera = limpio(await entrega.locator('h3').textContent().catch(() => ''))
     comprobar(cabecera.startsWith('OC sin número · ') && !cabecera.includes(REFERENCIA_5)
@@ -621,11 +643,11 @@ writeFileSync(
       `select m.documento_referencia from ingresos_pendientes_almacen p join movimientos_materiales m on m.id = p.movimiento_id where p.orden_compra_id = $1`, [oc5])
     comprobar(guardado.length > 0 && guardado.every((g) => g.documento_referencia === NOMBRE_5),
       `el kardex guarda «${NOMBRE_5}» como documento, no «${REFERENCIA_5}» (${guardado.map((g) => g.documento_referencia).join(' / ') || 'sin movimiento'})`)
-    await pagina.goto(`${BASE}/almacen/kardex`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/almacen/kardex`)
     comprobar((await pagina.locator(`span[title="${NOMBRE_5}"]`).count()) > 0, 'en el kardex, la columna del documento la nombra entera')
     await contexto.close()
     const tel = await entrar(CUENTAS.almacen, { width: 390, height: 844 })
-    await tel.pagina.goto(`${BASE}/almacen/kardex`, { waitUntil: 'networkidle' })
+    await ir(tel.pagina, `${BASE}/almacen/kardex`)
     const px = await ancho(tel.pagina)
     comprobar(px <= 390, `el kardex en el teléfono no ensancha la página (${px} px)`)
     await tel.contexto.close()
@@ -635,7 +657,7 @@ writeFileSync(
   const CODIGO = encodeURIComponent('PLA_SR_O4_1_26/21')
   for (const [puesto, ruta] of [['gerencia', `/codigos-internos/detalle?codigo=${CODIGO}&vista=costeo`], ['requerimientos', `/requerimientos/gasto-por-codigo/detalle?codigo=${CODIGO}`]]) {
     const { pagina, contexto } = await entrar(CUENTAS[puesto])
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}${ruta}`)
     const compra = limpio(await pagina.locator(`tr[data-compra="${oc5}"]`).first().textContent().catch(() => ''))
     comprobar(compra.startsWith('OC sin número') && compra.includes(`Ref. del proveedor: ${REFERENCIA_5}`),
       `${puesto}: en las compras del código, la OC sale «OC sin número» con «Ref. del proveedor: ${REFERENCIA_5}» (${compra.slice(0, 60) || 'no está'})`)
@@ -644,7 +666,7 @@ writeFileSync(
     await contexto.close()
     // En el teléfono, la fila no se parte: el título corto y el importe en una línea.
     const tel = await entrar(CUENTAS[puesto], { width: 390, height: 844 })
-    await tel.pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await ir(tel.pagina, `${BASE}${ruta}`)
     const importe = tel.pagina.locator(`tr[data-compra="${oc5}"] td span.whitespace-nowrap`).first()
     const alto = await importe.evaluate((e) => e.getBoundingClientRect().height).catch(() => 0)
     const px = await ancho(tel.pagina)

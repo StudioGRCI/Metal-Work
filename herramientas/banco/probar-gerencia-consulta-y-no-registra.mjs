@@ -3,11 +3,16 @@
  * 20261020206000): «Quitar, menos anular». Gerencia consulta y aprueba;
  * registrar en el almacén, en compras y en producción es de cada puesto.
  *
- * Con la cuenta de cada puesto: el almacén y Logística ven sus botones para
- * registrar en el kardex y en las compras; Gerencia abre las mismas pantallas,
- * las lee y no tiene ninguno. En los trabajos sin orden Gerencia aprueba pero
- * no registra uno nuevo; el catálogo de materiales, la gestión de recojos y el
- * alta de un trabajo sin orden ya no le abren. Sigue anulando una OT.
+ * Con la cuenta de cada puesto: el almacén, Logística y Diseño ven sus botones
+ * para registrar en el kardex, en las compras, en la gestión de recojos y en el
+ * catálogo de materiales; Gerencia abre las mismas pantallas, las lee y no tiene
+ * ninguno. En los trabajos sin orden Gerencia aprueba pero no registra uno
+ * nuevo: el alta no le abre. Sigue anulando una OT.
+ *
+ * El catálogo de materiales y la gestión de recojos se le cerraron en octubre y
+ * se le volvieron a abrir en consulta el 2026-11-26 (migración 20261126310000:
+ * `diseno.ver_materiales` y `compras.ver_gestion`, «Gerencia General consulta,
+ * sin registrar»): por eso van con las que lee sin un solo botón.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo), CAPTURAS.
  */
@@ -16,6 +21,8 @@ import { join } from 'node:path'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
+
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -35,7 +42,7 @@ function comprobar(cond, texto) {
 
 // Los botones que registran algo. Ver, buscar, filtrar o descargar no cuentan,
 // y aprobar, devolver o anular son de Gerencia: van aparte.
-const REGISTRA = /^(Registrar|Nuevo|Nueva|Agregar|Conteo|Contar|Emitir|Corregir|Mandar|Programar|Dar de alta|Crear|Cargar|Subir|Despachar|Recibir|Entregar|Fijar)/i
+const REGISTRA = /^(Registrar|Nuevo|Nueva|Agregar|Conteo|Contar|Emitir|Corregir|Mandar|Programar|Dar de alta|Crear|Cargar|Subir|Despachar|Recibir|Entregar|Fijar|Poner|Sacar|Retirar|Guardar)/i
 
 // Cada pantalla con el puesto que registra en ella.
 const PANTALLAS = [
@@ -43,12 +50,13 @@ const PANTALLAS = [
   ['/compras/ordenes', 'las órdenes de compra', 'logistica.local@metalwork.test'],
   ['/compras/servicios', 'las órdenes de servicio', 'logistica.local@metalwork.test'],
   ['/avance/trabajos', 'los trabajos sin orden', 'sup.prd.local@metalwork.test'],
+  // Las dos que Gerencia volvió a abrir en consulta (migración 20261126310000).
+  ['/materiales', 'el catálogo de materiales', 'diseno.local@metalwork.test'],
+  ['/compras/gestion', 'la gestión de recojos', 'logistica.local@metalwork.test'],
 ]
 // Lo que era solo para registrar y ya no le abre.
 const CERRADAS = [
-  ['/materiales', 'el catálogo de materiales'],
   ['/avance/trabajos/nueva', 'el alta de un trabajo sin orden'],
-  ['/compras/gestion', 'la gestión de recojos'],
 ]
 
 // Un trabajo sin orden con un reporte por aprobar, para ver que Gerencia lo
@@ -81,7 +89,7 @@ async function entrar(correo) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -106,10 +114,10 @@ const delPuesto = new Map()
 for (const correo of new Set(PANTALLAS.map(([, , c]) => c))) {
   const { pagina, contexto } = await entrar(correo)
   for (const [ruta, titulo] of PANTALLAS.filter(([, , c]) => c === correo)) {
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${ruta}`)
     const suyos = await botones(pagina)
     delPuesto.set(ruta, suyos)
-    comprobar(suyos.length > 0, `${correo.split('.local')[0]} registra en ${titulo}: ${suyos.join(', ')}`)
+    comprobar(suyos.length > 0, `${correo.split('.local')[0]} registra en ${titulo}: ${suyos.slice(0, 5).join(', ')}${suyos.length > 5 ? ` y ${suyos.length - 5} más` : ''}`)
   }
   await contexto.close()
 }
@@ -117,7 +125,7 @@ for (const correo of new Set(PANTALLAS.map(([, , c]) => c))) {
 {
   const { pagina, contexto, errores } = await entrar('gerencia.local@metalwork.test')
   for (const [ruta, titulo] of PANTALLAS) {
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${ruta}`)
     const texto = (await pagina.locator('main').innerText()).replace(/\s+/g, ' ')
     comprobar(pagina.url().endsWith(ruta) && texto.length > 40, `Gerencia abre y lee ${titulo}`)
     const suyos = await botones(pagina)
@@ -127,7 +135,7 @@ for (const correo of new Set(PANTALLAS.map(([, , c]) => c))) {
 
   // Los trabajos sin orden los sigue aprobando.
   {
-    await pagina.goto(`${BASE}/avance/trabajos/${trabajoId}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/avance/trabajos/${trabajoId}`)
     const aprobar = await pagina.locator('main').getByRole('button', { name: /^Aprobar/ }).count()
     comprobar(aprobar > 0, 'Gerencia sigue teniendo «Aprobar» en un trabajo sin orden')
   }
@@ -138,7 +146,7 @@ for (const correo of new Set(PANTALLAS.map(([, , c]) => c))) {
   const [ot] = (await base.query("select id from public.ordenes_trabajo where estado = 'EN_PROCESO' limit 1")).rows
   await base.end()
   if (ot) {
-    await pagina.goto(`${BASE}/ordenes/${ot.id}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/ordenes/${ot.id}`)
     const anular = await pagina.locator('main').getByRole('button', { name: /^Anular/ }).count()
     comprobar(anular > 0, 'Gerencia sigue teniendo «Anular» en una OT en proceso')
   } else {
@@ -146,7 +154,7 @@ for (const correo of new Set(PANTALLAS.map(([, , c]) => c))) {
   }
 
   for (const [ruta, titulo] of CERRADAS) {
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${ruta}`)
     comprobar(!pagina.url().endsWith(ruta), `${titulo} ya no le abre (va a ${new URL(pagina.url()).pathname})`)
   }
   comprobar(errores.length === 0, `sin errores de consola como Gerencia ${errores.join(' | ')}`)

@@ -1,6 +1,8 @@
 /**
  * La OC directa de las áreas administrativas (migración 20261204420000), con
- * clic real y la cuenta de cada puesto, nunca ADMIN:
+ * clic real y la cuenta de cada puesto, nunca ADMIN. El proveedor y el insumo
+ * salen de la base de Administración (migración 20261212100000): los siembra ella,
+ * con su sesión.
  *
  *   1. RR. HH. halla «Mis órdenes de compra» en su menú, abre «Nueva OC de tu
  *      área» (el código interno nace OFICINA) y emite con tres toques: queda una
@@ -81,13 +83,25 @@ const TELEFONO = { width: 390, height: 844 }
 const errores = []
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
+/**
+ * La red quieta, sin colgarse: Chromium deja a veces una precarga del menú abierta
+ * para siempre y `networkidle` no llega nunca (ver probar-oc-de-varios-rq.mjs). Se
+ * espera la carga completa y, a lo sumo diez segundos, la red quieta.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, url) {
+  const respuesta = await pagina.goto(url, { waitUntil: 'load' })
+  await quieta(pagina)
+  return respuesta
+}
+
 async function entrar(puesto, viewport = MONITOR) {
   const contexto = await navegador.newContext({ viewport, deviceScaleFactor: 2, timezoneId: 'America/Lima', hasTouch: viewport.width < 500, acceptDownloads: true })
   const pagina = esperarReactAlNavegar(await contexto.newPage())
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${puesto}: ${m.text().slice(0, 300)}`)
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', CUENTAS[puesto])
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -95,7 +109,7 @@ async function entrar(puesto, viewport = MONITOR) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${CUENTAS[puesto]}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 const captura = (pagina, nombre) => pagina.screenshot({ path: join(CAPTURAS, nombre), fullPage: true, animations: 'disabled' })
@@ -137,17 +151,25 @@ async function rucLibre() {
     if (fila) return fila.n
   }
 }
+// Quien da de alta el proveedor es quien lleva el padrón; Administración lo suma a su base, y ahí mismo da de alta su
+// insumo de oficina: la OC del área elige solo de esa base (migración 20261212100000).
 const [{ id: proveedor }] = await consulta(
   `insert into proveedores (numero_documento, razon_social, direccion, telefono) values ($1, $2, 'Jr. de prueba 120, Trujillo', '999 120 120') returning id`,
   [await rucLibre(), PROVEEDOR],
 )
 const [{ id: und }] = await consulta(`select id from unidades_medida where codigo = 'UND'`)
-const [{ id: cat }] = await consulta(`select id from categorias_material where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1`)
 const PAPEL = `Papel bond A4 oficina ${SUFIJO}`
-const [{ id: papel }] = await consulta(
-  `insert into materiales (codigo, descripcion, categoria_id, unidad_medida_id) values ($1, $2, $3, $4) returning id`,
-  [`OFI-${SUFIJO}`, PAPEL, cat, und],
+await como('administracion')
+await consulta('select * from public.proveedor_de_oficina($1, true)', [proveedor])
+const [{ material_id: papel }] = await consulta(
+  `select material_id from public.registrar_insumo_de_oficina(gen_random_uuid(), $1, 'MAT', (select id from categorias_material where codigo = 'ADM_PAP'), $2)`,
+  [PAPEL, und],
 )
+// Y uno de planta, del padrón de Logística: no se ofrece en la OC de la oficina.
+await como(null)
+const DE_PLANTA = `ACEROS DE PLANTA ${SUFIJO} S.A.C.`
+await consulta(`insert into proveedores (numero_documento, razon_social, direccion, telefono) values ($1, $2, 'Jr. de prueba 121, Trujillo', '999 120 121')`,
+  [await rucLibre(), DE_PLANTA])
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n')
 const rutaPdf = join(CAPTURAS, 'boleta.pdf')
 writeFileSync(rutaPdf, PDF)
@@ -158,24 +180,24 @@ try {
   {
     const { pagina, contexto } = await entrar('rrhh')
     comprobar((await pagina.locator('nav a[href="/compras/mi-area"]').count()) > 0, '[RR. HH.] «Mis órdenes de compra» está en su menú')
-    await pagina.goto(`${BASE}/compras/mi-area`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/mi-area`)
     comprobar(limpio(await pagina.locator('h1').first().innerText()) === 'Mis órdenes de compra', '[RR. HH.] la pantalla abre con su título')
     const v = pagina.locator(VENTANA)
     await pagina.getByRole('button', { name: /Nueva OC de tu área/ }).click()
     await v.waitFor()
     comprobar(limpio(await v.innerText()).includes('Gerencia la aprueba, Tesorería la paga'), '[RR. HH.] la ventana dice el camino: Gerencia aprueba, Tesorería paga')
     comprobar((await v.locator('#ocd-codigo').inputValue().catch(() => '')) === 'OFICINA', '[RR. HH.] el código interno nace OFICINA')
-    comprobar(limpio(await v.innerText()).includes('pídele a Logística o a Contabilidad que lo registre'),
+    comprobar(limpio(await v.innerText()).includes('Si no está en la base de Administración, pídele a Administración que lo registre o lo sume.'),
       '[RR. HH.] sin permiso de proveedores, la ventana dice a quién pedir el proveedor que falta')
     {
-      // Y lo dice donde se busca: escribió uno que no está.
+      // Y lo dice donde se busca: escribió uno que solo está en el padrón de Logística.
       await v.locator('#ocd-proveedor').click()
       const caja = pagina.locator('input[type="search"]:focus')
       await caja.waitFor({ timeout: 10000 })
-      await caja.fill('PROVEEDOR QUE NO EXISTE 999')
+      await caja.fill(DE_PLANTA)
       const lista = limpio(await pagina.locator('[role="listbox"]').last().innerText().catch(() => ''))
-      comprobar(lista.includes('pídele a Logística o a Contabilidad que lo registre'),
-        `[RR. HH.] al buscar uno que no está, la lista dice a quién pedirlo (${lista.slice(0, 160)})`)
+      comprobar(!lista.includes(DE_PLANTA) && lista.includes('pídele a Administración que lo registre o lo sume'),
+        `[RR. HH.] al buscar uno que es solo de Logística no sale, y la lista dice a quién pedirlo (${lista.slice(0, 160)})`)
       await caja.press('Escape')
     }
     await elegir(pagina, v.locator('#ocd-proveedor'), PROVEEDOR)
@@ -237,7 +259,7 @@ try {
   const [{ numero: numeroConta }] = await consulta(`select numero from ordenes_compra_materiales where id = $1`, [ocConta])
   {
     const { pagina, contexto } = await entrar('contabilidad', TELEFONO)
-    await pagina.goto(`${BASE}/compras/mi-area`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/mi-area`)
     const texto = limpio(await pagina.locator('main').innerText())
     comprobar(texto.includes(numeroConta) && !texto.includes(ocRrhh.numero), `[Contabilidad] ve su ${numeroConta} y no la ${ocRrhh.numero} de RR. HH.`)
     await sinDesborde(pagina, '[Contabilidad] teléfono')
@@ -248,7 +270,7 @@ try {
   // ---------------------------------------------------------------- 3. Gerencia aprueba
   {
     const { pagina, contexto } = await entrar('gerencia')
-    await pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/aprobacion`)
     const tarjeta = pagina.locator(`[id="OC-${ocRrhh.id}"]`)
     await tarjeta.waitFor({ timeout: 20000 }).catch(() => {})
     const dicho = limpio(await tarjeta.innerText().catch(() => ''))
@@ -279,7 +301,7 @@ try {
   // ---------------------------------------------------------------- 4. Tesorería la ve por pagar
   {
     const { pagina, contexto } = await entrar('tesoreria')
-    await pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/tesoreria/por-pagar`)
     comprobar(limpio(await pagina.locator('main').innerText()).includes(ocRrhh.numero), `[Tesorería] la ${ocRrhh.numero} está en Cuentas por pagar`)
     // La boleta que falta la adjunta el área que la emitió, no Logística.
     const ficha = pagina.locator(`[id="compra-${ocRrhh.id}"]`)
@@ -295,7 +317,7 @@ try {
   // ---------------------------------------------------------------- 5. Logística
   {
     const { pagina, contexto } = await entrar('logistica')
-    await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/ordenes`)
     const fila = pagina.locator(`tr[data-compra="${ocRrhh.numero}"]`)
     const texto = limpio(await fila.innerText().catch(() => ''))
     comprobar(texto.includes('La recibe Recursos Humanos'), `[Logística] la fila dice «La recibe Recursos Humanos» (${texto.slice(0, 200)})`)
@@ -312,7 +334,7 @@ try {
   // ---------------------------------------------------------------- 6. RR. HH. adjunta, descarga y recibe
   {
     const { pagina, contexto } = await entrar('rrhh')
-    await pagina.goto(`${BASE}/compras/mi-area`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/mi-area`)
     const fila = pagina.locator(`tr[data-compra="${ocRrhh.numero}"]`)
     const globo = limpio(await pagina.locator('nav a[href="/compras/mi-area"]').first().innerText().catch(() => ''))
     comprobar(/\d/.test(globo), `[RR. HH.] el menú cuenta lo que le toca en «Mis órdenes de compra» (${globo})`)
@@ -374,7 +396,7 @@ try {
     comprobar(recibida?.recibida_por === ids[CUENTAS.rrhh], '[RR. HH.] la marca «Recibido» a su nombre')
     await fila.getByText('Recibida · falta el pago').waitFor({ timeout: 20000 }).catch(() => {})
     comprobar(limpio(await fila.innerText()).includes('Recibida · falta el pago'), '[RR. HH.] la fila pasa a «Recibida · falta el pago»')
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     await sinDesborde(pagina, '[RR. HH.] monitor')
     await captura(pagina, 'rrhh-mis-oc-1440.png')
     await contexto.close()
@@ -382,7 +404,7 @@ try {
 
   {
     const { pagina, contexto } = await entrar('gerencia')
-    await pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/aprobacion`)
     comprobar((await pagina.locator(`tr[data-anulable="${ocRrhh.numero}"]`).count()) === 0, '[Gerencia] la OC recibida no tiene «Anular»')
     const detalle = pagina.locator('details', { hasText: 'ya no se anul' })
     if (await detalle.count()) await detalle.locator('summary').click()
@@ -392,7 +414,7 @@ try {
   }
   {
     const { pagina, contexto } = await entrar('logistica')
-    await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/ordenes`)
     const texto = limpio(await pagina.locator(`tr[data-compra="${ocRrhh.numero}"]`).innerText().catch(() => ''))
     comprobar(texto.includes('Recibida por Recursos Humanos') && !texto.includes('Sin fecha prometida'),
       `[Logística] la ve «Recibida por Recursos Humanos», sin el plazo de Logística (${texto.slice(0, 200)})`)
@@ -409,7 +431,7 @@ try {
     const [{ codigo_interno: codigo }] = await consulta(`select codigo_interno from ordenes_compra_materiales where id = $1`, [ocRrhh.id])
     for (const ruta of [`/codigos-internos/detalle?${new URLSearchParams({ codigo, vista: 'costeo' })}`,
                         `/requerimientos/gasto-por-codigo/detalle?${new URLSearchParams({ codigo })}`]) {
-      await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+      await ir(pagina, `${BASE}${ruta}`)
       const texto = limpio(await pagina.locator(`tr[data-compra="${ocRrhh.id}"]`).first().innerText().catch(() => ''))
       comprobar(texto.includes('Recibida por Recursos Humanos') && !texto.includes('Por mandar a recojo'),
         `[Gerencia] en ${ruta.split('?')[0]} dice «Recibida por Recursos Humanos» (${texto.slice(0, 200)})`)
@@ -420,14 +442,14 @@ try {
   // ---------------------------------------------------------------- 7. Teléfono, Administración y quien no entra
   {
     const { pagina, contexto } = await entrar('rrhh', TELEFONO)
-    await pagina.goto(`${BASE}/compras/mi-area`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/mi-area`)
     await sinDesborde(pagina, '[RR. HH.] teléfono')
     await captura(pagina, 'rrhh-mis-oc-390.png')
     await contexto.close()
   }
   {
     const { pagina, contexto } = await entrar('administracion')
-    await pagina.goto(`${BASE}/compras/mi-area`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/mi-area`)
     const texto = limpio(await pagina.locator('main').innerText())
     comprobar(!texto.includes(ocRrhh.numero) && !texto.includes(numeroConta), '[Administración] no ve las OC de RR. HH. ni de Contabilidad')
     comprobar((await pagina.getByRole('button', { name: /Nueva OC de tu área/ }).count()) === 1, '[Administración] tiene «Nueva OC de tu área»')
@@ -436,7 +458,7 @@ try {
   }
   {
     const { pagina, contexto } = await entrar('almacen')
-    await pagina.goto(`${BASE}/compras/mi-area`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/mi-area`)
     comprobar(pagina.url().includes('/sin-permiso'), `[Almacén] no entra (${pagina.url()})`)
     await contexto.close()
   }
@@ -444,7 +466,7 @@ try {
   // Administración ya no ve la OC de RR. HH. en Órdenes de compra.
   {
     const { pagina, contexto } = await entrar('administracion')
-    await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/ordenes`)
     const texto = limpio(await pagina.locator('main').innerText())
     comprobar(!texto.includes(ocRrhh.numero) && !texto.includes(numeroConta),
       `[Administración] en Órdenes de compra no ve las OC de RR. HH. (${ocRrhh.numero}) ni de Contabilidad (${numeroConta})`)
@@ -454,7 +476,7 @@ try {
   // Ni en el costeo del código OFICINA, donde sí ve la de su área.
   {
     const { pagina, contexto } = await entrar('administracion')
-    await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: 'OFICINA', vista: 'costeo' })}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: 'OFICINA', vista: 'costeo' })}`)
     const filas = await pagina.locator(`tr[data-compra="${ocRrhh.id}"], tr[data-compra="${ocConta}"]`).count()
     comprobar(filas === 0, `[Administración] en Códigos internos › OFICINA no ve las OC de RR. HH. ni de Contabilidad (${filas} filas)`)
     await contexto.close()
@@ -463,7 +485,7 @@ try {
   // Almacén no la espera: no sale en su Control de compras.
   {
     const { pagina, contexto } = await entrar('almacen')
-    await pagina.goto(`${BASE}/almacen/compras`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/almacen/compras`)
     const texto = limpio(await pagina.locator('main').innerText())
     comprobar(!texto.includes(ocRrhh.numero) && !texto.includes(numeroConta),
       `[Almacén] en Control de compras no espera las OC de RR. HH. (${ocRrhh.numero}) ni de Contabilidad (${numeroConta})`)
@@ -501,17 +523,17 @@ try {
     comprobar(delArea.length >= 2 && delArea.includes(CUENTAS.rrhh), `[RR. HH.] el banco tiene más de una cuenta de RR. HH. (${delArea.length})`)
     comprobar(JSON.stringify(pagos.map((p) => p.correo)) === JSON.stringify(delArea)
       && pagos.every((p) => p.ruta === `/compras/mi-area#oc-${ocRrhh.id}`),
-      `[RR. HH.] el aviso «OC pagada» le llega a todas las cuentas de RR. HH., no a Logística, con el ancla de su fila (${JSON.stringify(pagos)})`)
+      `[RR. HH.] el aviso «OC pagada» le llega a todas las cuentas de RR. HH., no a Logística, con el ancla de su fila (${pagos.length}: ${[...new Set(pagos.map((p) => p.ruta))].join(', ')})`)
     const companero = delArea.find((c) => c !== CUENTAS.rrhh)
 
     const { pagina, contexto } = await entrar('rrhh')
-    await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/`)
     await pagina.getByRole('button', { name: /^Avisos/ }).first().click()
     const aviso = pagina.locator('#panel-avisos li', { hasText: `OC pagada: ${ocRrhh.numero}` }).locator('button').first()
     await aviso.waitFor({ timeout: 10000 }).catch(() => {})
     await aviso.click().catch(() => {})
     await pagina.waitForURL((u) => u.pathname === '/compras/mi-area', { timeout: 20000 }).catch(() => {})
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     await pagina.locator(`[id="oc-${ocRrhh.id}"]`).waitFor({ timeout: 20000 }).catch(() => {})
     await pagina.waitForTimeout(800)
     const llego = await pagina.evaluate((id) => {
@@ -531,7 +553,7 @@ try {
       await consulta(`update auth.users set encrypted_password = crypt($2, gen_salt('bf')) where email = $1`, [companero, CLAVE])
       CUENTAS.rrhh2 = companero
       const otro = await entrar('rrhh2', TELEFONO)
-      await otro.pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+      await ir(otro.pagina, `${BASE}/`)
       await otro.pagina.getByRole('button', { name: /^Avisos/ }).first().click()
       const suyo = otro.pagina.locator('#panel-avisos li', { hasText: `OC pagada: ${ocRrhh.numero}` }).locator('button').first()
       await suyo.waitFor({ timeout: 10000 }).catch(() => {})
@@ -540,7 +562,7 @@ try {
       await captura(otro.pagina, 'rrhh-companero-aviso-390.png')
       await suyo.click().catch(() => {})
       await otro.pagina.waitForURL((u) => u.pathname === '/compras/mi-area', { timeout: 20000 }).catch(() => {})
-      await otro.pagina.waitForLoadState('networkidle')
+      await quieta(otro.pagina)
       await otro.pagina.locator(`[id="oc-${ocRrhh.id}"]`).waitFor({ timeout: 20000 }).catch(() => {})
       await otro.pagina.waitForTimeout(800)
       const llegoOtro = await otro.pagina.evaluate((id) => {
@@ -573,7 +595,7 @@ try {
     }
     const [a, b] = nuevas
     const { pagina, contexto } = await entrar('rrhh')
-    await pagina.goto(`${BASE}/compras/mi-area`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/compras/mi-area`)
     // Gerencia anula la A mientras RR. HH. tiene la pantalla abierta.
     await como('gerencia')
     await consulta(`select public.anular_orden_compra($1, 'Se compró por otro lado')`, [a.id])

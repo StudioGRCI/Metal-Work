@@ -134,12 +134,16 @@ async function aprobada(letra, monto, diasConCodigo) {
   }
 }
 
+// El correlativo de las facturas, sacado del sello. No empieza en cero: la base no
+// lo acepta (`ck_factura_venta_numero`, migración 20261015124000), y uno de cada
+// diez relojes daba «044».
+const CORRELATIVO = String(1000 + Number(sello.slice(-3)))
 /** Una factura vigente de esa cotización, registrada por Contabilidad, y si `cobro`, un cobro de Tesorería. */
 async function factura(cot, total, cobro) {
   const serie = (await uno(
     `select 'E' || lpad(n::text, 3, '0') || '-' || $1 as s from generate_series(100, 999) n
       where not exists (select 1 from public.facturas_venta f where f.numero = 'E' || lpad(n::text, 3, '0') || '-' || $1) order by n limit 1`,
-    [sello.slice(-3)],
+    [CORRELATIVO],
   )).s
   await base.query('begin')
   try {

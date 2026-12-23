@@ -2,11 +2,14 @@
 // RR. HH. la ve en Personal y en la hoja de la persona; el administrador ve el
 // sueldo, pero ni la cuenta ni un «Sin cuenta» que no es cierto; Gerencia, nada.
 //
-// Uso (banco local arriba, con una cuenta `admin.local@metalwork.test` del banco):
+// El administrador es la cuenta ADMIN del banco (la que siembra preparar.sh, con su
+// misma BANCO_CLAVE); `BANCO_CORREO=<correo>` pone otra. Uso (banco local arriba):
 //   BANCO_CLAVE=… BASE=http://localhost:3114 node herramientas/banco/probar-cuenta-solo-rrhh.mjs
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import pg from 'pg'
+
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -17,7 +20,7 @@ mkdirSync(CAPTURAS, { recursive: true })
 
 const CUENTAS = {
   rrhh: 'rrhh.local@metalwork.test',
-  admin: 'admin.local@metalwork.test',
+  admin: process.env.BANCO_CORREO,
   gerencia: 'gerencia.local@metalwork.test',
 }
 const db = new pg.Client({
@@ -34,19 +37,29 @@ const comprobar = (ok, mensaje) => {
 const limpio = (s) => s.replace(/\s+/g, ' ').trim()
 let navegador
 
-async function entrar(correo, viewport) {
+async function entrar(quien, correo, viewport) {
   const contexto = await navegador.newContext({ viewport, deviceScaleFactor: 2, ...(viewport.width < 500 ? { isMobile: true, hasTouch: true } : {}) })
   const pagina = await contexto.newPage()
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}), pagina.click('button[type="submit"]')])
-  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${quien}`)
   return { pagina, contexto }
 }
 
 try {
   await db.connect()
+  // La cuenta ADMIN que entra con BANCO_CLAVE. Su correo no se escribe en el registro.
+  CUENTAS.admin ??= (
+    await db.query(
+      `select u.correo from public.usuarios u join public.roles r on r.id = u.rol_id join auth.users a on a.id = u.id
+        where r.codigo = 'ADMIN' and u.activo and a.encrypted_password = crypt($1, a.encrypted_password)
+        order by u.creado_en limit 1`,
+      [CLAVE],
+    )
+  ).rows[0]?.correo
+  if (!CUENTAS.admin) throw new Error('El banco no tiene una cuenta ADMIN con BANCO_CLAVE: corre preparar.sh o pasa BANCO_CORREO=<correo>.')
   // Una persona activa con cuenta en un banco (no en efectivo, que no tiene número): el número es inventado.
   const { rows } = await db.query(
     `select t.id, t.apellidos, t.nombres, c.numero_cuenta from trabajadores t join trabajador_cuentas c on c.trabajador_id = t.id
@@ -57,11 +70,11 @@ try {
   navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
   for (const [quien, correo] of Object.entries(CUENTAS)) {
-    const { pagina, contexto } = await entrar(correo, { width: 1440, height: 900 })
-    await pagina.goto(`${BASE}/rrhh/personal`, { waitUntil: 'networkidle' })
+    const { pagina, contexto } = await entrar(quien, correo, { width: 1440, height: 900 })
+    await abrir(pagina, `${BASE}/rrhh/personal`)
     const lista = limpio(await pagina.locator('main').innerText())
     const html = await pagina.content()
-    await pagina.goto(`${BASE}/rrhh/personal/${p.id}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/rrhh/personal/${p.id}`)
     const hoja = limpio(await pagina.locator('main').innerText().catch(() => ''))
     const htmlHoja = await pagina.content()
     // Antes que las negativas: que las dos pantallas cargaron a esta persona. Si no,

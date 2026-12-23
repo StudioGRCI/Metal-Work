@@ -26,6 +26,7 @@ import { chromium } from 'playwright-core'
 
 import { conReact } from './con-react.mjs'
 import { REGISTRAR_RQ } from './pedido-de-area.mjs'
+import { abrir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -72,19 +73,19 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
     pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }),
     pagina.click('button[type="submit"]'),
   ])
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${ruta}`)
   await conReact(pagina)
 }
 
@@ -121,14 +122,14 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   // El buscador de siempre (`BuscadorSimple`): busca al escribir.
   await pagina.getByRole('searchbox', { name: 'Buscar la OT' }).fill('TRANSPORTES ANDINOS')
   await pagina.waitForURL(/q=/)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   const halladas = await pagina.locator('tr[data-ot]').evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-ot')))
   comprobar(halladas.length > 0 && halladas.length < filas.length, `buscar por cliente acota la lista: ${halladas.join(', ')}`)
 
   // ----------------------------------------------------------- 2. Una OT y lo pedido
   await ir(pagina, '/requerimientos')
   await Promise.all([pagina.waitForURL(/ot=/), pagina.locator(`tr[data-ot="${conPedidos.numero}"] a`).click()])
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   const ot = limpio(await pagina.locator('main').innerText())
   comprobar(ot.includes(`OT ${conPedidos.numero}`) && ot.includes(conPedidos.codigo), `la OT ${conPedidos.numero} dice su número y su código (${conPedidos.codigo})`)
   const insumos = await pagina.locator('tr[data-insumo]').count()
@@ -150,9 +151,11 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   await v.locator('[data-solo-insumos]').waitFor({ timeout: 15000 })
   comprobar(limpio(await v.innerText()).includes(conPedidos.codigo), 'la ventana trae el código de la OT, sin elegirlo')
   // Un material que el metrado del código no trae: se le pone 1 en el metrado
-  // (un día atrás), y pedir 3 se pasa y espera el sustento del colaborador.
-  const material = await uno(`select m.id, m.codigo from materiales m
-                                where m.activo and not m.unidad_pendiente
+  // (un día atrás), y pedir 3 se pasa y espera el sustento del colaborador. No
+  // de los que nacieron en la oficina (categoría ADM_…): esos se piden solo en el
+  // requerimiento de Administración (migración 20261212110000).
+  const material = await uno(`select m.id, m.codigo from materiales m join categorias_material cat on cat.id = m.categoria_id
+                                where m.activo and not m.unidad_pendiente and cat.codigo not like 'ADM\\_%'
                                   and not exists (select 1 from codigo_materiales c where c.material_id = m.id
                                                    and c.codigo_interno = normalizar_codigo_interno($1) and c.quitado_en is null)
                                 order by m.codigo limit 1`, [conPedidos.codigo])
@@ -225,7 +228,7 @@ const colaborador = (await uno(`select id from usuarios where correo = $1`, [cor
   // Con lo que espera el sustento arriba, buscar lleva la vista a la búsqueda y sus filas.
   await pagina.getByRole('searchbox', { name: 'Buscar la OT' }).fill('ANDINOS')
   await pagina.waitForURL(/q=/)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   await pagina.waitForTimeout(500)
   const caja = await pagina.getByRole('searchbox', { name: 'Buscar la OT' }).boundingBox()
   comprobar(caja !== null && caja.y >= 0 && caja.y < 844 * 0.5, `al buscar en el teléfono, la búsqueda queda a la vista (y = ${Math.round(caja?.y ?? -1)})`)

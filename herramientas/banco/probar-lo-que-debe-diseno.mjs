@@ -16,9 +16,10 @@
  *   4. Logística no entra a ninguna de esas pantallas.
  *   5. En el teléfono (390) nada se sale. Capturas en 390 y 1440.
  *
- * Necesita lo que siembra `sembrar-diseno-por-codigo.sql` (SR-101, SR-102 y
- * SR-103). Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE
- * (mw_demo), BANCO_ARCHIVOS, BANCO_CHROMIUM, CAPTURAS.
+ * Si el banco no las tiene, siembra él mismo sus tres unidades con su OT
+ * (SR-101, SR-102 y SR-103, `sembrar-diseno-por-codigo.sql`). Variables:
+ * BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo), PGHOST,
+ * PGPORT, PGUSER, BANCO_ARCHIVOS, BANCO_CHROMIUM, CAPTURAS.
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -26,7 +27,9 @@ import { dirname, join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { aplicarSiembra } from './aplicar-siembra.mjs'
 import { conReact } from './con-react.mjs'
+import { abrir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -88,7 +91,7 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)} ${m.location().url.split('?')[0]}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -96,12 +99,12 @@ async function entrar(puesto, ancho = 1440) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${ruta}`)
   await conReact(pagina)
 }
 
@@ -133,7 +136,10 @@ const listas = (pagina, cual = '[data-lo-que-debe-diseno]') =>
 
 const CODIGOS = ['SR-101', 'SR-102', 'SR-103']
 const [{ hay }] = await consulta(`select count(*)::int as hay from public.codigo_planos where codigo_interno = 'SR-101'`)
-if (hay === 0) throw new Error('Falta lo sembrado: corre sembrar-diseno-por-codigo.sql.')
+if (hay === 0) aplicarSiembra('sembrar-diseno-por-codigo.sql')
+const [{ numero: OT_DE_103 }] = await consulta(
+  `select o.numero from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where u.codigo_interno = 'SR-103' and o.estado <> 'ANULADA'`,
+)
 // La siembra anota el DXF en la base, sin el archivo: su miniatura lo pide y el 400 salía en la consola.
 for (const { name } of await consulta(`select name from storage.objects where bucket_id = 'dxf-codigo' and name like '%.dxf'`)) {
   const ruta = join(ARCHIVOS, 'dxf-codigo', name)
@@ -230,8 +236,8 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
   comprobar(nada && /0 de 4/.test(nada.texto) && /Faltan las medidas generales y las vistas/.test(nada.texto),
     'SR-103 dice «0 de 4» y que falta adjuntar la ficha a la OT')
   // Lo que ya tenía la pantalla sigue: la OT, las cifras y las secciones.
-  comprobar((await pagina.getByText('OT 0003-2026').count()) > 0 && (await pagina.getByRole('link', { name: 'Materiales' }).count()) > 0,
-    'el código sigue con su OT y sus secciones')
+  comprobar((await pagina.getByText(`OT ${OT_DE_103}`).count()) > 0 && (await pagina.getByRole('link', { name: 'Materiales' }).count()) > 0,
+    `el código sigue con su OT (${OT_DE_103}) y sus secciones`)
   // La oficina y «todos los activos» no son unidad: no llevan la tarjeta.
   for (const codigo of ['OFICINA', 'TODOS LOS ACTIVOS', 'PLANTA']) {
     await ir(pagina, `/diseno/codigo?codigo=${encodeURIComponent(codigo)}`)

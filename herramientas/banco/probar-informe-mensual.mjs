@@ -15,11 +15,13 @@
  *    mensual». Ventas no es jefe: no lo ve ni entra.
  *  - En el teléfono nada se desliza de costado.
  *
- * Solo en el banco: pone de responsables a sus cuentas y devuelve a borrador
- * los informes de este mes que dejó una vuelta anterior (la base no deja
- * borrarlos).
+ * Solo en el banco: pone de responsables a sus cuentas, registra con la cuenta
+ * de RR. HH. las funciones y los objetivos de Almacén y de Requerimientos si no
+ * tienen (la demo no los trae) y devuelve a borrador los informes de este mes
+ * que dejó una vuelta anterior (la base no deja borrarlos).
  *
- * Variables: BANCO_CLAVE, BANCO_CORREO, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE, BANCO_CHROMIUM.
+ * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE, BANCO_CHROMIUM y BANCO_CORREO,
+ * la cuenta del administrador; si no se pone, la toma de la base (la de rol ADMIN que entra con BANCO_CLAVE).
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,11 +29,12 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { abrir as ir, quieta } from './red-quieta.mjs'
+
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
-const ADMIN = process.env.BANCO_CORREO
 const CUENTAS = {
   rrhh: 'rrhh.local@metalwork.test',
   gerencia: 'gerencia.local@metalwork.test',
@@ -39,8 +42,8 @@ const CUENTAS = {
   logistica: 'logistica.local@metalwork.test',
   ventas: 'ventas.local@metalwork.test',
 }
-if (!CLAVE || !ADMIN) {
-  console.error('Faltan BANCO_CLAVE o BANCO_CORREO (la cuenta del administrador del banco).')
+if (!CLAVE) {
+  console.error('Falta BANCO_CLAVE.')
   process.exit(1)
 }
 mkdirSync(CAPTURAS, { recursive: true })
@@ -53,6 +56,21 @@ const base = new pg.Client({
 })
 await base.connect()
 const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
+// La cuenta del administrador que preparó el banco. Su correo no se escribe en el registro.
+const ADMIN =
+  process.env.BANCO_CORREO ??
+  (
+    await consulta(
+      `select u.correo from public.usuarios u join public.roles r on r.id = u.rol_id join auth.users a on a.id = u.id
+        where r.codigo = 'ADMIN' and u.activo and a.encrypted_password = crypt($1, a.encrypted_password)
+        order by u.creado_en limit 1`,
+      [CLAVE],
+    )
+  )[0]?.correo
+if (!ADMIN) {
+  console.error('El banco no tiene una cuenta ADMIN que entre con BANCO_CLAVE: ponla en BANCO_CORREO o corre preparar.sh.')
+  process.exit(1)
+}
 
 const fallas = []
 function comprobar(cond, texto) {
@@ -60,11 +78,6 @@ function comprobar(cond, texto) {
   if (!cond) fallas.push(texto)
 }
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
-const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
-async function ir(pagina, url) {
-  await pagina.goto(url, { waitUntil: 'load' })
-  await quieta(pagina)
-}
 async function hasta(leer, cumple, ms = 20000) {
   const fin = Date.now() + ms
   let ultimo = await leer()
@@ -83,6 +96,46 @@ await consulta(
   [CUENTAS.almacen, CUENTAS.logistica],
 )
 const [{ mes }] = await consulta(`select public.mes_en_curso_lima()::text as mes`)
+// Las funciones y los objetivos los registra RR. HH., con su función. La demo no
+// los trae: se registran aquí si el área no tiene ninguno que rija este mes.
+const RENGLONES = {
+  ALM: [
+    ['OBJETIVO', 'Atender los requerimientos aprobados dentro de su plazo', 'RQ atendidos en plazo entre RQ aprobados', 95, 'PORCENTAJE', 'MAS', 60],
+    ['OBJETIVO', 'Bajar las diferencias del conteo físico', 'Materiales con diferencia en el conteo del mes', 5, 'UNIDADES', 'MENOS', 40],
+    ['FUNCION', 'Registrar cada ingreso y cada salida el mismo día, con su foto', null, null, null, null, null],
+    ['FUNCION', 'Entregar cada salida con su guía firmada por quien la recibe', null, null, null, null, null],
+  ],
+  REQ: [
+    ['OBJETIVO', 'Emitir los requerimientos completos a la primera', 'RQ sin observaciones entre RQ emitidos', 90, 'PORCENTAJE', 'MAS', 100],
+    ['FUNCION', 'Llevar el seguimiento de cada requerimiento hasta que llega al taller', null, null, null, null, null],
+  ],
+}
+for (const [area, renglones] of Object.entries(RENGLONES)) {
+  const [{ hay }] = await consulta(
+    `select exists (select 1 from public.area_objetivos o join public.areas a on a.id = o.area_id
+                     where a.codigo = $1 and public.renglon_rige_en(o.vigente_desde, o.retirado_desde, $2)) as hay`,
+    [area, mes],
+  )
+  if (hay) continue
+  await base.query('begin')
+  try {
+    await base.query(
+      `select set_config('request.jwt.claim.sub', u.id::text, true), set_config('request.jwt.claims', json_build_object('sub', u.id, 'role', 'authenticated')::text, true)
+         from public.usuarios u where u.correo = $1`,
+      [CUENTAS.rrhh],
+    )
+    await base.query('set local role authenticated')
+    for (const r of renglones)
+      await base.query(
+        `select public.rrhh_registrar_objetivo_area(gen_random_uuid(), (select id from public.areas where codigo = $1), $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [area, ...r, mes],
+      )
+    await base.query('commit')
+  } catch (e) {
+    await base.query('rollback')
+    throw e
+  }
+}
 // Lo que abre cada mañana pg_cron, aquí a mano.
 await consulta(`select public.abrir_informes_mensuales()`)
 // Lo que dejó una vuelta anterior vuelve a borrador y en blanco (solo en el banco).
@@ -149,7 +202,7 @@ async function entrar(correo, viewport = MONITOR) {
     pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}),
     pagina.click('button[type="submit"]'),
   ])
-  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo === ADMIN ? 'el administrador' : correo}`)
   await quieta(pagina)
   return { pagina, contexto, errores, acciones }
 }

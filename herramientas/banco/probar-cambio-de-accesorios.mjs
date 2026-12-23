@@ -19,9 +19,14 @@
  *   4. Diseño ve la franja en ámbar en la OT y marca ahí mismo.
  *   5. Supervisión de Producción la ve en el seguimiento del código y marca.
  *   6. Ventas no entra a «Cambiar accesorios».
+ *   7. En otra OT, aprobada: el visto bueno la pone en proceso y entra también al
+ *      accesorio escrito en dos renglones; cambiar el único visto bueno no entra
+ *      y lo dice.
  *
- * Deja el cambio guardado (la historia de una OT no se borra): para repetirla,
- * rehacer el banco con preparar.sh, o pasar OT=<número> de otra en proceso.
+ * Las dos OT las siembra solo, una vez por base, con sembrar-ot-en-el-sistema.sql:
+ * la demostración no trae ninguna emitida en el sistema. Deja el cambio guardado
+ * (la historia de una OT no se borra): para repetirlo, rehacer el banco con
+ * preparar.sh, o pasar OT=<número> de otra emitida en el sistema y en proceso.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
 import { mkdirSync } from 'node:fs'
@@ -30,7 +35,9 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { aplicarSiembra } from './aplicar-siembra.mjs'
 import { esperarReactAlNavegar } from './con-react.mjs'
+import { abrir, quieta, recargar } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -79,6 +86,10 @@ const DISENO = 'diseno.local@metalwork.test'
 const SUP_PRD = 'sup.prd.local@metalwork.test'
 const VENTAS = 'ventas.local@metalwork.test'
 
+// Las dos OT que se prueban, la del taller empezado y la aprobada sin nada suyo.
+const [{ sembradas }] = await consulta(`select exists (select 1 from public.unidades where codigo_interno = 'BANCO_SISTEMA_26/71') as sembradas`)
+if (!sembradas) aplicarSiembra('sembrar-ot-en-el-sistema.sql')
+
 // Una OT emitida en el sistema, con el taller ya empezado (lo dice la base con
 // la cuenta del puesto), con accesorios y sin cambio de accesorios todavía.
 const candidatas = await consulta(
@@ -100,7 +111,7 @@ for (const c of candidatas) {
     break
   }
 }
-if (!ot) throw new Error('El banco no tiene una OT emitida en el sistema, en proceso y con accesorios sin cambio: rehacer el banco con preparar.sh.')
+if (!ot) throw new Error('No queda una OT emitida en el sistema, en proceso y sin cambio de accesorios (la que se siembra ya tiene el suyo): rehaz el banco con preparar.sh o pasa OT=<número> de otra.')
 console.log(`OT ${ot.numero} (${ot.codigo_interno})`)
 
 // Que haya uno con visto bueno del taller: si no lo hay, se le da al primero
@@ -125,7 +136,7 @@ async function entrar(correo, viewport = MONITOR) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket') && !m.text().includes('Pendientes: no se pudo contar') && !m.text().includes('etapas_sin_programar')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -145,7 +156,7 @@ try {
   // 1. En el teléfono: la OT ofrece cambiar los accesorios y la pantalla cabe.
   {
     const { pagina, contexto, errores } = await entrar(ADMINISTRACION, CELULAR)
-    await pagina.goto(`${BASE}/ordenes/${ot.id}?vista=resumen`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/ordenes/${ot.id}?vista=resumen`)
     const tarjeta = pagina.locator('#ficha-tecnica')
     await tarjeta.locator('> summary').click()
     comprobar((await tarjeta.locator('a[data-corregir-ficha]').count()) === 0, '[390] la OT ya no ofrece «Corregir la ficha»')
@@ -175,8 +186,8 @@ try {
     // no puede caer sobre un accesorio que cambió mientras tanto.
     const urlDeLaFicha = ot.codigo_interno ? `${BASE}/codigos-internos/detalle?codigo=${encodeURIComponent(ot.codigo_interno)}&vista=ficha` : `${BASE}/ordenes/${ot.id}?vista=ficha`
     const vieja = await contexto.newPage()
-    await vieja.goto(urlDeLaFicha, { waitUntil: 'networkidle' })
-    await pagina.goto(`${BASE}/ordenes/${ot.id}/cambiar-accesorios`, { waitUntil: 'networkidle' })
+    await abrir(vieja, urlDeLaFicha)
+    await abrir(pagina, `${BASE}/ordenes/${ot.id}/cambiar-accesorios`)
     await pagina.locator('[data-cambiar-accesorios-form]').waitFor({ timeout: 30000 })
 
     await pagina.locator('[data-guardar-cambio]').click()
@@ -261,7 +272,7 @@ try {
     await franja.screenshot({ path: join(CAPTURAS, 'franja-de-quien-cambio-1440.png') })
     // En la ficha de taller, «Cambiar accesorios» va en la tarjeta de los accesorios.
     // La de Administración, en la OT de una cotización, está en el código interno.
-    await pagina.goto(urlDeLaFicha, { waitUntil: 'networkidle' })
+    await abrir(pagina, urlDeLaFicha)
     const enLaFicha = pagina.locator('a[data-cambiar-accesorios-desde-la-ficha]')
     comprobar((await enLaFicha.count()) === 1 && (await enLaFicha.getAttribute('href')) === `/ordenes/${ot.id}/cambiar-accesorios`, 'la tarjeta de los accesorios de la ficha de taller ofrece «Cambiar accesorios»')
     const porRevisar = pagina.locator('[data-por-revisar]')
@@ -275,7 +286,7 @@ try {
     const sigue = await consulta('select verificado from public.ot_accesorios where id = $1', [cambiado?.id])
     comprobar(sigue[0]?.verificado === false, 'y en la base sigue sin visto bueno')
     // Con la pantalla al día sí entra, y deja de decir «Por revisar».
-    await pagina.reload({ waitUntil: 'networkidle' })
+    await recargar(pagina)
     await pagina.getByRole('button', { name: `Visto bueno de ${despues.find((d) => d.id === idVb)?.descripcion}`, exact: true }).first().click()
     await pagina.locator('[data-por-revisar]').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
     const vbOtraVez = await consulta('select verificado, vuelve_a_revisarse_desde from public.ot_accesorios where id = $1', [idVb])
@@ -292,19 +303,21 @@ try {
   // 3. Almacén: «Te toca», el aviso y su «Enterado».
   {
     const { pagina, contexto, errores } = await entrar(ALMACEN, CELULAR)
-    await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/`)
     const fila = pagina.locator('a', { hasText: /cambios? de accesorios de (una )?OT esper/ })
     comprobar((await fila.count()) >= 1, 'Almacén lo tiene en «Te toca»')
-    await pagina.goto(`${BASE}/avisos/cambio-de-accesorios/${cambio.id}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/avisos/cambio-de-accesorios/${cambio.id}`)
     comprobar((await pagina.locator('[data-agregado]').count()) === 1 && (await pagina.locator('[data-quitado]').count()) === 1 && (await pagina.locator('[data-cambiado]').count()) === 2, 'el aviso dice lo agregado, lo quitado y lo cambiado')
     comprobar((await pagina.locator('[data-cambiado]').filter({ hasText: 'hay que volver a dárselo en la ficha de taller' }).count()) === 1, 'y cuál tenía visto bueno y hay que volver a revisar')
     // Almacén no ve la OT: no se le ofrece un enlace que lo mande a «Sin permiso».
     const aLaFicha = pagina.locator('a[data-ver-la-ficha]')
     if (await aLaFicha.count()) {
       await aLaFicha.click()
-      await pagina.waitForLoadState('networkidle')
+      await pagina.waitForLoadState('load')
+      await quieta(pagina)
       comprobar(!pagina.url().includes('/sin-permiso'), `el enlace a la OT no lleva a «Sin permiso» (${new URL(pagina.url()).pathname})`)
-      await pagina.goBack({ waitUntil: 'networkidle' })
+      await pagina.goBack({ waitUntil: 'load' })
+      await quieta(pagina)
     }
     comprobar((await seSaleDeCostado(pagina)) <= 0, `[390] el aviso cabe (${await seSaleDeCostado(pagina)} px)`)
     await pagina.screenshot({ path: join(CAPTURAS, 'aviso-cambio-de-accesorios-390.png'), fullPage: true })
@@ -319,7 +332,7 @@ try {
   // 4. Diseño: la franja en ámbar en la OT, y marca ahí.
   {
     const { pagina, contexto, errores } = await entrar(DISENO, MONITOR)
-    await pagina.goto(`${BASE}/ordenes/${ot.id}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/ordenes/${ot.id}`)
     const franja = pagina.locator('[data-franja-cambio-de-accesorios]')
     comprobar((await franja.getAttribute('data-me-toca')) === '', 'a Diseño la franja le sale en ámbar')
     const enLaFranja = await franja.innerText()
@@ -337,7 +350,7 @@ try {
   // 5. Supervisión de Producción, en el seguimiento del código.
   if (ot.codigo_interno && losFrentes.some((f) => f.frente.startsWith('SUPERVISION'))) {
     const { pagina, contexto, errores } = await entrar(SUP_PRD, CELULAR)
-    await pagina.goto(`${BASE}/seguimiento/codigo?codigo=${encodeURIComponent(ot.codigo_interno)}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/seguimiento/codigo?codigo=${encodeURIComponent(ot.codigo_interno)}`)
     const franja = pagina.locator('[data-franja-cambio-de-accesorios]')
     comprobar((await franja.count()) === 1, 'Supervisión ve la franja en el seguimiento del código')
     await pagina.screenshot({ path: join(CAPTURAS, 'franja-seguimiento-390.png'), fullPage: false })
@@ -353,7 +366,7 @@ try {
   // 6. Ventas no entra a «Cambiar accesorios».
   {
     const { pagina, contexto } = await entrar(VENTAS, MONITOR)
-    await pagina.goto(`${BASE}/ordenes/${ot.id}/cambiar-accesorios`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/ordenes/${ot.id}/cambiar-accesorios`)
     comprobar((await pagina.locator('[data-cambiar-accesorios-form]').count()) === 0, `Ventas no entra a «Cambiar accesorios» (${new URL(pagina.url()).pathname})`)
     await contexto.close()
   }
@@ -373,9 +386,8 @@ try {
       order by o.numero limit 1`,
     [ot.id],
   )
-  if (!unica) {
-    console.log('  (no hay otra OT aprobada sin nada del taller: el paso 7 no se probó)')
-  } else {
+  comprobar(Boolean(unica), 'hay otra OT aprobada, sin nada del taller, para el paso 7')
+  if (unica) {
     console.log(`  paso 7 con la OT ${unica.numero}`)
     const { pagina, contexto, errores } = await entrar(ADMINISTRACION, MONITOR)
     const urlFicha = unica.codigo_interno ? `${BASE}/codigos-internos/detalle?codigo=${encodeURIComponent(unica.codigo_interno)}&vista=ficha` : `${BASE}/ordenes/${unica.id}?vista=ficha`
@@ -384,7 +396,7 @@ try {
     await consulta(`set session_replication_role = replica`)
     await consulta(`update public.ot_accesorios set descripcion = $2 where id = $1`, [segundo.id, `${segundo.descripcion}\nreforzado`])
     await consulta(`set session_replication_role = origin`)
-    await pagina.goto(urlFicha, { waitUntil: 'networkidle' })
+    await abrir(pagina, urlFicha)
     await pagina.getByRole('button', { name: `Visto bueno de ${primero.descripcion}`, exact: true }).first().click()
     const esperar = async (sql, valores, cond, ms = 15000) => {
       const hasta = Date.now() + ms
@@ -405,7 +417,7 @@ try {
     await pagina.getByRole('button', { name: /^Visto bueno de .*reforzado$/ }).first().click()
     await esperar('select verificado from public.ot_accesorios where id = $1', [segundo.id], (f) => f[0]?.verificado === false)
     // Ahora cambiar el único visto bueno: no entra, y la OT sigue en proceso.
-    await pagina.goto(`${BASE}/ordenes/${unica.id}/cambiar-accesorios`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/ordenes/${unica.id}/cambiar-accesorios`)
     await pagina.locator('[data-cambiar-accesorios-form]').waitFor({ timeout: 30000 })
     await pagina.locator('#cambio-motivo').fill('Prueba del banco: cambia el único visto bueno')
     // Una cantidad distinta de la que tiene, para que de verdad haya un cambio que enviar.

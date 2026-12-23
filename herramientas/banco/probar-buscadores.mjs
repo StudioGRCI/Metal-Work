@@ -161,14 +161,17 @@ const SERVICIO = (await uno(`select public.siguiente_correlativo('ORDEN_SERVICIO
 await consulta(`insert into public.ordenes_servicio (numero, proveedor_id, proveedor, descripcion, monto, codigo_interno, creado_por) values ($1, $2, $3, 'Torneado de prueba', 1, $4, $5)`,
   [SERVICIO, proveedorId, PROVEEDOR, CODIGO, logistico])
 const SUBCONTRATO = (await uno(`select public.siguiente_correlativo('SUBCONTRATO', '001', null) as n`)).n
-// En una base recién preparada no hay subcontratistas: uno inventado, con RUC 10.
-if (!(await uno(`select count(*)::int as n from public.subcontratistas`)).n) {
-  await consulta(`insert into public.subcontratistas (ruc, nombre)
-                  select n::text, 'SUBCONTRATISTA DE BANCO' from generate_series(10990050000::bigint, 10990099999::bigint) n
-                  where public.ruc_es_valido(n::text) limit 1`)
-}
-await consulta(`insert into public.subcontratos (numero, subcontratista_id, codigo_interno, descripcion, moneda, monto, creado_por)
-                values ($1, (select id from public.subcontratistas order by nombre limit 1), $2, 'Subcontrato de prueba', 'PEN', 1, $3)`, [SUBCONTRATO, CODIGO, logistico])
+// Con un contratista inventado, de RUC 10 y con tildes: la lista también busca por él.
+const CONTRATISTA = `SOLDADURAS IBÁÑEZ ${sello}`
+await consulta(
+  `with c as (
+     insert into public.subcontratistas (ruc, nombre)
+     select n::text, $4 from generate_series(10990050000::bigint, 10990099999::bigint) n
+      where public.ruc_es_valido(n::text) and not exists (select 1 from public.subcontratistas s where s.ruc = n::text) limit 1
+     returning id)
+   insert into public.subcontratos (numero, subcontratista_id, codigo_interno, descripcion, moneda, monto, creado_por)
+   select $1, c.id, $2, 'Subcontrato de prueba', 'PEN', 1, $3 from c`,
+  [SUBCONTRATO, CODIGO, logistico, CONTRATISTA])
 // Dos trabajadores inventados que se parecen: la búsqueda deja uno solo.
 const DNI = `9${sello}`
 const TRABAJADOR = `ZÚÑIGA PEÑA ${sello}, ÁNGEL`
@@ -187,6 +190,13 @@ console.log(`Sembrado con el sello ${sello} (OT ${ot.numero}).`)
 // ---------------------------------------------------------------- navegador
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
+/** La red quieta, a lo sumo diez segundos: con Next 16 una precarga abandonada la deja «abierta» para siempre. */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load', timeout: 60000 })
+  await quieta(pagina)
+}
+
 async function entrar(puesto, ancho) {
   const telefono = ancho < 500
   const contexto = await navegador.newContext({ viewport: { width: ancho, height: telefono ? 844 : 900 }, isMobile: telefono, hasTouch: telefono, timezoneId: 'America/Lima', locale: 'es-PE' })
@@ -195,7 +205,7 @@ async function entrar(puesto, ancho) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', cuenta(puesto))
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -229,7 +239,7 @@ async function buscar(pagina, etiqueta, clave, texto) {
   await caja.fill('')
   await caja.pressSequentially(texto, { delay: 15 })
   await pagina.waitForURL((u) => new URL(u).searchParams.get(clave) === texto, { timeout: 15000 }).catch(() => {})
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return new URL(pagina.url()).searchParams.get(clave)
 }
 
@@ -257,7 +267,9 @@ const CASOS = [
   ['gerencia', '/codigos-internos', 'Buscar código interno', 'q', `qa bus ${sello}`, CODIGO],
   ['requerimientos', '/requerimientos/gasto-por-codigo', 'Buscar código interno', 'q', `qa_bus_${sello}`, CODIGO],
   ['logistica', '/compras/servicios', 'Buscar por código interno', 'codigo', CODIGO.toLowerCase(), SERVICIO],
-  ['gerencia', '/subcontratos', 'Buscar por código interno', 'codigo', CODIGO.toLowerCase(), SUBCONTRATO],
+  // Desde #380 la caja busca el subcontrato o el contratista (nombre, RUC, código o SC-), y va en «q».
+  ['gerencia', '/subcontratos', 'Buscar subcontrato o contratista', 'q', CODIGO.toLowerCase(), SUBCONTRATO],
+  ['gerencia', '/subcontratos', 'Buscar subcontrato o contratista', 'q', `ibanez soldaduras ${sello}`, SUBCONTRATO],
   ['sup.mtz', '/almacen/stock', 'Buscar en el stock', 'q', `angulo ${sello}`, MATERIAL],
 ]
 
@@ -272,7 +284,7 @@ for (const ancho of [390, 1280]) {
   for (const [puesto, ruta, etiqueta, clave, texto, espera, noDebe] of CASOS) {
     const { pagina, errores } = await sesion(puesto)
     errores.length = 0
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await ir(pagina, ruta)
     const llego = await buscar(pagina, etiqueta, clave, texto)
     const visto = await hasta(() => textoDe(pagina), (t) => t.includes(espera))
     comprobar(llego === texto && visto.includes(espera), `${puesto} ${ruta}: «${texto}» llega solo a la URL y encuentra «${espera}»`)
@@ -290,7 +302,7 @@ for (const ancho of [390, 1280]) {
   // Con Diseño, que es quien usa el catálogo: Gerencia ya no lo abre (#134).
   {
     const { pagina } = await sesion('diseno')
-    await pagina.goto(`${BASE}/materiales`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/materiales')
     await buscar(pagina, 'Buscar material', 'buscar', `busca ${sello}`)
     const filas = await hasta(() => pagina.locator('main tbody tr', { hasText: sello }).count(), (n) => n === 2)
     const enLaBase = (await uno(`select count(*)::int as n from public.materiales where activo and public.unaccent(descripcion) ilike $1`, [`%BUSCA ${sello}%`])).n
@@ -300,20 +312,20 @@ for (const ancho of [390, 1280]) {
   // «Limpiar» quita solo el término: el filtro de estado de Subcontratos se queda.
   {
     const { pagina } = await sesion('gerencia')
-    await pagina.goto(`${BASE}/subcontratos?estado=todos`, { waitUntil: 'networkidle' })
-    await buscar(pagina, 'Buscar por código interno', 'codigo', 'qa')
+    await ir(pagina, '/subcontratos?estado=todos')
+    await buscar(pagina, 'Buscar subcontrato o contratista', 'q', 'qa')
     await pagina.getByRole('button', { name: 'Limpiar' }).click()
-    await pagina.waitForURL((u) => !new URL(u).searchParams.has('codigo'), { timeout: 15000 }).catch(() => {})
+    await pagina.waitForURL((u) => !new URL(u).searchParams.has('q'), { timeout: 15000 }).catch(() => {})
     const params = new URL(pagina.url()).searchParams
-    comprobar(!params.has('codigo') && params.get('estado') === 'todos', `Subcontratos: «Limpiar» deja estado=todos y quita el código (${pagina.url().replace(BASE, '')})`)
-    comprobar((await pagina.getByRole('searchbox', { name: 'Buscar por código interno' }).inputValue()) === '', 'Subcontratos: la caja queda vacía después de «Limpiar»')
+    comprobar(!params.has('q') && params.get('estado') === 'todos', `Subcontratos: «Limpiar» deja estado=todos y quita lo buscado (${pagina.url().replace(BASE, '')})`)
+    comprobar((await pagina.getByRole('searchbox', { name: 'Buscar subcontrato o contratista' }).inputValue()) === '', 'Subcontratos: la caja queda vacía después de «Limpiar»')
   }
 
   // El Kardex de Almacén: el material con su buscador y la unidad, que se
   // aplican con «Ver», y el Excel con el mismo filtro.
   {
     const { pagina } = await sesion('almacen')
-    await pagina.goto(`${BASE}/almacen/kardex`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/almacen/kardex')
     await pagina.locator('#k-material').click()
     await pagina.getByLabel('Nombre o código del material').pressSequentially(`angulo 2x1/4 ${sello}`, { delay: 15 })
     const opcion = pagina.getByRole('option', { name: new RegExp(sello) })
@@ -321,7 +333,7 @@ for (const ancho of [390, 1280]) {
     if (hay === 1) await opcion.click()
     await pagina.locator('#k-unidad').fill(`qa bus ${sello}`)
     await Promise.all([pagina.waitForURL((u) => new URL(u).searchParams.has('unidad'), { timeout: 15000 }).catch(() => {}), pagina.getByRole('button', { name: 'Ver', exact: true }).click()])
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     const url = new URL(pagina.url())
     const filas = await pagina.locator('main tbody tr', { hasText: CODIGO }).count()
     const enLaBase = (await uno(`select count(*)::int as n from public.v_kardex_almacen k join public.materiales m on m.id = k.material_id
@@ -348,7 +360,7 @@ for (const ancho of [390, 1280]) {
   // ofrecer el «ÁNGULO 2 X 1/4», o entraría como material nuevo.
   {
     const { pagina } = await sesion('almacen')
-    await pagina.goto(`${BASE}/almacen/kardex`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/almacen/kardex')
     await pagina.getByRole('button', { name: 'Registrar ingreso' }).click()
     await pagina.locator('#ing-material').pressSequentially(`angulo 2x1/4 ${sello}`, { delay: 15 })
     const sugerida = pagina.getByRole('list', { name: 'Del catálogo' }).getByRole('button', { name: new RegExp(sello) })
@@ -381,7 +393,7 @@ for (const ancho of [390, 1280]) {
   // largo basta para empujar la tabla fuera de su tarjeta.
   for (const [puesto, ruta] of [['almacen', '/almacen/kardex'], ['logistica', '/compras/servicios'], ['ventas', '/unidades'], ['diseno', '/materiales'], ['logistica', '/compras/valorizacion']]) {
     const { pagina } = await sesion(puesto)
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await ir(pagina, ruta)
     const medida = await pagina.evaluate(() => Math.max(document.documentElement.scrollWidth,
       ...[...document.querySelectorAll('main table')].map((t) => Math.ceil(t.getBoundingClientRect().left + t.scrollWidth))))
     comprobar(medida <= ancho, `${puesto} ${ruta} sin filtro: ni la pantalla ni su tabla se salen de costado (${medida} px)`)
@@ -391,7 +403,7 @@ for (const ancho of [390, 1280]) {
   // escrito en minúsculas y sin signos, deja solo los que lo contienen.
   {
     const { pagina } = await sesion('diseno')
-    await pagina.goto(`${BASE}/diseno/planos`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/diseno/planos')
     const codigos = () => pagina.locator('main [data-codigo]:visible').evaluateAll((l) => l.map((a) => a.getAttribute('data-codigo')))
     const antes = await codigos()
     if (antes.length) {
@@ -405,7 +417,7 @@ for (const ancho of [390, 1280]) {
     }
 
     // La fila muestra la placa y el vehículo: buscar la placa sin guion la encuentra.
-    await pagina.goto(`${BASE}/diseno/planos`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/diseno/planos')
     const conUnidad = await pagina.locator('main [data-codigo]:visible').evaluateAll((l) => l
       .map((a) => ({ codigo: a.getAttribute('data-codigo'), unidad: a.querySelector('p.text-xs')?.textContent ?? '' }))
       .find((f) => f.unidad.includes(' · ')))
@@ -422,7 +434,7 @@ for (const ancho of [390, 1280]) {
   // Un término que no está: el estado vacío lo dice con lo que se escribió.
   {
     const { pagina } = await sesion('gerencia')
-    await pagina.goto(`${BASE}/clientes`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/clientes')
     await buscar(pagina, 'Buscar clientes', 'q', `zzz${sello}`)
     const t = await hasta(() => textoDe(pagina), (x) => x.includes('Ningún cliente coincide'))
     comprobar(t.includes('Ningún cliente coincide') && t.includes(`zzz${sello}`), 'Clientes: sin resultados lo dice, con lo que se escribió')
@@ -448,7 +460,7 @@ for (const ancho of [390, 1280]) {
     const n = ancho < 500 ? 1 : 2
     const correo = `baja${n}.${sello}@banco.test`
     const activo = async () => (await uno('select activo from public.usuarios where correo = $1', [correo])).activo
-    await pagina.goto(`${BASE}/personal?q=${encodeURIComponent(`prueba${n} baja ${sello}`)}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `/personal?q=${encodeURIComponent(`prueba${n} baja ${sello}`)}`)
     await pagina.getByRole('button', { name: `Dar de baja a PRUEBA${n}` }).click()
     // Pregunta antes: el ícono está junto al de la contraseña.
     const ventana = pagina.getByRole('dialog')
@@ -465,7 +477,7 @@ for (const ancho of [390, 1280]) {
       `Personal (administrador): «Dar de baja» pregunta, deja la ficha inactiva (${tras}), lleva a «Dados de baja» y «Reactivar» la vuelve activa (${otraVez})`)
 
     // Una pastilla tocada en la pausa de la búsqueda se queda.
-    await pagina.goto(`${BASE}/personal`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/personal')
     await pagina.getByRole('searchbox', { name: 'Buscar personal' }).pressSequentially('baja', { delay: 10 })
     await pagina.getByRole('link', { name: 'Dados de baja' }).click()
     await pagina.waitForTimeout(2000)
@@ -479,7 +491,7 @@ for (const ancho of [390, 1280]) {
       if (ruta.request().headers()['rsc']) await new Promise((r) => setTimeout(r, 2000))
       await ruta.continue()
     })
-    await pagina.goto(`${BASE}/personal`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/personal')
     await pagina.getByRole('searchbox', { name: 'Buscar personal' }).pressSequentially('baja', { delay: 10 })
     await pagina.waitForTimeout(600)
     await pagina.getByRole('link', { name: 'Dados de baja' }).click()
@@ -497,7 +509,7 @@ for (const ancho of [390, 1280]) {
       if (ruta.request().headers()['rsc']) await new Promise((r) => setTimeout(r, 2000))
       await ruta.continue()
     })
-    await pagina.goto(`${BASE}/personal`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/personal')
     await pagina.getByRole('link', { name: 'Dados de baja' }).click()
     await pagina.getByRole('searchbox', { name: 'Buscar personal' }).pressSequentially('baja', { delay: 10 })
     await pagina.waitForTimeout(7000)
@@ -505,7 +517,7 @@ for (const ancho of [390, 1280]) {
     comprobar(despues.searchParams.get('estado') === 'bajas' && despues.searchParams.get('q') === 'baja',
       `Personal: la pastilla en viaje y después lo escrito, se quedan las dos (${despues.search})`)
     // Y «Limpiar» con la pastilla en viaje quita el término y deja la pastilla.
-    await pagina.goto(`${BASE}/personal?q=baja`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/personal?q=baja')
     await pagina.getByRole('link', { name: 'Dados de baja' }).click()
     await pagina.getByRole('button', { name: 'Limpiar' }).click()
     await pagina.waitForTimeout(7000)
@@ -533,7 +545,7 @@ for (const ancho of [390, 1280]) {
       // La respuesta demorada puede llegar con la página ya en otra parte.
       await r.continue().catch(() => {})
     })
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle', timeout: 60000 })
+    await ir(pagina, ruta)
     const entrada = pagina.getByRole('searchbox', { name: caja })
     await entrada.pressSequentially('carroceria', { delay: 450 })
     await pagina.waitForURL((u) => u.searchParams.get('q') === 'carroceria', { timeout: 20000 }).catch(() => {})
@@ -558,7 +570,7 @@ for (const ancho of [390, 1280]) {
       // La respuesta demorada puede llegar con la página ya en otra parte.
       await r.continue().catch(() => {})
     })
-    await pagina.goto(`${BASE}/clientes?q=pena`, { waitUntil: 'networkidle', timeout: 60000 })
+    await ir(pagina, '/clientes?q=pena')
     const entrada = pagina.getByRole('searchbox', { name: 'Buscar clientes' })
     await pagina.getByRole('button', { name: 'Limpiar' }).click()
     await entrada.pressSequentially('tra', { delay: 120 })
@@ -589,12 +601,12 @@ for (const ancho of [390, 1280]) {
     ['contabilidad', '/proveedores', 'Buscar proveedores', 'Ver también los dados de baja', 'inactivos'],
   ]) {
     const { pagina } = await sesion(puesto)
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await ir(pagina, ruta)
     await pagina.getByRole('searchbox', { name: caja }).pressSequentially('sac', { delay: 10 })
     await pagina.getByRole('link', { name: enlace }).click()
     await pagina.waitForTimeout(2500)
     const escrita = new URL(pagina.url())
-    await pagina.goto(`${BASE}${ruta}?q=sac`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${ruta}?q=sac`)
     await pagina.getByRole('link', { name: enlace }).click()
     await pagina.waitForTimeout(2500)
     const puesta = new URL(pagina.url())
@@ -611,19 +623,19 @@ for (const ancho of [390, 1280]) {
     errores.length = 0
     const caja = pagina.getByRole('searchbox', { name: 'Buscar un trabajo' })
     const pastilla = (nombre) => pagina.getByRole('group', { name: 'Filtrar por estado' }).getByRole('link', { name: nombre, exact: true })
-    await pagina.goto(`${BASE}/avance/trabajos`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/avance/trabajos')
     await caja.pressSequentially('tolva', { delay: 10 })
     await pastilla('Cerrados').click()
     await pagina.waitForURL((u) => u.searchParams.get('estado') === 'SALIO', { timeout: 15000 }).catch(() => {})
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     const escrita = new URL(pagina.url())
     const conLoEscrito = await caja.inputValue()
-    await pagina.goto(`${BASE}/avance/trabajos?buscar=cabina`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/avance/trabajos?buscar=cabina')
     const alEntrar = await caja.inputValue()
     await caja.fill('')
     await pastilla('Terminados').click()
     await pagina.waitForURL((u) => u.searchParams.get('estado') === 'LISTA', { timeout: 15000 }).catch(() => {})
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     const vaciada = new URL(pagina.url())
     const trasVaciar = await caja.inputValue()
     comprobar(escrita.searchParams.get('buscar') === 'tolva' && conLoEscrito === 'tolva' && alEntrar === 'cabina' && !vaciada.searchParams.has('buscar') && trasVaciar === '',
@@ -646,14 +658,14 @@ for (const ancho of [390, 1280]) {
     errores.length = 0
     const encontrado = {}
     for (const texto of [`pestana ${sello}`, `PESTANA vieja ${sello}`, `vieja tolva ${sello}`, `tolva, vieja (${sello})`, `nunez ${sello}`]) {
-      await pagina.goto(`${BASE}/avance/trabajos?buscar=${encodeURIComponent(texto)}`, { waitUntil: 'networkidle' })
+      await ir(pagina, `/avance/trabajos?buscar=${encodeURIComponent(texto)}`)
       encontrado[texto] = await pagina.locator(`a[href="/avance/trabajos/${id}"]`).count()
     }
     comprobar(Object.values(encontrado).every((n) => n === 1),
       `/avance/trabajos (sup.mtz): busca sin tildes y por palabras en cualquier orden (${JSON.stringify(encontrado)})`)
     const consejo = {}
     for (const [pestana, estado] of [['En curso', ''], ['Terminados', 'LISTA'], ['Cerrados', 'SALIO']]) {
-      await pagina.goto(`${BASE}/avance/trabajos?${estado ? `estado=${estado}&` : ''}buscar=zzqq${sello}`, { waitUntil: 'networkidle' })
+      await ir(pagina, `/avance/trabajos?${estado ? `estado=${estado}&` : ''}buscar=zzqq${sello}`)
       consejo[pestana] = await pagina.getByText(/^La búsqueda mira solo la pestaña elegida/).innerText().catch(() => '')
     }
     comprobar(consejo['En curso'].endsWith('prueba en «Cerrados».') && consejo.Terminados.endsWith('prueba en «En curso» o en «Cerrados».') && consejo.Cerrados.endsWith('prueba en «En curso».'),
@@ -664,7 +676,7 @@ for (const ancho of [390, 1280]) {
   // Órdenes: «Limpiar» quita la búsqueda y también la prioridad.
   {
     const { pagina } = await sesion('gerencia')
-    await pagina.goto(`${BASE}/ordenes?q=zzz&prioridad=ALTA`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/ordenes?q=zzz&prioridad=ALTA')
     await pagina.getByRole('button', { name: 'Limpiar' }).click()
     await pagina.waitForTimeout(2000)
     const url = new URL(pagina.url())
@@ -684,14 +696,14 @@ for (const ancho of [390, 1280]) {
       if (ruta.request().headers()['rsc']) await new Promise((r) => setTimeout(r, 2000))
       await ruta.continue()
     })
-    await pagina.goto(`${BASE}/ordenes`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/ordenes')
     await pagina.getByLabel('Filtrar por prioridad').selectOption('ALTA')
     await pagina.getByRole('searchbox', { name: 'Buscar órdenes' }).pressSequentially('tolva', { delay: 10 })
     await pagina.waitForTimeout(7000)
     const lenta = new URL(pagina.url())
     // Y «Limpiar», lo escrito y la prioridad antes de que responda; después se
     // borra la caja: la lista no se queda filtrada con la caja vacía.
-    await pagina.goto(`${BASE}/ordenes?q=zzz&prioridad=ALTA`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/ordenes?q=zzz&prioridad=ALTA')
     await pagina.getByRole('button', { name: 'Limpiar' }).click()
     await pagina.getByRole('searchbox', { name: 'Buscar órdenes' }).pressSequentially('zzz', { delay: 10 })
     await pagina.getByLabel('Filtrar por prioridad').selectOption('ALTA')
@@ -710,7 +722,7 @@ for (const ancho of [390, 1280]) {
   // Kardex: lo escrito en «Unidad o código» sin pulsar «Ver» no sobrevive a «Limpiar».
   {
     const { pagina } = await sesion('almacen')
-    await pagina.goto(`${BASE}/almacen/kardex?unidad=${encodeURIComponent(`qa bus ${sello}`)}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `/almacen/kardex?unidad=${encodeURIComponent(`qa bus ${sello}`)}`)
     await pagina.locator('#k-unidad').fill('escrito sin ver')
     await pagina.getByRole('link', { name: 'Limpiar' }).click()
     await pagina.waitForURL((u) => !new URL(u).searchParams.has('unidad'), { timeout: 15000 }).catch(() => {})
@@ -721,7 +733,7 @@ for (const ancho of [390, 1280]) {
   // Los que filtran en el navegador: la asistencia de Portería…
   {
     const { pagina } = await sesion('porteria')
-    await pagina.goto(`${BASE}/rrhh/asistencia`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/rrhh/asistencia')
     const caja = pagina.getByLabel('Buscar por nombre o DNI')
     for (const texto of [`angel zuniga ${sello}`, `pena ${sello}`, `${DNI}1`]) {
       await caja.fill('')
@@ -736,7 +748,7 @@ for (const ancho of [390, 1280]) {
   // dice cómo entra cada persona al costo (aquí, sin ficha en Personal)…
   {
     const { pagina } = await sesion('rrhh')
-    await pagina.goto(`${BASE}/rrhh`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/rrhh')
     const fila = pagina.locator('details', { hasText: PERSONA })
     const texto = (await fila.first().innerText().catch(() => '')).replace(/\s+/g, ' ')
     comprobar(texto.includes('sin ficha en Personal'), `Planillas (RRHH): la persona sin ficha dice cómo entra al costo («${texto.slice(0, 120)}», estado ${planilla.estado})`)
@@ -746,7 +758,7 @@ for (const ancho of [390, 1280]) {
   // …y el desplegable con buscador, aquí el del cliente de una orden nueva.
   {
     const { pagina } = await sesion('administracion')
-    await pagina.goto(`${BASE}/ordenes/nueva`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/ordenes/nueva')
     const disparador = pagina.locator('#cliente_id')
     if (await disparador.count()) {
       await disparador.click()

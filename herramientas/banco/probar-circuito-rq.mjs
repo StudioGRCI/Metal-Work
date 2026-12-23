@@ -63,9 +63,13 @@
  *      por del RQ, y la base se lo descuenta a la unidad. Con dos
  *      RQ del mismo código dice cuánto es de cada uno, y el otro ítem del mismo
  *      RQ es «otro ítem», y propone lo que no es de otros. Lo separado de más
- *      por el propio RQ lo dice aunque no haya nada de otros. Un accesorio que
- *      entró para una unidad no se ofrece hacia otra: lo dice junto a la
- *      cantidad y no deja confirmar. La cantidad tecleada igual a la propuesta
+ *      por el propio RQ lo dice aunque no haya nada de otros. Lo que pasa de lo
+ *      que no es de otros sale solo prestado, y lo dice (migración
+ *      20261212150000): un accesorio que entró para una unidad no se propone
+ *      hacia otra; si se pide, dice de quién se presta, y no ofrece más de lo
+ *      que se puede escribir; si pasa también de lo que se puede prestar, dice
+ *      que no queda nada y no deja confirmar; y sin el RQ que lo pide no sale
+ *      ni prestado, ni se ofrece. La cantidad tecleada igual a la propuesta
  *      cuenta como escrita y no cambia al elegir el destino; si pasa del tope
  *      del destino, lo dice junto a ella. El vehículo sin código interno se ve
  *      en la lista (primero en su detalle), no sale marcado como bien elegido,
@@ -95,6 +99,8 @@ import { join } from 'node:path'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
+
+import { quieta, recargar } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -235,7 +241,7 @@ async function entrar(correo, ancho = 1280) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(String(e).slice(0, 300)))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -246,7 +252,10 @@ async function entrar(correo, ancho = 1280) {
   return { pagina, contexto, errores }
 }
 const texto = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ').trim()
-const ir = (pagina, ruta) => pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle', timeout: 120000 })
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load', timeout: 120000 })
+  await quieta(pagina)
+}
 /**
  * Espera a que React tome el elemento antes del primer clic. Con la página
  * recién compilada, el clic llegaba antes que la hidratación y no abría nada.
@@ -329,7 +338,7 @@ async function terminarVentana(pagina) {
   await pagina.waitForURL((u) => u.pathname === '/almacen/kardex' && !u.searchParams.has('rq'), { timeout: 30000 }).catch(() => {})
   comprobar(!new URL(pagina.url()).searchParams.has('rq'), `al cancelarla, el enlace pierde el RQ: ${pagina.url()}`)
   comprobar(await pagina.evaluate(() => document.activeElement?.textContent?.trim()) === 'Registrar salida', 'y el foco vuelve a «Registrar salida»')
-  await pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(pagina)
   await pagina.waitForTimeout(500)
   comprobar((await ventana.count()) === 0, 'al recargar, la ventana no se vuelve a abrir')
 
@@ -961,7 +970,9 @@ async function terminarVentana(pagina) {
   await elegirCodigo(codS)
   const aS = await avisa()
   comprobar(aS.startsWith(`Para ${codS} puedes sacar 5 UND sin tocar lo que es de otros.`) && aS.includes(`3 de ${codS} (${nS})`)
-    && aS.endsWith(`Si es para ${nS}, elígelo en «Requerimiento que atiende»: así se descuenta de su pedido.`),
+    // Desde el préstamo entre códigos (migración 20261212150000), los 2 de T se pueden prestar: 5 libres y 2, hasta 7.
+    && aS.endsWith(`Si es para ${nS}, elígelo en «Requerimiento que atiende»: así se descuenta de su pedido.`
+      + ' Si escribes más, hasta 7 UND, lo que pase se presta de otro código y Requerimientos lo repone con un RQ.'),
     `sin RQ, al código del RQ, no lo da por suyo y pide elegir el RQ: «${aS}»`)
   // Un código a medio escribir no es todavía un destino.
   await campo.click()
@@ -1041,9 +1052,15 @@ async function terminarVentana(pagina) {
     await ventana.getByRole('button', { name: 'Código de unidad', exact: true }).click()
     const campo = ventana.locator('#sal-codigo')
     const elegirCodigo = async (c) => {
-      await campo.click()
-      await campo.fill(c.toLowerCase())
-      await ventana.locator('[role="option"]:not([id$="-nuevo"])', { hasText: c }).first().click()
+      const opcion = ventana.locator('[role="option"]:not([id$="-nuevo"])', { hasText: c }).first()
+      // Si la página se refresca con la lista abierta (la respuesta del envío anterior), la
+      // lista se cierra con el clic a medias: se escribe otra vez, como haría la persona.
+      for (let vez = 1; ; vez++) {
+        await campo.click()
+        await campo.fill(c.toLowerCase())
+        const elegida = await opcion.click({ timeout: 8000 }).then(() => true, (e) => { if (vez === 3) throw e; return false })
+        if (elegida) break
+      }
       await pagina.waitForTimeout(200)
     }
     const aviso = ventana.locator('[data-aviso-de-dueno]')
@@ -1051,14 +1068,24 @@ async function terminarVentana(pagina) {
       const id = await ventana.locator('#sal-cantidad').getAttribute('aria-describedby')
       return id ? (await pagina.locator(`[id="${id}"]`).textContent())?.replace(/\s+/g, ' ').trim() : ''
     }
-    const [, nU] = faro.rqs.map((r) => r.numero)
+    const [nPl, nU] = faro.rqs.map((r) => r.numero)
     const tope = ventana.locator('[data-tope-accesorio]')
-    // A PLANTA: lo que entró para U sale solo para U, y el tope lo descuenta.
+    const prestamo = ventana.locator('[data-prestamo]')
+    const cantidadF = ventana.locator('#sal-cantidad')
+    // A PLANTA: lo que entró para U no se propone. Desde el préstamo entre
+    // códigos (migración 20261212150000) el tope es lo que pide el RQ, y lo que
+    // pase de los 2 que no son de nadie más sale como préstamo de U.
     await elegirCodigo('PLANTA')
-    const topePlanta = (await tope.count()) ? await texto(tope) : ''
-    comprobar(await aviso.count() === 0 && await ventana.locator('#sal-cantidad').getAttribute('max') === '2'
-      && topePlanta === 'De este accesorio, 3 UND entraron para otras unidades y salen solo para ellas: para PLANTA quedan 2 UND.',
-      `un RQ de PLANTA hacia PLANTA no toca lo de la unidad: tope ${await ventana.locator('#sal-cantidad').getAttribute('max')} «${topePlanta}»`)
+    const avisoPlanta = (await aviso.count()) ? await texto(aviso) : ''
+    const propuestaPlanta = await cantidadF.inputValue()
+    comprobar(await tope.count() === 0 && await prestamo.count() === 0 && propuestaPlanta === '2' && await cantidadF.getAttribute('max') === '4'
+      && avisoPlanta.startsWith(`Para ${nPl} puedes sacar 2 UND sin tocar lo que es de otros. Ya tiene dueño: 2 de ${codU}, para su unidad · 1 de ${codU} (${nU}).`)
+      && avisoPlanta.endsWith('lo que pase se presta de otro código y Requerimientos lo repone con un RQ.'),
+      `un RQ de PLANTA hacia PLANTA no propone lo de la unidad: «${propuestaPlanta}» tope ${await cantidadF.getAttribute('max')} «${avisoPlanta}»`)
+    // Lo que el aviso ofrece prestar no puede pasar de lo que el campo acepta, que es lo que pide el RQ.
+    const ofrecePlanta = avisoPlanta.match(/Si escribes más, hasta ([\d.,]+) UND/)?.[1] ?? 'nada'
+    comprobar(ofrecePlanta === await cantidadF.getAttribute('max'),
+      `y el aviso no ofrece más de lo que se puede escribir: dice hasta ${ofrecePlanta} y el campo acepta ${await cantidadF.getAttribute('max')}`)
     // A U: lo que sale con el RQ de PLANTA se lleva primero lo que separó el
     // RQ y después lo de U, que es el destino; lo que separó el RQ de U, no.
     await elegirCodigo(codU)
@@ -1067,7 +1094,17 @@ async function terminarVentana(pagina) {
     comprobar(await tope.count() === 0 && await aviso.count() === 0 && propuesta === '4'
       && ayudaU === 'Hay 5: 0 libres, 2 de este RQ, 2 de esta unidad y 1 con dueño · el RQ pide 4 más',
       `un RQ de PLANTA hacia la unidad cuenta lo de ella y propone lo que pide: ${await aviso.count()} «${propuesta}» «${ayudaU}»`)
-    await ventana.locator('#sal-cantidad').fill('2')
+    // De vuelta a PLANTA, pedir uno más de los 2 dice que es un préstamo de U, y de cuánto.
+    await elegirCodigo('PLANTA')
+    await cantidadF.fill('3')
+    await pagina.waitForTimeout(200)
+    const dicePrestamo = await texto(prestamo).catch(() => '')
+    const deU = await ventana.locator(`[data-prestamo-de="${codU}"]`).inputValue({ timeout: 2000 }).catch(() => '')
+    comprobar(dicePrestamo.includes('Para PLANTA faltan 1 UND: se toman de lo separado para otro código y quedan como préstamo.')
+      && dicePrestamo.includes(`el RQ de reposición de ${codU}`) && deU === '1',
+      `y pedir 3 a PLANTA dice que uno se le presta a ${codU}: «${dicePrestamo}» ${deU}`)
+    await elegirCodigo(codU)
+    await cantidadF.fill('2')
     await ventana.locator('#sal-recibe').fill('Electricista de turno')
     await ventana.locator('#sal-foto').setInputFiles(foto)
     await ventana.getByRole('button', { name: 'Confirmar salida' }).click()
@@ -1082,7 +1119,7 @@ async function terminarVentana(pagina) {
       && sF?.existencia === 3 && sF?.separado === 3 && sF?.libre === 0,
       `la salida entra a U con el RQ de PLANTA y lo de U sigue siendo de U: ${JSON.stringify([mov, sF])} ${alerta}`)
 
-    // Sin RQ, hacia otra unidad: lo que entró para U no se ofrece, y lo dice.
+    // Sin RQ, hacia otra unidad: lo que entró para U no es de esa salida, y lo dice.
     await ir(pagina, '/almacen/kardex')
     await hidratado(abrir)
     await abrir.click()
@@ -1092,14 +1129,44 @@ async function terminarVentana(pagina) {
     await ventana.locator('[role="option"]', { hasText: faro.descripcion }).click()
     await ventana.getByRole('button', { name: 'Código de unidad', exact: true }).click()
     await elegirCodigo(codS)
-    const topeS = (await tope.count()) ? await texto(tope) : ''
-    // Con el tope en cero, el motivo va junto a la cantidad y no deja confirmar.
-    const motivoS = await ayuda()
+    // Desde el préstamo entre códigos (migración 20261212150000) se puede tomar
+    // prestado, así que ya no se corta en cero: la cantidad queda vacía, el
+    // aviso dice de quién es todo, y el material, que sale solo con su RQ (20261120410000).
+    const avisoS = (await aviso.count()) ? await texto(aviso) : ''
+    const materialS = await texto(ventana.locator('div:has(> * > #sal-material), div:has(> #sal-material)').first()).catch(() => '')
     const confirmar = ventana.getByRole('button', { name: 'Confirmar salida' })
-    comprobar(await ventana.locator('#sal-cantidad').getAttribute('max') === '0'
+    comprobar(await cantidadF.inputValue() === '' && await prestamo.count() === 0
+      && avisoS.startsWith(`Todo lo que hay ya tiene dueño: 2 de ${codU}, para su unidad · 1 de ${codU} (${nU}).`)
+      && await ventana.getByText('Un accesorio sale solo con el requerimiento que lo pide: elígelo arriba, en «Requerimiento que atiende».', { exact: true }).count() === 1,
+      `hacia otra unidad, lo que entró para U no se propone, y dice que sale solo con su RQ: «${await cantidadF.inputValue()}» «${avisoS}» «${materialS}»`)
+    // Sin el RQ no sale ni prestado: el aviso no puede invitar a escribir más.
+    comprobar(!avisoS.includes('se presta'), `y sin el RQ no ofrece prestarlo, que la base lo rechaza: «${avisoS}»`)
+    // Si pasa también de lo que se puede prestar, el motivo va junto a la cantidad y no deja confirmar.
+    await cantidadF.fill('4')
+    await pagina.waitForTimeout(200)
+    const topeS = (await tope.count()) ? await texto(tope) : ''
+    const motivoS = await ayuda()
+    comprobar(await cantidadF.getAttribute('max') === '0' && await prestamo.count() === 0
       && topeS === `De este accesorio, 3 UND entraron para otras unidades y salen solo para ellas: no queda nada para ${codS}.`
       && motivoS === `Hacia ${codS} no sale nada de este accesorio.` && await confirmar.isDisabled(),
-      `hacia otra unidad, lo que entró para U no sale, y no deja confirmar: tope ${await ventana.locator('#sal-cantidad').getAttribute('max')} «${topeS}» «${motivoS}» ${await confirmar.isDisabled()}`)
+      `pedir más de lo que se puede prestar hacia otra unidad no deja confirmar: tope ${await cantidadF.getAttribute('max')} «${topeS}» «${motivoS}» ${await confirmar.isDisabled()}`)
+    // Y uno, sin el RQ que lo pide, no sale ni prestado: la ventana no deja confirmar o la base lo rechaza.
+    await cantidadF.fill('1')
+    await pagina.waitForTimeout(200)
+    await ventana.locator('#sal-prestamo-motivo').fill('Prueba del banco: el faro de una unidad para otra', { timeout: 2000 }).catch(() => {})
+    await ventana.locator('#sal-motivo').fill('Vale del banco, faro sin su RQ')
+    await ventana.locator('#sal-recibe').fill('Electricista de turno')
+    await ventana.locator('#sal-foto').setInputFiles(foto)
+    const trabada = await confirmar.isDisabled()
+    let alertaS = ''
+    if (!trabada) {
+      await confirmar.click()
+      alertaS = await terminarVentana(pagina)
+    }
+    const [tras] = await consulta(`select (select count(*)::int from public.movimientos_materiales where material_id = $1 and tipo = 'SALIDA' and codigo_interno = $2) as salidas,
+      (select count(*)::int from public.prestamos_entre_codigos where material_id = $1) as prestamos`, [faro.id, codS])
+    comprobar((trabada || /sale solo con el requerimiento/i.test(alertaS)) && tras.salidas === 0 && tras.prestamos === 0,
+      `ni prestado sale hacia otra unidad sin el RQ que lo pide: ${trabada ? 'no deja confirmar' : `«${alertaS}»`} ${JSON.stringify(tras)}`)
     // Sin RQ, hacia U: lo de la unidad es suyo; lo que separó su RQ, no.
     await elegirCodigo(codU)
     const aUsinRq = (await aviso.count()) ? await texto(aviso) : ''
@@ -1699,9 +1766,12 @@ async function terminarVentana(pagina) {
     await ventana.locator('#ing-origen').selectOption('DEVOLUCION')
     await ventana.locator('#ing-cantidad').fill('1')
     await ventana.locator('#ing-doc').fill(`DEV BANCO ${sufijo}`)
-    // La salida entra a la lista de lo que se puede devolver cuando llega la página.
-    await ventana.locator(`#ing-devolucion option[value="${salidaV2.id}"]`).waitFor({ state: 'attached', timeout: 60000 }).catch(() => {})
-    await ventana.locator('#ing-devolucion').selectOption(salidaV2.id)
+    // La entrega que vuelve se elige en la lista con buscador (PR #431), que la
+    // lee del material al abrirse: hay una sola, la de este RQ, y dice cuánto salió y quién lo recibió.
+    await ventana.locator('[data-entregas-para-devolver="1"]').waitFor({ timeout: 60000 }).catch(() => {})
+    await ventana.locator('#ing-devolucion').click()
+    await ventana.locator('[role="option"]', { hasText: 'Salieron 1 UND · recibió Mecánico de turno' }).click()
+    comprobar(await ventana.locator('select[name="devolucion"]').inputValue() === salidaV2.id, 'la entrega que se devuelve es la salida de ese RQ')
     await ventana.getByRole('button', { name: 'Confirmar ingreso' }).click()
     const alertaDevV = await terminarVentana(pagina)
     const [devV] = await consulta(`select cantidad::float8 as cantidad from public.movimientos_materiales where tipo = 'INGRESO' and devolucion_de = $1`, [salidaV2.id])

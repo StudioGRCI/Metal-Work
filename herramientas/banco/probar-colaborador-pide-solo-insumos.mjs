@@ -27,6 +27,7 @@ import { chromium } from 'playwright-core'
 
 import { conReact } from './con-react.mjs'
 import { REGISTRAR_RQ } from './pedido-de-area.mjs'
+import { abrir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -73,19 +74,19 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
     pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }),
     pagina.click('button[type="submit"]'),
   ])
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${ruta}`)
   await conReact(pagina)
 }
 
@@ -102,9 +103,11 @@ if (!ot) throw new Error('El banco necesita una OT con código: corre preparar.s
 const colaborador = (await uno(`select id from usuarios where correo = $1`, [correoDe('colaborador')])).id
 const requerimientos = (await uno(`select id from usuarios where correo = $1`, [correoDe('requerimientos')])).id
 const areas = Object.fromEntries((await consulta(`select codigo, id, nombre from areas where codigo in ('DIS', 'MTZ', 'PRD')`)).map((a) => [a.codigo, a]))
-// Dos materiales del catálogo, uno por pedido, que ningún RQ abierto del código trae.
-const materiales = await consulta(`select m.id, m.codigo from materiales m
-                                    where m.activo and not m.unidad_pendiente
+// Dos materiales del catálogo, uno por pedido, que ningún RQ abierto del código
+// trae. No de los que nacieron en la oficina (categoría ADM_…): esos se piden solo
+// en el requerimiento de Administración (migración 20261212110000).
+const materiales = await consulta(`select m.id, m.codigo from materiales m join categorias_material cat on cat.id = m.categoria_id
+                                    where m.activo and not m.unidad_pendiente and cat.codigo not like 'ADM\\_%'
                                     order by m.codigo offset 3 limit 2`)
 
 /** Registra el RQ desde la ventana de la OT y devuelve el que quedó. */

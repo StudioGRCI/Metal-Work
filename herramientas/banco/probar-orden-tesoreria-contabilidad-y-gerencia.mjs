@@ -48,6 +48,8 @@ import { existsSync } from 'node:fs'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { abrir } from './red-quieta.mjs'
+
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR =
@@ -87,7 +89,7 @@ async function entrar(puesto, ancho) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(`pageerror ${e.message.slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', `${puesto}.local@metalwork.test`)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -99,7 +101,7 @@ async function entrar(puesto, ancho) {
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${ruta}`)
   await pagina.waitForSelector('main h1')
 }
 

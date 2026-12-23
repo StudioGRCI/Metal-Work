@@ -3,8 +3,10 @@
  * 20261020190000 y 20261020191000), con la cuenta de cada puesto (nunca ADMIN):
  *
  *   1. Requerimientos abre «Nuevo requerimiento» y, al tocar «Código interno»,
- *      le sale la lista de los códigos abiertos con PLANTA primero. Escribe
- *      parte de la marca y de la placa y queda solo la unidad del banco. Si sale
+ *      le sale la lista de los códigos abiertos. PLANTA no está ni se acepta
+ *      escrita: el pedido «Para una unidad» dice que lo del área se pide con su
+ *      opción, que va a PLANTA sola (migración 20261127180000). Escribe parte de
+ *      la marca y de la placa y queda solo la unidad del banco. Si sale
  *      del campo sin elegirla, lo escrito no se envía: el formulario no sale y
  *      debajo le ofrece la unidad. Enter elige la única que coincide, debajo
  *      dice de qué unidad es y avisa la variante casi igual que anotó la
@@ -46,6 +48,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 
 import { REGISTRAR_RQ } from './pedido-de-area.mjs'
+import { abrir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -95,7 +98,7 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -216,7 +219,7 @@ async function buscaEn(v, selector, busqueda) {
 let numero = ''
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.requerimientos)
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/requerimientos`)
   await pagina.getByRole('button', { name: 'Nuevo requerimiento', exact: true }).click()
   const v = pagina.locator('[role="dialog"]')
   const areas = await v.locator('#rq-area option').allInnerTexts()
@@ -227,9 +230,26 @@ let numero = ''
   await campo.click()
   await lista.waitFor({ timeout: 5000 })
   const opciones = lista.locator(CODIGOS)
-  const primero = limpio(await opciones.first().innerText())
-  comprobar(primero.startsWith('PLANTA'), `al tocar el campo sale la lista, con PLANTA primero («${primero}»)`)
-  comprobar((await opciones.count()) > 1, `y los códigos abiertos (${await opciones.count()} a la vista)`)
+  // Hasta el 2026-11-27 PLANTA salía primero. Desde la migración 20261127180000 el
+  // pedido del área es gasto operativo y tiene su opción: «Para una unidad» no ofrece PLANTA.
+  const ofrecidas = (await opciones.allInnerTexts()).map(limpio)
+  comprobar(ofrecidas.length > 1 && !ofrecidas.some((o) => /^PLANTA\b/.test(o)),
+    `al tocar el campo sale la lista de los códigos abiertos, sin PLANTA (${ofrecidas.length} a la vista, primero «${ofrecidas[0] ?? ''}»)`)
+  await campo.fill('planta')
+  await pagina.waitForTimeout(200)
+  const motivoPlanta = limpio(await lista.locator('[role="presentation"]').first().innerText().catch(() => ''))
+  comprobar((await opciones.count()) === 0 && (await lista.locator('[role="option"]').count()) === 0
+    && motivoPlanta === 'PLANTA no es una unidad: lo del área se pide marcando «Para el área (gasto operativo)».'
+    && (await campo.evaluate((e) => e.validity.customError)),
+    `escrita, PLANTA no se acepta para una unidad ni como código nuevo, y dice cómo se pide («${motivoPlanta}»)`)
+  await v.locator('input[name="rq-destino"][value="AREA"]').check()
+  comprobar((await campo.count()) === 0 && (await v.locator('input[type="hidden"][name="codigo_interno"]').inputValue()) === 'PLANTA'
+    && (await v.locator('input[type="hidden"][name="para"]').inputValue()) === 'AREA',
+    'y con «Para el área (gasto operativo)» no se elige código: va a PLANTA')
+  await v.locator('input[name="rq-destino"][value="UNIDAD"]').check()
+  await campo.fill('')
+  await campo.click()
+  await lista.waitFor({ timeout: 5000 })
 
   await campo.pressSequentially(`volvo ${PLACA.toLowerCase()}`)
   await v.screenshot({ path: `${CAPTURAS}/rq-codigo-busca.png` })
@@ -241,7 +261,8 @@ let numero = ''
   // Sale del campo sin elegirla: lo escrito no es un código y el formulario no sale.
   await v.locator('#rq-justificacion').fill(`Aceite para la unidad del banco ${sufijo}`)
   await v.locator('[aria-haspopup="listbox"]').first().click()
-  await pagina.getByRole('searchbox').fill(MATERIAL)
+  // El de la ventana: la página tiene además «Buscar por código interno» (PR #376).
+  await v.getByRole('searchbox').fill(MATERIAL)
   await pagina.locator('[role="option"]').filter({ hasText: MATERIAL }).first().click()
   await v.locator('input[type="number"]').first().fill('15')
   const antes = (await uno(`select count(*)::int as n from public.requerimientos where justificacion = $1`, [`Aceite para la unidad del banco ${sufijo}`])).n
@@ -320,7 +341,7 @@ let numero = ''
 // ============================================ 2. En el teléfono
 {
   const { pagina, contexto } = await entrar(CUENTAS.requerimientos, CELULAR)
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/requerimientos`)
   await pagina.getByRole('button', { name: 'Nuevo requerimiento', exact: true }).click()
   const v = pagina.locator('[role="dialog"]')
   await v.locator('#rq-codigo').click()
@@ -389,7 +410,7 @@ comprobar((await uno(`select estado from public.requerimientos where id = $1`, [
 // ============================================ 4. Maestranza lo ve en su tarjeta
 for (const [nombre, viewport] of [['monitor', { width: 1280, height: 900 }], ['teléfono', CELULAR]]) {
   const { pagina, contexto, errores } = await entrar(CUENTAS.maestranza, viewport)
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/requerimientos`)
   const tarjeta = pagina.locator(`[data-rq="${numero}"]`)
   comprobar(await tarjeta.isVisible(), `en ${nombre}, el ${numero} sale en «De tu área»`)
   comprobar(await tarjeta.locator('[data-insumos]').evaluate((d) => d.open), `en ${nombre}, los insumos se ven sin presionar`)
@@ -415,7 +436,7 @@ for (const [nombre, viewport] of [['monitor', { width: 1280, height: 900 }], ['t
     // La cifra verde lleva a los RQ que tienen algo para recoger, y solo a esos.
     await pagina.locator('[data-resumen-rq] a', { hasText: 'Para recoger en Almacén' }).click()
     await pagina.waitForURL(/ver=recoger/)
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     const tarjetas = pagina.locator('[data-rq]')
     const n = await tarjetas.count()
     let todasRecogen = n > 0
@@ -478,7 +499,7 @@ const lineaCorta = await uno('select l.id, r.numero from public.requerimiento_li
 await comprarYTraer(lineaCorta.id, 3, 3)
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.maestranza)
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/requerimientos`)
   const tarjeta = pagina.locator(`[data-rq="${numero}"]`)
   const insumo = tarjeta.locator('li[data-insumo="1"]')
   const parte = async (t, p) => limpio(await t.locator(`li[data-insumo="1"] [data-parte="${p}"]`).innerText().catch(() => ''))
@@ -519,7 +540,7 @@ await comprarYTraer(lineaCorta.id, 3, 3)
 // ============================================ 5. El mismo buscador en el costeo de horas y en la caja
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh)
-  await pagina.goto(`${BASE}/rrhh/costeo`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/rrhh/costeo`)
   await pagina.getByRole('button', { name: 'Cargar horas' }).click()
   const v = pagina.locator('[role="dialog"]')
   const campo = v.locator('[id^="tareo-codigo-"][role="combobox"]')
@@ -533,7 +554,7 @@ await comprarYTraer(lineaCorta.id, 3, 3)
   await pagina.keyboard.press('Escape')
   await pagina.keyboard.press('Escape')
 
-  await pagina.goto(`${BASE}/rrhh/observaciones`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/rrhh/observaciones`)
   await pagina.getByRole('button', { name: 'Registrar observación' }).click()
   const obs = await buscaEn(pagina.locator('[role="dialog"]'), '[id^="obs-codigo-"][role="combobox"]', `volvo ${sufijo.toLowerCase()}`)
   comprobar(obs.length === 1 && obs[0].includes(CODIGO), `RR. HH. lo encuentra también en las observaciones (${obs.join(' | ')})`)
@@ -544,7 +565,7 @@ await comprarYTraer(lineaCorta.id, 3, 3)
   // En el teléfono el campo de las observaciones queda al fondo de la ventana:
   // la lista se abría por debajo del borde y se veía una sola opción.
   const { pagina, contexto } = await entrar(CUENTAS.rrhh, CELULAR)
-  await pagina.goto(`${BASE}/rrhh/observaciones`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/rrhh/observaciones`)
   await pagina.getByRole('button', { name: /Registrar( observación)?$/ }).first().click()
   const v = pagina.locator('[role="dialog"]')
   await v.locator('[id^="obs-codigo-"][role="combobox"]').click()
@@ -575,7 +596,7 @@ await comprarYTraer(lineaCorta.id, 3, 3)
 }
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.logistica)
-  await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/compras/ordenes`)
   await pagina.getByRole('button', { name: 'Nueva OC directa' }).click()
   const v = pagina.locator('[role="dialog"]')
   comprobar((await v.locator('#ocd-codigo').inputValue()) === 'PLANTA', 'la OC directa sigue abriendo con PLANTA')
@@ -585,7 +606,7 @@ await comprarYTraer(lineaCorta.id, 3, 3)
   await pagina.keyboard.press('Escape')
   await pagina.keyboard.press('Escape')
 
-  await pagina.goto(`${BASE}/compras/servicios`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/compras/servicios`)
   await pagina.getByRole('button', { name: 'Nueva orden de servicio' }).click()
   const os = await buscaEn(pagina.locator('[role="dialog"]'), '#os-codigo', `volvo ${sufijo.toLowerCase()}`)
   comprobar(os.length === 1 && os[0].includes(CODIGO), `y en la orden de servicio (${os.join(' | ')})`)
@@ -593,7 +614,7 @@ await comprarYTraer(lineaCorta.id, 3, 3)
   await pagina.keyboard.press('Escape')
 
   // La OC desde los materiales de la OT que el armazón dejó con algo por comprar.
-  await pagina.goto(`${BASE}/ordenes/${ordenConCompra}?vista=materiales`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ordenes/${ordenConCompra}?vista=materiales`)
   const nueva = pagina.getByRole('button', { name: 'Nueva orden de compra' })
   if (await nueva.isEnabled().catch(() => false)) {
     await nueva.click()
@@ -609,7 +630,7 @@ await comprarYTraer(lineaCorta.id, 3, 3)
 }
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.administracion)
-  await pagina.goto(`${BASE}/subcontratos`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/subcontratos`)
   const boton = pagina.getByRole('button', { name: 'Nuevo subcontrato' })
   if (await boton.isVisible().catch(() => false)) {
     await boton.click()
@@ -620,7 +641,7 @@ await comprarYTraer(lineaCorta.id, 3, 3)
   }
 
   // En el RQA, lo escrito para buscar no queda aceptado por ir a «Todos» y volver.
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/requerimientos`)
   // Con solo el RQA, el botón dice «Nuevo requerimiento de Administración».
   const nuevoRq = pagina.getByRole('button', { name: /^Nuevo requerimiento( de Administración)?$/ })
   if (await nuevoRq.isVisible().catch(() => false)) {
@@ -653,7 +674,7 @@ await comprarYTraer(lineaCorta.id, 3, 3)
       where not exists (select 1 from public.cajas where activa)`,
   )
   const { pagina, contexto, errores } = await entrar(CUENTAS.tesoreria)
-  await pagina.goto(`${BASE}/tesoreria/caja-diaria`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/tesoreria/caja-diaria`)
   const boton = pagina.locator('[data-registrar-movimiento]').first()
   if (await boton.isVisible().catch(() => false)) {
     await boton.click()

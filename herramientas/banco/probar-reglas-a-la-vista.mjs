@@ -5,8 +5,10 @@
  *   1. Gerencia llega desde «Entre áreas» con «Las reglas» y ve las reglas que
  *      tiene la base, cada una con su modo de hoy; los filtros por modo cuentan
  *      lo mismo que la base y la búsqueda filtra; el historial de una regla
- *      cambiada dice de qué a qué y quién. No tiene ningún «Cambiar modo», y en
- *      Configuración ve la tarjeta que lleva a las reglas.
+ *      cambiada dice de qué a qué y quién. La 24 (Tesorería espera a
+ *      Contabilidad) ya avisa, desde la migración 20270112100000. No tiene
+ *      ningún «Cambiar modo», y en Configuración ve la tarjeta que lleva a las
+ *      reglas.
  *   2. Contabilidad y Diseño (sin `entre_areas.ver`) no entran: van a
  *      /sin-permiso. Diseño, que entra a Configuración, no ve la tarjeta.
  *   3. Quien administra el sistema (la decisión 6 del plan lo deja solo a él)
@@ -23,12 +25,15 @@
  * si falla: en el banco, con `session_replication_role = replica`, porque la
  * base no deja borrarlo.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo),
- * BANCO_CHROMIUM, CAPTURAS.
+ * BANCO_CHROMIUM, CAPTURAS y BANCO_CORREO, la cuenta del administrador: sin
+ * ella, la que dejó preparar.sh (la ADMIN que entra con BANCO_CLAVE).
  */
 import { mkdirSync } from 'node:fs'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
+
+import { abrir, quieta, recargar } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -65,7 +70,22 @@ const afirmar = (condicion, mensaje) => {
     fallas.push(mensaje)
   }
 }
-const correoDe = (puesto) => `${puesto}.local@metalwork.test`
+// La cuenta del administrador que preparó el banco. Su correo no se escribe en el registro.
+const ADMIN =
+  process.env.BANCO_CORREO ??
+  (
+    await consulta(
+      `select u.correo from public.usuarios u join public.roles r on r.id = u.rol_id join auth.users a on a.id = u.id
+        where r.codigo = 'ADMIN' and u.activo and a.encrypted_password = crypt($1, a.encrypted_password)
+        order by u.creado_en limit 1`,
+      [CLAVE],
+    )
+  )[0]?.correo
+if (!ADMIN) {
+  console.error('El banco no tiene una cuenta ADMIN que entre con BANCO_CLAVE: ponla en BANCO_CORREO o corre preparar.sh.')
+  process.exit(1)
+}
+const correoDe = (puesto) => (puesto === 'admin' ? ADMIN : `${puesto}.local@metalwork.test`)
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
@@ -83,15 +103,15 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${puesto}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${puesto}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correoDe(puesto))
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
     pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}),
     pagina.click('button[type="submit"]'),
   ])
-  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correoDe(puesto)}`)
-  await pagina.waitForLoadState('networkidle')
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${puesto}`)
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
@@ -127,7 +147,7 @@ try {
   console.log('1. Gerencia llega desde «Entre áreas» y consulta')
   {
     const { pagina, contexto } = await entrar('gerencia')
-    await pagina.goto(`${BASE}/entre-areas`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/entre-areas`)
     await pagina.getByRole('link', { name: 'Las reglas' }).click()
     await pagina.waitForURL((u) => u.pathname === RUTA, { timeout: 20000 })
     await pagina.locator('[data-regla]').first().waitFor()
@@ -141,9 +161,19 @@ try {
     await fila.locator('[data-historial] summary').click()
     const historial = await fila.locator('[data-historial]').innerText()
     afirmar(/De Frena a Avisa/.test(historial) && historial.includes('Entrega del sistema'), 'su historial dice de qué a qué y que fue una entrega del sistema')
-    afirmar((await pagina.locator('[data-distintas]').count()) === 0, 'con todas como se aprobaron (la 24 espera su entrega), no hay aviso arriba')
-    const fila24 = await pagina.locator('#regla-24').innerText()
-    afirmar(/Sigue en «Frena» hasta que su propia entrega la prepare/.test(fila24) && !fila24.includes('no se cambia desde aquí'), 'la 24 le dice a Gerencia por qué sigue frenando, sin hablarle de cambiarla')
+    afirmar((await pagina.locator('[data-distintas]').count()) === 0, 'con todas como se aprobaron, no hay aviso arriba')
+    // La 24 frenaba hasta su entrega propia: es la 24A, el pago a cuenta por el RUC (migración 20270112100000).
+    const la24 = pagina.locator('#regla-24')
+    await la24.locator('[data-historial] summary').click()
+    const fila24 = await la24.innerText()
+    afirmar(
+      (await la24.locator('[data-modo]').innerText()).trim() === 'Avisa' && !/Sigue en «Frena»|Distinto de lo aprobado/.test(fila24) && !fila24.includes('no se cambia desde aquí'),
+      'la 24 ya dice «Avisa», como se aprobó, y sin la nota de que sigue frenando',
+    )
+    afirmar(/De Frena a Avisa/.test(fila24) && fila24.includes('Entrega 24A'), 'y su historial dice qué entrega la cambió')
+    const sinPreparar = (await consulta(`select count(*)::int n from public.reglas_entre_areas where not gobernada and modo_aprobado <> 'FRENA'`))[0].n
+    const notas = (await pagina.locator('main').first().innerText()).split('hasta que su propia entrega la prepare').length - 1
+    afirmar(notas === sinPreparar, `la nota de «sigue hasta su entrega» sale en las ${sinPreparar} que la base todavía no gobierna (${notas})`)
     await pagina.evaluate(() => window.scrollTo(0, 0))
     await pagina.screenshot({ path: `${CAPTURAS}/reglas-gerencia-1440.png`, fullPage: false })
 
@@ -151,11 +181,11 @@ try {
     await pagina.waitForURL((u) => u.searchParams.get('modo') === 'AVISA')
     await pagina.locator('[data-regla]').first().waitFor()
     afirmar((await pagina.locator('[data-regla]').count()) === cuantas('AVISA'), `«Avisa» deja las ${cuantas('AVISA')} que avisan`)
-    await pagina.goto(`${BASE}${RUTA}?q=almacen`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${RUTA}?q=almacen`)
     const conAlmacen = await pagina.locator('[data-regla]').count()
     afirmar(conAlmacen > 0 && conAlmacen < reglas.length, `la búsqueda sin tilde filtra (${conAlmacen} con «almacen»)`)
 
-    await pagina.goto(`${BASE}/configuracion`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/configuracion`)
     afirmar((await pagina.locator('[data-reglas-entre-areas]').count()) === 1, 'en Configuración ve la tarjeta de las reglas')
     await contexto.close()
   }
@@ -164,10 +194,10 @@ try {
   console.log('2. Sin «entre_areas.ver» no se entra')
   for (const puesto of ['contabilidad', 'diseno']) {
     const { pagina, contexto } = await entrar(puesto)
-    await pagina.goto(`${BASE}${RUTA}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${RUTA}`)
     afirmar(new URL(pagina.url()).pathname === '/sin-permiso', `${puesto} va a /sin-permiso`)
     if (puesto === 'diseno') {
-      await pagina.goto(`${BASE}/configuracion`, { waitUntil: 'networkidle' })
+      await abrir(pagina, `${BASE}/configuracion`)
       afirmar(new URL(pagina.url()).pathname === '/configuracion', 'Diseño sí entra a Configuración')
       afirmar((await pagina.locator('[data-reglas-entre-areas]').count()) === 0, 'y no ve la tarjeta de las reglas')
     }
@@ -178,7 +208,7 @@ try {
   console.log('3. El administrador cambia una regla y la devuelve')
   {
     const { pagina, contexto } = await entrar('admin')
-    await pagina.goto(`${BASE}${RUTA}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${RUTA}`)
     const gobernadas = (await consulta('select count(*)::int n from public.reglas_entre_areas where gobernada'))[0].n
     afirmar((await pagina.locator('[data-cambiar-regla]').count()) === gobernadas, `«Cambiar modo» en las ${gobernadas} que gobiernan su candado, y en ninguna otra`)
 
@@ -236,7 +266,7 @@ try {
       await ventana.getByRole('button', { name: 'Cancelar' }).click()
       await ventana.waitFor({ state: 'detached' })
       await limpiar(antes)
-      await pagina.reload({ waitUntil: 'networkidle' })
+      await recargar(pagina)
     }
 
     const cambiarA = async (modo, motivo, toques = 1, dias = null) => {
@@ -308,7 +338,7 @@ try {
   console.log('4. En el teléfono')
   {
     const { pagina, contexto } = await entrar('gerencia', 390)
-    await pagina.goto(`${BASE}${RUTA}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${RUTA}`)
     const sale = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     afirmar(sale <= 0, `a 390 px nada se sale de costado (${sale} px)`)
     const tarjetas = await pagina.locator('[data-grupo-de-reglas]').evaluateAll((ts) => ts.map((t) => t.scrollWidth - t.clientWidth))
@@ -318,7 +348,7 @@ try {
   }
   {
     const { pagina, contexto } = await entrar('admin', 390)
-    await pagina.goto(`${BASE}${RUTA}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${RUTA}`)
     await pagina.locator(`[data-regla="${QUE_AVISA}"] [data-cambiar-regla]`).click()
     await pagina.getByRole('dialog').waitFor()
     await pagina.screenshot({ path: `${CAPTURAS}/reglas-admin-ventana-390.png`, fullPage: false })
@@ -326,7 +356,7 @@ try {
   }
   {
     const { pagina, contexto } = await entrar('admin', 1440)
-    await pagina.goto(`${BASE}${RUTA}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${RUTA}`)
     await pagina.locator(`[data-regla="${QUE_AVISA}"] [data-cambiar-regla]`).click()
     await pagina.getByRole('dialog').waitFor()
     await pagina.screenshot({ path: `${CAPTURAS}/reglas-admin-ventana-1440.png`, fullPage: false })

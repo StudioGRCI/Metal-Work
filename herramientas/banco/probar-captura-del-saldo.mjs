@@ -5,8 +5,9 @@
  *
  *   1. Los menús: Tesorería empieza por Adquisiciones y después Caja diaria, sin
  *      el tipo de cambio; Contabilidad empieza por Adquisiciones, encima de
- *      Facturación, lleva Proveedores y Tipo de cambio en Consultas y no tiene
- *      Cotización ni Requerimientos. En el monitor y en el teléfono.
+ *      Facturación, cierra su grupo con el Tipo de cambio que registra cada día,
+ *      lleva Proveedores en Consultas y no tiene Cotización ni Requerimientos.
+ *      En el monitor y en el teléfono.
  *   2. Contabilidad no entra a los requerimientos por su dirección, y en
  *      Adquisiciones el número de RQ ya no la lleva ahí. Registra el tipo de
  *      cambio; Tesorería ya no entra a esa pantalla.
@@ -34,6 +35,8 @@ import { join } from 'node:path'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
+
+import { abrir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -99,7 +102,7 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -135,7 +138,7 @@ async function esperarVentana(pagina) {
     v.locator('[role="alert"]').waitFor({ timeout: 30000 }),
   ]).catch(() => {})
   const error = limpio(await v.locator('[role="alert"]').textContent({ timeout: 500 }).catch(() => ''))
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return error
 }
 
@@ -195,7 +198,7 @@ comprobar(Boolean(idTesoreria), 'la cuenta local de Tesorería existe')
   const suyo = grupos.find((g) => g.titulo === 'Tesorería')?.rutas ?? []
   comprobar(suyo[0] === '/adquisiciones' && suyo[1] === '/tesoreria/caja-diaria', `Tesorería empieza por Adquisiciones y después Caja diaria (${suyo.slice(0, 3).join(', ')})`)
   comprobar(!grupos.some((g) => g.rutas.includes('/tesoreria/tipo-de-cambio')), 'Tesorería ya no tiene Tipo de cambio en el menú')
-  await pagina.goto(`${BASE}/tesoreria/tipo-de-cambio`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/tesoreria/tipo-de-cambio`)
   comprobar(new URL(pagina.url()).pathname === '/sin-permiso', `Tesorería no entra al tipo de cambio por su dirección (${new URL(pagina.url()).pathname})`)
   comprobar(errores.length === 0, `Tesorería sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
   await contexto.close()
@@ -213,11 +216,28 @@ comprobar(Boolean(idTesoreria), 'la cuenta local de Tesorería existe')
   const consultas = grupos.find((g) => g.titulo === 'Consultas')?.rutas ?? []
   console.log(`    menú de Contabilidad: ${grupos.map((g) => `${g.titulo}: ${g.rutas.join(' ')}`).join(' | ')}`)
   comprobar(
-    // Sin Gestión de compras: es de Logística y del conductor (DKS, 2026-10-20).
-    JSON.stringify(suyo) === JSON.stringify(['/adquisiciones', '/contabilidad/facturacion', '/compras/servicios']),
-    'Contabilidad: Adquisiciones encima de Facturación, después Órdenes de servicio',
+    // Sin Gestión de compras: es de Logística y del conductor (DKS, 2026-10-20). Desde entonces
+    // entraron los tributos y la documentación de las unidades, lo de su oficina (migración
+    // 20261204420000) y los recibos que RR. HH. no cargó (20261227700000); con ellos, el tipo de
+    // cambio pasó de Consultas a su grupo (src/lib/navegacion.ts, CONTABILIDAD).
+    JSON.stringify(suyo) ===
+      JSON.stringify([
+        '/adquisiciones',
+        '/contabilidad/facturacion',
+        '/tributos',
+        '/tramites/documentacion',
+        '/compras/servicios',
+        '/rrhh/recibos-por-honorarios',
+        '/subcontratos',
+        '/compras/mi-area',
+        '/tesoreria/tipo-de-cambio',
+      ]),
+    `Contabilidad: Adquisiciones encima de Facturación, después los tributos, la documentación, las órdenes de servicio, los recibos, los subcontratos, lo de su oficina y el tipo de cambio (${suyo.join(', ')})`,
   )
-  comprobar(consultas.includes('/proveedores') && consultas.includes('/tesoreria/tipo-de-cambio'), 'Proveedores y Tipo de cambio van en Consultas')
+  comprobar(
+    consultas.includes('/proveedores') && !consultas.includes('/tesoreria/tipo-de-cambio'),
+    `Proveedores va en Consultas y Tipo de cambio ya no (${consultas.join(', ')})`,
+  )
   const todas = grupos.flatMap((g) => g.rutas)
   comprobar(!todas.includes('/cotizaciones/pdf'), 'Contabilidad ya no tiene Cotización en el menú')
   comprobar(!todas.some((r) => r.startsWith('/requerimientos')), 'ni Requerimientos')
@@ -225,17 +245,17 @@ comprobar(Boolean(idTesoreria), 'la cuenta local de Tesorería existe')
   comprobar(!/adquisici/i.test(perfil) && /Contabilidad/.test(perfil), `la cuenta dice Contabilidad, sin Adquisiciones («${perfil}»)`)
 
   for (const ruta of ['/requerimientos', '/requerimientos/atencion']) {
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${ruta}`)
     comprobar(new URL(pagina.url()).pathname === '/sin-permiso', `Contabilidad no entra a ${ruta} por su dirección`)
   }
-  await pagina.goto(`${BASE}/adquisiciones`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/adquisiciones`)
   comprobar(limpio(await pagina.locator('h1').textContent()) === 'Adquisiciones', 'Adquisiciones abre con su título')
   comprobar((await pagina.locator('main a[href^="/requerimientos"]').count()) === 0, 'en Adquisiciones el número de RQ ya no lleva a Requerimientos')
-  const facturacion = await pagina.goto(`${BASE}/contabilidad/facturacion`, { waitUntil: 'networkidle' })
+  const facturacion = await abrir(pagina, `${BASE}/contabilidad/facturacion`)
   comprobar(facturacion?.status() === 200 && new URL(pagina.url()).pathname === '/contabilidad/facturacion', 'Facturación sigue abriendo')
 
   // El tipo de cambio lo registra ella: un día de hace 40, que ninguna otra prueba usa.
-  await pagina.goto(`${BASE}/tesoreria/tipo-de-cambio`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/tesoreria/tipo-de-cambio`)
   comprobar(new URL(pagina.url()).pathname === '/tesoreria/tipo-de-cambio', 'Contabilidad abre el tipo de cambio')
   await pagina.locator('input[name="fecha"]').fill(hace40)
   await pagina.locator('input[name="compra"]').fill('3.701')
@@ -259,7 +279,7 @@ comprobar(Boolean(idTesoreria), 'la cuenta local de Tesorería existe')
 // ------------------------------------------------------ 3. el banco nuevo y su captura
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.tesoreria)
-  await pagina.goto(RUTA, { waitUntil: 'networkidle' })
+  await abrir(pagina, RUTA)
   let v = await abrirAlta(pagina)
   await llenarAlta(v, { nombre: BANCO, tipo: 'BANCO', banco: 'Interbank', saldo: '3500' })
   comprobar(limpio(await v.locator('label', { hasText: 'Captura del saldo en el aplicativo' }).textContent()).length > 0, 'la ventana pide la captura del saldo en el aplicativo')
@@ -317,7 +337,7 @@ await consulta(
 )
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.tesoreria)
-  await pagina.goto(RUTA, { waitUntil: 'networkidle' })
+  await abrir(pagina, RUTA)
 
   let v = await abrirAlta(pagina)
   await llenarAlta(v, { nombre: CHICA, tipo: 'EFECTIVO', saldo: '300' })
@@ -399,7 +419,7 @@ await consulta(
     [banco.id, ayer, `Comisión ${sello}`, idTesoreria],
   )
   const { pagina, contexto } = await entrar(CUENTAS.tesoreria)
-  await pagina.goto(RUTA, { waitUntil: 'networkidle' })
+  await abrir(pagina, RUTA)
   const v = await abrirCorregir(pagina, BANCO)
   comprobar((await v.locator('input[name="captura"]').count()) === 0, 'con movimientos ya no se ofrece cambiar la captura')
   comprobar(limpio(await v.textContent()).includes('queda como respaldo del saldo'), 'y dice que queda como respaldo del saldo')
@@ -412,7 +432,7 @@ await consulta(
   const banco = await cuenta(BANCO)
   for (const quien of ['contabilidad']) {
     const { pagina, contexto } = await entrar(CUENTAS[quien])
-    await pagina.goto(`${BASE}/tesoreria/caja-diaria/captura/${banco.id}`, { waitUntil: 'networkidle' }).catch(() => {})
+    await abrir(pagina, `${BASE}/tesoreria/caja-diaria/captura/${banco.id}`).catch(() => {})
     comprobar(new URL(pagina.url()).pathname === '/sin-permiso', `${quien} no abre la captura por su enlace (${new URL(pagina.url()).pathname})`)
     await contexto.close()
   }
@@ -428,7 +448,7 @@ await consulta(
 // ------------------------------------------------------ 6. en el teléfono
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.tesoreria, CELULAR)
-  await pagina.goto(RUTA, { waitUntil: 'networkidle' })
+  await abrir(pagina, RUTA)
   const v = await abrirAlta(pagina)
   await v.locator('select[name="tipo"]').selectOption('BANCO')
   await v.locator('input[name="captura"]').scrollIntoViewIfNeeded()

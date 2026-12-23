@@ -20,6 +20,9 @@
  *      - Almacén no abre la OT.
  *   5. A 390 y a 1440 nada se sale de costado, y sin errores de consola.
  *
+ * La demostración no trae ninguna OT con ficha: si no hay una nacida de una
+ * cotización aprobada de esta cuenta de Ventas (solo quien la registró la
+ * corrige), la siembra con `sembrar-ot-en-el-sistema.sql`.
  * Deja la versión nueva de la cotización (una cotización no se borra): para
  * repetirla, basta correrla otra vez, o rehacer el banco con preparar.sh.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
@@ -31,7 +34,9 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { aplicarSiembra } from './aplicar-siembra.mjs'
 import { esperarReactAlNavegar } from './con-react.mjs'
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -96,18 +101,26 @@ const PLANTA = ['sup.prd', 'diseno']
 const COMERCIAL = ['administracion', 'contabilidad', 'tesoreria', 'gerencia', 'gerencia.comercial']
 
 // La OT: la más reciente con ficha, nacida de una cotización aprobada sin
-// corrección pendiente. OT=<número> la elige.
-const ot = await uno(
+// corrección pendiente y registrada por la cuenta de Ventas que la corrige aquí
+// (otra no puede: lo dicen la base y src/lib/sesion.ts). OT=<número> la elige.
+const laOt = () => uno(
   `select o.id, o.numero, c.id as cot_id, c.numero as cot_numero, c.version, c.monto_venta::text as monto
      from public.ordenes_trabajo o
      join public.cotizaciones_pdf c on c.id = o.cotizacion_pdf_id
+     join public.usuarios v on v.id = c.registrado_por and v.correo = $2
     where o.estado <> 'ANULADA' and c.estado = 'APROBADA' and c.anulado_en is null
       and exists (select 1 from public.ot_ficha_tecnica f where f.orden_id = o.id)
       and ($1::text = '' or o.numero = $1)
-    order by o.creado_en desc limit 1`,
-  [process.env.OT ?? ''],
+    order by o.creado_en desc, o.numero desc limit 1`,
+  [process.env.OT ?? '', correo('ventas')],
 )
-if (!ot) throw new Error('El banco no tiene una OT con ficha nacida de una cotización aprobada: rehazlo con preparar.sh.')
+let ot = await laOt()
+const { sembradas } = await uno(`select exists (select 1 from public.unidades where codigo_interno = 'BANCO_SISTEMA_26/72') as sembradas`)
+if (!ot && !process.env.OT && !sembradas) {
+  aplicarSiembra('sembrar-ot-en-el-sistema.sql')
+  ot = await laOt()
+}
+if (!ot) throw new Error(`El banco no tiene una OT con ficha nacida de una cotización aprobada que haya registrado ${correo('ventas')}: rehazlo con preparar.sh, o pasa OT=<número> de otra.`)
 console.log(`OT ${ot.numero}, cotización ${ot.cot_numero} v${ot.version}`)
 const sello = Date.now().toString().slice(-6)
 const FORMA = `QA-FP-${sello} 40 % de adelanto, 60 % contra entrega`
@@ -128,7 +141,7 @@ async function entrar(puesto, viewport = MONITOR) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo(puesto))
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -143,25 +156,28 @@ const seSaleDeCostado = (pagina) => pagina.evaluate(() => document.documentEleme
 
 /** Abre la pestaña de la cotización en la OT y devuelve lo que se ve. */
 async function mirarLaPestana(pagina) {
-  await pagina.goto(`${BASE}/ordenes/${ot.id}?vista=cotizacion`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ordenes/${ot.id}?vista=cotizacion`)
   const seccion = pagina.locator('[data-cotizacion-aprobada]')
   const hay = await seccion.waitFor({ timeout: 20000 }).then(() => true, () => false)
   const texto = hay ? limpio(await seccion.innerText()) : ''
   const pagTexto = limpio(await pagina.locator('main').innerText().catch(() => ''))
+  // Con la pestaña ya a la vista, lo que no está no va a llegar: sin tope, cada dato
+  // que un puesto no ve esperaba 30 s.
+  const siEsta = async (selector) => limpio(await pagina.locator(selector).innerText({ timeout: 3000 }).catch(() => ''))
   return {
     hay,
     texto,
     pagTexto,
     pestana: await pagina.getByRole('link', { name: 'Cotización aprobada' }).count(),
     comercial: await pagina.locator('[data-lo-comercial]').count(),
-    precio: limpio(await pagina.locator('[data-precio-de-venta]').innerText().catch(() => '')),
-    forma: limpio(await pagina.locator('[data-lo-comercial] [data-forma-de-pago]').innerText().catch(() => '')),
+    precio: await siEsta('[data-precio-de-venta]'),
+    forma: await siEsta('[data-lo-comercial] [data-forma-de-pago]'),
     pdf: await pagina.locator('[data-pdf-de-la-cotizacion]').count(),
     correccion: await pagina.locator('[data-correccion-por-revisar]').count(),
     rechazada: await pagina.locator('[data-correccion-rechazada]').count(),
     ficha: await pagina.locator('[data-ficha-de-lo-vendido]').count(),
     accesorios: await pagina.locator('[data-accesorios-de-lo-vendido] li').count(),
-    aprobada: limpio(await pagina.locator('[data-aprobada-en]').innerText().catch(() => '')),
+    aprobada: await siEsta('[data-aprobada-en]'),
   }
 }
 
@@ -169,7 +185,7 @@ async function mirarLaPestana(pagina) {
 async function corregirComoVentas(forma, monto, probarSinForma) {
   const antes = await uno('select monto_venta::text as monto from public.cotizaciones_pdf where id = $1', [ot.cot_id])
   const { pagina, contexto, errores } = await entrar('ventas')
-  await pagina.goto(`${BASE}/cotizaciones/pdf?q=${encodeURIComponent(ot.cot_numero)}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/cotizaciones/pdf?q=${encodeURIComponent(ot.cot_numero)}`)
   const tarjeta = pagina.locator(`li[id="${ot.cot_id}"]`)
   await tarjeta.waitFor({ timeout: 15000 })
   await tarjeta.getByRole('button', { name: /Editar cotización|Subir corrección/ }).click()
@@ -213,7 +229,7 @@ try {
   // 1. «Subir cotización» pide la forma de pago.
   {
     const { pagina, contexto } = await entrar('ventas')
-    await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/cotizaciones/pdf`)
     await pagina.getByRole('button', { name: 'Subir cotización' }).first().click()
     const d = pagina.getByRole('dialog').first()
     await d.waitFor({ timeout: 20000 })
@@ -246,7 +262,7 @@ try {
   // 3. Gerencia ve la forma de pago y aprueba.
   {
     const { pagina, contexto, errores } = await entrar('gerencia')
-    await pagina.goto(`${BASE}/cotizaciones/pdf?q=${encodeURIComponent(ot.cot_numero)}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/cotizaciones/pdf?q=${encodeURIComponent(ot.cot_numero)}`)
     const tarjeta = pagina.locator(`li[id="${ot.cot_id}"]`)
     await tarjeta.waitFor({ timeout: 15000 })
     const forma = limpio(await tarjeta.locator('[data-forma-de-pago]').innerText().catch(() => ''))
@@ -326,7 +342,7 @@ try {
   // Almacén no abre la OT.
   {
     const { pagina, contexto } = await entrar('almacen')
-    await pagina.goto(`${BASE}/ordenes/${ot.id}?vista=cotizacion`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/ordenes/${ot.id}?vista=cotizacion`)
     comprobar((await pagina.locator('[data-cotizacion-aprobada]').count()) === 0 && !(await pagina.locator('main').innerText().catch(() => '')).includes(`QA-FP-${sello}`),
       `[Almacén] no abre la pestaña (${new URL(pagina.url()).pathname})`)
     await contexto.close()

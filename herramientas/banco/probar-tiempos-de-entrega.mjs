@@ -8,9 +8,12 @@
  *   2. Filtra por «Vencidos» y por el área de la etapa en curso; busca por
  *      cliente.
  *   3. Abre un código: la entrega al cliente, cada etapa con su plazo en días
- *      hábiles, las subetapas debajo y lo que reportó el área.
+ *      hábiles, las subetapas debajo y lo que reportó el área. Ahí mismo
+ *      reparte las etapas y amplía sus plazos (migraciones 20261125310000 y
+ *      20261201300000).
  *   4. En el teléfono (390) la lista y el detalle no se salen de la pantalla.
- *   5. Gerencia lo consulta desde su menú.
+ *   5. Gerencia lo consulta desde su menú: en el detalle no tiene nada que
+ *      escribir.
  *   6. Almacén y Diseño no entran, ni por la dirección.
  *   7. Diseño sigue viendo su semáforo de etapas, ahora con días hábiles.
  *
@@ -23,6 +26,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 
 import { chromium } from 'playwright-core'
+
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -139,7 +144,7 @@ async function entrar(correo, ancho = 1440, alto = 900) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(String(e).slice(0, 300)))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -200,7 +205,8 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
   comprobar(/Vencido La entrega venció hace \d+ días? hábil/.test(yaPaso), 'el que tiene las etapas a tiempo y la entrega pasada dice que lo vencido es la entrega')
   const entregaHoy = await texto(fila(pagina, 'TDE_ENTREGA'))
   console.log(`     TDE_ENTREGA: ${entregaHoy}`)
-  comprobar(/Por vencer/.test(entregaHoy) && /La entrega vence hoy/.test(entregaHoy) && /Sin etapas cargadas/.test(entregaHoy), 'el que se entrega hoy sale por vencer, «La entrega vence hoy», sin etapas cargadas')
+  comprobar(/Por vencer/.test(entregaHoy) && /La entrega vence hoy/.test(entregaHoy) && /Sin etapas: Recursos Humanos las reparte al abrir el código/.test(entregaHoy),
+    'el que se entrega hoy sale por vencer, «La entrega vence hoy», y dice que sus etapas las reparte Recursos Humanos')
   const sinFecha = await texto(fila(pagina, 'TDE_SIN_FECHA'))
   comprobar(/Sin fechas/.test(sinFecha) && /Sin fecha de entrega al cliente/.test(sinFecha), 'el que no tiene nada dice «Sin fechas» y «Sin fecha de entrega al cliente»')
 
@@ -214,7 +220,7 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
   comprobar(soloRojos && (await fila(pagina, 'TDE_VENCIDO').count()) === 1, '«Vencidos» deja solo los rojos, con TDE_VENCIDO')
 
   // Buscar por cliente conserva lo que hay y encuentra los cuatro.
-  await pagina.goto(`${BASE}${RUTA}?q=${encodeURIComponent('transportes de prueba tde')}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${RUTA}?q=${encodeURIComponent('transportes de prueba tde')}`)
   comprobar((await pagina.locator('[data-codigo]').count()) === 5, 'buscar por el cliente encuentra sus cinco códigos')
 
   // Filtro por área de la etapa en curso.
@@ -227,7 +233,7 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
   )
 
   // 3. El detalle.
-  await pagina.goto(`${BASE}${RUTA}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${RUTA}`)
   await fila(pagina, 'TDE_VENCIDO').click()
   await pagina.waitForURL((u) => u.pathname === `${RUTA}/codigo`, { timeout: 60000 })
   await etapa(pagina, 'Ensamblaje').waitFor({ timeout: 60000 })
@@ -254,14 +260,23 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
   const cabecera = await texto(pagina.locator('main'))
   comprobar(cabecera.includes(entrega) && /Faltan 10 días hábiles/.test(cabecera), 'arriba va la entrega al cliente con sus 10 días hábiles')
   comprobar(/Ningún área reportó trabajo para este código/.test(cabecera), 'sin reportes diarios, las actividades dicen qué falta')
-  comprobar((await pagina.locator('main input, main select, main textarea, main form, main button[type="submit"]').count()) === 0, 'el detalle no tiene nada que escribir: es de consulta')
+  // Desde las migraciones 20261125310000 y 20261201300000 Recursos Humanos arma las etapas aquí;
+  // que quien consulta no tenga nada que escribir se mira con Gerencia, abajo.
+  await pagina.locator('#repartir > summary').click()
+  comprobar((await pagina.locator('#repartir').getByRole('button', { name: 'Agregar etapa' }).count()) === 1
+      && (await pagina.locator('[data-ampliar-plazo="Ensamblaje"]').count()) === 1
+      && (await pagina.locator('[data-ampliar-plazo="Habilitado"]').count()) === 0,
+    'Recursos Humanos reparte desde el detalle: agrega una etapa y amplía el plazo de la que sigue abierta, no el de la terminada')
   await pagina.screenshot({ path: `${CAPTURAS}/2-rrhh-tiempos-del-codigo-1440.png`, fullPage: true })
 
-  // Un código que no es de aquí.
-  await pagina.goto(detalle('NO_EXISTE_TDE'), { waitUntil: 'networkidle' })
+  // Un código que no es de aquí: desde #424 no es una página «no encontrada» —el aviso de una
+  // entrega por vencer lleva aquí, y la unidad pudo entregarse después—: dice que no tiene nada por entregar.
+  await abrir(pagina, detalle('NO_EXISTE_TDE'))
   const noEsta = await texto(pagina.locator('body'))
   console.log(`     código que no existe: ${noEsta.slice(-160)}`)
-  comprobar(/no existe|no se encontró|no encontr/i.test(noEsta) && (await pagina.locator('[data-etapa]').count()) === 0, 'un código que no existe dice que no se encontró')
+  comprobar(noEsta.includes('Este código no tiene nada por entregar') && noEsta.includes('NO_EXISTE_TDE') && (await pagina.locator('[data-etapa]').count()) === 0
+      && (await pagina.locator('#repartir').count()) === 0,
+    'un código que no existe dice que no tiene nada por entregar, sin etapas ni cómo agregarle una')
   comprobar(errores.length === 0, `sin errores de consola como RR. HH. (${errores.join(' · ') || 'ninguno'})`)
   await contexto.close()
 }
@@ -269,11 +284,11 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
 // ------------------------------------------------------------------ 4. Recursos Humanos, teléfono
 {
   const { pagina, contexto, errores } = await entrar('rrhh.local@metalwork.test', 390, 844)
-  await pagina.goto(`${BASE}${RUTA}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${RUTA}`)
   await fila(pagina, 'TDE_VENCIDO').waitFor({ timeout: 60000 })
   comprobar((await desborda(pagina)) <= 0, 'en el teléfono la lista no se sale de la pantalla')
   await pagina.screenshot({ path: `${CAPTURAS}/3-rrhh-tiempos-de-entrega-390.png`, fullPage: true })
-  await pagina.goto(detalle('TDE_VENCIDO'), { waitUntil: 'networkidle' })
+  await abrir(pagina, detalle('TDE_VENCIDO'))
   await etapa(pagina, 'Ensamblaje').waitFor({ timeout: 60000 })
   comprobar((await desborda(pagina)) <= 0, 'en el teléfono el detalle no se sale de la pantalla')
   const chica = await pagina.locator('main *').evaluateAll((l) =>
@@ -294,6 +309,10 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
   await enMenu.click()
   await fila(pagina, 'TDE_VENCIDO').waitFor({ timeout: 60000 })
   comprobar((await pagina.locator('[data-codigo^="TDE_"]').count()) === 5, 'Gerencia ve los cinco códigos')
+  await abrir(pagina, detalle('TDE_VENCIDO'))
+  await etapa(pagina, 'Ensamblaje').waitFor({ timeout: 60000 })
+  const escribe = await pagina.locator('main input, main select, main textarea, main form, main button[type="submit"], main [data-ampliar-plazo]').count()
+  comprobar(escribe === 0 && (await pagina.locator('[data-etapa]').count()) === 7, `el detalle de Gerencia trae las siete etapas y no tiene nada que escribir: es de consulta (${escribe} campos)`)
   comprobar(errores.length === 0, `sin errores de consola como Gerencia (${errores.join(' · ') || 'ninguno'})`)
   await contexto.close()
 }
@@ -317,9 +336,9 @@ for (const [correo, puesto] of [
 ]) {
   const { pagina, contexto } = await entrar(correo)
   comprobar((await pagina.locator('nav[aria-label="Menú principal"] a', { hasText: 'Tiempos de entrega' }).count()) === 0, `${puesto} no lo tiene en su menú`)
-  await pagina.goto(`${BASE}${RUTA}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${RUTA}`)
   comprobar(new URL(pagina.url()).pathname === '/sin-permiso', `${puesto} no entra a la lista por su dirección`)
-  await pagina.goto(detalle('TDE_VENCIDO'), { waitUntil: 'networkidle' })
+  await abrir(pagina, detalle('TDE_VENCIDO'))
   comprobar(new URL(pagina.url()).pathname === '/sin-permiso', `${puesto} no entra al detalle por su dirección`)
   await contexto.close()
 }
@@ -327,7 +346,7 @@ for (const [correo, puesto] of [
 // ------------------------------------------------------------------ 7. Diseño conserva su semáforo, con días hábiles
 {
   const { pagina, contexto, errores } = await entrar('diseno.local@metalwork.test')
-  await pagina.goto(`${BASE}/diseno/codigo?${new URLSearchParams({ codigo: 'TDE_VENCIDO', vista: 'etapas' })}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/diseno/codigo?${new URLSearchParams({ codigo: 'TDE_VENCIDO', vista: 'etapas' })}`)
   await etapa(pagina, 'Acabados finales').waitFor({ timeout: 60000 })
   const limite = await texto(etapa(pagina, 'Acabados finales'))
   console.log(`     Diseño, Acabados finales: ${limite}`)

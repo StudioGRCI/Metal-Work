@@ -21,6 +21,8 @@
  *      versiones y la corrección queda en el Historial; los accesorios de la OT
  *      emitida no se agregan ni se quitan por la ficha de taller.
  *
+ * La demostración no trae ninguna OT emitida en el sistema: si no hay una sin
+ * corregir y sin avance, la siembra con `sembrar-ot-en-el-sistema.sql`.
  * Deja la versión 2 guardada (la historia de una OT no se borra): para
  * repetirla, rehacer el banco con preparar.sh, o pasar OT=<número> de otra.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
@@ -33,7 +35,9 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { aplicarSiembra } from './aplicar-siembra.mjs'
 import { esperarReactAlNavegar } from './con-react.mjs'
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -82,22 +86,27 @@ const DISENO = 'diseno.local@metalwork.test'
 const VENTAS = 'ventas.local@metalwork.test'
 
 // Una OT emitida en el sistema, sin corregir y sin avance (lo dice la base con la cuenta del puesto).
-const candidatas = await consulta(
-  `select o.id, o.numero from public.ot_emitidas_en_sistema e join public.ordenes_trabajo o on o.id = e.orden_id
-    where ($1::text = '' or o.numero = $1)
-      and not exists (select 1 from public.ot_ficha_correcciones c where c.orden_id = o.id)
-    order by e.emitida_en desc`,
-  [process.env.OT ?? ''],
-)
-let ot = null
-for (const c of candidatas) {
-  const [{ motivo }] = await comoCuenta(ADMINISTRACION, 'select public.la_ot_avanzo($1) as motivo', [c.id])
-  if (!motivo) {
-    ot = c
-    break
+async function unaSinCorregir() {
+  const candidatas = await consulta(
+    `select o.id, o.numero from public.ot_emitidas_en_sistema e join public.ordenes_trabajo o on o.id = e.orden_id
+      where ($1::text = '' or o.numero = $1)
+        and not exists (select 1 from public.ot_ficha_correcciones c where c.orden_id = o.id)
+      order by e.emitida_en desc, o.numero desc`,
+    [process.env.OT ?? ''],
+  )
+  for (const c of candidatas) {
+    const [{ motivo }] = await comoCuenta(ADMINISTRACION, 'select public.la_ot_avanzo($1) as motivo', [c.id])
+    if (!motivo) return c
   }
+  return null
 }
-if (!ot) throw new Error('El banco no tiene una OT emitida en el sistema sin corregir y sin avance: corre antes probar-crear-ot-en-el-sistema.mjs.')
+let ot = await unaSinCorregir()
+const [{ sembradas }] = await consulta(`select exists (select 1 from public.unidades where codigo_interno = 'BANCO_SISTEMA_26/72') as sembradas`)
+if (!ot && !process.env.OT && !sembradas) {
+  aplicarSiembra('sembrar-ot-en-el-sistema.sql')
+  ot = await unaSinCorregir()
+}
+if (!ot) throw new Error('El banco no tiene una OT emitida en el sistema sin corregir y sin avance: rehazlo con preparar.sh, o pasa OT=<número> de otra.')
 console.log(`OT ${ot.numero}`)
 const [{ ahora: inicio }] = await consulta('select clock_timestamp()::text as ahora')
 const pdfsAntes = await consulta(`select ruta_storage from public.ot_adjuntos where orden_id = $1 and tipo = 'ORDEN'`, [ot.id])
@@ -114,7 +123,7 @@ async function entrar(correo, viewport = MONITOR) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -132,7 +141,7 @@ try {
   // 1. En el teléfono: la OT ofrece corregir y la pantalla cabe.
   {
     const { pagina, contexto, errores } = await entrar(ADMINISTRACION, CELULAR)
-    await pagina.goto(`${BASE}/ordenes/${ot.id}?vista=resumen`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/ordenes/${ot.id}?vista=resumen`)
     const tarjeta = pagina.locator('#ficha-tecnica')
     await tarjeta.locator('> summary').click()
     comprobar((await tarjeta.locator('[data-version-de-la-ficha="1"]').count()) === 1, '[390] la OT dice «Versión 1, la que se emitió.»')
@@ -151,7 +160,7 @@ try {
 
   // 2. En el monitor: corrige y guarda.
   const { pagina, contexto, errores } = await entrar(ADMINISTRACION, MONITOR)
-  await pagina.goto(`${BASE}/ordenes/${ot.id}/corregir-ficha`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ordenes/${ot.id}/corregir-ficha`)
   await pagina.locator('[data-version-que-sigue]').waitFor({ timeout: 30000 })
   const lineas = await pagina.locator('[data-linea-de-ficha]').count()
   const [{ n: enLaBase }] = await consulta('select count(*)::int as n from public.ot_ficha_tecnica where orden_id = $1', [ot.id])
@@ -239,7 +248,7 @@ try {
   comprobar(sueltos.length === 0, `ningún PDF suelto en su carpeta (${sueltos.length})`)
   // Los accesorios de la OT emitida no se arman por la ficha de taller: ni en la pantalla ni en la base.
   const [{ codigo: codigoDeLaOt }] = await consulta('select u.codigo_interno as codigo from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id where o.id = $1', [ot.id])
-  await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: codigoDeLaOt, vista: 'ficha' })}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: codigoDeLaOt, vista: 'ficha' })}`)
   const tarjetaAccesorios = pagina.getByRole('heading', { name: 'Accesorios', exact: true }).locator('xpath=ancestor::div[3]')
   const accesoriosEnLaBase = await consulta('select descripcion from public.ot_accesorios where orden_id = $1', [ot.id])
   comprobar((await pagina.getByRole('heading', { name: 'Accesorios', exact: true }).count()) === 1, 'la ficha de taller del código muestra sus accesorios')
@@ -279,7 +288,7 @@ try {
     comprobar(aviso?.ruta === `/ordenes/${ot.id}?version=2#ficha-tecnica`, `[Diseño] el aviso lleva a la ficha (${aviso?.ruta})`)
     // Por la campana y desde otra pantalla, como llega de verdad: la ida de
     // Next sola abría la ficha pero dejaba la página arriba de la OT.
-    await d.pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+    await abrir(d.pagina, `${BASE}/`)
     await d.pagina.locator('button[aria-label^="Avisos"]').first().click()
     await d.pagina.locator('#panel-avisos li button', { hasText: `Ficha corregida: OT ${ot.numero}` }).first().click()
     await d.pagina.waitForURL(/version=2/, { timeout: 30000 })
@@ -291,25 +300,25 @@ try {
     comprobar(arriba >= 0 && arriba < 500, `[Diseño 390] y a la vista (a ${Math.round(arriba)} px del borde)`)
     // Y con la carga completa de esa dirección (el aviso del celular, recargar).
     for (let n = 1; n <= 3; n++) {
-      await d.pagina.goto(`${BASE}${aviso?.ruta ?? `/ordenes/${ot.id}`}`, { waitUntil: 'networkidle' })
+      await abrir(d.pagina, `${BASE}${aviso?.ruta ?? `/ordenes/${ot.id}`}`)
       await d.pagina.waitForTimeout(800)
       const y = await t.evaluate((e) => e.getBoundingClientRect().top)
       comprobar(y >= 0 && y < 500, `[Diseño 390] carga completa ${n}: la ficha a la vista (a ${Math.round(y)} px)`)
     }
     comprobar((await d.pagina.locator('[data-ficha-corregida]').count()) === 0, '[Diseño] sin el aviso verde de quien corrigió')
-    await d.pagina.goto(`${BASE}/ordenes/${ot.id}?corregida=2`, { waitUntil: 'networkidle' })
+    await abrir(d.pagina, `${BASE}/ordenes/${ot.id}?corregida=2`)
     comprobar((await d.pagina.locator('[data-ficha-corregida]').count()) === 0, '[Diseño] tampoco con la dirección de quien corrigió')
     comprobar((await t.locator('[data-version-de-la-ficha="2"]').count()) === 1, '[Diseño 390] ve «Versión 2» y su motivo')
     comprobar((await t.locator('a[data-corregir-ficha]').count()) === 0, '[Diseño] sin «Corregir la ficha»')
     comprobar((await seSaleDeCostado(d.pagina)) <= 0, '[Diseño 390] nada se sale de costado')
     await t.screenshot({ path: join(CAPTURAS, 'ficha-version-2-390.png') })
-    await d.pagina.goto(`${BASE}/ordenes/${ot.id}/corregir-ficha`, { waitUntil: 'networkidle' })
+    await abrir(d.pagina, `${BASE}/ordenes/${ot.id}/corregir-ficha`)
     comprobar(!(await d.pagina.locator('[data-corregir-ficha-form]').count()), `[Diseño] no entra a la corrección (${new URL(d.pagina.url()).pathname})`)
     comprobar(d.errores.length === 0, `[Diseño] sin errores de consola (${d.errores.join(' | ')})`)
     await d.contexto.close()
   }
   const v = await entrar(VENTAS, MONITOR)
-  await v.pagina.goto(`${BASE}/ordenes/${ot.id}/corregir-ficha`, { waitUntil: 'networkidle' })
+  await abrir(v.pagina, `${BASE}/ordenes/${ot.id}/corregir-ficha`)
   comprobar(!(await v.pagina.locator('[data-corregir-ficha-form]').count()), `[Ventas] no entra a la corrección (${new URL(v.pagina.url()).pathname})`)
   await v.contexto.close()
 } finally {

@@ -11,7 +11,8 @@
  *   2. En la lista entera, cada tarjeta de RQ trae su recorrido y ninguno dice
  *      «No se pudo leer».
  *   3. Ventas, Gerencia, Administración y Contabilidad ven lo mismo en cada
- *      cotización que su cuenta alcanza; el «Historial» sigue en su sitio.
+ *      cotización que su cuenta alcanza (la anulada, en «Anuladas»); la de
+ *      varias unidades nombra a todos los que la tienen, con la espera más larga.
  *   4. Los días salen de la base: un RQ y una cotización que esperan desde hace
  *      tres días dicen «hace 3 días». Para eso, y solo en el banco, se les
  *      corre la fecha a un RQ por atender y a una cotización por revisar (con
@@ -20,9 +21,9 @@
  *      dos funciones.
  *   6. En el teléfono (390) nada se sale de la pantalla con el recorrido abierto.
  *
- * Usa los RQ y las cotizaciones que dejaron las demás suites (por ejemplo
- * `probar-oc-del-rq.mjs` y `probar-gerencia-aprueba-y-administracion-carga-la-ot.mjs`);
- * si el banco no tiene ninguno, lo dice y falla. Deja capturas en CAPTURAS, en
+ * Usa los RQ y las cotizaciones de la demostración recién preparada (y los que
+ * dejen las demás suites, si corren antes); si el banco no tiene ninguno, lo
+ * dice y falla. Deja capturas en CAPTURAS, en
  * 390 y 1440. Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE
  * (mw_demo), BANCO_CHROMIUM, CAPTURAS.
  */
@@ -32,6 +33,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 
 import { conReact } from './con-react.mjs'
+import { abrir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -96,7 +98,7 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -104,12 +106,12 @@ async function entrar(puesto, ancho = 1440) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${ruta}`)
   await conReact(pagina)
 }
 
@@ -118,6 +120,23 @@ const pasosEnPantalla = (recorrido) =>
   recorrido.locator('li[data-recorrido-paso]').evaluateAll((lis) =>
     lis.map((li) => ({ paso: li.dataset.recorridoPaso, situacion: li.dataset.situacion, texto: li.innerText.replace(/\s+/g, ' ').trim() })),
   )
+
+/**
+ * Quién tiene el documento, según la base: el paso que espera. La cotización de
+ * varias unidades (migración 20261126998900) puede esperar a varios a la vez —una
+ * sin OT, otra sin factura—: cerrada los nombra a todos, una vez cada uno y en el
+ * orden del circuito, con la espera más larga. `null` si no espera a nadie.
+ */
+const CIRCUITO = ['CODIGO_Y_OT', 'FACTURA', 'FACTURA_RESTO', 'COBRO']
+const enumerar = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l.at(-1)}`)
+function quienesLoTienen(pasos) {
+  const ahora = pasos.filter((p) => p.situacion === 'AHORA')
+  if (ahora.length === 0) return null
+  if (!pasos.some((p) => p.unidad != null)) return { puestos: [ahora[0].puesto], dias: ahora[0].dias }
+  const lugar = (p) => (CIRCUITO.includes(p.paso) ? CIRCUITO.indexOf(p.paso) : CIRCUITO.length)
+  const puestos = [...new Set(ahora.slice().sort((a, b) => lugar(a) - lugar(b)).map((p) => p.puesto))]
+  return { puestos, dias: Math.max(...ahora.map((p) => p.dias)) }
+}
 
 /**
  * Abre el recorrido de `tarjeta` y lo contrasta con `esperado`, lo que dio la
@@ -129,11 +148,11 @@ async function contrastar(tarjeta, esperado, quien, cual) {
   if ((await recorrido.count()) !== 1) return ''
   comprobar(!(await recorrido.evaluate((d) => d.open)), `${quien}: ${cual} lo trae cerrado`)
   const cerrado = limpio(await recorrido.locator('summary').innerText())
-  const ahora = esperado.find((p) => p.situacion === 'AHORA')
+  const ahora = quienesLoTienen(esperado)
   if (ahora) {
     comprobar(
-      cerrado.includes(`tiene ${ahora.puesto}`) && cerrado.includes(haceDias(ahora.dias)),
-      `${quien}: cerrado, ${cual} dice quién lo tiene y hace cuánto («${cerrado}»; la base: ${ahora.puesto}, ${ahora.dias} día(s))`,
+      cerrado.endsWith(` ${ahora.puestos.length > 1 ? 'tienen' : 'tiene'} ${enumerar(ahora.puestos)} ${haceDias(ahora.dias)}`),
+      `${quien}: cerrado, ${cual} dice quién lo tiene y hace cuánto («${cerrado}»; la base: ${enumerar(ahora.puestos)}, ${ahora.dias} día(s))`,
     )
   } else {
     comprobar(!/tiene/.test(cerrado) && /\d{2}\/\d{2}\/\d{4}/.test(cerrado), `${quien}: cerrado, ${cual} dice en qué terminó y cuándo («${cerrado}»)`)
@@ -214,7 +233,8 @@ const vieja = cots.find((c) => c.estado === 'POR_REVISAR')
 await base.query('begin')
 await base.query(`set local session_replication_role = replica`)
 if (viejo) {
-  await base.query(`update public.requerimientos set creado_en = ${haceTres('creado_en')} where id = $1`, [viejo.id])
+  // Almacén lo espera desde que Requerimientos lo validó (migración 20261201100000), no desde que se registró.
+  await base.query(`update public.requerimientos set creado_en = ${haceTres('creado_en')}, validado_en = ${haceTres('validado_en')} where id = $1`, [viejo.id])
   await base.query(
     `update public.requerimiento_sustentos s set sustentado_en = ${haceTres('s.sustentado_en')}, decidido_en = ${haceTres('s.decidido_en')}
       where s.requerimiento_linea_id in (select id from public.requerimiento_lineas where requerimiento_id = $1)`,
@@ -227,7 +247,7 @@ if (vieja) {
 await base.query('commit')
 
 const RQ_SQL = `select paso, situacion, puesto, dias from public.recorrido_de_requerimientos(array[$1]::uuid[]) order by orden`
-const COT_SQL = `select paso, situacion, puesto, dias from public.recorrido_de_cotizaciones(array[$1]::uuid[]) order by orden`
+const COT_SQL = `select paso, situacion, puesto, dias, unidad from public.recorrido_de_cotizaciones(array[$1]::uuid[]) order by orden`
 
 // ------------------------------------------------------- 1 y 2. El RQ
 for (const puesto of ['requerimientos', 'almacen', 'logistica', 'gerencia']) {
@@ -279,9 +299,11 @@ for (const puesto of ['requerimientos', 'almacen', 'logistica', 'gerencia']) {
 }
 
 // ------------------------------------------------------- 3. La cotización
+/** Dónde sale cada una: la anulada solo está en «Anuladas»; las demás, en las vigentes. */
+const rutaDe = (c) => `/cotizaciones/pdf?${new URLSearchParams({ ...(c.estado === 'ANULADA' ? { estado: 'ANULADA' } : {}), q: c.numero })}`
 for (const puesto of ['ventas', 'gerencia', 'administracion', 'contabilidad']) {
   const { pagina, contexto } = await entrar(puesto)
-  await ir(pagina, '/cotizaciones/pdf?estado=todas')
+  await ir(pagina, '/cotizaciones/pdf')
   if (pagina.url().includes('/sin-permiso')) {
     comprobar(false, `${puesto}: entra a Cotización`)
     await contexto.close()
@@ -294,12 +316,13 @@ for (const puesto of ['ventas', 'gerencia', 'administracion', 'contabilidad']) {
     comprobar(!error && (esperado.length > 0) === laVe, `${puesto}: la base le da el recorrido de la ${c.numero} solo si la ve (la ve: ${laVe}; pasos: ${esperado.length}${error ? `; ${error}` : ''})`)
     const tarjeta = pagina.locator(`li[id="${c.id}"]`)
     if (!laVe) {
+      await ir(pagina, rutaDe(c))
       comprobar((await tarjeta.count()) === 0, `${puesto}: la ${c.numero} (${c.estado}) no está en su pantalla`)
       continue
     }
     if ((await tarjeta.count()) !== 1) {
       // Fuera del filtro que abre esta cuenta: se busca por su número.
-      await ir(pagina, `/cotizaciones/pdf?estado=todas&q=${encodeURIComponent(c.numero)}`)
+      await ir(pagina, rutaDe(c))
     }
     comprobar((await tarjeta.count()) === 1, `${puesto}: ve la ${c.numero} (${c.estado}${c.con_ot ? ', con OT' : ''})`)
     if ((await tarjeta.count()) !== 1) continue
@@ -317,7 +340,7 @@ for (const puesto of ['ventas', 'gerencia', 'administracion', 'contabilidad']) {
 {
   const { pagina, contexto } = await entrar('porteria')
   for (const ruta of ['/requerimientos', '/cotizaciones/pdf']) {
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${ruta}`)
     comprobar(pagina.url().includes('/sin-permiso'), `Portería no entra a ${ruta} (${new URL(pagina.url()).pathname})`)
   }
   await contexto.close()
@@ -353,7 +376,7 @@ for (const ancho of [390, 1440]) {
   if (cotParaCaptura) {
     for (const [puesto, c] of [['ventas', cotParaCaptura], ...(vieja ? [['gerencia', vieja]] : [])]) {
       const { pagina, contexto } = await entrar(puesto, ancho)
-      await ir(pagina, `/cotizaciones/pdf?estado=todas&q=${encodeURIComponent(c.numero)}`)
+      await ir(pagina, rutaDe(c))
       const recorrido = pagina.locator(`li[id="${c.id}"] details[data-recorrido]`)
       if ((await recorrido.count()) !== 1) {
         comprobar(false, `${puesto} a ${ancho}: la ${c.numero} está para la captura`)

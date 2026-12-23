@@ -19,7 +19,8 @@
  *   7. La OS con su detracción ya depositada y sin factura no dice que la
  *      factura decide nada, y al adjuntársela se dice que no la movió.
  *   8. La factura de un sábado va con el cambio del viernes y no avisa que
- *      falte el suyo.
+ *      falte el suyo. La demostración carga también el de los sábados: el de ese
+ *      día se quita antes, porque de los fines de semana no se espera otro.
  *   9. Almacén, que ve las OS pero no sus documentos, lee lo mismo.
  *  10. Ventas no entra.
  *
@@ -33,6 +34,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 
 import { conReact } from './con-react.mjs'
+import { quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -129,14 +131,16 @@ async function entrar(cuenta, ancho) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !/hmr|WebSocket/.test(m.text())) errores.push(m.text().slice(0, 200))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'load' })
+  await quieta(pagina)
   await pagina.fill('input[type="email"]', `${cuenta}.local@metalwork.test`)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }), pagina.click('button[type="submit"]')])
   return pagina
 }
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle', timeout: 120000 })
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load', timeout: 120000 })
+  await quieta(pagina)
   await conReact(pagina).catch(() => {})
 }
 async function captura(pagina, nombre) {
@@ -168,7 +172,7 @@ async function adjuntarFactura(pagina, os, numeroFactura, fecha, toques = 1) {
   if (toques > 1) comprobar(llegaron >= 2, `de los ${toques} toques en «Adjuntar», ${llegaron} llegaron al botón`)
   await Promise.race([v.waitFor({ state: 'hidden', timeout: 40000 }), v.locator('[role="alert"]').waitFor({ timeout: 40000 })]).catch(() => {})
   const error = limpio(await v.locator('[role="alert"]').textContent({ timeout: 500 }).catch(() => ''))
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return error
 }
 
@@ -349,7 +353,7 @@ if (tc_sin !== null) {
     await con.locator('#tc-compra').fill((Number(nuevo) - 0.05).toFixed(3))
     await con.locator('#tc-venta').fill(nuevo)
     await con.locator('form:has(#tc-fecha) button[type="submit"]').click()
-    await con.waitForLoadState('networkidle')
+    await quieta(con)
     let registrado = null
     for (let i = 0; i < 40 && registrado === null; i += 1) {
       ;[{ registrado }] = await q(`select (select venta from public.tipos_de_cambio where fecha = $1::date) as registrado`, [hace2])
@@ -407,6 +411,9 @@ if (tc_sin !== null) {
   await como('contabilidad',
     `insert into public.tipos_de_cambio (fecha, compra, venta, fuente, registrado_por)
      select $1::date, 3.55, 3.60, 'SUNAT', public.usuario_actual() where not exists (select 1 from public.tipos_de_cambio where fecha = $1::date)`, [viernes])
+  // db/demo/datos-demo.sql anota un cambio cada día menos el domingo: sin quitar el
+  // del sábado, la orden toma ese y no se prueba nada del viernes.
+  await q(`delete from public.tipos_de_cambio where fecha = $1::date`, [sabado])
   const [{ del_viernes }] = await q(`select venta as del_viernes from public.tipos_de_cambio where fecha = $1::date`, [viernes])
   const errorF = await adjuntarFactura(log3, f, `F001-${SELLO}7`, sabado)
   const marca = log3.locator(`[data-aviso-documento-servicio="${f.numero}"]`).first()

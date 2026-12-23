@@ -29,9 +29,10 @@
  * la función de envío se anota a mano. Lo que hace esa función con Google y
  * Apple lo prueba `probar-envio-al-celular.mjs`.
  *
- * La base del banco nombra su servicio de mentira (`avisos.servicio_de_prueba`):
- * si la prueba lo pone por primera vez, hay que reiniciar `servidor.mjs` para
- * que sus conexiones lo vean.
+ * La base del banco nombra su servicio de mentira (`avisos.servicio_de_prueba`).
+ * La primera vez lo pone la prueba y espera a que `servidor.mjs` suelte las
+ * conexiones que tenía abiertas de antes, que no lo ven: las cierra solas a los
+ * diez segundos sin uso. No hace falta reiniciarlo.
  *
  * Necesita `next build` + `next start` (el trabajador solo se registra en
  * producción) y BANCO_CLAVE.
@@ -80,9 +81,19 @@ if (!yoAlmacen || !yoLogistica) throw new Error('Faltan las cuentas del banco: c
 // El servicio de mentira, nombrado en la base del banco.
 const { rows: [ajuste] } = await base.query("select current_setting('avisos.servicio_de_prueba', true) as valor")
 if (ajuste?.valor !== SERVICIO) {
-  await base.query(`alter database ${base.database} set avisos.servicio_de_prueba = '${SERVICIO}'`)
-  console.error(`La base ahora nombra ${SERVICIO}: reinicia servidor.mjs y vuelve a correr la prueba.`)
-  process.exit(1)
+  await base.query(`alter database ${base.escapeIdentifier(base.database)} set avisos.servicio_de_prueba = '${SERVICIO}'`)
+  const { rows: [{ ahora }] } = await base.query('select clock_timestamp()::text as ahora')
+  const deAntes = async () =>
+    (await base.query(
+      `select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and backend_start < $1::timestamptz`,
+      [ahora],
+    )).rows[0].n
+  for (let i = 0; i < 60 && (await deAntes()) > 0; i++) await new Promise((r) => setTimeout(r, 1000))
+  if ((await deAntes()) > 0) {
+    console.error(`La base ahora nombra ${SERVICIO}, pero el servidor del banco no suelta sus conexiones de antes: reinicia servidor.mjs y vuelve a correr la prueba.`)
+    process.exit(1)
+  }
+  console.log(`  · la base ahora nombra ${SERVICIO}, y las conexiones del banco ya lo ven`)
 }
 
 // pg_net y el Vault de mentira, solo mientras dura la prueba.
@@ -205,6 +216,17 @@ async function contexto(viewport, opciones = {}) {
   return ctx
 }
 
+/** La red quieta, a lo sumo diez segundos: con Next 16 una precarga abandonada la deja «abierta» para siempre. */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
+async function recargar(pagina) {
+  await pagina.reload({ waitUntil: 'load' })
+  await quieta(pagina)
+}
+
 async function entrar(ctx, correo) {
   const pagina = await ctx.newPage()
   const errores = []
@@ -212,7 +234,7 @@ async function entrar(ctx, correo) {
     if (m.type() === 'error') errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(e.message.slice(0, 300)))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -362,7 +384,7 @@ try {
   ok(insignia.ok() && (insignia.headers()['content-type'] ?? '').includes('image/png'), 'La insignia de la barra de Android se sirve sin sesión.')
 
   // Tocarlo con la aplicación abierta: el trabajador le pide a la pantalla que lo abra.
-  await p1.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
+  await ir(p1, '/avisos')
   await conReact(p1)
   await p1.evaluate(() => (window.__sinRecargar = true))
   const trabajador = ctx1.serviceWorkers().find((w) => w.url().endsWith('/sw.js'))
@@ -395,13 +417,13 @@ try {
 
   // Con la aplicación cerrada: la ruta que abre el trabajador.
   await base.query('update public.notificaciones set leida_en = null where id = $1', [aviso.id])
-  await p1.goto(`${BASE}/avisos/abrir/${aviso.id}`, { waitUntil: 'networkidle' })
+  await ir(p1, `/avisos/abrir/${aviso.id}`)
   ok(new URL(p1.url()).pathname === '/requerimientos', `Con la aplicación cerrada, tocarlo abre su pantalla (${new URL(p1.url()).pathname}).`)
   ;({ rows: [leido] } = await base.query('select leida_en from public.notificaciones where id = $1', [aviso.id]))
   ok(Boolean(leido?.leida_en), 'Y lo marca leído.')
   const { rows: [ajeno] } = await base.query('select id, leida_en from public.notificaciones where usuario_id = $1 limit 1', [yoLogistica])
   if (ajeno) {
-    await p1.goto(`${BASE}/avisos/abrir/${ajeno.id}`, { waitUntil: 'networkidle' })
+    await ir(p1, `/avisos/abrir/${ajeno.id}`)
     const { rows: [despues] } = await base.query('select leida_en from public.notificaciones where id = $1', [ajeno.id])
     ok(new URL(p1.url()).pathname === '/avisos', 'El aviso de otra cuenta lleva a la lista, sin abrirlo.')
     ok(String(despues?.leida_en) === String(ajeno.leida_en), 'Y no lo toca.')
@@ -409,7 +431,7 @@ try {
 
   // 3. Recargar, quitado por la base, salir y otra cuenta en el mismo celular ---------------------
   console.log('Recargar, salir y otra cuenta en el mismo celular')
-  await p1.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
+  await ir(p1, '/avisos')
   await conReact(p1)
   const enLaPagina = p1.locator('main [data-avisos-celular]')
   await enLaPagina.waitFor()
@@ -423,7 +445,7 @@ try {
 
   // El servicio dijo que el aparato ya no existe y la función lo quitó.
   await base.query(`delete from public.aparatos_de_avisos where usuario_id = $1 and endpoint like 'https://${SERVICIO}/%'`, [yoAlmacen])
-  await p1.reload({ waitUntil: 'networkidle' })
+  await recargar(p1)
   await conReact(p1)
   await p1.locator('main [data-avisos-celular="apagado"]').waitFor({ timeout: 10000 }).catch(() => {})
   ok((await p1.locator('main [data-avisos-celular]').getAttribute('data-avisos-celular')) === 'apagado',
@@ -493,7 +515,7 @@ try {
   ok(await p3.evaluate(() => 'setAppBadge' in navigator), 'El navegador deja poner el número sobre el ícono.')
   await banda.getByRole('button', { name: 'Cerrar este aviso' }).tap()
   await banda.waitFor({ state: 'detached', timeout: 5000 })
-  await p3.reload({ waitUntil: 'networkidle' })
+  await recargar(p3)
   await conReact(p3)
   ok((await p3.locator('[data-aviso-activar-avisos]').count()) === 0, 'Activados, la banda se cierra y no vuelve al recargar.')
 
@@ -507,7 +529,7 @@ try {
   })
   mas = await abrirMas(p3)
   await Promise.all([p3.waitForURL(/\/ingresar/), mas.getByRole('button', { name: 'Cerrar sesión' }).tap()])
-  await p3.waitForLoadState('networkidle')
+  await quieta(p3)
   ok((await aparatosDe(yoLogistica)).length === 0, 'Al salir, el celular se suelta.')
   ok((await p3.evaluate(() => sessionStorage.getItem('prueba:numero'))) === 'quitado', 'Y el número del ícono, que era de la cuenta que salió, se quita.')
   await p3.close()
@@ -523,17 +545,17 @@ try {
   mas = await abrirMas(p3b)
   await mas.getByRole('button', { name: 'Dejar de recibirlos' }).tap()
   await mas.locator('[data-avisos-celular="apagado"]').waitFor({ timeout: 15000 })
-  await p3b.reload({ waitUntil: 'networkidle' })
+  await recargar(p3b)
   await conReact(p3b)
   await p3b.waitForTimeout(1500)
   ok((await p3b.locator('[data-aviso-activar-avisos]').count()) === 0, 'Quien los apagó no los ve ofrecidos otra vez.')
 
   // Y quien descarta la invitación tampoco.
   await p3b.evaluate(() => localStorage.removeItem('metalwork:avisos-celular-descartado'))
-  await p3b.reload({ waitUntil: 'networkidle' })
+  await recargar(p3b)
   await conReact(p3b)
   await p3b.locator('[data-aviso-activar-avisos]').getByRole('button', { name: 'No mostrar más este aviso' }).tap()
-  await p3b.reload({ waitUntil: 'networkidle' })
+  await recargar(p3b)
   await conReact(p3b)
   await p3b.waitForTimeout(1500)
   ok((await p3b.locator('[data-aviso-activar-avisos]').count()) === 0, 'Descartada la invitación, no vuelve.')
@@ -554,7 +576,7 @@ try {
   const ctx3b = await contexto(TELEFONO, { instalada: true, estado: 'default', alPedir: 'denied' })
   const { pagina: p4b } = await entrar(ctx3b, LOGISTICA)
   await p4b.evaluate(() => localStorage.removeItem('metalwork:avisos-celular-descartado'))
-  await p4b.reload({ waitUntil: 'networkidle' })
+  await recargar(p4b)
   await conReact(p4b)
   const banda2 = p4b.locator('[data-aviso-activar-avisos]')
   await banda2.waitFor({ timeout: 10000 })
@@ -580,7 +602,7 @@ try {
   console.log('En el monitor')
   const ctx5 = await contexto(MONITOR)
   const { pagina: p6, errores: e6 } = await entrar(ctx5, ALMACEN)
-  await p6.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
+  await ir(p6, '/avisos')
   await conReact(p6)
   ok(!(await p6.locator('main [data-avisos-celular]').isVisible().catch(() => false)), 'En el monitor /avisos no ofrece activar este equipo.')
   const lista = p6.locator('main [data-tus-aparatos]')
@@ -599,13 +621,13 @@ try {
   ok((await p6.getByRole('link', { name: /^Tus celulares/ }).count()) === 0, 'Y arriba se va «Tus celulares (1)», sin repintar la página.')
   ok(await p6.evaluate(() => document.activeElement?.textContent === 'Dónde te llegan los avisos'), 'El cursor vuelve al título de la lista.')
   ok((await aparatosDe(yoAlmacen)).length === 0, '«Quitar» lo quita: al celular perdido ya no le llegan los avisos.')
-  await p6.reload({ waitUntil: 'networkidle' })
+  await recargar(p6)
   await conReact(p6)
   ok(!(await p6.locator('main [data-tus-aparatos]').isVisible().catch(() => false)), 'Sin aparatos, el monitor no muestra nada del celular.')
   // Si la lista no se puede leer, lo dice: vacía, quien perdió el celular creería que ya no le llega nada.
   await base.query('revoke select on public.aparatos_de_avisos from authenticated')
   try {
-    await p6.reload({ waitUntil: 'networkidle' })
+    await recargar(p6)
     await conReact(p6)
     const sinLista = p6.locator('main [data-sin-lista-de-aparatos]')
     ok(await sinLista.isVisible(), `Si no se puede leer la lista, lo dice: «${await sinLista.innerText().catch(() => '')}».`)

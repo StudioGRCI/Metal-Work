@@ -6,8 +6,13 @@
 // de Administración con un insumo nuevo lo prueba probar-dos-requerimientos.mjs.
 //
 //   BANCO_CLAVE=… node herramientas/banco/probar-insumos-de-oficina.mjs
+//
+// Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo), BANCO_CHROMIUM y, si el Postgres del
+// banco no está en /tmp:5433, PGHOST, PGPORT y PGUSER.
 import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright-core'
+
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -15,7 +20,11 @@ const BD = process.env.BANCO_BASE ?? 'mw_demo'
 if (!CLAVE) throw new Error('Falta BANCO_CLAVE.')
 
 const sql = (consulta) =>
-  execFileSync('psql', ['-h', '/tmp', '-p', '5433', '-U', process.env.PGUSER ?? 'root', '-d', BD, '-Atc', consulta], { encoding: 'utf8' }).trim()
+  execFileSync(
+    'psql',
+    ['-h', process.env.PGHOST ?? '/tmp', '-p', process.env.PGPORT ?? '5433', '-U', process.env.PGUSER ?? 'postgres', '-d', BD, '-Atc', consulta],
+    { encoding: 'utf8' },
+  ).trim()
 
 let fallas = 0
 const afirmar = (condicion, mensaje) => {
@@ -28,7 +37,7 @@ const navegador = await chromium.launch({ executablePath: process.env.BANCO_CHRO
 async function entrar(correo) {
   const contexto = await navegador.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'America/Lima' })
   const pagina = await contexto.newPage()
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }), pagina.click('button[type="submit"]')])
@@ -39,7 +48,7 @@ const marca = `PRUEBA BANCO ${Date.now().toString(36).toUpperCase()}`
 
 // 1. Alta de un insumo nuevo.
 const adm = await entrar('administracion.local@metalwork.test')
-await adm.goto(`${BASE}/requerimientos/insumos-de-oficina`, { waitUntil: 'networkidle', timeout: 90000 })
+await abrir(adm, `${BASE}/requerimientos/insumos-de-oficina`)
 const antes = Number(sql('select count(*) from materiales where de_oficina'))
 afirmar((await adm.locator('tbody tr[data-insumo-de-oficina]').count()) > 0, 'Administración ve su base de insumos')
 await adm.click('[data-nuevo-insumo-de-oficina]')
@@ -72,7 +81,7 @@ afirmar(sql(`select de_oficina from materiales where codigo = '${codigo}'`) === 
 
 // 3. Logística no abre la pantalla.
 const log = await entrar('logistica.local@metalwork.test')
-await log.goto(`${BASE}/requerimientos/insumos-de-oficina`, { waitUntil: 'networkidle', timeout: 90000 })
+await abrir(log, `${BASE}/requerimientos/insumos-de-oficina`)
 afirmar(!log.url().includes('/requerimientos/insumos-de-oficina') || (await log.locator('[data-nuevo-insumo-de-oficina]').count()) === 0, 'Logística la consulta sin «Nuevo insumo» (la base le niega el alta)')
 
 await navegador.close()

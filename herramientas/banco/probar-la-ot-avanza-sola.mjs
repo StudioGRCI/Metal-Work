@@ -39,7 +39,8 @@
  * otra en «Aprobada», con sus reportes de prueba anulados. Para las capturas de
  * los videos, preparar el banco de nuevo.
  *
- * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo),
+ * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo, o
+ * cualquier otra base preparada con preparar.sh), PGHOST, PGPORT, PGUSER,
  * BANCO_CHROMIUM, CAPTURAS, ANCHOS (1440,390), LARGO_DEL_ERROR (400 letras de
  * cada error de consola; más, para leer uno entero).
  */
@@ -49,6 +50,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 
 import { conReact } from './con-react.mjs'
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -184,7 +186,16 @@ const loQueEspera = async () =>
 
 // La OT entregada vuelve a «Terminada», con el vehículo en la planta: el mismo
 // escenario de los videos de la salida. Las líneas de psql («\set») no van.
-const ESCENARIO = readFileSync(new URL('../videos/preparar/salida-de-la-unidad.sql', import.meta.url), 'utf8')
+// El archivo solo se deja correr en `mw_demo`, para que nadie lo aplique en
+// producción; aquí la base es la de BANCO_BASE, y antes se mira que sea de
+// verdad la de un banco: que tenga las cuentas que crea preparar.sh.
+const BD = (await consulta('select current_database() as bd'))[0].bd
+const [{ n: cuentasDelBanco }] = await consulta(`select count(*)::int as n from public.usuarios where correo like '%.local@metalwork.test'`)
+if (cuentasDelBanco < 10) throw new Error(`La base ${BD} no es la de un banco preparado: no tiene las cuentas *.local@metalwork.test.`)
+const CANDADO = `if current_database() <> 'mw_demo' then`
+const GUION = readFileSync(new URL('../videos/preparar/salida-de-la-unidad.sql', import.meta.url), 'utf8')
+if (!GUION.includes(CANDADO)) throw new Error('salida-de-la-unidad.sql ya no comprueba la base como antes: revisa cómo se reabre la OT aquí.')
+const ESCENARIO = GUION.replace(CANDADO, `if current_database() <> '${BD}' then`)
   .split('\n')
   .filter((linea) => !linea.startsWith('\\'))
   .join('\n')
@@ -265,7 +276,7 @@ async function sesion(puesto, ancho) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) anotar(m.text())
   })
   pagina.on('pageerror', (e) => anotar(String(e)))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -284,7 +295,7 @@ async function cerrarSesiones() {
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${ruta}`)
   await conReact(pagina)
 }
 

@@ -18,7 +18,9 @@
  *   3. «Que se cierre sola, sin botón» (StudioGRCI, 2026-11-26, ya con la
  *      facturación por unidad). La unidad que pasó dice «Pasó a otro comprador»
  *      y no «Falta su OT», no se puede elegir en la ventana de la factura ni
- *      queda «Toda la cotización». Administración carga la OT que faltaba,
+ *      queda «Toda la cotización». La que todavía no tiene su OT sí se puede
+ *      facturar, y la pantalla dice que le falta (decisión 1 del 16/12/2026,
+ *      migración 20261229600000). Administración carga la OT que faltaba,
  *      Contabilidad factura con clic real las dos unidades que quedan y la
  *      tarjeta de Facturación queda «Facturada», fuera de «Por facturar». Y la
  *      unidad que ya tiene un adelanto facturado no pasa a otro comprador hasta
@@ -28,7 +30,8 @@
  * Capturas en teléfono (390) y monitor (1440). Arma sus datos ficticios
  * (QA-P8G-…) y las cuentas `*.p8g@banco.test` con la clave local. Variables:
  * BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo),
- * BANCO_ARCHIVOS (el mismo del servidor del banco), CAPTURAS.
+ * BANCO_ARCHIVOS (el mismo del servidor del banco), BANCO_CHROMIUM, CAPTURAS, y
+ * PGHOST, PGPORT y PGUSER.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -63,6 +66,15 @@ function comprobar(cond, texto) {
   if (!cond) fallas.push(texto)
 }
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
+/**
+ * La red quieta, sin colgarse: con Next 16 una precarga del menú puede quedar
+ * «abierta» para siempre en Playwright y `networkidle` no llega nunca.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
 
 /** Un PDF de una página con estas líneas de texto. */
 function pdfConTexto(lineas) {
@@ -261,7 +273,7 @@ await base.query('commit')
 
 /** En qué orden salen las dos ventas reabiertas en «Aprobadas sin OT» para quien mira. */
 async function ordenDeLasReabiertas(pagina) {
-  await pagina.goto(`${BASE}/cotizaciones/pdf?estado=APROBADA_SIN_OT&q=${encodeURIComponent(`QA-P8G-${sello}`)}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `/cotizaciones/pdf?estado=APROBADA_SIN_OT&q=${encodeURIComponent(`QA-P8G-${sello}`)}`)
   await pagina.locator(`li[id="${cot.delvendedor.id}"]`).waitFor({ timeout: 15000 }).catch(() => {})
   const orden = await pagina.evaluate(() => [...document.querySelectorAll('li[id]')].map((e) => e.id))
   return [orden.indexOf(cot.delaquesefue.id), orden.indexOf(cot.delvendedor.id)]
@@ -279,7 +291,7 @@ async function entrar(clave, viewport = { width: 1440, height: 900 }) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -287,13 +299,13 @@ async function entrar(clave, viewport = { width: 1440, height: 900 }) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
 /** La tarjeta de la cotización en Cotización, buscada por su número. */
 async function laTarjeta(pagina, c, estado = '') {
-  await pagina.goto(`${BASE}/cotizaciones/pdf?q=${encodeURIComponent(c.numero)}${estado ? `&estado=${estado}` : ''}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `/cotizaciones/pdf?q=${encodeURIComponent(c.numero)}${estado ? `&estado=${estado}` : ''}`)
   const t = pagina.locator(`li[id="${c.id}"]`)
   await t.waitFor({ timeout: 15000 }).catch(() => {})
   return t
@@ -383,7 +395,7 @@ for (const [ancho, alto] of [[390, 844], [1440, 900]]) {
 
   if (ancho === 1440) {
     // La de quien ya no está: el aviso lleva a su tarjeta, y Gerencia la cancela.
-    await pagina.goto(`${BASE}/cotizaciones/pdf?estado=APROBADA_SIN_OT#${cot.delaquesefue.id}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `/cotizaciones/pdf?estado=APROBADA_SIN_OT#${cot.delaquesefue.id}`)
     const t2 = pagina.locator(`li[id="${cot.delaquesefue.id}"]`)
     comprobar((await t2.count()) === 1 && (await botonCancelar(t2).count()) === 1,
       'Gerencia: el aviso lleva a la tarjeta de la venta de quien ya no está, con su «Cancelar la venta»')
@@ -408,7 +420,7 @@ for (const [ancho, alto] of [[390, 844], [1440, 900]]) {
     await enviar.click({ timeout: 1000 }).catch(() => {})
     await enviar.click({ timeout: 1000 }).catch(() => {})
     await pagina.waitForURL((u) => u.searchParams.get('estado') === 'ANULADA', { timeout: 20000 }).catch(() => {})
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     comprobar(envios === 1, `Gerencia: tres toques, un solo envío (${envios})`)
     const quedo = await uno(`select c.estado::text as estado, c.motivo_anulacion, c.anulado_por, c.numero, c.registrado_por
                                from public.cotizaciones_pdf c where c.id = $1`, [cot.delaquesefue.id])
@@ -430,7 +442,7 @@ for (const [ancho, alto] of [[390, 844], [1440, 900]]) {
 // Cancelada, sale de «Por completar» de Administración; la del vendedor activo sigue ahí.
 {
   const { pagina, contexto } = await entrar('administracion')
-  await pagina.goto(`${BASE}/ordenes`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ordenes')
   await pagina.locator('[data-pendientes-ot-resto] summary').click().catch(() => {})
   comprobar((await pagina.locator(`[data-pendiente-ot="${cot.delaquesefue.numero}"]`).count()) === 0
     && (await pagina.locator(`[data-pendiente-ot="${cot.delvendedor.numero}"]`).count()) === 1,
@@ -443,7 +455,7 @@ for (const [ancho, alto] of [[390, 844], [1440, 900]]) {
 const ESPERADO_TOTAL = '45,000.00'
 for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
   const { pagina, contexto } = await entrar('contabilidad', { width: ancho, height: alto })
-  await pagina.goto(`${BASE}/contabilidad/facturacion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/contabilidad/facturacion')
   const t = pagina.locator(`li[data-cotizacion="${cot.tres.numero}"]`)
   await t.waitFor({ timeout: 15000 }).catch(() => {})
   const texto = limpio(await t.textContent().catch(() => ''))
@@ -466,9 +478,16 @@ for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
   comprobar(!filas[1]?.paso && filas[1]?.texto.includes(`código QA_P8G_${sello}_D`) && filas[1]?.texto.includes('Por facturar') && filas[1]?.texto.includes('Le toca US$ 15,000.00')
     && !filas[2]?.paso && filas[2]?.texto.includes('Falta su OT') && filas[2]?.texto.includes('Le toca US$ 15,000.00'),
   `Contabilidad ${ancho}: la 2 espera su factura y la 3, su OT, cada una por US$ 15,000.00`)
-  comprobar(texto.includes('Falta que Administración cargue la OT de una unidad: cada unidad se factura cuando tiene la suya.')
+  comprobar(texto.includes('Falta que Administración cargue la OT de una unidad.')
     && !texto.includes('la OT de 2 unidades') && !texto.includes('por toda la cotización'),
   `Contabilidad ${ancho}: la nota pide a Administración una OT, no dos, y ya no ofrece la factura por toda la cotización`)
+  // Contabilidad factura sin esperar la OT (decisión 1 del 16/12/2026, migración
+  // 20261229600000, PR #408): la 3 lleva su «Facturar» y la tarjeta lo dice. La que pasó, no.
+  const igual = limpio(await t.locator('[data-factura-antes-de-la-ot]').first().textContent({ timeout: 3000 }).catch(() => ''))
+  const conFacturar = await t.locator('li[data-unidad] [data-facturar-unidad]').evaluateAll((l) => l.map((e) => e.getAttribute('data-facturar-unidad')))
+  comprobar(igual === 'Se factura igual, sin esperar las OT que faltan: cada unidad toma su código cuando Administración la cargue.'
+    && !texto.includes('se factura cuando tiene la suya') && conFacturar.join() === '2,3',
+  `Contabilidad ${ancho}: y dice que se factura igual: «Facturar» va en la 2 y en la 3, y no en la que pasó («${igual}»; ${conFacturar.join(', ')})`)
   {
     await t.getByRole('button', { name: /Registrar factura/ }).click()
     const ventana = pagina.getByRole('dialog')
@@ -477,8 +496,11 @@ for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
     console.log('     opciones:', opciones.map((o) => `${o.texto}${o.apagada ? ' (apagada)' : ''}`).join(' | '))
     const de = (v) => opciones.find((o) => o.valor === v)
     comprobar(de('1')?.apagada === true && de('1')?.texto === 'Unidad 1 · pasó a otro comprador'
-      && de('2')?.apagada === false && de('3')?.apagada === true && de('3')?.texto === 'Unidad 3 · falta su OT',
-    `Contabilidad ${ancho}: en la ventana la unidad que pasó no se puede elegir y dice por qué; la que tiene OT sí`)
+      && de('2')?.apagada === false && de('2')?.texto === `Unidad 2 · código QA_P8G_${sello}_D`
+      && de('3')?.apagada === false && de('3')?.texto === 'Unidad 3 · todavía sin OT',
+    `Contabilidad ${ancho}: en la ventana la unidad que pasó no se puede elegir y dice por qué; la que tiene OT sí, y la que no la tiene también, con su aviso`)
+    comprobar(limpio(await ventana.textContent()).includes('También se elige la unidad que todavía no tiene su OT. Ya no hay factura por toda la cotización: cada unidad que queda lleva la suya.'),
+      `Contabilidad ${ancho}: y la ayuda del campo lo explica`)
     comprobar(de('0')?.apagada === true && de('0')?.texto === 'Toda la cotización · no va: una unidad pasó a otro comprador'
       && !limpio(await ventana.textContent()).includes('o si es por toda la cotización'),
     `Contabilidad ${ancho}: «Toda la cotización» queda apagada y dice por qué («${de('0')?.texto ?? ''}»)`)
@@ -545,7 +567,7 @@ async function esperarVentana(pagina) {
 }
 {
   const { pagina, contexto } = await entrar('contabilidad')
-  await pagina.goto(`${BASE}/contabilidad/facturacion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/contabilidad/facturacion')
   const t = pagina.locator(`li[data-cotizacion="${cot.tres.numero}"]`)
   await t.waitFor({ timeout: 15000 }).catch(() => {})
   const antes = limpio(await t.textContent())
@@ -586,7 +608,7 @@ async function esperarVentana(pagina) {
 
   for (const [ancho, alto] of [[1440, 900], [390, 844]]) {
     const s = ancho === 1440 ? { pagina, contexto: null } : await entrar('contabilidad', { width: ancho, height: alto })
-    await s.pagina.goto(`${BASE}/contabilidad/facturacion`, { waitUntil: 'networkidle' })
+    await ir(s.pagina, '/contabilidad/facturacion')
     const c = s.pagina.locator(`li[data-cotizacion="${cot.tres.numero}"]`)
     await c.waitFor({ timeout: 15000 }).catch(() => {})
     const dice = limpio(await c.textContent())
@@ -636,7 +658,7 @@ await cargarOt('ot7', 'adelanto', libres[6], `QA_P8G_${sello}_G`)
 await cargarOt('ot8', 'adelanto', libres[7], `QA_P8G_${sello}_H`)
 {
   const { pagina, contexto } = await entrar('contabilidad')
-  await pagina.goto(`${BASE}/contabilidad/facturacion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/contabilidad/facturacion')
   const t = pagina.locator(`li[data-cotizacion="${cot.adelanto.numero}"]`)
   await t.waitFor({ timeout: 15000 }).catch(() => {})
   await t.getByRole('button', { name: /Registrar factura/ }).click()

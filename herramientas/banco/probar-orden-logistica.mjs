@@ -9,8 +9,9 @@
  *      Proveedores y Atención; con la de Requerimientos, en Vehículos (con un
  *      ingreso sembrado que se anula al terminar); con la de Almacén, en
  *      Atención, Reposición y Equipos; con la de Mantenimiento, en Equipos:
- *      - a 1440, los botones de cada fila van en un renglón (la OS, con sus
- *        seis, en tres a lo más), «Anular» al final y sin borde;
+ *      - a 1440, los botones de cada fila van en un renglón o, si no caben
+ *        juntos, en los menos que se puede (la OS y la OC, con sus seis, en
+ *        tres a lo más), sin cortarse, con «Anular» al final y sin borde;
  *      - a 390, la tabla es una lista de fichas, sin cabecera, con los botones
  *        en renglón, el monto y en qué va dentro de la ficha, y nada se sale
  *        por el costado;
@@ -37,6 +38,8 @@ import { join } from 'node:path'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
+
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -75,7 +78,7 @@ async function entrar(puesto, viewport) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(`pageerror ${e.message.slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', `${puesto}.local@metalwork.test`)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -87,7 +90,7 @@ async function entrar(puesto, viewport) {
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${ruta}`)
   await pagina.waitForSelector('main h1')
 }
 
@@ -127,6 +130,7 @@ const leerFilas = (pagina) =>
         mandos: textoMandos,
         renglones: tops.length,
         cabrian,
+        cortados: mandos.filter((m) => m.getBoundingClientRect().right > celda.getBoundingClientRect().right + 1 || m.scrollWidth > m.clientWidth + 1).map((m) => m.textContent.trim()),
         ultimoEsAnular: ultimo ? /Anular/.test(ultimo.textContent) : false,
         // «Fantasma»: sin borde que se vea (ninguno o transparente).
         anularSinBorde: ultimo
@@ -158,13 +162,17 @@ let proveedor = null
 let correo = null
 let placa = null
 const CASOS = [
-  // Dos: desde #244 la OC atrasada suma «Motivo del atraso» y «Corregir fecha»; con cinco mandos (531 px) no caben en uno sin quitarle la columna a la orden.
-  { puesto: 'logistica', ruta: '/compras/ordenes', nombre: 'Órdenes de compra', monto: true, maxRenglones: 2 },
+  // Tres: desde #244 la OC atrasada suma «Motivo del atraso» y «Corregir fecha», y desde #376 toda OC lleva
+  // «Documentos» (su visor); con seis mandos no caben en dos sin quitarle la columna a la orden.
+  { puesto: 'logistica', ruta: '/compras/ordenes', nombre: 'Órdenes de compra', monto: true, maxRenglones: 3 },
   // La OS emitida lleva seis: «En ejecución», «Conforme», «Adjuntar documento»,
   // «Código y detracción», «PDF» y «Anular». Antes, uno por renglón.
   { puesto: 'logistica', ruta: '/compras/servicios', nombre: 'Órdenes de servicio', monto: true, maxRenglones: 3, anular: true },
-  { puesto: 'logistica', ruta: '/proveedores', nombre: 'Proveedores', monto: false, maxRenglones: 1 },
-  { puesto: 'requerimientos', ruta: '/vehiculos', nombre: 'Vehículos', monto: false, maxRenglones: 1, anular: true },
+  // Dos: desde #376 el de Logística lleva «Sumar a Administración», y desde #388 baja de renglón en vez de cortarse.
+  { puesto: 'logistica', ruta: '/proveedores', nombre: 'Proveedores', monto: false, maxRenglones: 2 },
+  // Dos: el que está en fabricación suma «Sale al arenado» (migración 20261020168000) y la demostración ya trae varios;
+  // la fila sin él sigue en uno (`enUno`).
+  { puesto: 'requerimientos', ruta: '/vehiculos', nombre: 'Vehículos', monto: false, maxRenglones: 2, enUno: (f) => !f.mandos.some((m) => /Sale al arenado/.test(m)), anular: true },
   // Atención: lo que se espera va a todo el ancho; los botones, en un renglón.
   { puesto: 'almacen', ruta: '/requerimientos/atencion', nombre: 'Atención (Almacén)', monto: false, maxRenglones: 2 },
   { puesto: 'logistica', ruta: '/requerimientos/atencion', nombre: 'Atención (Logística)', monto: false, maxRenglones: 2, unPrimario: true },
@@ -240,6 +248,15 @@ try {
       if (w === 1440) {
         const peor = Math.max(0, ...conMandos.map((f) => f.renglones))
         comprobar(peor <= caso.maxRenglones, `${caso.nombre} 1440: los botones de cada fila caben en ${caso.maxRenglones} renglón(es) (el peor, ${peor})`)
+        // Bajan de renglón solo si no caben juntos: ninguno parte por gusto, ninguno se sale de su celda.
+        const partidas = conMandos.filter((f) => f.renglones > 1 && f.cabrian)
+        comprobar(partidas.length === 0, `${caso.nombre} 1440: ninguna fila parte en dos renglones lo que cabía en uno (${partidas.map((f) => f.texto).join(' | ')})`)
+        const cortados = conMandos.filter((f) => f.cortados.length)
+        comprobar(cortados.length === 0, `${caso.nombre} 1440: ningún botón se corta contra el borde de su celda (${cortados.map((f) => `${f.texto}: ${f.cortados.join(', ')}`).join(' | ')})`)
+        if (caso.enUno) {
+          const cortas = conMandos.filter(caso.enUno)
+          comprobar(cortas.length > 0 && cortas.every((f) => f.renglones === 1), `${caso.nombre} 1440: la fila sin el botón de más sigue en un renglón (${cortas.length})`)
+        }
         comprobar(t.cabeceraVisible === true, `${caso.nombre} 1440: la cabecera de la tabla se ve`)
       }
       if (w === 390) {

@@ -136,8 +136,12 @@ try {
   await como('almacen', `select public.validar_ingresos_compra($1, (
       select jsonb_agg(jsonb_build_object('id', p.id, 'movimiento_id', gen_random_uuid(),
                'cantidad', case when p.material_id = $2 then 3 else p.cantidad end,
-               'observacion', case when p.material_id = $2 then 'Llegaron 3, el resto llega el viernes' end))
-        from public.ingresos_pendientes_almacen p where p.orden_compra_id = $1), 'GR 001-123')`, [ids.oc, materiales[1]])
+               'observacion', case when p.material_id = $2 then 'Llegaron 3, el resto llega el viernes' end)
+               -- En el orden del RQ: el aviso nombra los insumos en el orden en que entran.
+               order by l.item)
+        from public.ingresos_pendientes_almacen p
+        join public.requerimiento_lineas l on l.orden_compra_detalle_id = p.orden_compra_detalle_id
+       where p.orden_compra_id = $1), 'GR 001-123')`, [ids.oc, materiales[1]])
   await base.query('commit')
 } catch (e) {
   await base.query('rollback')
@@ -160,6 +164,13 @@ comprobar(/: 3 \S+ del insumo 1, .*; 2 \S+ del insumo 3, .*\(.+\)\. Mira en el R
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 const errores = []
 
+/**
+ * La red quieta, sin colgarse: Chromium deja a veces una precarga del menú abierta
+ * para siempre y `networkidle` no llega nunca (ver probar-oc-de-varios-rq.mjs). Se
+ * espera la carga completa y, a lo sumo diez segundos, la red quieta.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+
 async function entrar(puesto, ancho = 1440) {
   const correo = correoDe(puesto)
   const telefono = ancho <= 480
@@ -175,7 +186,8 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'load' })
+  await quieta(pagina)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -183,12 +195,13 @@ async function entrar(puesto, ancho = 1440) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
   await conReact(pagina)
 }
 
@@ -277,7 +290,8 @@ const tarjetas = (pagina) =>
 // ------------------------------------------------ 4. Quien no debe entrar
 {
   const { pagina, contexto } = await entrar('porteria')
-  await pagina.goto(`${BASE}/requerimientos?plazo=vencidos`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/requerimientos?plazo=vencidos`, { waitUntil: 'load' })
+  await quieta(pagina)
   comprobar(pagina.url().includes('/sin-permiso'), 'Portería no entra a Requerimientos')
   await base.query('begin')
   const ajenos = await como('porteria', `select count(*)::int as n from public.notificaciones where titulo like 'Llegó a almacén:%'`)

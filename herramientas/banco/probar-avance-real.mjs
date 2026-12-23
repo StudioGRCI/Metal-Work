@@ -4,14 +4,17 @@
  *
  *   1. Diseño carga tres planos con su % de la unidad: el que pasa del 100 %
  *      no entra y lo escrito no se pierde; después le baja el % a uno con
- *      «Cambiar %» y ve el par Habilitado y Ensamblaje que reparte RR. HH.
+ *      «Cambiar %». El cuarto va a Acabados, que desde la migración
+ *      20261204700000 reporta por su cronograma: su plano va en 0 % y la pantalla
+ *      lo dice, sin pedir un % que la base rechaza. Y ve el par Habilitado y
+ *      Ensamblaje que reparte RR. HH.
  *   2. El supervisor de Maestranza, en el teléfono, reporta el plano de su
  *      área y abre su propia actividad «Corte de materia prima» en 9 %.
  *   3. Al día siguiente la continúa: el formulario pide de 10 a 100; un 9 no
  *      pasa ni en el navegador ni en la base, ni abrir otra igual; 10 sí.
  *   4. El supervisor de Producción reporta su subcontrato sin gente propia y
  *      no ve la actividad de Maestranza.
- *   5. Gerencia ve el 22 % y de dónde sale (plano por plano y el resto por
+ *   5. Gerencia ve el 25 % y de dónde sale (plano por plano y el resto por
  *      etapas) y la mano de obra en el costeo del código.
  *   6. Gerencia observa el reporte del viernes; el supervisor lo corrige: el
  *      formulario se abre sobre las mismas actividades, contadas sin el
@@ -62,6 +65,13 @@ function comprobar(cond, texto) {
 }
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 
+/** La red quieta, a lo sumo diez segundos: con Next 16 una precarga abandonada la deja «abierta» para siempre. */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, url) {
+  await pagina.goto(url, { waitUntil: 'load' })
+  await quieta(pagina)
+}
+
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 const CELULAR = { width: 390, height: 844 }
 
@@ -73,7 +83,7 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -136,14 +146,14 @@ await base.query('commit')
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.diseno)
   const enlace = (vista) => `${BASE}/diseno/codigo?${new URLSearchParams({ codigo: CODIGO, ...(vista ? { vista } : {}) })}`
-  await pagina.goto(enlace(), { waitUntil: 'networkidle' })
+  await ir(pagina, enlace())
   comprobar(limpio(await pagina.locator('main').innerText()).includes('Quedan 100 % por repartir'), 'el formulario dice cuánto queda por repartir')
 
   async function cargarPlano({ numero, nombre, area, peso }) {
     await pagina.fill('#plano-numero', numero)
     await pagina.fill('#plano-nombre', nombre)
     await pagina.selectOption('#plano-area', { label: area })
-    await pagina.fill('#plano-peso', peso)
+    if (peso !== undefined) await pagina.fill('#plano-peso', peso)
     await pagina.setInputFiles('#plano-pdf', { name: `${numero}.pdf`, mimeType: 'application/pdf', buffer: PDF })
     await pagina.getByRole('button', { name: 'Cargar plano' }).click()
   }
@@ -154,7 +164,8 @@ await base.query('commit')
   await pagina.waitForTimeout(1500)
   comprobar(limpio(await pagina.locator('main').innerText()).includes('Quedan 30 % por repartir'), 'después de 40 y 30, quedan 30 %')
 
-  await cargarPlano({ numero: '003', nombre: 'Compuerta', area: 'Acabados', peso: '40' })
+  // A Producción: el de Acabados no lleva % (va aparte, abajo).
+  await cargarPlano({ numero: '003', nombre: 'Compuerta', area: 'Producción', peso: '40' })
   const alerta = pagina.locator('form [role="alert"]').first()
   await alerta.waitFor({ timeout: 30000 })
   comprobar(limpio(await alerta.innerText()).includes('a este le queda como mucho 30 %'), `el 003 en 40 % no entra (${limpio(await alerta.innerText())})`)
@@ -184,6 +195,39 @@ await base.query('commit')
   const [c] = await consulta(`select peso::float as peso from codigo_planos where codigo_interno = $1 and numero = '003'`, [CODIGO])
   comprobar(c.peso === 0, `la compuerta queda en 0 % (${c.peso})`)
   comprobar(limpio(await pagina.locator('main').innerText()).includes('el 30 % restante se mide por las actividades del reporte diario'), 'sin etapas todavía, la lista dice que el 30 % restante va por las actividades')
+
+  // El plano de Acabados, con 30 % libre: no lleva % de la unidad, porque su avance sale de las
+  // actividades de su cronograma (migración 20261204700000). Elegir el área y enviar basta.
+  await pagina.selectOption('#plano-area', { label: 'Acabados' })
+  const campoDelPeso = limpio(await pagina.locator('#plano-peso').evaluate((e) => e.closest('div:has(label)')?.innerText ?? ''))
+  comprobar((await pagina.inputValue('#plano-peso')) === '0' && /Acabados avanza por (las actividades de )?su cronograma: su plano va en 0 %/.test(campoDelPeso),
+    `al elegir Acabados, el % queda en 0 y dice por qué («${campoDelPeso}»)`)
+  await cargarPlano({ numero: '004', nombre: 'Pintura de la tolva', area: 'Acabados' })
+  const cargado = pagina.locator('[role="status"]').filter({ hasText: 'Plano 004 cargado' })
+  const basto = await cargado.waitFor({ timeout: 15000 }).then(() => true, () => false)
+  comprobar(basto, 'elegir Acabados y enviar basta: el plano 004 entra sin escribirle un %')
+  if (!basto) {
+    // Para seguir con lo demás, el 0 a mano.
+    await pagina.fill('#plano-peso', '0')
+    await pagina.getByRole('button', { name: 'Cargar plano' }).click()
+    await cargado.waitFor({ timeout: 30000 })
+  }
+  await pagina.waitForTimeout(1500)
+  const [acabados] = await consulta(`select id, peso::float as peso from codigo_planos where codigo_interno = $1 and numero = '004'`, [CODIGO])
+  comprobar(acabados?.peso === 0, `en la base, el plano de Acabados queda en 0 % (${acabados?.peso})`)
+  const cambiarAcabados = pagina.getByRole('button', { name: 'Cambiar el % de la unidad del plano 004' })
+  let ofrece = ''
+  if ((await cambiarAcabados.count()) > 0) {
+    await cambiarAcabados.click()
+    const ventana = pagina.locator('[role="dialog"]')
+    await ventana.locator('input[name="peso"]').waitFor({ timeout: 10000 })
+    if (await ventana.locator('input[name="peso"]').isEditable() || !limpio(await ventana.innerText()).includes('su plano va en 0 %')) ofrece = limpio(await ventana.innerText())
+    await pagina.keyboard.press('Escape')
+    await pagina.locator('[role="dialog"]').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+  }
+  comprobar(ofrece === '', `y su fila no ofrece subirle el %: la base no lo acepta${ofrece ? ` («${ofrece}»)` : ''}`)
+  const rechazo = await comoPuesto(CUENTAS.diseno, 'select public.fijar_peso_plano($1, 10)', [acabados.id]).then(() => '', (e) => e.message)
+  comprobar(rechazo.includes('sus planos no llevan porcentaje de la unidad'), `ni con 10 % (${rechazo || 'entró'})`)
   await pagina.screenshot({ path: join(CAPTURAS, 'avance-real-diseno-planos.png'), fullPage: true })
 
   // El par lo reparte Recursos Humanos desde la 20261201300000 (su pantalla la
@@ -195,7 +239,7 @@ await base.query('commit')
        from public.usuarios u where u.correo = 'rrhh.local@metalwork.test'`,
     [CODIGO],
   )
-  await pagina.goto(enlace('etapas'), { waitUntil: 'networkidle' })
+  await ir(pagina, enlace('etapas'))
   await pagina.locator('[data-etapa="Ensamblaje"]').waitFor({ timeout: 30000 })
   comprobar((await pagina.locator('[data-etapa]').count()) === 2, 'Diseño ve el par que repartió RR. HH.: Habilitado y Ensamblaje')
   comprobar(errores.length === 0, `Diseño sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
@@ -204,7 +248,7 @@ await base.query('commit')
 
 /** Abre el formulario, pone día y código, y espera lo que se puede elegir. */
 async function nuevoReporte(pagina, { fecha, asunto }) {
-  await pagina.goto(`${BASE}/reportes-diarios/nuevo`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/reportes-diarios/nuevo`)
   await pagina.fill('#rd-fecha', fecha)
   await pagina.fill('#rd-codigo', CODIGO.toLowerCase())
   await pagina.fill('#rd-asunto', asunto)
@@ -229,7 +273,7 @@ async function subir(pagina, boton = 'Subir reporte') {
     pagina.waitForURL(/\/reportes-diarios\/[0-9a-f-]{36}\?subido=1/, { timeout: 30000 }),
     pagina.locator('form > p[role="alert"]').waitFor({ timeout: 30000 }),
   ]).catch(() => {})
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   const id = pagina.url() !== antes ? (pagina.url().match(/reportes-diarios\/([0-9a-f-]{36})/)?.[1] ?? null) : null
   const error = id ? null : limpio(await pagina.locator('form > p[role="alert"]').innerText().catch(() => ''))
   return { id, error }
@@ -306,7 +350,7 @@ let idSubcontrato = null
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.prd)
   const opciones = await nuevoReporte(pagina, { fecha: dia(1), asunto: `Armado ${sello}` })
-  comprobar(opciones.includes('2 cosas para reportar'), `Producción ve su plano y su subcontrato (${opciones})`)
+  comprobar(opciones.includes('3 cosas para reportar'), `Producción ve sus dos planos y su subcontrato (${opciones})`)
   await pagina.getByRole('combobox', { name: 'Trabajo 1: sobre qué' }).click()
   const nombres = await pagina.getByRole('option').allInnerTexts()
   comprobar(!nombres.some((t) => t.includes('Corte de materia prima')), 'no ve la actividad de Maestranza')
@@ -328,12 +372,13 @@ let idSubcontrato = null
 // ------------------------------------------------------------------ 5. Gerencia: el porcentaje y el costo
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.gerencia)
-  await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: CODIGO, vista: 'avance' })}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: CODIGO, vista: 'avance' })}`)
   const como = pagina.locator('[data-como-sale]')
   const texto = limpio(await como.innerText().catch(() => ''))
-  // 20 del cajón + 30 % de (0 + 10 + 26 + 0 + 0 + 0) / 6 = 20 + 1,8: el cajón no vuelve a contar en su etapa.
-  comprobar(texto.includes('Cómo sale el 22 %'), `la unidad va en 22 % (${texto.slice(0, 120)})`)
-  comprobar((await como.locator('[data-plano]').count()) === 3, 'con sus tres planos, cada uno con lo que aporta')
+  // 20 del cajón + 30 % de (10 + 26) / 2 = 20 + 5,4: el cajón no vuelve a contar en su etapa. Las etapas
+  // son las dos que reparte Recursos Humanos (migraciones 20261106100000 y 20261201300000), no las seis de antes.
+  comprobar(texto.includes('Cómo sale el 25 %') && texto.includes('20.0 % por los planos + 5.4 % por las etapas'), `la unidad va en 25 % (${texto.slice(0, 120)})`)
+  comprobar((await como.locator('[data-plano]').count()) === 4, 'con sus cuatro planos, cada uno con lo que aporta')
   comprobar(limpio(await como.locator('[data-plano="001"]').innerText()).includes('50 %'), 'el cajón va en 50 %')
   comprobar((await como.locator('[data-resto="30"]').count()) === 1, 'y el 30 % restante por las etapas')
   comprobar(
@@ -342,7 +387,7 @@ let idSubcontrato = null
   )
   await pagina.screenshot({ path: join(CAPTURAS, 'avance-real-gerencia.png'), fullPage: true })
 
-  await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: CODIGO, vista: 'costeo' })}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: CODIGO, vista: 'costeo' })}`)
   const [mo] = await consulta(
     `select coalesce(sum(costo), 0)::float as costo, coalesce(sum(horas), 0)::float as horas
        from tareos where public.normalizar_codigo_interno(codigo_interno) = $1 and anulado_en is null`,
@@ -353,7 +398,7 @@ let idSubcontrato = null
   comprobar(errores.length === 0, `Gerencia sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
 
   // ---------------------------------------------------------------- 6. observa el viernes
-  await pagina.goto(`${BASE}/reportes-diarios/${idViernes}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/reportes-diarios/${idViernes}`)
   await pagina.locator('[data-observar="GERENCIA"]').click()
   await pagina.locator('[role="dialog"] textarea').fill('El cajón no llegó a 50 %, revisa el avance del plano.')
   await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Observar' }).click()
@@ -365,10 +410,10 @@ let idSubcontrato = null
 
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.mtz, CELULAR)
-  await pagina.goto(`${BASE}/reportes-diarios/${idViernes}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/reportes-diarios/${idViernes}`)
   await pagina.getByRole('link', { name: 'Corregir y subir de nuevo' }).click()
   await pagina.waitForURL(/corrige=/, { timeout: 30000 })
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   const t1 = limpio(await pagina.locator('fieldset[data-trabajo="1"]').innerText())
   const t2 = limpio(await pagina.locator('fieldset[data-trabajo="2"]').innerText())
   comprobar(t1.includes('Corte de materia prima') && t1.includes('Iba en 9 %'), `al corregir, el corte sigue elegido y cuenta sin el observado (${t1.slice(0, 120)})`)
@@ -387,12 +432,12 @@ let idSubcontrato = null
   await contexto.close()
 }
 
-// Con el cajón corregido a 40 %: 16 + 30 % de (0 + 10 + 26 + 0 + 0 + 0) / 6 = 16 + 1,8 = 18 %.
+// Con el cajón corregido a 40 %: 16 + 30 % de (10 + 26) / 2 = 16 + 5,4 = 21 %.
 {
   const { pagina, contexto } = await entrar(CUENTAS.gerencia)
-  await pagina.goto(`${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: CODIGO, vista: 'avance' })}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: CODIGO, vista: 'avance' })}`)
   const texto = limpio(await pagina.locator('[data-como-sale]').innerText().catch(() => ''))
-  comprobar(texto.includes('Cómo sale el 18 %'), `con la corrección, la unidad va en 18 % (${texto.slice(0, 60)})`)
+  comprobar(texto.includes('Cómo sale el 21 %') && texto.includes('16.0 % por los planos + 5.4 % por las etapas'), `con la corrección, la unidad va en 21 % (${texto.slice(0, 80)})`)
   await contexto.close()
 }
 
@@ -468,10 +513,10 @@ if (idSubcontrato) {
   await comoPuesto(CUENTAS.administracion, `select public.cambiar_estado_subcontrato($1, 'TERMINADO')`, [sc.id])
   await comoPuesto(CUENTAS.gerencia, `select public.observar_reporte_diario($1, 'GERENCIA', 'Describe mejor la soldadura')`, [idSubcontrato])
   const { pagina, contexto, errores } = await entrar(CUENTAS.prd, CELULAR)
-  await pagina.goto(`${BASE}/reportes-diarios/${idSubcontrato}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/reportes-diarios/${idSubcontrato}`)
   await pagina.getByRole('link', { name: 'Corregir y subir de nuevo' }).click()
   await pagina.waitForURL(/corrige=/, { timeout: 30000 })
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   const elegido = limpio(await pagina.getByRole('combobox', { name: 'Trabajo 1: sobre qué' }).innerText())
   comprobar(elegido.startsWith(`Subcontrato ${sc.numero}`), `al corregir, el subcontrato terminado sigue elegido (${elegido})`)
   await avanceDe(pagina, 1).fill('26')
@@ -497,7 +542,7 @@ if (idSubcontrato) {
 // ------------------------------------------------------------------ 7. Logística no entra
 {
   const { pagina, contexto } = await entrar(CUENTAS.logistica)
-  await pagina.goto(`${BASE}/reportes-diarios/nuevo`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/reportes-diarios/nuevo`)
   comprobar((await pagina.locator('#rd-codigo').count()) === 0, `Logística no abre el formulario (${new URL(pagina.url()).pathname})`)
   await contexto.close()
 }

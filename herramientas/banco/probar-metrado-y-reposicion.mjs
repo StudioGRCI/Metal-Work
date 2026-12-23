@@ -27,6 +27,8 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { abrir, quieta, recargar } from './red-quieta.mjs'
+
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
@@ -68,16 +70,24 @@ async function como(puesto) {
                          set_config('request.jwt.claims', $2, false)`, [sub, JSON.stringify({ sub, role: 'authenticated' })])
 }
 
+// Un material de ese almacén que nadie movió ni compró: las cuentas de la prueba
+// (30 planchas, el disco sin existencias, 4 en camino) son solo suyas. El primero
+// del catálogo ya no sirve: la demostración trae su alambre y su plancha en camino
+// (db/demo/datos-demo.sql), y la pantalla los cuenta como corresponde.
 const deAlmacen = async (almacen) =>
   (await consulta(
     `select m.id, m.descripcion, m.unidad_medida_id, m.categoria_id from materiales m join categorias_material c on c.id = m.categoria_id
-      where m.activo and c.almacen = $1 and not coalesce(m.unidad_pendiente, false) order by m.codigo limit 1`,
+      where m.activo and c.almacen = $1 and not coalesce(m.unidad_pendiente, false)
+        and not exists (select 1 from movimientos_materiales x where x.material_id = m.id)
+        and not exists (select 1 from orden_compra_material_detalles d where d.material_id = m.id)
+        and not exists (select 1 from ingresos_pendientes_almacen p where p.material_id = m.id)
+      order by m.codigo limit 1`,
     [almacen],
   ))[0]
 const plancha = await deAlmacen('MATERIA_PRIMA')
 const faro = await deAlmacen('ACCESORIOS')
 const disco = await deAlmacen('CONSUMIBLES')
-if (!plancha || !faro || !disco) throw new Error('El banco no tiene materia prima, accesorios y consumibles.')
+if (!plancha || !faro || !disco) throw new Error('El banco no tiene materia prima, un accesorio y un consumible sin movimientos ni compras: rehaz la base (preparar.sh).')
 const [{ id: area }] = await consulta(`select id from areas where codigo = 'MTZ'`)
 
 // Hay planchas en el almacén, para la salida y para lo que ve Gerencia.
@@ -110,7 +120,7 @@ async function entrar(correo, ancho = 1280) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -130,7 +140,7 @@ async function hidratado(loc) {
 /** Los títulos de grupo del menú y, por grupo, sus entradas. */
 async function menu(pagina) {
   return pagina.locator('nav[aria-label="Menú principal"] > div').evaluateAll((divs) =>
-    divs.map((d) => ({ grupo: d.dataset.grupo, items: [...d.querySelectorAll('a')].map((a) => a.textContent?.trim().replace(/\d+$/, '')) })),
+    divs.map((d) => ({ grupo: d.dataset.grupo, items: [...d.querySelectorAll('a')].map((a) => a.textContent?.trim().replace(/(\d+\+?|···)$/, '')) })),
   )
 }
 async function esperar(condicion, ms = 20000) {
@@ -150,7 +160,7 @@ try {
   const suGrupo = menuDeRequerimientos.find((g) => g.items.some((i) => i?.startsWith('Insumos por autorizar')))
   comprobar(suGrupo?.grupo === 'Requerimientos' && suGrupo.items[1]?.startsWith('Insumos por autorizar'),
     `en el menú de Requerimientos, «Insumos por autorizar» va junto a sus RQ (${JSON.stringify(menuDeRequerimientos.slice(0, 3))})`)
-  await req.pagina.goto(`${BASE}/requerimientos?rq=${rq}`, { waitUntil: 'networkidle' })
+  await abrir(req.pagina, `${BASE}/requerimientos?rq=${rq}`)
   const tarjeta = req.pagina.locator(`[data-rq="${RQ}"]`)
   const freno = tarjeta.locator(`[data-metrado-frena="${RQ}"]`)
   comprobar(limpio(await freno.innerText().catch(() => '')).includes('Los insumos 1 y 2 se pasan del metrado de Diseño'),
@@ -184,7 +194,7 @@ try {
 
   // ------------------------------------------- 2. Almacén espera
   const alm = await entrar(CUENTAS.almacen)
-  await alm.pagina.goto(`${BASE}/requerimientos/atencion`, { waitUntil: 'networkidle' })
+  await abrir(alm.pagina, `${BASE}/requerimientos/atencion`)
   let fila = alm.pagina.locator('tbody tr', { hasText: RQ })
   comprobar(limpio(await fila.locator('[data-espera-metrado]').innerText().catch(() => '')).startsWith('Espera el visto de Requerimientos'),
     `en Atención el RQ dice que espera el visto de Requerimientos: «${limpio(await fila.locator('[data-espera-metrado]').innerText().catch(() => '')).slice(0, 200)}»`)
@@ -196,7 +206,7 @@ try {
   comprobar(!suMenu.some((g) => g.grupo === 'Por autorizar'), `el menú de Diseño ya no abre con «Por autorizar» (${JSON.stringify(suMenu.slice(0, 2))})`)
   comprobar(suMenu.find((g) => g.items.some((i) => i?.startsWith('Insumos por autorizar')))?.grupo === 'Consultas',
     'Diseño tiene «Insumos por autorizar» en «Consultas»')
-  await dis.pagina.goto(`${BASE}/requerimientos/metrado`, { waitUntil: 'networkidle' })
+  await abrir(dis.pagina, `${BASE}/requerimientos/metrado`)
   const deDiseno = dis.pagina.locator(`[data-rq="${RQ}"]`).first()
   comprobar((await deDiseno.locator('[data-por-autorizar]').count()) === 2, 'Diseño ve los dos insumos que esperan el visto')
   comprobar(limpio(await deDiseno.innerText()).includes('El plano P-02 R1 agregó dos travesaños'), 'con el sustento de quien pidió')
@@ -216,11 +226,11 @@ try {
   await dis.pagina.screenshot({ path: join(carpeta, '3-diseno-consulta.png'), fullPage: true })
 
   // ------------------------------------------- 3b. Requerimientos: no y sí
-  await req.pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(req.pagina)
   const darElVisto = freno.locator('[data-dar-el-visto]')
   comprobar((await darElVisto.count()) === 1, 'la tarjeta le ofrece a Requerimientos «Dar el visto»')
   await Promise.all([req.pagina.waitForURL((u) => u.pathname === '/requerimientos/metrado', { timeout: 30000 }), darElVisto.click()])
-  await req.pagina.waitForLoadState('networkidle')
+  await quieta(req.pagina)
   let suya = req.pagina.locator(`[data-rq="${RQ}"]`).first()
   comprobar(limpio(await req.pagina.locator('#por-autorizar').innerText()).startsWith('Esperan tu visto'), 'en la bandeja de Requerimientos, «Esperan tu visto»')
   comprobar((await suya.locator('[data-por-autorizar]').count()) === 2, 'la bandeja muestra los dos insumos con su sustento')
@@ -261,7 +271,7 @@ try {
   await req.pagina.screenshot({ path: join(carpeta, '3-requerimientos-da-el-visto.png'), fullPage: true })
 
   // ------------------------------------------- 4. Otra vez el faro
-  await req.pagina.goto(`${BASE}/requerimientos?rq=${rq}`, { waitUntil: 'networkidle' })
+  await abrir(req.pagina, `${BASE}/requerimientos?rq=${rq}`)
   const rojo = limpio(await tarjeta.locator('[data-insumo="2"]').innerText())
   comprobar(rojo.includes('Requerimientos no lo autorizó') && rojo.includes('pídelos en el RQ de garantía'), `la nota del «no» se lee en el insumo: «${rojo.slice(0, 260)}»`)
   await hidratado(freno.getByRole('button', { name: 'Escribir el sustento' }))
@@ -273,7 +283,7 @@ try {
   await ventana.getByRole('button', { name: 'Guardar el sustento' }).click()
   await ventana.waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
   await esperar(async () => (await estados())[2] === 'POR_AUTORIZAR')
-  await req.pagina.goto(`${BASE}/requerimientos/metrado`, { waitUntil: 'networkidle' })
+  await abrir(req.pagina, `${BASE}/requerimientos/metrado`)
   const otraVez = req.pagina.locator(`[data-rq="${RQ}"]`).first().getByRole('button', { name: 'Autorizar', exact: true })
   await hidratado(otraVez)
   await otraVez.click()
@@ -288,7 +298,7 @@ try {
   comprobar((await req.pagina.locator(`[data-ya-autorizados] [data-rq="${RQ}"][data-autorizado]`).count()) === 1,
     'y aparece en «Ya autorizados»')
   // Diseño lo sigue viendo, ya autorizado, sin botones.
-  await dis.pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(dis.pagina)
   comprobar((await dis.pagina.locator(`[data-ya-autorizados] [data-rq="${RQ}"][data-autorizado]`).count()) === 1 &&
     (await dis.pagina.getByRole('button', { name: /^(Autorizar|No autorizar)/ }).count()) === 0,
     'Diseño lo ve en «Ya autorizados», sin botones')
@@ -304,13 +314,13 @@ try {
     [ids[CUENTAS.almacen], rq, `Requerimiento por revisar: ${RQ}`],
   )
   comprobar(deMas === 0, `y no le había llegado «Requerimiento por revisar» mientras esperaba el visto (${deMas})`)
-  await alm.pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(alm.pagina)
   fila = alm.pagina.locator('tbody tr', { hasText: RQ })
   comprobar((await fila.getByRole('button', { name: /Revisar/ }).count()) === 1, 'y en Atención ya tiene «Revisar stock»')
   comprobar(alm.errores.length === 0, `sin errores de consola en Atención (${alm.errores.join(' | ')})`)
 
   // ------------------------------------------- 6. Reposición
-  await alm.pagina.goto(`${BASE}/almacen/reposicion`, { waitUntil: 'networkidle' })
+  await abrir(alm.pagina, `${BASE}/almacen/reposicion`)
   const deDisco = () => alm.pagina.locator(`tr[data-material]`, { hasText: disco.descripcion }).first()
   let texto = limpio(await deDisco().innerText().catch(() => ''))
   comprobar(texto.includes('Bajo el mínimo') && texto.includes('Sin mínimo') === false, `el disco sale por reponer: «${texto.slice(0, 200)}»`)
@@ -336,7 +346,7 @@ try {
   const log = await entrar(CUENTAS.logistica)
   const deLogistica = await menu(log.pagina)
   comprobar(deLogistica.some((g) => g.items.some((i) => i?.startsWith('Reposición de stock'))), 'Logística tiene «Reposición de stock» en su menú')
-  await log.pagina.goto(`${BASE}/almacen/reposicion`, { waitUntil: 'networkidle' })
+  await abrir(log.pagina, `${BASE}/almacen/reposicion`)
   const suFila = log.pagina.locator(`tr[data-material]`, { hasText: disco.descripcion }).first()
   comprobar((await suFila.count()) === 1 && (await suFila.getByRole('button').count()) === 0, 'Logística la ve sin poder cambiar el mínimo')
   comprobar(log.errores.length === 0, `sin errores de consola para Logística (${log.errores.join(' | ')})`)
@@ -367,7 +377,7 @@ try {
   }
   const [{ numero: oc1 }] = await consulta(`select coalesce(numero, referencia) as numero from ordenes_compra_materiales where id = $1`, [oc[0]])
   const ger = await entrar(CUENTAS.gerencia)
-  await ger.pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
+  await abrir(ger.pagina, `${BASE}/compras/aprobacion`)
   const stock = ger.pagina.locator('[data-stock-al-aprobar]')
   // Las dos esperan a Gerencia: ninguna «ya viene», cada una dice que la otra también está por aprobar.
   let lineas = (await stock.allInnerTexts()).map(limpio)
@@ -378,7 +388,7 @@ try {
   // Gerencia aprueba la primera: en la segunda, esos 4 ya vienen.
   await como('gerencia')
   await consulta(`select public.aprobar_compra($1)`, [oc[0]])
-  await ger.pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(ger.pagina)
   lineas = (await stock.allInnerTexts()).map(limpio)
   comprobar(lineas.some((l) => /Ya vienen 4/.test(l) && l.includes(oc1)),
     `aprobada ${oc1}, en la otra OC dice que ya vienen 4 en ${oc1}: ${JSON.stringify(lineas.slice(0, 4))}`)
@@ -386,10 +396,10 @@ try {
   await ger.pagina.screenshot({ path: join(carpeta, '7-gerencia-aprobada.png'), fullPage: true })
 
   // ------------------------------------------- 8. La materia prima sin RQ no sale
-  await alm.pagina.goto(`${BASE}/almacen/kardex`, { waitUntil: 'networkidle' })
-  const abrir = alm.pagina.getByRole('button', { name: 'Registrar salida' })
-  await hidratado(abrir)
-  await abrir.click()
+  await abrir(alm.pagina, `${BASE}/almacen/kardex`)
+  const registrar = alm.pagina.getByRole('button', { name: 'Registrar salida' })
+  await hidratado(registrar)
+  await registrar.click()
   ventana = alm.pagina.locator('[role="dialog"]')
   await ventana.waitFor()
   await ventana.locator('select[name="material_id"]').selectOption(plancha.id)
