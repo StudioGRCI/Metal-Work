@@ -21,6 +21,9 @@ import {
   quienRegistraElActa,
   reglasDeLaOtDesde,
   sinRepetirElDia,
+  seDaPorTerminadaAMano,
+  loQueEsperaSuTermino,
+  seDeshaceSuTermino,
   soloCambiaDeEstado,
 } from './estado-de-la-ot.ts'
 
@@ -36,6 +39,17 @@ const ot = (cambios = {}) => ({
   porCodigo: true,
   ...cambios,
 })
+
+/** Cómo termina la OT que va por el código de su unidad, como la lee la pantalla. */
+const termino = (cambios = {}) => ({
+  codigo: 'VPP_CM_N3_10_26/41',
+  conEtapas: true,
+  avance: 40,
+  falta: null,
+  porAdministracion: null,
+  ...cambios,
+})
+const MARCA = { en: '2026-12-23T15:00:00+00:00', puesto: 'Administración', avance: 40, nota: 'La unidad se terminó en el local del cliente.' }
 
 test('las reglas se arman con las filas de la base, y la que falta o trae otro modo queda sin saberse', () => {
   assert.deepEqual(
@@ -58,15 +72,105 @@ test('el estado sale de lo registrado solo con la regla quitada', () => {
 })
 
 test('en proceso: dice con qué empezó, tal como lo escribió la base, y con qué se termina', () => {
-  assert.deepEqual(comoVaElEstado(ot(), QUITADAS), {
+  assert.deepEqual(comoVaElEstado(ot({ termino: termino({ falta: 'falta que Acabados dé por terminada su etapa «Pintura»' }) }), QUITADAS), {
     motivo: 'Empezó una etapa del código VPP_CM_N3_10_26/41 el 27/10/2026.',
-    sigue: 'Se termina sola cuando el avance llega al 100 %.',
+    sigue: 'No termina todavía: falta que Acabados dé por terminada su etapa «Pintura».',
   })
   // La que no va por un código termina con su avance y sus etapas.
   assert.equal(
     comoVaElEstado(ot({ porCodigo: false }), QUITADAS).sigue,
     'Se termina sola cuando el avance llega al 100 % y sus etapas quedan terminadas.',
   )
+})
+
+test('la que va por su código dice quién cierra lo que falta, y sin etapas, que la termina Administración', () => {
+  const sigue = (cambios) => comoVaElEstado(ot({ termino: termino(cambios) }), QUITADAS).sigue
+  assert.equal(
+    sigue({ falta: 'falta que Acabados dé por terminada su etapa «Arenado y pintura»' }),
+    'No termina todavía: falta que Acabados dé por terminada su etapa «Arenado y pintura».',
+  )
+  // Las tres cerraron y el avance no llega (un plano con peso sin hacer): lo que falta es eso.
+  assert.equal(sigue({ avance: 99 }), 'Sus áreas ya cerraron sus etapas: se termina sola cuando el avance llega al 100 %.')
+  // Sin etapas no se promete que termina sola, tenga el avance que tenga.
+  for (const avance of [0, 100]) {
+    assert.equal(
+      sigue({ conEtapas: false, avance }),
+      'No termina sola, porque su código no tiene etapas: la da por terminada Administración.',
+      String(avance),
+    )
+  }
+  // La base todavía sin la migración: rige la regla de antes, y se dice esa.
+  assert.equal(comoVaElEstado(ot({ termino: null }), QUITADAS).sigue, 'Se termina sola cuando el avance llega al 100 %.')
+  // Con la regla frenando no avanza sola: no se dice nada de esto.
+  // Si no se pudo leer, se dice: callado, el código sin etapas parecería terminar solo.
+  assert.equal(
+    comoVaElEstado(ot({ termino: null, terminoSinLeer: true }), QUITADAS).sigue,
+    'Se termina sola cuando Maestranza, Producción y Acabados cierran su etapa, o la da por terminada Administración si su código no tiene etapas. No se pudo leer qué le falta: vuelve a cargar la pantalla.',
+  )
+  assert.equal(comoVaElEstado(ot({ termino: termino({ conEtapas: false }) }), FRENAN).sigue, null)
+})
+
+test('«Dar por terminada» se ofrece solo donde la base la acepta', () => {
+  const sinEtapas = termino({ conEtapas: false, avance: 40 })
+  const seOfrece = (cambios, reglas = QUITADAS) =>
+    seDaPorTerminadaAMano({ estado: 'EN_PROCESO', estado_segun: 'REGISTRO_DEL_TALLER', termino: sinEtapas, ...cambios }, reglas)
+  for (const estado of ['APROBADA', 'PROGRAMADA', 'EN_PROCESO']) assert.equal(seOfrece({ estado }), true, estado)
+  for (const estado of ['BORRADOR', 'PAUSADA', 'TERMINADA', 'ENTREGADA', 'FACTURADA', 'ANULADA']) assert.equal(seOfrece({ estado }), false, estado)
+  // Con etapas la terminan las áreas; la que no va por un código, sus etapas o su garantía.
+  assert.equal(seOfrece({ termino: termino() }), false)
+  assert.equal(seOfrece({ termino: null }), false)
+  // Reabierta para retrabajo: es de quien la reabrió.
+  assert.equal(seOfrece({ estado_segun: 'REABIERTA' }), false)
+  // Ya dada por terminada (la base la está moviendo): no se ofrece dos veces.
+  assert.equal(seOfrece({ termino: { ...sinEtapas, porAdministracion: MARCA } }), false)
+  // Con la regla frenando se termina con el botón de siempre; sin la regla a la vista, no se ofrece.
+  assert.equal(seOfrece({}, { ...QUITADAS, estado: 'FRENA' }), false)
+  assert.equal(seOfrece({}, { ...QUITADAS, estado: null }), false)
+  assert.equal(seOfrece({}, null), false)
+  assert.equal(seOfrece({}, { ...QUITADAS, estado: 'AVISA' }), true)
+})
+
+test('«Deshacer el término» se ofrece mientras la OT siga «Terminada» por Administración', () => {
+  const marcada = termino({ conEtapas: false, avance: 40, porAdministracion: MARCA })
+  assert.equal(seDeshaceSuTermino({ estado: 'TERMINADA', estado_segun: 'TRABAJO_TERMINADO', termino: marcada }), true)
+  for (const estado of ['PAUSADA', 'ENTREGADA', 'FACTURADA', 'ANULADA']) {
+    assert.equal(seDeshaceSuTermino({ estado, estado_segun: null, termino: marcada }), false, estado)
+  }
+  // Marcada y todavía sin cambiar de estado: también se deshace. La reabierta es de quien la reabrió.
+  for (const estado of ['APROBADA', 'PROGRAMADA', 'EN_PROCESO']) {
+    assert.equal(seDeshaceSuTermino({ estado, estado_segun: 'REGISTRO_DEL_TALLER', termino: marcada }), true, estado)
+  }
+  assert.equal(seDeshaceSuTermino({ estado: 'EN_PROCESO', estado_segun: 'REABIERTA', termino: marcada }), false)
+  // Reabierta y vuelta a terminar a mano: deshacer este término no la movería.
+  assert.equal(seDeshaceSuTermino({ estado: 'TERMINADA', estado_segun: 'A_MANO', termino: marcada }), false)
+  // La que terminaron sus áreas, y la que después recibió etapas: mandan ellas.
+  const terminada = { estado: 'TERMINADA', estado_segun: null }
+  assert.equal(seDeshaceSuTermino({ ...terminada, termino: termino() }), false)
+  assert.equal(seDeshaceSuTermino({ ...terminada, termino: { ...marcada, conEtapas: true } }), false)
+  assert.equal(seDeshaceSuTermino({ ...terminada, termino: null }), false)
+})
+
+test('la que Administración ya dio por terminada y no cambió de estado dice qué espera', () => {
+  const marcada = termino({ conEtapas: false, avance: 40, porAdministracion: MARCA })
+  const espera = (cambios, reglas = QUITADAS) =>
+    loQueEsperaSuTermino({ estado: 'EN_PROCESO', estado_segun: 'REGISTRO_DEL_TALLER', plan_etapas_manual: false, termino: marcada, ...cambios }, reglas)
+  assert.equal(espera(), 'El sistema lo vuelve a intentar cada hora; si mañana sigue igual, avísale al administrador del sistema.')
+  // La regla de las etapas y fechas la detiene solo si todavía no empezó.
+  const conPlan = { plan_etapas_manual: true }
+  const inicioFrena = { ...QUITADAS, inicio: 'FRENA' }
+  assert.equal(espera({ ...conPlan, estado: 'APROBADA' }, inicioFrena), 'Pasa a «Terminada» en cuanto las etapas de la OT tengan fechas.')
+  assert.match(espera(conPlan, inicioFrena), /cada hora/)
+  assert.match(espera({ ...conPlan, estado: 'APROBADA' }), /cada hora/)
+  // Con la regla del estado puesta, la cambia una persona.
+  assert.equal(espera({}, FRENAN), 'Hoy el estado de la OT lo cambia una persona, así lo dice la regla en «Entre áreas».')
+  // Las demás no esperan nada de esto.
+  for (const estado of ['PAUSADA', 'TERMINADA', 'ENTREGADA', 'ANULADA']) assert.equal(espera({ estado }), null, estado)
+  assert.equal(espera({ estado_segun: 'REABIERTA' }), null)
+  assert.equal(espera({ termino: termino({ conEtapas: false }) }), null)
+  assert.equal(espera({ termino: { ...marcada, conEtapas: true } }), null)
+  // Y la línea del estado no dice a la vez que falta darla por terminada, ni que se inicia sola.
+  assert.equal(comoVaElEstado(ot({ termino: marcada }), QUITADAS).sigue, null)
+  assert.equal(comoVaElEstado(ot({ estado: 'APROBADA', termino: marcada }), QUITADAS).sigue, null)
 })
 
 test('la garantía y el mantenimiento no repiten lo que ya dice su aviso', () => {
@@ -107,18 +211,18 @@ test('con la regla del estado frenando no se promete que avanza sola', () => {
 test('terminada: se entrega con el acta o con la salida del vehículo', () => {
   assert.deepEqual(
     comoVaElEstado(
-      ot({ estado: 'TERMINADA', estado_segun: 'AVANCE_COMPLETO', estado_segun_detalle: 'El avance del código PLA_CM_N3_10_26/44 llegó al 100 % el 12/12/2026.' }),
+      ot({ estado: 'TERMINADA', estado_segun: 'AVANCE_COMPLETO', estado_segun_detalle: 'El código PLA_CM_N3_10_26/44 completó su avance y sus áreas cerraron sus etapas el 12/12/2026.' }),
       QUITADAS,
     ),
     {
-      motivo: 'El avance del código PLA_CM_N3_10_26/44 llegó al 100 % el 12/12/2026.',
+      motivo: 'El código PLA_CM_N3_10_26/44 completó su avance y sus áreas cerraron sus etapas el 12/12/2026.',
       sigue: 'Se entrega con el acta de conformidad, o sola cuando se registra la salida del vehículo.',
     },
   )
 })
 
 test('terminada sin la liberación de Tesorería: se dice que el acta la espera, y sin el dato no se afirma', () => {
-  const terminada = ot({ estado: 'TERMINADA', estado_segun: 'AVANCE_COMPLETO', estado_segun_detalle: 'El avance del código PLA_CM_N3_10_26/44 llegó al 100 % el 12/12/2026.' })
+  const terminada = ot({ estado: 'TERMINADA', estado_segun: 'AVANCE_COMPLETO', estado_segun_detalle: 'El código PLA_CM_N3_10_26/44 completó su avance y sus áreas cerraron sus etapas el 12/12/2026.' })
   assert.equal(
     comoVaElEstado({ ...terminada, liberada: false }, QUITADAS).sigue,
     'Se entrega con el acta de conformidad, que espera la liberación de Tesorería, o sola cuando se registra la salida del vehículo.',
@@ -134,7 +238,10 @@ test('terminada sin la liberación de Tesorería: se dice que el acta la espera,
     )
   }
   // La liberación solo cuenta para la terminada: en proceso no se nombra.
-  assert.equal(comoVaElEstado(ot({ liberada: false }), QUITADAS).sigue, 'Se termina sola cuando el avance llega al 100 %.')
+  assert.equal(
+    comoVaElEstado(ot({ liberada: false, termino: termino({ avance: 99 }) }), QUITADAS).sigue,
+    'Sus áreas ya cerraron sus etapas: se termina sola cuando el avance llega al 100 %.',
+  )
 })
 
 test('la garantía y el mantenimiento solo cambian de estado: terminados, los entrega la salida de su vehículo, sin acta', () => {
@@ -433,20 +540,20 @@ test('el pendiente dice cuántas de sus órdenes ya salieron de la planta, y si 
 test('un cambio del sistema se cuenta una vez: su fila de paso queda dicha en la del porqué', () => {
   const filas = [
     paso('EN_PROCESO', 'TERMINADA'),
-    automatico('EN_PROCESO', 'TERMINADA', 'El avance del código PLA_CM_N3_10_26/44 llegó al 100 % el 12/12/2026.'),
+    automatico('EN_PROCESO', 'TERMINADA', 'El código PLA_CM_N3_10_26/44 completó su avance y sus áreas cerraron sus etapas el 12/12/2026.'),
     { categoria: 'BITACORA', ocurrido_en: HORA, detalle: 'Etapa Arenado y pintura: EN_PROCESO → TERMINADA', datos: { etapa: 'x', estado_anterior: 'EN_PROCESO', estado_nuevo: 'TERMINADA' } },
     { categoria: 'AUDITORIA', ocurrido_en: HORA, detalle: 'Modificación de la orden', datos: null },
   ]
   const { automaticos, pasos } = cambiosPorLoRegistrado(filas)
   assert.deepEqual([...pasos], [0])
   assert.deepEqual([...automaticos.entries()], [
-    [1, { anterior: 'EN_PROCESO', nuevo: 'TERMINADA', frase: 'El avance del código PLA_CM_N3_10_26/44 llegó al 100 % el 12/12/2026.' }],
+    [1, { anterior: 'EN_PROCESO', nuevo: 'TERMINADA', frase: 'El código PLA_CM_N3_10_26/44 completó su avance y sus áreas cerraron sus etapas el 12/12/2026.' }],
   ])
 })
 
 test('varios pasos de un mismo cambio se juntan, en el orden que vengan', () => {
   const filas = [
-    automatico('APROBADA', 'TERMINADA', 'El avance del código X llegó al 100 % el 12/12/2026.'),
+    automatico('APROBADA', 'TERMINADA', 'El código X completó su avance y sus áreas cerraron sus etapas el 12/12/2026.'),
     paso('EN_PROCESO', 'TERMINADA'),
     paso('APROBADA', 'EN_PROCESO'),
   ]
@@ -459,7 +566,7 @@ test('varios pasos de un mismo cambio se juntan, en el orden que vengan', () => 
 test('el paso que dio una persona en la misma transacción se queda: el acta que entrega lo que el sistema terminó', () => {
   const filas = [
     paso('TERMINADA', 'ENTREGADA'),
-    automatico('EN_PROCESO', 'TERMINADA', 'El avance del código X llegó al 100 % el 12/12/2026.'),
+    automatico('EN_PROCESO', 'TERMINADA', 'El código X completó su avance y sus áreas cerraron sus etapas el 12/12/2026.'),
     paso('EN_PROCESO', 'TERMINADA'),
   ]
   const { pasos } = cambiosPorLoRegistrado(filas)

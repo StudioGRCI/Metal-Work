@@ -17,8 +17,10 @@ import {
   RUTA_TIEMPOS,
   SEMAFORO_DE_CODIGO,
   enlaceDeTiempos,
+  esperaEtapas,
   terminaDespuesEnPalabras,
   plazoEnPalabras,
+  yaNoEsperaEtapas,
 } from '@/lib/dominio/tiempos-entrega'
 import { fecha, fechaHora, hoyLima, sumarDias } from '@/lib/format'
 import { exigirPermiso } from '@/lib/sesion'
@@ -68,7 +70,7 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
   const area = areas.includes(areaPedida) ? areaPedida : ''
   const delArea = area ? buscados.filter((c) => c.area_en_curso === area) : buscados
   const codigos = soloSinEtapas
-    ? delArea.filter((c) => c.etapas === 0)
+    ? delArea.filter(esperaEtapas)
     : soloPasan
       ? delArea.filter((c) => c.dias_pasa_entrega !== null)
       : filtro ? delArea.filter((c) => c.semaforo === filtro.semaforo) : delArea
@@ -76,7 +78,7 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
   const paginas = Math.max(1, Math.ceil(codigos.length / POR_PAGINA))
   const pagina = Math.min(Math.max(1, Math.trunc(Number(params.pagina)) || 1), paginas)
   const enPagina = codigos.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
-  const sinEtapas = todos.filter((c) => c.etapas === 0).length
+  const sinEtapas = todos.filter(esperaEtapas).length
   // Los indicadores filtran sin soltar la búsqueda ni el área puestas.
   const ver = (valor: string) => {
     const query = new URLSearchParams({ ...(q ? { q } : {}), ...(area ? { area } : {}), ver: valor })
@@ -142,7 +144,7 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
           opciones={[
             { valor: null, etiqueta: `Todos (${delArea.length})` },
             ...FILTROS_DE_TIEMPOS.map((f) => ({ valor: f.valor, etiqueta: `${f.etiqueta} (${cuantos(f.semaforo)})` })),
-            { valor: 'sin-etapas', etiqueta: `Sin etapas (${delArea.filter((c) => c.etapas === 0).length})` },
+            { valor: 'sin-etapas', etiqueta: `Sin etapas (${delArea.filter(esperaEtapas).length})` },
             { valor: 'pasan-la-entrega', etiqueta: `Pasan la entrega (${delArea.filter((c) => c.dias_pasa_entrega !== null).length})` },
           ]}
         />
@@ -234,7 +236,9 @@ function Fila({ c, hoy }: { c: CodigoConTiempos; hoy: string }) {
         </p>
         <p className="text-xs text-texto">
           {c.etapas === 0 ? (
-            <span className="text-texto-suave">Sin etapas: Recursos Humanos las reparte al abrir el código</span>
+            <span className="text-texto-suave">
+              {yaNoEsperaEtapas(c) ? 'Sin etapas: su OT ya está terminada' : 'Sin etapas: Recursos Humanos las reparte al abrir el código'}
+            </span>
           ) : (
             <>
               <span className="tabular">
