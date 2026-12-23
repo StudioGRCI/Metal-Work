@@ -320,7 +320,7 @@ comprobar(
   // En Códigos internos el recibo suma al costo de su código, por su bruto (migración 20261016100000).
   const enCodigo = `/codigos-internos/detalle?${new URLSearchParams({ codigo: codigo.toUpperCase() })}`
   await pagina.goto(`${BASE}/codigos-internos?${new URLSearchParams({ q: codigo })}`, { waitUntil: 'networkidle' })
-  const filaCodigo = limpio(await pagina.locator(`a[href="${enCodigo}"]`).first().textContent().catch(() => ''))
+  const filaCodigo = limpio(await pagina.locator(`article[data-codigo="${codigo.toUpperCase()}"]`).first().textContent().catch(() => ''))
   comprobar(filaCodigo.includes('Otros subcontratos S/ 2,000.00'), `la lista de Códigos internos suma el recibo por su bruto (${filaCodigo.slice(0, 160)})`)
   await pagina.goto(`${BASE}${enCodigo}&vista=costeo`, { waitUntil: 'networkidle' })
   const reciboEnCodigo = limpio(await pagina.locator(`[data-recibo="${numeroRecibo}"]`).textContent().catch(() => ''))

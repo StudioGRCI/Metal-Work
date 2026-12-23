@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { cache } from 'react'
+
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { BUCKET_IMAGENES_CODIGO, type ImagenDeCodigo, type ImagenLeida } from '@/lib/dominio/imagen-de-codigo'
@@ -58,11 +60,11 @@ export async function imagenesParaVer(codigos: readonly string[]): Promise<Map<s
   )
 }
 
-/** La de un solo código, para su ficha. */
-export async function imagenDelCodigo(codigo: string): Promise<ImagenLeida> {
+/** La de un solo código, para su ficha. Una lectura por petición: la piden el encabezado y la pestaña Archivos. */
+export const imagenDelCodigo = cache(async (codigo: string): Promise<ImagenLeida> => {
   const imagenes = await imagenesParaVer([codigo])
   return imagenes === null ? 'sin-leer' : (imagenes.get(normalizarCodigo(codigo)) ?? null)
-}
+})
 
 /** Si esta cuenta abre el PDF completo del diseño (`ve_pdf_de_codigos`, la misma puerta que el archivo). */
 async function veElPdf(): Promise<boolean> {
