@@ -17,7 +17,7 @@ import { chromium } from 'playwright-core'
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 if (!CLAVE) throw new Error('Falta BANCO_CLAVE')
-const base = new pg.Client({ host: '/tmp', port: 5433, user: 'root', database: process.env.BANCO_BASE ?? 'mw_demo' })
+const base = new pg.Client({ host: process.env.PGHOST ?? '/tmp', port: Number(process.env.PGPORT ?? 5433), user: process.env.PGUSER ?? 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
 await base.connect()
 const q = async (s, v = []) => (await base.query(s, v)).rows
 const res = []

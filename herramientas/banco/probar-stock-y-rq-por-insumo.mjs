@@ -196,10 +196,11 @@ const ir = (pagina, ruta) => pagina.goto(`${BASE}${ruta}`, { waitUntil: 'network
   const suMenu = await menu(pagina)
   const supervision = suMenu.find((g) => g.grupo === 'Supervisión')?.items ?? []
   console.log('    menú de Supervisión:', supervision.join(' · '))
-  // Justo después, no «al final»: desde A.1 le siguen las Observaciones de calidad.
+  // Después, no «al final»: desde A.1 le siguen las Observaciones de calidad, y desde el gasto
+  // operativo (entrega 2) lo que gastó su área va entre los dos.
   // Y por el comienzo del texto: el ítem lleva pegado su globo («Requerimientos1»).
   const enQue = (titulo) => supervision.findIndex((i) => i.startsWith(titulo))
-  comprobar(enQue('Stock en almacén') >= 0 && enQue('Stock en almacén') === enQue('Requerimientos') + 1,
+  comprobar(enQue('Stock en almacén') >= 0 && enQue('Requerimientos') >= 0 && enQue('Stock en almacén') > enQue('Requerimientos'),
     'el supervisor tiene «Stock en almacén» después de Requerimientos')
 
   await ir(pagina, '/almacen/stock')
@@ -240,8 +241,8 @@ const ir = (pagina, ruta) => pagina.goto(`${BASE}${ruta}`, { waitUntil: 'network
   await contexto.close()
 
   const telefono = await entrar(CUENTAS.supervisor, 390)
-  // Sin el número del aviso que lleva al lado («1Reporte»).
-  const tabs = (await pestanas(telefono.pagina)).map((t) => t?.replace(/^\d+/, ''))
+  // Sin el número del aviso que lleva al lado («1Reporte», «9+Planos»).
+  const tabs = (await pestanas(telefono.pagina)).map((t) => t?.replace(/^\d+\+?/, ''))
   console.log('    pestañas del teléfono:', tabs.join(' · '))
   // Desde el 2026-10-20 (orden de DKS) las cuatro de abajo son Reporte, Planos,
   // Subcontratos y RQ; el stock queda en «Más», después de sus requerimientos.

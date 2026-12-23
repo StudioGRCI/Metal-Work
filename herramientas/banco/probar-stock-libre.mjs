@@ -173,7 +173,10 @@ async function filaDelStock(pagina) {
   const { pagina, contexto, errores } = await entrar(CUENTAS.almacen)
   // Sin el número de pendientes que lleva al lado («Kardex1»).
   const deAlmacen = ((await menu(pagina)).find((g) => g.grupo === 'Almacén')?.items ?? []).map((t) => t?.replace(/\d+\+?$/, ''))
-  comprobar(deAlmacen.join(',') === 'Kardex,Stock en almacén', `su menú «Almacén»: ${deAlmacen.join(' · ')}`)
+  // En el mismo grupo que el kardex, que va primero. Entre los dos entraron el inventario, los
+  // préstamos, las compras y la reposición: el menú entero no es lo que prueba este recorrido.
+  comprobar(deAlmacen[0] === 'Kardex' && deAlmacen.filter((t) => t === 'Stock en almacén').length === 1,
+    `su menú «Almacén» trae «Stock en almacén» después del kardex: ${deAlmacen.join(' · ')}`)
 
   await ir(pagina, '/requerimientos/atencion')
   const filaRq = (n) => pagina.locator('tr', { hasText: n })
@@ -257,7 +260,8 @@ comprobar(Number(despues.libre) === E - 7 && Number(despues.separado) === 7,
 // ============================================ 2. Requerimientos y Administración, sin el kardex
 for (const [puesto, grupo, migas] of [
   ['requerimientos', 'Consultas', 'Requerimientos'],
-  ['administracion', 'Requerimiento de Administración', 'Requerimientos'],
+  // Desde la lista de Administración del 12/12, lo de planta va aparte y plegado.
+  ['administracion', 'Compras de planta', 'Requerimientos'],
 ]) {
   const { pagina, contexto, errores } = await entrar(CUENTAS[puesto])
   const items = (await menu(pagina)).find((g) => g.grupo === grupo)?.items ?? []

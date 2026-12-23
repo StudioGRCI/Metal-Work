@@ -67,9 +67,9 @@
  *      que no se confirmó) y queda una sola versión. (En el monitor; arma un
  *      plano de banco en una orden abierta.)
  *
- * Tesorería: la captura en JPG que quedó sin respuesta y después una PNG deja
- * la cuenta con la PNG y sin la JPG suelta; tras el rechazo, el cursor va al
- * aviso. (En el monitor.)
+ * Tesorería: la captura en JPG que quedó sin respuesta y después una PNG: la
+ * base dice que la cuenta ya quedó la primera vez, con la JPG, y la PNG no
+ * queda suelta; tras el rechazo, el cursor va al aviso. (En el monitor.)
  *
  * Arma lo suyo en la base del banco con el sello de la corrida: archivos
  * QA-SUELTO-…, comprobantes de «QA proveedor …» y cuentas «QA CAJA …». Al
@@ -534,12 +534,14 @@ async function otroArchivoTrasLaRespuestaPerdida(viewport) {
   await contexto.close()
 }
 
-// ------------------------------------------------- 2c. la caja cambia de captura tras una respuesta perdida
+// ------------------------------------------------- 2c. otra captura de la caja tras una respuesta perdida
 // Tesorería da de alta una cuenta con su captura en JPG; la acción entra y sus
 // dos respuestas se pierden. En la misma ventana elige una captura PNG y la
-// envía: la cuenta queda con la PNG, y la JPG, que ya nadie nombra, no queda
-// suelta en Storage. También si la primera subida de la PNG se corta y el ok
-// llega en el envío siguiente.
+// envía: el alta repetida con algo cambiado no corrige la cuenta en silencio
+// (`p_alta`, migración 20261023200000). La ventana dice que ya quedó la primera
+// vez y solo se cierra; la cuenta sigue con la JPG y la PNG, que nadie nombra,
+// no queda suelta en Storage. También si la primera subida de la PNG se corta y
+// la respuesta llega en el envío siguiente.
 const JPEG_MINIMO = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64')
 async function laCapturaDeOtroTipoEnLaCaja(viewport) {
   const tam = nombreDe(viewport)
@@ -606,16 +608,22 @@ async function laCapturaDeOtroTipoEnLaCaja(viewport) {
       segunda = await avisos()
       await boton.click()
     }
+    // La base ya tiene la cuenta: se dice sin rojo, y la ventana solo se cierra.
+    const yaQuedo = v.locator('[data-ya-entro]')
+    await yaQuedo.waitFor({ timeout: 30000 }).catch(() => {})
+    const dicho = limpio(await yaQuedo.innerText().catch(() => avisos()))
+    const sinEnviar = (await boton.count()) === 0
+    await v.locator('form').getByRole('button', { name: 'Cerrar', exact: true }).click({ timeout: 5000 }).catch(() => {})
     const cerro = await esperar(async () => !(await v.isVisible()), 30000)
     await p.unrouteAll({ behavior: 'ignoreErrors' })
-    // El borrado de la JPG va después del ok, sin esperarlo.
     const objetosDe = async () => (await base.query(`select name from storage.objects where bucket_id = 'apertura-caja' and name like $1`, [`${cuentaId}/%`])).rows.map((o) => o.name)
     await esperar(async () => (await objetosDe()).length === 1, 25000)
     const cuenta = await uno('select apertura_ruta as ruta from public.cajas where id = $1', [cuentaId])
     const objetos = await objetosDe()
-    comprobar(/Vuelve a intentar ahora/.test(primera) && (caso === 'directo' || /Revisa la señal/.test(segunda)) && conJpg?.ruta?.endsWith('.jpg') && cerro
-      && cuenta?.ruta?.endsWith('.png') && objetos.length === 1 && objetos[0] === cuenta.ruta,
-      `[Tesorería ${tam}] ${caso}: la captura en JPG quedó sin respuesta y después se envía una PNG: la cuenta queda con la PNG y la JPG no queda suelta («${primera}»${segunda ? ` / «${segunda}»` : ''}; antes ${conJpg?.ruta?.split('.').pop() ?? 'sin cuenta'}, después ${cuenta?.ruta?.split('.').pop() ?? 'sin cuenta'}; en Storage ${objetos.map((o) => o.split('.').pop()).join(', ') || 'nada'})`)
+    comprobar(/Vuelve a intentar ahora/.test(primera) && (caso === 'directo' || /Revisa la señal/.test(segunda)) && conJpg?.ruta?.endsWith('.jpg')
+      && dicho.startsWith('Esta cuenta ya quedó registrada la primera vez que la enviaste.') && dicho.includes('Si cambiaste algo después, no se guardó') && sinEnviar && cerro
+      && cuenta?.ruta === conJpg.ruta && objetos.length === 1 && objetos[0] === cuenta.ruta,
+      `[Tesorería ${tam}] ${caso}: la captura en JPG quedó sin respuesta y después se envía una PNG: dice que la cuenta ya quedó la primera vez, sigue con la JPG y la PNG no queda suelta («${primera}»${segunda ? ` / «${segunda}»` : ''} / «${dicho}»; antes ${conJpg?.ruta?.split('.').pop() ?? 'sin cuenta'}, después ${cuenta?.ruta?.split('.').pop() ?? 'sin cuenta'}; en Storage ${objetos.map((o) => o.split('.').pop()).join(', ') || 'nada'})`)
     if (caso === 'directo') {
       comprobar(cursorEnElAviso && botonALaVista,
         `[Tesorería ${tam}] tras el rechazo, el cursor va al aviso y el botón queda a la vista, sin rodar (cursor ${cursorEnElAviso ? 'sí' : 'no'}, botón ${botonALaVista ? 'sí' : 'no'})`)
@@ -979,8 +987,11 @@ async function loEscritoSeQuedaEnLaCotizacion(viewport) {
 }
 
 // ------------------------------------------------- 1c. la factura vacía de la OC directa
-// Toda acción de servidor se corta: no se emite ninguna OC. Pasa solo la
-// pregunta de la ventana al abrirse (`consultarEnvio`), que lee y no registra.
+// Toda acción de servidor se corta: no se emite ninguna OC. Pasan solo las que
+// leen y no registran: la pregunta de la ventana al abrirse (`consultarEnvio`) y
+// la de lo que ya está abierto para el material elegido (`abiertosDelMaterial`,
+// la lista de sus ids), que se hace desde la entrega 4 (#399).
+const esLoAbiertoDelMaterial = (cuerpo) => /^\[\["[0-9a-f-]{36}"(?:,"[0-9a-f-]{36}")*\]\]$/.test((cuerpo ?? '').trim())
 async function facturaVaciaEnLaOcDirecta(viewport) {
   const tam = nombreDe(viewport)
   const { pagina: p, contexto } = await entrar('logistica.local@metalwork.test', viewport)
@@ -988,7 +999,7 @@ async function facturaVaciaEnLaOcDirecta(viewport) {
   let acciones = 0
   await p.route('**/*', (r) => {
     const q = r.request()
-    if (q.method() === 'POST' && q.headers()['next-action'] && !esConsultaDelEnvio(q.postData(), 'orden_compra')) {
+    if (q.method() === 'POST' && q.headers()['next-action'] && !esConsultaDelEnvio(q.postData(), 'orden_compra') && !esLoAbiertoDelMaterial(q.postData())) {
       acciones++
       return r.abort('failed')
     }
@@ -1213,9 +1224,12 @@ async function loLeidoSeVaConElArchivo(viewport) {
   await r.locator('#adq-moneda').selectOption('PEN')
   await r.locator('#adq-documento').selectOption(doc.id)
   await esperar(async () => (await casillaR.isChecked()), 10000)
-  // El PDF y la factura de Logística son de facturas distintas: se dice.
-  const distintas = r.getByText(/y la de Logística es la .*: revisa que sean la misma\./)
-  comprobar(await esperar(async () => (await distintas.count()) > 0, 15000),
+  // El PDF y la factura anexada son de facturas distintas: se dice, con quién la
+  // anexó (Logística, o el área que emitió la OC: migración 20261204800000).
+  const anexa = (await uno(`select coalesce(a.nombre, 'Logística') as nombre from public.ordenes_compra_materiales o
+                              left join public.areas a on a.id = o.area_id where o.id = $1`, [oc.orden_compra_id])).nombre
+  const distintas = r.getByText(`El PDF es la factura F007-777 y la que anexó ${anexa} es la`).filter({ hasText: 'revisa que sean la misma.' })
+  comprobar(await esperar(async () => (await distintas.count()) === 1, 15000),
     `[Contabilidad ${tam}] el PDF de otra factura que la de Logística se avisa: «${limpio(await distintas.first().innerText().catch(() => ''))}»`)
   await r.locator('#adq-documento').selectOption('')
   await r.waitForTimeout(800)
@@ -1586,14 +1600,55 @@ async function sembrarFacturaDeLogistica(ordenCompraId, tam) {
 }
 
 // ------------------------------------------------- 2. la conexión que se pierde al anotar
+/**
+ * Una orden abierta sin cotización, la que cambia su PDF. En la base de
+ * demostración toda OT en taller nace de su cotización (así trabaja la planta) y no
+ * hay ninguna: se arma como en la vida real, con la cuenta de cada puesto.
+ * Administración la registra con el PDF de su papel (la que se crea en el
+ * sistema no lo cambia) y Gerencia la aprueba.
+ */
+async function ordenAbiertaSinCotizacion() {
+  // La que más PDF tiene, para no tocar la de uno solo que usan las otras pruebas.
+  const abierta = () => uno(`select o.id, o.numero from public.ordenes_trabajo o
+                              where o.cotizacion_pdf_id is null and o.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA', 'BORRADOR')
+                              order by (select count(*) from public.ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN') desc, o.numero
+                              limit 1`)
+  const ya = await abierta()
+  if (ya) return ya
+  const { orden, archivo, cliente, sede, libre } = await uno(`select gen_random_uuid() as orden, gen_random_uuid() as archivo,
+      (select id from public.clientes order by razon_social limit 1) as cliente, (select id from public.sedes order by codigo limit 1) as sede,
+      (select n from generate_series(7000, 7999) n where not exists (select 1 from public.ordenes_trabajo o where o.numero like n || '-%') order by n desc limit 1) as libre`)
+  const ruta = `ot/${orden}/${archivo}.pdf`
+  const como = async (correo, hacer) => {
+    await base.query('begin')
+    try {
+      const { id } = await uno('select id from public.usuarios where correo = $1', [correo])
+      await base.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: id, role: 'authenticated' })])
+      await base.query('set local role authenticated')
+      const r = await hacer(id)
+      await base.query('commit')
+      return r
+    } catch (e) {
+      await base.query('rollback')
+      throw e
+    }
+  }
+  await como('administracion.local@metalwork.test', async (yo) => {
+    await base.query(`insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+                      values ('adjuntos-ot', $1, $2::uuid, $2::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 900))`, [ruta, yo])
+    await base.query(`select public.registrar_orden_sin_cotizacion(p_orden => $1, p_numero => $2, p_cliente => $3, p_unidad => null, p_sede => $4,
+                               p_tipo_carroceria => null, p_tipo_trabajo => 'REPARACION', p_prioridad => 'NORMAL', p_descripcion => $5,
+                               p_especificaciones => null, p_inicio => null, p_fin => null, p_entrega => null, p_responsable => null, p_observaciones => null,
+                               p_ruta_pdf => $6, p_nombre_pdf => 'QA-ORDEN-SIN-COTIZACION.pdf', p_tamano_pdf => 900)`,
+      [orden, String(libre), cliente, sede, 'Orden sin cotización del banco', ruta])
+  })
+  await como('gerencia.local@metalwork.test', () => base.query(`update public.ordenes_trabajo set estado = 'APROBADA' where id = $1`, [orden]))
+  return abierta()
+}
+
 async function conexionQueSePierde(viewport) {
   const tam = nombreDe(viewport)
-  // Una orden abierta sin cotización con PDF: la que más tiene, para no tocar
-  // la de un solo PDF que usan las otras pruebas.
-  const orden = await uno(`select o.id, o.numero from public.ordenes_trabajo o
-                            where o.cotizacion_pdf_id is null and o.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA', 'BORRADOR')
-                            order by (select count(*) from public.ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN') desc, o.numero
-                            limit 1`)
+  const orden = await ordenAbiertaSinCotizacion()
   if (!orden) return comprobar(false, `[Administración ${tam}] hay una orden abierta sin cotización`)
   const { pagina: p, contexto } = await entrar('administracion.local@metalwork.test', viewport)
   await ir(p, `/ordenes/${orden.id}`)

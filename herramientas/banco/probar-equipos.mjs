@@ -39,7 +39,7 @@ function comprobar(cond, texto) {
   if (!cond) fallas.push(texto)
 }
 
-const base = new pg.Client({ host: '/tmp', port: 5433, user: 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
+const base = new pg.Client({ host: process.env.PGHOST ?? '/tmp', port: Number(process.env.PGPORT ?? 5433), user: process.env.PGUSER ?? 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
 await base.connect()
 const una = async (sql, valores = []) => (await base.query(sql, valores)).rows[0]
 const cuenta = async (correo) => (await una('select id from public.usuarios where correo = $1', [correo])).id

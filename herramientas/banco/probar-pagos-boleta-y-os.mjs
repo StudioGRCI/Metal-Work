@@ -1236,10 +1236,16 @@ let pagoId
   comprobar(primera?.monto === 61.5 && primera.deja_pagada === false, 'la base la guarda sin «queda pagada»')
   await t.pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
   const tarjetaDev = await abrir(ocDev)
-  const textoDev = limpio(await tarjetaDev.textContent())
+  // Desde el #239 la tarjeta lista además qué falta y de quién: a Logística solo le toca la boleta del proveedor, que no
+  // traba el pago. Fuera de esa lista, nada nombra a Logística: la OC no se corrige, se paga lo que falta.
+  const lista = tarjetaDev.locator('[data-lo-que-falta] > li')
+  const falta = await lista.evaluateAll((l) => l.map((e) => `${e.getAttribute('data-falta-de')}${e.hasAttribute('data-traba') ? ' (traba)' : ''}: ${e.textContent}`))
+  const textoDev = (await lista.allTextContents()).reduce((t, de) => t.replace(limpio(de), ''), limpio(await tarjetaDev.textContent()))
   comprobar(textoDev.includes('El proveedor devolvió S/ 61.50 de lo pagado y a la OC le faltan S/ 61.50, que se pagan aquí.') && !textoDev.includes('Logística')
       && (await tarjetaDev.locator('[data-pagar-compra]').count()) === 1,
     `la tarjeta lo dice y deja pagar lo que falta: «${textoDev.slice(0, 320)}»`)
+  comprobar(falta.length === 2 && falta[0].startsWith('Logística: Falta la boleta del proveedor') && falta[1].startsWith('Tesorería: Falta el pago, con su voucher'),
+    `y de lo que falta, a Logística solo le toca la boleta, sin trabar el pago: «${falta.map(limpio).join(' · ')}»`)
 
   // Se registró mal: era cobro de más. Anulada, la OC vuelve a estar pagada; registrada otra vez con «Sí», queda pagada.
   await tarjetaDev.locator(`[data-anular-devolucion="${primera?.id}"]`).click()

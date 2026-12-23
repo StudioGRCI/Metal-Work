@@ -857,22 +857,53 @@ mkdirSync(archivos, { recursive: true })
 // cotización, y varias partes de esta prueba piden una sin cotización (la de
 // antes del plan manual). Si el banco no la trae, se siembra una en proceso,
 // con las etapas de la tolva, con los disparadores apagados: solo en el banco.
-if (!(await consulta(`select 1 from ordenes_trabajo where cotizacion_pdf_id is null
-                        and estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA', 'BORRADOR') limit 1`)).length) {
+let ordenesSembradas = 0
+async function sembrarOrdenSinCotizacion({ conEtapas = true } = {}) {
   const [modelo] = await consulta(`select o.id, o.cliente_id, o.sede_id, o.tipo_carroceria_id from ordenes_trabajo o
                                     where o.estado = 'EN_PROCESO' order by o.numero limit 1`)
   if (!modelo) throw new Error('El banco no tiene una OT en proceso: rehaz la base con preparar.sh.')
+  const vez = ordenesSembradas++
+  const numero = `${sello}${8 + vez}-2026`
   await base.query('begin')
   await base.query('set local session_replication_role = replica')
   const [unidad] = (await base.query(`insert into public.unidades (cliente_id, placa, tipo_vehiculo) values ($1, $2, 'CAMION') returning id`,
-    [modelo.cliente_id, `CRN-${sello.slice(-3)}`])).rows
+    [modelo.cliente_id, `CR${String.fromCharCode(78 + vez)}-${sello.slice(-3)}`])).rows
   const [orden] = (await base.query(`insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_carroceria_id, estado, descripcion, fecha_inicio_real)
       values ($1, $2, $3, $4, $5, 'EN_PROCESO', 'Orden sin cotización del banco', now() - interval '3 days') returning id`,
-    [`${sello}8-2026`, modelo.cliente_id, unidad.id, modelo.sede_id, modelo.tipo_carroceria_id])).rows
-  await base.query(`insert into public.ot_etapas (orden_id, etapa_catalogo_id, estado, orden_secuencia, area_id, peso_pct, nombre, requiere_inspeccion)
+    [numero, modelo.cliente_id, unidad.id, modelo.sede_id, modelo.tipo_carroceria_id])).rows
+  if (conEtapas) await base.query(`insert into public.ot_etapas (orden_id, etapa_catalogo_id, estado, orden_secuencia, area_id, peso_pct, nombre, requiere_inspeccion)
       select $1, e.etapa_catalogo_id, 'PENDIENTE', e.orden_secuencia, e.area_id, e.peso_pct, e.nombre, e.requiere_inspeccion
         from ot_etapas e where e.orden_id = $2`, [orden.id, modelo.id])
   await base.query('commit')
+  return { id: orden.id, numero }
+}
+if (!(await consulta(`select 1 from ordenes_trabajo where cotizacion_pdf_id is null
+                        and estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA', 'BORRADOR') limit 1`)).length) await sembrarOrdenSinCotizacion()
+/**
+ * Una orden sin cotización que todavía no tiene su PDF. Solo las de antes de que
+ * la base lo pidiera al registrarla (`registrar_orden_sin_cotizacion`), y la de
+ * la demostración ya lo trae: cada parte que sube uno gasta la que hay, y las
+ * siguientes, o la segunda corrida, se quedaban sin ninguna. Se siembra otra.
+ */
+async function ordenSinPdf() {
+  const [ya] = await consulta(`select o.id, o.numero from ordenes_trabajo o
+                                where o.cotizacion_pdf_id is null and o.estado not in ('ANULADA', 'ENTREGADA', 'FACTURADA')
+                                  and not exists (select 1 from ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN') order by o.numero desc limit 1`)
+  return ya ?? sembrarOrdenSinCotizacion()
+}
+
+/**
+ * Una orden con la ficha de taller en su pantalla para Administración, y con
+ * lugar para dos pasos más (numero va de 1 a 40: en un banco que se usa muchas
+ * veces la primera se llena y la corrida abortaba, R39). La OT con código la
+ * lleva en Códigos internos (20261026160000, `acceso-orden.ts`) y su pestaña
+ * no abre: tiene que ser una sin cotización, y no la primera que salga.
+ */
+async function ordenConFichaDeTaller() {
+  const [ya] = await consulta(`select o.id from ordenes_trabajo o
+                                where o.cotizacion_pdf_id is null and o.estado not in ('BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA')
+                                  and coalesce((select max(v.numero) from ot_verificaciones v where v.orden_id = o.id), 0) <= 38 order by o.numero limit 1`)
+  return ya ?? sembrarOrdenSinCotizacion()
 }
 
 /**
@@ -2643,11 +2674,7 @@ if (corre('1s-cronograma-sin-respuesta')) {
 // el PDF quedaba cortado o subido sin anotar (C, H5 y R1 de la trigesimocuarta).
 // Ahora espera a que quede anotado. Se detiene la acción que lo anota.
 if (corre('1s-orden-pdf')) {
-  const [ot] = await consulta(
-    `select o.id, o.numero from ordenes_trabajo o
-     where o.cotizacion_pdf_id is null and o.estado <> 'ANULADA'
-       and not exists (select 1 from ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN') order by o.numero desc limit 1`,
-  )
+  const ot = await ordenSinPdf()
   const nombre = `orden-espera-${sello}.pdf`
   const [{ id: yo }] = await consulta(`select id from usuarios where correo = $1`, [CUENTAS.administracion])
   const [{ t: desde }] = await consulta(`select now() as t`)
@@ -3171,9 +3198,7 @@ if (corre('1u-rechazo-se-queda')) {
 // en el acto o no sale, y el encabezado dice que entró. El otro envío es el
 // PDF de una orden, que se corta sin llegar.
 if (corre('1u-ida-otra-pantalla')) {
-  const [ot] = await consulta(`select o.id, o.numero from ordenes_trabajo o
-                               where o.cotizacion_pdf_id is null and o.estado not in ('ANULADA', 'ENTREGADA', 'FACTURADA')
-                                 and not exists (select 1 from ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN') order by o.numero desc limit 1`)
+  const ot = await ordenSinPdf()
   const [cot] = await aprobadasSinOt(1)
   const [libre] = await numerosLibres(1)
   const [{ t: desde }] = await consulta(`select now() as t`)
@@ -3232,10 +3257,12 @@ if (corre('1u-ida-otra-pantalla')) {
 // uno (Y2 de la trigesimosexta). Ahora se dicen mientras se está en la orden.
 if (corre('1u-pdf-aviso')) {
   // Una con un PDF o ninguno, y si lo tiene, subido por Administración: el de otra cuenta no lo ve, y no lo cambia.
-  const [ot] = await consulta(`select o.id, o.numero, (select count(*) from ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN')::int n
+  const [conUnoOSinPdf] = await consulta(`select o.id, o.numero, (select count(*) from ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN')::int n
                                from ordenes_trabajo o where o.cotizacion_pdf_id is null and o.estado not in ('ANULADA', 'ENTREGADA', 'FACTURADA')
                                  and not exists (select 1 from ot_adjuntos a where a.orden_id = o.id and a.subido_por is distinct from (select id from usuarios where correo = $1))
                                order by case (select count(*) from ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN') when 1 then 0 when 0 then 1 else 2 end, o.numero desc limit 1`, [CUENTAS.administracion])
+  // La que una corrida cortada dejó con dos no sirve: se usa otra.
+  const ot = conUnoOSinPdf?.n <= 1 ? conUnoOSinPdf : { ...(await ordenSinPdf()), n: 0 }
   const pdfs = async () => Number((await consulta(`select count(*) n from ot_adjuntos where orden_id = $1 and tipo = 'ORDEN'`, [ot.id]))[0].n)
   const { pagina, contexto, errores } = await entrar(CUENTAS.administracion, { width: 1280, height: 900 })
   if (!ot || ot.n > 1) {
@@ -3332,6 +3359,11 @@ if (corre('1v-ver-su-tarjeta-en-camino')) {
     // B vuelve sin su PDF: el botón se enciende sin moverse (el motivo va en su
     // renglón; al lado, el botón saltaba al encenderse; D2 de la trigesimoctava)
     // y lleva a la tarjeta de A, con un solo «#».
+    // Se mide con el encabezado a la vista: la tarjeta de A sale de la lista al
+    // volver B, y con la página bajada el navegador corre lo de arriba, fuera de
+    // la vista, para no mover lo que se mira.
+    await pagina.evaluate(() => window.scrollTo(0, 0))
+    await pagina.waitForTimeout(300)
     const cajaApagado = await ver.boundingBox()
     corte.soltarLa('adjuntos-ot/ot/')
     const encendido = await hasta(() => ver.isEnabled().catch(() => false), Boolean, 20000)
@@ -3898,8 +3930,14 @@ async function clienteLleno(pagina, razon, numero) {
 /** El enlace a `href` que se ve (el menú lateral o la barra de abajo). */
 async function enlaceVisible(pagina, href) {
   const enlaces = pagina.locator(`a[href="${href}"]`)
-  const visible = await enlaces.evaluateAll((l) => l.findIndex((a) => a.checkVisibility()))
-  return enlaces.nth(Math.max(visible, 0))
+  const aLaVista = () => enlaces.evaluateAll((l) => l.findIndex((a) => a.checkVisibility()))
+  if ((await aLaVista()) < 0) {
+    // Los grupos de consulta del menú nacen plegados (`pliegue` en `navegacion.ts`;
+    // para Administración, «Consultas», donde está Clientes): se abre el suyo, como la persona.
+    const grupo = pagina.locator('nav[aria-label="Menú principal"] [data-grupo]').filter({ has: pagina.locator(`a[href="${href}"]`) })
+    await grupo.locator('button[aria-expanded="false"]').first().click({ timeout: 5000 }).catch(() => {})
+  }
+  return enlaces.nth(Math.max(await aLaVista(), 0))
 }
 
 if (corre('1x-la-que-sale-se-lleva-la-linea')) {
@@ -4897,6 +4935,13 @@ if (corre('1za-gasto-ya-habia-quedado')) {
     await quieta(pagina)
     let form = await abrir()
     const vacio = (await form.locator('#gasto-monto').inputValue()) === ''
+    // Adelante devuelve la página a donde estaba, y con los gastos de la corrida
+    // anterior en la lista eso ya son más de los 80 px que la línea corrige: a
+    // quien bajó más no se la mueve (`ida-que-no-salio.tsx`). Se la deja bajada
+    // unos pocos, que es cuando tiene que subir a la vista.
+    await pagina.evaluate(() => window.scrollTo(0, 60))
+    await pagina.waitForTimeout(300)
+    const bajada = await pagina.evaluate(() => Math.round(window.scrollY))
     corte.soltar()
     const dice = await hasta(() => idaQueNoSalio(pagina), (t) => t.startsWith(YA), 15000)
     await pagina.waitForTimeout(1500)
@@ -4905,8 +4950,8 @@ if (corre('1za-gasto-ya-habia-quedado')) {
     const aLaVista = await lineaALaVista(pagina)
     const montos = await gastos(marcaA)
     await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1za-gasto-ya-habia-quedado.png') })
-    comprobar(primero === FALLO_DEL_SERVIDOR && vacio && dice === YA && sigue === YA && tono === 'ya-habia-quedado' && aLaVista && montos.join() === '10.00' && pagina.url().replace(BASE, '') === direccion && (await mismoDocumento(pagina)),
-      `[Diseño 1280] 1za-gasto-ya-habia-quedado. el reenvío cambiado que vuelve con el formulario vuelto a montar por Atrás y Adelante: arriba dice que el primero ya había quedado y lo cambiado no, sin enlace, y no se va sola (primero «${primero}»; vacío ${vacio}; «${sigue}», ${tono}, a la vista ${aLaVista}; ${montos.join(', ')})`)
+    comprobar(primero === FALLO_DEL_SERVIDOR && vacio && dice === YA && sigue === YA && tono === 'ya-habia-quedado' && bajada > 0 && aLaVista && montos.join() === '10.00' && pagina.url().replace(BASE, '') === direccion && (await mismoDocumento(pagina)),
+      `[Diseño 1280] 1za-gasto-ya-habia-quedado. el reenvío cambiado que vuelve con el formulario vuelto a montar por Atrás y Adelante: arriba dice que el primero ya había quedado y lo cambiado no, sin enlace, y no se va sola (primero «${primero}»; vacío ${vacio}; «${sigue}», ${tono}, con la página bajada ${bajada} px a la vista ${aLaVista}; ${montos.join(', ')})`)
     // Otro gasto desde el formulario de ahora: entra, y se lleva la línea.
     const marcaB = `QA_ZAG_B_${sello}`
     form = await abrir()
@@ -5412,32 +5457,32 @@ if (corre('1zb-subvista')) {
 }
 
 // Dos formularios sin nombre propio en la misma pantalla (el informe semanal
-// del colaborador de Diseño): el rechazo de la tarea dicho arriba se iba con el
-// envío de la entrega (R8 de realización); y con la página bajada, la línea
+// del colaborador de Diseño): el rechazo de la actividad dicho arriba se iba con
+// el envío del otro (R8 de realización); y con la página bajada, la línea
 // llegaba tapada por la barra de arriba (E de la crítica). Cada línea es de su
-// formulario, y la que cae bajo la barra sube a la vista.
+// formulario, y la que cae bajo la barra sube a la vista. El otro era la entrega
+// de planos; desde las observaciones de Diseño (20261106100000) el colaborador
+// ya no la registra ni planifica, y el otro es el contenido del informe.
 if (corre('1zb-dos-sin-nombre')) {
-  const componente = `QA_ZBD tarea ${sello}`
-  const entrega = `QA_ZBD entrega ${sello}`
-  const tareas = async () => (await consulta(`select count(*)::int n from diseno_tareas where componente = $1`, [componente]))[0].n
-  const entregas = async () => (await consulta(`select count(*)::int n from diseno_entregas_planos where tipo_plano = $1`, [entrega]))[0].n
+  const nota = `QA_ZBD actividad ${sello}`
+  const resumen = `QA_ZBD informe ${sello}`
+  const tareas = async () => (await consulta(`select count(*)::int n from diseno_tareas where observacion = $1`, [nota]))[0].n
+  const informes = async () => (await consulta(`select count(*)::int n from diseno_informes where resumen = $1`, [resumen]))[0].n
   const { pagina, contexto, errores, corte } = await entrar(CUENTAS.colaborador, { width: 1280, height: 1100 })
   await ir(pagina, `${BASE}/diseno/informe-semanal`)
   await marcarDocumento(pagina)
-  // Una OT con colaboradores en su equipo, y la tarea con la entrega antes del inicio: la acción la rechaza sin escribir.
+  // Una OT con colaboradores en su equipo, y el componente de puros espacios: el navegador lo deja pasar y la acción lo rechaza sin escribir.
   const tarea = pagina.locator('form', { has: pagina.locator('#tarea-componente') })
   const llenarLaTarea = async () => {
     await elegirOtConColaboradores(pagina, 'tarea')
     await pagina.locator('#tarea-persona').selectOption({ index: 1 })
     await pagina.locator('#tarea-tipo').selectOption({ index: 1 })
-    await pagina.locator('#tarea-componente').fill(componente)
-    await pagina.locator('#tarea-inicio').fill(diaDeLima())
-    await pagina.locator('#tarea-fin').fill(diaDeLima(-1))
-    return pagina.locator('#tarea-ot').inputValue()
+    await pagina.locator('#tarea-componente').fill('   ')
+    await pagina.locator('#tarea-observacion').fill(nota)
   }
-  const ot = await llenarLaTarea()
-  corte.marca = componente
-  await tarea.getByRole('button', { name: 'Registrar tarea' }).click()
+  await llenarLaTarea()
+  corte.marca = nota
+  await tarea.getByRole('button', { name: 'Anotar actividad' }).click()
   await hasta(() => corte.retenidas, (n) => n > 0, 30000)
   // La página bajada hasta el final, y el menú.
   await pagina.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
@@ -5454,34 +5499,31 @@ if (corre('1zb-dos-sin-nombre')) {
   const enY = await pagina.evaluate(() => Math.round(window.scrollY))
   await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1zb-dos-sin-nombre-bajo-la-barra.png') })
   comprobar(/^Lo que enviaste no se guardó\. .+ Volver adonde lo enviaste$/.test(dice) && (await tonoDeLaLinea(pagina)) === 'rechazo' && aLaVista && bajada > 0 && (await mismoDocumento(pagina)),
-    `[Diseño colaborador 1280×1100] 1zb-dos-sin-nombre. la tarea rechazada después de tocar el menú con la página bajada (${bajada} px) lo dice arriba, a la vista y no bajo la barra («${dice}», a la vista ${aLaVista}, en ${enY} px)`)
+    `[Diseño colaborador 1280×1100] 1zb-dos-sin-nombre. la actividad rechazada después de tocar el menú con la página bajada (${bajada} px) lo dice arriba, a la vista y no bajo la barra («${dice}», a la vista ${aLaVista}, en ${enY} px)`)
   await pagina.locator('[data-ida-que-no-salio]').getByRole('link', { name: 'Volver adonde lo enviaste' }).click({ timeout: 5000 }).catch(() => {})
   await pagina.waitForURL((u) => u.pathname === '/diseno/informe-semanal', { timeout: 20000 }).catch(() => {})
   await quieta(pagina)
   const motivo = dice.replace(/ Volver adonde lo enviaste$/, '')
   const alVolver = await idaQueNoSalio(pagina)
-  // La otra: la entrega sin ningún área marcada, que también se rechaza.
+  // El otro: el informe con el responsable de puros espacios, que también se rechaza.
   const a0 = corte.acciones
-  await pagina.locator('#entrega-ot').selectOption(ot)
-  await pagina.locator('#entrega-persona').selectOption({ index: 1 })
-  await pagina.locator('#entrega-tipo').fill(entrega)
-  await pagina.locator('#entrega-planos').fill('1')
-  for (const c of await pagina.locator('input[name="entregado_a"]').all()) if (await c.isChecked()) await c.uncheck()
-  const formEntrega = pagina.locator('form', { has: pagina.locator('#entrega-tipo') })
-  await formEntrega.getByRole('button', { name: 'Registrar entrega' }).click()
-  const suAviso = await hasta(() => formEntrega.locator('[role="alert"]').allInnerTexts().then((l) => limpio(l.join(' '))), Boolean, 20000)
+  const informe = pagina.locator('form', { has: pagina.locator('#inf-responsable') })
+  await pagina.locator('#inf-responsable').fill('   ')
+  await pagina.locator('#inf-resumen').fill(resumen)
+  await informe.getByRole('button', { name: 'Guardar informe' }).click()
+  const suAviso = await hasta(() => informe.locator('[role="alert"]').allInnerTexts().then((l) => limpio(l.join(' '))), Boolean, 20000)
   await pagina.waitForTimeout(1000)
-  const trasLaEntrega = await idaQueNoSalio(pagina)
-  comprobar(alVolver === motivo && Boolean(suAviso) && trasLaEntrega === motivo && (await entregas()) === 0,
-    `[Diseño colaborador 1280×1100] 1zb-dos-sin-nombre. la entrega rechazada en la misma pantalla no se lleva el rechazo de la tarea (${corte.acciones - a0} acciones, entrega «${suAviso}», arriba «${trasLaEntrega}»)`)
-  // La tarea misma, enviada otra vez: su línea se va, y su rechazo lo dice el formulario.
+  const trasElInforme = await idaQueNoSalio(pagina)
+  comprobar(alVolver === motivo && Boolean(suAviso) && suAviso !== motivo && corte.acciones > a0 && trasElInforme === motivo && (await informes()) === 0,
+    `[Diseño colaborador 1280×1100] 1zb-dos-sin-nombre. el informe rechazado en la misma pantalla no se lleva el rechazo de la actividad (${corte.acciones - a0} acciones, informe «${suAviso}», arriba «${trasElInforme}»)`)
+  // La actividad misma, enviada otra vez: su línea se va, y su rechazo lo dice el formulario.
   await llenarLaTarea()
-  await tarea.getByRole('button', { name: 'Registrar tarea' }).click()
+  await tarea.getByRole('button', { name: 'Anotar actividad' }).click()
   const suyo = await hasta(() => tarea.locator('[role="alert"]').allInnerTexts().then((l) => limpio(l.join(' '))), Boolean, 20000)
   await pagina.waitForTimeout(1000)
   const alFinal = await idaQueNoSalio(pagina)
   comprobar(Boolean(suyo) && alFinal === '' && (await tareas()) === 0,
-    `[Diseño colaborador 1280×1100] 1zb-dos-sin-nombre. la tarea enviada otra vez se lleva su línea y su rechazo va en el formulario (tarea «${suyo}», arriba «${alFinal}»)`)
+    `[Diseño colaborador 1280×1100] 1zb-dos-sin-nombre. la actividad enviada otra vez se lleva su línea y su rechazo va en el formulario (actividad «${suyo}», arriba «${alFinal}»)`)
   comprobar(errores.length === 0, `[Diseño colaborador 1280×1100] 1zb-dos-sin-nombre. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
   await contexto.close()
 }
@@ -5494,10 +5536,7 @@ if (corre('1zb-dos-sin-nombre')) {
 // reintento, con la página bajada, sube a la vista como el primero: quedaba
 // debajo de la barra (V1 de la crítica, cuadragésima cuarta pasada).
 if (corre('1zb-pdf-de-la-orden')) {
-  const [ot] = await consulta(
-    `select o.id, o.numero from ordenes_trabajo o
-     where not exists (select 1 from ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN') order by o.numero limit 1`,
-  )
+  const ot = await ordenSinPdf()
   const pdfs = async () => (await consulta(`select count(*)::int n from ot_adjuntos where orden_id = $1 and tipo = 'ORDEN'`, [ot?.id ?? null]))[0].n
   const { pagina, contexto, errores, corte } = await entrar(CUENTAS.administracion, { width: 1280, height: 900 })
   await ir(pagina, `${BASE}/ordenes/${ot?.id}`)
@@ -5559,27 +5598,38 @@ if (corre('1zb-pdf-de-la-orden')) {
 // El mismo formulario enviado otra vez con otra casilla marcada: se lo
 // reconocía por las claves del envío, y una casilla de más lo hacía otro; el
 // reenvío entraba y arriba seguía «no se guardó» (R10 de realización,
-// cuadragésima cuarta pasada).
+// cuadragésima cuarta pasada). Era la entrega de planos del informe semanal,
+// que ya no se registra (20261106100000): es el plano nuevo de la orden, que
+// tampoco lleva nombre propio, con «Marcar entregado hoy».
 if (corre('1zb-otra-casilla')) {
-  const entrega = `QA_ZBC entrega ${sello}`
-  const entregas = async () => (await consulta(`select count(*)::int n from diseno_entregas_planos where tipo_plano = $1`, [entrega]))[0].n
-  const { pagina, contexto, errores, corte } = await entrar(CUENTAS.colaborador, { width: 1280, height: 900 })
-  await ir(pagina, `${BASE}/diseno/informe-semanal`)
+  const nota = `QA_ZBC plano ${sello}`
+  const planos = () => consulta(`select fecha_entrega from ot_planos where observacion = $1`, [nota])
+  const { orden, nuevoPlano } = await ordenParaPlanos()
+  // Una orden con código y sin planos propios los lleva en el código y no ofrece crearlos: con uno suyo, sí.
+  await nuevoPlano(`QA-ZBC-0-${sello}`, 'Plano que ya tenía la orden')
+  // El formulario pide a una persona del equipo de Diseño de la orden.
+  await consulta(`insert into ot_equipo_diseno (orden_id, nombre, funcion) values ($1, 'QA banco Diseño', 'COLABORADOR')
+                  on conflict (orden_id, lower(btrim(nombre))) do nothing`, [orden.id])
+  const direccion = `/ordenes/${orden.id}/planos`
+  const { pagina, contexto, errores, corte } = await entrar(CUENTAS.diseno, { width: 1280, height: 900 })
+  await ir(pagina, `${BASE}${direccion}`)
   await marcarDocumento(pagina)
-  const formEntrega = pagina.locator('form', { has: pagina.locator('#entrega-tipo') })
-  const casillas = formEntrega.locator('input[name="entregado_a"]')
-  // Una OT con colaboradores en su equipo.
-  const llenar = async () => {
-    await elegirOtConColaboradores(pagina, 'entrega')
-    await pagina.locator('#entrega-persona').selectOption({ index: 1 })
-    await pagina.locator('#entrega-tipo').fill(entrega)
-    await pagina.locator('#entrega-planos').fill('1')
+  const formulario = pagina.locator('form', { has: pagina.locator('#np-nombre') })
+  const casilla = formulario.locator('input[name="entregar_hoy"]')
+  const llenar = async (nombre) => {
+    await pagina.getByRole('button', { name: 'Nuevo plano', exact: true }).click()
+    await pagina.locator('#np-numero').fill(`QA-ZBC-${sello}`)
+    await pagina.locator('#np-nombre').fill(nombre)
+    await pagina.locator('#np-etapa').selectOption({ index: 1 })
+    await pagina.locator('#np-autor').selectOption({ index: 1 })
+    await pagina.locator('#np-peso').fill('0')
+    await pagina.locator('#np-obs').fill(nota)
   }
-  // Sin ninguna área marcada: la acción la rechaza sin escribir.
-  await llenar()
-  for (const c of await casillas.all()) if (await c.isChecked()) await c.uncheck()
-  corte.marca = entrega
-  await formEntrega.getByRole('button', { name: 'Registrar entrega' }).click()
+  // Sin la casilla y con el nombre de puros espacios: el navegador lo deja pasar y la acción lo rechaza sin escribir.
+  await llenar('   ')
+  const sinMarcar = !(await casilla.isChecked())
+  corte.marca = nota
+  await formulario.getByRole('button', { name: 'Agregar el plano' }).click()
   await hasta(() => corte.retenidas, (n) => n > 0, 30000)
   await (await enlaceVisible(pagina, '/')).click()
   await pagina.waitForTimeout(800)
@@ -5589,21 +5639,20 @@ if (corre('1zb-otra-casilla')) {
   await quieta(pagina)
   const aLaVista = await lineaALaVista(pagina)
   await pagina.locator('[data-ida-que-no-salio]').getByRole('link', { name: 'Volver adonde lo enviaste' }).click({ timeout: 5000 }).catch(() => {})
-  await pagina.waitForURL((u) => u.pathname === '/diseno/informe-semanal', { timeout: 20000 }).catch(() => {})
+  await pagina.waitForURL((u) => u.pathname === direccion, { timeout: 20000 }).catch(() => {})
   await quieta(pagina)
   const alVolver = await idaQueNoSalio(pagina)
-  // Otra vez, ahora con un área: las que vuelvan marcadas o, si no vuelve ninguna, la primera.
-  await llenar()
-  const marcadas = await casillas.evaluateAll((l) => l.filter((c) => c.checked).length)
-  if (marcadas === 0) await casillas.first().check()
-  await formEntrega.getByRole('button', { name: 'Registrar entrega' }).click()
-  const entro = await hasta(entregas, (n) => n === 1, 30000)
+  // Otra vez, con su nombre y la casilla marcada: el envío lleva una clave más que el rechazado.
+  await llenar('Plano de otra casilla del banco')
+  await casilla.check()
+  await formulario.getByRole('button', { name: 'Agregar el plano' }).click()
+  const entro = await hasta(planos, (l) => l?.length === 1, 30000)
   await pagina.waitForTimeout(1500)
   const alFinal = await idaQueNoSalio(pagina)
   await pagina.screenshot({ path: join(CAPTURAS, 'pestana-vieja-1zb-otra-casilla.png') })
-  comprobar(/^Lo que enviaste no se guardó\. .+ Volver adonde lo enviaste$/.test(dice) && aLaVista && alVolver === dice.replace(/ Volver adonde lo enviaste$/, '') && entro === 1 && alFinal === '' && (await mismoDocumento(pagina)),
-    `[Diseño colaborador 1280] 1zb-otra-casilla. la entrega rechazada sin áreas, enviada otra vez con ${Math.max(marcadas, 1)} marcada(s), entra y se lleva su línea («${dice}», al volver «${alVolver}», ${entro} entregas, al final «${alFinal}»)`)
-  comprobar(errores.length === 0, `[Diseño colaborador 1280] 1zb-otra-casilla. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
+  comprobar(sinMarcar && /^Lo que enviaste no se guardó\. .+ Volver adonde lo enviaste$/.test(dice) && aLaVista && alVolver === dice.replace(/ Volver adonde lo enviaste$/, '') && entro?.length === 1 && entro[0].fecha_entrega !== null && alFinal === '' && (await mismoDocumento(pagina)),
+    `[Diseño 1280] 1zb-otra-casilla. el plano rechazado sin la casilla, enviado otra vez con «Marcar entregado hoy», entra y se lleva su línea («${dice}», al volver «${alVolver}», ${entro?.length ?? '?'} planos, entregado ${Boolean(entro?.[0]?.fecha_entrega)}, al final «${alFinal}»)`)
+  comprobar(errores.length === 0, `[Diseño 1280] 1zb-otra-casilla. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
   await contexto.close()
 }
 
@@ -5620,18 +5669,18 @@ if (corre('1zb-otra-fila')) {
   try {
     await ir(pagina, `${BASE}/diseno/informe-semanal`)
     const formTarea = pagina.locator('form', { has: pagina.locator('#tarea-componente') })
-    // Dos tareas de la semana, registradas por la misma persona.
+    // Dos actividades de hoy, anotadas por la misma persona. Antes eran tareas
+    // con inicio y entrega: desde 20261106100000 llevan un solo día.
     for (const componente of [a, b]) {
       await elegirOtConColaboradores(pagina, 'tarea')
       await pagina.locator('#tarea-persona').selectOption({ index: 1 })
       await pagina.locator('#tarea-tipo').selectOption({ index: 1 })
       await pagina.locator('#tarea-componente').fill(componente)
-      await pagina.locator('#tarea-inicio').fill(diaDeLima())
-      await pagina.locator('#tarea-fin').fill(diaDeLima())
-      await formTarea.getByRole('button', { name: 'Registrar tarea' }).click()
+      await pagina.locator('#tarea-fecha').fill(diaDeLima())
+      await formTarea.getByRole('button', { name: 'Anotar actividad' }).click()
       await hasta(() => tarea(componente), (l) => l?.length === 1, 30000)
     }
-    const quitar = (componente) => pagina.getByRole('button', { name: `Quitar la tarea ${componente}` })
+    const quitar = (componente) => pagina.getByRole('button', { name: `Quitar la actividad ${componente}` })
     await quitar(b).waitFor({ timeout: 20000 })
     await quieta(pagina)
     await marcarDocumento(pagina)
@@ -6151,7 +6200,9 @@ async function correccionAlDia({ cuenta, direccion, patron, abrir, formulario, p
 }
 
 if (corre('1zd-actividad-al-dia')) {
-  const [orden] = await consulta(`select id from ordenes_trabajo where estado not in ('BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA') and not plan_etapas_manual order by numero limit 1`)
+  // De antes del plan manual: en la del plan nuevo esto se arma por etapa. Se elegía
+  // la que hubiera, y con SOLO, o en una base recién armada, no había ninguna.
+  const orden = await ordenParaElCronograma()
   const nombre = `QA-ZDA actividad ${sello}`
   // Se siembra con el rol de Diseño, el que arma las actividades.
   let act
@@ -6193,16 +6244,20 @@ if (corre('1zd-actividad-al-dia')) {
 }
 
 if (corre('1zd-material-al-dia')) {
-  const [orden] = await consulta(`select id from ordenes_trabajo where estado not in ('BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA') and not plan_etapas_manual order by numero limit 1`)
+  // De antes del plan manual: en la del plan nuevo esto se arma por etapa. Se elegía
+  // la que hubiera, y con SOLO, o en una base recién armada, no había ninguna.
+  const orden = await ordenParaElCronograma()
   const nota = `QA-ZDM línea ${sello}`
   // Con el rol de Diseño, que arma la lista de materiales: un material del
-  // catálogo que la OT todavía no tiene (uq_ot_material).
+  // taller que la OT todavía no tiene (uq_ot_material). Los de la oficina
+  // (categorías ADM_) ya no salen en el desglose de la OT (pedido 24, #376):
+  // con uno de esos la ventana abre sin material elegido y no se puede guardar.
   let linea
   await comoLaCuenta(CUENTAS.diseno, async () => {
     ;[linea] = (await base.query(
       `insert into ot_materiales (orden_id, material_id, cantidad, observacion, area_destino)
-       select $1, m.id, 10, $2, 'PRD' from materiales m
-        where m.activo and not exists (select 1 from ot_materiales x where x.orden_id = $1 and x.material_id = m.id)
+       select $1, m.id, 10, $2, 'PRD' from materiales m left join categorias_material c on c.id = m.categoria_id
+        where m.activo and coalesce(c.codigo, '') not like 'ADM\\_%' and not exists (select 1 from ot_materiales x where x.orden_id = $1 and x.material_id = m.id)
         order by m.codigo limit 1 returning id`, [orden.id, nota])).rows
   })
   const fila = (p) => p.locator('tr, li').filter({ hasText: nota }).last()
@@ -6608,10 +6663,7 @@ for (const despliegue of ['vieja', 'nueva']) {
 // pestaña de antes del despliegue (Administración). No entra, y la nota
 // escrita sigue en su campo, sin recargar.
 if (corre('1zd-nota-otro-despliegue')) {
-  // La primera OT con lugar para dos pasos más (numero va de 1 a 40): en un banco
-  // que se usa muchas veces la primera se llena y la corrida abortaba (R39).
-  const [orden] = await consulta(`select o.id from ordenes_trabajo o where o.estado not in ('BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA')
-    and coalesce((select max(v.numero) from ot_verificaciones v where v.orden_id = o.id), 0) <= 38 order by o.numero limit 1`)
+  const orden = await ordenConFichaDeTaller()
   let paso
   await comoLaCuenta(CUENTAS.administracion, async () => {
     paso = (await base.query(`insert into ot_verificaciones (orden_id, numero, descripcion, observaciones)
@@ -7672,8 +7724,7 @@ for (const donde of ['linea', 'ventana']) {
   const puesto = donde === 'linea' ? 'Administración' : 'Tesorería'
   let preparar
   if (donde === 'linea') {
-    const [orden] = await consulta(`select o.id from ordenes_trabajo o where o.estado not in ('BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA')
-      and coalesce((select max(v.numero) from ot_verificaciones v where v.orden_id = o.id), 0) <= 38 order by o.numero limit 1`)
+    const orden = await ordenConFichaDeTaller()
     let paso
     await comoLaCuenta(CUENTAS.administracion, async () => {
       paso = (await base.query(`insert into ot_verificaciones (orden_id, numero, descripcion, observaciones)
@@ -7762,8 +7813,7 @@ for (const donde of ['linea', 'ventana']) {
 // pantalla que nace de la recarga dice arriba que no se sabe si se guardó.
 // Administración.
 if (corre('1zd-nota-pagina-no-llega')) {
-  const [orden] = await consulta(`select o.id from ordenes_trabajo o where o.estado not in ('BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA')
-    and coalesce((select max(v.numero) from ot_verificaciones v where v.orden_id = o.id), 0) <= 38 order by o.numero limit 1`)
+  const orden = await ordenConFichaDeTaller()
   let paso
   await comoLaCuenta(CUENTAS.administracion, async () => {
     paso = (await base.query(`insert into ot_verificaciones (orden_id, numero, descripcion, observaciones)
@@ -7889,10 +7939,7 @@ for (const ritmo of ['lenta', 'rapida']) {
 // a abrir traía la nota de antes; guardarla así deshacía la corrección (H2 de
 // funcionalidad y D1 de diseño, quincuagésima tercera pasada). Administración.
 if (corre('1zd-nota-otra')) {
-  // La primera OT con lugar para dos pasos más (numero va de 1 a 40): en un banco
-  // que se usa muchas veces la primera se llena y la corrida abortaba (R39).
-  const [orden] = await consulta(`select o.id from ordenes_trabajo o where o.estado not in ('BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA')
-    and coalesce((select max(v.numero) from ot_verificaciones v where v.orden_id = o.id), 0) <= 38 order by o.numero limit 1`)
+  const orden = await ordenConFichaDeTaller()
   let pasos
   await comoLaCuenta(CUENTAS.administracion, async () => {
     pasos = (await base.query(`insert into ot_verificaciones (orden_id, numero, descripcion, observaciones)
@@ -7952,9 +7999,10 @@ if (corre('1zd-nota-otra')) {
 // unidad que no es PLANTA no la tiene (`acceso-orden.ts`, el criterio de
 // `avance_de_ordenes`). Elegida por posición, en otra base tocaba una así y la
 // parte se colgaba y cortaba la corrida (R35 de realización, quincuagésima
-// cuarta pasada).
+// cuarta pasada). Las de la demostración nacen todas de su cotización, con
+// código y con sus etapas: si no hay ninguna que sirva, se siembra sin etapas.
 async function ordenConEtapasDelBanco() {
-  const [orden] = await consulta(`select o.id from ordenes_trabajo o
+  const [laQueHay] = await consulta(`select o.id from ordenes_trabajo o
                                    where o.plan_etapas_manual and o.estado not in ('BORRADOR', 'ENTREGADA', 'FACTURADA', 'ANULADA')
                                      and not (o.cotizacion_pdf_id is not null
                                               and exists (select 1 from unidades u where u.id = o.unidad_id
@@ -7963,6 +8011,7 @@ async function ordenConEtapasDelBanco() {
                                                     and c.estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA', 'BORRADOR') order by c.numero limit 1)
                                      and not exists (select 1 from ot_etapas e where e.orden_id = o.id and e.nombre not like 'QA-ZDE%')
                                    order by o.numero limit 1`)
+  const orden = laQueHay ?? (await sembrarOrdenSinCotizacion({ conEtapas: false }))
   const a = randomUUID()
   const b = randomUUID()
   const nombreA = `QA-ZDE A ${sello}`
@@ -8270,10 +8319,7 @@ if (corre('1j')) {
 
 // ------------------------------------------- 1k. El PDF de la orden, dos veces (Administración)
 if (corre('1k')) {
-  const [ot] = await consulta(
-    `select o.id, o.numero from ordenes_trabajo o
-     where not exists (select 1 from ot_adjuntos a where a.orden_id = o.id and a.tipo = 'ORDEN') order by o.numero limit 1`,
-  )
+  const ot = await ordenSinPdf()
   const [{ id: yo }] = await consulta(`select id from usuarios where correo = $1`, [CUENTAS.administracion])
   const [{ t: desde }] = await consulta(`select now() as t`)
   const sueltos = async () =>

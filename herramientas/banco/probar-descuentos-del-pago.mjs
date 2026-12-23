@@ -18,9 +18,9 @@
  *      de la hora extra pagada en el código que se trabajó.
  *   6. Planillas: el ajuste empieza en noviembre de 2026 (migración
  *      20261026230000). Antes de esa fecha, la de este mes dice que queda como
- *      registro y el globo no cuenta la del mes pasado. Después la prueba mueve
- *      el inicio al mes pasado (lo restaura al terminar): el globo cuenta la
- *      planilla de taller del mes pasado que sigue en preparación; en la de este
+ *      registro y el globo no cuenta la de un mes pasado. Después la prueba mueve
+ *      el inicio a ese mes (lo restaura al terminar): el globo cuenta la
+ *      planilla de taller de un mes pasado que sigue en preparación; en la de este
  *      mes, Juan agregado a mano por su DNI dice sus horas y su ajuste; alguien
  *      sin ficha lo dice; al cerrarla, Gerencia ve el ajuste en la mano de obra
  *      del código.
@@ -110,8 +110,6 @@ const antes = (n) => {
 }
 const [d2, d3, d4, d5] = [antes(2), antes(3), antes(4), antes(5)]
 const mes = d2.slice(0, 7)
-const [anio, mm] = mes.split('-').map(Number)
-const mesPasado = mm === 1 ? `${anio - 1}-12` : `${anio}-${String(mm - 1).padStart(2, '0')}`
 if (d5 < '2026-10-01') throw new Error('Los días de la prueba caen antes de octubre de 2026: los descuentos todavía no se restan.')
 
 const [{ id: rrhhId }] = await consulta('select id from usuarios where correo = $1', [CUENTAS.rrhh])
@@ -120,10 +118,17 @@ const [{ id: con }] = await consulta(`select id from areas where codigo = 'CON'`
 
 // Las planillas del mes de taller son una por mes: si la del banco ya existe, no se toca.
 const [yaEste] = await consulta(`select id from planillas where tipo = 'TALLER' and periodo = $1::date`, [`${mes}-01`])
-const [yaPasado] = await consulta(`select id from planillas where tipo = 'TALLER' and periodo = $1::date`, [`${mesPasado}-01`])
 if (yaEste) throw new Error(`El banco ya tiene la planilla de taller de ${mes}: bórrala o espera al mes siguiente.`)
+// La que sigue en preparación va en el último mes pasado sin la suya: la demostración trae cerrada la del mes anterior (#305).
+const [{ pasado: mesPasado }] = await consulta(
+  `select to_char(m.mes, 'YYYY-MM') as pasado
+     from generate_series($1::timestamp - interval '24 months', $1::timestamp - interval '1 month', interval '1 month') as m(mes)
+    where not exists (select 1 from planillas p where p.tipo = 'TALLER' and p.periodo = m.mes::date)
+    order by m.mes desc limit 1`,
+  [`${mes}-01`],
+)
 const planillaEste = crypto.randomUUID()
-const planillaPasado = yaPasado ? null : crypto.randomUUID()
+const planillaPasado = crypto.randomUUID()
 let planillaDiaria = null
 // La definición de `planilla_ajuste_desde()` antes de moverla, para restaurarla al terminar.
 let ajusteOriginal = null
@@ -415,13 +420,11 @@ try {
   {
     await pagina.goto(`${BASE}/rrhh/permisos`, { waitUntil: 'networkidle' })
     const sinPasada = await globoPlanillas(pagina)
-    if (planillaPasado) {
-      await consulta(`insert into planillas (id, tipo, periodo, moneda, registrado_por) values ($1, 'TALLER', $2::date, 'PEN', $3)`, [
-        planillaPasado,
-        `${mesPasado}-01`,
-        rrhhId,
-      ])
-    }
+    await consulta(`insert into planillas (id, tipo, periodo, moneda, registrado_por) values ($1, 'TALLER', $2::date, 'PEN', $3)`, [
+      planillaPasado,
+      `${mesPasado}-01`,
+      rrhhId,
+    ])
     await consulta(`insert into planillas (id, tipo, periodo, moneda, registrado_por) values ($1, 'TALLER', $2::date, 'PEN', $3)`, [
       planillaEste,
       `${mes}-01`,
@@ -449,7 +452,7 @@ try {
       const sinAjuste = await globoPlanillas(pagina)
       comprobar(
         sinAjuste === real.texto && sinAjuste === sinPasada,
-        `el globo no cuenta la planilla de taller del mes pasado, que queda como registro («${sinPasada}» → «${sinAjuste}», base ${real.n})`,
+        `el globo no cuenta la planilla de taller de un mes pasado, que queda como registro («${sinPasada}» → «${sinAjuste}», base ${real.n})`,
       )
       await pagina.goto(`${BASE}/rrhh`, { waitUntil: 'networkidle' })
       await agregar(enPlanilla, juan.dni, 1000)
@@ -481,7 +484,7 @@ try {
       await ventana.waitFor({ state: 'hidden', timeout: 10000 })
     }
 
-    // Desde aquí el ajuste empieza en el mes pasado, para probarlo antes de noviembre (se restaura al terminar).
+    // Desde aquí el ajuste empieza en ese mes pasado, para que su planilla cuente (se restaura al terminar).
     ;[{ def: ajusteOriginal }] = await consulta(`select pg_get_functiondef('public.planilla_ajuste_desde()'::regprocedure) as def`)
     await consulta(
       `create or replace function public.planilla_ajuste_desde() returns date language sql stable set search_path to 'public' as $f$ select '${mesPasado}-01'::date $f$`,
@@ -491,7 +494,7 @@ try {
     const conPasada = await globoPlanillas(pagina)
     comprobar(
       conPasada === esperado.texto && esperado.n > 0,
-      `el globo de Planillas cuenta la del mes pasado en preparación y no la de este mes («${sinPasada}» → «${conPasada}», base ${esperado.n})`,
+      `el globo de Planillas cuenta la de un mes pasado en preparación (${mesPasado}) y no la de este mes («${sinPasada}» → «${conPasada}», base ${esperado.n})`,
     )
 
     await pagina.goto(`${BASE}/rrhh`, { waitUntil: 'networkidle' })
@@ -522,7 +525,8 @@ try {
       yaRestado.includes(soles(140)) && yaRestado.includes(`tardanzas ${soles(120)}`) && yaRestado.includes(`permisos ${soles(20)}`),
       `la fila dice lo que el sistema ya le restó en el mes: «${yaRestado}»`,
     )
-    const filaSinFicha = tarjeta.locator('details', { hasText: `Pedro Sinficha ${sello}` })
+    // «Lo que falta para cerrar» también lo nombra, dentro de su pliegue (#224): su fila es la que lo dice en el título.
+    const filaSinFicha = tarjeta.locator('details', { has: pagina.locator('summary', { hasText: `Pedro Sinficha ${sello}` }) })
     comprobar((await texto(filaSinFicha.locator('summary'))).includes('sin ficha en Personal'), 'quien no tiene ficha lo dice')
 
     // Se quita al de sin ficha (iría por las horas de todo el banco) y se cierra.
@@ -531,7 +535,7 @@ try {
     await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Quitar de la planilla' }).click()
     const errorQuitar = await esperarVentana(pagina)
     comprobar(errorQuitar === '', `quitar a quien no tiene ficha no dio error${errorQuitar ? `: ${errorQuitar}` : ''}`)
-    await tarjeta.locator('details', { hasText: `Pedro Sinficha ${sello}` }).waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+    await filaSinFicha.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
     await tarjeta.getByRole('button', { name: 'Cerrar planilla' }).click()
     // No se cierra de un toque: la ventana dice cuánto entra a los códigos.
     const ventana = pagina.locator('[role="dialog"]')
@@ -631,7 +635,7 @@ try {
     fallas.push(`no se pudieron anular los reportes de la prueba al terminar: ${e}`)
   }
   // Una planilla cerrada no deja quitar a nadie: vuelve a borrador para borrarla.
-  const borrar = [planillaEste, planillaPasado].filter(Boolean)
+  const borrar = [planillaEste, planillaPasado]
   try {
     await base.query('begin')
     await base.query(`update planillas set estado = 'BORRADOR', cerrado_por = null, cerrado_en = null where id = any($1::uuid[])`, [borrar])

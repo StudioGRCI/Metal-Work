@@ -6,13 +6,14 @@
  *   1. Contabilidad tiene su menú (Facturación primero; el kardex y la
  *      cotización en Consultas; la OT ya no) y en Facturación ve cada
  *      cotización aprobada por su código interno, con el RUC y la dirección.
- *      La que espera su OT no ofrece registrar factura. Registra la factura
+ *      La que todavía no tiene su OT dice que le falta y se factura igual, sin
+ *      esperarla (regla 2 de «Entre áreas», #408); con la regla en «Frena» no
+ *      ofrece registrar factura. Registra la factura
  *      (primero con un número mal escrito, que se rechaza); el aviso de que lo
  *      facturado pasa de la cotización sale sin impedir nada. Ve el kardex sin
  *      botones de ingreso ni salida.
- *   2. Tesorería tiene primero la caja diaria y después sus cuatro
- *      (Adquisiciones, Cuentas por cobrar, Cuentas por pagar y Pagos de
- *      servicio) y la cotización en Consultas; ve la
+ *   2. Tesorería tiene en su menú lo que cobra y lo que paga, en su orden, y la
+ *      cotización en Consultas; ve la
  *      factura con su código y su PDF y la cobra a cuenta con su voucher; paga
  *      la orden de servicio conforme con su voucher. En el teléfono, sus
  *      cuatro pestañas.
@@ -181,6 +182,32 @@ if (!process.env.GENERAL) {
   await consulta(`update auth.users set encrypted_password = crypt($2, gen_salt('bf')) where email = $1`, [CUENTAS.general, CLAVE])
 }
 
+/** Un paso con la función de la base y la sesión de quien lo da, confirmado. */
+async function comoCuenta(id, sql, valores = []) {
+  await base.query('begin')
+  try {
+    await base.query(
+      `select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claim.role', 'authenticated', true),
+              set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`,
+      [id],
+    )
+    await base.query('set local role authenticated')
+    await base.query(sql, valores)
+    await base.query('commit')
+  } catch (e) {
+    await base.query('rollback')
+    throw e
+  }
+}
+// La regla 2 de «Entre áreas» la cambia solo quien administra el sistema: es lo único que aquí se hace con su cuenta.
+const administrador = (await uno(
+  `select u.id from public.usuarios u join public.roles r on r.id = u.rol_id where r.codigo = 'ADMIN' and u.activo order by u.creado_en limit 1`,
+))?.id
+const ponerReglaDeLaOt = (modo) =>
+  comoCuenta(administrador, `select public.cambiar_regla_entre_areas('CODIGO_INTERNO_PARA_FACTURAR', $1, null, 'Prueba del banco: facturar antes de la OT')`, [modo])
+const reglaDeLaOt = await uno(`select modo from public.reglas_entre_areas where codigo = 'CODIGO_INTERNO_PARA_FACTURAR'`)
+if (reglaDeLaOt?.modo !== 'AVISA') throw new Error(`La regla 2 no está en «Avisa», como la deja el #408 (${reglaDeLaOt?.modo ?? 'sin fila'}): prepara el banco de nuevo.`)
+
 const ventas = await idDe(process.env.VENTAS ?? 'ventas.local@metalwork.test')
 const gerencia = await idDe(CUENTAS.gerencia)
 const logistica = await idDe(CUENTAS.logistica)
@@ -249,32 +276,10 @@ await consulta(
    values ((select id from public.sedes order by nombre limit 1), 'Plataforma de prueba del banco', $1, $2, $3)`,
   [clienteId, unidadId, conOt.id],
 )
-await base.query('begin')
-try {
-  await base.query(
-    `select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claim.role', 'authenticated', true),
-            set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`,
-    [gerencia],
-  )
-  await base.query('set local role authenticated')
-  await base.query(`update public.cotizaciones_pdf set estado = 'APROBADA' where id = $1`, [conOt.id])
-  await base.query('commit')
-} catch (e) {
-  await base.query('rollback')
-  throw e
-}
-// La aprobada sin OT es un dato de antes de la migración 20261016900000, que
-// hoy Gerencia ya no puede dejar así: entra como dato viejo, sin disparadores.
+await comoCuenta(gerencia, `update public.cotizaciones_pdf set estado = 'APROBADA' where id = $1`, [conOt.id])
+// Gerencia aprueba también la que no tiene OT: Administración la carga después.
 const sinOt = await cotizacion(20000)
-await base.query('begin')
-try {
-  await base.query('set local session_replication_role = replica')
-  await base.query(`update public.cotizaciones_pdf set estado = 'APROBADA', revisado_por = $2, revisado_en = now() - interval '1 day' where id = $1`, [sinOt.id, gerencia])
-  await base.query('commit')
-} catch (e) {
-  await base.query('rollback')
-  throw e
-}
+await comoCuenta(gerencia, `update public.cotizaciones_pdf set estado = 'APROBADA' where id = $1`, [sinOt.id])
 const COT = conOt.numero
 const COT_SIN = sinOt.numero
 
@@ -336,11 +341,43 @@ console.log(`     sembrado: ${COT} con la OT del código ${CODIGO}, ${COT_SIN} s
   comprobar(texto.includes(`Código ${CODIGO}`) && texto.includes('Por facturar') && texto.includes(RUC) && texto.includes('Av. de Prueba 345'),
     'Facturación trae la cotización por su código interno, con el RUC y la dirección fiscal')
   const sinCodigo = pagina.locator(`li[data-cotizacion="${COT_SIN}"]`)
+  // Desde el #408 (migración 20261229600000) Contabilidad no espera la OT: la factura toma su código cuando Administración la carga.
   const textoSin = limpio(await sinCodigo.textContent())
-  comprobar(textoSin.includes('Sin código interno') && (await sinCodigo.getByRole('button', { name: 'Registrar factura' }).count()) === 0,
-    'la cotización que espera su OT dice que le falta el código y no ofrece registrar factura')
-  const orden = await pagina.locator('li[data-cotizacion]').evaluateAll((l) => l.map((e) => e.getAttribute('data-cotizacion')))
-  comprobar(orden[0] === COT, 'la que se puede facturar va primero')
+  comprobar(
+    textoSin.includes('Sin código interno') &&
+      textoSin.includes('Falta que Administración cargue la OT con el código interno') &&
+      textoSin.includes('Se factura igual, sin esperar la OT') &&
+      (await sinCodigo.getByRole('button', { name: 'Registrar factura' }).count()) === 1,
+    'la cotización sin OT dice que le falta el código y que se factura igual, sin esperarla',
+  )
+  // Primero lo que ya espera factura, de lo que más espera a lo que menos; después, la que está en corrección y la que no tiene su OT.
+  const cola = await pagina.locator('li[data-cotizacion]').evaluateAll((l) =>
+    l.map((e) => {
+      const dias = e.querySelector('[data-dias-en-espera]')?.getAttribute('data-dias-en-espera')
+      return { numero: e.getAttribute('data-cotizacion'), dias: dias == null ? null : Number(dias), enCorreccion: e.textContent.includes('Ventas está corrigiendo') }
+    }),
+  )
+  const espera = (c) => c.dias !== null && !c.enCorreccion
+  const primeras = cola.filter(espera)
+  comprobar(
+    primeras.some((c) => c.numero === COT) &&
+      cola.slice(0, primeras.length).every(espera) &&
+      primeras.every((c, i) => i === 0 || c.dias <= primeras[i - 1].dias) &&
+      cola.findIndex((c) => c.numero === COT_SIN) >= primeras.length,
+    `las que esperan factura van primero, de la que más espera a la que menos (${primeras.map((c) => `${c.numero}: ${c.dias} d`).join(', ')}), y la que no tiene OT, después`,
+  )
+  await ponerReglaDeLaOt('FRENA')
+  try {
+    await ir(pagina, `${BASE}/contabilidad/facturacion`)
+    const frenada = limpio(await sinCodigo.textContent())
+    comprobar(
+      frenada.includes('Sin código interno') && !frenada.includes('Se factura igual') && (await sinCodigo.getByRole('button', { name: 'Registrar factura' }).count()) === 0,
+      'con la regla en «Frena», espera su OT y no ofrece registrar factura',
+    )
+  } finally {
+    await ponerReglaDeLaOt('AVISA')
+  }
+  await ir(pagina, `${BASE}/contabilidad/facturacion`)
   const enlace = await tarjeta.getByRole('link', { name: 'Abrir la cotización' }).getAttribute('href')
   comprobar(Boolean(enlace) && (await fetch(enlace)).status === 200, 'Contabilidad abre el PDF de la cotización')
 
@@ -395,9 +432,13 @@ console.log(`     sembrado: ${COT} con la OT del código ${CODIGO}, ${COT_SIN} s
   const { pagina, contexto } = await entrar(CUENTAS.tesoreria)
   const items = await menu(pagina)
   console.log('     menú de Tesorería:', items.join(' · '))
-  const orden = ['Adquisiciones', 'Caja diaria', 'Cuentas por cobrar', 'Cuentas por pagar', 'Pagos de servicio', 'Recibos por honorarios', 'Planilla diaria']
+  // Los gastos del mes (#377), los activos (#378) y los tributos (#413) entraron entre los recibos y la planilla.
+  const orden = [
+    'Adquisiciones', 'Caja diaria', 'Cuentas por cobrar', 'Cuentas por pagar', 'Pagos de servicio', 'Recibos por honorarios',
+    'Pago de tributos', 'Gastos del mes', 'Control de activos', 'Planilla diaria',
+  ]
   comprobar(orden.every((t, i) => items.indexOf(t) === i + 1) && !items.includes('Tipo de cambio'),
-    'el menú de Tesorería va Adquisiciones, Caja diaria, por cobrar, por pagar, pagos de servicio, sin el Tipo de cambio')
+    'el menú de Tesorería va Adquisiciones, Caja diaria, por cobrar, por pagar, pagos de servicio, recibos, tributos, gastos del mes, activos y planilla, sin el Tipo de cambio')
   comprobar(items.includes('Cotización') && !items.includes('Órdenes de trabajo'), 'con la Cotización en Consultas, y sin la OT')
   comprobar(
     (await cuenta(pagina, '/tesoreria/por-cobrar')) === antes.cobrar + 1 && (await cuenta(pagina, '/tesoreria/pagos-de-servicio')) === antes.servicios + 1,
@@ -456,7 +497,12 @@ console.log(`     sembrado: ${COT} con la OT del código ${CODIGO}, ${COT_SIN} s
   const aprobadas = limpio(await pagina.locator(`[data-cotizacion="${COT}"]`).textContent())
   comprobar(aprobadas.includes(`Código ${CODIGO}`) && aprobadas.includes('Facturado') && aprobadas.includes('cobrado'),
     'debajo, la cotización aprobada con lo facturado y lo cobrado')
-  comprobar(limpio(await pagina.locator(`[data-cotizacion="${COT_SIN}"]`).textContent()).includes('Falta cargar la OT'), 'y la que espera su OT')
+  // Sin OT, lo que le falta es la factura de Contabilidad, que no la espera (#408).
+  const sinFactura = limpio(await pagina.locator(`[data-cotizacion="${COT_SIN}"]`).textContent())
+  comprobar(
+    sinFactura.includes('Sin código interno') && sinFactura.includes('Contabilidad aún no la factura') && !sinFactura.includes('Falta cargar la OT'),
+    'y la que no tiene su OT, que espera la factura de Contabilidad',
+  )
   await pagina.screenshot({ path: join(CAPTURAS, 'facturacion-2-por-cobrar.png'), fullPage: true })
 
   await ir(pagina, `${BASE}/tesoreria/pagos-de-servicio`)
