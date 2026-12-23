@@ -18483,6 +18483,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      anticipo_sin_descontar_del_ruc: {
+        Args: {
+          p_ruc: string | null
+          p_moneda: string | null
+        }
+        Returns: {
+          monto: number | null
+          compras: string | null
+        }[]
+      }
       anular_asistencia: {
         Args: {
           p_id: string | null
@@ -19565,6 +19575,14 @@ export type Database = {
         }
         Returns: string
       }
+      cambiar_codigo_en_el_texto: {
+        Args: {
+          p_texto: string | null
+          p_antes: string | null
+          p_ahora: string | null
+        }
+        Returns: string
+      }
       cambiar_estado_personal: {
         Args: {
           p_usuario: string | null
@@ -19894,6 +19912,12 @@ export type Database = {
         Args: {
           p_cotizacion: string | null
           p_unidad: number | null
+        }
+        Returns: string
+      }
+      codigo_en_la_direccion: {
+        Args: {
+          p_codigo: string | null
         }
         Returns: string
       }
@@ -20864,6 +20888,12 @@ export type Database = {
         }
         Returns: string
       }
+      compra_a_cuenta_viva: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: boolean
+      }
       compra_con_factura_registrada: {
         Args: {
           p_compra: string | null
@@ -20903,6 +20933,13 @@ export type Database = {
           p_compra: string | null
         }
         Returns: boolean
+      }
+      compras_a_cuenta_del_ruc: {
+        Args: {
+          p_ruc: string | null
+          p_moneda: string | null
+        }
+        Returns: string[]
       }
       compras_con_boleta_por_pagar: {
         Args: Record<PropertyKey, never>
@@ -21033,6 +21070,14 @@ export type Database = {
           p_compras: string[] | null
         }
         Returns: string[]
+      }
+      compras_devueltas_sin_reponer: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          detalle_id: string | null
+          cantidad: number | null
+          hasta: string | null
+        }[]
       }
       compras_en_gestion: {
         Args: Record<PropertyKey, never>
@@ -21491,6 +21536,19 @@ export type Database = {
         }
         Returns: boolean
       }
+      cotizacion_lo_aprobado: {
+        Args: {
+          p_cotizacion: string | null
+        }
+        Returns: {
+          monto: number | null
+          moneda: string | null
+          incluye_igv: boolean | null
+          unidades: number | null
+          aprobada_en: string | null
+          ultimo_igv: boolean | null
+        }[]
+      }
       cotizaciones_con_factura: {
         Args: {
           p_ids: string[] | null
@@ -21739,6 +21797,12 @@ export type Database = {
           comprobante_adjunto: boolean | null
           codigo_interno: string | null
         }[]
+      }
+      decir_lo_registrado: {
+        Args: {
+          p_lleva: string[] | null
+        }
+        Returns: string
       }
       decisiones_tomadas: {
         Args: {
@@ -22822,6 +22886,15 @@ export type Database = {
           facturas: Json | null
         }[]
       }
+      facturas_a_cuenta_del_ruc: {
+        Args: {
+          p_ruc: string | null
+          p_moneda: string | null
+        }
+        Returns: {
+          adquisicion_id: string | null
+        }[]
+      }
       facturas_de_la_compra: {
         Args: {
           p_compra: string | null
@@ -23731,6 +23804,13 @@ export type Database = {
         }
         Returns: string
       }
+      insumos_que_quedan_tras_devolver: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          linea_id: string | null
+          quedo: number | null
+        }[]
+      }
       intercambiar_unidades_de_dos_ot: {
         Args: {
           p_orden: string | null
@@ -23881,6 +23961,19 @@ export type Database = {
           otra_moneda: string | null
           comun: string | null
         }[]
+      }
+      lo_que_lleva_el_codigo: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: string[]
+      }
+      lo_que_ya_tiene_el_codigo_nuevo: {
+        Args: {
+          p_orden: string | null
+          p_codigo: string | null
+        }
+        Returns: string
       }
       logistica_alta_material: {
         Args: {
@@ -24828,6 +24921,12 @@ export type Database = {
       pago_a_cuenta_en_marcha: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      pago_a_cuenta_reabre_el_pendiente: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: null
       }
       pago_directo_de_la_compra: {
         Args: {
@@ -29172,6 +29271,21 @@ export type Database = {
       traba_del_cambio_de_cliente: {
         Args: {
           p_orden: string | null
+        }
+        Returns: string
+      }
+      traba_del_cambio_de_codigo: {
+        Args: {
+          p_orden: string | null
+        }
+        Returns: {
+          motivo: string | null
+          lleva: string[] | null
+        }[]
+      }
+      traba_del_codigo: {
+        Args: {
+          p_codigo: string | null
         }
         Returns: string
       }
