@@ -13,7 +13,8 @@ import { createClient } from '@/lib/supabase/server'
 /*
  * Las órdenes de pago de tributos (migración 20261230601000). Cada acción exige
  * el mismo permiso que su función de la base, sin el atajo del administrador:
- * Contabilidad (`tributos.emitir`) emite y anula, Gerencia (`tributos.aprobar`)
+ * Contabilidad (`tributos.emitir`) emite y anula, y cierra la que se compensó
+ * con retenciones (20270116100000); Gerencia (`tributos.aprobar`)
  * aprueba o rechaza, y Tesorería (`tesoreria.registrar_pagos` y
  * `tesoreria.caja`) paga. Las tablas no tienen grant de escritura.
  */
@@ -40,12 +41,14 @@ function repintar({ caja = false }: { caja?: boolean } = {}) {
  * Contabilidad emite la orden con su declaración, ya subida a Storage: toma su
  * número y a Gerencia le llega el aviso. Mismo permiso que `tributos_emitir`.
  * El id llega de la pantalla: un reintento no emite otra. Con `corrige`,
- * reemplaza a la que Gerencia rechazó.
+ * reemplaza a la que Gerencia rechazó. Con `forma=retenciones`, la que ya se
+ * compensó: trae el día, el número y su comprobante, y queda cerrada.
  */
 export async function emitirOrden(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!perfil.permisos.includes('tributos.emitir')) return { ok: false, error: SOLO_CONTABILIDAD }
   const anual = dato(formulario, 'tributo') === 'RENTA_ANUAL'
+  const compensada = dato(formulario, 'forma') === 'retenciones'
   const analisis = z
     .object({
       id: z.guid(),
@@ -62,6 +65,14 @@ export async function emitirOrden(_previo: unknown, formulario: FormData): Promi
       nota: z.string().max(300, 'La nota pasa de 300 caracteres.'),
       ruta: z.string().min(1, 'Adjunta el documento que dice el monto.').max(200),
       corrige: z.union([z.literal(''), z.guid()]),
+      compensada_el: compensada ? z.iso.date('Pon el día en que se compensó.') : z.string(),
+      compensacion_numero: compensada
+        ? z
+            .string()
+            .min(1, 'Escribe el número que sale en el comprobante de la compensación.')
+            .max(60, 'El número del comprobante pasa de 60 caracteres.')
+        : z.string(),
+      compensacion_ruta: compensada ? z.string().min(1, 'Adjunta el comprobante de la compensación.').max(200) : z.string(),
     })
     .safeParse({
       id: dato(formulario, 'id'),
@@ -73,6 +84,9 @@ export async function emitirOrden(_previo: unknown, formulario: FormData): Promi
       nota: dato(formulario, 'nota'),
       ruta: dato(formulario, 'ruta'),
       corrige: dato(formulario, 'corrige'),
+      compensada_el: dato(formulario, 'compensada_el'),
+      compensacion_numero: dato(formulario, 'compensacion_numero'),
+      compensacion_ruta: dato(formulario, 'compensacion_ruta'),
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa la orden.' }
   const d = analisis.data
@@ -88,13 +102,23 @@ export async function emitirOrden(_previo: unknown, formulario: FormData): Promi
     p_nota: d.nota || null,
     p_ruta: d.ruta,
     p_corrige: d.corrige || null,
+    p_compensada: compensada,
+    p_compensada_el: compensada ? d.compensada_el : null,
+    p_compensacion_numero: compensada ? d.compensacion_numero : null,
+    p_compensacion_ruta: compensada ? d.compensacion_ruta : null,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.id) return { ok: false, error: 'La orden no quedó emitida. Recarga la pantalla.' }
   // Solo para nombrarla en el aviso: si no se lee, la orden ya quedó igual.
   const { data: emitida } = await supabase.from('ordenes_tributo').select('numero').eq('id', d.id).maybeSingle()
   repintar()
-  return { ok: true, mensaje: `${emitida ? `${emitida.numero} · ` : ''}Orden emitida: Gerencia recibió el aviso para aprobarla.` }
+  const numero = emitida ? `${emitida.numero} · ` : ''
+  return {
+    ok: true,
+    mensaje: compensada
+      ? `${numero}Orden cerrada: quedó compensada con retenciones y Gerencia recibió el aviso.`
+      : `${numero}Orden emitida: Gerencia recibió el aviso para aprobarla.`,
+  }
 }
 
 /** Gerencia aprueba la orden o la rechaza con su motivo. Mismo permiso que `tributos_decidir`. */
@@ -129,7 +153,7 @@ export async function decidirOrden(_previo: unknown, formulario: FormData): Prom
   }
 }
 
-/** Contabilidad anula, con su motivo, una orden sin pagar. Mismo permiso que `tributos_anular`. */
+/** Contabilidad anula, con su motivo, una orden sin pagar o la que compensó. Mismo permiso que `tributos_anular`. */
 export async function anularOrden(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
   if (!perfil.permisos.includes('tributos.emitir')) return { ok: false, error: SOLO_CONTABILIDAD }

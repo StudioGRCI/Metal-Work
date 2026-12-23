@@ -7891,6 +7891,11 @@ export type Database = {
           motivo_anulacion: string | null
           creado_en: string
           actualizado_en: string
+          compensada_el: string | null
+          compensacion_numero: string | null
+          compensacion_ruta: string | null
+          compensacion_mime: string | null
+          compensacion_tamano: number | null
         }
         Insert: {
           id?: string
@@ -7915,6 +7920,11 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          compensada_el?: string | null
+          compensacion_numero?: string | null
+          compensacion_ruta?: string | null
+          compensacion_mime?: string | null
+          compensacion_tamano?: number | null
         }
         Update: {
           id?: string
@@ -7939,6 +7949,11 @@ export type Database = {
           motivo_anulacion?: string | null
           creado_en?: string
           actualizado_en?: string
+          compensada_el?: string | null
+          compensacion_numero?: string | null
+          compensacion_ruta?: string | null
+          compensacion_mime?: string | null
+          compensacion_tamano?: number | null
         }
         Relationships: [
           {
@@ -29962,6 +29977,10 @@ export type Database = {
           p_nota: string | null
           p_ruta: string | null
           p_corrige: string | null
+          p_compensada: boolean | null
+          p_compensada_el: string | null
+          p_compensacion_numero: string | null
+          p_compensacion_ruta: string | null
         }
         Returns: string
       }
