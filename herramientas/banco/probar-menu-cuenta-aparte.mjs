@@ -17,6 +17,7 @@
  *      es y nada cambia de sitio.
  *   6. Si la conexión se corta a media carga, no se queda «contando»: a los 30 s
  *      dice que no se pudo, también en «Te toca», y «Volver a cargar» lo trae.
+ *   7. Si las cuentas llegan antes que la pantalla, no la hacen empezar de nuevo.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO, CAPTURAS,
  * BANCO_BASE, BANCO_CHROMIUM. `SOLO=1,3` corre esas partes.
@@ -293,6 +294,34 @@ const partes = {
     } finally {
       paso.closeAllConnections()
       paso.close()
+    }
+  },
+
+  async 7() {
+    console.log('7. Las cuentas llegan antes que la pantalla')
+    // Si lo que cambia al llegar está por encima de lo que todavía se carga, React tira lo que mandó el servidor y
+    // lo arma otra vez en el navegador: el esqueleto de antes ya no es el mismo.
+    await demorar('2500 /clientes')
+    for (const [medida, menu] of [[{ width: 1440, height: 900 }, 'aside nav[aria-label="Menú principal"]'], [{ width: 390, height: 844 }, 'nav[aria-label="Secciones"]']]) {
+      const { pagina, contexto, errores } = await entrar('ventas', medida)
+      // El último esqueleto que se vio mientras el menú contaba.
+      await pagina.addInitScript(() => {
+        const mira = () => {
+          const esqueleto = document.querySelector('main [aria-busy="true"]')
+          if (esqueleto && document.querySelector('nav[data-cuentas]')?.dataset.cuentas === 'contando') window.__esqueleto = esqueleto
+          requestAnimationFrame(mira)
+        }
+        requestAnimationFrame(mira)
+      })
+      await pagina.goto(`${BASE}/clientes`, { waitUntil: 'commit' })
+      await pagina.waitForSelector(`${menu}[data-cuentas="contado"]`, { timeout: 20000 })
+      await pagina.waitForTimeout(300)
+      const mientras = await pagina.evaluate(() => ({ cargando: document.querySelector('main h1') === null, elMismo: window.__esqueleto?.isConnected === true }))
+      comprobar(mientras.cargando, `${medida.width}: las cuentas llegaron con la pantalla todavía en camino`)
+      comprobar(mientras.elMismo, `${medida.width}: y lo que mandó el servidor sigue en su sitio, sin armarse otra vez`)
+      await pagina.waitForSelector('main h1', { timeout: 20000 })
+      comprobar(errores.length === 0, `${medida.width}: abre sin errores en la consola${errores.length ? `: ${errores[0]}` : ''}`)
+      await contexto.close()
     }
   },
 }

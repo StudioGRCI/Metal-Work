@@ -1235,7 +1235,10 @@ en un check con `set local role authenticated`.
   `SiNoLlega`, con `<Llego />` al final de lo de adentro, o el esqueleto se
   queda para siempre (el Dashboard; en Órdenes de trabajo falta).
   No va en un `Suspense`: el menú se quitaría y se volvería a poner, con el
-  cursor y lo bajado de la lista. Una lectura que piden a la vez el menú y la
+  cursor y lo bajado de la lista. Ni en el valor de un contexto que envuelva la
+  pantalla: si cambia mientras algo de abajo todavía se carga, React tira lo que
+  mandó el servidor y lo arma otra vez en el navegador; `PendientesDelMenu`
+  guarda las cuentas aparte y cada lista se suscribe. Una lectura que piden a la vez el menú y la
   pantalla va con `unaVez` (`src/lib/datos/una-vez.ts`), que la hace una sola
   vez por carga. Lo mira `probar-menu-cuenta-aparte.mjs`; una prueba que lee
   globos espera antes a `nav[data-cuentas="contado"]`.

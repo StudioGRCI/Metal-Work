@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 import type { CuentaDelGlobo } from '@/components/estructura/globo'
 import { useLoQueLlega } from '@/components/estructura/lo-que-llega'
@@ -18,13 +18,38 @@ type Pendientes = CuentasDelMenu & {
   estado: 'contando' | 'contado'
 }
 
-const Contexto = createContext<Pendientes | null>(null)
+/** Lo contado, guardado fuera de React: quien lo lee se suscribe. */
+type Guardado = { leer: () => Pendientes; /** Lo que pintó el servidor: con eso toma React la página. */ alEmpezar: () => Pendientes; suscribir: (aviso: () => void) => () => void; poner: (p: Pendientes) => void }
+
+function guardar(inicial: Pendientes): Guardado {
+  let actual = inicial
+  const avisos = new Set<() => void>()
+  return {
+    leer: () => actual,
+    alEmpezar: () => inicial,
+    suscribir: (aviso) => {
+      avisos.add(aviso)
+      return () => avisos.delete(aviso)
+    },
+    poner: (p) => {
+      actual = p
+      avisos.forEach((aviso) => aviso())
+    },
+  }
+}
+
+const Contexto = createContext<Guardado | null>(null)
 
 /**
  * Lo que espera en cada pantalla, para el menú del monitor, el cajón «Más» y la
  * barra del teléfono. Llega después que la pantalla: mientras tanto cada
  * entrada que lleva cuenta dice «contando», nunca nada, porque un globo vacío
  * se lee como «nada pendiente».
+ *
+ * El contexto lleva siempre el mismo objeto y no las cuentas: envuelve también
+ * la pantalla, y un contexto que cambia por encima de algo que todavía se carga
+ * (`Suspense`) hace que React tire lo que mandó el servidor y lo arme de nuevo
+ * en el navegador, en cada pantalla que tarda más que las cuentas.
  */
 export function PendientesDelMenu({
   cuentas,
@@ -37,6 +62,17 @@ export function PendientesDelMenu({
   rutas: string[]
   children: ReactNode
 }) {
+  const [guardado] = useState(() => guardar({ rutas, porRuta: {}, sinComprobar: [], contando: rutas, estado: 'contando' }))
+  return (
+    <Contexto.Provider value={guardado}>
+      <RecibeLasCuentas cuentas={cuentas} rutas={rutas} guardado={guardado} />
+      {children}
+    </Contexto.Provider>
+  )
+}
+
+/** Aparte, para que al llegar las cuentas no se vuelva a pintar lo que está debajo del contexto. */
+function RecibeLasCuentas({ cuentas, rutas, guardado }: { cuentas: Promise<CuentasDelMenu | null>; rutas: string[]; guardado: Guardado }) {
   const { valor, primeraVez, llegando, fallo } = useLoQueLlega(cuentas)
   const pendientes = useMemo<Pendientes>(
     () => ({
@@ -48,7 +84,8 @@ export function PendientesDelMenu({
     }),
     [valor, primeraVez, llegando, fallo, rutas],
   )
-  return <Contexto.Provider value={pendientes}>{children}</Contexto.Provider>
+  useEffect(() => guardado.poner(pendientes), [guardado, pendientes])
+  return null
 }
 
 /**
@@ -57,8 +94,9 @@ export function PendientesDelMenu({
  * cuentan por la ruta base, sin `?…`.
  */
 export function usePendientesDelMenu(items: readonly { ruta: string }[]) {
-  const pendientes = useContext(Contexto)
-  if (!pendientes) throw new Error('Los globos del menú necesitan las cuentas de la aplicación.')
+  const guardado = useContext(Contexto)
+  if (!guardado) throw new Error('Los globos del menú necesitan las cuentas de la aplicación.')
+  const pendientes = useSyncExternalStore(guardado.suscribir, guardado.leer, guardado.alEmpezar)
   const conGlobo = entradasConGlobo(items)
   const de = (ruta: string): CuentaDelGlobo => {
     if (!conGlobo.has(ruta)) return { n: 0 }

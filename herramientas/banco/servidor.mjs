@@ -280,8 +280,13 @@ const sigueAbierta = async (sesion) => (await grupo.query('select 1 from auth.se
  */
 let fallasDeCuentas = []
 
-/** Lo que tarda de más cada consulta, en milisegundos: `PUT /demora` con el número. Una base sin carga contesta antes de poder ver qué dice la pantalla mientras espera. */
-let demoraDeConsultas = 0
+/**
+ * Lo que tarda de más cada consulta, en milisegundos: `PUT /demora` con el
+ * número y, si solo es a algunas, un trozo de su dirección (`2000 /clientes`).
+ * Una base sin carga contesta antes de poder ver qué dice la pantalla mientras
+ * espera.
+ */
+let demora = { ms: 0, solo: '' }
 
 /** Si a este pedido le tocaba fallar, lo contesta con la falla y devuelve cierto. */
 async function fallarComoSePidio(res, ruta) {
@@ -795,7 +800,7 @@ const servidor = createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/auth/v1')) return await manejarSesion(req, res, url)
     if (url.pathname.startsWith('/rest/v1')) {
-      if (demoraDeConsultas) await new Promise((listo) => setTimeout(listo, demoraDeConsultas))
+      if (demora.ms && url.pathname.includes(demora.solo)) await new Promise((listo) => setTimeout(listo, demora.ms))
       return await manejarDatos(req, res, url)
     }
     if (url.pathname.startsWith('/storage/v1')) return await manejarArchivos(req, res, url)
@@ -806,7 +811,8 @@ const servidor = createServer(async (req, res) => {
     }
     if (url.pathname === '/falla-de-cuentas') return responder(res, 200, fallasDeCuentas)
     if (url.pathname === '/demora' && req.method === 'PUT') {
-      demoraDeConsultas = Number((await leerCuerpo(req)).toString()) || 0
+      const [ms, solo = ''] = (await leerCuerpo(req)).toString().split(' ')
+      demora = { ms: Number(ms) || 0, solo }
       return responder(res, 204, null)
     }
     return responder(res, 404, { message: `Ruta desconocida: ${url.pathname}` })
