@@ -79,7 +79,8 @@ En una base local de prueba lo arma `./herramientas/banco/preparar.sh`, con los
 datos de demostración (`herramientas/banco/README.md`). En producción se aplica
 una migración a la vez: `docs/DESPLIEGUE.md`, «Aplicar una migración en
 producción». **No se usa `supabase db push`**: propone marcar como revertido el
-historial de producción y volver a aplicar migraciones que vacían datos.
+historial de producción y volver a aplicar migraciones viejas, una de las cuales
+vacía la base. Hoy ningún guion arma un proyecto nuevo de Supabase.
 
 ### Primer usuario
 
@@ -155,7 +156,7 @@ demostración.
 
 ```bash
 npm run dev          # http://localhost:3000
-npm run verificar    # tipos de Next, TypeScript y ESLint; funciona en Windows sin WSL
+npm run verificar    # tipos de Next, TypeScript, ESLint y números de migración; funciona en Windows sin WSL
 npm run build        # compilación de producción
 ```
 

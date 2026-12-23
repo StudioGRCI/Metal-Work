@@ -65,11 +65,11 @@ Se hace desde *Project Settings → General → Transfer project*.
 ## 2. Aplicar el esquema
 
 **No se usa `supabase db push`.** Compara los números de los archivos con los que
-guarda producción, que no coinciden (al principio cada migración se anotó allá
-con otro número), y para seguir propone marcar unas trescientas como revertidas y
-volver a aplicar las viejas, entre ellas la `20260101000049` y la
-`20260101000062`, que vacían OT, unidades y materiales. Un `migration repair` o
-un `--include-all` contra producción no se aceptan nunca.
+guarda producción, que no coinciden (muchas migraciones se anotaron allá con
+otro número), y para seguir propone marcar unas trescientas como revertidas y
+volver a aplicar las viejas, entre ellas la `20260101000062`, que vacía las OT,
+las unidades y los materiales. Un `migration repair` o un `--include-all` contra
+producción no se aceptan nunca.
 
 En un proyecto nuevo y vacío tampoco sirve: se detiene en la `20260101000042`,
 que pide una sede registrada. Hoy ningún guion arma un proyecto nuevo de
@@ -78,12 +78,13 @@ las migraciones con una sede creada antes de esa, y en Supabase no se ha probado
 
 ### Aplicar una migración en producción
 
-Una sola a la vez, con el «ok» del dueño:
+Una sola a la vez, con el «ok» del dueño y fuera del horario del taller:
 
 1. Probarla en local: `./scripts/db-test.sh`, y su pantalla en el banco.
 2. Respaldar lo que toca, y guardarlo fuera del repositorio: si cambia o borra
    datos, esas filas; si redefine una función, su texto de antes.
-   `node scripts/respaldar.mjs` baja la base entera donde haya conexión directa.
+   `node scripts/respaldar.mjs` baja todos los datos y archivos donde haya
+   conexión directa, pero no el texto de las funciones.
 3. Mandar ese archivo por la Management API de Supabase, que lo corre entero o no
    corre nada. `REF` es el project ref y `SUPABASE_ACCESS_TOKEN`, el token
    personal de quien despliega, que ya está en su entorno:
@@ -100,6 +101,9 @@ Una sola a la vez, con el «ok» del dueño:
    en_produccion < "$ARCHIVO"
    ```
 
+   Si no llega una respuesta clara (un corte, un 5xx), pudo haber entrado: se
+   mira en la base antes de repetirla o de anotarla.
+
 4. Si entró, anotarla con **el mismo número del archivo**:
 
    ```bash
@@ -108,7 +112,9 @@ Una sola a la vez, con el «ok» del dueño:
          values ('${NUMERO%%_*}', '${NUMERO#*_}');" | en_produccion
    ```
 
-5. Comprobar que hizo lo que dice, no solo que no dio error, y mirar los avisos
+5. Guardar una copia del archivo en la carpeta `migraciones-produccion` del
+   proyecto.
+6. Comprobar que hizo lo que dice, no solo que no dio error, y mirar los avisos
    de seguridad del panel de Supabase.
 
 ---
