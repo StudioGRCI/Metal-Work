@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { AbiertosDelMaterial } from '@/components/compras/abiertos-del-material'
+import { AvisosSinRespuesta, useEnDuda } from '@/components/ui/aviso-sin-respuesta'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
@@ -26,6 +27,8 @@ export type FilaDelInventario = {
   codigo: string
   descripcion: string
   unidad: string
+  /** Nadie confirmó todavía en qué se cuenta. */
+  unidadPorConfirmar: boolean
   subfamiliaId: string | null
   subfamilia: string | null
   existencia: number
@@ -145,6 +148,7 @@ export function ListaAjustable({
   verTodos,
   materiales,
   ajusta,
+  confirma,
   clasifica,
   subfamilias,
   vacio,
@@ -156,6 +160,8 @@ export function ListaAjustable({
   verTodos?: string
   materiales: FilaDelInventario[]
   ajusta: boolean
+  /** Quien cuenta en el kardex (`almacen.recibir`): el enlace para confirmar la unidad. */
+  confirma: boolean
   /** Con el modo de clasificar: cada fila ofrece poner o cambiar su subfamilia. */
   clasifica: boolean
   /** Las de la familia elegida, para clasificar. */
@@ -172,6 +178,7 @@ export function ListaAjustable({
   const conCuadro = fotos.pone || materiales.some((m) => m.foto)
   // Lo que se guardó de una foto, para el lector: una región para toda la lista.
   const [dichoDeFoto, setDichoDeFoto] = useState('')
+  const { enDuda, anotar } = useEnDuda()
   const guardado = useSyncExternalStore(suscribir, () => leerGuardado(clave), () => '{}')
   const editados = useMemo(() => aEditados(guardado), [guardado])
   const setEditados = useCallback(
@@ -310,6 +317,7 @@ export function ListaAjustable({
       <p role="status" className="sr-only" data-dicho-de-foto="">
         {dichoDeFoto}
       </p>
+      <AvisosSinRespuesta enDuda={enDuda} enLaLista={(id) => materiales.some((m) => m.id === id)} />
       <Tabla apilada>
         <TablaCabecera>
           <tr>
@@ -335,7 +343,18 @@ export function ListaAjustable({
                   <TD className="align-top">
                     <div className="flex items-start gap-3">
                     {conCuadro && (
-                      <FotoDelMaterial material={m.id} descripcion={m.descripcion} codigo={m.codigo} foto={m.foto} pone={fotos.pone} cuentaId={fotos.cuentaId} alDecir={setDichoDeFoto} />
+                      <FotoDelMaterial
+                        material={m.id}
+                        descripcion={m.descripcion}
+                        codigo={m.codigo}
+                        foto={m.foto}
+                        pone={fotos.pone}
+                        cuentaId={fotos.cuentaId}
+                        alDecir={(texto, sinRespuesta = false) => {
+                          setDichoDeFoto(sinRespuesta ? '' : texto)
+                          anotar(m.id, sinRespuesta ? { texto, href: `/almacen/inventario?q=${encodeURIComponent(m.codigo)}` } : null)
+                        }}
+                      />
                     )}
                     <div className="min-w-0 flex-1">
                     <p className="font-medium text-texto">{m.descripcion}</p>
@@ -346,6 +365,21 @@ export function ListaAjustable({
                     {m.proveedor && (
                       <p className="mt-1 text-xs break-words text-texto-suave" data-proveedor="">
                         Proveedor: {m.proveedor}
+                      </p>
+                    )}
+                    {m.unidadPorConfirmar && (
+                      <p className="mt-1 text-xs text-texto-suave" data-unidad-por-confirmar="">
+                        {m.unidad} por confirmar
+                        {/* Aquí se cuenta en la unidad que figura; en el conteo del kardex, además, se confirma. */}
+                        {confirma && (
+                          <>
+                            {' · '}
+                            <Link href={`/almacen/kardex?contar=${m.id}`} aria-label={`Contar ${m.descripcion} para confirmar su unidad`}
+                              className="inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline md:min-h-0">
+                              contarlo y confirmarla
+                            </Link>
+                          </>
+                        )}
                       </p>
                     )}
                     {m.ir && (

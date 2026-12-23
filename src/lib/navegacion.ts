@@ -41,6 +41,7 @@ import {
   Handshake,
   Hash,
   IdCard,
+  Images,
   Inbox,
   KeyRound,
   Landmark,
@@ -751,6 +752,16 @@ export const NAVEGACION = [
         icono: FolderCheck,
         permiso: ['tramites.gestionar', 'tramites.ver', 'tramites.aprobar_anulacion', 'contabilidad.facturar'],
         descripcion: 'La hoja de cada unidad con su VIN, sus medidas y sus documentos: DUA, factura del chasis, certificados, tarjeta y factura de Metal Work',
+        disponible: true,
+      },
+      // El diseño de cada código interno (migración 20261231100000): lo pone el
+      // Tramitador; los demás lo ven donde ya buscan el código.
+      {
+        titulo: 'Diseños por código',
+        ruta: '/tramites/disenos',
+        icono: Images,
+        permiso: 'tramites.gestionar',
+        descripcion: 'El diseño de cada código interno, en una imagen o en el PDF del plano, para reconocer la unidad de un vistazo',
         disponible: true,
       },
       {
@@ -1667,8 +1678,9 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
   // pantalla es la de los trámites que registra y lleva. Va arriba, junto al
   // Dashboard: un grupo «Trámites» con una sola entrada «Trámites» repetía el nombre.
   TRAMITADOR: {
-    // La documentación de cada unidad y el reporte PRODUCE (entrega 9), junto a sus trámites.
-    principal: ['/tramites', '/tramites/documentacion', '/tramites/produce'],
+    // La documentación de cada unidad y el reporte PRODUCE (entrega 9), junto a sus trámites,
+    // y el diseño de cada código interno.
+    principal: ['/tramites', '/tramites/documentacion', '/tramites/disenos', '/tramites/produce'],
     grupos: [],
     telefono: ['/tramites', '/tramites/documentacion', '/tramites/produce', '/'],
   },

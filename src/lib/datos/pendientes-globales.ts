@@ -13,6 +13,7 @@ import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
 import { cargarRequerimientos } from '@/lib/datos/requerimientos'
 import { planillaAjusteDesde } from '@/lib/datos/rrhh'
 import { codigosConTiempos } from '@/lib/datos/tiempos-entrega'
+import { diasSinCambio, faltaElCambioDe } from '@/lib/datos/tipo-de-cambio'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { loQueLeTocaAlArea } from '@/lib/dominio/compras-del-area'
 import { FILTRO_FALTA_EL_ACTA, TIPOS_QUE_SOLO_CAMBIAN_DE_ESTADO, conLasQueYaSalieron, elEstadoSaleDeLoRegistrado } from '@/lib/dominio/estado-de-la-ot'
@@ -1251,6 +1252,24 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       return count ?? 0
     },
   })
+  // El cambio del dólar (punto 09 de la supervisión, 2026-12-23): nadie se lo
+  // pedía a quien lo registra. El recordatorio es de Contabilidad; Administración
+  // también puede registrarlo, y ve los días que faltan en su pantalla (decisión
+  // 21). El de hoy no se pide en fin de semana ni feriado; los días pasados
+  // cuentan solo si algún documento en dólares los espera.
+  if (puede(perfil, 'tesoreria.tipo_cambio') && perfil.rol.codigo === 'CONTABILIDAD') {
+    tareas.push({
+      clave: 'cambio_de_hoy', ruta: '/tesoreria/tipo-de-cambio', tono: 'aviso',
+      texto: () => 'Falta el cambio del dólar de hoy',
+      contar: async () => ((await faltaElCambioDe(hoy)) ? 1 : 0),
+    })
+    tareas.push({
+      clave: 'dias_sin_cambio', ruta: '/tesoreria/tipo-de-cambio#dias-sin-cambio', tono: 'aviso',
+      texto: n => plural(n, 'día con documentos en dólares y sin su cambio', 'días con documentos en dólares y sin su cambio'),
+      contar: async () => (await diasSinCambio()).length,
+    })
+  }
+
   // Las órdenes de pago de tributos (migración 20261230601000): Gerencia aprueba
   // lo que emite Contabilidad, Tesorería paga (la vencida, aparte y en rojo) y
   // Contabilidad vuelve a emitir la rechazada. Sin el atajo del administrador:

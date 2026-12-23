@@ -51,7 +51,7 @@ siguientes se comprobaron en producción.
 | Portería (subcuenta de RR. HH.) | `asistencia.marcar` | Solo ve `/rrhh/asistencia`, pensada para el celular: busca a la persona por nombre, o por los 8 dígitos de su DNI sin ver el DNI de nadie (desde la migración `20261020165000`, `asistencia_buscar_por_dni`: la base responde de quién es, solo con el número completo y solo personal activo), y marca su ingreso y su salida; la hora la pone la base (Lima). Un ingreso posterior a la hora de entrada de esa persona, pasada la tolerancia, queda marcado como tardanza con sus minutos (`marcar_asistencia`); desde la migración `20261015100000` no lleva soles: el descuento sale del mes, cada 3 tardanzas. Ve nombres, cargo y horario, nunca cuentas bancarias; anula solo marcas de hoy. Cuenta `porteria@metalworkperusac.com`. |
 | Mantenimiento | `equipos.gestionar`, `equipos.asignar`, `equipos.ver`, `averias.atender`, y desde la `20261126996000` `mantenimiento.ots`, `requerimientos.area`, `reporte_diario.registrar` | Puesto nuevo (migración `20261125160000`, área MNT). Lleva el padrón de equipos en `/equipos`: da de alta, corrige, cambia el estado (operativo, con observación, parado), anota quién tiene cada equipo, da de baja con motivo y reactiva, y agrega categorías. Desde la migración `20261126100100` recibe en la campana cada avería que se reporta, las ve todas en `/averias` y anula con motivo el reporte mal hecho; desde la `20261126950000` las atiende por gravedad y días en espera: diagnóstico, RQ de los repuestos, trabajo hecho y horas parado, y al cerrar el equipo vuelve a operativo (ver «Las averías de equipos»); desde la `20261126995000` confirma la que cerró si quien la reportó ya no tiene cuenta (también puede el responsable del área), y ve la historia de cada equipo. Desde la `20261126996000` lleva también el **mantenimiento de las unidades de los clientes**: ve sus OT de mantenimiento sin montos en `/mantenimiento`, pide sus materiales con el RQ de operación de su área por el N.º de la OT y sube su reporte diario con su gente (ver «Mantenimiento de unidades»). No ve costos ni compras, y no abre la OT; la excepción, desde la `20261127190000`, es el gasto operativo de su área (`gasto_operativo.area`, ver «El gasto operativo por área»). La cuenta del puesto la crea el administrador del sistema. |
 | Control de calidad | `calidad.inspeccionar`, `codigos_internos.seguimiento`, `ordenes.listar`, `ordenes.ver`, `produccion.ver`; `garantias.causa` (desde la `20261126991000`: anota la causa del reclamo de garantía terminado) | Desde la migración `20261126700000` (entrega A.1): inspecciona cada etapa por código interno, conforme o no conforme, con observación y fotos; lo no conforme le llega al área, que lo marca corregido, y Calidad lo levanta o lo vuelve a observar. Anula con motivo. No detiene la etapa siguiente. Ver «Calidad: la inspección por código interno y etapa». |
-| Tramitador | `tramites.gestionar` | Desde la migración `20261126997100` (plan «El puesto de Tramitador», entrega 1, StudioGRCI 2026-11-26), en el área de Administración: registra los trámites de las unidades (tarjeta de propiedad, placas, certificados) y de la empresa (licencias, SOAT, permisos) con su número `TR-0001-2026`, anota en qué va cada uno, mantiene el catálogo de tipos y pide su anulación. No ve clientes, unidades ni OT por sus pantallas: elige la unidad desde el registro. Ver «Trámites: el Tramitador». Desde la migración `20261203300000` (StudioGRCI, 2026-12-03), en el trámite de una unidad ve su **ficha técnica** —las medidas generales y las vistas que Diseño adjunta a la OT— y abre cada archivo (`/ficha-tecnica/{id}`), en solo lectura: `puede_ver_ficha_tecnica()` le da esas filas de `ot_adjuntos` —solo las de una OT que no está anulada, `puede_ver_ficha_de_orden`— y `ficha_tecnica_de_unidades` las busca por la unidad, sin nada más de la orden: la ficha de la OT del trámite si la tiene; si no, la de otra OT de la unidad, y la tarjeta lo avisa. No ve el PDF de la OT ni adjunta o quita la ficha. La misma tarjeta les sale a quienes ya veían la ficha por abrir la OT (Administración, Gerencia, Gerencia Comercial y Ventas). |
+| Tramitador | `tramites.gestionar` | Desde la migración `20261126997100` (plan «El puesto de Tramitador», entrega 1, StudioGRCI 2026-11-26), en el área de Administración: registra los trámites de las unidades (tarjeta de propiedad, placas, certificados) y de la empresa (licencias, SOAT, permisos) con su número `TR-0001-2026`, anota en qué va cada uno, mantiene el catálogo de tipos y pide su anulación. No ve clientes, unidades ni OT por sus pantallas: elige la unidad desde el registro. Ver «Trámites: el Tramitador». Desde la migración `20261203300000` (StudioGRCI, 2026-12-03), en el trámite de una unidad ve su **ficha técnica** —las medidas generales y las vistas que Diseño adjunta a la OT— y abre cada archivo (`/ficha-tecnica/{id}`), en solo lectura: `puede_ver_ficha_tecnica()` le da esas filas de `ot_adjuntos` —solo las de una OT que no está anulada, `puede_ver_ficha_de_orden`— y `ficha_tecnica_de_unidades` las busca por la unidad, sin nada más de la orden: la ficha de la OT del trámite si la tiene; si no, la de otra OT de la unidad, y la tarjeta lo avisa. No ve el PDF de la OT ni adjunta o quita la ficha. La misma tarjeta les sale a quienes ya veían la ficha por abrir la OT (Administración, Gerencia, Gerencia Comercial y Ventas). Desde la migración `20261231100000` (StudioGRCI, 2026-12-23) pone, cambia y quita el diseño de cada código interno (una imagen o el PDF del plano) en `/tramites/disenos` y en la documentación de cada unidad; los demás lo miran. Ver «El diseño de cada código interno». |
 
 ## Compras y almacén: proveedores, aprobación y stock mínimo
 
@@ -96,6 +96,9 @@ recorrido de pantallas). **Falta aplicarlas y comprobarlas en producción.**
 | Marcar que se está comprando un RQ con faltantes | `compras.crear` y, por el tipo del RQ, Logística (el de operación) o la administradora (`requerimientos.administracion`, el de Administración) | `rq_marcar_en_atencion` con `rq_exigir`; solo desde SIN_STOCK |
 | Generar la OC desde el RQ (`/requerimientos/atencion`, botón «Generar OC»): elegir qué insumos cubre; la OC lleva el código interno y el motivo del RQ y sigue el circuito de la directa. Solo se ofrecen los insumos que Almacén no tenía completos; los que tenía completos la base los rechaza | `compras.crear` y, como el paso anterior, Logística para el RQ de operación y la administradora para el de Administración | `emitir_compra_del_requerimiento`; solo desde SIN_STOCK o EN_ATENCION, pasa el RQ a EN_ATENCION con `rq_marcar_en_atencion`. Cada insumo guarda su OC (`requerimiento_lineas.orden_compra_id`); una OC rechazada por Gerencia libera el insumo. Órdenes de compra dice qué RQ atiende cada OC (migración `20261013120000`, check 332, `herramientas/banco/probar-oc-del-rq.mjs`) |
 | Cargar el conteo inicial del almacén (formato en Excel desde el kardex) | `almacen.recibir`: Almacén. Sin saldo entra como saldo inicial con su precio; con saldo, como ajuste. Cargar el mismo archivo otra vez no duplica | `registrar_ingreso_almacen` y `registrar_conteo_almacen`, los mismos de siempre |
+| Confirmar la unidad de un material que la tiene por confirmar (`/almacen/kardex`: «Registrar ingreso», «Conteo físico», el conteo inicial y la planilla) | `almacen.recibir`: Almacén, al ingresarlo o al contarlo. Contar 0 no la confirma. Tampoco la cambia si un RQ o una OC abiertos lo piden en la que figura. Si está en la lista de una unidad en trabajo, sí, y Diseño recibe un aviso para revisar la cantidad. Diseño (`diseno.planos`) la confirma en `/materiales` si no hay saldo, y la cambia si tampoco hay movimientos ni pedidos en ella. `/almacen/inventario` la muestra y lleva al conteo | `registrar_ingreso_con_unidad`, `registrar_conteo_con_unidad` (migración `20270106100000`). `rq_revisar_stock` sigue la misma regla (`lo_que_ata_la_unidad`). Lo contado en una unidad no pasa a otra: primero un conteo de 0 |
+| Retirar un material del catálogo o cambiarle la unidad (`/materiales`) | `diseno.planos`: Diseño. La base no deja, a nadie, si el material tiene saldo o está en un RQ o una OC abiertos; tampoco retirarlo con un préstamo entre códigos por reponer, ni cambiarle la unidad si tiene movimientos. Volver a ponerlo en uso sigue libre | disparador `trg_material_en_uso` (migración `20270106100000`) |
+| Devolver al almacén lo que sobró de una salida («Registrar ingreso» › «Devolución de una entrega») | `almacen.recibir`: Almacén. Elige la entrega entre todas las del material que no volvieron enteras, también las de un código que se unió a él, si se cuenta en la misma unidad | `entregas_para_devolver`, `registrar_ingreso_almacen` (migración `20270106110000`) |
 | Fijar el stock mínimo de un material | `almacen.recibir` | `fijar_stock_minimo`. Al cruzar el mínimo avisa una vez a quien tiene `almacen.recibir` o `compras.crear`; a Logística el aviso la lleva a Compras, a Almacén al kardex |
 
 ## La OC directa de las áreas administrativas
@@ -386,7 +389,7 @@ reales el 2026-10-01 (check 315 y ensayo de las pantallas, revertidos).
 
 | Parte del costo | Quién la pone | Dónde |
 | --- | --- | --- |
-| Material | Almacén lo saca; el precio es el de la compra o, si nunca se compró, el que fija Logística (`almacen.valorizar`) | Kardex, `/compras/valorizacion` |
+| Material | Almacén lo saca; el precio es el de la compra con OC, que manda siempre. El que Almacén anota a mano en un ingreso sin OC vale hasta que Logística fije otro (`almacen.valorizar`), desde el día en que lo fija y sin tocar lo que ya salió; si nunca se compró, el que fija Logística. Si la unidad del material cambia, el precio de antes deja de valer y hay que fijarlo otra vez (migración `20270106120000`) | Kardex, `/compras/valorizacion` |
 | Merma | Diseño e Ingeniería (`diseno.merma`) fija el % sobre el material valorizado | Pestaña Materiales de la OT |
 | Mano de obra de taller, administrativa y de terceros | RR. HH.: la de taller ajusta por horas la mano de obra de cada código al cerrar la planilla del mes; la oficina, por sus pagos; los terceros, por Subcontratos | `/rrhh` |
 | Gastos de área (servicios, transporte, viáticos) | Cada área; Administración revisa | Pestaña Costos de la OT |
@@ -764,6 +767,33 @@ septiembre y octubre a diciembre; las dos tablas del formato, «I. Fabricación�
 no va, en Excel o PDF). La fecha de fabricación o de montaje de la hoja decide el
 trimestre. Comprobado con el rol real en el check 569 y con clic en el banco
 (`probar-e9-documentacion.mjs`: Tramitador, Contabilidad, Gerencia y Ventas).
+
+### El diseño de cada código interno
+
+Migración `20261231100000_el_diseno_de_cada_codigo_interno` (StudioGRCI,
+2026-12-23: «permite en trámites agregar diseños a los códigos internos para
+poner una imagen», y al verlo: «más que imagen, diseño de los códigos internos»),
+comprobada con los roles reales en la base local (check 594)
+y con clic real en el banco (`herramientas/banco/probar-imagen-de-codigo.mjs`).
+El código no dice cómo es la unidad; con su diseño se reconoce de un vistazo. Se
+pone una imagen (el dibujo o el render) o el PDF del plano: el navegador dibuja su
+primera hoja, que es la imagen, y guarda además el PDF completo. Va por el código
+y no por la unidad, como los planos y los DXF: un código existe desde antes de
+tener su unidad registrada. Cada código lleva un solo diseño
+vigente; el que se cambia o se quita no se borra, queda en `codigo_imagenes` con
+quién y cuándo.
+
+| Qué | Quién | Cómo lo hace cumplir la base |
+| --- | --- | --- |
+| Poner o cambiar el diseño de un código: una imagen JPG, PNG, WEBP o HEIC, que el navegador achica a 2000 px y hasta 5 MB, o un PDF de hasta 20 MB | `tramites.gestionar`: Tramitador | `poner_imagen_de_codigo` (`security definer`), el mismo permiso que la acción `ponerImagenDeCodigo` y que la política de subida del bucket privado `imagenes-codigo`, que además pide la carpeta de su cuenta. Mira en Storage el tipo y el peso de cada archivo. Recibe la imagen que la pantalla mostraba: si otra persona la cambió mientras tanto, no la pisa y lo dice. Solo códigos de unidades: PLANTA, OFICINA y las OT no llevan |
+| Quitarlo | `tramites.gestionar`: Tramitador | `quitar_imagen_de_codigo`, el mismo permiso que `quitarImagenDeCodigo` |
+| Ver la lista «Diseños por código», con los que faltan | `tramites.gestionar`: Tramitador | `codigos_internos_con_imagen`, el mismo permiso que la pantalla `/tramites/disenos`. Da el código, la placa, el vehículo y el cliente: el Tramitador no lee `unidades` |
+| Ver el diseño al lado del código, y en grande (Códigos internos, Planos y las demás listas de Diseño, Planos y etapas de la supervisión, Seguimiento por código, y la documentación de la unidad) | Quien ya ve códigos internos, los códigos de Diseño, las OT o los trámites: Tramitador, Gerencia, Administración, Contabilidad, Diseño, Supervisión, Almacén y Calidad, entre otros. Portería no | `ve_imagen_de_codigos()`, en la política de lectura de `codigo_imagenes` y en la del bucket. El cuadro pide una copia achicada a `/codigos-internos/imagen/[id]`, que lee la fila y el archivo con la sesión de quien mira, por esas mismas dos políticas. La tabla no tiene `grant` de escritura |
+| Abrir el PDF completo | Quien ve la documentación de las unidades o los planos de todas las áreas: Tramitador, Gerencia, Administración, Contabilidad, Diseño, Almacén, Calidad y el Supervisor General. La supervisión de un área ve solo la imagen, y la ventana le dice que es la primera hoja: sus planos siguen siendo los de la suya | `ve_pdf_de_codigos()`, en la política de lectura del bucket (los `.pdf`), en la ruta `/codigos-internos/imagen/[id]/pdf` y en el enlace, que solo sale a quien puede abrirlo |
+
+El diseño va con el código: si a la unidad le corrigen el suyo («Editar OT»), se
+queda en el de antes, como sus planos. Ese código sigue en «Diseños por código»,
+sin unidad, para quitarlo de ahí, y el nuevo sale entre los que faltan.
 
 ## Responsables de área
 
@@ -1403,9 +1433,8 @@ independientes», entrega 3; StudioGRCI, 2026-12-16, decisiones 1 y 3). Dos
 reglas de «Entre áreas» pasan a gobernar su candado y quedan en AVISA: la 18
 (`ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA`) y la 28
 (`CUENTA_BANCARIA_PARA_APROBAR`). La 24 (`FACTURA_REGISTRADA_PARA_PAGAR`,
-Tesorería paga a cuenta la OC con factura) sigue en FRENA y sin gobernar: la
-OC con factura se paga por su factura, como antes, y lo que la base ya tiene
-para ella no corre (`pago_a_cuenta_en_marcha`).
+Tesorería paga a cuenta la OC con factura) quedó en FRENA y sin gobernar en
+esa entrega; se gobierna en la suya, la 24A (sección siguiente).
 
 | Qué | Antes | Con su regla en «Avisa» |
 | --- | --- | --- |
@@ -1418,6 +1447,41 @@ Lo que tiene que saber quien cruce permisos:
   que Gerencia nombre como aprobador (`es_aprobador_compras`): ese puesto ve el
   aviso de «Frena» en la OS sin cuenta.
 - Comprobado con el rol de cada puesto en el check 582.
+
+## El pago a cuenta por el RUC del proveedor (regla 24)
+
+Desde la migración `20270112100000` (plan «áreas conectadas pero
+independientes», entrega 24A; StudioGRCI, 2026-12-23, plan de la regla 24 con
+sus recomendaciones). La regla 24 (`FACTURA_REGISTRADA_PARA_PAGAR`) gobierna su
+candado y queda en AVISA.
+
+| Qué | Antes | Con la regla en «Avisa» |
+| --- | --- | --- |
+| Pagar a cuenta una OC con factura aprobada, en Por pagar de Tesorería | No se podía: se pagaba por su factura, cuando Contabilidad la registraba | `tesoreria.registrar_pagos` (Tesorería), con su voucher y un motivo corto, y solo la OC de contado de un proveedor con RUC en el padrón. La de crédito se paga por su factura, a su plazo. El pendiente le queda a Contabilidad (`adquisiciones.registrar`). |
+| Descontar lo pagado a cuenta de la factura | — | Nadie a mano: la base lo aplica sola al pagar a cuenta, al registrar, corregir o anular la factura, al anular un pago propio de la factura y cuando Gerencia aprueba, rechaza o anula la OC de la factura. Lo toma cualquier factura de compra registrada del mismo RUC y la misma moneda, con OC, sin OC o enlazada a otra OC del proveedor (no la de una OC con boleta, ni la parcial de varias OC, ni la de una OC que traba su pago: por aprobar, rechazada o anulada). |
+| Pagar en «Facturas por pagar» la factura de un RUC con algo pagado a cuenta sin descontar | Se pagaba entera | No entra: la plata saldría dos veces. Con el descuento automático no debería pasar (las entradas de arriba lo vuelven a repartir); si pasa, se avisa al administrador. |
+
+Lo que tiene que saber quien cruce permisos:
+- El pendiente de Contabilidad se cierra cuando lo pagado a cuenta queda tomado
+  entero, por la factura de su OC o por otra del mismo RUC, y se vuelve a abrir
+  si lo tomado se suelta (la factura se anula, cambia de RUC o de OC, o su OC
+  deja de estar aprobada): queda el cierre de antes como estaba, se abre uno
+  nuevo (con la fecha en que siguió Tesorería) y a toda cuenta con
+  `adquisiciones.registrar` le llega un aviso que dice por qué volvió, también
+  a quien hizo el cambio. Con la regla quitada no se vuelve a abrir. Si la
+  factura de una OC con su propio pago a cuenta tomaba lo pagado a cuenta de
+  otra OC del RUC, pasa a tomar el de su OC por el mismo monto: corregida de la
+  OC A a la B, toma lo de la B, y lo de la A queda a cuenta con su pendiente
+  abierto. Lo que el pago de una OC ya descontó de una factura ajena se queda
+  ahí.
+- Las funciones nuevas (`facturas_a_cuenta_del_ruc`, `compras_a_cuenta_del_ruc`,
+  `compra_a_cuenta_viva`, `anticipo_sin_descontar_del_ruc`,
+  `pago_a_cuenta_reabre_el_pendiente`) son internas: nadie
+  las llama por la API. El reparto del RUC mira solo las OC con algo por
+  repartir: la ya repartida queda como está. Lo que una factura ya tomó se
+  queda en ella; lo nuevo va primero a las facturas de su OC y después a las
+  demás del RUC.
+- Comprobado con el rol de cada puesto en los checks 582 y 594.
 
 ## Personal por confirmar: Portería y el reporte diario sin esperar
 
@@ -1513,6 +1577,28 @@ Con la regla en FRENA, vuelve lo de antes: la factura pide la OT con su
 código. Lo comprueban el check 587 y
 `herramientas/banco/probar-factura-antes-de-la-ot.mjs`.
 
+## El código interno con trabajo no se cambia
+
+Desde la `20270103100000` nadie cambia ni quita el código interno de una unidad
+si ese código ya lleva algo vigente (requerimientos, compras, servicios, horas,
+etapas, planos, reportes, facturas, caja, un área marcada «No la lleva», el
+diseño que le puso Trámites…), ni
+Administración ni el administrador: todo eso lo guarda escrito y se quedaba en el
+código de antes, con la unidad partida en dos. Va en un disparador de `unidades`, no en un permiso:
+
+| Quién | Qué puede |
+| --- | --- |
+| Administración (`ordenes.editar`, «Editar OT»). El rol de jefe de taller también lo tiene, pero ya no admite cuentas | Dar el código a la unidad que no lo tiene y corregir el que nadie usó. El que ya lleva trabajo, el de la unidad con otra OT o con el costo cerrado lo leen con su motivo (`traba_del_cambio_de_codigo`) y no lo escriben. Si el código que dan ya tiene algo registrado y no es de ninguna unidad, lo confirman antes (`lo_que_ya_tiene_el_codigo_nuevo`). Las dos preguntas piden el mismo permiso que el cambio. |
+| Diseño (`diseno.unidades`) y Ventas (`clientes.editar`), por la API | Lo mismo: su política deja escribir la unidad y el disparador rechaza el cambio del código. |
+| Administrador, por la API | Lo mismo; tampoco borra la unidad si su código lleva trabajo: la desactiva. |
+
+Lo anulado, lo quitado, lo rechazado y la salida que volvió entera no cuentan. Al
+corregir un código (también si se quitó y se dio otro después), los avisos sin leer
+de la OT pasan al nuevo y quien ya leyó el de antes recibe otro (Diseño, el taller
+y quien lo haya recibido). La cuenta (`lo_que_lleva_el_codigo`) lee por encima del
+RLS y no la llama nadie desde la API. Comprobado con el check `630` y con clic por
+puesto en el banco (`probar-codigo-con-trabajo.mjs`).
+
 ## La garantía sin esperar
 
 Desde la migración `20261229700000` (plan «áreas conectadas pero
@@ -1604,7 +1690,7 @@ punto y coma con su nombre delante.
 | Gerencia de Producción (desde el 2026-11-25) | Por validar: Reporte diario (da el visto de Gerencia); Avance: Seguimiento por código y Tiempos de entrega (de RR. HH., en consulta) | — | Reporte, Seguimiento, Entregas, Dashboard |
 | Control de calidad (desde el 2026-11-26) | Inspecciones de calidad, Garantías (anota la causa) | Seguimiento por código, Órdenes de trabajo | Calidad, Garantías, Seguimiento, Dashboard (Garantías desde el 2026-11-26: anota la causa en el teléfono) |
 | SSOMA | Reportes de seguridad (desde el 2026-11-25, con «Acciones correctivas» desde la entrega 15.2), Inspecciones de seguridad (entrega 15.4) y Charlas e inducciones (entrega 15.3); el EPP se suma con su entrega | — | Seguridad, Inspecciones, Charlas, Dashboard |
-| Tramitador (desde el 2026-11-26) | Trámites; Documentación de unidades y Reporte PRODUCE (desde el 2026-12-12) | — | Trámites, Unidades, PRODUCE, Dashboard |
+| Tramitador (desde el 2026-11-26) | Trámites; Documentación de unidades y Reporte PRODUCE (desde el 2026-12-12); Diseños por código (desde el 2026-12-23) | — | Trámites, Unidades, PRODUCE, Dashboard |
 
 «Mi informe mensual» (desde la `20261201400000`) no es de un puesto: sale al
 final, en «Reportar», a quien es responsable (`areas.jefe_id`) de un área activa
@@ -1697,7 +1783,7 @@ menú».
 | Conductor | Compras por recoger o dejar | Por recoger, En camino, Dejadas este mes |
 | Gerencia | Cotizaciones por revisar, Cotizaciones aprobadas sin código ni OT, Compras y servicios por aprobar (si la regla la hace aprobadora), Reportes diarios que esperan su visto, Órdenes de pago de tributos por aprobar y, en rojo, las que vencieron (desde la `20261230601000`) | Códigos con movimiento, Costo acumulado, Facturado y cobrado, Costo por completar; y los seis códigos más recientes |
 | Tesorería | Facturas por cobrar, Facturas de compra vencidas y por pagar, OC con boleta por pagar, Boletas de una parte por pagar, OC con boleta pagadas de más o con factura en otra moneda, Servicios por pagar, Recibos por honorarios por pagar, Planillas diarias por pagar, Tributos por pagar y, en rojo, los que vencieron (desde la `20261230601000`), Salidas de vehículo por revisar | Por cobrar, Por pagar, Servicios por pagar, Honorarios por pagar |
-| Contabilidad | Cotizaciones por facturar, Guías de remisión por cargar, Compras sin factura registrada, Órdenes de tributos que Gerencia rechazó y faltan volver a emitir (desde la `20261230601000`) | Facturado este mes, Facturas de compra del mes, Guías cargadas este mes |
+| Contabilidad | Cotizaciones por facturar, Guías de remisión por cargar, Compras sin factura registrada, El cambio del dólar de hoy si falta (de lunes a viernes, sin los feriados) y los días pasados con documentos en dólares y sin su cambio (desde la `20270109100000`; decisión 21 del 2026-12-23: el recordatorio es solo de Contabilidad, aunque Administración también lo registra y ve esos días en su pantalla), Órdenes de tributos que Gerencia rechazó y faltan volver a emitir (desde la `20261230601000`) | Facturado este mes, Facturas de compra del mes, Guías cargadas este mes |
 | Diseño | Informes por revisar, Códigos con etapas vencidas y lo de la OT | Códigos en curso, Sin etapas, Planos sin recibir, Sin lista de materiales; y el bloque de la OT |
 | Administración | Requerimientos de Administración que esperan por ella según su recorrido (desde el 2026-11-26) y lo de la OT | Requerimientos abiertos, Subcontratos vigentes, Gastos generales del mes, Clientes; y el bloque de la OT |
 | Recursos Humanos | Reportes diarios que esperan su visto, Días con horas extras por decidir, Personas por enviar a la planilla diaria, Planilla del mes por cerrar | Personal activo, Marcaron ingreso hoy, Tardanzas del mes, Reportes diarios del mes |
@@ -1795,6 +1881,35 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
   (`cotizaciones_pdf_versiones.tipo_carroceria_id` y `cantidad_unidades`;
   archivada antes, la carrocería sale de la OT y las unidades quedan vacías). Comprobado con el check `574` y con clic por
   puesto en el banco (`probar-cotizacion-por-codigo.mjs`).
+- **Solo vale el precio que Gerencia aprobó** (migración `20270102100000`).
+  Mientras una corrección está por revisar, o si Gerencia la rechazó, el margen
+  y el presupuesto de la OT y del código, el precio que congela el cierre del
+  costeo y lo que lee Contabilidad en Facturación siguen con la última versión
+  aprobada: su total, su moneda, su IGV, sus unidades y la fecha en que se
+  aprobó. Lo de la corrección entra recién cuando Gerencia la aprueba, y la
+  bandeja de Facturación la sigue marcando «en corrección», sin dejar facturar.
+  Si el IGV de la versión aprobada quedó sin confirmar, el margen sale vacío
+  hasta que Gerencia o Administración lo confirmen en el expediente: con una
+  corrección abierta, su respuesta va a la versión aprobada, y la de quien
+  registró la cotización, a su corrección (`confirmar_igv_cotizacion`; antes
+  las dos caían en la corrección y la última pisaba a la otra). Lo resuelve
+  `cotizacion_lo_aprobado`, que no se llama de afuera: la leen solo las
+  funciones que ya exigen su permiso. Comprobado con el check `620`.
+- La misma migración carga la merma y el presupuesto de cada OT al código con
+  que se costea: los de una garantía o un mantenimiento van a «OT N», no a la
+  unidad fabricada. También lo que Almacén saca para esa OT al elegir el
+  vehículo, mientras no se anule; lo que sale con un RQ o con otro código va
+  donde dice. El estado de
+  cuenta de los contratistas nombra la OT de cada código. No cambia quién los
+  fija ni quién los lee. Comprobado con los checks `621` y `559`.
+- Y lo que vuelve al proveedor sin reposición deja de contar como comprado en
+  el Costeo, en el gasto y en las compras del código: en la OC de dos códigos lo
+  cargaba entero el que seguía en la línea. El IGV de la boleta de una parte,
+  que no se recupera, y el descuento de una nota de crédito se reparten enteros
+  entre lo que quedó de la OC (si volvió todo y ningún insumo sigue en ella,
+  quedan sin código, como antes). Lo cuentan `compras_devueltas_sin_reponer` y
+  `insumos_que_quedan_tras_devolver`, internas. Nadie gana ni pierde un permiso.
+  Comprobado con el check `622`.
 - `ordenes_trabajo` no guarda un monto de cotización. Lo que Tesorería cobra
   sale de la factura de venta (`facturas_venta`), no de la cotización.
 - La cotización de venta no se arma ni se costea dentro de la aplicación. Se

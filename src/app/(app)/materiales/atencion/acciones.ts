@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
 import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
+import { precioSinIgv } from '@/lib/dominio/compra-materiales'
 import { CON_IGV_DEL_FORMULARIO, PRECIO_DE_COMPRA, precioParaLaBase } from '@/lib/precio-de-compra'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -72,14 +73,19 @@ export async function registrarConteo(_previo: unknown, formulario: FormData): P
   if (!puede(perfil, 'almacen.ver')) return { ok: false, error: 'No tienes permiso para registrar el conteo físico.' }
   const v = z.object({
     operacion_id: z.guid(), material_id: z.guid(),
+    // Solo viene si la unidad del material estaba por confirmar: quien cuenta la confirma.
+    unidad_id: z.guid().optional(),
     cantidad_fisica: z.coerce.number().min(0), motivo: z.string().trim().min(10).max(300),
   }).safeParse(Object.fromEntries(formulario))
   if (!v.success) return { ok: false, error: 'Indica el saldo físico y un motivo de 10 a 300 caracteres.' }
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('registrar_conteo_almacen', {
+  const conteo = {
     p_id: v.data.operacion_id, p_material: v.data.material_id,
     p_cantidad_fisica: v.data.cantidad_fisica, p_motivo: v.data.motivo,
-  })
+  }
+  const { data, error } = v.data.unidad_id
+    ? await supabase.rpc('registrar_conteo_con_unidad', { ...conteo, p_unidad: v.data.unidad_id })
+    : await supabase.rpc('registrar_conteo_almacen', conteo)
   if (error) return { ok: false, error: errorDeMaterial(error) }
   if (!data) return { ok: false, error: 'El conteo no quedó registrado. Recarga la pantalla.' }
   revalidatePath('/ordenes/[id]', 'page')
@@ -299,7 +305,10 @@ export async function despacharMaterial(_previo: unknown, formulario: FormData):
 /**
  * Ingreso general a Almacén. Con `material_id` es un material del catálogo; sin
  * él, el almacenero escribió el nombre y la base lo da de alta (o reutiliza el
- * que ya tenga ese nombre y esa unidad) antes de registrar el ingreso.
+ * que ya tenga ese nombre y esa unidad) antes de registrar el ingreso. Si el del
+ * catálogo tiene la unidad por confirmar, viene con la que eligió Almacén y el
+ * ingreso la confirma. El precio se escribe con IGV o sin IGV; el kardex lo
+ * guarda sin IGV, como el de una OC.
  */
 export async function registrarIngresoGeneral(_previo:unknown,formulario:FormData):Promise<ResultadoAccion> {
   const perfil=await exigirSesion()
@@ -308,13 +317,15 @@ export async function registrarIngresoGeneral(_previo:unknown,formulario:FormDat
     material_nuevo_id:z.guid().optional(),descripcion:z.string().trim().max(200).optional(),unidad_id:z.guid().optional(),
     cantidad:z.coerce.number().positive().multipleOf(0.001),
     origen:z.enum(['SALDO_INICIAL','INGRESO_GENERAL','DEVOLUCION']),documento:z.string().trim().min(2).max(100),
-    precio:z.coerce.number().min(0).multipleOf(0.01).optional(),moneda:z.enum(['PEN','USD']),devolucion:z.guid().optional()})
+    precio:PRECIO_DE_COMPRA.optional(),con_igv:CON_IGV_DEL_FORMULARIO,moneda:z.enum(['PEN','USD']),devolucion:z.guid().optional()})
     .safeParse({operacion_id:dato(formulario,'operacion_id'),material_id:dato(formulario,'material_id')||undefined,
       material_nuevo_id:dato(formulario,'material_nuevo_id')||undefined,descripcion:dato(formulario,'descripcion')||undefined,
       unidad_id:dato(formulario,'unidad_id')||undefined,cantidad:dato(formulario,'cantidad'),origen:dato(formulario,'origen'),
-      documento:dato(formulario,'documento'),precio:dato(formulario,'precio')||undefined,moneda:dato(formulario,'moneda'),
+      documento:dato(formulario,'documento'),precio:dato(formulario,'precio').trim()||undefined,con_igv:dato(formulario,'con_igv')||undefined,moneda:dato(formulario,'moneda'),
       devolucion:dato(formulario,'devolucion')||undefined})
-  if(!v.success) return {ok:false,error:'Revisa el material, cantidad, referencia y valor del ingreso.'}
+  if(!v.success) return {ok:false,error:v.error.issues.find(i=>i.path[0]==='precio')?.message??'Revisa el material, cantidad, referencia y valor del ingreso.'}
+  const precio=v.data.precio===undefined?null:v.data.con_igv?precioSinIgv(v.data.precio):v.data.precio
+  const paraLaBase=precio===null?null:precioParaLaBase(precio)
   const db=await createClient()
   if(!v.data.material_id){
     if(!v.data.material_nuevo_id||!v.data.descripcion||v.data.descripcion.length<3) return {ok:false,error:'Escribe el nombre del material (al menos 3 letras).'}
@@ -322,17 +333,23 @@ export async function registrarIngresoGeneral(_previo:unknown,formulario:FormDat
     if(v.data.origen==='DEVOLUCION') return {ok:false,error:'Una devolución es de un material que ya salió: elígelo de la lista.'}
     const {data,error}=await db.rpc('registrar_ingreso_material_libre',{p_id:v.data.operacion_id,p_material_nuevo:v.data.material_nuevo_id,
       p_descripcion:v.data.descripcion,p_unidad:v.data.unidad_id,p_cantidad:v.data.cantidad,p_origen:v.data.origen,
-      p_documento:v.data.documento,p_precio:v.data.precio??null,p_moneda:v.data.moneda})
+      p_documento:v.data.documento,p_precio:paraLaBase,p_moneda:v.data.moneda})
     if(error) return {ok:false,error:mensajeDeError(error)}
     if(data!==v.data.operacion_id) return {ok:false,error:NO_TOCO_NADA}
     revalidatePath('/almacen/kardex')
     return {ok:true,mensaje:'Ingreso registrado. El material ya tiene saldo y aparece en las salidas.'}
   }
-  const {data,error}=await db.rpc('registrar_ingreso_almacen',{p_id:v.data.operacion_id,p_material:v.data.material_id,p_cantidad:v.data.cantidad,
-    p_origen:v.data.origen,p_documento:v.data.documento,p_precio:v.data.precio??null,p_moneda:v.data.moneda,p_devolucion:v.data.devolucion??null})
+  if(v.data.origen==='DEVOLUCION'&&!v.data.devolucion) return {ok:false,error:'Elige la entrega que se devuelve.'}
+  const ingreso={p_id:v.data.operacion_id,p_material:v.data.material_id,p_cantidad:v.data.cantidad,
+    p_origen:v.data.origen,p_documento:v.data.documento,p_precio:paraLaBase,p_moneda:v.data.moneda}
+  // Lo devuelto ya salió en su unidad: no hay nada que confirmar.
+  const confirma=v.data.origen!=='DEVOLUCION'?v.data.unidad_id:undefined
+  const {data,error}=confirma
+    ?await db.rpc('registrar_ingreso_con_unidad',{...ingreso,p_unidad:confirma})
+    :await db.rpc('registrar_ingreso_almacen',{...ingreso,p_devolucion:v.data.devolucion??null})
   if(error) return {ok:false,error:mensajeDeError(error)}
   if(data!==v.data.operacion_id) return {ok:false,error:NO_TOCO_NADA}
   revalidatePath('/compras')
   revalidatePath('/almacen/kardex');revalidatePath('/ordenes/[id]','page')
-  return {ok:true,mensaje:'Ingreso registrado en el kardex de Almacén.'}
+  return {ok:true,mensaje:confirma?'Ingreso registrado en el kardex de Almacén. Su unidad quedó confirmada.':'Ingreso registrado en el kardex de Almacén.'}
 }

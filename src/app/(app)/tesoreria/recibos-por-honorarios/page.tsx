@@ -199,7 +199,8 @@ function Fila({
   // El de mano de obra se paga cuando Gerencia aprobó su costo (migración 20261214100000); la base lo exige igual.
   const espera = esperaDeGerencia(r.subcontrato)
   return (
-    <li className="space-y-2 px-4 py-3" data-recibo={r.numero} data-fila-de={r.id}>
+    // También de su subcontrato: «Recibos por pagar», al aprobar Gerencia el costo, lleva el id de él.
+    <li className="space-y-2 px-4 py-3" data-recibo={r.numero} data-fila-de={[r.id, sc?.id].filter(Boolean).join(' ')}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium text-texto">{sub?.nombre ?? 'Subcontratista'}</p>
