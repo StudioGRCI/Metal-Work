@@ -31,7 +31,7 @@ export class OtraCuentaEnLaPestana extends Error {
 
 /**
  * La pestaña es de antes del último despliegue y el servidor ya no conoce el id
- * de la acción que manda esta pantalla (404 con `x-nextjs-action-not-found`). Ese
+ * de la acción que manda esta pantalla (409 con `x-nextjs-action-not-found`). Ese
  * id no cambia en cada despliegue: es un hash con una clave que Next guarda en
  * `.next/cache` y rota cada catorce días, y cambia también si la acción cambia
  * de archivo o de nombre. La acción no corrió, así que no entró, y reintentar

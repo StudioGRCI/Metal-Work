@@ -33,7 +33,10 @@ const CABECERAS = [
 ]
 
 const nextConfig: NextConfig = {
-  experimental: { serverActions: { bodySizeLimit: '16mb' } },
+  // `next dev` escribe un AGENTS.md con sus propias instrucciones en cada
+  // arranque (desde Next 16.5). Las de este repositorio están en CLAUDE.md.
+  agentRules: false,
+  experimental: { serverActions: { bodySizeLimit: '16mb' }, agentUpgrade: false },
   // El motor del PDF arma las fuentes leyendo archivos del propio paquete; si
   // el empaquetador lo mete dentro del bundle del servidor, esos archivos ya no
   // están donde los busca y la cotización no se genera.
