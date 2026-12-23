@@ -600,7 +600,7 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
         {/* «Es este que ya anoté»: de qué pago o cobro es, y cuánto si es de varios. */}
         {mov.documentos.map((d) => (
           <span key={d.id} className="block text-xs text-texto-suave" data-documento-de-lo-anotado>
-            Es «{d.detalle}»{Math.round(d.monto * 100) < Math.round(mov.monto * 100) && <span className="tabular"> · {moneda(d.monto, m)}</span>}
+            Es «{d.detalle}»{Math.round(d.monto * 100) < Math.round(mov.monto * 100) && <> · <span className="tabular whitespace-nowrap">{moneda(d.monto, m)}</span></>}
             {d.pantalla && (
               <span className="flex min-h-11 items-center md:block md:min-h-0">
                 {lleva ? 'Se anula en:' : 'Viene de:'}&nbsp;

@@ -148,7 +148,7 @@ select test.afirmar(pg_temp.es_de('m2') = array['COBRO_FACTURA_VENTA 900.00', 'C
 select test.debe_fallar($$ select pg_temp.cobrar('f4', 'c4', 100.01, 'm2') $$, 'entre todas no pasan de lo que entró',
   'es de S/ 1,500.00, de los que quedan S/ 100.00 porque lo demás ya es de «Cobro de la factura E643-2 · QA CLIENTE 643», y el cobro es de S/ 100.01');
 select pg_temp.cobrar('f4', 'c4', 100, 'm2');
-select test.debe_fallar($$ select pg_temp.cobrar('f5', 'c5', 1, 'm2') $$, 'y tomado entero, no da para más', 'es de S/ 1,500.00 y ya es de «Cobro de la factura');
+select test.debe_fallar($$ select pg_temp.cobrar('f5', 'c5', 1, 'm2') $$, 'y tomado entero, no da para más', ' ya es de «Cobro de la factura E643-2 · QA CLIENTE 643». Si el cobro es otro, elige la cuenta y regístralo aparte.');
 select test.afirmar(pg_temp.saldo('caja') = 2500, 'la caja sigue con lo que dice el banco');
 
 -- ============================================ 3. Lo que no se puede tomar

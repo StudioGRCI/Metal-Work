@@ -236,11 +236,15 @@ begin
   select monto into v_monto from public.caja_monto_en_la_cuenta(v_caja, p_monto, p_moneda, p_monto_cuenta, v_entra);
   select coalesce(sum(r.monto), 0), min(r.detalle) into v_tomado, v_otro
     from public.caja_movimientos_reconocidos r where r.movimiento_id = v_mov.id and r.anulado_en is null;
+  -- El que ya es entero de otro documento, aparte: «es de S/ 80.00 y el pago es de S/ 80.00: no es el mismo» no se entendía.
+  if v_tomado >= v_mov.monto then
+    raise exception 'El % ya es de «%». Si % es otro, elige la cuenta y regístralo aparte.', v_que, v_otro, v_cosa
+      using errcode = 'check_violation';
+  end if;
   if v_monto > v_mov.monto - v_tomado then
     raise exception 'El % es de %, y % es de %: no es el mismo. Elige la cuenta y regístralo aparte, o corrige el monto.',
       v_que, public.caja_texto_monto(v_mov.monto, v_caja.moneda) ||
       case when v_tomado = 0 then ''
-           when v_tomado >= v_mov.monto then ' y ya es de «' || v_otro || '»'
            else ', de los que quedan ' || public.caja_texto_monto(v_mov.monto - v_tomado, v_caja.moneda)
                 || ' porque lo demás ya es de «' || v_otro || '»' end,
       v_cosa, public.caja_texto_monto(v_monto, v_caja.moneda) using errcode = 'check_violation';

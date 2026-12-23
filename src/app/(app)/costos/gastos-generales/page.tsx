@@ -184,12 +184,13 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
           titulo={`Gastos de ${mesLargo(`${mes}-01`)}`}
           ayuda="Cada gasto se reparte por horas entre las unidades del cuadro «Cómo se reparte». Los registrados antes del 20/10/2026 con tasa o en partes iguales se siguen repartiendo así. Un gasto anulado deja de sumar y queda a la vista."
         />
-        <Tabla>
+        {/* Apilada: con la cuenta de la que salió, en el teléfono la primera columna se partía en siete renglones. */}
+        <Tabla apilada>
           <TablaCabecera>
             <tr>
               <TH>Concepto</TH>
               <TH className="hidden md:table-cell">Detalle</TH>
-              <TH className="hidden sm:table-cell">Comprobante</TH>
+              <TH>Comprobante</TH>
               {conRepartoViejo && <TH>Reparto</TH>}
               <TH className="text-right">Importe</TH>
               <TH className="hidden lg:table-cell">Registro</TH>
@@ -211,7 +212,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
               const monedaGasto = g.moneda === 'USD' ? 'USD' : 'PEN'
               return (
                 <TR key={g.id}>
-                  <TD className="max-w-60">
+                  <TD className="md:max-w-60">
                     <span className={`block text-sm font-medium ${anulado ? 'text-texto-suave line-through' : 'text-texto'}`}>{concepto?.nombre ?? g.concepto}</span>
                     <span className="block text-xs text-texto-suave">{GRUPO[concepto?.grupo ?? ''] ?? ''}</span>
                     <span className="block text-xs text-texto-suave md:hidden">{g.descripcion}</span>
@@ -227,7 +228,6 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                         Anulado{nombreDe(g.anulador) ? ` por ${nombreDe(g.anulador)}` : ''} el {fechaHora(g.anulado_en)}: {g.motivo_anulacion}
                       </span>
                     )}
-                    <span className="block sm:hidden"><Comprobante g={g} /></span>
                   </TD>
                   <TD className="hidden max-w-72 md:table-cell">
                     <span className="line-clamp-2 text-sm">{g.descripcion}</span>
@@ -237,9 +237,9 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                       </span>
                     )}
                   </TD>
-                  <TD className="hidden sm:table-cell"><Comprobante g={g} /></TD>
+                  <TD><Comprobante g={g} /></TD>
                   {conRepartoViejo && (
-                    <TD>
+                    <TD data-rotulo="Reparto">
                       {g.reparto === 'TASA'
                         ? <span className="tabular block text-sm">{cantidad(g.tasa)} % por código</span>
                         : g.reparto === 'HORAS'
@@ -247,16 +247,16 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                           : <span className="block text-sm">Partes iguales</span>}
                     </TD>
                   )}
-                  <TD className="tabular text-right whitespace-nowrap">
+                  <TD data-rotulo="Importe" className="tabular whitespace-nowrap md:text-right">
                     <span className={anulado ? 'text-texto-suave line-through' : ''}>{moneda(g.monto, monedaGasto)}</span>
-                    {anulado && <Insignia tono="peligro" className="mt-1 ml-auto flex w-fit md:hidden">Anulado</Insignia>}
+                    {anulado && <Insignia tono="peligro" className="ml-2 md:hidden">Anulado</Insignia>}
                   </TD>
                   <TD className="hidden text-xs text-texto-suave lg:table-cell">
                     {nombreDe(g.registrador) ?? '—'}
                     <span className="block">{fechaHora(g.creado_en)}</span>
                   </TD>
                   {puedeRegistrar && (
-                    <TD className="text-right">
+                    <TD className="md:text-right">
                       {!anulado && <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'} />}
                     </TD>
                   )}
