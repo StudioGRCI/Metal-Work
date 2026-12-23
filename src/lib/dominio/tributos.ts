@@ -2,8 +2,9 @@ import type { Tono } from '@/components/ui/etiqueta-estado'
 
 /**
  * Las órdenes de pago de tributos (migración 20261230601000): Contabilidad
- * emite, Gerencia aprueba y Tesorería paga. Puro, sin consultas: lo usan el
- * servidor y el navegador. Las reglas las exige la base.
+ * emite, Gerencia aprueba y Tesorería paga. La que se compensó con retenciones
+ * la cierra Contabilidad al emitirla (20270116100000). Puro, sin consultas: lo
+ * usan el servidor y el navegador. Las reglas las exige la base.
  */
 
 /** El bucket privado de la declaración y de la constancia: la ruta es `{orden}/{archivo}`. */
@@ -79,14 +80,41 @@ export function textosDeLaOrden(tributo: string) {
   }
 }
 
-/** Dónde está cada orden, de Contabilidad a Tesorería. */
-export type EnQueVaLaOrden = 'POR_APROBAR' | 'RECHAZADA' | 'POR_PAGAR' | 'PAGADA' | 'ANULADA'
+/**
+ * Lo que se puede compensar con retenciones. EsSalud y la ONP no: SUNAT los
+ * cobra, pero van a otra entidad, y solo compensa lo que va a la misma. «Otro
+ * tributo» sí, porque ahí van las multas. La misma lista que `tributos_emitir`.
+ */
+export const seCompensaConRetenciones = (tributo: string) => tributo in TRIBUTOS && tributo !== 'ESSALUD' && tributo !== 'ONP'
+
+/** El primer día en que se puede compensar: el siguiente a que termina lo que se declara; en una cuota, desde su mes. `periodo` es `2026-12-01`. */
+export function compensableDesde(tributo: string, periodo: string): string {
+  return sinDeclaracion(tributo) ? periodo : `${mesSiguiente(periodo)}-01`
+}
+
+/** Por qué todavía no se pudo compensar lo que se eligió, o `null`. Nombra el mes, que es lo que hay que revisar: ningún día sirve. */
+export function porQueNoSeCompensaAun(tributo: string, periodo: string, hoy: string): string | null {
+  const desde = compensableDesde(tributo, periodo)
+  if (desde <= hoy) return null
+  const [anio, mes] = periodo.split('-')
+  const dia = desde.split('-').reverse().join('/')
+  if (tributo === 'RENTA_ANUAL') return `El año ${anio} todavía no termina: se compensa desde el ${dia}. Revisa el año que se declara.`
+  const nombre = MESES[Number(mes) - 1] ?? mes
+  return (
+    `${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} ${anio} todavía no ${sinDeclaracion(tributo) ? 'empieza' : 'termina'}:` +
+    ` se compensa desde el ${dia}. Revisa el ${textosDeLaOrden(tributo).mes.toLowerCase()}.`
+  )
+}
+
+/** Dónde está cada orden, de Contabilidad a Tesorería. La compensada no sale de Contabilidad. */
+export type EnQueVaLaOrden = 'POR_APROBAR' | 'RECHAZADA' | 'POR_PAGAR' | 'PAGADA' | 'COMPENSADA' | 'ANULADA'
 
 export const EN_QUE_VA_LA_ORDEN: Record<EnQueVaLaOrden, { etiqueta: string; tono: Tono }> = {
   POR_APROBAR: { etiqueta: 'Espera a Gerencia', tono: 'aviso' },
   RECHAZADA: { etiqueta: 'Gerencia la rechazó', tono: 'peligro' },
   POR_PAGAR: { etiqueta: 'En Tesorería', tono: 'info' },
   PAGADA: { etiqueta: 'Pagada', tono: 'exito' },
+  COMPENSADA: { etiqueta: 'Compensada con retenciones', tono: 'exito' },
   ANULADA: { etiqueta: 'Anulada', tono: 'neutro' },
 }
 
@@ -94,11 +122,12 @@ export function enQueVaLaOrden(o: { estado: string; anulada_en: string | null; p
   if (o.anulada_en) return 'ANULADA'
   if (o.estado === 'RECHAZADA') return 'RECHAZADA'
   if (o.estado === 'POR_APROBAR') return 'POR_APROBAR'
+  if (o.estado === 'COMPENSADA') return 'COMPENSADA'
   return o.pagada ? 'PAGADA' : 'POR_PAGAR'
 }
 
 /** Las pestañas de la lista, con su `?ver=`. */
-export const VISTAS_TRIBUTOS = ['por-aprobar', 'por-pagar', 'rechazadas', 'pagadas', 'anuladas', 'todas'] as const
+export const VISTAS_TRIBUTOS = ['por-aprobar', 'por-pagar', 'rechazadas', 'pagadas', 'compensadas', 'anuladas', 'todas'] as const
 export type VistaTributos = (typeof VISTAS_TRIBUTOS)[number]
 
 export const VISTA_DE_LA_ORDEN: Record<EnQueVaLaOrden, Exclude<VistaTributos, 'todas'>> = {
@@ -106,6 +135,7 @@ export const VISTA_DE_LA_ORDEN: Record<EnQueVaLaOrden, Exclude<VistaTributos, 't
   RECHAZADA: 'rechazadas',
   POR_PAGAR: 'por-pagar',
   PAGADA: 'pagadas',
+  COMPENSADA: 'compensadas',
   ANULADA: 'anuladas',
 }
 
@@ -123,7 +153,10 @@ export function primeroLoQueEspera<T extends { enQueVa: EnQueVaLaOrden; vence: s
 }
 
 /** Otra orden del mismo tributo y mes: la vigente pide una nota; la rechazada, decir si se reemplaza. */
-export type OtraOrden = LoQueSePaga & { id: string; numero: string; monto: number }
+export type OtraOrden = LoQueSePaga & { id: string; numero: string; monto: number; enQueVa: EnQueVaLaOrden; compensacion_numero?: string | null }
+
+/** La que Gerencia todavía no aprueba o Tesorería todavía no paga: si lo mismo ya se compensó, hay que anularla. */
+export const sigueSinPagarse = (o: { enQueVa: EnQueVaLaOrden }) => o.enQueVa === 'POR_APROBAR' || o.enQueVa === 'POR_PAGAR'
 
 const igual = (texto: string | null) => (texto ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
 
@@ -145,6 +178,16 @@ export function laDelMismoMes(escrita: { tributo: string; detalle: string; mes: 
         (escrita.tributo !== 'OTRO' || igual(v.detalle) === igual(escrita.detalle)),
     ) ?? null
   )
+}
+
+/**
+ * La última orden vigente que ya lleva ese número de comprobante, o `null` (la
+ * lista va de la más vieja a la última). No impide emitir —una resolución puede
+ * cubrir varios tributos—, pero lo más común es que se haya adjuntado la del mes
+ * pasado, y ya no hay quien lo revise después.
+ */
+export function laDelMismoComprobante(numero: string, ordenes: readonly OtraOrden[]): OtraOrden | null {
+  return igual(numero) === '' ? null : (ordenes.findLast((v) => igual(v.compensacion_numero ?? null) === igual(numero)) ?? null)
 }
 
 /** El que sigue a un mes o a un día: `2027-01`. */
