@@ -1,0 +1,188 @@
+{
+  "id": "como-emitir-una-orden-de-pago-de-tributos",
+  "tarea": "Cómo emitir una orden de pago de tributos",
+  "puesto": "Contabilidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, Pago de tributos, Emitir orden de pago, tributo, mes que se declara, monto, vence, declaración, Espera a Gerencia, rechazada, Volver a emitir, Tesorería, SUNAT.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Emite la orden del tributo y **mira siempre en qué va**",
+      "frases": [
+        "Emite la orden de pago de un tributo y mira siempre en qué va."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Solo cabía como orden de compra",
+        "Pedía un proveedor y un material"
+      ],
+      "ahora": {
+        "captura": "04-emitida",
+        "resalte": [
+          "nombre",
+          "va"
+        ],
+        "puntos": [
+          "Cada tributo tiene su orden con número",
+          "Ves si espera, si está en Tesorería o si ya se pagó"
+        ]
+      },
+      "frases": [
+        "Antes, un tributo solo podía pedirse como orden de compra, con un proveedor y un material.",
+        "Ahora cada tributo tiene su orden con número, y ves en qué paso está."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Pago de tributos y toca «Emitir orden de pago»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "emitir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú de Contabilidad, entra a Pago de tributos.",
+        "Toca Emitir orden de pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el tributo y su mes",
+      "tomas": [
+        {
+          "captura": "02-tributo",
+          "resalte": "tributo"
+        },
+        {
+          "captura": "02-tributo",
+          "resalte": "mes",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige qué tributo vas a pedir.",
+        "En el IGV, el mes ya viene puesto: es el anterior, el que se declara ahora."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Monto, vencimiento y declaración",
+      "tomas": [
+        {
+          "captura": "03-datos",
+          "resalte": "monto"
+        },
+        {
+          "captura": "03-datos",
+          "resalte": "vence",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-datos",
+          "resalte": "declaracion",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "03-datos",
+          "resalte": "emitir",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Copia el monto total que dice la declaración.",
+        "Pon el día en que vence: cinco días antes, el sistema empieza a avisar a quien le toca.",
+        "Adjunta la declaración, en PDF o en foto.",
+        "Toca Emitir orden de pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda con su número y espera a Gerencia",
+      "tomas": [
+        {
+          "captura": "04-emitida",
+          "resalte": "aviso"
+        },
+        {
+          "captura": "04-emitida",
+          "resalte": [
+            "nombre",
+            "va"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La orden toma su número, y Gerencia recibe el aviso para aprobarla.",
+        "En su fila ves el estado. Cuando Gerencia aprueba, pasa sola a Tesorería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si la rechaza, lee el motivo y «Volver a emitir»",
+      "tomas": [
+        {
+          "captura": "05-rechazada",
+          "resalte": [
+            "nombre",
+            "motivo",
+            "va"
+          ]
+        },
+        {
+          "captura": "05-rechazada",
+          "resalte": "volver",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si Gerencia la rechaza, te llega el aviso y aquí lees el motivo.",
+        "Toca Volver a emitir y corrige: sale una orden nueva, que reemplaza a esta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Se paga lo que Gerencia aprobó",
+        "El vencimiento no se pasa sin aviso"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque Tesorería paga exactamente lo que Gerencia aprobó,",
+        "y el vencimiento no se pasa sin que nadie avise.",
+        "Si una orden sin pagar quedó mal, no se borra: se anula con su motivo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Emite la orden con su declaración",
+        "Gerencia la aprueba o la rechaza",
+        "Tesorería la paga y te llega el aviso"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: emite la orden con su monto, su vencimiento y su declaración.",
+        "Dos: Gerencia aprueba la orden, o la rechaza con su motivo.",
+        "Tres: Tesorería la paga, y a ti te llega el aviso."
+      ]
+    }
+  ]
+}

@@ -534,6 +534,30 @@ por puesto, en este orden sobre un banco recién preparado:
   precio, no faltaría nada. El `finally` quita la salida y la valorización, pero el alta de la
   valorización queda en `audit_log` del banco, como cualquier prueba; se va al preparar el banco.
 
+### Los de la orden de pago de tributos
+
+La orden de pago de tributos (PR 413) pasa por tres puestos: Contabilidad la emite, Gerencia la aprueba
+y Tesorería la paga. Un video por puesto, que siguen la misma orden (la del IGV, OPT-0001-2026), en este
+orden sobre un banco recién preparado:
+
+| Video (puesto) | Banco |
+| --- | --- |
+| `como-emitir-una-orden-de-pago-de-tributos` (Contabilidad) | recién preparado; deja por aprobar la del IGV. Fuera de cámara emite otra por la renta mensual, Gerencia la rechaza (para mostrar «Volver a emitir») y al final se anula |
+| `como-aprobar-una-orden-de-pago-de-tributos` (Gerencia) | detrás del anterior; la deja en Tesorería. «Rechazar» se abre para mostrar que pide el motivo y no se envía |
+| `como-pagar-una-orden-de-tributos` (Tesorería) | detrás del anterior; la deja pagada, con su egreso en «BCP soles» |
+
+- Comparten `scripts/tributos-de-prueba.mjs`: si el video anterior no corrió, el que sigue hace fuera
+  de cámara lo que falta, con la cuenta del puesto que lo hace.
+- Los montos son inventados (S/ 3,450.00 y S/ 1,280.00) y la declaración y la constancia son PDF
+  inventados, sin RUC ni número de formulario. En «Por decidir» y en la caja diaria los demás importes
+  salen borrosos.
+- Whisper oyó «pasa a En Tesorería» como «pasa en Tesorería» y «porque se paga» como «porque separe»:
+  dicen «ya está en la pestaña En Tesorería» y «porque Tesorería paga». «Hasta que la apruebas» suena
+  igual que «hasta que la pruebas»: dice «sin tu aprobación».
+- El «antes» no se inventa: sale de la cabecera de la migración `20261230601000` (el tributo solo cabía
+  como una OC del área, con proveedor y material).
+- El aviso del vencimiento va a quien le toca el paso, no siempre a Contabilidad: el guion lo dice así.
+
 ### El reloj del banco
 
 La hora de una marca de asistencia la pone la base (`marcar_asistencia` usa `now()`), y la
