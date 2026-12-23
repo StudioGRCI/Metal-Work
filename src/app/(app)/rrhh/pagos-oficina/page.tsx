@@ -13,8 +13,9 @@ import {
   listarTrabajadores,
   pagosOficinaDelMes,
   periodosAnteriores,
+  type TramoDeTaller,
 } from '@/lib/datos/rrhh'
-import { diasEntre, diasSinPago, enTramos, finDeMes, parteDelMes, tramosSin } from '@/lib/dominio/pagos-oficina'
+import { diasDe, diasEntre, diasSinPago, enTramos, finDeMes, parteDelMes, tramosSin } from '@/lib/dominio/pagos-oficina'
 import { mesDeLima, mesValido, mesVecino } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, mesLargo, moneda, sumarDias } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
@@ -70,10 +71,14 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
   // Los días de este mes en que era del taller: se los paga la planilla diaria.
   const tallerDelMes = (id: string) => (deTaller.get(id) ?? []).filter((x) => x.desde <= fin && x.hasta >= inicio)
   const sinHoras = (id: string) => enTramos(tallerDelMes(id).flatMap((x) => x.sin_horas).filter((d) => d >= inicio && d <= fin))
+  // Los que ya le pagó la oficina no se los paga la planilla diaria.
+  const sinLoPagado = (id: string, tramos: TramoDeTaller[], ademas: (x: TramoDeTaller) => string[] = () => []) =>
+    tramos.flatMap((x) =>
+      tramosSin([x], [...diasDe(pagosDe(id)), ...ademas(x)].sort()).map((t) => ({ ...t, por_enviar: x.por_enviar, con_recibo: x.con_recibo })),
+    )
   // Los días que trabajó en el taller, de cualquier mes: un tramo sin los de en medio que nadie le paga,
   // que sí se pueden pagar aquí si estuvo en la oficina.
-  const enElTaller = (id: string) =>
-    (deTaller.get(id) ?? []).flatMap((x) => tramosSin([x], x.sin_horas).map((t) => ({ ...t, por_enviar: x.por_enviar, con_recibo: x.con_recibo })))
+  const enElTaller = (id: string) => sinLoPagado(id, deTaller.get(id) ?? [], (x) => x.sin_horas)
   // Al elegir a la persona, «Desde» se llena con su primer día sin pago, o con el día
   // siguiente a lo último que ya se le pagó del mes, o con el 1.
   const primerDiaLibre = (id: string) => {
@@ -106,7 +111,7 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                 nombre: nombre(t),
                 cargo: t.cargo,
                 inicio: primerDiaLibre(t.id),
-                deTaller: tallerDelMes(t.id).map(({ desde, hasta, por_enviar, con_recibo }) => ({ desde, hasta, por_enviar, con_recibo })),
+                deTaller: sinLoPagado(t.id, tallerDelMes(t.id)),
                 sinHoras: sinHoras(t.id),
                 enElTaller: enElTaller(t.id),
                 pagados: pagosDe(t.id).map(({ desde, hasta }) => ({ desde, hasta })),

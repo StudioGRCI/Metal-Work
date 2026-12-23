@@ -266,6 +266,20 @@ function Registro({
   )
 }
 
+/** Descontado, pero sin nada restado ni por restar todavía: por qué. */
+function porQueNoResta(p: Permiso, conRecibo: boolean): string {
+  if (conRecibo) return 'cobra con recibo por honorarios: ningún pago se lo resta'
+  if (p.del_taller) {
+    if (p.horas_reporte === null) return 'si el reporte de ese día se las cuenta como trabajadas, se restan'
+    if (Math.min(p.horas_reporte, 8) + p.horas - 8 <= p.justificadas) {
+      return 'el reporte de ese día no se las contó como trabajadas: no se pagan y no hay nada que restar'
+    }
+    // El supervisor sí las contó: la base espera los dos vistos del reporte.
+    if (p.valor_hora !== null) return 'se restan cuando el reporte de ese día tenga sus dos vistos'
+  }
+  return 'se resta cuando su ficha tenga la remuneración'
+}
+
 /** En soles, lo que el permiso descontado ya restó y lo que falta (solo para quien ve el sueldo). */
 function LoDescontado({ permiso: p, conRecibo }: { permiso: Permiso; conRecibo: boolean }) {
   // Quien no ve el sueldo solo ve las horas.
@@ -288,15 +302,7 @@ function LoDescontado({ permiso: p, conRecibo }: { permiso: Permiso; conRecibo: 
     )
   }
   if (partes.length === 0) {
-    partes.push(
-      <span key="nada">
-        {conRecibo
-          ? 'cobra con recibo por honorarios: ningún pago se lo resta'
-          : p.del_taller
-            ? 'el reporte de ese día no se las contó como trabajadas: no se pagan y no hay nada que restar'
-            : 'se resta cuando su ficha tenga la remuneración'}
-      </span>,
-    )
+    partes.push(<span key="nada">{porQueNoResta(p, conRecibo)}</span>)
   }
   return partes.map((x, i) => (
     <span key={i}>

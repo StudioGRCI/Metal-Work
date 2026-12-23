@@ -94,6 +94,13 @@ async function como(usuario, hacer) {
     throw e
   }
 }
+/** Lo que las pantallas no dejan tocar: sin disparadores, solo para armar la prueba. */
+async function sinDisparadores(sql, valores) {
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  await base.query(sql, valores)
+  await base.query('commit')
+}
 await como(rrhhId, async () => {
   for (const p of [julia, rita, dora]) {
     await base.query(`select public.rrhh_guardar_trabajador($1, $2, $3, $4, 'Asistente', null, '08:00', '17:00', 'Banco de Pruebas', 'AHORROS', $5, null)`, [
@@ -247,6 +254,23 @@ try {
   await elegir(julia)
   comprobar((await v.locator('[data-sin-horas]').count()) === 0, 'y ya no lo da por no pagado')
 
+  // Los días de taller que ya pagó la oficina, hasta el suelto, dejan de estar entre los que paga la planilla.
+  const primero = reportes[0].fecha
+  const pagoDelPrimero = crypto.randomUUID()
+  await como(rrhhId, () => base.query('select public.rrhh_registrar_pago_oficina($1, $2, $3, $4, 80, null, null)', [pagoDelPrimero, julia.id, desde, primero]))
+  await abrir(pagina, PAGOS)
+  await pagina.getByRole('button', { name: 'Registrar pago' }).click()
+  await elegir(julia)
+  const sinElPagado = await texto(v.locator('[data-como-cobra]'))
+  comprobar(
+    nota.includes(`del ${ddmm(desde)} al`) && sinElPagado.includes(`La planilla diaria le paga los días que trabajó en el taller, del ${ddmm(sumar(suelto, 1))} al`),
+    `lo que ya pagó la oficina no se dice que lo paga la planilla (${sinElPagado})`,
+  )
+  await como(rrhhId, () => base.query('select public.rrhh_anular_pago_oficina($1, $2)', [pagoDelPrimero, 'Prueba del banco: no iba']))
+  await abrir(pagina, PAGOS)
+  await pagina.getByRole('button', { name: 'Registrar pago' }).click()
+  await elegir(julia)
+
   // Lo que queda del mes cruza la planilla, que ya salió: no entra, y dice qué días.
   await planillaDeDora()
   await v.locator('input[name="desde"]').fill(sumar(suelto, 1))
@@ -381,6 +405,19 @@ try {
     `la ventana dice que fue del taller sin decir que la planilla se lo paga (${conRecibo})`,
   )
   await captura(pagina, 'pago-oficina-con-recibo-1440', {})
+
+  // ------------------------------------------------ 7. Descontado, con el reporte de ese día sin sus vistos
+  await como(rrhhId, async () => {
+    await base.query(`select public.rrhh_guardar_planilla_trabajador($1, 'TALLER')`, [julia.id])
+    await base.query('select public.rrhh_descontar_permiso(gen_random_uuid(), $1)', [permisoDeJulia])
+  })
+  const vistos = (quien) =>
+    sinDisparadores(`update public.reportes_diarios set visto_rrhh_por = $2, visto_rrhh_en = case when $2::uuid is null then null else now() end where id = $1`, [reportes[5].id, quien])
+  await vistos(null)
+  await abrir(pagina, `/rrhh/permisos?mes=${mes}`)
+  const suRegistro = pagina.locator(`[data-registro-permiso*="${julia.nombres}"]`).filter({ hasText: ddmm(reportes[5].fecha) })
+  comprobar(/cuando el reporte de ese día tenga sus dos vistos/.test(await texto(suRegistro)), `sin los vistos del reporte, el permiso descontado dice qué espera (${await texto(suRegistro)})`)
+  await vistos(rrhhId)
 
   comprobar(errores.length === 0, `RR. HH. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
 

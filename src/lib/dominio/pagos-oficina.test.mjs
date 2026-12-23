@@ -7,7 +7,7 @@ registerHooks({
   resolve: (nombre, contexto, seguir) =>
     seguir(nombre === '@/lib/format' ? new URL('../format.ts', import.meta.url).href : nombre, contexto),
 })
-const { diasSinPago, hastaLoYaCubierto, loQueCruza, tramosSin, tramoSugerido } = await import('./pagos-oficina.ts')
+const { diasDe, diasSinPago, hastaLoYaCubierto, loQueCruza, tramosSin, tramoSugerido } = await import('./pagos-oficina.ts')
 
 const tramo = (desde, hasta = desde) => ({ desde: `2026-11-${desde}`, hasta: `2026-11-${hasta}` })
 
@@ -25,6 +25,14 @@ test('el pago de un día suelto en la oficina termina ese día, no en los de tal
   // Sin partir el tramo se llenaba hasta el 15, con días que paga la planilla diaria.
   assert.equal(hastaLoYaCubierto('2026-11-03', tramoSugerido('QUINCENA', '2026-11-03'), [tramo('02', '18')]), '2026-11-15')
   assert.equal(hastaLoYaCubierto('2026-11-19', tramoSugerido('QUINCENA', '2026-11-19'), enElTaller), '2026-11-30')
+})
+
+test('lo que ya pagó la oficina no lo paga la planilla diaria', () => {
+  // Un pago que cubre todo el tramo, el que cubre su mitad y el del día suelto de en medio.
+  assert.deepEqual(tramosSin([tramo('02', '15')], diasDe([tramo('01', '20')])), [])
+  assert.deepEqual(tramosSin([tramo('02', '15')], diasDe([tramo('10', '30')])), [tramo('02', '09')])
+  assert.deepEqual(tramosSin([tramo('02', '15')], diasDe([tramo('20', '30'), tramo('03')])), [tramo('02'), tramo('04', '15')])
+  assert.deepEqual(diasDe([{ desde: '2026-10-31', hasta: '2026-11-01' }]), ['2026-10-31', '2026-11-01'])
 })
 
 test('lo que un pago cruza de cada tramo', () => {

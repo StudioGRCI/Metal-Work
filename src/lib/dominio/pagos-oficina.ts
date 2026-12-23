@@ -45,6 +45,11 @@ export function enTramos(dias: string[]): Tramo[] {
   return tramos
 }
 
+/** Cada día de esos tramos, en orden. */
+export function diasDe(tramos: Tramo[]): string[] {
+  return tramos.flatMap(({ desde, hasta }) => Array.from({ length: diasEntre(desde, hasta) }, (_, i) => sumarDias(desde, i))).sort()
+}
+
 /** Los tramos sin esos días (en orden): del 2 al 7 sin el 3 son el 2 y del 4 al 7. */
 export function tramosSin(tramos: Tramo[], dias: string[]): Tramo[] {
   return tramos.flatMap(({ desde, hasta }) => {
