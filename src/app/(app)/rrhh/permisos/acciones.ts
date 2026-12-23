@@ -113,7 +113,7 @@ export async function descontarPermiso(_previo: unknown, formulario: FormData): 
   if (data !== d.id) return { ok: false, error: 'No quedó descontado. Recarga la pantalla.' }
 
   repintar()
-  return { ok: true, mensaje: 'Descontado: se resta en su próximo pago.' }
+  return { ok: true, mensaje: 'El permiso quedó descontado.' }
 }
 
 /**

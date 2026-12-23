@@ -384,7 +384,7 @@ function FormularioTrabajador({
             etiqueta="Remuneración mensual (S/)"
             htmlFor={`tr-remuneracion-${id}`}
             requerido={conRemuneracion}
-            ayuda="Sueldo, asignación y bonos, sin los aportes de la empresa: lo que se le paga."
+            ayuda={`Sueldo, asignación y bonos, sin los aportes de la empresa: lo que se le paga.${conRemuneracion ? ' Se corrige, no se deja vacía: a quien dejó de trabajar se le da de baja.' : ''}`}
           >
             <Entrada
               id={`tr-remuneracion-${id}`}

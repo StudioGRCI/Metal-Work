@@ -20,6 +20,16 @@ export function claseDeDescanso(dia: string): 'domingo' | 'feriado' {
   return new Date(`${dia}T00:00:00Z`).getUTCDay() === 0 ? 'domingo' : 'feriado'
 }
 
+/**
+ * Por qué se pagan las horas de un domingo o feriado. El último del mes lleva lo
+ * que falta (o quita lo que sobra) para los 30 días de 8 horas: «24 h por domingo»
+ * a secas parecía un error.
+ */
+export function porElDescanso(dia: string, horas: number): string {
+  const clase = claseDeDescanso(dia)
+  return horas === JORNADA_HORAS ? `por ${clase}` : `por ${clase}, el que completa los 30 días del mes`
+}
+
 /** El bucket privado de los comprobantes y las boletas: la ruta es `{planilla}/{archivo}`. */
 export const BUCKET_PLANILLA_DIARIA = 'planilla-diaria'
 

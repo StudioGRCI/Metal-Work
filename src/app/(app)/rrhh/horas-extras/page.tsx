@@ -12,10 +12,11 @@ import {
   usosDelSaldo,
   type ExtrasPorDecidir,
 } from '@/lib/datos/planilla-diaria'
+import { cobranConRecibo } from '@/lib/datos/rrhh'
 import { DECISION_EXTRAS, JORNADA_HORAS, montoExtras, valorHora, type ReglaHorasExtras } from '@/lib/dominio/planilla-diaria'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
-import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
+import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
 import { AnularExtras, DecidirExtras, FormularioReglaExtras, UsarSaldo } from './controles'
 
@@ -67,12 +68,13 @@ export default async function PaginaHorasExtras() {
   const decide = editaComoRrhh(perfil, 'planilla_diaria.preparar')
   const hoy = hoyLima()
 
-  const [extras, saldos, decisiones, usos, regla] = await Promise.all([
+  const [extras, saldos, decisiones, usos, regla, conReciboDe] = await Promise.all([
     horasExtrasPorDecidir(),
     saldoDeHoras(),
     decisionesHorasExtras(),
     usosDelSaldo(),
     reglaHorasExtras(),
+    cobranConRecibo(),
   ])
   const porDecidir = extras.filter((e) => !e.cobra_con_recibo)
   const conRecibo = extras.filter((e) => e.cobra_con_recibo)
@@ -220,6 +222,8 @@ export default async function PaginaHorasExtras() {
                                   {d.planilla.numero}
                                 </Link>
                               </>
+                            ) : conReciboDe.cubre(d.trabajador_id, d.fecha) ? (
+                              ' · cobra con recibo por honorarios: no entra a la planilla, va en el monto de su recibo'
                             ) : (
                               ' · espera la próxima planilla'
                             ))}

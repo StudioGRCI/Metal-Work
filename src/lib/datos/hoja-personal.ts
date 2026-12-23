@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { rangoDelMes } from '@/lib/datos/rrhh'
+import { motivoDeLaJustificacion, rangoDelMes, type Justificacion } from '@/lib/datos/rrhh'
 import { hoyLima } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
@@ -34,7 +34,9 @@ export async function tardanzasDeLaPersona(trabajadorId: string, mes: string): P
   const { desde, hasta } = rangoDelMes(mes)
   const { data, error } = await supabase
     .from('asistencias')
-    .select('id, fecha, hora, tardanza_minutos, es_tardanza, tardanza_justificada_en, tardanza_motivo, anulado_en, motivo_anulacion')
+    .select(
+      'id, fecha, hora, tardanza_minutos, es_tardanza, tardanza_justificada_en, justificacion:tardanzas_justificadas(motivo), anulado_en, motivo_anulacion',
+    )
     .eq('trabajador_id', trabajadorId)
     .eq('tipo', 'INGRESO')
     .gte('fecha', desde)
@@ -53,7 +55,7 @@ export async function tardanzasDeLaPersona(trabajadorId: string, mes: string): P
         fecha: f.fecha,
         hora: f.hora,
         minutos: f.tardanza_minutos,
-        justificada: f.tardanza_justificada_en ? (f.tardanza_motivo ?? '') : null,
+        justificada: f.tardanza_justificada_en ? motivoDeLaJustificacion(f.justificacion as Justificacion) : null,
         anulado_en: f.anulado_en,
         motivo_anulacion: f.motivo_anulacion,
       })),

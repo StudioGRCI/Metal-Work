@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { listarPermisos, llegadasTardeDelMes, reglaTardanza, resumenTardanzas, tallerQueCobraConRecibo, tardanzasRestadas } from '@/lib/datos/rrhh'
+import { cobranConRecibo, listarPermisos, llegadasTardeDelMes, reglaTardanza, resumenTardanzas, tardanzasRestadas } from '@/lib/datos/rrhh'
 import { DESCUENTOS_DESDE, mesDeLima, mesValido, mesVecino, minutosLargos, porcentajeCorto } from '@/lib/dominio/rrhh'
 import { hoyLima, mesLargo, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -33,7 +33,8 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
     llegadasTardeDelMes(mes),
     // Los permisos los lee la misma gente que esta pantalla (`rrhh.permisos` o `asistencia.ver`).
     puede(perfil, ['rrhh.permisos', 'asistencia.ver']) ? listarPermisos(mes) : Promise.resolve([]),
-    veSueldo ? tallerQueCobraConRecibo() : Promise.resolve(new Set<string>()),
+    // Los tres puestos que entran leen quién cobra con recibo: sin eso, a Gerencia y Administración les salía el 5 % sin la nota.
+    cobranConRecibo({ soloTaller: true }),
   ])
   const llegadas: LlegadaConPermiso[] = tarde.map((l) => ({
     ...l,
@@ -46,7 +47,8 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
   const pct = regla?.porcentaje_descuento ?? 5
   const conDescuento = resumen.filter((r) => r.porcentaje > 0)
   // A la gente de taller que cobra con recibo no hay planilla que le reste nada: su monto no entra al total.
-  const seLeResta = conDescuento.filter((r) => !conRecibo.has(r.trabajador.id))
+  const seLeResta = conDescuento.filter((r) => !conRecibo.personas.has(r.trabajador.id))
+  const sinRestar = conDescuento.length - seLeResta.length
   const total = seLeResta.reduce((n, r) => n + (r.descuento ?? 0), 0)
   const sinRemuneracion = seLeResta.filter((r) => r.remuneracion_mensual === null).length
 
@@ -80,7 +82,7 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
           )}
         </div>
         <p className="text-xs text-texto-suave" data-resumen-tardanzas>
-          <span className="tabular">{conDescuento.length}</span> {conDescuento.length === 1 ? 'persona' : 'personas'} con descuento
+          <span className="tabular">{seLeResta.length}</span> {seLeResta.length === 1 ? 'persona' : 'personas'} con descuento
           {veSueldo && seLeResta.length > 0 && (
             <>
               {' '}
@@ -88,6 +90,7 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
               {sinRemuneracion > 0 && ` (${sinRemuneracion} sin remuneración en su ficha)`}
             </>
           )}
+          {sinRestar > 0 && ` · ${sinRestar} más ${sinRestar === 1 ? 'cobra' : 'cobran'} con recibo: no se ${sinRestar === 1 ? 'le' : 'les'} resta`}
         </p>
       </div>
 
@@ -146,7 +149,7 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                         {r.porcentaje > 0 ? (
                           <>
                             <p className="tabular font-semibold text-texto">{porcentajeCorto(r.porcentaje)}</p>
-                            {conRecibo.has(r.trabajador.id) ? (
+                            {conRecibo.personas.has(r.trabajador.id) ? (
                               <p className="text-xs text-texto-suave" data-con-recibo>
                                 Cobra con recibo: no se le resta
                               </p>

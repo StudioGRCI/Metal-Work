@@ -6,7 +6,7 @@ import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
-import { personasConRxh, recibosRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
+import { extrasSinSumar, personasConRxh, recibosRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
 import {
   EN_QUE_VA_EL_RXH,
   FRECUENCIA_RXH,
@@ -54,7 +54,12 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
   const pedida = typeof params.ver === 'string' && (VISTAS_RXH as readonly string[]).includes(params.ver) ? (params.ver as VistaRxh) : null
   const hoy = hoyLima()
 
-  const [recibos, personas] = await Promise.all([recibosRxh(), personasConRxh()])
+  const [recibos, personas, extras] = await Promise.all([
+    recibosRxh(),
+    personasConRxh(),
+    // Las que se quedarían sin pagar si el recibo va por el monto fijo: se dicen al cargarlo.
+    carga ? extrasSinSumar() : Promise.resolve(null),
+  ])
   const porVista = new Map<VistaRxh, ReciboRxh[]>(VISTAS_RXH.map((v) => [v, []]))
   for (const r of recibos) porVista.get(VISTA_DEL_ESTADO[enQueVaElRxh({ ...r, pagado: r.pago !== null })])?.push(r)
   // Lo que espera a quien entra va primero: Gerencia aprueba; quien lo cargó contesta lo observado (Contabilidad, solo los suyos).
@@ -100,6 +105,7 @@ export default async function PaginaRxhPersonal({ searchParams }: PageProps<'/rr
                 frecuencia: p.frecuencia,
                 suspension_cuarta: p.suspension_cuarta,
                 ultimo_hasta: p.ultimo_hasta,
+                extras: extras?.get(p.trabajador_id) ?? [],
               }))}
             />
           ) : undefined

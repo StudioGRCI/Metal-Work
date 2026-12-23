@@ -19,12 +19,14 @@ import { crearPlanilla, agregarPersona, cerrarPlanilla, quitarPersona, quitarPla
  * y dejaba el mes sin poder crear la buena. `esteMes` es su primer día.
  */
 export function NuevaPlanilla({ esteMes }: { esteMes: string }) {
-  const {alEnviar,enviando,error,resultado}=useEnvio(crearPlanilla)
+  // «Se quitó la planilla…» sale aquí arriba: crear la siguiente se la lleva, y quitar una se lleva «Planilla creada».
+  const [quitada, ponerQuitada] = useEstadoCompartido<Quitada | null>(PLANILLA_QUITADA, null)
+  const {alEnviar,enviando,error,resultado}=useEnvio(crearPlanilla, () => ponerQuitada(null))
   return <form onSubmit={alEnviar} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
     <Campo etiqueta="Tipo" htmlFor="pl-tipo" ayuda="La de Subcontratos queda solo como registro. A los soldadores y demás oficios subcontratados se les lleva en Subcontratos de mano de obra, con su código interno y sus recibos."><Seleccion id="pl-tipo" name="tipo"><option value="TALLER">Taller</option><option value="ADMINISTRATIVA">Administrativa</option><option value="SUBCONTRATOS">Subcontratos</option></Seleccion></Campo>
     <Campo etiqueta="Primer día del mes" htmlFor="pl-periodo" requerido><Entrada id="pl-periodo" name="periodo" type="date" max={esteMes} required /></Campo>
     <input type="hidden" name="observacion" value="" /><Boton type="submit" cargando={enviando}>Crear planilla</Boton>
-    {error&&<p role="alert" className="text-xs text-peligro sm:col-span-3">{error}</p>}{resultado?.ok&&<p role="status" className="text-xs text-exito sm:col-span-3">{resultado.mensaje}</p>}
+    {error&&<p role="alert" className="text-xs text-peligro sm:col-span-3">{error}</p>}{resultado?.ok&&!quitada&&<p role="status" className="text-xs text-exito sm:col-span-3">{resultado.mensaje}</p>}
   </form>
 }
 

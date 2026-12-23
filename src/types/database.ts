@@ -958,7 +958,6 @@ export type Database = {
           es_tardanza: boolean
           tardanza_justificada_por: string | null
           tardanza_justificada_en: string | null
-          tardanza_motivo: string | null
         }
         Insert: {
           id?: string
@@ -979,7 +978,6 @@ export type Database = {
           es_tardanza?: boolean
           tardanza_justificada_por?: string | null
           tardanza_justificada_en?: string | null
-          tardanza_motivo?: string | null
         }
         Update: {
           id?: string
@@ -1000,7 +998,6 @@ export type Database = {
           es_tardanza?: boolean
           tardanza_justificada_por?: string | null
           tardanza_justificada_en?: string | null
-          tardanza_motivo?: string | null
         }
         Relationships: [
           {
@@ -15604,6 +15601,32 @@ export type Database = {
           }
         ]
       }
+      tardanzas_justificadas: {
+        Row: {
+          id: string
+          motivo: string
+          creado_en: string
+        }
+        Insert: {
+          id: string
+          motivo: string
+          creado_en?: string
+        }
+        Update: {
+          id?: string
+          motivo?: string
+          creado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tardanzas_justificadas_id_fkey"
+            columns: ["id"]
+            isOneToOne: true
+            referencedRelation: "asistencias"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       tareos: {
         Row: {
           id: string
@@ -27248,6 +27271,15 @@ export type Database = {
           tipo_cuenta: string | null
           numero_cuenta: string | null
           cci: string | null
+        }[]
+      }
+      rxh_personal_extras_sin_sumar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          fecha: string | null
+          horas: number | null
+          monto: number | null
         }[]
       }
       rxh_personal_puede_subir: {

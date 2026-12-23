@@ -8,6 +8,7 @@
 --   3. El mismo envío no cambia nada; otro motivo u otra persona, lo dice.
 --   4. Lo que ya se había restado se devuelve en el pago siguiente.
 --   5. Por debajo, la marca sigue sin corregirse: solo ese cambio, una vez.
+--   6. El motivo lo lee quien lee los permisos: Portería, que marca la entrada, no.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -35,6 +36,7 @@ end $$;
 create or replace function pg_temp.id(p_clave text) returns uuid language sql as $$ select current_setting('prueba.' || p_clave)::uuid $$;
 create or replace function pg_temp.dia(n integer) returns date language sql as $$ select current_setting('prueba.base')::date - n $$;
 create or replace function pg_temp.marca(p text) returns public.asistencias language sql as $$ select * from public.asistencias where id = pg_temp.id(p) $$;
+create or replace function pg_temp.motivo(p text) returns text language sql as $$ select motivo from public.tardanzas_justificadas where id = pg_temp.id(p) $$;
 create or replace function pg_temp.justificar(p text, p_motivo text) returns text language sql as $$
   select format('select public.rrhh_justificar_tardanza(%L, %L)', pg_temp.id(p), p_motivo) $$;
 create or replace function pg_temp.veces() returns integer language sql as $$
@@ -105,7 +107,7 @@ begin
   perform test.afirmar(v.hora = v_antes.hora and v.tardanza_minutos = 150 and v.marcado_en = v_antes.marcado_en and v.registrado_por = v_antes.registrado_por
                        and v.anulado_en is null and not v.es_tardanza,
     'la marca queda con su hora y sus minutos, sin contar como tardanza');
-  perform test.afirmar(v.tardanza_justificada_por = pg_temp.id('rrhh') and v.tardanza_justificada_en is not null and v.tardanza_motivo = 'Tenía permiso por la mañana',
+  perform test.afirmar(v.tardanza_justificada_por = pg_temp.id('rrhh') and v.tardanza_justificada_en is not null and pg_temp.motivo('m1') = 'Tenía permiso por la mañana',
     'y guarda quién, cuándo y por qué');
   perform test.afirmar(pg_temp.veces() = 2 and pg_temp.falta() = 0, 'quedan dos tardanzas: el mismo descuento, nada que devolver');
 
@@ -116,7 +118,7 @@ begin
   perform pg_temp.como('rrhh2');
   set local role authenticated;
   perform test.debe_fallar(pg_temp.justificar('m1', 'Tenía permiso por la mañana'), 'otra persona de RR. HH. ve que ya está', 'Otra persona de Recursos Humanos');
-  perform test.afirmar((pg_temp.marca('m1')).tardanza_motivo = 'Tenía permiso por la mañana', 'el motivo es el de la primera vez');
+  perform test.afirmar(pg_temp.motivo('m1') = 'Tenía permiso por la mañana', 'el motivo es el de la primera vez');
   -- 4. Con otra menos, el grupo se deshace y lo restado vuelve.
   perform public.rrhh_justificar_tardanza(pg_temp.id('m2'), 'Llegó tarde por el paro de transporte');
   perform test.afirmar(pg_temp.veces() = 1 and pg_temp.falta() = -120, format('con una sola tardanza, los S/ 120 se devuelven en el pago siguiente; da %s', pg_temp.falta()));
@@ -134,14 +136,17 @@ begin
   reset role;
   perform test.debe_fallar(format('update public.asistencias set es_tardanza = false where id = %L', pg_temp.id('m4')),
     'dejar de contarla sin decir por qué no entra', 'no se corrige');
-  perform test.debe_fallar(format('update public.asistencias set es_tardanza = false, hora = ''08:00'', tardanza_justificada_por = %L, tardanza_justificada_en = now(), tardanza_motivo = ''Con la hora cambiada'' where id = %L',
-      pg_temp.id('rrhh'), pg_temp.id('m4')), 'justificar no cambia la hora', 'no se corrige');
-  perform test.debe_fallar(format('update public.asistencias set tardanza_justificada_por = %L, tardanza_justificada_en = now(), tardanza_motivo = ''Llegó a tiempo ese día'' where id = %L',
-      pg_temp.id('rrhh'), pg_temp.id('m3')), 'lo que no llegó tarde no se justifica por debajo', 'Solo se justifica');
+  perform test.debe_fallar(format('insert into public.tardanzas_justificadas (id, motivo) values (%1$L, ''Con la hora cambiada''); '
+      || 'update public.asistencias set es_tardanza = false, hora = ''08:00'', tardanza_justificada_por = %2$L, tardanza_justificada_en = now() where id = %1$L',
+      pg_temp.id('m4'), pg_temp.id('rrhh')), 'justificar no cambia la hora', 'no se corrige');
+  perform test.debe_fallar(format('insert into public.tardanzas_justificadas (id, motivo) values (%1$L, ''Llegó a tiempo ese día''); '
+      || 'update public.asistencias set tardanza_justificada_por = %2$L, tardanza_justificada_en = now() where id = %1$L',
+      pg_temp.id('m3'), pg_temp.id('rrhh')), 'lo que no llegó tarde no se justifica por debajo', 'Solo se justifica');
   perform test.debe_fallar(format('update public.asistencias set es_tardanza = false, tardanza_justificada_por = %L, tardanza_justificada_en = now() where id = %L',
-      pg_temp.id('rrhh'), pg_temp.id('m4')), 'sin motivo no entra', 'ck_asistencia_justificada');
-  perform test.debe_fallar(format('update public.asistencias set tardanza_motivo = ''Otro motivo escrito después'' where id = %L', pg_temp.id('m1')),
+      pg_temp.id('rrhh'), pg_temp.id('m4')), 'sin motivo no entra', 'se justifica con su motivo');
+  perform test.debe_fallar(format('update public.tardanzas_justificadas set motivo = ''Otro motivo escrito después'' where id = %L', pg_temp.id('m1')),
     'el motivo no se reescribe', 'ya está justificada');
+  perform test.debe_fallar(format('delete from public.tardanzas_justificadas where id = %L', pg_temp.id('m1')), 'ni se borra', 'ya está justificada');
   perform test.debe_fallar(format('update public.asistencias set es_tardanza = true where id = %L', pg_temp.id('m1')), 'ni vuelve a contar', 'no se corrige');
   perform test.debe_fallar(format('delete from public.asistencias where id = %L', pg_temp.id('m1')), 'ni se borra', 'no se borra');
 
@@ -149,10 +154,33 @@ begin
   perform pg_temp.como('rrhh');
   set local role authenticated;
   perform public.anular_asistencia(pg_temp.id('m2'), 'Se marcó a otra persona por error');
-  perform test.afirmar((pg_temp.marca('m2')).anulado_en is not null and (pg_temp.marca('m2')).tardanza_motivo is not null, 'una marca justificada se anula y conserva su motivo');
+  perform test.afirmar((pg_temp.marca('m2')).anulado_en is not null and pg_temp.motivo('m2') is not null, 'una marca justificada se anula y conserva su motivo');
   perform public.anular_asistencia(pg_temp.id('m4'), 'Se marcó a otra persona por error');
   perform test.debe_fallar(pg_temp.justificar('m4', 'Tenía permiso por la mañana'), 'una marca anulada no se justifica', 'está anulada');
   reset role;
+end $$;
+
+-- ------------------------------------------------- 6. El motivo es de Recursos Humanos: puede ser de salud
+do $$
+declare k text; n integer;
+begin
+  perform pg_temp.como('portero');
+  set local role authenticated;
+  perform test.afirmar((pg_temp.marca('m1')).tardanza_minutos = 150, 'Portería ve la marca que tomó');
+  select count(*) into n from public.tardanzas_justificadas;
+  perform test.afirmar(n = 0, format('pero no por qué se justificó: ve %s', n));
+  reset role;
+  foreach k in array array['rrhh', 'gerente'] loop
+    perform pg_temp.como(k);
+    set local role authenticated;
+    perform test.afirmar(pg_temp.motivo('m1') = 'Tenía permiso por la mañana', format('%s sí lo lee', k));
+    perform test.debe_fallar(format('insert into public.tardanzas_justificadas (id, motivo) values (%L, ''Escrito a mano por la API'')', pg_temp.id('m3')),
+      'y nadie lo escribe por la API', 'permission denied');
+    perform test.debe_fallar(format('update public.tardanzas_justificadas set motivo = ''Escrito a mano por la API'' where id = %L', pg_temp.id('m1')),
+      'ni lo cambia', 'permission denied');
+    reset role;
+  end loop;
+  perform test.afirmar(not has_table_privilege('anon', 'public.tardanzas_justificadas', 'select'), 'sin sesión no se lee');
 end $$;
 
 \echo 671 la tardanza se justifica y la marca queda: ok

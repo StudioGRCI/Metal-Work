@@ -146,6 +146,8 @@ export type DetallePlanilla = {
   recargo_tramo1: number
   recargo_tramo2: number
   monto: number
+  /** Domingo o feriado: si son horas trabajadas, van a la hora ordinaria, sin recargo. */
+  en_descanso: boolean
 }
 
 /** La cuenta donde se le paga a la persona: solo para Tesorería y RR. HH. */
@@ -227,7 +229,7 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
   if (!data) return null
 
   type Num = number | string
-  type FilaDetalle = { [K in keyof DetallePlanilla]: K extends 'fecha' | 'concepto' ? DetallePlanilla[K] : Num }
+  type FilaDetalle = { [K in Exclude<keyof DetallePlanilla, 'en_descanso'>]: K extends 'fecha' | 'concepto' ? DetallePlanilla[K] : Num }
   type Montos =
     | 'horas_ordinarias'
     | 'horas_extras'
@@ -251,7 +253,11 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
 
   const pagos = [...(fila.pagos ?? [])].sort((a, b) => a.creado_en.localeCompare(b.creado_en))
   const rutas = [...pagos.map((p) => p.comprobante_ruta), ...(fila.gente ?? []).flatMap((p) => (p.boleta_ruta ? [p.boleta_ruta] : []))]
-  const [enlaces, cuentas] = await Promise.all([enlacesDeArchivos(rutas), conCuentas && !fila.anulado_en ? cuentasDePlanilla(id) : Promise.resolve(null)])
+  const [enlaces, cuentas, sinTaller] = await Promise.all([
+    enlacesDeArchivos(rutas),
+    conCuentas && !fila.anulado_en ? cuentasDePlanilla(id) : Promise.resolve(null),
+    diasSinTaller((fila.gente ?? []).flatMap((p) => (p.detalle ?? []).map((d) => d.fecha))),
+  ])
 
   return {
     ...fila,
@@ -292,12 +298,29 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
             recargo_tramo1: Number(d.recargo_tramo1),
             recargo_tramo2: Number(d.recargo_tramo2),
             monto: Number(d.monto),
+            en_descanso: sinTaller(d.fecha),
           }))
           .sort((a, b) => a.fecha.localeCompare(b.fecha) || b.concepto.localeCompare(a.concepto)),
         cuenta: cuentas?.get(p.id) ?? null,
       })),
     pagos: pagos.map((p) => ({ ...p, enlace: enlaces[p.comprobante_ruta] ?? null })),
   }
+}
+
+/** Si un día de la planilla fue domingo o feriado, para decirlo junto a las horas trabajadas ese día. */
+async function diasSinTaller(fechas: string[]): Promise<(dia: string) => boolean> {
+  if (fechas.length === 0) return () => false
+  const enOrden = [...fechas].sort()
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('feriados')
+    .select('fecha')
+    .eq('laborable', false)
+    .gte('fecha', enOrden[0])
+    .lte('fecha', enOrden[enOrden.length - 1])
+  if (error) throw new Error(`No se pudieron leer los feriados: ${error.message}`)
+  const feriados = new Set((data ?? []).map((f) => f.fecha))
+  return (dia) => feriados.has(dia) || new Date(`${dia}T00:00:00Z`).getUTCDay() === 0
 }
 
 /**
@@ -399,6 +422,7 @@ export async function saldoDeHoras(): Promise<SaldoDeHoras[]> {
 /** Lo que RR. HH. decidió con las extras de un día, y en qué planilla entraron las pagadas. */
 export type DecisionExtras = {
   id: string
+  trabajador_id: string
   fecha: string
   horas: number
   horas_tramo1: number
@@ -417,7 +441,7 @@ export async function decisionesHorasExtras(): Promise<DecisionExtras[]> {
   const { data, error } = await supabase
     .from('horas_extras_decisiones')
     .select(
-      'id, fecha, horas, horas_tramo1, horas_tramo2, decision, creado_en, anulado_en, motivo_anulacion,' +
+      'id, trabajador_id, fecha, horas, horas_tramo1, horas_tramo2, decision, creado_en, anulado_en, motivo_anulacion,' +
         ' trabajador:trabajadores(nombres, apellidos),' +
         ' detalle:planilla_diaria_detalle!planilla_diaria_detalle_decision_id_fkey(persona:planilla_diaria_personas!planilla_diaria_detalle_persona_id_fkey(' +
         'planilla:planillas_diarias!planilla_diaria_personas_planilla_id_fkey(id, numero, anulado_en)))',

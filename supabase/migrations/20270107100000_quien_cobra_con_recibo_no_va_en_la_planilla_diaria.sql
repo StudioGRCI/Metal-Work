@@ -12,14 +12,20 @@
 --     ya paga un recibo cargado, también si después deja de emitir. La pantalla dice
 --     a quién deja fuera y con cuántas horas (`planilla_diaria_fuera_por_recibo`).
 --   * Sus horas extras no se pagan en la planilla: si las hubo, Recursos Humanos las
---     suma al monto del recibo, o las reserva para sus permisos.
+--     suma al monto del recibo, o las reserva para sus permisos. Al cargar el recibo,
+--     la ventana dice las que nadie sumó (`rxh_personal_extras_sin_sumar`): cargado,
+--     esos días quedan cubiertos y las horas dejan de esperar.
 --   * A la gente de taller que cobra así no le queda esperando ningún descuento por
 --     tardanzas ni permisos: no tiene planilla que lo reste. A la de la oficina se le
 --     sigue restando en su pago, como hasta hoy.
 --   * El recibo no se registra por días que ya están en una planilla diaria vigente.
---     Con los dos lados cerrados, el mismo día no se paga dos veces por ningún camino.
+--     Con los dos lados cerrados, la planilla diaria y el recibo no pagan el mismo día.
+--     (En la oficina, el pago del sueldo y el recibo conviven, como desde la
+--     20261214200000.)
 --
--- Redefine cinco funciones con la guarda de su texto. Idempotente. No toca datos.
+-- Redefine cinco funciones con la guarda de su texto. Se puede repetir hasta que se
+-- aplica la 20270107140000, que vuelve a cambiar una de ellas; después se detiene
+-- sola y lo dice. No toca datos.
 -- =============================================================================
 
 -- 0. La guarda: las funciones que se redefinen son las que el repositorio conoce -------------------
@@ -39,6 +45,9 @@ begin
     select md5(replace(p.prosrc, E'\r', '')) into huella from pg_proc p where p.oid = to_regprocedure('public.' || firma);
     if huella is null then
       raise exception 'Falta la función %: esta base no tiene las migraciones anteriores.', firma;
+    end if;
+    if firma = 'planilla_diaria_pendiente()' and huella = '34bb0c58e097fb02d03bcecbf55e84a3' then
+      raise exception 'Esta migración ya está aplicada, y la 20270107140000 encima: repetirla le quitaría a la planilla los domingos y feriados. No hay nada que hacer.';
     end if;
     if not conocidas -> firma ? huella then
       raise exception 'La función % no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.', firma;
@@ -338,7 +347,61 @@ AS $function$
    where p.falta <> 0
 $function$;
 
--- 5. El recibo no paga lo que ya está en una planilla -----------------------------------------------
+-- 5. Las horas extras que el recibo todavía no suma -------------------------------------------------
+-- Para decirlas al cargar el recibo: cargado, sus días quedan cubiertos y esas horas
+-- dejan de esperar en Horas extras. Cuenta las que nadie decidió y las que se
+-- mandaron a pagar antes de marcar la ficha y ninguna planilla pagó. Contabilidad,
+-- que carga el recibo que falta, ve las horas; lo que valen sale de la remuneración
+-- y solo lo ve quien prepara la planilla.
+create or replace function public.rxh_personal_extras_sin_sumar()
+returns table (trabajador_id uuid, fecha date, horas numeric, monto numeric)
+language plpgsql
+stable security definer
+set search_path to 'public'
+as $$
+#variable_conflict use_column
+declare
+  v_ve_sueldo boolean := public.es_admin() or public.tiene_permiso('planilla_diaria.preparar');
+  v_tramo     numeric := 2;
+  v_recargo1  numeric := 25;
+  v_recargo2  numeric := 35;
+begin
+  if not (public.es_admin() or public.tiene_permiso('rrhh.personal') or public.tiene_permiso('contabilidad.cargar_rxh')) then
+    raise exception 'No tienes permiso para cargar recibos por honorarios del personal.' using errcode = 'insufficient_privilege';
+  end if;
+  select g.horas_tramo1, g.recargo_tramo1, g.recargo_tramo2 into v_tramo, v_recargo1, v_recargo2
+    from public.rrhh_regla_horas_extras g where g.id;
+  return query
+    with sin_sumar as (
+      select j.trabajador_id, j.fecha, j.extras - j.extras_decididas as horas,
+             least(j.extras - j.extras_decididas, greatest(v_tramo - j.extras_decididas, 0)) as tramo1
+        from public.jornadas_validadas() j
+       where j.extras - j.extras_decididas > 0
+      union all
+      select v.trabajador_id, v.fecha, v.horas, v.horas_tramo1
+        from public.planilla_diaria_validado_sin_pagar() v
+       where v.concepto = 'EXTRAS'
+    )
+    select s.trabajador_id, s.fecha, sum(s.horas),
+           case when v_ve_sueldo then
+             sum(round(round(w.remuneracion_mensual / 240, 4)
+                       * (s.tramo1 * (1 + v_recargo1 / 100) + (s.horas - s.tramo1) * (1 + v_recargo2 / 100)), 2)) end
+      from sin_sumar s
+      join public.trabajador_rxh f on f.trabajador_id = s.trabajador_id and f.activo
+      left join public.trabajador_remuneraciones w on w.trabajador_id = s.trabajador_id
+     where not exists (select 1 from public.rxh_personal x
+                        where x.trabajador_id = s.trabajador_id and x.anulado_en is null
+                          and s.fecha between x.periodo_desde and x.periodo_hasta)
+     group by s.trabajador_id, s.fecha
+     order by s.fecha;
+end;
+$$;
+revoke all on function public.rxh_personal_extras_sin_sumar() from public, anon;
+grant execute on function public.rxh_personal_extras_sin_sumar() to authenticated;
+comment on function public.rxh_personal_extras_sin_sumar() is
+  'Las horas extras de quien cobra con recibo por honorarios que ningún recibo cubre y nadie reservó, por día, para decirlas al cargarlo. El monto, solo a quien prepara la planilla.';
+
+-- 6. El recibo no paga lo que ya está en una planilla -----------------------------------------------
 CREATE OR REPLACE FUNCTION public.rrhh_registrar_rxh_personal(p_id uuid, p_trabajador_id uuid, p_numero text, p_fecha_emision date, p_periodo_desde date, p_periodo_hasta date, p_monto_bruto numeric, p_retencion boolean, p_concepto text, p_ruta text)
  RETURNS uuid
  LANGUAGE plpgsql

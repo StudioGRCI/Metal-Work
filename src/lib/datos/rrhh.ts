@@ -124,14 +124,13 @@ export type Marca = {
   es_tardanza: boolean
   /** Llegó tarde y RR. HH. lo justificó: la marca queda y ya no cuenta (migración 20270107110000). */
   tardanza_justificada_en: string | null
-  tardanza_motivo: string | null
   observacion: string | null
   anulado_en: string | null
   motivo_anulacion: string | null
 }
 
 const COLUMNAS_MARCA =
-  'id, trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, tardanza_justificada_en, tardanza_motivo, observacion, anulado_en, motivo_anulacion'
+  'id, trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, tardanza_justificada_en, observacion, anulado_en, motivo_anulacion'
 
 /** Las marcas de un día, incluidas las anuladas (se muestran tachadas). */
 export async function marcasDelDia(fecha: string): Promise<Marca[]> {
@@ -645,6 +644,13 @@ export async function descuentosPorAplicar(hasta?: string): Promise<DescuentoPor
   )
 }
 
+/** El motivo de una tardanza justificada, colgado de su marca: uno por marca, como objeto o como lista de uno. */
+export type Justificacion = { motivo: string } | { motivo: string }[] | null
+
+export function motivoDeLaJustificacion(j: Justificacion): string {
+  return (Array.isArray(j) ? j[0] : j)?.motivo ?? ''
+}
+
 /** Una llegada tarde del mes: la que cuenta y la que RR. HH. ya justificó, con quién y por qué. */
 export type LlegadaTarde = {
   id: string
@@ -659,7 +665,8 @@ export type LlegadaTarde = {
 /**
  * Cada llegada tarde del mes (`YYYY-MM`), de la más reciente a la más vieja, sin
  * las marcas anuladas. Se lee de `asistencias` con su política
- * (`puede_ver_trabajadores`): la columna `descuento` no se pide.
+ * (`puede_ver_trabajadores`): la columna `descuento` no se pide. El motivo, de su
+ * tabla, que solo lee quien lee los permisos: la portería no lo ve.
  */
 export async function llegadasTardeDelMes(mes: string): Promise<LlegadaTarde[]> {
   const supabase = await createClient()
@@ -669,7 +676,8 @@ export async function llegadasTardeDelMes(mes: string): Promise<LlegadaTarde[]> 
       supabase
         .from('asistencias')
         .select(
-          'id, trabajador_id, fecha, hora, tardanza_minutos, tardanza_justificada_en, tardanza_motivo,' +
+          'id, trabajador_id, fecha, hora, tardanza_minutos, tardanza_justificada_en,' +
+            ' justificacion:tardanzas_justificadas(motivo),' +
             ' trabajador:trabajadores(nombres, apellidos),' +
             ' justifico:usuarios!asistencias_tardanza_justificada_por_fkey(nombres, apellidos)',
         )
@@ -689,7 +697,7 @@ export async function llegadasTardeDelMes(mes: string): Promise<LlegadaTarde[]> 
     hora: string
     tardanza_minutos: number
     tardanza_justificada_en: string | null
-    tardanza_motivo: string | null
+    justificacion: Justificacion
     trabajador: Nombre
     justifico: Nombre
   }
@@ -701,25 +709,50 @@ export async function llegadasTardeDelMes(mes: string): Promise<LlegadaTarde[]> 
     hora: f.hora,
     minutos: f.tardanza_minutos,
     justificada: f.tardanza_justificada_en
-      ? { en: f.tardanza_justificada_en, por: f.justifico ? `${f.justifico.nombres} ${f.justifico.apellidos}` : null, motivo: f.tardanza_motivo ?? '' }
+      ? { en: f.tardanza_justificada_en, por: f.justifico ? `${f.justifico.nombres} ${f.justifico.apellidos}` : null, motivo: motivoDeLaJustificacion(f.justificacion) }
       : null,
   }))
 }
 
+/** Quién cobra con recibo por honorarios, y qué días suyos paga un recibo. */
+export type CobranConRecibo = {
+  /** Con la ficha marcada hoy. */
+  personas: Set<string>
+  /** Ese día lo paga un recibo: con la ficha marcada, todos; dejada la marca, los de sus recibos vigentes. */
+  cubre: (trabajadorId: string, dia: string) => boolean
+}
+
 /**
- * La gente de taller que cobra con recibo por honorarios: no tiene planilla
- * diaria que le reste las tardanzas (migración 20270107100000). La lee quien
- * lleva o consulta los recibos; a los demás la política les da la lista vacía.
+ * Quién cobra con recibo por honorarios, con la misma regla que
+ * `dias_que_paga_un_recibo` (migración 20270107100000): esos días la planilla
+ * diaria no los paga ni les resta nada. `soloTaller`: a la gente de la oficina
+ * que emite recibo se le sigue restando en su pago. La lee quien lleva o
+ * consulta los recibos (RR. HH., Gerencia, Administración).
  */
-export async function tallerQueCobraConRecibo(): Promise<Set<string>> {
+export async function cobranConRecibo({ soloTaller = false }: { soloTaller?: boolean } = {}): Promise<CobranConRecibo> {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('trabajador_rxh')
-    .select('trabajador_id, trabajador:trabajadores!inner(planilla)')
-    .eq('activo', true)
-    .eq('trabajador.planilla', 'TALLER')
-  if (error) throw new Error(`No se pudo leer quién cobra con recibo por honorarios: ${error.message}`)
-  return new Set((data ?? []).map((f) => f.trabajador_id))
+  const [fichas, recibos] = await Promise.all([
+    supabase.from('trabajador_rxh').select('trabajador_id, trabajador:trabajadores(planilla)').eq('activo', true).limit(1000),
+    todasLasFilas(
+      () =>
+        supabase
+          .from('rxh_personal')
+          .select('id, trabajador_id, periodo_desde, periodo_hasta, trabajador:trabajadores!rxh_personal_trabajador_id_fkey(planilla)')
+          .is('anulado_en', null),
+      ['id'],
+    ),
+  ])
+  if (fichas.error) throw new Error(`No se pudo leer quién cobra con recibo por honorarios: ${fichas.error.message}`)
+  if (recibos.error) throw new Error(`No se pudieron leer los recibos por honorarios: ${recibos.error.message}`)
+  type Con = { trabajador_id: string; trabajador: { planilla: string | null } | null }
+  const cuenta = (f: Con) => !soloTaller || f.trabajador?.planilla === 'TALLER'
+  const personas = new Set(((fichas.data ?? []) as unknown as Con[]).filter(cuenta).map((f) => f.trabajador_id))
+  const tramos = ((recibos.data ?? []) as unknown as (Con & { periodo_desde: string; periodo_hasta: string })[]).filter(cuenta)
+  return {
+    personas,
+    cubre: (trabajadorId, dia) =>
+      personas.has(trabajadorId) || tramos.some((r) => r.trabajador_id === trabajadorId && r.periodo_desde <= dia && dia <= r.periodo_hasta),
+  }
 }
 
 /** Lo restado a cada persona por las tardanzas de un mes, lo que falta y en qué pago se restó. */

@@ -4,6 +4,7 @@ import { Fragment } from 'react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { descuentosPorAplicar, type DescuentoPorAplicar } from '@/lib/datos/rrhh'
@@ -13,6 +14,7 @@ import {
   listarPlanillasDiarias,
   planillaPorEnviar,
   reglaHorasExtras,
+  type DiaPorEnviar,
   type PersonaPorEnviar,
 } from '@/lib/datos/planilla-diaria'
 import {
@@ -24,6 +26,7 @@ import {
   montoExtras,
   montoOrdinarias,
   personasTexto,
+  porElDescanso,
   valorHora,
   type ReglaHorasExtras,
 } from '@/lib/dominio/planilla-diaria'
@@ -47,6 +50,49 @@ function estimado(p: PersonaPorEnviar, regla: ReglaHorasExtras, descuentos: Desc
     0,
   )
   return { bruto, ...aplicarDescuentos(bruto, descuentos) }
+}
+
+/** Hasta cuántos renglones van a la vista: un mes entero por persona escondía a las demás. */
+const DIAS_A_LA_VISTA = 8
+
+/** «200 h ordinarias · 40 h de domingos y feriados · 3 h extras»: lo de una persona en una línea. */
+function enResumen(dias: DiaPorEnviar[]): string {
+  const horas = (concepto: DiaPorEnviar['concepto']) => dias.filter((d) => d.concepto === concepto).reduce((n, d) => n + d.horas, 0)
+  return [
+    [horas('ORDINARIAS'), 'ordinarias'],
+    [horas('DESCANSO'), 'de domingos y feriados'],
+    [horas('PERMISO'), 'de permiso justificado con extras'],
+    [horas('EXTRAS'), 'extras'],
+  ]
+    .flatMap(([n, que]) => (n === 0 ? [] : [`${horasCortas(Number(n))} ${que}`]))
+    .join(' · ')
+}
+
+function DiasPorEnviar({ dias, regla }: { dias: DiaPorEnviar[]; regla: ReglaHorasExtras | null }) {
+  return dias.map((d) => (
+    <li key={`${d.fecha}-${d.concepto}`}>
+      <span className="tabular">{fecha(d.fecha)}</span> ·{' '}
+      {d.concepto === 'ORDINARIAS' ? (
+        <>
+          <span className="tabular">{horasCortas(d.horas)}</span> ordinarias
+          {d.en_descanso && `, trabajadas en ${claseDeDescanso(d.fecha)}`}
+        </>
+      ) : d.concepto === 'PERMISO' ? (
+        <>
+          <span className="tabular">{horasCortas(d.horas)}</span> de permiso justificado con extras
+        </>
+      ) : d.concepto === 'DESCANSO' ? (
+        <>
+          <span className="tabular">{horasCortas(d.horas)}</span> {porElDescanso(d.fecha, d.horas)}
+        </>
+      ) : (
+        <span className="font-medium text-acento">
+          <span className="tabular">{horasCortas(d.horas)}</span> extras
+          {regla && ` (${tramos(d.tramo1, d.tramo2, regla)})`}
+        </span>
+      )}
+    </li>
+  ))
 }
 
 export default async function PaginaPlanillaDiaria() {
@@ -94,8 +140,8 @@ export default async function PaginaPlanillaDiaria() {
           envia
             ? 'Lo que se le paga a la gente por sus horas de los reportes diarios que validaron Gerencia y Recursos Humanos: hasta 8 horas por día son ordinarias; las extras, las que decidiste pagar. La armas y la mandas a Tesorería, que paga y adjunta comprobante y boleta; tú entregas las boletas.'
             : paga && veCuentas
-              ? 'Las planillas que manda Recursos Humanos con las horas validadas de cada persona. Paga a cada una a su cuenta, adjunta el comprobante y su boleta de pago.'
-              : 'Las planillas diarias que Recursos Humanos manda a Tesorería, con lo que se le paga a cada persona por sus horas validadas.'
+              ? 'Las planillas que manda Recursos Humanos con las horas validadas de cada persona y sus domingos y feriados. Paga a cada una a su cuenta, adjunta el comprobante y su boleta de pago.'
+              : 'Las planillas diarias que Recursos Humanos manda a Tesorería, con lo que se le paga a cada persona por sus horas validadas y por sus domingos y feriados.'
         }
         migas={[{ titulo: 'Planilla diaria' }]}
       />
@@ -149,14 +195,14 @@ export default async function PaginaPlanillaDiaria() {
                 {fueraPorRecibo.map((p, i) => (
                   <Fragment key={p.trabajador_id}>
                     {i > 0 && ', '}
-                    <Link href={`/rrhh/personal/${p.trabajador_id}`} className="font-medium text-acento underline">
+                    <Link href={`/rrhh/personal/${p.trabajador_id}#recibo-por-honorarios`} className="font-medium text-acento underline">
                       {p.nombre}
                     </Link>{' '}
                     (<span className="tabular">{horasCortas(p.horas)}</span>,{' '}
                     {p.desde === p.hasta ? `del ${fecha(p.desde)}` : `del ${fecha(p.desde)} al ${fecha(p.hasta)}`})
                   </Fragment>
                 ))}
-                . Esas horas las paga su recibo. Si no van en ningún recibo, quita la marca en su hoja y entran a la próxima planilla.
+                . Esas horas las paga su recibo. Si no van en ningún recibo, toca el nombre y marca «Ya no emite»: entran a la próxima planilla.
               </p>
             )}
             {enEspera.length > 0 && (
@@ -197,31 +243,15 @@ export default async function PaginaPlanillaDiaria() {
                           <p className="text-xs text-texto-suave">{p.cargo ?? 'Sin cargo'}</p>
                         </TD>
                         <TD className="align-top">
+                          {p.dias.length > DIAS_A_LA_VISTA ? (
+                            <Pliegue titulo={<span className="text-xs font-normal text-texto">{enResumen(p.dias)}</span>} data-dias-de={p.nombre}>
+                              <ul className="space-y-0.5 text-xs">
+                                <DiasPorEnviar dias={p.dias} regla={regla} />
+                              </ul>
+                            </Pliegue>
+                          ) : null}
                           <ul className="space-y-0.5 text-xs">
-                            {p.dias.map((d) => (
-                              <li key={`${d.fecha}-${d.concepto}`}>
-                                <span className="tabular">{fecha(d.fecha)}</span> ·{' '}
-                                {d.concepto === 'ORDINARIAS' ? (
-                                  <>
-                                    <span className="tabular">{horasCortas(d.horas)}</span> ordinarias
-                                    {d.en_descanso && `, trabajadas en ${claseDeDescanso(d.fecha)}`}
-                                  </>
-                                ) : d.concepto === 'PERMISO' ? (
-                                  <>
-                                    <span className="tabular">{horasCortas(d.horas)}</span> de permiso justificado con extras
-                                  </>
-                                ) : d.concepto === 'DESCANSO' ? (
-                                  <>
-                                    <span className="tabular">{horasCortas(d.horas)}</span> por {claseDeDescanso(d.fecha)}
-                                  </>
-                                ) : (
-                                  <span className="font-medium text-acento">
-                                    <span className="tabular">{horasCortas(d.horas)}</span> extras
-                                    {regla && ` (${tramos(d.tramo1, d.tramo2, regla)})`}
-                                  </span>
-                                )}
-                              </li>
-                            ))}
+                            {p.dias.length <= DIAS_A_LA_VISTA && <DiasPorEnviar dias={p.dias} regla={regla} />}
                             {suyos.map((d, i) => {
                               // Lo que esta planilla resta o devuelve; lo que no alcanza espera a la siguiente.
                               const aplica = monto ? monto.aplicados[i] : d.monto

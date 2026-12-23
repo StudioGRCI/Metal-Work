@@ -12,7 +12,7 @@ import { TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { planillaDiaria, type PagoPlanilla, type PersonaPlanilla } from '@/lib/datos/planilla-diaria'
-import { ESTADO_PLANILLA, claseDeDescanso, estadoDePlanilla, personasTexto } from '@/lib/dominio/planilla-diaria'
+import { ESTADO_PLANILLA, RECARGO_DEL_DESCANSO_PENDIENTE, claseDeDescanso, estadoDePlanilla, personasTexto, porElDescanso } from '@/lib/dominio/planilla-diaria'
 import { TIPO_CUENTA, cobraEnEfectivo, horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -102,7 +102,7 @@ export default async function PaginaPlanilla({ params }: PageProps<'/planilla-di
                 ? 'Paga a la cuenta de cada persona y registra el pago con su comprobante; después adjunta su boleta de pago.'
                 : arma
                   ? 'Cuando Tesorería adjunte la boleta de pago, entrégasela a la persona y márcala como entregada.'
-                  : 'Las horas validadas de cada persona, con lo que se le paga.'
+                  : 'Las horas validadas de cada persona y sus domingos y feriados, con lo que se le paga.'
             }
           />
           <ul className="divide-y divide-borde">
@@ -191,6 +191,7 @@ function Persona({
   /** La base no dio las cuentas: se dice que no se pudo leer, no «sin cuenta». */
   cuentaSinLeer: boolean
 }) {
+  const trabajoEnDescanso = g.detalle.some((d) => d.en_descanso && d.concepto === 'ORDINARIAS')
   return (
     <li className="space-y-3 px-4 py-3" data-persona={g.nombre}>
       <div className="flex items-start justify-between gap-3">
@@ -282,6 +283,7 @@ function Persona({
                   {d.concepto === 'ORDINARIAS' ? (
                     <>
                       <span className="tabular">{horasCortas(d.horas)}</span> ordinarias
+                      {d.en_descanso && `, trabajadas en ${claseDeDescanso(d.fecha)}`}
                     </>
                   ) : d.concepto === 'PERMISO' ? (
                     <>
@@ -289,7 +291,7 @@ function Persona({
                     </>
                   ) : d.concepto === 'DESCANSO' ? (
                     <>
-                      <span className="tabular">{horasCortas(d.horas)}</span> por {claseDeDescanso(d.fecha)}
+                      <span className="tabular">{horasCortas(d.horas)}</span> {porElDescanso(d.fecha, d.horas)}
                     </>
                   ) : (
                     <>
@@ -313,6 +315,7 @@ function Persona({
             ))}
           </tbody>
         </Tabla>
+        {trabajoEnDescanso && <p className="pt-2 text-texto-suave">{RECARGO_DEL_DESCANSO_PENDIENTE}</p>}
       </Pliegue>
     </li>
   )

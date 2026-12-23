@@ -265,6 +265,7 @@ export function DescontarPermiso({
   horasReporte,
   valorHora,
   oficina,
+  conRecibo,
 }: {
   permisoId: string
   nombre: string
@@ -279,12 +280,16 @@ export function DescontarPermiso({
   /** La hora de su remuneración; `null` para quien no ve el sueldo o sin remuneración. */
   valorHora: number | null
   oficina: boolean
+  /** De taller y ese día lo paga un recibo por honorarios: la planilla diaria no le resta nada. */
+  conRecibo: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
-  const descripcion = oficina
-    ? queRestaLaOficina(porJustificar, dia, valorHora)
-    : queRestaElTaller({ horas, porJustificar, justificadas, descontadas, horasReporte, valorHora, dia })
+  const descripcion = conRecibo
+    ? queRestaConRecibo(porJustificar, dia, valorHora)
+    : oficina
+      ? queRestaLaOficina(porJustificar, dia, valorHora)
+      : queRestaElTaller({ horas, porJustificar, justificadas, descontadas, horasReporte, valorHora, dia })
   return (
     <>
       <Boton
@@ -317,6 +322,12 @@ export function DescontarPermiso({
 function enSoles(horas: number, valorHora: number | null): string {
   if (valorHora === null) return ''
   return ` ${moneda(Math.round(horas * valorHora * 100) / 100)} (${horasEnTexto(horas)} h a ${moneda(valorHora)} la hora)`
+}
+
+/** Cobra con recibo por honorarios: el permiso queda descontado, pero ningún pago se lo resta solo. */
+function queRestaConRecibo(porJustificar: number, dia: string, valorHora: number | null): string {
+  const valen = valorHora === null ? '' : `, que valen${enSoles(porJustificar, valorHora)}`
+  return `Cobra con recibo por honorarios: no hay planilla que le reste las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar${valen}. El permiso queda como descontado y, si corresponde, su recibo va por menos.`
 }
 
 /** En la oficina se le paga el sueldo: lo descontado se resta del próximo pago. */

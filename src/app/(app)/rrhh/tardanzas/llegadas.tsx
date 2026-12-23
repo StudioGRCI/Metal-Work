@@ -39,9 +39,16 @@ export function LlegadasDelMes({ llegadas, mes, justifica }: { llegadas: Llegada
   // El envío vive aquí y no en la ventana, que desmonta lo suyo al cerrarse. Corrige la lista: espera a la pantalla al día.
   const { alEnviar, enviando, error } = useEnvio(
     justificarTardanza,
-    (r) => {
+    () => {
+      // De quién y de qué día: desde «Ver las otras», el aviso queda arriba y la fila ya cambió de lista.
+      const de = elegida
       setElegida(null)
-      setAviso((a) => ({ vez: (a?.vez ?? 0) + 1, texto: r.mensaje ?? 'Tardanza justificada.' }))
+      setAviso((a) => ({
+        vez: (a?.vez ?? 0) + 1,
+        texto: de
+          ? `La tardanza de ${de.nombre} del ${fecha(de.fecha)} quedó justificada: la marca queda y ya no cuenta para el descuento.`
+          : 'Tardanza justificada: la marca queda y ya no cuenta para el descuento.',
+      }))
     },
     { corrige: true },
   )
@@ -120,6 +127,11 @@ export function LlegadasDelMes({ llegadas, mes, justifica }: { llegadas: Llegada
         {elegida && (
           <form key={elegida.id} onSubmit={alEnviar} className="space-y-4" data-justificar-tardanza>
             <input type="hidden" name="marca_id" value={elegida.id} />
+            {elegida.permisos.length > 0 && (
+              <p className="text-sm text-texto-suave" data-confirma-el-permiso>
+                Tenía permiso ese día: confirma que era para entrar más tarde, no para salir antes. El motivo viene de ese permiso y lo puedes cambiar.
+              </p>
+            )}
             <Campo etiqueta="Por qué se justifica" htmlFor="tardanza-motivo" requerido ayuda="Queda escrito en su hoja y no se cambia después.">
               <AreaTexto
                 id="tardanza-motivo"

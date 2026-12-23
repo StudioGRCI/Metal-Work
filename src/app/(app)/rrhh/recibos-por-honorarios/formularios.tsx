@@ -11,7 +11,9 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoRxhPersonal } from '@/lib/archivos-rxh-personal'
+import type { ExtrasSinSumar } from '@/lib/datos/rxh-personal'
 import { CADA_CUANTO_RXH, FRECUENCIA_RXH, periodoSiguiente } from '@/lib/dominio/rxh-personal'
+import { horasCortas } from '@/lib/dominio/rrhh'
 import { AYUDA_RETENCION, MAXIMO_MB_SUBCONTRATOS, RETENCION_PORCENTAJE, UMBRAL_RETENCION_PEN, retencionYNeto } from '@/lib/dominio/subcontratos'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
@@ -76,7 +78,11 @@ export function FichaRxhDeLaPersona({
         descripcion={
           dejar
             ? `${nombre}: deja de salir para cargar recibos. Los que ya tiene siguen como están, y su monto fijo queda guardado.${deTaller ? ' Vuelve a la planilla diaria, con las horas que ningún recibo pagó.' : ''}`
-            : `${nombre}: cada periodo cargas su recibo con este monto fijo; Gerencia lo aprueba y Tesorería lo paga.${deTaller ? ' Mientras cobre así no entra en la planilla diaria: sus horas extras se suman a su recibo.' : ''}`
+            : `${nombre}: cada periodo cargas su recibo con este monto fijo; Gerencia lo aprueba y Tesorería lo paga.${
+                deTaller
+                  ? ` Mientras cobre así no entra en la planilla diaria: sus horas extras se suman a su recibo.${activa ? '' : ' Tampoco las horas que ya están validadas y nadie le pagó: si esas van por la planilla, envíala antes de marcarla.'}`
+                  : ''
+              }`
         }
         ancho="md"
       >
@@ -152,6 +158,8 @@ export type PersonaParaCargar = {
   frecuencia: string
   suspension_cuarta: boolean
   ultimo_hasta: string | null
+  /** Sus horas extras que ningún recibo cubre y nadie reservó: al cargar el recibo de esos días dejan de esperar. */
+  extras: ExtrasSinSumar[]
 }
 
 /**
@@ -224,6 +232,21 @@ export function CargarRxh({
   )
 }
 
+/** El periodo que se le sugiere a una persona: el que sigue a su último recibo. */
+function periodoDe(persona: PersonaParaCargar | null, hoy: string) {
+  return persona ? periodoSiguiente(persona.frecuencia, persona.ultimo_hasta, hoy) : null
+}
+
+/** Las horas extras sin sumar que caen en el periodo del recibo; el monto, `null` si a quien mira no se le dice alguno. */
+function extrasDelPeriodo(extras: ExtrasSinSumar[], desde: string, hasta: string): { horas: number; monto: number | null } | null {
+  const suyas = extras.filter((e) => desde !== '' && hasta !== '' && desde <= e.fecha && e.fecha <= hasta)
+  if (suyas.length === 0) return null
+  return {
+    horas: suyas.reduce((n, e) => n + e.horas, 0),
+    monto: suyas.some((e) => e.monto === null) ? null : Math.round(suyas.reduce((n, e) => n + (e.monto ?? 0), 0) * 100) / 100,
+  }
+}
+
 function FormularioRxh({
   id,
   personas,
@@ -245,13 +268,18 @@ function FormularioRxh({
 }) {
   const [quien, setQuien] = useState(elegida ?? (personas.length === 1 ? personas[0].trabajador_id : ''))
   const persona = personas.find((p) => p.trabajador_id === quien) ?? null
-  const sugerido = persona ? periodoSiguiente(persona.frecuencia, persona.ultimo_hasta, hoy) : null
+  const sugerido = periodoDe(persona, hoy)
+  const [desde, setDesde] = useState(sugerido?.desde ?? '')
+  const [hasta, setHasta] = useState(sugerido?.hasta ?? '')
   const [bruto, setBruto] = useState(persona ? String(persona.monto_fijo) : '')
   const [retencionElegida, setRetencionElegida] = useState<boolean | null>(null)
   const monto = Number(bruto) || 0
   const retencion = retencionElegida ?? (Boolean(persona) && !persona?.suspension_cuarta && monto > UMBRAL_RETENCION_PEN)
   const cuentas = retencionYNeto(monto, retencion)
   const aparta = persona && monto > 0 ? Math.round((monto - persona.monto_fijo) * 100) / 100 : 0
+  const extras = extrasDelPeriodo(persona?.extras ?? [], desde, hasta)
+  // Con lo que valen a la vista, se deja de avisar cuando el monto ya las lleva.
+  const faltanExtras = extras !== null && (extras.monto === null || aparta < extras.monto)
 
   async function subir(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
     const archivo = sacarArchivo(datos)
@@ -282,6 +310,10 @@ function FormularioRxh({
             // El monto sigue a la persona: es su monto fijo, que se cambia si el recibo dice otra cosa.
             setBruto(otra ? String(otra.monto_fijo) : '')
             setRetencionElegida(null)
+            // Y el periodo, a su último recibo.
+            const suyo = periodoDe(otra ?? null, hoy)
+            setDesde(suyo?.desde ?? '')
+            setHasta(suyo?.hasta ?? '')
           }}
         >
           <option value="">Elige a la persona</option>
@@ -311,18 +343,17 @@ function FormularioRxh({
           <Entrada id={`${prefijo}-fecha`} name="fecha_emision" type="date" required defaultValue={hoy} max={hoy} />
         </Campo>
       </div>
-      {/* El periodo se rehace con la persona: sigue a su último recibo. */}
-      <div className="grid gap-4 sm:grid-cols-2" key={quien}>
+      <div className="grid gap-4 sm:grid-cols-2">
         <Campo
           etiqueta="Periodo desde"
           htmlFor={`${prefijo}-desde`}
           requerido
           ayuda={persona?.ultimo_hasta ? `Su último recibo cubre hasta el ${fecha(persona.ultimo_hasta)}.` : undefined}
         >
-          <Entrada id={`${prefijo}-desde`} name="desde" type="date" required defaultValue={sugerido?.desde ?? ''} />
+          <Entrada id={`${prefijo}-desde`} name="desde" type="date" required value={desde} onChange={(e) => setDesde(e.target.value)} />
         </Campo>
         <Campo etiqueta="Hasta" htmlFor={`${prefijo}-hasta`} requerido ayuda={persona ? `Emite ${CADA_CUANTO_RXH[persona.frecuencia] ?? ''}.` : undefined}>
-          <Entrada id={`${prefijo}-hasta`} name="hasta" type="date" required defaultValue={sugerido?.hasta ?? ''} />
+          <Entrada id={`${prefijo}-hasta`} name="hasta" type="date" required value={hasta} onChange={(e) => setHasta(e.target.value)} />
         </Campo>
       </div>
       <Campo
@@ -349,6 +380,12 @@ function FormularioRxh({
           {aparta > 0 ? `Pasa su monto fijo en ${moneda(aparta)}` : `Va ${moneda(-aparta)} por debajo de su monto fijo`}: Gerencia lo ve al aprobarlo.
         </p>
       )}
+      <p role="status" className={faltanExtras ? 'text-xs text-aviso' : 'sr-only'} data-extras-sin-sumar>
+        {faltanExtras &&
+          (extras.monto === null
+            ? `Tiene ${horasCortas(extras.horas)} extras en esos días que nadie reservó: pregunta a Recursos Humanos si van en el monto. Cargado el recibo, dejan de esperar en «Horas extras».`
+            : `Tiene ${horasCortas(extras.horas)} extras en esos días que nadie reservó, y valen ${moneda(extras.monto)}: súmalas al monto o, si se compensan, resérvalas antes en «Horas extras». Cargado el recibo, dejan de esperar.`)}
+      </p>
       <div className="space-y-2 rounded-lg border border-borde p-3">
         <label className="flex min-h-11 cursor-pointer items-center gap-3">
           <input

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import type { FichaRxh, ReciboRxh } from '@/lib/datos/rxh-personal'
+import type { ExtrasSinSumar, FichaRxh, ReciboRxh } from '@/lib/datos/rxh-personal'
 import { CADA_CUANTO_RXH, EN_QUE_VA_EL_RXH, FRECUENCIA_RXH, diferenciaConElFijo, enQueVaElRxh } from '@/lib/dominio/rxh-personal'
 import { fecha, fechaHora, moneda } from '@/lib/format'
 
@@ -23,6 +23,7 @@ export function ReciboPorHonorariosDeLaPersona({
   deTaller,
   ficha,
   recibos,
+  extras,
   carga,
   aprueba,
   hoy,
@@ -32,6 +33,8 @@ export function ReciboPorHonorariosDeLaPersona({
   deTaller: boolean
   ficha: FichaRxh | null
   recibos: ReciboRxh[]
+  /** Sus horas extras que ningún recibo cubre todavía: se dicen al cargarlo. */
+  extras: ExtrasSinSumar[]
   carga: boolean
   /** Gerencia: lo que espera su visto se le dice «Por aprobar», como en su lista. */
   aprueba: boolean
@@ -67,6 +70,7 @@ export function ReciboPorHonorariosDeLaPersona({
                       frecuencia: ficha.frecuencia,
                       suspension_cuarta: ficha.suspension_cuarta,
                       ultimo_hasta: ultimoHasta,
+                      extras,
                     },
                   ]}
                 />

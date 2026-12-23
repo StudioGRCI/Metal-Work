@@ -71,6 +71,32 @@ export async function personasConRxh(): Promise<PersonaConRxh[]> {
     .sort((a, b) => a.apellidos.localeCompare(b.apellidos, 'es') || a.nombres.localeCompare(b.nombres, 'es'))
 }
 
+/**
+ * Las horas extras de un día que ningún recibo cubre y nadie reservó, de quien
+ * cobra con recibo: al cargarlo dejan de esperar en «Horas extras».
+ */
+export type ExtrasSinSumar = {
+  fecha: string
+  horas: number
+  /** Lo que valen con su recargo; `null` para quien no ve la remuneración (Contabilidad) o sin ella en la ficha. */
+  monto: number | null
+}
+
+/** Las horas extras sin sumar de cada persona. Solo para quien carga recibos (`rxh_personal_extras_sin_sumar`). */
+export async function extrasSinSumar(): Promise<Map<string, ExtrasSinSumar[]>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('rxh_personal_extras_sin_sumar')
+  if (error) throw new Error(`No se pudieron leer las horas extras sin sumar a un recibo: ${error.message}`)
+  const porPersona = new Map<string, ExtrasSinSumar[]>()
+  for (const f of data ?? []) {
+    if (!f.trabajador_id || !f.fecha) continue
+    const suyas = porPersona.get(f.trabajador_id) ?? []
+    suyas.push({ fecha: f.fecha, horas: Number(f.horas), monto: f.monto === null ? null : Number(f.monto) })
+    porPersona.set(f.trabajador_id, suyas)
+  }
+  return porPersona
+}
+
 export type PagoRxh = {
   id: string
   fecha_pago: string

@@ -11,6 +11,8 @@
 --   4. El recibo cargado cubre sus días: salen de la lista de afuera, y no vuelven a
 --      la planilla si después deja de emitir. Lo que nadie pagó, sí.
 --   5. El recibo no se registra por días que ya están en una planilla vigente.
+--   6. Al cargar su recibo se ve qué extras se quedarían sin pagar: RR. HH. con su
+--      monto, Contabilidad solo las horas.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -22,6 +24,7 @@ select test.crear_usuario('Rosa', 'Humanos', 'rrhh670@demo.pe', 'RECURSOS_HUMANO
 select test.crear_usuario('Gema', 'Gerente', 'gerencia670@demo.pe', 'GERENTE', (select id from public.sedes where codigo = 'QA670')) as gerente_id \gset
 select test.crear_usuario('Mario', 'Maestranza', 'sup.mtz670@demo.pe', 'SUPERVISOR', (select id from public.sedes where codigo = 'QA670')) as sup_id \gset
 select test.crear_usuario('Teo', 'Tesoro', 'tesoreria670@demo.pe', 'TESORERIA', (select id from public.sedes where codigo = 'QA670')) as tesoreria_id \gset
+select test.crear_usuario('Conrado', 'Cuentas', 'contabilidad670@demo.pe', 'CONTABILIDAD', (select id from public.sedes where codigo = 'QA670')) as contabilidad_id \gset
 select test.crear_usuario('Ada', 'Admin', 'admin670@demo.pe', 'ADMIN', (select id from public.sedes where codigo = 'QA670')) as admin_id \gset
 -- Los domingos y feriados que paga la planilla desde la 20270107140000 los prueba el check 673.
 select test.sin_descansos();
@@ -32,6 +35,7 @@ select set_config('prueba.rrhh', :'rrhh_id', true);
 select set_config('prueba.gerente', :'gerente_id', true);
 select set_config('prueba.sup', :'sup_id', true);
 select set_config('prueba.tesoreria', :'tesoreria_id', true);
+select set_config('prueba.contabilidad', :'contabilidad_id', true);
 select set_config('prueba.' || k, gen_random_uuid()::text, true)
   from unnest(array['carla', 'juan', 'olga', 'pd1', 'pd2', 'rec1', 'rec2', 'x1', 'x2']) k;
 select set_config('prueba.ruc', (select '1070000670' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000670' || d) limit 1), true);
@@ -61,6 +65,10 @@ create or replace function pg_temp.fuera(p text) returns numeric language sql as
   select coalesce(sum(f.horas), 0) from public.planilla_diaria_fuera_por_recibo() f where f.trabajador_id = pg_temp.id(p) $$;
 create or replace function pg_temp.descuento(p text) returns numeric language sql as $$
   select coalesce(sum(d.monto), 0) from public.rrhh_descuentos_por_aplicar(null) d where d.trabajador_id = pg_temp.id(p) $$;
+
+create or replace function pg_temp.sin_sumar(p text) returns text language sql as $$
+  select coalesce(string_agg(x.fecha || ':' || x.horas::real || ':' || coalesce(x.monto::text, 'sin monto'), ', ' order by x.fecha), 'nada')
+    from public.rxh_personal_extras_sin_sumar() x where x.trabajador_id = pg_temp.id(p) $$;
 
 -- ------------------------------------------------- RR. HH.: Carla y Juan (taller), Olga (oficina)
 do $$
@@ -118,6 +126,7 @@ begin
   perform test.afirmar(pg_temp.por_enviar('carla') = 24 and pg_temp.por_enviar('juan') = 24,
     'sin la marca, las dos personas entran a la planilla con sus 24 h ordinarias');
   perform test.afirmar(pg_temp.fuera('carla') = 0, 'y nadie queda fuera por recibo');
+  perform test.afirmar(pg_temp.sin_sumar('carla') = 'nada' and pg_temp.sin_sumar('juan') = 'nada', 'ni hay extras que sumar a un recibo');
   perform test.afirmar(pg_temp.descuento('carla') = 120, format('con su tardanza por restar (5 %% de 2,400 = 120): da %s', pg_temp.descuento('carla')));
   perform public.rrhh_guardar_rxh_trabajador(pg_temp.id('carla'), current_setting('prueba.ruc'), 1200, 'QUINCENAL', false, true);
   perform test.afirmar(pg_temp.por_enviar('carla') = 0 and pg_temp.por_enviar('juan') = 24,
@@ -131,6 +140,9 @@ begin
     'las horas extras por decidir dicen quién cobra con recibo');
   perform test.debe_fallar(format('select public.rrhh_decidir_horas_extras(%L, %L, %L, ''PAGAR'')', pg_temp.id('x1'), pg_temp.id('carla'), pg_temp.dia(3)),
     'las extras de quien cobra con recibo no se pagan en la planilla', 'cobra con recibo por honorarios');
+  -- 6. Las que se quedarían sin pagar al cargar su recibo: 2 h al 25 % de S/ 10 la hora.
+  perform test.afirmar(pg_temp.sin_sumar('carla') = pg_temp.dia(3) || ':2:25.00' and pg_temp.sin_sumar('juan') = 'nada',
+    format('RR. HH. ve las extras de Carla que nadie sumó, con lo que valen: da %s', pg_temp.sin_sumar('carla')));
   -- 3. Los descuentos: a la de taller no le espera nada; a Juan y a la oficina, sí.
   perform test.afirmar(pg_temp.descuento('carla') = 0, format('a Carla no le queda descuento esperando: da %s', pg_temp.descuento('carla')));
   perform test.afirmar(pg_temp.descuento('juan') = 120 and pg_temp.descuento('olga') = 120,
@@ -145,6 +157,12 @@ begin
   perform pg_temp.como('sup');
   set local role authenticated;
   perform test.debe_fallar('select * from public.planilla_diaria_fuera_por_recibo()', 'Supervisión no ve quién cobra con recibo', 'planilla_diaria.preparar');
+  perform test.debe_fallar('select * from public.rxh_personal_extras_sin_sumar()', 'ni sus extras sin sumar', 'permiso');
+  reset role;
+  perform pg_temp.como('contabilidad');
+  set local role authenticated;
+  perform test.afirmar(pg_temp.sin_sumar('carla') = pg_temp.dia(3) || ':2:sin monto',
+    format('Contabilidad, que carga el recibo que falta, ve las horas y no lo que gana: da %s', pg_temp.sin_sumar('carla')));
   reset role;
   perform test.afirmar(not has_function_privilege('anon', 'public.planilla_diaria_fuera_por_recibo()', 'execute')
                        and not has_function_privilege('anon', 'public.horas_extras_por_decidir()', 'execute'),
@@ -174,6 +192,7 @@ begin
   perform test.afirmar(pg_temp.fuera('carla') = 8, 'cargado el recibo, sus días salen de la lista de afuera: queda el que nadie paga');
   perform test.afirmar(not exists (select 1 from public.horas_extras_por_decidir() x where x.trabajador_id = pg_temp.id('carla')),
     'y las extras de esos días ya no esperan una decisión');
+  perform test.afirmar(pg_temp.sin_sumar('carla') = 'nada', 'ni salen al cargar el siguiente');
   perform test.debe_fallar(format('select public.rrhh_decidir_horas_extras(%L, %L, %L, ''RESERVAR'')', pg_temp.id('x1'), pg_temp.id('carla'), pg_temp.dia(3)),
     'lo que ya paga el recibo tampoco se reserva', 'ya lo paga su recibo por honorarios E001-670');
   -- Deja de emitir: vuelve a la planilla solo lo que ningún recibo pagó.
