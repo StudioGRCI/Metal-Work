@@ -28,6 +28,7 @@ begin;
 
 insert into public.sedes (codigo, nombre) values ('QA01', 'Taller prueba de los pagos de la oficina') on conflict (codigo) do nothing;
 select test.crear_usuario('Rosa', 'Humanos', 'rrhh402@demo.pe', 'RECURSOS_HUMANOS', (select id from public.sedes where codigo = 'QA01')) as rrhh_id \gset
+select test.crear_usuario('Raúl', 'Humanos', 'rrhh2.402@demo.pe', 'RECURSOS_HUMANOS', (select id from public.sedes where codigo = 'QA01')) as rrhh2_id \gset
 select test.crear_usuario('Gema', 'Gerente', 'gerencia402@demo.pe', 'GERENTE', (select id from public.sedes where codigo = 'QA01')) as gerente_id \gset
 select test.crear_usuario('Vico', 'Ventas', 'ventas402@demo.pe', 'VENDEDOR', (select id from public.sedes where codigo = 'QA01')) as vendedor_id \gset
 select test.crear_usuario('Ada', 'Admin', 'admin402@demo.pe', 'ADMIN', (select id from public.sedes where codigo = 'QA01')) as admin_id \gset
@@ -112,6 +113,27 @@ select test.afirmar(public.rrhh_registrar_pago_oficina(current_setting('prueba.p
   date '2021-06-16', date '2021-06-30', 1400, 100, 'Quincena con aportes') = current_setting('prueba.p_bea')::uuid
   and (select count(*) from public.oficina_pagos where trabajador_id = current_setting('prueba.bea')::uuid) = 1,
   'el reintento del mismo pago devuelve el mismo, sin duplicarlo');
+-- Con el mismo id y algo cambiado ya no es el mismo envío (20270107120000): antes
+-- decía «registrado» y quedaba lo de la primera vez.
+select test.debe_fallar(format('select public.rrhh_registrar_pago_oficina(%L, %L, %L, %L, %s, %s, %L)',
+    current_setting('prueba.p_bea'), current_setting('prueba.' || x.quien), x.desde, date '2021-06-30', x.monto, x.aportes, x.nota),
+  'el mismo id con ' || x.que || ' no es el mismo pago', 'Este pago ya quedó registrado la primera vez que lo enviaste')
+  from (values ('otra persona', 'ana', date '2021-06-16', 1400, 100, 'Quincena con aportes'),
+               ('otra fecha', 'bea', date '2021-06-17', 1400, 100, 'Quincena con aportes'),
+               ('otro monto', 'bea', date '2021-06-16', 1500, 100, 'Quincena con aportes'),
+               ('otros aportes', 'bea', date '2021-06-16', 1400, 0, 'Quincena con aportes'),
+               ('otra nota', 'bea', date '2021-06-16', 1400, 100, 'Quincena corregida')) x (que, quien, desde, monto, aportes, nota);
+select test.afirmar((select monto = 1400 and aportes = 100 from public.oficina_pagos where id = current_setting('prueba.p_bea')::uuid),
+  'el pago sigue como la primera vez');
+reset role;
+select test.como_usuario(:'rrhh2_id');
+set local role authenticated;
+select test.debe_fallar(format('select public.rrhh_registrar_pago_oficina(%L, %L, date ''2021-06-16'', date ''2021-06-30'', 1400, 100, ''Quincena con aportes'')',
+    current_setting('prueba.p_bea'), current_setting('prueba.bea')),
+  'el mismo id desde otra cuenta no se da por suyo', 'ya existe con otros datos');
+reset role;
+select test.como_usuario(:'rrhh_id');
+set local role authenticated;
 select test.debe_fallar(format('select public.rrhh_registrar_pago_oficina(gen_random_uuid(), %L, date ''2021-06-10'', date ''2021-06-16'', 700, 0, null)', current_setting('prueba.ana')),
   'un pago no cruza otro de la misma persona', 'cruza esas fechas');
 select test.debe_fallar(format('select public.rrhh_registrar_pago_oficina(gen_random_uuid(), %L, date ''2021-06-01'', date ''2021-06-15'', 1400, 0, null)', current_setting('prueba.bea')),

@@ -8,6 +8,36 @@ import { editaComoRrhh, exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 /**
+ * RR. HH. justifica una tardanza con su motivo: la marca queda y deja de contar
+ * para el descuento del mes. Mismo permiso que `rrhh_justificar_tardanza`, que
+ * reconoce el mismo envío repetido (migración 20270107110000).
+ */
+export async function justificarTardanza(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!editaComoRrhh(perfil, 'rrhh.personal')) return { ok: false, error: 'No tienes permiso para justificar una tardanza.' }
+
+  const analisis = z
+    .object({
+      marca_id: z.guid('Vuelve a cargar la pantalla.'),
+      motivo: z.string().trim().min(10, 'Cuenta por qué se justifica, en al menos 10 letras.').max(500, 'El motivo pasa de 500 letras.'),
+    })
+    .safeParse({ marca_id: formulario.get('marca_id'), motivo: formulario.get('motivo') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa el motivo.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('rrhh_justificar_tardanza', { p_marca: analisis.data.marca_id, p_motivo: analisis.data.motivo })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+
+  // Cambia el descuento del mes, la hoja de la persona, el marcador y lo que falta restar en los dos pagos.
+  revalidatePath('/rrhh/tardanzas')
+  revalidatePath('/rrhh/personal/[id]', 'page')
+  revalidatePath('/rrhh/asistencia')
+  revalidatePath('/planilla-diaria')
+  revalidatePath('/rrhh/pagos-oficina')
+  return { ok: true, mensaje: 'Tardanza justificada: la marca queda y ya no cuenta para el descuento.' }
+}
+
+/**
  * RR. HH. ajusta la tolerancia, cada cuántas tardanzas del mes se descuenta y
  * qué porcentaje del sueldo. Mismo permiso que `rrhh_guardar_regla_tardanza`.
  */

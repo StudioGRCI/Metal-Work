@@ -456,7 +456,8 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   repinta: recarga el documento entero (Next ve otra compilación), y se llevaba
   lo escrito y dejaba suelta la foto ya subida del reporte diario. Las acciones
   **casi siempre conservan su id** entre despliegues (la clave dura 14 días en
-  `.next/cache` y Vercel la conserva), así que no basta con esperar un 404: la
+  `.next/cache` y Vercel la conserva), así que no basta con esperar el 409
+  de la acción que ya no existe (404 con Next 16.3): la
   pregunta por los avisos (`contarAvisosYDespliegue`, al volver tras 30 s y cada
   minuto) trae de qué despliegue es el servidor (`compilacionDelServidor`) y
   `RefrescoAlVolver` la compara con la de la pantalla. La pestaña queda en uno de

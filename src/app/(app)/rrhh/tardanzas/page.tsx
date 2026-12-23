@@ -4,11 +4,12 @@ import Link from 'next/link'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { reglaTardanza, resumenTardanzas, tardanzasRestadas } from '@/lib/datos/rrhh'
-import { DESCUENTOS_DESDE, mesDeLima, mesValido, mesVecino, minutosLargos, porcentajeCorto } from '@/lib/dominio/rrhh'
+import { listarPermisos, tardanzasDelMes, type TardanzaDelMes } from '@/lib/datos/rrhh'
+import { mesDeLima, mesValido, mesVecino, minutosLargos, porcentajeCorto } from '@/lib/dominio/rrhh'
 import { hoyLima, mesLargo, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
+import { LlegadasDelMes, type LlegadaConPermiso } from './llegadas'
 import { FormularioRegla } from './regla'
 
 export const metadata = { title: 'Tardanzas del personal' }
@@ -23,25 +24,36 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
   const mesActual = mesDeLima(hoyLima())
   const mes = mesValido(params.mes) ? params.mes : mesActual
 
-  // Desde octubre de 2026 el descuento se resta solo del pago (migración 20261026200000).
-  const seResta = mes >= DESCUENTOS_DESDE
-  const [resumen, regla, restadas] = await Promise.all([
-    resumenTardanzas(mes),
-    reglaTardanza(),
-    veSueldo && seResta ? tardanzasRestadas(mes) : Promise.resolve(null),
+  const [{ personas, llegadas: tarde, regla }, permisos] = await Promise.all([
+    tardanzasDelMes(mes, { sueldo: veSueldo, recibos: puede(perfil, 'rrhh.personal') }),
+    // Los permisos los lee la misma gente que esta pantalla (`rrhh.permisos` o `asistencia.ver`).
+    puede(perfil, ['rrhh.permisos', 'asistencia.ver']) ? listarPermisos(mes) : Promise.resolve([]),
   ])
+  const llegadas: LlegadaConPermiso[] = tarde.map((l) => ({
+    ...l,
+    permisos: permisos
+      .filter((p) => !p.anulado_en && p.trabajador_id === l.trabajador_id && p.fecha === l.fecha)
+      .map((p) => ({ horas: p.horas, motivo: p.motivo })),
+  }))
+  // Las de los días que paga un recibo no restan nada, salvo que se le restara antes de cobrar con él: justificada, se le devuelve.
+  const leRestaron = new Set(personas.filter((r) => (r.restada?.descontado ?? 0) > 0).map((r) => r.trabajador.id))
+  const conPermiso = tarde.filter(
+    (l) => !l.justificada && (!l.del_recibo || leRestaron.has(l.trabajador_id)) && llegadas.some((x) => x.id === l.id && x.permisos.length > 0),
+  ).length
   const cada = regla?.tardanzas_por_descuento ?? 3
   const pct = regla?.porcentaje_descuento ?? 5
-  const conDescuento = resumen.filter((r) => r.porcentaje > 0)
-  const total = conDescuento.reduce((n, r) => n + (r.descuento ?? 0), 0)
-  const sinRemuneracion = conDescuento.filter((r) => r.remuneracion_mensual === null).length
+  const seLeResta = personas.filter((r) => r.porcentaje > 0 || (r.le_resta ?? 0) > 0)
+  // Las de los días que paga un recibo no las resta nadie: se cuentan aparte, sin monto.
+  const sinRestar = personas.filter((r) => r.del_recibo >= cada && !seLeResta.includes(r)).length
+  const total = seLeResta.reduce((n, r) => n + (r.le_resta ?? 0), 0)
+  const sinRemuneracion = seLeResta.filter((r) => r.le_resta === null).length
 
   return (
     <>
       <EncabezadoPagina
         titulo="Tardanzas"
         descripcion={`Cada ${cada} tardanzas del mes se descuenta el ${porcentajeCorto(pct)} de la remuneración mensual`}
-        ayuda="Por cada persona, cuántas veces llegó después de su hora y su tolerancia en el mes. El mes siguiente empieza de cero. El descuento se resta solo del pago: a la gente de taller, en la planilla diaria; a la de la oficina, en su pago. Si se anula una tardanza después, la siguiente planilla o el siguiente pago devuelve lo restado de más."
+        ayuda="Por cada persona, cuántas veces llegó después de su hora y su tolerancia en el mes. El mes siguiente empieza de cero. El descuento se resta solo del pago: a la gente de taller, en la planilla diaria; a la de la oficina, en su pago. A quien cobra con recibo por honorarios no se le resta. Si después se anula o se justifica una tardanza, el siguiente pago devuelve lo restado de más; a quien ahora cobra con recibo se le suma a su próximo recibo."
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Tardanzas' }]}
       />
 
@@ -66,18 +78,28 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
           )}
         </div>
         <p className="text-xs text-texto-suave" data-resumen-tardanzas>
-          <span className="tabular">{conDescuento.length}</span> {conDescuento.length === 1 ? 'persona' : 'personas'} con descuento
-          {veSueldo && conDescuento.length > 0 && (
+          <span className="tabular">{seLeResta.length}</span> {seLeResta.length === 1 ? 'persona' : 'personas'} con descuento
+          {veSueldo && seLeResta.length > 0 && (
             <>
               {' '}
               · <span className="tabular">{moneda(total)}</span>
               {sinRemuneracion > 0 && ` (${sinRemuneracion} sin remuneración en su ficha)`}
             </>
           )}
+          {sinRestar > 0 && ` · a ${sinRestar} más no se ${sinRestar === 1 ? 'le' : 'les'} resta: sus tardanzas son de días que paga un recibo`}
         </p>
       </div>
 
       <div className="space-y-5">
+        {conPermiso > 0 && ajusta && (
+          <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-por-justificar>
+            {conPermiso === 1 ? '1 tardanza es de un día con permiso' : `${conPermiso} tardanzas son de días con permiso`} y cuenta
+            {conPermiso === 1 ? '' : 'n'} para el descuento.{' '}
+            <a href="#cada-tardanza" className="font-medium text-acento underline-offset-2 hover:underline">
+              Revisar{conPermiso === 1 ? 'la' : 'las'}
+            </a>
+          </p>
+        )}
         <Tarjeta className="overflow-hidden">
           <Tabla>
             <TablaCabecera>
@@ -90,11 +112,12 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
               </tr>
             </TablaCabecera>
             <tbody>
-              {resumen.length === 0 ? (
+              {personas.length === 0 ? (
                 <SinDatos titulo="No hay personal registrado" descripcion="Recursos Humanos registra al personal en «Personal»." />
               ) : (
-                resumen.map((r) => {
-                  const faltan = cada - (r.tardanzas % cada)
+                personas.map((r) => {
+                  const cuentan = r.tardanzas - r.del_recibo
+                  const faltan = cada - (cuentan % cada)
                   return (
                     <TR key={r.trabajador.id} className={r.trabajador.activo ? undefined : 'opacity-60'} data-tardanzas={r.trabajador.id}>
                       <TD>
@@ -112,7 +135,7 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                       <TD className="tabular hidden text-right sm:table-cell">{r.dias_con_ingreso}</TD>
                       <TD className="text-right">
                         <p className={`tabular ${r.tardanzas > 0 ? 'font-semibold text-peligro' : ''}`}>{r.tardanzas}</p>
-                        {r.tardanzas > 0 && (
+                        {cuentan > 0 && (
                           <p className="text-xs text-texto-suave">
                             {faltan === 1 ? 'Le falta 1' : `Le faltan ${faltan}`} para {r.porcentaje > 0 ? 'otro' : 'el'} descuento
                           </p>
@@ -128,14 +151,21 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                                 {r.descuento === null ? 'Falta su remuneración' : <span className="tabular">{moneda(r.descuento)}</span>}
                               </p>
                             )}
-                            <Restado r={restadas?.get(r.trabajador.id)} activo={r.trabajador.activo} />
                           </>
                         ) : (
-                          <>
-                            —
-                            <Restado r={restadas?.get(r.trabajador.id)} activo={r.trabajador.activo} />
-                          </>
+                          '—'
                         )}
+                        {r.del_recibo > 0 && (
+                          <p className="text-xs text-texto-suave" data-con-recibo>
+                            {r.cobra_con_recibo
+                              ? // Quien no ve los montos tampoco sabe si algo se le restó antes: «más» vale en los dos casos.
+                                veSueldo && !r.restada?.descontado
+                                ? 'Cobra con recibo: no se le resta'
+                                : 'Ahora cobra con recibo: no se le resta más'
+                              : `${r.del_recibo === 1 ? '1 es de un día que pagó' : `${r.del_recibo} son de días que pagó`} su recibo: no ${r.del_recibo === 1 ? 'resta' : 'restan'}`}
+                          </p>
+                        )}
+                        <Restado r={r} />
                       </TD>
                     </TR>
                   )
@@ -144,6 +174,8 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
             </tbody>
           </Tabla>
         </Tarjeta>
+
+        <LlegadasDelMes key={mes} llegadas={llegadas} mes={mes} justifica={ajusta} />
 
         <Tarjeta>
           <TarjetaCabecera
@@ -167,34 +199,35 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
 }
 
 /** Lo que ya se restó del pago por las tardanzas del mes, y lo que falta restar o devolver. */
-function Restado({
-  r,
-  activo,
-}: {
-  r: { descontado: number; por_descontar: number; documentos: string | null } | undefined
-  /** De baja ya no tiene próximo pago: lo que falta no se va a restar solo. */
-  activo: boolean
-}) {
-  if (!r || (r.descontado === 0 && r.por_descontar === 0)) return null
-  const cuando = activo ? ' en su próximo pago' : ': está de baja, ya no tiene próximo pago'
+function Restado({ r: { restada, por_devolver, trabajador } }: { r: TardanzaDelMes }) {
+  const descontado = restada?.descontado ?? 0
+  const falta = restada?.por_descontar ?? 0
+  if (descontado === 0 && falta === 0 && por_devolver === 0) return null
+  // De baja ya no tiene próximo pago: lo que falta no se va a restar solo.
+  const cuando = trabajador.activo ? ' en su próximo pago' : ': está de baja, ya no tiene próximo pago'
   return (
     <div className="text-xs" data-restado>
-      {r.descontado !== 0 && (
+      {descontado !== 0 && (
         <p className="text-texto-suave">
-          Restado <span className="tabular whitespace-nowrap text-texto">{moneda(r.descontado)}</span>
-          {r.documentos && ` en ${r.documentos}`}
+          Restado <span className="tabular whitespace-nowrap text-texto">{moneda(descontado)}</span>
+          {restada?.documentos && ` en ${restada.documentos}`}
         </p>
       )}
-      {r.por_descontar > 0 && (
+      {falta > 0 && (
         <p className="text-aviso">
-          Por restar <span className="tabular whitespace-nowrap">{moneda(r.por_descontar)}</span>
+          Por restar <span className="tabular whitespace-nowrap">{moneda(falta)}</span>
           {cuando}
         </p>
       )}
-      {r.por_descontar < 0 && (
+      {falta < 0 && (
         <p className="text-exito">
-          {activo ? 'Se le devuelven' : 'Por devolver'} <span className="tabular whitespace-nowrap">{moneda(-r.por_descontar)}</span>
+          {trabajador.activo ? 'Se le devuelven' : 'Por devolver'} <span className="tabular whitespace-nowrap">{moneda(-falta)}</span>
           {cuando}
+        </p>
+      )}
+      {por_devolver > 0 && (
+        <p className="text-aviso" data-en-su-recibo>
+          Por devolver <span className="tabular whitespace-nowrap">{moneda(por_devolver)}</span>: va en su próximo recibo
         </p>
       )}
     </div>

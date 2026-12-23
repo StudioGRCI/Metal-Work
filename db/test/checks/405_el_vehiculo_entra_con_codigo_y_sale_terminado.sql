@@ -254,6 +254,17 @@ select test.afirmar((pg_temp.estado('v1') ->> 'avance')::integer = 100 and pg_te
   'con el 100 % ya se le puede pedir la revisión a Tesorería');
 select test.debe_fallar(pg_temp.salida_sql('v1'), 'pero sin Tesorería no sale', 'pídele la revisión');
 select public.solicitar_revision_salida(pg_temp.id('rev1'), pg_temp.id('v1'), 'Revisar si el cliente pagó');
+-- El mismo pedido repetido es uno solo; con otro texto u otro vehículo no es el
+-- mismo envío (20270107120000): antes decía «pedido» y Tesorería leía el primero.
+select test.afirmar(public.solicitar_revision_salida(pg_temp.id('rev1'), pg_temp.id('v1'), '  Revisar si el   cliente pagó ') = pg_temp.id('rev1')
+                    and (select count(*) from public.registro_vehiculo_revisiones where registro_id = pg_temp.id('v1')) = 1,
+  'el mismo pedido enviado otra vez no se duplica');
+select test.debe_fallar(format($q$select public.solicitar_revision_salida(%L, %L, 'Revisar el segundo adelanto')$q$, pg_temp.txt('rev1'), pg_temp.txt('v1')),
+  'con otro texto lo dice', 'Este pedido ya quedó registrado la primera vez que lo enviaste');
+select test.debe_fallar(format($q$select public.solicitar_revision_salida(%L, %L, 'Revisar si el cliente pagó')$q$, pg_temp.txt('rev1'), pg_temp.txt('v4')),
+  'con otro vehículo también', 'Este pedido ya quedó registrado la primera vez que lo enviaste');
+select test.afirmar((select concepto = 'Revisar si el cliente pagó' and registro_id = pg_temp.id('v1') from public.registro_vehiculo_revisiones where id = pg_temp.id('rev1')),
+  'y el pedido sigue como la primera vez');
 select test.debe_fallar(pg_temp.salida_sql('v1'), 'con el pedido esperando, tampoco', 'esperando su respuesta');
 reset role;
 
