@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 import { marcarAvisoLeido, marcarTodosLeidos } from '@/app/(app)/acciones-avisos'
 import { anotarQueHuboUnDespliegue, anotarQuePidioIr, laCompilacionDeLaPestana, motivoDelFallo, navegarSiEsDeLaPestana, useAccion } from '@/lib/envio'
 import { destinoAviso } from '@/lib/dominio/destino-aviso'
+import { buscarLaFilaDelAviso } from './ir-a-la-tarjeta-del-aviso'
 import type { Notificacion } from '@/lib/datos/notificaciones'
 
 /**
@@ -67,7 +68,10 @@ export function useAvisos(sinLeer: number, alAbrir?: () => void) {
   }, ({ datos }, desde) => {
     if (datos?.abrir) alAbrir?.()
     // Si mientras se marcaba la persona pidió otra cosa, no se la lleva ni se dice: abrir el aviso era lo pedido.
-    if (datos?.destino) navegarSiEsDeLaPestana(router, datos.destino, desde)
+    if (datos?.destino) {
+      buscarLaFilaDelAviso(datos.destino)
+      navegarSiEsDeLaPestana(router, datos.destino, desde)
+    }
   }, { refrescar: false, siSeVa: null })
   function abrir(aviso: Notificacion) {
     const datos = new FormData()

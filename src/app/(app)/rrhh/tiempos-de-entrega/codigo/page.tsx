@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 
 import { AvisoSinCronograma, CronogramaDeEtapa } from '@/components/codigo-interno/cronograma'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Indicador } from '@/components/ui/indicador'
 import { Progreso } from '@/components/ui/progreso'
@@ -105,8 +106,26 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
       : Promise.resolve([]),
   ])
   const opciones = personas.map((p) => ({ valor: p.id, etiqueta: p.nombre, detalle: p.detalle }))
-  // Ni está por entregar ni tiene etapas ni reportes: ese código no es de aquí.
-  if (!resumen && etapas.length === 0 && actividades.length === 0) notFound()
+  // Ni está por entregar ni tiene etapas ni reportes. Aquí lleva el aviso de una
+  // entrega por vencer, y la unidad pudo entregarse después: un «no encontrada»
+  // parecía un error del aviso.
+  if (!resumen && etapas.length === 0 && actividades.length === 0) {
+    return (
+      <>
+        <EncabezadoPagina
+          titulo={<span className="font-mono break-all">{codigo}</span>}
+          migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Tiempos de entrega', ruta: RUTA_TIEMPOS }, { titulo: codigo }]}
+        />
+        <Tarjeta>
+          <SinDatos
+            enTabla={false}
+            titulo="Este código no tiene nada por entregar"
+            descripcion="No quedan etapas ni reportes suyos: su orden ya se entregó, se anuló, o ninguna lleva este código. Los que siguen por entregar están en «Tiempos de entrega»."
+          />
+        </Tarjeta>
+      </>
+    )
+  }
 
   const hoy = hoyLima()
   const arriba = etapas.filter((e) => !e.padre_id)
@@ -142,6 +161,7 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Tiempos de entrega', ruta: RUTA_TIEMPOS }, { titulo: codigo }]}
         acciones={resumen && <Insignia tono={SEMAFORO_DE_CODIGO[resumen.semaforo].tono}>{SEMAFORO_DE_CODIGO[resumen.semaforo].etiqueta}</Insignia>}
       />
+      <IrALaTarjetaDelAviso />
 
       <LoQuePasoConLasEtapas>
       <div className="space-y-5">
@@ -354,6 +374,7 @@ function FilaDeEtapa({
       id={sub ? undefined : `etapa-${e.id}`}
       className="flex scroll-mt-20 flex-col gap-3 p-3 xl:flex-row xl:items-start xl:justify-between"
       data-etapa={e.nombre}
+      data-fila-de={e.id}
       data-semaforo={e.semaforo}
     >
       <div className="min-w-0 flex-1 space-y-1">

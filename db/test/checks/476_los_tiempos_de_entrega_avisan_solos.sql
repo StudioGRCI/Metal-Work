@@ -155,7 +155,7 @@ select test.afirmar(
      from public.notificaciones n where n.titulo like 'Sigue%' and n.usuario_id = current_setting('prueba.recursos_humanos_rrh')::uuid),
   'a RR. HH. le llega un solo recordatorio con todas, que abre el tablero en «Vencidos»');
 select test.afirmar(
-  (select count(*) = 1 and bool_and(n.titulo = 'Siguen vencidas: 2 etapas' and n.ruta = '/planos' and n.cuerpo like '2 etapas siguen vencidas, en CHK476_A.%')
+  (select count(*) = 1 and bool_and(n.titulo = 'Siguen vencidas: 2 etapas' and n.ruta = '/planos?q=CHK476_A' and n.cuerpo like '2 etapas siguen vencidas, en CHK476_A.%')
      from public.notificaciones n where n.titulo like 'Sigue%' and n.usuario_id = current_setting('prueba.supervisor_prd')::uuid)
   and (select count(*) = 1 and bool_and(n.titulo = 'Sigue vencida: OT 9476-2026')
      from public.notificaciones n where n.titulo like 'Sigue%' and n.usuario_id = current_setting('prueba.supervisor_mtz')::uuid),

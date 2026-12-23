@@ -39,6 +39,8 @@ import { destinoAviso } from '@/lib/dominio/destino-aviso'
 import { fechaHora } from '@/lib/format'
 import { hayVentanaAbierta } from '@/lib/ventanas-abiertas'
 
+import { buscarLaFilaDelAviso } from './ir-a-la-tarjeta-del-aviso'
+
 /**
  * Los avisos en el celular (migración 20261210200000): activarlos en este
  * aparato, probarlos y dejar de recibirlos.
@@ -72,7 +74,27 @@ function suscribir(f: () => void) {
 }
 function ponerFase(nueva: Fase) {
   fase = nueva
+  // Quien los tiene activados no los descartó: si sale y vuelve a entrar, quedan
+  // apagados y la banda tiene que ofrecérselos otra vez.
+  if (nueva === 'activo') anotarDescarte(false)
   avisar()
+}
+const CLAVE_DESCARTE = 'metalwork:avisos-celular-descartado'
+function descartado() {
+  try {
+    return localStorage.getItem(CLAVE_DESCARTE) === '1'
+  } catch {
+    return false
+  }
+}
+/** La banda de arriba no se vuelve a ofrecer en este aparato, o se vuelve a ofrecer. */
+function anotarDescarte(si: boolean) {
+  try {
+    if (si) localStorage.setItem(CLAVE_DESCARTE, '1')
+    else localStorage.removeItem(CLAVE_DESCARTE)
+  } catch {
+    // Sin memoria en este navegador: el aviso vuelve a salir, y ya.
+  }
 }
 /** Que el bloque vuelva a leer cómo está este aparato (se quitó desde la lista). */
 function volverALeer() {
@@ -268,6 +290,8 @@ function useAvisosEnElCelular(usuario: string) {
     }
     await actual?.unsubscribe().catch(() => false)
     borrarGalleta()
+    // Los apagó la persona: la banda de arriba no se los vuelve a ofrecer.
+    anotarDescarte(true)
     ponerFase('apagado')
     return { ok: true }
   }, () => setListo('Ya no te llegarán avisos a este celular. Siguen en la campana.'), { refrescar: false, siSeVa: null })
@@ -311,6 +335,7 @@ function useAvisosEnElCelular(usuario: string) {
       setListo(null)
       probar.ejecutar(new FormData())
     },
+    olvidarLoDicho: () => setListo(null),
     activando: activar.enviando,
     apagando: apagar.enviando,
     probando: probar.enviando,
@@ -466,6 +491,8 @@ export function TusAparatos({ aparatos }: { aparatos: AparatoDeAvisos[] }) {
       const id = quitandoAhora.current
       const fue = aparatos.find((ap) => ap.id === id)
       if (id) anotarQuitado(id)
+      // Quitó este: como «Dejar de recibirlos», la banda de arriba no se los vuelve a ofrecer.
+      if (fue?.este) anotarDescarte(true)
       setQuitando(null)
       setQuitado(`Se quitó ${fue?.aparato ?? 'el aparato'}${fue?.este ? ' (este celular)' : ''}: ya no le llegan tus avisos.`)
       titulo.current?.focus()
@@ -536,28 +563,18 @@ export function TusAparatos({ aparatos }: { aparatos: AparatoDeAvisos[] }) {
 }
 
 // --------------------------------------------- el aviso de arriba, en la aplicación instalada
-const CLAVE_DESCARTE = 'metalwork:avisos-celular-descartado'
-function descartado() {
-  try {
-    return localStorage.getItem(CLAVE_DESCARTE) === '1'
-  } catch {
-    return false
-  }
-}
 function descartar() {
-  try {
-    localStorage.setItem(CLAVE_DESCARTE, '1')
-  } catch {
-    // Sin memoria en este navegador: el aviso vuelve a salir, y ya.
-  }
+  anotarDescarte(true)
   avisar()
 }
 
 /**
  * Arriba, en el celular y solo en la aplicación instalada que todavía no los
  * activó: es el momento en que la persona ya decidió tenerla, y en el iPhone es
- * el único lugar donde se pueden activar. Se descarta una vez y no vuelve en
- * ese aparato; el bloque del menú «Más» sigue ahí.
+ * el único lugar donde se pueden activar. La invitación se descarta una vez y no
+ * vuelve en ese aparato; el bloque del menú «Más» sigue ahí. Cerrar el «Los
+ * avisos te llegan a este celular» no es descartarla: quien los activó, salió y
+ * volvió a entrar los tiene apagados, y antes nada se lo decía.
  */
 export function AvisoActivarAvisos({ usuario }: { usuario: string }) {
   const a = useAvisosEnElCelular(usuario)
@@ -587,8 +604,8 @@ export function AvisoActivarAvisos({ usuario }: { usuario: string }) {
         )}
         <button
           type="button"
-          onClick={descartar}
-          aria-label="No mostrar más este aviso"
+          onClick={a.fase === 'activo' ? a.olvidarLoDicho : descartar}
+          aria-label={a.fase === 'activo' ? 'Cerrar este aviso' : 'No mostrar más este aviso'}
           className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-base)] text-texto-suave hover:bg-superficie"
         >
           <X aria-hidden className="size-4" />
@@ -655,7 +672,9 @@ export function AbrirAvisoDelCelular({ usuario }: { usuario: string }) {
       // lo dice arriba (aquí no hay aviso propio); lo demás no detiene la ida.
       esDeLaVersionAnterior(e, { sinAvisoPropio: true })
     }
-    navegarSiEsDeLaPestana(router, destino ?? '/avisos', desde)
+    const aDonde = destino ?? '/avisos'
+    buscarLaFilaDelAviso(aDonde)
+    navegarSiEsDeLaPestana(router, aDonde, desde)
   })
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
