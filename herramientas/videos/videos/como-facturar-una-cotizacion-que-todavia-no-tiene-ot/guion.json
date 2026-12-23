@@ -1,0 +1,152 @@
+{
+  "id": "como-facturar-una-cotizacion-que-todavia-no-tiene-ot",
+  "tarea": "Cómo facturar una cotización que todavía no tiene OT",
+  "puesto": "Contabilidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Facturación, Contabilidad, cotización, OT, código interno, Administración, Registrar factura, Facturada antes de su OT, Tesorería, por cobrar, IGV.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Factura la cotización **sin esperar la OT**",
+      "frases": [
+        "Factura la cotización aprobada, sin esperar la OT de Administración."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Sin código interno no se podía facturar",
+        "El cobro esperaba a Administración"
+      ],
+      "ahora": {
+        "captura": "01-tarjeta",
+        "resalte": [
+          "boton",
+          "junto"
+        ],
+        "puntos": [
+          "Facturas igual",
+          "El código llega después"
+        ]
+      },
+      "frases": [
+        "Antes, sin el código interno no se podía facturar, y el cobro esperaba a Administración.",
+        "Ahora facturas igual, y la factura toma su código cuando Administración carga la OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La cotización sin código",
+      "tomas": [
+        {
+          "captura": "01-tarjeta",
+          "resalte": [
+            "falta"
+          ]
+        },
+        {
+          "captura": "01-tarjeta",
+          "resalte": [
+            "boton",
+            "junto"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Facturación, la cotización aprobada dice que falta su OT con el código interno.",
+        "Igual puedes tocar Registrar factura."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La ventana te lo explica",
+      "tomas": [
+        {
+          "captura": "02-ventana",
+          "resalte": [
+            "titulo",
+            "nota"
+          ]
+        }
+      ],
+      "frases": [
+        "La ventana te recuerda que la factura entra sola a lo por cobrar de Tesorería, y toma su código después."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Los datos de SUNAT",
+      "tomas": [
+        {
+          "captura": "03-datos",
+          "resalte": [
+            "numero",
+            "total"
+          ]
+        },
+        {
+          "captura": "03-datos",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Pon el número, el total con IGV y el PDF, como salen en la factura que emitiste.",
+        "Toca Registrar la factura."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Facturada antes de su OT",
+      "tomas": [
+        {
+          "captura": "04-facturada",
+          "resalte": [
+            "insignia",
+            "factura"
+          ]
+        }
+      ],
+      "frases": [
+        "Listo: la cotización dice Facturada antes de su OT, y la factura queda por cobrar."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El cobro no espera a otra área",
+        "Nada queda sin su código"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el cobro ya no espera a que otra área termine su paso.",
+        "Y nada se pierde: cuando Administración carga la OT, la factura toma su código sola.",
+        "El sistema te avisa qué falta; tú decides cuándo facturar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre la cotización aprobada",
+        "Registra la factura",
+        "El código llega con la OT"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre la cotización aprobada en Facturación.",
+        "Dos: registra la factura con su PDF.",
+        "Tres: el código llega solo cuando se carga la OT."
+      ]
+    }
+  ]
+}

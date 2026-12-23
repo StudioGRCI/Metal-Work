@@ -1,6 +1,7 @@
 // Tesorería (TESORERIA). Desde el 28/11: paga los recibos de los subcontratos de mano de obra de RR. HH.
 // Desde la entrega 6 de Administración, cuando Gerencia aprobó su costo.
 // (PR 326) y la OC de cada área administrativa (PR 348, 352 y 354).
+// Áreas conectadas, entrega 6A (PR 408): la factura de una cotización sin OT entra igual a lo por cobrar (regla 2).
 const puesto = {
   archivo: 'Manual-de-Tesoreria',
   cuenta: 'tesoreria',
@@ -39,6 +40,7 @@ const puesto = {
     'El recibo de mano de obra se paga cuando **Gerencia aprobó el costo** de su subcontrato: mientras tanto dice «Espera la aprobación de Gerencia», no cuenta en lo que tienes por pagar y te llega el aviso cuando lo aprueba.',
     'Una OC que llegó con precios con IGV puede pasar a **boleta**: se paga como boleta.',
     'Las **cotizaciones archivadas** salen de tu «Por cobrar».',
+    'Contabilidad ya puede **facturar una cotización aprobada antes de que Administración cargue su OT**: la factura entra igual a tus **Cuentas por cobrar**, colgada de su cotización, y la cobras como cualquier otra. Cuando se carga la OT, toma su código interno sola. Sin factura, la cotización dice «Contabilidad aún no la factura».',
   ],
   tareas: [
     {

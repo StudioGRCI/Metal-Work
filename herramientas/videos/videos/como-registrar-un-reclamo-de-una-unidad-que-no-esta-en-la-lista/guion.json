@@ -1,0 +1,154 @@
+{
+  "id": "como-registrar-un-reclamo-de-una-unidad-que-no-esta-en-la-lista",
+  "tarea": "Cómo registrar un reclamo de una unidad que no está en la lista",
+  "puesto": "Ventas",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Ventas, Garantías, Registrar reclamo, reclamo de garantía, unidad, No está: la describo, cliente, Diseño, Unidades, Administración, OT de garantía, por confirmar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Registra el reclamo **aunque la unidad no esté**",
+      "frases": [
+        "Registra el reclamo, aunque la unidad no esté en la lista."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Sin la unidad en la lista, no había reclamo",
+        "El cliente esperaba"
+      ],
+      "ahora": {
+        "captura": "04-nota",
+        "resalte": [
+          "nota"
+        ],
+        "puntos": [
+          "La describes",
+          "Diseño la confirma"
+        ]
+      },
+      "frases": [
+        "Antes, si la unidad no estaba en la lista, no se podía registrar el reclamo, y el cliente esperaba.",
+        "Ahora la describes con tus palabras, y Diseño confirma cuál es."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "No está: la describo",
+      "tomas": [
+        {
+          "captura": "01-pregunta",
+          "resalte": [
+            "pregunta",
+            "opcion"
+          ]
+        }
+      ],
+      "frases": [
+        "En Garantías, toca Registrar reclamo. Si no encuentras la unidad, elige No está: la describo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El cliente y la unidad",
+      "tomas": [
+        {
+          "captura": "02-unidad",
+          "resalte": [
+            "cliente",
+            "unidad"
+          ]
+        }
+      ],
+      "frases": [
+        "Elige el cliente, y describe la unidad con lo que tengas a la mano: el color, el chasis o la marca."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Qué reclama",
+      "tomas": [
+        {
+          "captura": "03-reclamo",
+          "resalte": [
+            "reclamo",
+            "trae"
+          ]
+        }
+      ],
+      "frases": [
+        "Escribe qué reclama el cliente, y quién trae la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "No esperas a nadie",
+      "tomas": [
+        {
+          "captura": "04-nota",
+          "resalte": [
+            "nota",
+            "enviar"
+          ]
+        }
+      ],
+      "frases": [
+        "La nota te dice que va por confirmar, y que no esperas a nadie. Toca Registrar el reclamo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda por confirmar",
+      "tomas": [
+        {
+          "captura": "05-registrado",
+          "resalte": [
+            "verde",
+            "fila",
+            "marca"
+          ]
+        }
+      ],
+      "frases": [
+        "Listo: el reclamo sale con su número, y dice Unidad por confirmar hasta que Diseño la confirme."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El cliente no espera",
+        "Cada área hace su parte"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el cliente no espera a que alguien registre su unidad.",
+        "Y cada área hace su parte: Diseño confirma la unidad, y Administración abre su OT de garantía.",
+        "El sistema te guía; tú decides cómo describirla."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Elige No está: la describo",
+        "Describe la unidad y el reclamo",
+        "Diseño la confirma"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: si no está en la lista, elige No está: la describo.",
+        "Dos: describe la unidad y lo que reclama.",
+        "Tres: Diseño confirma cuál es."
+      ]
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 // Contabilidad (CONTABILIDAD). Desde el 28/11: la OC de su oficina (PR 348, 352, 354), el precio con o
-// sin IGV (PR 339) y la OC con IGV que pasa a boleta (PR 344).
+// sin IGV (PR 339) y la OC con IGV que pasa a boleta (PR 344). Áreas conectadas, entrega 6A (PR 408): factura
+// la cotización aprobada que todavía no tiene OT, y la factura toma su código cuando Administración carga la OT (regla 2).
 const puesto = {
   archivo: 'Manual-de-Contabilidad',
   cuenta: 'contabilidad',
@@ -37,6 +38,7 @@ const puesto = {
     'Una OC que ya llegó con precios con IGV puede **pasar a boleta**: el IGV queda como costo, también en su kardex y su costeo.',
     'En la **OT** y en su reporte ves el cliente junto a la venta.',
     'Las **cotizaciones archivadas** salen de tu Facturación.',
+    '**Facturas sin esperar la OT**: la cotización aprobada que todavía no tiene su OT con el código interno sale en **Facturación** con «Falta que Administración cargue la OT…», y [[Registrar factura]] sigue activo. La factura entra a lo por cobrar de Tesorería, la tarjeta dice «Facturada antes de su OT», y cuando Administración carga la OT la factura toma su código sola. A Administración le queda el pendiente en «Entre áreas».',
   ],
   tareas: [
     {
@@ -46,6 +48,16 @@ const puesto = {
         'En **Facturación**, busca el código y toca [[Registrar factura]].',
         'Escribe el número, el concepto, la fecha de emisión, el vencimiento, la moneda y el total con IGV, y sube el PDF. Si la cotización tiene varias unidades, di de cuál es.',
         'Tesorería la tiene por cobrar.',
+      ],
+    },
+    {
+      titulo: 'Facturar una cotización que todavía no tiene OT',
+      cuando: 'Cuando emites la factura de una cotización aprobada y Administración todavía no carga su OT.',
+      pasos: [
+        'En **Facturación**, la cotización sale como «Sin código interno», con «Falta que Administración cargue la OT con el código interno de la unidad».',
+        'Toca [[Registrar factura]]: la ventana te recuerda que la factura entra igual a lo por cobrar de Tesorería y toma su código cuando Administración cargue la OT.',
+        'Escribe el número, el concepto, las fechas, la moneda y el total con IGV, sube el PDF y toca «Registrar la factura».',
+        'La tarjeta dice «Facturada antes de su OT». No tienes que volver: el código llega solo. Video: «Cómo facturar una cotización que todavía no tiene OT».',
       ],
     },
     {

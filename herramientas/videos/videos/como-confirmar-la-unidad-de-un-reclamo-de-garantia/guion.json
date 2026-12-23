@@ -1,0 +1,146 @@
+{
+  "id": "como-confirmar-la-unidad-de-un-reclamo-de-garantia",
+  "tarea": "Cómo confirmar la unidad de un reclamo de garantía",
+  "puesto": "Diseño e Ingeniería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Diseño, Dashboard, Te toca, Entre áreas, Unidades, reclamo de garantía, Ventas, Confirmar la unidad, Administración, OT de garantía.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Confirma la unidad **y la garantía sigue**",
+      "frases": [
+        "Confirma la unidad del reclamo, y la garantía sigue su camino."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Sin la unidad, Ventas no podía registrar",
+        "El reclamo se quedaba en papel"
+      ],
+      "ahora": {
+        "captura": "03-bandeja",
+        "resalte": [
+          "fila"
+        ],
+        "puntos": [
+          "Ventas la describe",
+          "Tú confirmas cuál es"
+        ]
+      },
+      "frases": [
+        "Antes, si la unidad no estaba en la lista, Ventas no podía registrar el reclamo.",
+        "Ahora Ventas la describe, y tú confirmas cuál es."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Te lo avisa el Dashboard",
+      "tomas": [
+        {
+          "captura": "01-te-toca",
+          "resalte": "toca"
+        },
+        {
+          "captura": "02-pendiente",
+          "resalte": [
+            "fila",
+            "abrir"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el Dashboard, Te toca dice que un documento siguió sin tu paso.",
+        "En Entre áreas ves el reclamo y cómo lo describió Ventas. Toca Abrir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Reclamos por confirmar",
+      "tomas": [
+        {
+          "captura": "03-bandeja",
+          "resalte": [
+            "fila",
+            "confirmar"
+          ]
+        }
+      ],
+      "frases": [
+        "En Unidades, arriba, están los reclamos con la unidad por confirmar. Toca Confirmar la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige cuál es",
+      "tomas": [
+        {
+          "captura": "04-ventana",
+          "resalte": [
+            "escrita",
+            "unidad"
+          ]
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": "boton",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Lee cómo la describió Ventas, y elige la unidad entre las del cliente.",
+        "Toca Confirmar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La garantía sigue",
+      "tomas": [
+        {
+          "captura": "05-confirmada",
+          "resalte": "aviso"
+        }
+      ],
+      "frases": [
+        "Listo: la unidad quedó en el reclamo, y Administración ya puede abrir su OT de garantía."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El reclamo no se queda en papel",
+        "La garantía va con su unidad"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ningún reclamo se queda en papel por una unidad que falta.",
+        "Y la garantía queda en la historia de su unidad, cuando tú la confirmas.",
+        "El sistema te avisa; tú decides cuál es."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Mira Te toca",
+        "Abre el reclamo en Unidades",
+        "Confirma la unidad"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: mira Te toca en el Dashboard.",
+        "Dos: abre el reclamo en Unidades.",
+        "Tres: confirma cuál es la unidad."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "id": "como-anotar-la-causa-de-una-garantia-sin-esperar-al-taller",
+  "tarea": "Cómo anotar la causa de una garantía sin esperar al taller",
+  "puesto": "Control de calidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Control de calidad, Garantías, reclamo, OT de garantía, taller, Anotar la causa, Fabricación, Material, Montaje, Administración, Causa anotada.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Anota la causa **sin esperar al taller**",
+      "frases": [
+        "Anota por qué falló, sin esperar a que el taller termine."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La causa se anotaba al final",
+        "Para entonces ya se olvidaba"
+      ],
+      "ahora": {
+        "captura": "01-ficha",
+        "resalte": [
+          "sigue",
+          "boton"
+        ],
+        "puntos": [
+          "La anotas cuando la sabes",
+          "Queda como evidencia"
+        ]
+      },
+      "frases": [
+        "Antes, la causa se anotaba recién al terminar la garantía, y para entonces ya se olvidaba.",
+        "Ahora la anotas en cuanto la sepas, con el taller trabajando."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La ficha del reclamo",
+      "tomas": [
+        {
+          "captura": "01-ficha",
+          "resalte": [
+            "sigue",
+            "boton"
+          ]
+        }
+      ],
+      "frases": [
+        "En la ficha del reclamo, la OT de garantía está en el taller. Toca Anotar la causa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La ventana te lo explica",
+      "tomas": [
+        {
+          "captura": "02-ventana",
+          "resalte": [
+            "titulo",
+            "nota"
+          ]
+        }
+      ],
+      "frases": [
+        "La ventana te dice que la garantía sigue, y que el reclamo se cierra solo cuando Administración la dé por terminada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La causa y qué pasó",
+      "tomas": [
+        {
+          "captura": "03-causa",
+          "resalte": [
+            "causa",
+            "detalle"
+          ]
+        },
+        {
+          "captura": "03-causa",
+          "resalte": "anotar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige la causa, por ejemplo Fabricación, y escribe qué encontraste al revisar.",
+        "Toca Anotar la causa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Causa anotada",
+      "tomas": [
+        {
+          "captura": "04-anotada",
+          "resalte": [
+            "verde",
+            "situacion"
+          ]
+        }
+      ],
+      "frases": [
+        "Listo: el reclamo dice Causa anotada, y la causa queda en Cómo se atendió."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "La causa no se olvida",
+        "No esperas al taller"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque la causa se anota cuando está fresca, y queda como evidencia.",
+        "Y no esperas a nadie: el taller sigue con su trabajo, y tú con el tuyo.",
+        "El sistema te guía; tú decides la causa."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre la ficha del reclamo",
+        "Anota la causa y qué pasó",
+        "Se cierra al terminar"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre la ficha del reclamo.",
+        "Dos: anota la causa y qué pasó.",
+        "Tres: se cierra cuando Administración termina la garantía."
+      ]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-// Gerencia Comercial (GERENCIA_COMERCIAL). Sin cambios de pantalla propios desde el 28/11.
+// Gerencia Comercial (GERENCIA_COMERCIAL). Áreas conectadas, entrega 6B (PR 409): registra el reclamo de una
+// unidad que no está en la lista, «por confirmar», y Diseño la confirma (regla 4).
 const puesto = {
   archivo: 'Manual-de-Gerencia-Comercial',
   cuenta: 'gerencia.comercial',
@@ -22,6 +23,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**El reclamo de una unidad que no está en la lista** ya se registra: en la ventana eliges «No está: la describo», el cliente, y escribes cómo es la unidad. Sale con su número RG y «Unidad por confirmar»; Diseño la confirma en Unidades, y entonces Administración abre su OT de garantía.',
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     'La OT dice cuándo termina su código y si pasa la entrega al cliente.',
     'En Trámites ves también la ficha técnica de la unidad, cuando Diseño ya la adjuntó.',
@@ -42,6 +44,7 @@ const puesto = {
       pasos: [
         'Entra a **Garantías** y toca [[Registrar reclamo]].',
         'Elige la unidad, escribe qué reclama el cliente, quién lo trae y su contacto.',
+        'Si la unidad no está en la lista, elige «No está: la describo»: elige el cliente y escribe cómo es (la placa, el chasis, la marca o el color). Va «por confirmar»: Diseño la confirma en Unidades. Video (de Ventas, la misma ventana): «Cómo registrar un reclamo de una unidad que no está en la lista».',
         'Pon hasta cuatro fotos y regístralo: sale con su número RG y le llega a Administración.',
       ],
       captura: {

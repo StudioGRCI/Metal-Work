@@ -2,6 +2,9 @@
 // (PR 326), la OC de su oficina (PR 348, 352, 354, 358) y el aviso del código que pasa la entrega (PR 353).
 // Áreas conectadas, entrega 2 (PR 394): el acta de conformidad la registra Administración y el estado de la OT
 // sale de lo registrado. Entrega 5C (PR 407): enlaza con su OT el vehículo que entró «por enlazar» (regla 14).
+// Entrega 6A y 6B (PR 408 y 409): carga la OT de la cotización que Contabilidad ya facturó, y la factura toma su
+// código (regla 2); abre la OT de garantía cuando Diseño confirma la unidad, y el reclamo con la causa ya anotada
+// se cierra al terminar la garantía (reglas 4 y 5).
 const puesto = {
   archivo: 'Manual-de-Administracion',
   // En el banco no hay activos: estos tres salen en la ficha de cada uno (activos/formularios.tsx).
@@ -62,6 +65,8 @@ const puesto = {
     'Al cargar el código y la OT de una cotización aprobada, el **código interno sale armado** desde el último de esa carrocería, con el correlativo que sigue; lo puedes corregir antes de guardar, y si otra unidad ya lo tomó te lo dice.',
     'En la **OT** subes la **OC del cliente**, descargas la OT en PDF, Word o Excel con el logo y bajas el reporte de OT por periodo. La pestaña **Documentos** junta la OT, la OC del cliente, la cotización, la ficha técnica y el cronograma.',
     'En **Subcontratos**, «Estado de cuenta» baja en Excel lo que se debe a cada contratista a una fecha de corte, con el modelo de la empresa.',
+    '**La cotización que Contabilidad facturó antes de su OT**: te llega a «Te toca» y a «Entre áreas» como «Carga la OT de la cotización con su código interno». Al subir el PDF de la OT, la ventana dice que ya tiene factura y que tomará el código que pongas; al guardar, la factura lo toma sola y tu pendiente se cierra.',
+    '**Garantías de una unidad por confirmar**: si Ventas registró el reclamo con la unidad «por confirmar», su OT de garantía se abre cuando Diseño la confirma en Unidades. Si Calidad ya anotó la causa con el taller trabajando, al dar por terminada la garantía el reclamo se cierra en el acto.',
     '**El vehículo que entra sin OT lo enlazas tú**: Requerimientos registra el chasis que llega a fabricación sin código ni OT, y en **Vehículos** su fila dice «OT por enlazar». Con «Enlazar con su OT» eliges su código, entre los que ya tienen OT y esperan su vehículo.',
   ],
   tareas: [
@@ -95,6 +100,16 @@ const puesto = {
       ],
     },
     {
+      titulo: 'Cargar la OT de una cotización ya facturada',
+      cuando: 'Cuando Contabilidad facturó una cotización antes de su OT: te llega a «Te toca».',
+      pasos: [
+        'En el **Dashboard**, «Te toca» dice que un documento siguió sin tu paso: ábrelo. En **Entre áreas**, la fila dice la factura, su cotización y lo que se espera de ti; toca «Abrir».',
+        'Llegas a la cotización en **Cotización**. Toca «Subir el PDF de la OT»: la ventana te dice que ya tiene factura y que tomará el código interno que pongas. Si la creas en el sistema con «Crear la OT», la factura toma el código igual.',
+        'Pon el código interno, el PDF y el número de la OT, como siempre, y toca «Guardar código y OT».',
+        'La cotización queda con su código y su OT, la factura toma el código sola y tu pendiente se cierra. Video: «Cómo cargar la OT de una cotización ya facturada».',
+      ],
+    },
+    {
       titulo: 'Enlazar un vehículo con su OT',
       cuando: 'Cuando Requerimientos registra un chasis que entró a fabricación sin su código ni OT.',
       pasos: [
@@ -117,10 +132,10 @@ const puesto = {
       titulo: 'Atender un reclamo de garantía',
       cuando: 'Cuando Ventas registra un reclamo: te llega el aviso y espera su OT.',
       pasos: [
-        'Entra a **Garantías** y abre el reclamo que dice «Espera su OT».',
+        'Entra a **Garantías** y abre el reclamo que dice «Espera su OT». Si dice «Unidad por confirmar», primero Diseño la confirma en Unidades; entonces sí abres su OT.',
         'Si procede, abre su OT de garantía: es la OT de garantía de siempre, que aprueba Gerencia.',
         'Si no es una garantía, ciérralo como «No procede» y escribe por qué.',
-        'Cuando el taller termina, en la OT da por terminada la garantía con lo que se hizo: la OT pasa sola a «Terminada». Eso le avisa a Calidad, que anota la causa y lo cierra.',
+        'Cuando el taller termina, en la OT da por terminada la garantía con lo que se hizo: la OT pasa sola a «Terminada». Si Calidad ya anotó la causa, el reclamo se cierra en ese momento; si no, le avisa a Calidad, que la anota y lo cierra.',
       ],
     },
     {

@@ -5,6 +5,8 @@
 // Áreas conectadas (entregas 1, 2, 3 y 7, PR 393, 394, 398 y 411): «Entre áreas», el estado de la OT que sale
 // de lo registrado, la OS sin la cuenta del proveedor y las reglas a la vista. Entrega 4 (PR 399): la OC que
 // Logística compró sin la revisión de stock de Almacén llega marcada, con lo que Almacén tenía si revisó tarde.
+// Entrega 6 (PR 408, 409 y 410): la factura antes de la OT, el reclamo de una unidad por confirmar, la causa antes
+// de terminar la garantía, y lo que falta para cerrar cada costeo, en Entre áreas como «Cierre del costeo» (regla 38).
 const puesto = {
   // Sale solo cuando una OS espera tu firma y su proveedor no tiene cuenta: el banco de hoy no tiene ninguna.
   botonesSinVer: ['Aprobar sin la cuenta'],
@@ -43,6 +45,8 @@ const puesto = {
     'El **estado de la OT sale de lo registrado**: el primer registro del taller la pasa a «En proceso», el avance al 100 % a «Terminada», y el acta o la salida del vehículo a «Entregada». La cabecera dice desde cuándo y por qué. Iniciarla ya no pide etapas.',
     'La **OC que Logística compró sin la revisión de stock** de Almacén (pasados 2 días hábiles) llega marcada «Sin revisión de stock», con el RQ que va así. Si Almacén revisó después, la tarjeta dice cuánto tenía, para que mires si la orden compra de más; si ya lo dio por listo, dice «Puede sobrar».',
     'Apruebas una **OS aunque su proveedor no tenga cuenta bancaria**, con un motivo corto: a Logística le queda registrar la cuenta, y Tesorería no paga sin ella.',
+    '**Lo que falta para cerrar un costeo**: en **Entre áreas**, busca «Cierre del costeo». Cada código con su unidad terminada o entregada y el costeo abierto sale en la tarjeta del área que debe algo (por ejemplo, Logística, que valoriza una salida del almacén sin precio), con su OT y el paso que falta; «Abrir» lleva a su Costeo, que dice lo mismo debajo de las cifras. Si solo espera que termine el mes, no sale como pendiente de nadie. La fila se va sola cuando el área cumple: el cierre sigue frenando hasta que esté todo.',
+    'Contabilidad ya **factura una cotización aprobada antes de su OT** (la factura toma su código cuando Administración la carga), y Ventas registra el **reclamo de una unidad que no está en la lista**, que confirma Diseño. Calidad anota la causa de la garantía sin esperar al taller. Cada paso que queda lo ves en Entre áreas.',
     '**Las reglas entre áreas**: en Entre áreas, [[Las reglas]] muestra cada una con su modo de hoy (Frena, Espera, Avisa o Se quita), lo aprobado en el plan y su historial. Las cambia solo el administrador del sistema, con motivo; tú las consultas.',
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
     'Al aprobar una cotización ves su **forma de pago** en su tarjeta: la escribe Ventas al subirla, y cambiarla es una corrección que vuelve a ti.',
@@ -70,6 +74,16 @@ const puesto = {
         'Toca **Abrir** en una fila para ir a la pantalla donde se atiende. Aquí no se resuelve nada.',
       ],
       captura: { ruta: '/entre-areas', pie: 'Entre áreas: lo que espera a cada área, con sus días.' },
+    },
+    {
+      titulo: 'Ver lo que falta para cerrar un costeo',
+      cuando: 'Cuando una unidad ya se terminó o se entregó y su costeo sigue abierto.',
+      pasos: [
+        'En **Entre áreas**, escribe «Cierre del costeo» en el buscador.',
+        'Cada fila dice el código interno, su OT y lo que falta, en la tarjeta del área que lo debe.',
+        'Toca «Abrir»: en el **Costeo** del código, debajo de las cifras, se dice lo mismo, junto con lo que espera al fin de mes.',
+        'Cuando el área cumple, la fila se va sola. No marcas nada. Video: «Cómo ver lo que falta para cerrar un costeo».',
+      ],
     },
     {
       titulo: 'Aprobar una OS sin la cuenta del proveedor',
