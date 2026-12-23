@@ -178,7 +178,8 @@ revoke all on function public.compras_devueltas_sin_reponer() from public, anon,
 -- descontaba también al otro. El reparto es el de la compra (`llegado_de_la_linea_de_compra`):
 -- primero lo que tiene entregado cada uno y lo demás en el orden de los RQ. Pero con lo entregado
 -- al momento de la última devolución, no con lo de hoy: lo que el taller entregue o regrese al
--- almacén después no es una compra y no puede mover las cuentas de la OC.
+-- almacén después no es una compra, y no mueve las cuentas de la OC hasta que haya otra devolución
+-- o se cancele una reposición: ahí se reparte otra vez con lo entregado en ese momento.
 create or replace function public.insumos_que_quedan_tras_devolver()
 returns table (linea_id uuid, quedo numeric)
 language plpgsql
