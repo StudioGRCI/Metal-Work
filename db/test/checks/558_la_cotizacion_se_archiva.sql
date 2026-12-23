@@ -201,7 +201,8 @@ begin
   set local role authenticated;
   perform test.debe_fallar(pg_temp.sql_archivar('a', 'No va'), 'sin un motivo de 10 caracteres no se archiva', 'al menos 10 caracteres');
   perform test.debe_fallar(pg_temp.sql_archivar('a', repeat('x', 501)), 'el motivo no pasa de 500', 'no pasa de 500');
-  perform test.debe_fallar(pg_temp.sql_archivar('c'), 'la que tiene OT vigente no se archiva', 'la OT 55801-2026 vigente');
+  perform test.debe_fallar(pg_temp.sql_archivar('c'), 'la que tiene OT vigente no se archiva',
+    'la OT 55801-' || extract(year from now() at time zone 'America/Lima') || ' vigente');
   perform test.debe_fallar(pg_temp.sql_archivar('d'), 'la facturada no se archiva, sin decir el número de su factura', 'ya se facturó: una venta');
   perform test.debe_fallar(pg_temp.sql_archivar('e'), 'la anulada no se archiva', 'está anulada');
   reset role;
