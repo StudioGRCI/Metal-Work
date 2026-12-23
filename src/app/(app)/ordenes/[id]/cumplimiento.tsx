@@ -20,6 +20,7 @@ import type {
 import { cantidad as fmtCantidad, fecha, hoyLima, numero, porcentaje, porcentajeCorto } from '@/lib/format'
 import { useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
+import { EnSuCodigo } from './en-su-codigo'
 import { CargarVersion, PdfPorArea, Version, type Catalogos, type VersionEnPantalla } from './planos/panel-planos'
 
 import {
@@ -213,22 +214,12 @@ export function Cumplimiento({
       {dicho?.quitado && <AvisoEnfocado key={dicho.quitado} sinQuitarloAQuienEscribe>{dicho.quitado}</AvisoEnfocado>}
 
       {porCodigo && codigoInterno ? (
-        <Tarjeta>
-          <TarjetaCuerpo>
-            <div className="py-8 text-center">
-              <p className="text-sm font-medium text-texto">Los planos de esta unidad están en su código interno</p>
-              <p className="mx-auto mt-1 max-w-md text-xs text-texto-suave">
-                Diseño los carga por código, cada uno con su parte de la unidad; el avance de arriba sale de ahí.
-              </p>
-              {/* El enlace lo elige la página por el permiso de quien mira: a /diseno/codigo Gerencia y el colaborador llegaban a «No tienes acceso». */}
-              {enlaceDelCodigo && (
-                <Link href={enlaceDelCodigo} className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0">
-                  Abrir los planos de {codigoInterno}
-                </Link>
-              )}
-            </div>
-          </TarjetaCuerpo>
-        </Tarjeta>
+        <EnSuCodigo
+          titulo="Los planos de esta unidad están en su código interno"
+          descripcion="Diseño los carga por código, cada uno con su parte de la unidad; el avance de arriba sale de ahí."
+          enlace={enlaceDelCodigo}
+          abrir={`Abrir los planos de ${codigoInterno}`}
+        />
       ) : planos.length === 0 ? (
         <Tarjeta>
           <TarjetaCuerpo>

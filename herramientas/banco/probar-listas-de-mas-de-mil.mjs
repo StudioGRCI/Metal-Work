@@ -173,6 +173,9 @@ try {
   await conCuenta('diseno', async (pagina) => {
     const { id } = await uno(`select id from public.ordenes_trabajo where estado = 'EN_PROCESO' order by numero limit 1`)
     await ir(pagina, `/ordenes/${id}?vista=materiales`)
+    // Con código interno, lo propio de la OT va debajo y plegado.
+    const soloDeLaOt = pagina.getByText('Materiales solo de esta OT', { exact: true })
+    if (await soloDeLaOt.count()) await soloDeLaOt.click()
     await pagina.getByRole('button', { name: /Agregar material/ }).first().click()
     await pagina.locator('#nm-material').click()
     const ultimo = `${MARCA} ${String(MATERIALES).padStart(4, '0')}`

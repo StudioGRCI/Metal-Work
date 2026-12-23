@@ -43,8 +43,8 @@ const documentoDe = (id: string) => TERMINA_EN_UUID.exec(id)?.[0].toLowerCase() 
  * está dentro de un pliegue cerrado cuenta: se abre al llegar.
  */
 function filaDe(id: string): HTMLElement | null {
-  const exacta = document.getElementById(id)
-  if (exacta) return exacta
+  const exactas = id ? [...document.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`)] : []
+  if (exactas.length > 0) return exactas.find((f) => f.getClientRects().length > 0) ?? exactas[0]
   const documento = documentoDe(id)
   if (!documento) return null
   const filas = [...document.querySelectorAll<HTMLElement>(`[data-fila-de~="${documento}"]`)]
@@ -137,14 +137,19 @@ export function IrALaTarjetaDelAviso({ siNoEsta }: { siNoEsta?: string } = {}) {
       if (id === buscado && id !== pedido) return
       pedido = null
       buscado = id
-      const tarjeta = id ? filaDe(id) : null
+      let tarjeta = id ? filaDe(id) : null
+      // Dentro de un pliegue cerrado, la ficha del teléfono y la fila del monitor
+      // no se distinguen: la que se ve se elige con él abierto.
+      if (tarjeta) {
+        abrirSusPliegues(tarjeta)
+        tarjeta = filaDe(id) ?? tarjeta
+      }
       const documento = documentoDe(id)
       vez += 1
       setFalta(tarjeta || !documento ? null : `${documento} ${vez}`)
       marcada?.removeAttribute('data-del-aviso')
       marcada = tarjeta
       if (!tarjeta) return
-      abrirSusPliegues(tarjeta)
       tarjeta.setAttribute('data-del-aviso', '')
       tarjeta.tabIndex = -1
       nombrar(tarjeta)

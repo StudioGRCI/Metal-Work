@@ -333,38 +333,32 @@ export async function obtenerOrden(id: string) {
   return conAvance
 }
 
+/**
+ * Las etapas de la OT, en su orden. Salen de `ot_etapas` y no del tablero
+ * (`ot_tablero_etapas`), que esconde las de las órdenes entregadas, facturadas
+ * o anuladas: en la OT cerrada la pestaña decía «Diseño aún no definió las
+ * etapas» con todas hechas, y sus tareas y planos, «Etapa: Sin nombre».
+ */
 export async function listarEtapas(ordenId: string) {
   const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('ot_etapas')
+    .select(
+      'id, nombre, estado, orden_secuencia, avance_porcentaje, horas_estimadas, horas_reales, fecha_inicio_programada, fecha_fin_programada, fecha_inicio_real, fecha_fin_real, observaciones, etapa_catalogo_id, area_id, peso_pct, creado_en, catalogo:etapas_catalogo(nombre)',
+    )
+    .eq('orden_id', ordenId)
+    .order('orden_secuencia')
 
-  // Las observaciones no están en el tablero -que es una vista de avance- pero
-  // el formulario las edita. Sin traerlas, el campo salía vacío y al guardar
-  // pisaba lo anotado. Se piden aparte y se juntan por identificador de etapa.
-  const [tablero, notas] = await Promise.all([
-    supabase
-      .from('ot_tablero_etapas')
-      .select('*')
-      .eq('orden_id', ordenId)
-      .order('orden_secuencia'),
-    supabase
-      .from('ot_etapas')
-      .select('id, observaciones, etapa_catalogo_id, area_id, peso_pct, horas_reales, creado_en')
-      .eq('orden_id', ordenId),
-  ])
+  if (error) throw new Error(`No se pudieron cargar las etapas: ${error.message}`)
 
-  if (tablero.error) throw new Error(`No se pudieron cargar las etapas: ${tablero.error.message}`)
-
-  const porEtapa = new Map((notas.data ?? []).map((n) => [n.id, n]))
-  return (tablero.data ?? []).map((e) => ({
+  return (data ?? []).map(({ id, nombre, catalogo, ...e }) => ({
     ...e,
-    observaciones: e.etapa_id ? (porEtapa.get(e.etapa_id)?.observaciones ?? null) : null,
-    etapa_catalogo_id: e.etapa_id ? (porEtapa.get(e.etapa_id)?.etapa_catalogo_id ?? null) : null,
-    area_id: e.etapa_id ? (porEtapa.get(e.etapa_id)?.area_id ?? null) : null,
-    peso_pct: e.etapa_id ? (porEtapa.get(e.etapa_id)?.peso_pct ?? null) : null,
-    horas_reales: e.etapa_id ? (porEtapa.get(e.etapa_id)?.horas_reales ?? null) : null,
-    // Cuándo la guardó Diseño: lo pide Diseño para saber desde cuándo existe cada etapa.
-    creado_en: e.etapa_id ? (porEtapa.get(e.etapa_id)?.creado_en ?? null) : null,
+    etapa_id: id,
+    etapa: nombre ?? (catalogo as unknown as { nombre: string } | null)?.nombre ?? null,
   }))
 }
+
+export type EtapaDeOrden = Awaited<ReturnType<typeof listarEtapas>>[number]
 
 /** Trabajo anterior que Diseño debe vincular al convertir la OT 2898. */
 export async function actividadParaConvertirEtapas(ordenId: string) {
