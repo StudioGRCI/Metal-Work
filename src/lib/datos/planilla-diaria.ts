@@ -29,9 +29,18 @@ export async function reglaHorasExtras(): Promise<ReglaHorasExtras & { actualiza
 /**
  * Un día de una persona que va a entrar a la próxima planilla. `PERMISO`: las
  * horas de un permiso que se justificó con extras reservadas, que se pagan a la
- * hora ordinaria (migración 20261026200000).
+ * hora ordinaria (migración 20261026200000). `DESCANSO`: un domingo o feriado,
+ * que completa el mes de quien fue esa semana (migración 20270107140000).
  */
-export type DiaPorEnviar = { fecha: string; concepto: ConceptoPlanilla; horas: number; tramo1: number; tramo2: number }
+export type DiaPorEnviar = {
+  fecha: string
+  concepto: ConceptoPlanilla
+  horas: number
+  tramo1: number
+  tramo2: number
+  /** Domingo o feriado: si son horas trabajadas, van sin recargo hasta que lo confirme el contador. */
+  en_descanso: boolean
+}
 
 /** Lo que va a entrar a la próxima planilla, por persona. Sin remuneración, la persona espera. */
 export type PersonaPorEnviar = {
@@ -63,14 +72,33 @@ export async function planillaPorEnviar(): Promise<PersonaPorEnviar[]> {
       horas: Number(f.horas),
       tramo1: Number(f.horas_tramo1 ?? 0),
       tramo2: Number(f.horas_tramo2 ?? 0),
+      en_descanso: f.dia_de_descanso === true,
     })
     porPersona.set(f.trabajador_id, persona)
   }
   return [...porPersona.values()]
 }
 
+/** Quien cobra con recibo por honorarios y tiene horas validadas que ningún recibo cubre todavía. */
+export type FueraPorRecibo = { trabajador_id: string; nombre: string; horas: number; desde: string; hasta: string }
+
+/**
+ * A quién deja fuera la planilla porque cobra con recibo por honorarios
+ * (migración 20270107100000). Solo RR. HH. (`planilla_diaria.preparar`).
+ */
+export async function fueraDeLaPlanillaPorRecibo(): Promise<FueraPorRecibo[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('planilla_diaria_fuera_por_recibo')
+  if (error) throw new Error(`No se pudo leer quién queda fuera de la planilla: ${error.message}`)
+  return (data ?? []).flatMap((f) =>
+    f.trabajador_id && f.desde && f.hasta
+      ? [{ trabajador_id: f.trabajador_id, nombre: f.nombre ?? 'Persona', horas: Number(f.horas), desde: f.desde, hasta: f.hasta }]
+      : [],
+  )
+}
+
 function conceptoDe(valor: string | null): ConceptoPlanilla {
-  return valor === 'EXTRAS' || valor === 'PERMISO' ? valor : 'ORDINARIAS'
+  return valor === 'EXTRAS' || valor === 'PERMISO' || valor === 'DESCANSO' ? valor : 'ORDINARIAS'
 }
 
 /** Una planilla en la lista, con lo justo para saber en qué va. */
@@ -131,9 +159,12 @@ export type PersonaPlanilla = {
   horas_ordinarias: number
   horas_extras: number
   horas_permiso: number
+  /** Los domingos y feriados que completan el mes: no son horas trabajadas. */
+  horas_descanso: number
   monto_ordinarias: number
   monto_extras: number
   monto_permiso: number
+  monto_descanso: number
   /** Lo restado por tardanzas y permisos (negativo si se devolvió): `total` ya va sin ello. */
   monto_descuentos: number
   total: number
@@ -181,7 +212,8 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
     .select(
       'id, numero, fecha, personas, total, creado_en, anulado_en, motivo_anulacion,' +
         ' gente:planilla_diaria_personas!planilla_diaria_personas_planilla_id_fkey(id, trabajador_id, nombre, cargo, horas_ordinarias,' +
-        ' horas_extras, horas_permiso, monto_ordinarias, monto_extras, monto_permiso, monto_descuentos, total, pago_id, boleta_ruta,' +
+        ' horas_extras, horas_permiso, horas_descanso, monto_ordinarias, monto_extras, monto_permiso, monto_descanso, monto_descuentos,' +
+        ' total, pago_id, boleta_ruta,' +
         ' boleta_subida_en, boleta_entregada_en,' +
         ' descuentos:descuentos_del_pago!descuentos_del_pago_planilla_persona_id_fkey(concepto, fecha, horas, monto, detalle),' +
         ' detalle:planilla_diaria_detalle!planilla_diaria_detalle_persona_id_fkey(fecha, concepto, horas, horas_tramo1, horas_tramo2,' +
@@ -196,7 +228,17 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
 
   type Num = number | string
   type FilaDetalle = { [K in keyof DetallePlanilla]: K extends 'fecha' | 'concepto' ? DetallePlanilla[K] : Num }
-  type Montos = 'horas_ordinarias' | 'horas_extras' | 'horas_permiso' | 'monto_ordinarias' | 'monto_extras' | 'monto_permiso' | 'monto_descuentos' | 'total'
+  type Montos =
+    | 'horas_ordinarias'
+    | 'horas_extras'
+    | 'horas_permiso'
+    | 'horas_descanso'
+    | 'monto_ordinarias'
+    | 'monto_extras'
+    | 'monto_permiso'
+    | 'monto_descanso'
+    | 'monto_descuentos'
+    | 'total'
   type FilaPersona = Omit<PersonaPlanilla, Montos | 'detalle' | 'descuentos' | 'cuenta' | 'boleta_enlace'> & { [K in Montos]: Num } & {
     detalle: FilaDetalle[] | null
     descuentos: { concepto: string; fecha: string; horas: Num | null; monto: Num; detalle: string }[] | null
@@ -222,9 +264,11 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
         horas_ordinarias: Number(p.horas_ordinarias),
         horas_extras: Number(p.horas_extras),
         horas_permiso: Number(p.horas_permiso),
+        horas_descanso: Number(p.horas_descanso),
         monto_ordinarias: Number(p.monto_ordinarias),
         monto_extras: Number(p.monto_extras),
         monto_permiso: Number(p.monto_permiso),
+        monto_descanso: Number(p.monto_descanso),
         monto_descuentos: Number(p.monto_descuentos),
         total: Number(p.total),
         descuentos: [...(p.descuentos ?? [])]
@@ -300,6 +344,8 @@ export type ExtrasPorDecidir = {
   tramo2: number
   /** Solo para RR. HH.; para Gerencia llega `null`. */
   remuneracion: number | null
+  /** Cobra con recibo por honorarios: sus extras no se pagan en la planilla (migración 20270107100000). */
+  cobra_con_recibo: boolean
 }
 
 export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
@@ -320,6 +366,7 @@ export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
             tramo1: Number(f.horas_tramo1),
             tramo2: Number(f.horas_tramo2),
             remuneracion: f.remuneracion_mensual === null ? null : Number(f.remuneracion_mensual),
+            cobra_con_recibo: f.cobra_con_recibo === true,
           },
         ]
       : [],

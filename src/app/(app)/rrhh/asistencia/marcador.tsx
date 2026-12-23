@@ -27,7 +27,7 @@ import {
   yaSeResolvio,
   type Partida,
 } from '@/lib/envio'
-import { hora as horaDe } from '@/lib/format'
+import { hora as horaDe, hoyLima } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import {
@@ -528,7 +528,7 @@ function Confirmacion({
         )}
         {!anulada && tipo === 'INGRESO' && hora && (
           <span className="pb-1">
-            <InsigniaDeLlegada minutos={minutos} tarde={tarde} />
+            <InsigniaDeLlegada minutos={minutos} tarde={tarde} justificada={Boolean(enLista?.tardanza_justificada_en)} />
           </span>
         )}
       </div>
@@ -539,15 +539,18 @@ function Confirmacion({
         <Boton type="button" variante="contorno" tamano="lg" className="w-full justify-center sm:w-auto" onClick={alSeguir} data-cursor-vuelve={anulada ? 'marca-confirmada' : undefined}>
           Marcar a otra persona
         </Boton>
-        {anula && !anulada && hora && <AnularMarca marca={{ id: ultima.id, tipo, hora }} de={nombreDe(p)} conTexto />}
+        {anula && !anulada && hora && <AnularMarca marca={{ id: ultima.id, tipo, hora, fecha: enLista?.fecha ?? hoyLima() }} de={nombreDe(p)} conTexto />}
       </div>
     </section>
   )
 }
 
-function InsigniaDeLlegada({ minutos, tarde }: { minutos: number; tarde: boolean }) {
+function InsigniaDeLlegada({ minutos, tarde, justificada }: { minutos: number; tarde: boolean; justificada: boolean }) {
   return tarde ? (
     <Insignia tono="peligro">Tarde {minutosLargos(minutos)}</Insignia>
+  ) : justificada ? (
+    // RR. HH. la justificó en «Tardanzas»: la hora queda y no cuenta para el descuento.
+    <Insignia tono="neutro">Tarde {minutosLargos(minutos)}, justificada</Insignia>
   ) : minutos > 0 ? (
     <Insignia tono="aviso">{minutosLargos(minutos)} tarde, tolerado</Insignia>
   ) : (
@@ -725,7 +728,7 @@ function ListaEnLectura({
                   <span className="text-xs text-texto">
                     Ingreso <span className="tabular font-semibold">{horaCorta(ingreso.hora)}</span>
                   </span>
-                  <InsigniaDeLlegada minutos={ingreso.tardanza_minutos} tarde={ingreso.es_tardanza} />
+                  <InsigniaDeLlegada minutos={ingreso.tardanza_minutos} tarde={ingreso.es_tardanza} justificada={Boolean(ingreso.tardanza_justificada_en)} />
                 </div>
               ) : (
                 <Insignia tono={yaPaso ? 'aviso' : 'neutro'}>
@@ -933,7 +936,7 @@ function LineaMarca({ marca: m, anula, de }: { marca: Marca; anula: boolean; de:
       <span className="text-xs text-texto">
         {m.tipo === 'INGRESO' ? 'Ingreso' : 'Salida'} <span className="tabular font-semibold">{horaCorta(m.hora)}</span>
       </span>
-      {m.tipo === 'INGRESO' && <InsigniaDeLlegada minutos={m.tardanza_minutos} tarde={m.es_tardanza} />}
+      {m.tipo === 'INGRESO' && <InsigniaDeLlegada minutos={m.tardanza_minutos} tarde={m.es_tardanza} justificada={Boolean(m.tardanza_justificada_en)} />}
       {/* Por marca: con otro día, el motivo escrito para la de antes no pasa a la nueva. */}
       {anula && <AnularMarca key={m.id} marca={m} de={de} />}
     </div>
@@ -945,6 +948,8 @@ function LineaMarca({ marca: m, anula, de }: { marca: Marca; anula: boolean; de:
  * icono; en la confirmación (`conTexto`), uno con su nombre, que es lo que se
  * busca con el dedo cuando se marcó a quien no era. Dice de quién es: con
  * veinte ingresos de las 07:58, «Anular el ingreso de las 07:58» no distinguía.
+ * La de un día que ya pasó no se vuelve a marcar (se marca solo el día de hoy) y
+ * la ventana lo dice antes: anulada, a esa persona le queda el día sin esa marca.
  */
 function AnularMarca({
   marca: m,
@@ -952,7 +957,7 @@ function AnularMarca({
   conTexto = false,
   accion = anularAsistencia,
 }: {
-  marca: Pick<Marca, 'id' | 'tipo' | 'hora'>
+  marca: Pick<Marca, 'id' | 'tipo' | 'hora' | 'fecha'>
   de: string
   conTexto?: boolean
   /** La marca por confirmar se anula por la suya (`anularPorConfirmar`). */
@@ -1005,7 +1010,11 @@ function AnularMarca({
         abierta={abierta}
         alCerrar={cerrar}
         titulo={`Anular ${que}`}
-        descripcion="Para una marca que se hizo a la persona equivocada o por error. No se borra: queda con su motivo, y después se puede volver a marcar."
+        descripcion={
+          m.fecha === hoyLima()
+            ? 'Para una marca que se hizo a la persona equivocada o por error. No se borra: queda con su motivo, y después se puede volver a marcar.'
+            : `Para una marca que se hizo a la persona equivocada o por error. Queda con su motivo. Ese día ya pasó: después no se podrá volver a marcar ${queEs(m.tipo as Tipo)}.`
+        }
         ancho="sm"
       >
         <form onSubmit={envio.alEnviar} className="space-y-4">

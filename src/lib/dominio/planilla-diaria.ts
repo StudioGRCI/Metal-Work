@@ -7,6 +7,19 @@
 /** La jornada ordinaria: lo que pasa de estas horas en un día son horas extras. */
 export const JORNADA_HORAS = 8
 
+/**
+ * Lo que falta decidir del domingo o feriado trabajado: se paga, además del
+ * descanso, a la hora ordinaria. El recargo lo confirma el contador de la
+ * empresa (decisión 15 de la supervisión del 23/12/2026).
+ */
+export const RECARGO_DEL_DESCANSO_PENDIENTE =
+  'Esas horas van a la hora ordinaria, sin recargo: falta que el contador confirme cuánto se le suma.'
+
+/** «domingo» o «feriado»: por qué no hubo taller el día (`YYYY-MM-DD`) que la planilla paga como descanso. */
+export function claseDeDescanso(dia: string): 'domingo' | 'feriado' {
+  return new Date(`${dia}T00:00:00Z`).getUTCDay() === 0 ? 'domingo' : 'feriado'
+}
+
 /** El bucket privado de los comprobantes y las boletas: la ruta es `{planilla}/{archivo}`. */
 export const BUCKET_PLANILLA_DIARIA = 'planilla-diaria'
 
@@ -23,8 +36,12 @@ export const TIPOS_ARCHIVO_PLANILLA: Record<string, string> = {
 
 type Tono = 'neutro' | 'exito' | 'aviso' | 'peligro' | 'info' | 'acento'
 
-/** Lo que paga cada renglón de la planilla: las horas del reporte, las extras y el permiso justificado con extras. */
-export type ConceptoPlanilla = 'ORDINARIAS' | 'EXTRAS' | 'PERMISO'
+/**
+ * Lo que paga cada renglón de la planilla: las horas del reporte, las extras, el
+ * permiso justificado con extras, y los domingos y feriados que completan el mes
+ * (30 días de 8 horas; migración 20270107140000).
+ */
+export type ConceptoPlanilla = 'ORDINARIAS' | 'EXTRAS' | 'PERMISO' | 'DESCANSO'
 
 /** Qué decidió RR. HH. con las horas extras de un día. */
 export const DECISION_EXTRAS: Record<string, { etiqueta: string; tono: Tono }> = {

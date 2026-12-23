@@ -192,6 +192,19 @@ begin
 end;
 $$;
 
+-- Desde la migración 20270107140000 la planilla diaria paga también los domingos y
+-- feriados de cada semana trabajada. Un check con días relativos a hoy y totales
+-- escritos a mano saldría distinto según el día en que se corra: este ayudante
+-- deja su calendario sin ningún día de descanso (dura lo que la transacción). La
+-- regla de los descansos la prueba el check 673.
+create or replace function test.sin_descansos()
+returns void language plpgsql security definer set search_path to 'public' as $$
+begin
+  update public.empresa set dias_laborables = '{1,2,3,4,5,6,7}';
+  update public.feriados set laborable = true;
+end;
+$$;
+
 -- Desde la migración 20261126550000, un banco cierra su día con la captura del
 -- estado de cuenta, que el navegador sube antes al bucket `cierre-caja`. Este
 -- ayudante deja subida una a nombre de quien tiene la sesión, en la carpeta de

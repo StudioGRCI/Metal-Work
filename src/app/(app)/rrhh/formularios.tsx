@@ -2,22 +2,29 @@
 
 import { useRef, useState } from 'react'
 import Link from 'next/link'
-import { UserMinus } from 'lucide-react'
+import { Trash2, UserMinus } from 'lucide-react'
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
+import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { useEnvio } from '@/lib/envio'
+import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { moneda } from '@/lib/format'
-import { crearPlanilla, agregarPersona, cerrarPlanilla, quitarPersona } from './acciones'
+import { crearPlanilla, agregarPersona, cerrarPlanilla, quitarPersona, quitarPlanilla } from './acciones'
 
-export function NuevaPlanilla() {
+/**
+ * Crear la planilla de un mes. Va en soles y hasta el mes en curso (punto 07 de
+ * la supervisión del 23/12/2026): la de taller en dólares no ajustaba los códigos
+ * y dejaba el mes sin poder crear la buena. `esteMes` es su primer día.
+ */
+export function NuevaPlanilla({ esteMes }: { esteMes: string }) {
   const {alEnviar,enviando,error,resultado}=useEnvio(crearPlanilla)
-  return <form onSubmit={alEnviar} className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+  return <form onSubmit={alEnviar} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
     <Campo etiqueta="Tipo" htmlFor="pl-tipo" ayuda="La de Subcontratos queda solo como registro. A los soldadores y demás oficios subcontratados se les lleva en Subcontratos de mano de obra, con su código interno y sus recibos."><Seleccion id="pl-tipo" name="tipo"><option value="TALLER">Taller</option><option value="ADMINISTRATIVA">Administrativa</option><option value="SUBCONTRATOS">Subcontratos</option></Seleccion></Campo>
-    <Campo etiqueta="Primer día del mes" htmlFor="pl-periodo" requerido><Entrada id="pl-periodo" name="periodo" type="date" required /></Campo>
-    <Campo etiqueta="Moneda" htmlFor="pl-moneda"><Seleccion id="pl-moneda" name="moneda"><option value="PEN">Soles</option><option value="USD">Dólares</option></Seleccion></Campo>
+    <Campo etiqueta="Primer día del mes" htmlFor="pl-periodo" requerido><Entrada id="pl-periodo" name="periodo" type="date" max={esteMes} required /></Campo>
     <input type="hidden" name="observacion" value="" /><Boton type="submit" cargando={enviando}>Crear planilla</Boton>
-    {error&&<p role="alert" className="text-xs text-peligro sm:col-span-4">{error}</p>}{resultado?.ok&&<p role="status" className="text-xs text-exito sm:col-span-4">{resultado.mensaje}</p>}
+    {error&&<p role="alert" className="text-xs text-peligro sm:col-span-3">{error}</p>}{resultado?.ok&&<p role="status" className="text-xs text-exito sm:col-span-3">{resultado.mensaje}</p>}
   </form>
 }
 
@@ -96,6 +103,46 @@ export function CerrarPlanilla({
       </form>
     </Ventana>
   </div>
+}
+
+const PLANILLA_QUITADA = 'planillas:quitada'
+
+/**
+ * Quitar la planilla en borrador que se creó mal —otro mes, otro tipo—, solo
+ * mientras no tiene personas (`quitar_planilla_en_borrador`, migración
+ * 20270107130000). Hay una por tipo y mes: sin esto, la buena no se podía crear.
+ */
+export function QuitarPlanilla({ id, titulo }: { id: string; titulo: string }) {
+  const [abierta, setAbierta] = useState(false)
+  // La tarjeta se va con su botón: que se quitó lo dice arriba `PlanillaQuitada`, que se lleva el cursor.
+  const [quitada, ponerQuitada] = useEstadoCompartido<Quitada | null>(PLANILLA_QUITADA, null)
+  const { alEnviar, enviando, error } = useEnvio(quitarPlanilla, () => {
+    setAbierta(false)
+    ponerQuitada({ vez: (quitada?.vez ?? 0) + 1, titulo })
+  })
+  return <>
+    <Boton type="button" tamano="sm" variante="fantasma" onClick={() => setAbierta(true)} data-quitar-planilla={id}>
+      <Trash2 aria-hidden className="size-4" />Quitar planilla
+    </Boton>
+    <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`Quitar la ${titulo}`}
+      descripcion="Para una planilla que se creó mal: otro mes u otro tipo. Todavía no tiene personas, así que no se pierde nada, y después puedes crear la buena." ancho="sm">
+      <form onSubmit={alEnviar}>
+        <input type="hidden" name="planilla_id" value={id} />
+        <PieDeVentana error={error} enviando={enviando} alCancelar={() => setAbierta(false)} texto="Quitar planilla" variante="peligro" />
+      </form>
+    </Ventana>
+  </>
+}
+
+type Quitada = { vez: number; titulo: string }
+
+/** Arriba de la lista: qué planilla se acaba de quitar, con el cursor. */
+export function PlanillaQuitada() {
+  const [quitada] = useEstadoCompartido<Quitada | null>(PLANILLA_QUITADA, null)
+  if (!quitada) return null
+  return <AvisoEnfocado key={quitada.vez} className="mb-5 rounded-[var(--radius-base)] bg-exito-suave px-3 py-2">
+    Se quitó la {quitada.titulo}. Ya puedes crear la buena en «Crear planilla del mes».
+  </AvisoEnfocado>
 }
 
 /**

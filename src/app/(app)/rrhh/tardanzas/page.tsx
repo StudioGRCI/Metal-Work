@@ -4,11 +4,12 @@ import Link from 'next/link'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { reglaTardanza, resumenTardanzas, tardanzasRestadas } from '@/lib/datos/rrhh'
+import { listarPermisos, llegadasTardeDelMes, reglaTardanza, resumenTardanzas, tallerQueCobraConRecibo, tardanzasRestadas } from '@/lib/datos/rrhh'
 import { DESCUENTOS_DESDE, mesDeLima, mesValido, mesVecino, minutosLargos, porcentajeCorto } from '@/lib/dominio/rrhh'
 import { hoyLima, mesLargo, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
+import { LlegadasDelMes, type LlegadaConPermiso } from './llegadas'
 import { FormularioRegla } from './regla'
 
 export const metadata = { title: 'Tardanzas del personal' }
@@ -25,23 +26,36 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
 
   // Desde octubre de 2026 el descuento se resta solo del pago (migración 20261026200000).
   const seResta = mes >= DESCUENTOS_DESDE
-  const [resumen, regla, restadas] = await Promise.all([
+  const [resumen, regla, restadas, tarde, permisos, conRecibo] = await Promise.all([
     resumenTardanzas(mes),
     reglaTardanza(),
     veSueldo && seResta ? tardanzasRestadas(mes) : Promise.resolve(null),
+    llegadasTardeDelMes(mes),
+    // Los permisos los lee la misma gente que esta pantalla (`rrhh.permisos` o `asistencia.ver`).
+    puede(perfil, ['rrhh.permisos', 'asistencia.ver']) ? listarPermisos(mes) : Promise.resolve([]),
+    veSueldo ? tallerQueCobraConRecibo() : Promise.resolve(new Set<string>()),
   ])
+  const llegadas: LlegadaConPermiso[] = tarde.map((l) => ({
+    ...l,
+    permisos: permisos
+      .filter((p) => !p.anulado_en && p.trabajador_id === l.trabajador_id && p.fecha === l.fecha)
+      .map((p) => ({ horas: p.horas, motivo: p.motivo })),
+  }))
+  const conPermiso = llegadas.filter((l) => !l.justificada && l.permisos.length > 0).length
   const cada = regla?.tardanzas_por_descuento ?? 3
   const pct = regla?.porcentaje_descuento ?? 5
   const conDescuento = resumen.filter((r) => r.porcentaje > 0)
-  const total = conDescuento.reduce((n, r) => n + (r.descuento ?? 0), 0)
-  const sinRemuneracion = conDescuento.filter((r) => r.remuneracion_mensual === null).length
+  // A la gente de taller que cobra con recibo no hay planilla que le reste nada: su monto no entra al total.
+  const seLeResta = conDescuento.filter((r) => !conRecibo.has(r.trabajador.id))
+  const total = seLeResta.reduce((n, r) => n + (r.descuento ?? 0), 0)
+  const sinRemuneracion = seLeResta.filter((r) => r.remuneracion_mensual === null).length
 
   return (
     <>
       <EncabezadoPagina
         titulo="Tardanzas"
         descripcion={`Cada ${cada} tardanzas del mes se descuenta el ${porcentajeCorto(pct)} de la remuneración mensual`}
-        ayuda="Por cada persona, cuántas veces llegó después de su hora y su tolerancia en el mes. El mes siguiente empieza de cero. El descuento se resta solo del pago: a la gente de taller, en la planilla diaria; a la de la oficina, en su pago. Si se anula una tardanza después, la siguiente planilla o el siguiente pago devuelve lo restado de más."
+        ayuda="Por cada persona, cuántas veces llegó después de su hora y su tolerancia en el mes. El mes siguiente empieza de cero. El descuento se resta solo del pago: a la gente de taller, en la planilla diaria; a la de la oficina, en su pago. A la gente de taller que cobra con recibo por honorarios no se le resta: no está en la planilla. Si se anula o se justifica una tardanza después, la siguiente planilla o el siguiente pago devuelve lo restado de más."
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Tardanzas' }]}
       />
 
@@ -67,7 +81,7 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
         </div>
         <p className="text-xs text-texto-suave" data-resumen-tardanzas>
           <span className="tabular">{conDescuento.length}</span> {conDescuento.length === 1 ? 'persona' : 'personas'} con descuento
-          {veSueldo && conDescuento.length > 0 && (
+          {veSueldo && seLeResta.length > 0 && (
             <>
               {' '}
               · <span className="tabular">{moneda(total)}</span>
@@ -78,6 +92,15 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
       </div>
 
       <div className="space-y-5">
+        {conPermiso > 0 && ajusta && (
+          <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-por-justificar>
+            {conPermiso === 1 ? '1 tardanza es de un día con permiso' : `${conPermiso} tardanzas son de días con permiso`} y cuenta
+            {conPermiso === 1 ? '' : 'n'} para el descuento.{' '}
+            <a href="#cada-tardanza" className="font-medium text-acento underline-offset-2 hover:underline">
+              Revisar{conPermiso === 1 ? 'la' : 'las'}
+            </a>
+          </p>
+        )}
         <Tarjeta className="overflow-hidden">
           <Tabla>
             <TablaCabecera>
@@ -123,7 +146,11 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                         {r.porcentaje > 0 ? (
                           <>
                             <p className="tabular font-semibold text-texto">{porcentajeCorto(r.porcentaje)}</p>
-                            {veSueldo && (
+                            {conRecibo.has(r.trabajador.id) ? (
+                              <p className="text-xs text-texto-suave" data-con-recibo>
+                                Cobra con recibo: no se le resta
+                              </p>
+                            ) : veSueldo && (
                               <p className="text-xs text-texto-suave">
                                 {r.descuento === null ? 'Falta su remuneración' : <span className="tabular">{moneda(r.descuento)}</span>}
                               </p>
@@ -144,6 +171,8 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
             </tbody>
           </Tabla>
         </Tarjeta>
+
+        <LlegadasDelMes key={mes} llegadas={llegadas} mes={mes} justifica={ajusta} />
 
         <Tarjeta>
           <TarjetaCabecera

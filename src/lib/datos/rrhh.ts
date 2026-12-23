@@ -122,12 +122,16 @@ export type Marca = {
   tardanza_minutos: number
   /** El ingreso pasó la tolerancia: cuenta para el descuento del mes. */
   es_tardanza: boolean
+  /** Llegó tarde y RR. HH. lo justificó: la marca queda y ya no cuenta (migración 20270107110000). */
+  tardanza_justificada_en: string | null
+  tardanza_motivo: string | null
   observacion: string | null
   anulado_en: string | null
   motivo_anulacion: string | null
 }
 
-const COLUMNAS_MARCA = 'id, trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, observacion, anulado_en, motivo_anulacion'
+const COLUMNAS_MARCA =
+  'id, trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, tardanza_justificada_en, tardanza_motivo, observacion, anulado_en, motivo_anulacion'
 
 /** Las marcas de un día, incluidas las anuladas (se muestran tachadas). */
 export async function marcasDelDia(fecha: string): Promise<Marca[]> {
@@ -159,6 +163,7 @@ export async function personasPorConfirmar(): Promise<PersonaPorConfirmar[]> {
 export type MarcaPorConfirmar = {
   id: string
   persona_id: string
+  fecha: string
   tipo: string
   hora: string
   anulado_en: string | null
@@ -170,7 +175,7 @@ export async function marcasPorConfirmarDelDia(fecha: string): Promise<MarcaPorC
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('asistencias_por_confirmar')
-    .select('id, persona_id, tipo, hora, anulado_en, motivo_anulacion, asistencia_id')
+    .select('id, persona_id, fecha, tipo, hora, anulado_en, motivo_anulacion, asistencia_id')
     .eq('fecha', fecha)
     .order('hora')
   if (error) throw new Error(`No se pudieron leer las marcas por confirmar del día: ${error.message}`)
@@ -638,6 +643,83 @@ export async function descuentosPorAplicar(hasta?: string): Promise<DescuentoPor
         ]
       : [],
   )
+}
+
+/** Una llegada tarde del mes: la que cuenta y la que RR. HH. ya justificó, con quién y por qué. */
+export type LlegadaTarde = {
+  id: string
+  trabajador_id: string
+  nombre: string
+  fecha: string
+  hora: string
+  minutos: number
+  justificada: { en: string; por: string | null; motivo: string } | null
+}
+
+/**
+ * Cada llegada tarde del mes (`YYYY-MM`), de la más reciente a la más vieja, sin
+ * las marcas anuladas. Se lee de `asistencias` con su política
+ * (`puede_ver_trabajadores`): la columna `descuento` no se pide.
+ */
+export async function llegadasTardeDelMes(mes: string): Promise<LlegadaTarde[]> {
+  const supabase = await createClient()
+  const { desde, hasta } = rangoDelMes(mes)
+  const { data, error } = await todasLasFilas(
+    () =>
+      supabase
+        .from('asistencias')
+        .select(
+          'id, trabajador_id, fecha, hora, tardanza_minutos, tardanza_justificada_en, tardanza_motivo,' +
+            ' trabajador:trabajadores(nombres, apellidos),' +
+            ' justifico:usuarios!asistencias_tardanza_justificada_por_fkey(nombres, apellidos)',
+        )
+        .eq('tipo', 'INGRESO')
+        .is('anulado_en', null)
+        .or('es_tardanza.eq.true,tardanza_justificada_en.not.is.null')
+        .gte('fecha', desde)
+        .lt('fecha', hasta),
+    ['fecha.desc', 'hora.desc', 'id'],
+  )
+  if (error) throw new Error(`No se pudieron leer las llegadas tarde del mes: ${error.message}`)
+  type Nombre = { nombres: string; apellidos: string } | null
+  type Fila = {
+    id: string
+    trabajador_id: string
+    fecha: string
+    hora: string
+    tardanza_minutos: number
+    tardanza_justificada_en: string | null
+    tardanza_motivo: string | null
+    trabajador: Nombre
+    justifico: Nombre
+  }
+  return (data as unknown as Fila[]).map((f) => ({
+    id: f.id,
+    trabajador_id: f.trabajador_id,
+    nombre: f.trabajador ? `${f.trabajador.apellidos}, ${f.trabajador.nombres}` : 'Persona',
+    fecha: f.fecha,
+    hora: f.hora,
+    minutos: f.tardanza_minutos,
+    justificada: f.tardanza_justificada_en
+      ? { en: f.tardanza_justificada_en, por: f.justifico ? `${f.justifico.nombres} ${f.justifico.apellidos}` : null, motivo: f.tardanza_motivo ?? '' }
+      : null,
+  }))
+}
+
+/**
+ * La gente de taller que cobra con recibo por honorarios: no tiene planilla
+ * diaria que le reste las tardanzas (migración 20270107100000). La lee quien
+ * lleva o consulta los recibos; a los demás la política les da la lista vacía.
+ */
+export async function tallerQueCobraConRecibo(): Promise<Set<string>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('trabajador_rxh')
+    .select('trabajador_id, trabajador:trabajadores!inner(planilla)')
+    .eq('activo', true)
+    .eq('trabajador.planilla', 'TALLER')
+  if (error) throw new Error(`No se pudo leer quién cobra con recibo por honorarios: ${error.message}`)
+  return new Set((data ?? []).map((f) => f.trabajador_id))
 }
 
 /** Lo restado a cada persona por las tardanzas de un mes, lo que falta y en qué pago se restó. */

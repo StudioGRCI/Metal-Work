@@ -10,8 +10,9 @@ import {
   reglaHorasExtras,
   saldoDeHoras,
   usosDelSaldo,
+  type ExtrasPorDecidir,
 } from '@/lib/datos/planilla-diaria'
-import { DECISION_EXTRAS, JORNADA_HORAS, montoExtras, valorHora } from '@/lib/dominio/planilla-diaria'
+import { DECISION_EXTRAS, JORNADA_HORAS, montoExtras, valorHora, type ReglaHorasExtras } from '@/lib/dominio/planilla-diaria'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -20,18 +21,61 @@ import { AnularExtras, DecidirExtras, FormularioReglaExtras, UsarSaldo } from '.
 
 export const metadata = { title: 'Horas extras' }
 
+/** Una jornada con horas extras por decidir: quién, cuántas, lo que valen y sus botones. */
+function FilaDeExtras({ e, regla, decide }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; decide: boolean }) {
+  const pago = e.remuneracion === null ? null : montoExtras(valorHora(e.remuneracion), e.tramo1, e.tramo2, regla)
+  // El recargo solo: lo que se paga de más que la hora normal.
+  const recargo = e.remuneracion === null || pago === null ? null : Math.round((pago - valorHora(e.remuneracion) * (e.tramo1 + e.tramo2)) * 100) / 100
+  return (
+    <TR data-extras={e.nombre}>
+      <TD>
+        <p className="font-medium text-texto">{e.nombre}</p>
+        <p className="text-xs text-texto-suave">
+          <span className="tabular">{fecha(e.fecha)}</span> · trabajó <span className="tabular">{horasCortas(e.horas_del_dia)}</span>
+          {e.cargo && ` · ${e.cargo}`}
+        </p>
+      </TD>
+      <TD className="text-right">
+        <p className="tabular font-semibold text-acento">{horasCortas(e.por_decidir)}</p>
+        <p className="text-xs text-texto-suave">
+          {[
+            e.tramo1 > 0 && `${horasCortas(e.tramo1)} al ${porcentajeCorto(regla.recargo_tramo1)}`,
+            e.tramo2 > 0 && `${horasCortas(e.tramo2)} al ${porcentajeCorto(regla.recargo_tramo2)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {decide && (
+          <p className="text-xs text-texto-suave">
+            {pago === null
+              ? 'Sin remuneración'
+              : `${e.cobra_con_recibo ? 'Para sumar a su recibo' : 'Pagarlas'}: ${moneda(pago)}${recargo !== null && recargo > 0 ? ` (recargo ${moneda(recargo)})` : ''}`}
+          </p>
+        )}
+      </TD>
+      {decide && (
+        <TD className="text-right">
+          <DecidirExtras id={crypto.randomUUID()} trabajadorId={e.trabajador_id} fecha={e.fecha} conRecibo={e.cobra_con_recibo} />
+        </TD>
+      )}
+    </TR>
+  )
+}
+
 export default async function PaginaHorasExtras() {
   const perfil = await exigirPermiso(['planilla_diaria.preparar', 'planilla_diaria.ver'])
   const decide = editaComoRrhh(perfil, 'planilla_diaria.preparar')
   const hoy = hoyLima()
 
-  const [porDecidir, saldos, decisiones, usos, regla] = await Promise.all([
+  const [extras, saldos, decisiones, usos, regla] = await Promise.all([
     horasExtrasPorDecidir(),
     saldoDeHoras(),
     decisionesHorasExtras(),
     usosDelSaldo(),
     reglaHorasExtras(),
   ])
+  const porDecidir = extras.filter((e) => !e.cobra_con_recibo)
+  const conRecibo = extras.filter((e) => e.cobra_con_recibo)
   const horasPorDecidir = porDecidir.reduce((n, e) => n + e.por_decidir, 0)
   const conSaldo = saldos.filter((s) => s.saldo > 0)
 
@@ -73,47 +117,35 @@ export default async function PaginaHorasExtras() {
                   descripcion={`Aparecen cuando alguien pasa de ${JORNADA_HORAS} horas en un día en reportes ya validados por las dos áreas.`}
                 />
               ) : (
-                porDecidir.map((e) => {
-                  const pago = e.remuneracion === null ? null : montoExtras(valorHora(e.remuneracion), e.tramo1, e.tramo2, regla)
-                  // El recargo solo: lo que se paga de más que la hora normal.
-                  const recargo = e.remuneracion === null || pago === null ? null : Math.round((pago - valorHora(e.remuneracion) * (e.tramo1 + e.tramo2)) * 100) / 100
-                  return (
-                    <TR key={`${e.trabajador_id}-${e.fecha}`} data-extras={e.nombre}>
-                      <TD>
-                        <p className="font-medium text-texto">{e.nombre}</p>
-                        <p className="text-xs text-texto-suave">
-                          <span className="tabular">{fecha(e.fecha)}</span> · trabajó <span className="tabular">{horasCortas(e.horas_del_dia)}</span>
-                          {e.cargo && ` · ${e.cargo}`}
-                        </p>
-                      </TD>
-                      <TD className="text-right">
-                        <p className="tabular font-semibold text-acento">{horasCortas(e.por_decidir)}</p>
-                        <p className="text-xs text-texto-suave">
-                          {[
-                            e.tramo1 > 0 && `${horasCortas(e.tramo1)} al ${porcentajeCorto(regla.recargo_tramo1)}`,
-                            e.tramo2 > 0 && `${horasCortas(e.tramo2)} al ${porcentajeCorto(regla.recargo_tramo2)}`,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                        {decide && (
-                          <p className="text-xs text-texto-suave">
-                            {pago === null ? 'Sin remuneración' : `Pagarlas: ${moneda(pago)}${recargo !== null && recargo > 0 ? ` (recargo ${moneda(recargo)})` : ''}`}
-                          </p>
-                        )}
-                      </TD>
-                      {decide && (
-                        <TD className="text-right">
-                          <DecidirExtras id={crypto.randomUUID()} trabajadorId={e.trabajador_id} fecha={e.fecha} />
-                        </TD>
-                      )}
-                    </TR>
-                  )
-                })
+                porDecidir.map((e) => <FilaDeExtras key={`${e.trabajador_id}-${e.fecha}`} e={e} regla={regla} decide={decide} />)
               )}
             </tbody>
           </Tabla>
         </Tarjeta>
+
+        {conRecibo.length > 0 && (
+          <Tarjeta className="overflow-hidden" data-extras-con-recibo>
+            <TarjetaCabecera
+              titulo="De quien cobra con recibo por honorarios"
+              descripcion={`${horasCortas(conRecibo.reduce((n, e) => n + e.por_decidir, 0))} en ${conRecibo.length} ${conRecibo.length === 1 ? 'jornada' : 'jornadas'}. No se pagan en la planilla: si corresponden, van en el monto de su recibo.`}
+              ayuda="Cuando se carga el recibo que cubre esos días, dejan de salir aquí. También se pueden reservar para un permiso o un descanso."
+            />
+            <Tabla>
+              <TablaCabecera>
+                <tr>
+                  <TH>Persona y día</TH>
+                  <TH className="text-right">Extras</TH>
+                  {decide && <TH className="text-right">Acción</TH>}
+                </tr>
+              </TablaCabecera>
+              <tbody>
+                {conRecibo.map((e) => (
+                  <FilaDeExtras key={`${e.trabajador_id}-${e.fecha}`} e={e} regla={regla} decide={decide} />
+                ))}
+              </tbody>
+            </Tabla>
+          </Tarjeta>
+        )}
 
         <Tarjeta className="overflow-hidden">
           <TarjetaCabecera

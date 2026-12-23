@@ -207,6 +207,9 @@ function FormularioTrabajador({
   const t = trabajador
   const [enEfectivo, setEnEfectivo] = useState(() => cobraEnEfectivo(t?.cuenta?.tipo_cuenta))
   const radioEfectivo = useRef<HTMLInputElement>(null)
+  // Quien ya tiene su monto no se queda sin él: se corrige. Vaciarlo se daba por guardado y seguía el de antes (punto 07, 23/12/2026).
+  const conRemuneracion = Boolean(t?.remuneracion_mensual)
+  const conCosto = Boolean(t?.costo_mensual)
   return (
     <form onSubmit={alEnviar} className="space-y-5">
       <input type="hidden" name="id" value={id} />
@@ -380,6 +383,7 @@ function FormularioTrabajador({
           <Campo
             etiqueta="Remuneración mensual (S/)"
             htmlFor={`tr-remuneracion-${id}`}
+            requerido={conRemuneracion}
             ayuda="Sueldo, asignación y bonos, sin los aportes de la empresa: lo que se le paga."
           >
             <Entrada
@@ -390,11 +394,12 @@ function FormularioTrabajador({
               max={100000}
               step={0.01}
               inputMode="decimal"
+              required={conRemuneracion}
               defaultValue={t?.remuneracion_mensual ?? ''}
               className="tabular"
             />
           </Campo>
-          <Campo etiqueta="Costo mensual (S/)" htmlFor={`tr-costo-${id}`} ayuda="Sueldo, asignación y bonos, más los aportes de la empresa.">
+          <Campo etiqueta="Costo mensual (S/)" htmlFor={`tr-costo-${id}`} requerido={conCosto} ayuda="Sueldo, asignación y bonos, más los aportes de la empresa.">
             <Entrada
               id={`tr-costo-${id}`}
               name="costo_mensual"
@@ -403,6 +408,7 @@ function FormularioTrabajador({
               max={100000}
               step={0.01}
               inputMode="decimal"
+              required={conCosto}
               defaultValue={t?.costo_mensual ?? ''}
               className="tabular"
             />

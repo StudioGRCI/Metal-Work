@@ -40,7 +40,18 @@ export type FichaParaEditar = {
  * su RUC y su monto fijo, o lo corrige, o marca que ya no emite (migración
  * 20261214200000). Corrige lo que la tarjeta muestra: espera a la pantalla al día.
  */
-export function FichaRxhDeLaPersona({ trabajadorId, nombre, ficha }: { trabajadorId: string; nombre: string; ficha: FichaParaEditar }) {
+export function FichaRxhDeLaPersona({
+  trabajadorId,
+  nombre,
+  deTaller,
+  ficha,
+}: {
+  trabajadorId: string
+  nombre: string
+  /** De planilla de taller: con la marca puesta no entra en la planilla diaria (migración 20270107100000). */
+  deTaller: boolean
+  ficha: FichaParaEditar
+}) {
   const [abierta, setAbierta] = useState<'guardar' | 'dejar' | null>(null)
   const { alEnviar, enviando, error } = useEnvio(guardarFichaRxh, () => setAbierta(null), { corrige: true })
   const activa = ficha?.activo ?? false
@@ -64,8 +75,8 @@ export function FichaRxhDeLaPersona({ trabajadorId, nombre, ficha }: { trabajado
         titulo={dejar ? 'Ya no emite recibo por honorarios' : 'Recibo por honorarios de la persona'}
         descripcion={
           dejar
-            ? `${nombre}: deja de salir para cargar recibos. Los que ya tiene siguen como están, y su monto fijo queda guardado.`
-            : `${nombre}: cada periodo cargas su recibo con este monto fijo; Gerencia lo aprueba y Tesorería lo paga.`
+            ? `${nombre}: deja de salir para cargar recibos. Los que ya tiene siguen como están, y su monto fijo queda guardado.${deTaller ? ' Vuelve a la planilla diaria, con las horas que ningún recibo pagó.' : ''}`
+            : `${nombre}: cada periodo cargas su recibo con este monto fijo; Gerencia lo aprueba y Tesorería lo paga.${deTaller ? ' Mientras cobre así no entra en la planilla diaria: sus horas extras se suman a su recibo.' : ''}`
         }
         ancho="md"
       >

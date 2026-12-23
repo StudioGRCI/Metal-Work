@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import Link from 'next/link'
+import { Fragment } from 'react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
@@ -7,6 +8,7 @@ import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabl
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { descuentosPorAplicar, type DescuentoPorAplicar } from '@/lib/datos/rrhh'
 import {
+  fueraDeLaPlanillaPorRecibo,
   horasExtrasPorDecidir,
   listarPlanillasDiarias,
   planillaPorEnviar,
@@ -15,7 +17,9 @@ import {
 } from '@/lib/datos/planilla-diaria'
 import {
   ESTADO_PLANILLA,
+  RECARGO_DEL_DESCANSO_PENDIENTE,
   aplicarDescuentos,
+  claseDeDescanso,
   estadoDePlanilla,
   montoExtras,
   montoOrdinarias,
@@ -54,14 +58,17 @@ export default async function PaginaPlanillaDiaria() {
   // «Paga a cada una a su cuenta» solo a quien la ve: el administrador no (migración 20261126620000).
   const veCuentas = editaComoRrhh(perfil, 'planilla_diaria.pagar')
 
-  const [planillas, porEnviar, porDecidir, regla, descuentos] = await Promise.all([
+  const [planillas, porEnviar, extras, regla, descuentos, fueraPorRecibo] = await Promise.all([
     listarPlanillasDiarias(),
     arma ? planillaPorEnviar() : Promise.resolve([]),
     arma ? horasExtrasPorDecidir() : Promise.resolve([]),
     arma ? reglaHorasExtras() : Promise.resolve(null),
     // Lo que la planilla le va a restar o devolver a cada persona (migración 20261026200000).
     arma ? descuentosPorAplicar() : Promise.resolve([]),
+    arma ? fueraDeLaPlanillaPorRecibo() : Promise.resolve([]),
   ])
+  // Las de quien cobra con recibo por honorarios no se pagan aquí: no se le piden decidir para la planilla.
+  const porDecidir = extras.filter((e) => !e.cobra_con_recibo)
   const descuentosDe = (id: string) => descuentos.filter((d) => d.trabajador_id === id)
   const conRemuneracion = porEnviar.filter((p) => p.remuneracion !== null)
   const sinRemuneracion = porEnviar.filter((p) => p.remuneracion === null)
@@ -75,6 +82,8 @@ export default async function PaginaPlanillaDiaria() {
         .map((d) => [d.trabajador_id, d.nombre]),
     ).values(),
   ]
+  // Quien trabajó un domingo o un feriado: sus horas van sin recargo hasta que lo confirme el contador.
+  const enDescanso = porEnviar.filter((p) => p.dias.some((d) => d.en_descanso && d.concepto === 'ORDINARIAS'))
   const porPagar = planillas.filter((p) => ['POR_PAGAR', 'PAGO_PARCIAL'].includes(estadoDePlanilla(p.anulado_en, p.gente)))
 
   return (
@@ -97,11 +106,15 @@ export default async function PaginaPlanillaDiaria() {
             <TarjetaCabecera
               titulo="Por enviar a Tesorería"
               descripcion={conRemuneracion.length > 0 ? `${personasTexto(conRemuneracion.length)} · ${moneda(total)}` : undefined}
-              ayuda="Sale de los reportes con los dos vistos buenos de Gerencia y Recursos Humanos que todavía no están en una planilla, y de los permisos justificados con horas extras reservadas, que se pagan a la hora ordinaria. A cada persona se le resta lo que tiene por tardanzas (cada tres en el mes, el porcentaje de la regla de su remuneración) y por los permisos que decidiste descontar; lo que no alcanza queda para la siguiente planilla."
+              ayuda="Sale de los reportes con los dos vistos buenos de Gerencia y Recursos Humanos que todavía no están en una planilla, y de los permisos justificados con horas extras reservadas, que se pagan a la hora ordinaria. A quien fue al menos un día de la semana se le suman sus domingos y feriados: 8 horas cada uno, y el último del mes lleva lo que falte para 240 (30 días de 8 horas; en un mes de 31 días no suma). Así, quien no falta cobra su remuneración entera, y una falta resta su día. A cada persona se le resta lo que tiene por tardanzas (cada tres en el mes, el porcentaje de la regla de su remuneración) y por los permisos que decidiste descontar; lo que no alcanza queda para la siguiente planilla."
               acciones={
                 envia &&
                 conRemuneracion.length > 0 && (
-                  <EnviarPlanilla id={crypto.randomUUID()} resumen={`${personasTexto(conRemuneracion.length)} por ${moneda(total)}`} />
+                  <EnviarPlanilla
+                    id={crypto.randomUUID()}
+                    resumen={`${personasTexto(conRemuneracion.length)} por ${moneda(total)}`}
+                    sinRecargo={conRemuneracion.some((p) => enDescanso.includes(p))}
+                  />
                 )
               }
             />
@@ -122,6 +135,28 @@ export default async function PaginaPlanillaDiaria() {
                   Personal
                 </Link>
                 .
+              </p>
+            )}
+            {enDescanso.length > 0 && (
+              <p className="border-b border-borde bg-aviso-suave px-4 py-2 text-sm text-texto" data-trabajo-en-descanso>
+                {enDescanso.length === 1 ? 'Trabajó un domingo o feriado: ' : 'Trabajaron un domingo o feriado: '}
+                {enDescanso.map((p) => p.nombre).join(', ')}. {RECARGO_DEL_DESCANSO_PENDIENTE}
+              </p>
+            )}
+            {fueraPorRecibo.length > 0 && (
+              <p className="border-b border-borde bg-superficie-2 px-4 py-2 text-sm text-texto-suave" data-fuera-por-recibo>
+                {fueraPorRecibo.length === 1 ? 'Cobra con recibo por honorarios y no entra: ' : 'Cobran con recibo por honorarios y no entran: '}
+                {fueraPorRecibo.map((p, i) => (
+                  <Fragment key={p.trabajador_id}>
+                    {i > 0 && ', '}
+                    <Link href={`/rrhh/personal/${p.trabajador_id}`} className="font-medium text-acento underline">
+                      {p.nombre}
+                    </Link>{' '}
+                    (<span className="tabular">{horasCortas(p.horas)}</span>,{' '}
+                    {p.desde === p.hasta ? `del ${fecha(p.desde)}` : `del ${fecha(p.desde)} al ${fecha(p.hasta)}`})
+                  </Fragment>
+                ))}
+                . Esas horas las paga su recibo. Si no van en ningún recibo, quita la marca en su hoja y entran a la próxima planilla.
               </p>
             )}
             {enEspera.length > 0 && (
@@ -169,10 +204,15 @@ export default async function PaginaPlanillaDiaria() {
                                 {d.concepto === 'ORDINARIAS' ? (
                                   <>
                                     <span className="tabular">{horasCortas(d.horas)}</span> ordinarias
+                                    {d.en_descanso && `, trabajadas en ${claseDeDescanso(d.fecha)}`}
                                   </>
                                 ) : d.concepto === 'PERMISO' ? (
                                   <>
                                     <span className="tabular">{horasCortas(d.horas)}</span> de permiso justificado con extras
+                                  </>
+                                ) : d.concepto === 'DESCANSO' ? (
+                                  <>
+                                    <span className="tabular">{horasCortas(d.horas)}</span> por {claseDeDescanso(d.fecha)}
                                   </>
                                 ) : (
                                   <span className="font-medium text-acento">

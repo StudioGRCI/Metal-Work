@@ -956,6 +956,9 @@ export type Database = {
           creado_en: string
           actualizado_en: string
           es_tardanza: boolean
+          tardanza_justificada_por: string | null
+          tardanza_justificada_en: string | null
+          tardanza_motivo: string | null
         }
         Insert: {
           id?: string
@@ -974,6 +977,9 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           es_tardanza?: boolean
+          tardanza_justificada_por?: string | null
+          tardanza_justificada_en?: string | null
+          tardanza_motivo?: string | null
         }
         Update: {
           id?: string
@@ -992,6 +998,9 @@ export type Database = {
           creado_en?: string
           actualizado_en?: string
           es_tardanza?: boolean
+          tardanza_justificada_por?: string | null
+          tardanza_justificada_en?: string | null
+          tardanza_motivo?: string | null
         }
         Relationships: [
           {
@@ -1004,6 +1013,13 @@ export type Database = {
           {
             foreignKeyName: "asistencias_registrado_por_fkey"
             columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "asistencias_tardanza_justificada_por_fkey"
+            columns: ["tardanza_justificada_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -11208,6 +11224,8 @@ export type Database = {
           horas_permiso: number
           monto_permiso: number
           monto_descuentos: number
+          horas_descanso: number
+          monto_descanso: number
         }
         Insert: {
           id?: string
@@ -11233,6 +11251,8 @@ export type Database = {
           horas_permiso?: number
           monto_permiso?: number
           monto_descuentos?: number
+          horas_descanso?: number
+          monto_descanso?: number
         }
         Update: {
           id?: string
@@ -11258,6 +11278,8 @@ export type Database = {
           horas_permiso?: number
           monto_permiso?: number
           monto_descuentos?: number
+          horas_descanso?: number
+          monto_descanso?: number
         }
         Relationships: [
           {
@@ -21496,6 +21518,14 @@ export type Database = {
         }
         Returns: string
       }
+      descansos_sin_pagar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          fecha: string | null
+          horas: number | null
+        }[]
+      }
       descartar_persona_por_confirmar: {
         Args: {
           p_persona: string | null
@@ -21684,6 +21714,14 @@ export type Database = {
       dias_por_vencer: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      dias_que_paga_un_recibo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          desde: string | null
+          hasta: string | null
+        }[]
       }
       documentacion_de_unidades: {
         Args: {
@@ -23219,6 +23257,7 @@ export type Database = {
           horas_tramo1: number | null
           horas_tramo2: number | null
           remuneracion_mensual: number | null
+          cobra_con_recibo: boolean | null
         }[]
       }
       horas_por_codigo_del_mes: {
@@ -24741,6 +24780,16 @@ export type Database = {
           cci: string | null
         }[]
       }
+      planilla_diaria_fuera_por_recibo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          nombre: string | null
+          horas: number | null
+          desde: string | null
+          hasta: string | null
+        }[]
+      }
       planilla_diaria_pendiente: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -24765,6 +24814,19 @@ export type Database = {
           horas_tramo1: number | null
           horas_tramo2: number | null
           remuneracion_mensual: number | null
+          dia_de_descanso: boolean | null
+        }[]
+      }
+      planilla_diaria_validado_sin_pagar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          trabajador_id: string | null
+          fecha: string | null
+          concepto: string | null
+          horas: number | null
+          horas_tramo1: number | null
+          horas_tramo2: number | null
+          decision_id: string | null
         }[]
       }
       planilla_lo_que_falta: {
@@ -25312,6 +25374,12 @@ export type Database = {
       quitar_persona_de_planilla: {
         Args: {
           p_persona: string | null
+        }
+        Returns: string
+      }
+      quitar_planilla_en_borrador: {
+        Args: {
+          p_planilla: string | null
         }
         Returns: string
       }
@@ -26903,6 +26971,13 @@ export type Database = {
           p_id: string | null
           p_permiso_id: string | null
           p_horas?: number | null
+        }
+        Returns: string
+      }
+      rrhh_justificar_tardanza: {
+        Args: {
+          p_marca: string | null
+          p_motivo: string | null
         }
         Returns: string
       }

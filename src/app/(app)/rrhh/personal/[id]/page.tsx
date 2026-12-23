@@ -105,7 +105,8 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
   const dias = agruparPorDia(visibles)
 
   const vigentes = {
-    tardanzas: marcas.tardanzas.filter((t) => !t.anulado_en),
+    // Las justificadas se ven en su día, pero ya no cuentan.
+    tardanzas: marcas.tardanzas.filter((t) => !t.anulado_en && t.justificada === null),
     permisos: permisos.filter((p) => !p.anulado_en),
     observaciones: observaciones.filter((o) => !o.anulado_en),
     pagos: pagos.filter((p) => !p.anulado_en),
@@ -284,6 +285,7 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
           <ReciboPorHonorariosDeLaPersona
             trabajadorId={persona.id}
             nombre={`${persona.apellidos}, ${persona.nombres}`.toUpperCase()}
+            deTaller={persona.planilla === 'TALLER'}
             ficha={rxh}
             recibos={recibosDeRxh}
             carga={corrige}
@@ -355,7 +357,9 @@ function Renglon({ suceso: s, mes, id, veSueldo }: { suceso: Suceso; mes: string
         <Linea
           anulado={t.anulado_en !== null}
           motivoAnulacion={t.motivo_anulacion}
-          insignia={<Insignia tono="aviso">Tardanza</Insignia>}
+          insignia={<Insignia tono={t.justificada === null ? 'aviso' : 'neutro'}>Tardanza</Insignia>}
+          estado={t.justificada !== null && <Insignia tono="exito">Justificada</Insignia>}
+          detalle={t.justificada !== null ? `No cuenta para el descuento: ${t.justificada}` : undefined}
           href={`/rrhh/asistencia?fecha=${t.fecha}`}
           irA="Ver la asistencia del día"
           parte="tardanzas"
@@ -413,6 +417,7 @@ function Renglon({ suceso: s, mes, id, veSueldo }: { suceso: Suceso; mes: string
           p.horas_ordinarias > 0 && horasCortas(p.horas_ordinarias),
           p.horas_extras > 0 && `${horasCortas(p.horas_extras)} extras`,
           p.horas_permiso > 0 && `${horasCortas(p.horas_permiso)} de permiso`,
+          p.horas_descanso > 0 && `${horasCortas(p.horas_descanso)} de domingos y feriados`,
         ].filter(Boolean)
         return (
           <Linea

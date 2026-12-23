@@ -18,12 +18,14 @@ export type TardanzaDeLaHoja = {
   fecha: string
   hora: string
   minutos: number
+  /** Por qué la justificó RR. HH.: la marca queda y ya no cuenta para el descuento; `null` si cuenta. */
+  justificada: string | null
   anulado_en: string | null
   motivo_anulacion: string | null
 }
 
 /**
- * Las tardanzas de la persona en el mes (`YYYY-MM`), anuladas incluidas, y
+ * Las tardanzas de la persona en el mes (`YYYY-MM`), justificadas y anuladas incluidas, y
  * cuántos días marcó su ingreso. Se lee de `asistencias` con su política
  * (`puede_ver_trabajadores`); la columna `descuento` no se pide.
  */
@@ -32,7 +34,7 @@ export async function tardanzasDeLaPersona(trabajadorId: string, mes: string): P
   const { desde, hasta } = rangoDelMes(mes)
   const { data, error } = await supabase
     .from('asistencias')
-    .select('id, fecha, hora, tardanza_minutos, es_tardanza, anulado_en, motivo_anulacion')
+    .select('id, fecha, hora, tardanza_minutos, es_tardanza, tardanza_justificada_en, tardanza_motivo, anulado_en, motivo_anulacion')
     .eq('trabajador_id', trabajadorId)
     .eq('tipo', 'INGRESO')
     .gte('fecha', desde)
@@ -45,12 +47,13 @@ export async function tardanzasDeLaPersona(trabajadorId: string, mes: string): P
   return {
     diasConIngreso: dias.size,
     tardanzas: filas
-      .filter((f) => f.es_tardanza)
+      .filter((f) => f.es_tardanza || f.tardanza_justificada_en)
       .map((f) => ({
         id: f.id,
         fecha: f.fecha,
         hora: f.hora,
         minutos: f.tardanza_minutos,
+        justificada: f.tardanza_justificada_en ? (f.tardanza_motivo ?? '') : null,
         anulado_en: f.anulado_en,
         motivo_anulacion: f.motivo_anulacion,
       })),
@@ -69,6 +72,8 @@ export type PagoDeLaHoja =
       horas_ordinarias: number
       horas_extras: number
       horas_permiso: number
+      /** Los domingos y feriados que completan su mes. */
+      horas_descanso: number
       monto_descuentos: number
       total: number
       /** El día en que Tesorería la pagó, si ya la pagó. */
@@ -97,6 +102,7 @@ type FilaPersonaPlanilla = {
   horas_ordinarias: number | string
   horas_extras: number | string
   horas_permiso: number | string | null
+  horas_descanso: number | string | null
   monto_descuentos: number | string | null
   total: number | string
   boleta_entregada_en: string | null
@@ -144,7 +150,7 @@ export async function pagosDeLaPersona(
       : await supabase
           .from('planilla_diaria_personas')
           .select(
-            'id, planilla_id, horas_ordinarias, horas_extras, horas_permiso, monto_descuentos, total, boleta_entregada_en,' +
+            'id, planilla_id, horas_ordinarias, horas_extras, horas_permiso, horas_descanso, monto_descuentos, total, boleta_entregada_en,' +
               ' pago:planilla_diaria_pagos!planilla_diaria_personas_pago_id_fkey(fecha_pago, anulado_en)',
           )
           .eq('trabajador_id', trabajadorId)
@@ -165,6 +171,7 @@ export async function pagosDeLaPersona(
       horas_ordinarias: Number(f.horas_ordinarias),
       horas_extras: Number(f.horas_extras),
       horas_permiso: Number(f.horas_permiso ?? 0),
+      horas_descanso: Number(f.horas_descanso ?? 0),
       monto_descuentos: Number(f.monto_descuentos ?? 0),
       total: Number(f.total),
       pagado_el: f.pago && !f.pago.anulado_en ? f.pago.fecha_pago : null,

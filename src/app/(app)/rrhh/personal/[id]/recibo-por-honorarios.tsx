@@ -20,6 +20,7 @@ const ULTIMOS = 6
 export function ReciboPorHonorariosDeLaPersona({
   trabajadorId,
   nombre,
+  deTaller,
   ficha,
   recibos,
   carga,
@@ -28,6 +29,7 @@ export function ReciboPorHonorariosDeLaPersona({
 }: {
   trabajadorId: string
   nombre: string
+  deTaller: boolean
   ficha: FichaRxh | null
   recibos: ReciboRxh[]
   carga: boolean
@@ -72,6 +74,7 @@ export function ReciboPorHonorariosDeLaPersona({
               <FichaRxhDeLaPersona
                 trabajadorId={trabajadorId}
                 nombre={nombre}
+                deTaller={deTaller}
                 ficha={
                   ficha && {
                     ruc: ficha.ruc,
