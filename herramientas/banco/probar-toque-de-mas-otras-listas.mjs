@@ -15,11 +15,12 @@
  *   2. La decidida se queda en su sitio, dice cómo quedó y toma el cursor; las demás
  *      no se mueven ni un píxel, y sus botones sirven.
  *   3. La que vuelve a esperar vuelve con sus botones, y la que decidió otra persona se
- *      queda en su sitio y lo dice.
+ *      queda en su sitio y lo dice. Si vuelve una de más arriba entre los dos toques, la que
+ *      se tocó no se corre. Lo que cambió antes de decidirse no se da por bueno.
  *   4. La última: lo que quedó y, debajo, el vacío. Al volver a entrar ya no está.
  *
  * Solo en el banco. Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE
- * (mw_demo), BANCO_CHROMIUM, CAPTURAS, ANCHO (390 o 1440), SOLO (una de las de arriba).
+ * (mw_demo), BANCO_CHROMIUM, CAPTURAS, ANCHO (360, 390 o 1440), SOLO (una de las de arriba).
  */
 import { mkdirSync } from 'node:fs'
 
@@ -151,6 +152,18 @@ async function dosToques(pagina, filas, boton, cuando) {
   await esperar(1500)
   return seMovio(antes, await sitios(filas))
 }
+/** Los dos toques, y entre ellos `vuelve()` deja esperando otra vez a una de más arriba. Dice cuánto se corrió la tocada en la pantalla. */
+async function dosToquesMientrasVuelve(pagina, fila, boton, vuelve) {
+  await boton.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const arriba = () => fila.evaluate((el) => el.getBoundingClientRect().top)
+  const antes = await arriba()
+  const punto = await puntoDe(boton)
+  await tocar(pagina, punto)
+  await vuelve()
+  await tocar(pagina, punto)
+  await esperar(1500)
+  return Math.abs((await arriba()) - antes)
+}
 const seLee = (cuando) => (typeof cuando === 'number' ? `el segundo a los ${cuando} ms` : 'el segundo al ponerse al día')
 const conCursor = (pagina, texto) => pagina.evaluate((t) => document.activeElement?.getAttribute('role') === 'status' && document.activeElement.textContent.includes(t), texto)
 const foto = (pagina, nombre) => pagina.screenshot({ path: `${CAPTURAS}/toque-${nombre}-${ANCHO}.png` })
@@ -196,7 +209,7 @@ if (corre('extras')) {
     await base.query('commit')
   }
   // Nombres de largo distinto: si las columnas dependieran de lo escrito, se verían correr.
-  const NOMBRES = ['Alba', 'Benito Maximiliano', 'Celia', 'Dionisio Bartolomé', 'Elsa', 'Fermín', 'Genoveva del Carmen', 'Hugo']
+  const NOMBRES = ['Alba', 'Benito Maximiliano', 'Celia', 'Dionisio Bartolomé', 'Elsa', 'Fermín', 'Genoveva del Carmen', 'Hugo', 'Irma', 'Jacinto Bernabé', 'Karina', 'Lucía']
   const RECIBO = ['Iris', 'Joaquín Sebastián']
   const gente = []
   for (const [i, n] of [...NOMBRES, ...RECIBO].entries()) {
@@ -204,7 +217,7 @@ if (corre('extras')) {
     const { id } = await uno(
       `insert into public.trabajadores (nombres, apellidos, dni, cargo, area_id, creado_por)
        values ($1, $2, $3, 'Soldador', (select id from public.areas where codigo = 'MTZ'), $4) returning id`,
-      [`${n} Toque`, SUFIJO, `7${i}${String(Date.now()).slice(-6)}`, rrhh],
+      [`${n} Toque`, SUFIJO, `7${String(i).padStart(2, '0')}${String(Date.now()).slice(-5)}`, rrhh],
     )
     await consulta('insert into public.trabajador_remuneraciones (trabajador_id, remuneracion_mensual, actualizado_por) values ($1, 2400, $2)', [id, rrhh])
     gente.push({ id, nombre, enLoDecidido: `${SUFIJO}, ${n} Toque` })
@@ -228,8 +241,12 @@ if (corre('extras')) {
     consulta('select decision, horas::float from public.horas_extras_decisiones where trabajador_id = $1 and anulado_en is null order by creado_en', [p.id])
   const cuentan = async () => limpio(await pagina.locator('[data-por-decidir]').textContent()).match(/en (\d+) jornadas?/)?.[1] ?? '0'
   const todas = pagina.locator('tr[data-extras]')
-  const [a, b, c, d, e, f, g, h] = planilla
-  comprobar((await todas.evaluateAll((els) => els.map((el) => el.dataset.extras.split(' ')[0]))).slice(0, 8).join() === NOMBRES.map((n) => n.split(' ')[0]).join(), 'las ocho van juntas y arriba')
+  const [a, b, c, d, e, f, g, h, k, l, m, n] = planilla
+  const anular = async (p) =>
+    comoPuesto('rrhh', `select public.rrhh_anular_decision_horas_extras($1, 'Se anuló desde otro equipo.')`, [
+      (await uno('select id from public.horas_extras_decisiones where trabajador_id = $1 and anulado_en is null order by creado_en desc limit 1', [p.id])).id,
+    ])
+  comprobar((await todas.evaluateAll((els) => els.map((el) => el.dataset.extras.split(' ')[0]))).slice(0, NOMBRES.length).join() === NOMBRES.map((n) => n.split(' ')[0]).join(), 'van todas juntas y arriba')
 
   // 1 y 2. Dos toques en el mismo punto
   for (const [quien, siguiente, cual, segundo] of [
@@ -303,7 +320,7 @@ if (corre('extras')) {
   await reporte([f], 3)
   await boton(f, 'PAGAR').click()
   const cambio = await hasta(() => dice(f), (t) => t.startsWith('Cambiaron'))
-  comprobar(cambio === 'Cambiaron y quedaron decididas: se pagan. Mira cuántas en «Lo decidido».', `si cambiaron sin que la pantalla lo supiera, lo dice («${cambio}»)`)
+  comprobar(cambio === 'Cambiaron mientras las mirabas: mira cómo quedaron en «Lo decidido».', `si cambiaron sin que la pantalla lo supiera, lo dice («${cambio}»)`)
 
   // 3d. Con el teclado: dos Enter deciden una y Tab llega a la siguiente
   await boton(g, 'RESERVAR').focus()
@@ -314,6 +331,53 @@ if (corre('extras')) {
   await pagina.keyboard.press('Tab')
   const enCual = await pagina.evaluate(() => [document.activeElement?.closest('[data-extras]')?.dataset.extras, document.activeElement?.dataset.decidir])
   comprobar((await vigentes(g)).length === 1 && (await vigentes(h)).length === 0 && enCual[0] === h.nombre && enCual[1] === 'PAGAR', `con el teclado, dos Enter deciden una y Tab llega a la siguiente (${enCual})`)
+
+  // 3e. Una de más arriba vuelve a esperar entre los dos toques: crece, y la tocada no se corre
+  for (const [quien, arriba, porQue, vuelve] of [
+    [k, g, 'anulada en otro equipo', () => anular(g)],
+    [l, a, 'con otras 3 h validadas', () => reporte([a], 3)],
+  ]) {
+    const corrida = await dosToquesMientrasVuelve(pagina, fila(quien), boton(quien, 'PAGAR'), async () => {
+      await vuelve()
+      await alVolver(pagina)
+      await fila(arriba).locator('[data-vuelven-a-esperar]').waitFor({ timeout: 15000 })
+    })
+    const deArriba = (await vigentes(arriba)).length
+    comprobar((await vigentes(quien)).length === 1 && deArriba === (arriba === a ? 1 : 0) && (await vigentes(m)).length === 0, `vuelve a esperar ${arriba.nombre.split(' ')[0]}, ${porQue}: los dos toques deciden solo a ${quien.nombre.split(' ')[0]}`)
+    comprobar(corrida < 1, `y su fila sigue debajo del dedo (${corrida.toFixed(2)} px)`)
+  }
+
+  // 3f. «Pagar» entró sin que llegara la respuesta y se tocó «Reservar»; al anularla, vuelven los botones
+  const deAntes = errores.length
+  const cortar = async (ruta) => {
+    if (ruta.request().method() !== 'POST') return ruta.continue()
+    await ruta.fetch()
+    await ruta.abort()
+  }
+  const altoDeM = (await fila(m).boundingBox()).height
+  await pagina.route('**/rrhh/horas-extras', cortar)
+  await boton(m, 'PAGAR').click()
+  await fila(m).locator('[role="alert"]').waitFor({ timeout: 15000 })
+  const crecio = (await fila(m).boundingBox()).height - altoDeM
+  comprobar(crecio < 60 && limpio(await fila(m).locator('[role="alert"]').textContent()) === 'No llegó la respuesta. Toca otra vez.', `sin respuesta, lo dice en corto: las de abajo bajan ${crecio.toFixed(2)} px`)
+  await pagina.unroute('**/rrhh/horas-extras', cortar)
+  await boton(m, 'RESERVAR').click()
+  await fila(m).getByText('la primera vez').waitFor({ timeout: 15000 })
+  comprobar((await boton(m, 'PAGAR').count()) === 0 && (await vigentes(m)).map((x) => x.decision).join() === 'PAGAR', `con otro botón, dice que ya había quedado (${limpio(await fila(m).textContent())})`)
+  await anular(m)
+  await alVolver(pagina)
+  await boton(m, 'PAGAR').waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar((await boton(m, 'PAGAR').count()) === 1 && !/la primera vez/.test(await fila(m).textContent()), `anulada, vuelven sus botones y se va lo de antes (${limpio(await fila(m).textContent())})`)
+  errores.splice(deAntes)
+
+  // 3g. Decidida aquí, anulada en otro equipo y su reporte retirado: no sigue diciendo «Se pagan»
+  await boton(n, 'PAGAR').click()
+  await hasta(() => dice(n), Boolean)
+  await anular(n)
+  await base.query(`begin; set local session_replication_role = replica; update public.reporte_diario_personal set horas = 8 where trabajador_id = '${n.id}'; commit`)
+  await alVolver(pagina)
+  const retirada = await hasta(() => dice(n), (t) => t.startsWith('Ya no'))
+  comprobar(retirada === 'Ya no esperan decisión aquí.' && !/Pagarlas/.test(await fila(n).textContent()), `anulada y sin horas, lo dice («${retirada}»)`)
 
   // 4. La tarjeta de quien cobra con recibo: la última no se la lleva
   const suTarjeta = pagina.locator('[data-extras-con-recibo]')
@@ -344,7 +408,7 @@ if (corre('extras')) {
 
   // Al volver a entrar, lo decidido ya no está arriba
   await abrir(pagina, '/rrhh/horas-extras')
-  comprobar((await fila(a).count()) === 0 && (await fila(h).count()) === 1, 'al volver a entrar quedan solo las que esperan')
+  comprobar((await fila(b).count()) === 0 && (await fila(h).count()) === 1, 'al volver a entrar quedan solo las que esperan')
   comprobar((await pagina.evaluate(() => document.documentElement.scrollWidth)) <= ANCHO, 'la página no se sale de costado')
   await contexto.close()
 
@@ -386,7 +450,30 @@ if (corre('metrado')) {
     await sustentar(id, lineas.map((l) => l.item))
     return { id, numero: (await uno('select numero from public.requerimientos where id = $1', [id])).numero }
   }
-  const [a, b, c, d, e, f, g] = [await pedido(1), await pedido(2), await pedido(3), await pedido(1), await pedido(1), await pedido(2), await pedido(1)]
+  /** Quien pidió corrige la cantidad: si sube, el insumo pide otro sustento. */
+  async function corregir(rq, item, cantidad) {
+    const { id } = await uno('select gen_random_uuid() id')
+    const ruta = `${rq.id}/${id}.pdf`
+    await consulta(`insert into storage.objects (bucket_id,name,owner_id,metadata) values ('justificantes-correccion',$1,$2,'{"mimetype":"application/pdf","size":1000}'::jsonb)`, [ruta, await idDe('requerimientos')])
+    await comoPuesto('requerimientos', `select public.corregir_requerimiento($1, $2, 'La cantidad del plano cambió', $3, 'justificante.pdf', $4::jsonb)`, [
+      id,
+      rq.id,
+      ruta,
+      JSON.stringify({ lineas: [{ item, cantidad }] }),
+    ])
+  }
+  const [a, b, c, d, e, f, g, h, i, j] = [
+    await pedido(1),
+    await pedido(2),
+    await pedido(3),
+    await pedido(1),
+    await pedido(1),
+    await pedido(2),
+    await pedido(1),
+    await pedido(1),
+    await pedido(1),
+    await pedido(2),
+  ]
   const estados = async (rq) =>
     (await comoPuesto('requerimientos', 'select item, estado from public.metrado_de_requerimientos(array[$1::uuid]) order by item', [rq.id])).map((x) => x.estado).join()
 
@@ -426,9 +513,10 @@ if (corre('metrado')) {
   let movido = await dosToques(pagina, todas, boton(c), 900)
   comprobar((await estados(c)) === 'AUTORIZADO,POR_AUTORIZAR,AUTORIZADO', `dos toques autorizan solo los dos marcados (${await estados(c)})`)
   comprobar(movido < 60, `los de abajo bajan solo lo que mide lo que quedó dicho (${movido.toFixed(2)} px)`)
-  comprobar(limpio(await tarjeta(c).textContent()).includes('Ítems 1 y 3 autorizados.') && limpio(await tarjeta(c).textContent()).includes('El ítem 2 sigue esperando tu visto: márcalo para decidirlo.'), 'dice qué quedó y qué falta')
+  comprobar(limpio(await tarjeta(c).textContent()).includes('Ítems 1 y 3 autorizados.') && limpio(await tarjeta(c).textContent()).includes('El ítem 2 sigue esperando tu visto: márcalo arriba para decidirlo.'), 'dice qué quedó y qué falta')
   comprobar((await tarjeta(c).locator('[data-marca="AUTORIZADO"]').count()) === 2 && (await tarjeta(c).locator('input[type="checkbox"]').count()) === 1, 'los autorizados siguen en su lugar, con su marca')
   comprobar(!(await insumo(c, 2).locator('input[type="checkbox"]').isChecked()) && (await boton(c).isDisabled()), 'el que se dejó fuera sigue sin marcar, y el botón apagado')
+  comprobar(limpio(await boton(c).textContent()) === 'Autorizar', `sin nada marcado, el botón dice solo «${limpio(await boton(c).textContent())}»`)
   await foto(pagina, 'metrado-parte')
   await insumo(c, 2).locator('input[type="checkbox"]').check()
   await boton(c).click()
@@ -466,14 +554,45 @@ if (corre('metrado')) {
   await hasta(() => dice(e), Boolean)
   await tocar(pagina, punto)
   await esperar(1500)
-  comprobar((await dice(e)) === `${e.numero}. Ítem 1: ya está autorizado.`, `la que decidió otra persona se queda y lo dice («${await dice(e)}»)`)
+  comprobar((await dice(e)) === `${e.numero}: Ítem 1: ya está autorizado.`, `la que decidió otra persona se queda y lo dice («${await dice(e)}»)`)
   comprobar((await estados(g)) === 'AUTORIZADO' && (await estados(f)) === 'POR_AUTORIZAR,POR_AUTORIZAR', 'y los dos toques deciden solo la que se tocó')
   movido = seMovio(antes, await sitios(todas))
   comprobar(movido < 0.5, `sin que se mueva ninguna (${movido.toFixed(2)} px)`)
   comprobar(await conCursor(pagina, g.numero), 'el cursor está en la que se tocó, no en la de la otra persona')
   comprobar((await pagina.evaluate(() => document.documentElement.scrollWidth)) <= ANCHO, 'la página no se sale de costado')
 
+  // Cambió antes del visto: la cantidad que se ve no es la que quedó autorizada
+  await corregir(h, 1, 50)
+  await sustentar(h.id, [1])
+  await boton(h).click()
+  const conOtro = await hasta(() => dice(h), (t) => t.includes('otra vez'))
+  comprobar(conOtro === `${h.numero}: Ítem 1: se sustentó otra vez y ya está autorizado. Lo que dice esta tarjeta es de antes.`, `si cambió antes de tocarla, no da por buena la cantidad que se ve («${conOtro}»)`)
+  await foto(pagina, 'metrado-cambio')
+
+  // Se corrigió después del visto, y pide otro sustento: la autorización dejó de valer
+  await boton(i).click()
+  await hasta(() => dice(i), Boolean)
+  await corregir(i, 1, 60)
+  await insumo(j, 2).locator('input[type="checkbox"]').uncheck()
+  await boton(j).click()
+  await tarjeta(j).locator('[data-marca="AUTORIZADO"]').waitFor({ timeout: 15000 })
+  await esperar(1000)
+  await corregir(j, 1, 70)
+  await alVolver(pagina)
+  const sinVisto = await hasta(() => dice(i), (t) => t.includes('ya no espera'))
+  comprobar(sinVisto === `${i.numero}: Ítem 1: ya no espera tu visto.`, `corregida después del visto, no la da por autorizada («${sinVisto}»)`)
+  const suParte = await hasta(() => tarjeta(j).locator('[data-marca="AUTORIZADO"]').count(), (cuantas) => cuantas === 0)
+  comprobar(suParte === 0 && (await tarjeta(j).locator('[data-otros-frenan]').count()) === 1, `ni el insumo de una tarjeta que sigue esperando (${limpio(await tarjeta(j).locator('[data-otros-frenan]').textContent().catch(() => ''))})`)
+  await foto(pagina, 'metrado-corregida')
+  await comoPuesto('requerimientos', `select public.anular_requerimiento($1, 'Ya no se necesita: prueba del banco.')`, [g.id])
+  await alVolver(pagina)
+  const anulado = await hasta(() => dice(g), (t) => t.includes('ya no espera'))
+  comprobar(anulado === `${g.numero}: Ítem 1: ya no espera tu visto.`, `ni la del requerimiento anulado («${anulado}»)`)
+
   // La última: lo que quedó y, debajo, el vacío
+  await insumo(j, 2).locator('input[type="checkbox"]').check()
+  await boton(j).click()
+  await hasta(() => dice(j), Boolean)
   const ajenas = (await cuentan()) - 1
   await boton(f).click()
   await hasta(() => dice(f), Boolean)
@@ -640,8 +759,8 @@ if (corre('materiales')) {
     return { id, nombre: `${nombre} Toque ${SUFIJO}`, codigo: (await uno('select codigo from public.materiales where id = $1', [id])).codigo }
   }
   const nuevos = []
-  for (const n of ['Ángulo', 'Bisagra', 'Canal', 'Disco', 'Electrodo', 'Faja', 'Grillete', 'Horquilla', 'Imán']) nuevos.push(await deAlta(n))
-  const [a, b, c, d, e, f, g, h, i] = nuevos
+  for (const n of ['Ángulo', 'Bisagra', 'Canal', 'Disco', 'Electrodo', 'Faja', 'Grillete', 'Horquilla', 'Imán', 'Jebe']) nuevos.push(await deAlta(n))
+  const [a, b, c, d, e, f, g, h, i, j] = nuevos
   const pendiente = async (m) => (await uno('select revision_almacen_pendiente p from public.materiales where id = $1', [m.id])).p
 
   const { pagina, contexto } = await entrar('almacen')
@@ -716,6 +835,24 @@ if (corre('materiales')) {
   comprobar(movido < 0.5, `sin que se mueva ninguno (${movido.toFixed(2)} px)`)
   comprobar(await conCursor(pagina, h.nombre), 'el cursor está en el que se tocó, no en los de la otra persona')
   await foto(pagina, 'materiales-otra')
+
+  // «Confirmar tal cual» entró sin que llegara la respuesta, y se corrigió: lo corregido no se guardó
+  const deAntes = errores.length
+  const cortar = async (ruta) => {
+    if (ruta.request().method() !== 'POST') return ruta.continue()
+    await ruta.fetch()
+    await ruta.abort()
+  }
+  await pagina.route('**/almacen/kardex', cortar)
+  await boton(j).click()
+  await bloque(j).locator('[role="alert"]', { hasText: 'respuesta' }).waitFor({ timeout: 15000 })
+  await pagina.unroute('**/almacen/kardex', cortar)
+  await boton(j, 'Corregir').click()
+  await bloque(j).getByLabel('Nombre').fill(`${j.nombre} completo`)
+  await boton(j, 'Guardar y confirmar').click()
+  const perdido = await hasta(() => dice(j), Boolean)
+  comprobar(perdido === `«${j.nombre}» ya estaba confirmado desde tu primer envío: lo que corregiste no se guardó.`, `lo corregido que no entró, lo dice («${perdido}»)`)
+  errores.splice(deAntes)
 
   // El último: lo que quedó y, debajo, el vacío
   const ajenos = (await cuentan()) - 1

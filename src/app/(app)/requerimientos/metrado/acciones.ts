@@ -120,7 +120,7 @@ export async function autorizarInsumos(
     datos: { items: v.items, decision: v.autoriza === 'si' ? 'AUTORIZADO' : 'RECHAZADO' },
     mensaje:
       v.autoriza === 'si'
-        ? `${insumos} ${uno ? 'autorizado' : 'autorizados'}. A quien pidió le llegó el aviso, y a Almacén si ya puede revisar el stock.`
-        : `${insumos} sin autorizar. A quien pidió le llegó tu nota para que vuelva a sustentar, o se corrija la cantidad.`,
+        ? `${insumos} ${uno ? 'autorizado' : 'autorizados'}. Se avisó a quien pidió, y a Almacén si ya le toca.`
+        : `${insumos} sin autorizar. Tu nota le llegó a quien pidió: sustenta otra vez o corrige.`,
   }
 }

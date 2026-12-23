@@ -55,21 +55,31 @@ export function cuentaDelMetrado(m: MetradoParaExplicar, unidad: string): string
 
 export type DecisionDelMetrado = 'AUTORIZADO' | 'RECHAZADO'
 
-/** Lo que Requerimientos decidió de cada insumo de un RQ, en un texto que se compara: «1:AUTORIZADO 3:RECHAZADO». */
-export const textoDeDecisiones = (decisiones: Iterable<readonly [number, DecisionDelMetrado]>) =>
+/**
+ * Lo que Requerimientos decidió de un insumo, y la hora del sustento que tenía delante.
+ * Cambiar la cantidad obliga a sustentar otra vez: con otra hora, lo decidido no es lo
+ * que se está mirando.
+ */
+export type InsumoDecidido = { decision: DecisionDelMetrado; sustentado: string }
+
+/** Lo decidido de cada insumo de un RQ, en un texto que se compara: «1:AUTORIZADO:2026-12-23T15:20:00+00:00». */
+export const textoDeDecisiones = (decisiones: Iterable<readonly [number, InsumoDecidido]>) =>
   [...decisiones]
     .sort(([a], [b]) => a - b)
-    .map(([item, decision]) => `${item}:${decision}`)
+    .map(([item, { decision, sustentado }]) => `${item}:${decision}:${sustentado}`)
     .join(' ')
 
-/** De vuelta de `textoDeDecisiones`: la decisión, por el número del insumo. */
+/** De vuelta de `textoDeDecisiones`: lo decidido, por el número del insumo. La hora trae sus propios «:». */
 export const leerDecisiones = (texto: string | null) =>
   new Map(
     (texto ?? '')
       .split(' ')
       .filter(Boolean)
       .map((d) => d.split(':'))
-      .map(([item, decision]) => [Number(item), decision as DecisionDelMetrado]),
+      .map(([item, decision, ...hora]): [number, InsumoDecidido] => [
+        Number(item),
+        { decision: decision as DecisionDelMetrado, sustentado: hora.join(':') },
+      ]),
   )
 
 /** «1», «1 y 2», «1, 2 y 3». */

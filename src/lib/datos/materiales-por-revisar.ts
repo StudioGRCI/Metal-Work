@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { unaVez } from '@/lib/datos/una-vez'
+import { createClient } from '@/lib/supabase/server'
 
 /** Un material que Logística dio de alta y que Almacén todavía tiene que revisar. */
 export type MaterialPorRevisar = {

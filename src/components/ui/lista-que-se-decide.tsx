@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, createContext, useContext, useState } from 'react'
+import { Component, createContext, useContext, useRef, useState } from 'react'
 
 import { TR } from '@/components/ui/tabla'
 import { cn } from '@/lib/utils'
@@ -44,6 +44,9 @@ type ComoQuedo = { estado: string | null; texto: string | null; cambio: boolean 
  * hacía subir a la siguiente. Y manda el orden que ya está a la vista: solo la que
  * nunca estuvo entra abajo.
  *
+ * Y la que se tocó sigue debajo del dedo aunque otra de más arriba cambie de alto: la que
+ * vuelve a esperar lo dice en un renglón más (`SujetaLaTocada`).
+ *
  * La que vuelve a esperar (Logística le subió el precio a una ya aprobada) trae otro
  * `pedido`, y con él vuelven sus botones. No basta con que llegue otra vez: la lista
  * que se leyó antes de decidirla también la trae.
@@ -81,6 +84,7 @@ export function ListaQueSeDecide({
     setRecibidas(filas)
     setVistas(enSuSitio(vistas, filas))
   }
+  const tocada = useRef<HTMLElement | null>(null)
   const [quedo] = useState(() => (id: string, dicho: Dicho) => setDichos((d) => new Map(d).set(id, dicho)))
 
   const esperan = new Set(filas.map((f) => f.id))
@@ -104,11 +108,13 @@ export function ListaQueSeDecide({
   return (
     <LoDecidido value={{ decididas, vuelven, pedidos, quedo }}>
       {vistas.map((f) => (
-        <Sitio key={f.id} decidida={decididas.has(f.id)} datos={f.datos} enTabla={enTabla}>
+        <Sitio key={f.id} decidida={decididas.has(f.id)} datos={f.datos} enTabla={enTabla} tocada={tocada}>
           {f.nodo}
         </Sitio>
       ))}
       {filas.length === 0 && vacia}
+      {/* La última: mide cuando cada `Sitio` ya repuso su alto. Antes que ellos, con la lista encogida, corría la página. */}
+      <SujetaLaTocada tocada={tocada} />
     </LoDecidido>
   )
 }
@@ -138,6 +144,17 @@ export function useLoDecidido(id: string) {
   }
 }
 
+/**
+ * La decidida que vuelve a esperar es otro pedido: suelta lo que quedó del anterior (su
+ * error, su ventana abierta, lo que contestó). `soltar` corre en esa misma pintada.
+ */
+export function useAlVolverAEsperar(dice: ComoQuedo | null, soltar: () => void) {
+  const [decidida, setDecidida] = useState(dice !== null)
+  if (decidida === (dice !== null)) return
+  setDecidida(dice !== null)
+  if (dice === null) soltar()
+}
+
 /** Lo que solo es cierto mientras la fila espera: los días, «puedes aprobarla igual…», «antes de aprobarla». */
 export function MientrasEspera({ id, children }: { id: string; children: React.ReactNode }) {
   return useLoDecidido(id).dice === null ? children : null
@@ -160,6 +177,34 @@ function enSuSitio(vistas: Fila[], ahora: Fila[]): Fila[] {
   return [...vistas.map((f) => nuevas.get(f.id) ?? f), ...ahora.filter((f) => !estaban.has(f.id))]
 }
 
+type Tocada = React.RefObject<HTMLElement | null>
+
+/**
+ * La última fila que se tocó no se mueve de la pantalla cuando la lista se pone al día. Si
+ * una de más arriba vuelve a esperar, crece lo que mide su aviso (48 px en el teléfono), las
+ * de abajo bajan y el segundo toque caía en los botones de la anterior. El navegador no lo
+ * arregla solo: Chrome se sujeta de la primera fila a la vista, que puede ser la que crece,
+ * y Safari no se sujeta. Es una clase por lo mismo que `Sitio`: mide justo antes del cambio.
+ */
+class SujetaLaTocada extends Component<{ tocada: Tocada }> {
+  getSnapshotBeforeUpdate(): number | null {
+    const caja = this.props.tocada.current?.getBoundingClientRect()
+    // La que ya no está a la vista no sujeta nada: movería lo que se está leyendo.
+    return caja && caja.bottom > 0 && caja.top < window.innerHeight ? caja.top : null
+  }
+
+  componentDidUpdate(_antes: unknown, _estado: unknown, estaba: number | null) {
+    const caja = this.props.tocada.current
+    if (estaba === null || !caja?.isConnected) return
+    const corrida = caja.getBoundingClientRect().top - estaba
+    if (Math.abs(corrida) >= 1) window.scrollBy({ top: corrida, behavior: 'instant' })
+  }
+
+  render() {
+    return null
+  }
+}
+
 /**
  * El sitio de una fila. Al decidirse se van sus botones y lo que pedía, y guarda
  * el alto que tenía: sin eso las de abajo subían (la orden de servicio aprobada
@@ -167,11 +212,15 @@ function enSuSitio(vistas: Fila[], ahora: Fila[]): Fila[] {
  * el teléfono). Es una clase porque solo `getSnapshotBeforeUpdate` mide justo
  * antes de que cambie.
  */
-class Sitio extends Component<{ decidida: boolean; enTabla: boolean; datos?: Fila['datos']; children: React.ReactNode }> {
+class Sitio extends Component<{ decidida: boolean; enTabla: boolean; datos?: Fila['datos']; tocada: Tocada; children: React.ReactNode }> {
   caja: HTMLElement | null = null
   mira: ResizeObserver | null = null
   ponerCaja = (caja: HTMLElement | null) => {
     this.caja = caja
+  }
+
+  seToco = () => {
+    this.props.tocada.current = this.caja
   }
 
   getSnapshotBeforeUpdate(antes: { decidida: boolean }): number | null {
@@ -217,13 +266,13 @@ class Sitio extends Component<{ decidida: boolean; enTabla: boolean; datos?: Fil
     const sinSujetarse = decidida && '[overflow-anchor:none]'
     if (enTabla)
       return (
-        <TR ref={this.ponerCaja} className={cn(sinSujetarse)} {...datos}>
+        <TR ref={this.ponerCaja} onPointerDownCapture={this.seToco} className={cn(sinSujetarse)} {...datos}>
           {children}
         </TR>
       )
     // `grid`: la tarjeta llena el alto guardado.
     return (
-      <div ref={this.ponerCaja} className={cn('grid', sinSujetarse)}>
+      <div ref={this.ponerCaja} onPointerDownCapture={this.seToco} className={cn('grid', sinSujetarse)}>
         {children}
       </div>
     )

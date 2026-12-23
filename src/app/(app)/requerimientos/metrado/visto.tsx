@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo } from '@/components/ui/campos'
-import { useLoDecidido } from '@/components/ui/lista-que-se-decide'
+import { useAlVolverAEsperar, useLoDecidido } from '@/components/ui/lista-que-se-decide'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { Ventana } from '@/components/ui/ventana'
 import { leerDecisiones, listaDeItems, textoDeDecisiones, type DecisionDelMetrado } from '@/lib/dominio/metrado-rq'
@@ -41,18 +41,25 @@ export function TarjetaDelRq({ id, numero, children }: { id: string; numero: str
 
 const nombrarItems = (items: number[]) => `${items.length === 1 ? 'Ítem' : 'Ítems'} ${listaDeItems(items)}`
 
+/** `OTRO_…`: se decidió con otro sustento, así que la cantidad de la tarjeta puede no ser la decidida. */
+type ComoEsta = DecisionDelMetrado | `OTRO_${DecisionDelMetrado}` | null
+
 /** Cómo quedó cada insumo de los que están a la vista, para el que no se decidió aquí o no contestó. */
-function comoQuedaron(insumos: { item: number; decision: DecisionDelMetrado | null }[]) {
-  const con = (decision: DecisionDelMetrado | null) => insumos.filter((i) => i.decision === decision).map((i) => i.item)
-  const dicen = (['AUTORIZADO', 'RECHAZADO', null] as const).flatMap((decision) => {
-    const items = con(decision)
+function comoQuedaron(insumos: { item: number; decision: ComoEsta }[]) {
+  const dicen = (['AUTORIZADO', 'RECHAZADO', 'OTRO_AUTORIZADO', 'OTRO_RECHAZADO', null] as const).flatMap((decision) => {
+    const items = insumos.filter((i) => i.decision === decision).map((i) => i.item)
     if (items.length === 0) return []
     const uno = items.length === 1
-    const que =
-      decision === 'AUTORIZADO' ? (uno ? 'ya está autorizado' : 'ya están autorizados') : decision === 'RECHAZADO' ? 'sin autorizar' : uno ? 'ya no espera tu visto' : 'ya no esperan tu visto'
+    const que = {
+      AUTORIZADO: uno ? 'ya está autorizado' : 'ya están autorizados',
+      RECHAZADO: 'sin autorizar',
+      OTRO_AUTORIZADO: uno ? 'se sustentó otra vez y ya está autorizado' : 'se sustentaron otra vez y ya están autorizados',
+      OTRO_RECHAZADO: uno ? 'se sustentó otra vez y quedó sin autorizar' : 'se sustentaron otra vez y quedaron sin autorizar',
+      ESPERA: uno ? 'ya no espera tu visto' : 'ya no esperan tu visto',
+    }[decision ?? 'ESPERA']
     return [`${nombrarItems(items)}: ${que}.`]
   })
-  return dicen.join(' ')
+  return `${dicen.join(' ')}${insumos.some((i) => i.decision?.startsWith('OTRO_')) ? ' Lo que dice esta tarjeta es de antes.' : ''}`
 }
 
 /**
@@ -81,14 +88,18 @@ export function VistoDelRequerimiento({
   // Los que estuvieron a la vista, donde estaban; los que se sustentan después, al final.
   const [recibidos, setRecibidos] = useState(insumos)
   const [vistos, setVistos] = useState(insumos)
+  // Lo que contestó cada visto dado aquí, hasta que la pantalla traiga lo de la base.
+  const [dados, setDados] = useState<ReadonlyMap<string, DecisionDelMetrado>>(new Map())
   if (insumos !== recibidos) {
     setRecibidos(insumos)
     const ahora = new Map(insumos.map((i) => [i.item, i]))
     const estaban = new Set(vistos.map((i) => i.item))
     setVistos([...vistos.map((i) => ahora.get(i.item) ?? i), ...insumos.filter((i) => !estaban.has(i.item))])
+    // El que ya no llega como pendiente, lo dice la base. El que sigue llegando se leyó
+    // antes de decidirlo, y no recupera su casilla.
+    const pendientes = new Set(insumos.map(cual))
+    setDados(new Map([...dados].filter(([c]) => pendientes.has(c))))
   }
-  // Lo que contestó cada visto dado aquí, hasta que la pantalla traiga lo de la base.
-  const [dados, setDados] = useState<ReadonlyMap<string, DecisionDelMetrado>>(new Map())
   const [parcial, setParcial] = useState<{ texto: string; decision: DecisionDelMetrado } | null>(null)
   // Lo que se desmarcó, no lo marcado: el insumo que vuelve a esperar el visto
   // (sustentado otra vez) llega marcado, y el que queda solo no tiene casilla.
@@ -98,7 +109,13 @@ export function VistoDelRequerimiento({
   const enEspera = new Set(dice ? [] : insumos.map(cual).filter((c) => !dados.has(c)))
   const esperan = vistos.filter((i) => enEspera.has(cual(i)))
   const enLaBase = leerDecisiones(dice?.estado ?? decisiones)
-  const decisionDe = (i: InsumoPorAutorizar) => dados.get(cual(i)) ?? enLaBase.get(i.item) ?? null
+  const decisionDe = (i: InsumoPorAutorizar): ComoEsta => {
+    // Si de la tarjeta habla la base (`texto: null`), lo que se contestó aquí ya no vale.
+    const aqui = dice?.texto === null ? undefined : dados.get(cual(i))
+    if (aqui) return aqui
+    const base = enLaBase.get(i.item)
+    return base ? (base.sustentado === i.sustentado ? base.decision : `OTRO_${base.decision}`) : null
+  }
 
   const alTerminar = (r: { mensaje?: string; datos?: { items: number[]; decision: DecisionDelMetrado } }) => {
     setRechazo(false)
@@ -117,7 +134,7 @@ export function VistoDelRequerimiento({
       setParcial({
         texto:
           decision === 'AUTORIZADO'
-            ? `${nombrarItems(items)} ${items.length === 1 ? 'autorizado' : 'autorizados'}. ${siguen}: ${uno ? 'márcalo para decidirlo' : 'márcalos para decidirlos'}.`
+            ? `${nombrarItems(items)} ${items.length === 1 ? 'autorizado' : 'autorizados'}. ${siguen}: ${uno ? 'márcalo arriba para decidirlo' : 'márcalos arriba para decidirlos'}.`
             : `${r.mensaje ?? ''} ${siguen}.`,
         decision,
       })
@@ -126,12 +143,18 @@ export function VistoDelRequerimiento({
     const estado = new Map(leerDecisiones(decisiones))
     for (const i of vistos) {
       const suya = suyos.get(cual(i))
-      if (suya) estado.set(i.item, suya)
+      if (suya) estado.set(i.item, { decision: suya, sustentado: i.sustentado })
     }
-    quedo({ texto: `${numero}: ${r.mensaje ?? ''}`, estado: textoDeDecisiones(estado) })
+    quedo({ texto: r.mensaje ?? '', estado: textoDeDecisiones(estado) })
   }
   const autorizar = useEnvio(autorizarInsumos, alTerminar, { documento: `${id}:si` })
   const noAutorizar = useEnvio(autorizarInsumos, alTerminar, { documento: `${id}:no` })
+  useAlVolverAEsperar(dice, () => {
+    autorizar.limpiar()
+    noAutorizar.limpiar()
+    setParcial(null)
+    setRechazo(false)
+  })
   const conCasillas = vistos.length > 1
   const elegidos = conCasillas ? esperan.filter((i) => !desmarcados.has(cual(i))) : esperan
   const ocupado = autorizar.enviando || noAutorizar.enviando
@@ -197,7 +220,9 @@ export function VistoDelRequerimiento({
             sinMoverLaPagina
             className={todoAutorizado ? undefined : 'text-texto'}
           >
-            {dice.texto ?? `${numero}. ${comoQuedaron(vistos.map((i) => ({ item: i.item, decision: decisionDe(i) })))}`}
+            {/* El número ya está arriba: quien escucha llega aquí sin él. A la vista, eran tres renglones donde cabían los botones. */}
+            <span className="sr-only">{numero}: </span>
+            {dice.texto ?? comoQuedaron(vistos.map((i) => ({ item: i.item, decision: decisionDe(i) })))}
           </AvisoEnfocado>
         </div>
       ) : (
@@ -214,7 +239,7 @@ export function VistoDelRequerimiento({
           <Boton type="submit" tamano="sm" cargando={autorizar.enviando} disabled={elegidos.length === 0 || noAutorizar.enviando}>
             {/* La rueda ocupa su lugar: con los dos, «No autorizar» se corría. */}
             {!autorizar.enviando && <Check aria-hidden className="size-4" />}
-            {esperan.length > 1
+            {esperan.length > 1 && elegidos.length > 0
               ? `Autorizar ${elegidos.length === esperan.length ? 'todos' : elegidos.length === 1 ? 'el marcado' : `los ${elegidos.length} marcados`}`
               : 'Autorizar'}
           </Boton>
@@ -292,13 +317,13 @@ export function VistoDelRequerimiento({
 }
 
 /** En el lugar de la casilla y del mismo tamaño, para que nada se corra. */
-function MarcaDelVisto({ decision }: { decision: DecisionDelMetrado | null }) {
+function MarcaDelVisto({ decision }: { decision: ComoEsta }) {
   const [Icono, texto, tono] =
     decision === 'AUTORIZADO'
       ? [Check, 'Autorizado', 'text-exito']
       : decision === 'RECHAZADO'
         ? [X, 'Sin autorizar', 'text-peligro']
-        : [Minus, 'Ya no espera tu visto', 'text-texto-suave']
+        : [Minus, decision === null ? 'Ya no espera tu visto' : 'Se decidió con otro sustento', 'text-texto-suave']
   return (
     <span className="flex size-11 shrink-0 items-start justify-center pt-3 sm:size-auto sm:pt-1 sm:pr-2" title={texto} data-marca={decision ?? ''}>
       <Icono aria-hidden className={`size-4 ${tono}`} />

@@ -1,5 +1,6 @@
 'use client'
 
+import { Check } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
@@ -80,6 +81,8 @@ function MaterialParaRevisar({ material: m, catalogos, existentes }: {
   const [modo, setModo] = useState<Modo>('ver')
   // Con qué datos se confirmó: el que se corrigió se lee como quedó, no como estaba.
   const [guardado, setGuardado] = useState<MaterialGuardado | null>(null)
+  // Lo corregido al reenviar no entró: el primer envío ya lo había confirmado como estaba.
+  const [sinGuardar, setSinGuardar] = useState(false)
   const { dice, quedo } = useLoDecidido(m.id)
   const prefijo = `mr-${m.id.slice(0, 8)}`
   // La unidad es lo que ata el saldo: con movimientos, o pedido ya en ella, no cambia.
@@ -120,7 +123,10 @@ function MaterialParaRevisar({ material: m, catalogos, existentes }: {
           {/* Donde estaba el botón que se tocó: abajo si el bloque era un formulario, que medía más que la lectura. */}
           <div className={cn('flex border-t border-borde px-4 py-3', modo === 'ver' ? 'flex-1' : 'mt-auto')}>
             <AvisoEnfocado soloSiQuedoSuelto sinQuitarloAOtroAviso={dice.texto === null} sinMoverLaPagina className={cn('flex-1', dice.texto === null && 'text-texto')}>
-              {dice.texto ?? comoLoDiceLaBase(m.descripcion, dice)}
+              {dice.texto ??
+                (sinGuardar && dice.estado === 'CONFIRMADO'
+                  ? `«${m.descripcion}» ya estaba confirmado desde tu primer envío: lo que corregiste no se guardó.`
+                  : comoLoDiceLaBase(m.descripcion, dice))}
             </AvisoEnfocado>
           </div>
         </>
@@ -131,7 +137,7 @@ function MaterialParaRevisar({ material: m, catalogos, existentes }: {
         <FormularioRevisar material={m} prefijo={prefijo} catalogos={catalogos} corrigiendo={modo === 'corregir'}
           lectura={lectura}
           fijaLaUnidad={fijaLaUnidad} porQueFija={porQueFija}
-          alCorregir={() => setModo('corregir')} alUnir={() => setModo('unir')} alCancelar={() => setModo('ver')}
+          alCorregir={() => setModo('corregir')} alUnir={() => setModo('unir')} alCancelar={() => setModo('ver')} alPerderse={() => setSinGuardar(true)}
           alTerminar={(texto, datos) => {
             setGuardado(datos)
             quedo({ estado: 'CONFIRMADO', texto })
@@ -154,7 +160,7 @@ function DatosDelMaterial({ datos, unidad, catalogos }: { datos: MaterialGuardad
   )
 }
 
-function FormularioRevisar({ material: m, prefijo, catalogos, corrigiendo, lectura, fijaLaUnidad, porQueFija, alCorregir, alUnir, alCancelar, alTerminar }: {
+function FormularioRevisar({ material: m, prefijo, catalogos, corrigiendo, lectura, fijaLaUnidad, porQueFija, alCorregir, alUnir, alCancelar, alPerderse, alTerminar }: {
   material: MaterialPorRevisar
   prefijo: string
   catalogos: Catalogos
@@ -166,11 +172,13 @@ function FormularioRevisar({ material: m, prefijo, catalogos, corrigiendo, lectu
   alCorregir: () => void
   alUnir: () => void
   alCancelar: () => void
+  /** Se corrigió, y la base ya lo tenía confirmado de un envío anterior. */
+  alPerderse: () => void
   alTerminar: (mensaje: string, datos: MaterialGuardado | null) => void
 }) {
   // De cuál material: el rechazo de uno no se pinta en otro bloque.
   const { alEnviar, enviando, error } = useEnvio(revisarMaterialNuevo, (r) => alTerminar(r.mensaje ?? 'Material confirmado.', r.datos ?? null),
-    { documento: `material:${m.id}` })
+    { documento: `material:${m.id}`, alYaEntrar: () => { if (corrigiendo) alPerderse() } })
   const aviso = useRef<HTMLParagraphElement>(null)
   useCursorAlRechazo(enviando, error, () => aviso.current)
   const esProvisional = m.codigo.startsWith('PROV-')
@@ -236,7 +244,11 @@ function FormularioRevisar({ material: m, prefijo, catalogos, corrigiendo, lectu
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-borde px-4 py-3">
-        <Boton type="submit" cargando={enviando}>{corrigiendo ? 'Guardar y confirmar' : 'Confirmar tal cual'}</Boton>
+        <Boton type="submit" cargando={enviando}>
+          {/* La rueda ocupa su lugar: al salir de la nada empujaba «Ya está en el catálogo» a otro renglón, y las de abajo bajaban. */}
+          {!enviando && <Check aria-hidden className="size-3.5" />}
+          {corrigiendo ? 'Guardar y confirmar' : 'Confirmar tal cual'}
+        </Boton>
         {corrigiendo ? (
           <Boton type="button" variante="fantasma" disabled={enviando} onClick={alCancelar}>Cancelar</Boton>
         ) : (
@@ -286,7 +298,12 @@ function FormularioUnir({ material: m, prefijo, existentes, bloqueado, porQueBlo
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-borde px-4 py-3">
-        {!bloqueado && <Boton type="submit" cargando={enviando} disabled={!con}>Unir al del catálogo</Boton>}
+        {!bloqueado && (
+          <Boton type="submit" cargando={enviando} disabled={!con}>
+            {!enviando && <Check aria-hidden className="size-3.5" />}
+            Unir al del catálogo
+          </Boton>
+        )}
         <Boton type="button" variante="fantasma" disabled={enviando} onClick={alCancelar}>{bloqueado ? 'Volver' : 'Cancelar'}</Boton>
         <p ref={aviso} tabIndex={-1} role="alert" className={error ? 'w-full text-sm text-peligro outline-none' : 'sr-only'}>{error}</p>
       </div>

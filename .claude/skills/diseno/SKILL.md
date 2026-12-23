@@ -992,8 +992,15 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   pantalla, y en un hueco le quitaba el cursor al aviso); lo que se escribió se
   sigue leyendo en su sitio, sin campos, o el bloque queda con un hueco del
   tamaño del formulario; y en una tabla las columnas llevan ancho propio y el
-  vacío, su `colSpan` exacto. Una lista nueva que se decide de un toque nace con
-  esto, y su caso entra en esa sonda.
+  vacío, su `colSpan` exacto. Y cuatro que vieron sus auditores: la que vuelve a
+  esperar crece un aviso y corría las de abajo entre los dos toques, así que la
+  lista sujeta la fila que se tocó (`SujetaLaTocada`); el botón que envía cambia
+  su ícono por la rueda, o a 360 px empuja a los demás a otro renglón y la fila
+  guarda ese alto; lo de un pedido anterior (su error, su ventana) se suelta al
+  volver a esperar, con `key={pedido}` o `useAlVolverAEsperar`; y `comoQuedaron`
+  trae también la que ya no tiene decisión en pie (`estado: ''`: se anuló, cambió
+  la cantidad), o la fila sigue diciendo «Se pagan». Una lista nueva que se
+  decide de un toque nace con esto, y su caso entra en esa sonda.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.
   Los estados marcables llevan `aria-pressed`.
 

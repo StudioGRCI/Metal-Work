@@ -8,7 +8,7 @@ import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Insignia } from '@/components/ui/etiqueta-estado'
-import { useLoDecidido } from '@/components/ui/lista-que-se-decide'
+import { useAlVolverAEsperar, useLoDecidido } from '@/components/ui/lista-que-se-decide'
 import { RechazoDeLaDecision, useLoQueSeVio } from '@/components/ui/rechazo-de-la-decision'
 import { Ventana } from '@/components/ui/ventana'
 import type { PuestoAprobador, ReglaAprobacion } from '@/lib/datos/aprobacion-compras'
@@ -156,6 +156,12 @@ export function DecisionCompra({
   const rechazo = useEnvio(rechazarCompra, (r) => {
     setRechazando(false)
     quedo({ texto: `${numero}: ${r.mensaje ?? ''}`, estado: 'RECHAZADA' })
+  })
+  useAlVolverAEsperar(dice, () => {
+    aprobacion.limpiar()
+    sinLaCuenta.limpiar()
+    rechazo.limpiar()
+    setRechazando(false)
   })
   const alAprobar = useLoQueSeVio(visto, null)
   const alRechazar = useLoQueSeVio(visto, rechazo.error)

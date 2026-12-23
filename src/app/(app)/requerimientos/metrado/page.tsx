@@ -10,12 +10,12 @@ import { ListaQueSeDecide, MientrasEspera } from '@/components/ui/lista-que-se-d
 import { Recorrido } from '@/components/ui/recorrido'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
-import { metradoDeRequerimientos, requerimientosPorAutorizar, type MetradoDelInsumo } from '@/lib/datos/metrado-rq'
+import { metradoDeRequerimientos, requerimientosPorAutorizar, requerimientosRecienAnulados, type MetradoDelInsumo } from '@/lib/datos/metrado-rq'
 import { recorridoDeRequerimientos, type Recorridos } from '@/lib/datos/recorrido'
 import { cargarRequerimientos, type RequerimientoListado } from '@/lib/datos/requerimientos'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { enlaceDisenoCodigo, enlaceSeguimientoCodigo } from '@/lib/dominio/diseno-codigos'
-import { cuentaDelMetrado, ESTADO_METRADO, textoDeDecisiones } from '@/lib/dominio/metrado-rq'
+import { cuentaDelMetrado, ESTADO_METRADO, listaDeItems, textoDeDecisiones } from '@/lib/dominio/metrado-rq'
 import { describirRecorridoDelRequerimiento, type PasoDelRecorrido } from '@/lib/dominio/recorrido'
 import { cantidad, fecha, fechaHora } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -53,7 +53,11 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
   const veMetrado = puede(perfil, 'codigos_internos.seguimiento')
   // Los 300 abiertos más recientes, y además los que esperan el visto aunque sean
   // más antiguos: el globo los cuenta todos, y la bandeja no puede dejar uno fuera.
-  const [recientes, esperan] = await Promise.all([cargarRequerimientos({ soloAbiertos: true }), requerimientosPorAutorizar()])
+  const [recientes, esperan, anulados] = await Promise.all([
+    cargarRequerimientos({ soloAbiertos: true }),
+    requerimientosPorAutorizar(),
+    autoriza ? requerimientosRecienAnulados() : [],
+  ])
   const faltan = esperan.filter((id) => !recientes.some((r) => r.id === id))
   // Los ids ya se saben: el metrado se lee a la vez que los que faltan.
   const [extra, metrado] = await Promise.all([
@@ -115,11 +119,13 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
   porAutorizar.sort((a, b) => desdeElSustento(a).localeCompare(desdeElSustento(b)))
   sinSustento.sort((a, b) => desde(a).localeCompare(desde(b)))
   // Lo que ya se decidió de cada RQ, para que la tarjeta diga cómo quedó (`ListaQueSeDecide`).
+  // La decisión que dejó de valer (subió la cantidad después del visto) no cuenta: pide otro sustento.
   const decisiones = (r: RequerimientoListado) =>
     textoDeDecisiones(
       r.lineas.flatMap((l) => {
-        const decision = metrado.get(l.id)?.decision
-        return decision ? [[l.item, decision] as const] : []
+        const m = metrado.get(l.id)
+        if (!m?.decision || m.estado === 'SIN_SUSTENTO' || m.estado === 'POR_AUTORIZAR') return []
+        return [[l.item, { decision: m.decision, sustentado: m.sustentado_en ?? '' }] as const]
       }),
     )
   const hayAlgo = porAutorizar.length + sinSustento.length + autorizados.length > 0
@@ -152,7 +158,7 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
             espera={ahora(r)}
             verQuien={!autoriza || ahora(r)?.paso !== 'VISTO_DISENO'}
           />
-          <OtrosQueFrenan rq={r} items={de(r, ['SIN_SUSTENTO', 'RECHAZADO']).map((l) => l.item)} autoriza={autoriza} />
+          <OtrosQueFrenan rq={r} items={de(r, ['SIN_SUSTENTO', 'RECHAZADO']).map((l) => l.item)} />
           {autoriza ? (
             <VistoDelRequerimiento id={r.id} numero={r.numero} insumos={insumos} decisiones={decisiones(r)} />
           ) : (
@@ -167,8 +173,13 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
       {q ? (
         <SinDatos
           enTabla={false}
-          titulo={autoriza ? 'Nada de lo que espera tu visto coincide' : 'Nada de lo que espera el visto de Requerimientos coincide'}
-          descripcion={`Ningún requerimiento por autorizar coincide con «${q}». Prueba con otro código o borra la búsqueda.`}
+          // «Nada más»: lo que se acaba de decidir sigue arriba, y sí coincide.
+          titulo={autoriza ? `Nada más espera tu visto con «${q}»` : 'Nada de lo que espera el visto de Requerimientos coincide'}
+          descripcion={
+            autoriza
+              ? 'Prueba con otro código o borra la búsqueda.'
+              : `Ningún requerimiento por autorizar coincide con «${q}». Prueba con otro código o borra la búsqueda.`
+          }
         />
       ) : (
         <SinDatos
@@ -227,12 +238,12 @@ export default async function PaginaPorAutorizar({ searchParams }: PageProps<'/r
             <ListaQueSeDecide
               key={q}
               filas={filas}
-              comoQuedaron={Object.fromEntries(
-                abiertos.flatMap((r) => {
-                  const estado = decisiones(r)
-                  return estado ? [[r.id, { estado }]] : []
-                }),
-              )}
+              // También los que no tienen nada decidido, y los anulados: si la autorización dejó
+              // de valer, la tarjeta no puede seguir con lo que contestó aquí.
+              comoQuedaron={Object.fromEntries([
+                ...anulados.map((id) => [id, { estado: '' }]),
+                ...abiertos.map((r) => [r.id, { estado: decisiones(r) }]),
+              ])}
               vacia={vacia}
             />
           ) : filas.length === 0 ? (
@@ -338,13 +349,13 @@ const AUTORIZADOS_A_LA_VISTA = 20
  * Los otros insumos del mismo RQ que todavía esperan el sustento de quien pidió:
  * aunque autorices los de abajo, Almacén no lo revisa hasta que esos se resuelvan.
  */
-function OtrosQueFrenan({ rq, items, autoriza }: { rq: RequerimientoListado; items: number[]; autoriza: boolean }) {
+function OtrosQueFrenan({ rq, items }: { rq: RequerimientoListado; items: number[] }) {
   if (items.length === 0) return null
-  const cuales = items.length === 1 ? `El ítem ${items[0]}` : `Los ítems ${items.slice(0, -1).join(', ')} y ${items.at(-1)}`
+  const uno = items.length === 1
   return (
     <p className="border-t border-borde bg-aviso-suave px-4 py-2 text-sm text-texto" data-otros-frenan={rq.numero}>
-      {cuales} de {rq.numero} {items.length === 1 ? 'espera' : 'esperan'} todavía el sustento de quien pidió: aunque {autoriza ? 'autorices' : 'Requerimientos autorice'} lo de abajo,
-      Almacén lo revisa cuando {items.length === 1 ? 'ese se resuelva' : 'esos se resuelvan'}.
+      {uno ? `El ítem ${items[0]}` : `Los ítems ${listaDeItems(items)}`} de {rq.numero} {uno ? 'espera' : 'esperan'} todavía el sustento de quien pidió:
+      Almacén revisa el requerimiento cuando {uno ? 'ese se resuelva' : 'esos se resuelvan'}.
     </p>
   )
 }

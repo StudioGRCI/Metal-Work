@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { unaVez } from '@/lib/datos/una-vez'
-import { BUCKET_PLANILLA_DIARIA, REGLA_DE_LEY, porQueSinTaller, type ConceptoPlanilla, type ReglaHorasExtras, type SinTaller } from '@/lib/dominio/planilla-diaria'
+import { BUCKET_PLANILLA_DIARIA, REGLA_DE_LEY, comoQuedaronLasExtras, porQueSinTaller, type ConceptoPlanilla, type ReglaHorasExtras, type SinTaller } from '@/lib/dominio/planilla-diaria'
 import { createClient } from '@/lib/supabase/server'
 
 type Uno<T> = T | T[] | null
@@ -392,25 +392,22 @@ export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
   )
 }
 
-/** La persona y el día: la llave de una jornada con horas extras. */
-export const llaveDeLaJornada = (f: { trabajador_id: string; fecha: string }) => `${f.trabajador_id}-${f.fecha}`
-
 /**
- * Cuántas veces se anuló lo decidido de cada jornada. Con las horas ya decididas dice si
- * la que espera es la misma de antes o volvió a esperar: anulada, trae las mismas horas.
+ * Cómo quedó cada jornada decidida, para la fila que se queda en su sitio (`ListaQueSeDecide`).
+ * Aparte de «Lo decidido», que trae las 150 de fecha más nueva: la jornada atrasada que se
+ * acaba de decidir quedaba fuera, y la fila no decía que sus horas habían cambiado.
  */
-export async function vecesQueSeAnularonLasExtras(): Promise<Map<string, number>> {
+export async function extrasYaDecididas() {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('horas_extras_decisiones')
-    .select('trabajador_id, fecha')
-    .not('anulado_en', 'is', null)
-    .order('anulado_en', { ascending: false })
+    .select('trabajador_id, fecha, horas, horas_tramo1, horas_tramo2, decision, creado_en, anulado_en')
+    .order('creado_en', { ascending: false })
     .limit(1000)
-  if (error) throw new Error(`No se pudieron leer las decisiones anuladas de horas extras: ${error.message}`)
-  const veces = new Map<string, number>()
-  for (const f of data ?? []) veces.set(llaveDeLaJornada(f), (veces.get(llaveDeLaJornada(f)) ?? 0) + 1)
-  return veces
+  if (error) throw new Error(`No se pudo leer cómo quedaron las horas extras decididas: ${error.message}`)
+  return comoQuedaronLasExtras(
+    (data ?? []).map((d) => ({ ...d, horas: Number(d.horas), horas_tramo1: Number(d.horas_tramo1), horas_tramo2: Number(d.horas_tramo2) })),
+  )
 }
 
 /** El saldo de horas reservadas de cada persona que alguna vez tuvo. */

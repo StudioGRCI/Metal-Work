@@ -7,17 +7,24 @@ import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabl
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   decisionesHorasExtras,
+  extrasYaDecididas,
   horasExtrasPorDecidir,
-  llaveDeLaJornada,
   reglaHorasExtras,
   saldoDeHoras,
   usosDelSaldo,
-  vecesQueSeAnularonLasExtras,
-  type DecisionExtras,
   type ExtrasPorDecidir,
 } from '@/lib/datos/planilla-diaria'
 import { cobranConRecibo } from '@/lib/datos/rrhh'
-import { DECISION_EXTRAS, JORNADA_HORAS, montoExtras, valorHora, type ReglaHorasExtras } from '@/lib/dominio/planilla-diaria'
+import {
+  DECISION_EXTRAS,
+  horasQueSeDeciden,
+  JORNADA_HORAS,
+  llaveDeLaJornada,
+  montoExtras,
+  pedidoDeExtras,
+  valorHora,
+  type ReglaHorasExtras,
+} from '@/lib/dominio/planilla-diaria'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
@@ -26,18 +33,21 @@ import { AnularExtras, DecidirExtras, FormularioReglaExtras, LoQueValen, UsarSal
 
 export const metadata = { title: 'Horas extras' }
 
-/** Lo que se decide de una jornada, en un texto que se compara con lo que quedó decidido. */
-const horasQueSeDeciden = (horas: number, tramo1: number, tramo2: number) => [horas, tramo1, tramo2].join('|')
+type YaDecididas = Awaited<ReturnType<typeof extrasYaDecididas>>
 
-/** Las celdas de una jornada con horas extras por decidir: quién, cuántas, lo que valen y sus botones. */
-function CeldasDeExtras({ e, regla, decide }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; decide: boolean }) {
+/**
+ * Las celdas de una jornada con horas extras por decidir: quién, cuántas, lo que valen y, con
+ * `pedido` (cuál de los de esa jornada es), sus botones.
+ */
+function CeldasDeExtras({ e, regla, pedido }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; pedido?: string }) {
+  const decide = pedido !== undefined
   const pago = e.remuneracion === null ? null : montoExtras(valorHora(e.remuneracion), e.tramo1, e.tramo2, regla)
   // El recargo solo: lo que se paga de más que la hora normal.
   const recargo = e.remuneracion === null || pago === null ? null : Math.round((pago - valorHora(e.remuneracion) * (e.tramo1 + e.tramo2)) * 100) / 100
   return (
     <>
       <TD>
-        <p className="font-medium text-texto">{e.nombre}</p>
+        <p className="font-medium break-words text-texto">{e.nombre}</p>
         <p className="text-xs text-texto-suave">
           <span className="tabular">{fecha(e.fecha)}</span> · trabajó <span className="tabular">{horasCortas(e.horas_del_dia)}</span>
           {e.cargo && ` · ${e.cargo}`}
@@ -64,6 +74,9 @@ function CeldasDeExtras({ e, regla, decide }: { e: ExtrasPorDecidir; regla: Regl
       {decide && (
         <TD className="text-right">
           <DecidirExtras
+            // Otro pedido, otros botones: con los de antes, la que volvía a esperar seguía
+            // diciendo «ya quedó registrada», sin «Pagar» ni «Reservar».
+            key={pedido}
             fila={llaveDeLaJornada(e)}
             id={crypto.randomUUID()}
             trabajadorId={e.trabajador_id}
@@ -84,44 +97,40 @@ function CeldasDeExtras({ e, regla, decide }: { e: ExtrasPorDecidir; regla: Regl
 function TablaDeExtras({
   extras,
   regla,
-  decide,
-  decisiones,
-  vecesAnuladas,
+  yaDecididas,
   vacia,
 }: {
   extras: ExtrasPorDecidir[]
   regla: ReglaHorasExtras
-  decide: boolean
-  decisiones: DecisionExtras[]
-  vecesAnuladas: Map<string, number>
+  /** Solo para quien decide. */
+  yaDecididas: YaDecididas | null
   vacia: React.ReactNode
 }) {
-  const celdas = (e: ExtrasPorDecidir) => <CeldasDeExtras e={e} regla={regla} decide={decide} />
-  // De la más vieja a la más nueva: la última que sigue en pie es la que vale.
-  const vigentes = decisiones.filter((d) => !d.anulado_en).sort((a, b) => a.creado_en.localeCompare(b.creado_en))
   return (
     <Tabla className="table-fixed">
       <TablaCabecera>
         <tr>
           <TH>Persona y día</TH>
-          <TH className={decide ? 'w-28 text-right sm:w-72' : 'w-40 text-right sm:w-72'}>Extras</TH>
-          {decide && <TH className="w-32 text-right sm:w-60">Acción</TH>}
+          <TH className={yaDecididas ? 'w-24 text-right sm:w-72' : 'w-40 text-right sm:w-72'}>Extras</TH>
+          {yaDecididas && <TH className="w-32 text-right sm:w-60">Acción</TH>}
         </tr>
       </TablaCabecera>
       <tbody>
-        {decide ? (
+        {yaDecididas ? (
           <ListaQueSeDecide
             enTabla
-            filas={extras.map((e) => ({
-              id: llaveDeLaJornada(e),
-              pedido: `${e.extras - e.por_decidir}:${vecesAnuladas.get(llaveDeLaJornada(e)) ?? 0}`,
-              muestra: horasQueSeDeciden(e.por_decidir, e.tramo1, e.tramo2),
-              datos: { 'data-extras': e.nombre },
-              nodo: celdas(e),
-            }))}
-            comoQuedaron={Object.fromEntries(
-              vigentes.map((d) => [llaveDeLaJornada(d), { estado: d.decision, muestra: horasQueSeDeciden(d.horas, d.horas_tramo1, d.horas_tramo2) }]),
-            )}
+            filas={extras.map((e) => {
+              const id = llaveDeLaJornada(e)
+              const pedido = pedidoDeExtras(e.extras - e.por_decidir, yaDecididas.get(id)?.anuladas ?? 0)
+              return {
+                id,
+                pedido,
+                muestra: horasQueSeDeciden(e.por_decidir, e.tramo1, e.tramo2),
+                datos: { 'data-extras': e.nombre },
+                nodo: <CeldasDeExtras e={e} regla={regla} pedido={pedido} />,
+              }
+            })}
+            comoQuedaron={Object.fromEntries([...yaDecididas].map(([id, { quedo }]) => [id, quedo]))}
             vacia={vacia}
           />
         ) : extras.length === 0 ? (
@@ -129,7 +138,7 @@ function TablaDeExtras({
         ) : (
           extras.map((e) => (
             <TR key={llaveDeLaJornada(e)} data-extras={e.nombre}>
-              {celdas(e)}
+              <CeldasDeExtras e={e} regla={regla} />
             </TR>
           ))
         )}
@@ -143,14 +152,14 @@ export default async function PaginaHorasExtras() {
   const decide = editaComoRrhh(perfil, 'planilla_diaria.preparar')
   const hoy = hoyLima()
 
-  const [extras, saldos, decisiones, usos, regla, conReciboDe, vecesAnuladas] = await Promise.all([
+  const [extras, saldos, decisiones, usos, regla, conReciboDe, yaDecididas] = await Promise.all([
     horasExtrasPorDecidir(),
     saldoDeHoras(),
     decisionesHorasExtras(),
     usosDelSaldo(),
     reglaHorasExtras(),
     cobranConRecibo(),
-    vecesQueSeAnularonLasExtras(),
+    decide ? extrasYaDecididas() : null,
   ])
   const porDecidir = extras.filter((e) => !e.cobra_con_recibo)
   const conRecibo = extras.filter((e) => e.cobra_con_recibo)
@@ -185,9 +194,7 @@ export default async function PaginaHorasExtras() {
           <TablaDeExtras
             extras={porDecidir}
             regla={regla}
-            decide={decide}
-            decisiones={decisiones}
-            vecesAnuladas={vecesAnuladas}
+            yaDecididas={yaDecididas}
             vacia={
               <SinDatos
                 colSpan={columnas}
@@ -205,16 +212,14 @@ export default async function PaginaHorasExtras() {
               descripcion={
                 conRecibo.length > 0
                   ? `${horasCortas(conRecibo.reduce((n, e) => n + e.por_decidir, 0))} en ${conRecibo.length} ${conRecibo.length === 1 ? 'jornada' : 'jornadas'}. No van en la planilla: esperan al recibo que las sume.`
-                  : 'Nada por decidir. Las suyas no van en la planilla: esperan al recibo que las sume.'
+                  : 'Nada por decidir. Las que se pagan van en su recibo, no en la planilla.'
               }
               ayuda="Al cargar su recibo por honorarios se marca que el monto ya las suma, y dejan de esperar aquí. Si ese recibo no las lleva, siguen esperando al siguiente. También se pueden reservar para un permiso o un descanso."
             />
             <TablaDeExtras
               extras={conRecibo}
               regla={regla}
-              decide={decide}
-              decisiones={decisiones}
-              vecesAnuladas={vecesAnuladas}
+              yaDecididas={yaDecididas}
               vacia={<SinDatos colSpan={columnas} titulo="Nadie más espera su recibo" />}
             />
           </Tarjeta>

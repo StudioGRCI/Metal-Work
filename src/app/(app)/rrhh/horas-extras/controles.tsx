@@ -12,7 +12,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { useLoDecidido } from '@/components/ui/lista-que-se-decide'
 import { Ventana } from '@/components/ui/ventana'
-import { yaEntroLaPrimeraVez } from '@/lib/acciones'
+import { pudoHaberEntrado, yaEntroLaPrimeraVez } from '@/lib/acciones'
 import { DECISION_EXTRAS } from '@/lib/dominio/planilla-diaria'
 import { useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
@@ -28,8 +28,9 @@ export function LoQueValen({ fila, children }: { fila: string; children: React.R
 /** Cómo quedaron las horas de esa jornada: lo que contestó la base al decidirlas aquí, o lo que ella dice ahora. */
 function comoQuedaron({ estado, texto, cambio }: { estado: string | null; texto: string | null; cambio: boolean }) {
   const etiqueta = DECISION_EXTRAS[estado ?? '']?.etiqueta.toLowerCase()
-  if (!etiqueta) return 'Ya no esperan decisión.'
-  if (cambio) return `Cambiaron y quedaron decididas: ${etiqueta}. Mira cuántas en «Lo decidido».`
+  if (!etiqueta) return 'Ya no esperan decisión aquí.'
+  // Puede ser la decisión de antes: las horas que se sumaban se retiraron sin decidirse.
+  if (cambio) return 'Cambiaron mientras las mirabas: mira cómo quedaron en «Lo decidido».'
   return texto ?? `Ya decididas: ${etiqueta}.`
 }
 
@@ -123,8 +124,10 @@ export function DecidirExtras({
         </p>
       )}
       {error && (
+        // Corto: en el teléfono la columna es angosta y el aviso entero bajaba las filas 100 px.
+        // Tocar otra vez manda el mismo id: si había entrado, no decide dos veces.
         <p role="alert" className="text-right text-xs text-peligro">
-          {error}
+          {pudoHaberEntrado(error) ? 'No llegó la respuesta. Toca otra vez.' : error}
         </p>
       )}
     </div>
