@@ -257,7 +257,7 @@ export function TableroMateriales({
                     <div>
                       <p className="mb-2 text-xs font-semibold text-texto">Llegadas pendientes</p>
                       {compra.recojo === 'DEJADO' ? (
-                        <p className="mb-2 text-xs text-texto-suave">El conductor la dejó en el almacén. Valida el ingreso en el <Link href="/almacen/kardex" className="font-medium text-acento underline">kardex</Link>, sin volver a registrarlo.</p>
+                        <p className="mb-2 text-xs text-texto-suave">{compra.validacion === 'PENDIENTE' && <>El conductor la dejó en el almacén: su ingreso se valida en el <Link href="/almacen/kardex" className="font-medium text-acento underline">kardex</Link>, sin volver a registrarlo. </>}Lo que falta y llegue después se recibe en el <Link href={`/almacen/compras?vista=pendientes&q=${encodeURIComponent(compra.nombre)}`} className="font-medium text-acento underline">Control de compras</Link>.</p>
                       ) : recibeSinEntrega && (!compra.recojo || compra.recojo === 'POR_RECOGER') && pendientesCompra.every((compra) => !compra.entregado_almacen_en) ? (
                         <p className="mb-2 text-xs text-texto-suave" data-recibe-sin-entrega>
                           Logística todavía no marcó la entrega. Si ya llegó, recíbela en el{' '}
