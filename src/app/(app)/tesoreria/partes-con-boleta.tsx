@@ -60,6 +60,7 @@ export function PagarParte({
   const pago = useIdDelEnvio('pago_parte_boleta', undefined, documentoId)
   const [abierta, setAbierta] = useState(false)
   const [dia, setDia] = useState(hoy)
+  const [escrito, setEscrito] = useState<string | null>(null)
   const avisar = useAvisoDeLaCaja()
 
   async function pagar(_previo: unknown, datos: FormData): Promise<ResultadoAccion> {
@@ -92,6 +93,7 @@ export function PagarParte({
         onClick={() => {
           avisar(null)
           setDia(hoy)
+          setEscrito(null)
           pago.abrir()
           setAbierta(true)
         }}
@@ -121,6 +123,7 @@ export function PagarParte({
             <Campo etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`} htmlFor={campo('monto')} requerido>
               <ImportePropuesto
                 saldo={saldo}
+                alEscribir={setEscrito}
                 id={campo('monto')}
                 name="monto"
                 type="number"
@@ -135,7 +138,7 @@ export function PagarParte({
             <Campo etiqueta="N.º de operación" htmlFor={campo('operacion')} ayuda="El que da el banco, si lo hay.">
               <Entrada id={campo('operacion')} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} prefijo={`parte-${documentoId}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? saldo} prefijo={`parte-${documentoId}`} />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />

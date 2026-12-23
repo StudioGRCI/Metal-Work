@@ -163,8 +163,10 @@ export async function avanzarOrdenServicio(_previo: unknown, formulario: FormDat
 /**
  * Corrige el código interno o la detracción de una OS. El código lo cambia
  * Logística (`compras.crear`) hasta la conformidad; la detracción, Logística o
- * Contabilidad (`compras.detraccion`) hasta que se anula. Mismos permisos que
- * `corregir_orden_servicio`, que decide cuál toca.
+ * Contabilidad (`compras.detraccion`) hasta que Tesorería la deposita o paga la
+ * orden; de ahí en más, solo el motivo de la «no sujeta». Mismos permisos que
+ * `corregir_orden_servicio`, que decide cuál toca. La ventana que ya no cambia
+ * la detracción no la manda: la base deja la que tiene.
  */
 export async function corregirOrdenServicio(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
   const perfil = await exigirSesion()
@@ -176,7 +178,7 @@ export async function corregirOrdenServicio(_previo: unknown, formulario: FormDa
     .object({
       id: z.guid(),
       codigo_interno: z.string().trim().max(60, CODIGO_INTERNO_LARGO),
-      detraccion,
+      detraccion: formulario.has('detraccion') ? detraccion : z.literal(''),
       motivo_detraccion: z.string().trim(),
     })
     .safeParse({
@@ -195,7 +197,7 @@ export async function corregirOrdenServicio(_previo: unknown, formulario: FormDa
   const { error } = await supabase.rpc('corregir_orden_servicio', {
     p_id: d.id,
     p_codigo_interno: d.codigo_interno || null,
-    p_detraccion: d.detraccion,
+    p_detraccion: d.detraccion || null,
     p_motivo_detraccion: d.detraccion === NO_SUJETA ? d.motivo_detraccion : null,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }

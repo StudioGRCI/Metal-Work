@@ -231,7 +231,7 @@ export function DevolvioLaNota({ nota, hoy, cuentas }: { nota: NotaParaUsar; hoy
             <Campo etiqueta="N.º de operación" htmlFor={campo('operacion')} ayuda="El del abono en el estado de cuenta; si te lo devolvieron en efectivo, déjalo vacío.">
               <Entrada id={campo('operacion')} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={nota.moneda} tipo="devolucion" dia={dia} prefijo={`reembolso-${nota.id}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={nota.moneda} tipo="devolucion" dia={dia} monto={monto} prefijo={`reembolso-${nota.id}`} />
           </div>
           <Campo etiqueta="Constancia de la devolución" htmlFor={campo('archivo')} requerido ayuda="La transferencia, el voucher del depósito o la foto del recibo firmado.">
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
