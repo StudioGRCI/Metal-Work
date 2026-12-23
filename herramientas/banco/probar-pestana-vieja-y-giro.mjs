@@ -8702,14 +8702,16 @@ if (corre('3')) {
   // vuelve a ser «de antes» con los disparadores apagados, como hace
   // probar-documentos-al-elegir. Antes la parte solo pasaba si esa suite había
   // corrido (vigesimonovena pasada).
-  const [orden] = await consulta(`select id, plan_etapas_manual from ordenes_trabajo where numero = '0001-2026'`)
+  // Y la unidad con código lleva sus reportes en su código (#454): mientras dura
+  // la parte, la orden queda sin su unidad, y al final se le devuelve.
+  const [orden] = await consulta(`select id, plan_etapas_manual, unidad_id from ordenes_trabajo where numero = '0001-2026'`)
   const sinDisparadores = async (sql, valores) => {
     await consulta('begin')
     await consulta('set local session_replication_role = replica')
     await consulta(sql, valores)
     await consulta('commit')
   }
-  if (orden?.plan_etapas_manual) await sinDisparadores(`update public.ordenes_trabajo set plan_etapas_manual = false where id = $1`, [orden.id])
+  await sinDisparadores(`update public.ordenes_trabajo set plan_etapas_manual = false, unidad_id = null where id = $1`, [orden?.id])
   // La cuenta y la actividad, como postgres lo que no tiene pantalla en el banco
   // (no hay cuentas OPERARIO) y con la sesión de Diseño la actividad, que pasa
   // por su disparador. Peso 0: no mueve el avance de la orden.
@@ -8814,6 +8816,7 @@ if (corre('3')) {
     comprobar(errores.length === 0, `[Operario] sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
     await contexto.close()
   } finally {
+    await sinDisparadores(`update public.ordenes_trabajo set unidad_id = $2 where id = $1`, [orden?.id, orden?.unidad_id])
     await sinDisparadores(`update public.usuarios set activo = false where correo = $1`, [CUENTAS.operario])
   }
 }
