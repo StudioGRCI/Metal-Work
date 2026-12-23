@@ -42,9 +42,20 @@
 -- las escriben: así avisa también el paso que se dé por otro camino, y ninguna
 -- función de otro trabajo se pisa. Un aviso que falla no detiene el paso que lo
 -- origina: deja un «warning» en el registro de la base, como fn_avisos_cumplidos.
--- Idempotente. Va después de 20270115510000 y de 20270104100000: el texto del cobro
--- anulado cuenta con su regla (se anula primero el que dejó cobrada la factura). Checks 599, 600 y 601.
+-- Idempotente. Va después de 20270115510000 y de dos de números menores, que se detiene a pedir:
+--   · 20270103100000: al corregir el código de una unidad, sus avisos pasan al nuevo.
+--   · 20270104100000: se anula primero el cobro que dejó cobrada la factura.
+-- Checks 599, 600 y 601.
 -- =============================================================================
+
+do $$ begin
+  if to_regprocedure('public.fn_unidad_avisa_su_codigo_corregido()') is null
+     or not exists (select 1 from pg_proc p
+                     where p.oid = to_regprocedure('public.anular_cobro_factura(uuid,text)')
+                       and position('canceló la factura contando este' in p.prosrc) > 0) then
+    raise exception 'A la base le falta la migración 20270103100000 o la 20270104100000: aplícalas antes.';
+  end if;
+end $$;
 
 -- 0. Corregir una función por su trozo (la misma ayuda de 20270115510000) ----------------------
 
@@ -411,7 +422,7 @@ comment on function public.codigos_por_facturar(uuid) is
   'Los códigos de una cotización que esperan su factura, con la cuenta de facturacion_pendientes. Solo la usan los avisos. Migración 20270115520000.';
 revoke all on function public.codigos_por_facturar(uuid) from public, anon, authenticated;
 
-create or replace function public.avisar_por_facturar(p_orden uuid, p_factura_anulada uuid, p_codigo_de_antes text)
+create or replace function public.avisar_por_facturar(p_orden uuid, p_factura_anulada uuid)
 returns void
 language plpgsql
 security definer
@@ -438,10 +449,10 @@ begin
     return;
   end if;
   perform public.notificar_a_permiso('contabilidad.facturar', 'Por facturar: ' || t.codigo,
-    coalesce((select 'Se anuló la factura ' || f.numero || ': su código espera otra. Motivo: '
+    -- Con el número de la OT: por él reconoce 20270103100000 los avisos de un código que se corrige.
+    coalesce((select 'Se anuló la factura ' || f.numero || ': la OT ' || t.numero || ' espera otra. Motivo: '
                        || public.resumen_para_aviso(f.motivo_anulacion, 200) || ' '
                 from public.facturas_venta f where f.id = p_factura_anulada),
-             'Se corrigió el código de la OT ' || t.numero || ': antes era ' || p_codigo_de_antes || '. ',
              'La OT ' || t.numero || ' ya tiene su código. ')
       || 'Es de la cotización ' || t.cotizacion_numero
       || case when t.cantidad_unidades > 1 then ' (unidad ' || t.unidad || ' de ' || t.cantidad_unidades || ')' else '' end
@@ -449,9 +460,9 @@ begin
     '/contabilidad/facturacion', 'cotizaciones_pdf', t.cotizacion, public.usuario_actual());
 end;
 $$;
-comment on function public.avisar_por_facturar(uuid, uuid, text) is
-  'A Contabilidad (contabilidad.facturar), que la unidad de esa OT ya se puede facturar, si le falta; con la factura que se anuló o el código de antes, si fue por eso. La llama fn_avisa_por_facturar. Migración 20270115520000.';
-revoke all on function public.avisar_por_facturar(uuid, uuid, text) from public, anon, authenticated;
+comment on function public.avisar_por_facturar(uuid, uuid) is
+  'A Contabilidad (contabilidad.facturar), que la unidad de esa OT ya se puede facturar, si le falta; con la factura que se anuló, si fue por eso. La llama fn_avisa_por_facturar. Migración 20270115520000.';
+revoke all on function public.avisar_por_facturar(uuid, uuid) from public, anon, authenticated;
 
 create or replace function public.fn_avisa_por_facturar()
 returns trigger
@@ -464,20 +475,23 @@ begin
     case tg_table_name
     when 'ordenes_trabajo' then
       if new.cotizacion_pdf_id is not null and new.unidad_id is not null and new.estado <> 'ANULADA' then
-        perform public.avisar_por_facturar(new.id, null, null);
+        perform public.avisar_por_facturar(new.id, null);
       end if;
-    -- El código que se le puso o se le corrigió a la unidad después de su OT.
+    -- El código que se le quitó a la unidad, o que se le puso después de su OT. Si se corrige, su
+    -- aviso ya pasó al nuevo (`fn_unidad_avisa_su_codigo_corregido`, que corre antes).
     when 'unidades' then
       if public.normalizar_codigo_interno(new.codigo_interno) is not distinct from public.normalizar_codigo_interno(old.codigo_interno) then
         return null;
       end if;
       perform public.cerrar_avisos_cumplidos('cotizaciones_pdf', o.cotizacion_pdf_id) from public.ordenes_trabajo o
         where o.unidad_id = new.id and o.cotizacion_pdf_id is not null;
-      perform public.avisar_por_facturar(o.id, null, public.normalizar_codigo_interno(old.codigo_interno)) from public.ordenes_trabajo o
-        where o.unidad_id = new.id and o.cotizacion_pdf_id is not null and o.estado <> 'ANULADA';
+      if public.normalizar_codigo_interno(old.codigo_interno) is null then
+        perform public.avisar_por_facturar(o.id, null) from public.ordenes_trabajo o
+          where o.unidad_id = new.id and o.cotizacion_pdf_id is not null and o.estado <> 'ANULADA';
+      end if;
     -- La factura se anuló: lo que cubría vuelve a esperar la suya.
     when 'facturas_venta' then
-      perform public.avisar_por_facturar(o.id, new.id, null)
+      perform public.avisar_por_facturar(o.id, new.id)
          from public.facturas_venta_unidades p
          join public.ordenes_trabajo o on o.cotizacion_pdf_id = new.cotizacion_pdf_id and o.estado <> 'ANULADA'
                                       and coalesce(o.numero_de_unidad, 1) = p.numero_de_unidad
@@ -502,8 +516,9 @@ create trigger trg_avisa_por_facturar
   for each row when (new.cotizacion_pdf_id is distinct from old.cotizacion_pdf_id or new.unidad_id is distinct from old.unidad_id
                      or new.numero_de_unidad is distinct from old.numero_de_unidad)
   execute function public.fn_avisa_por_facturar();
-drop trigger if exists trg_avisa_por_facturar on public.unidades;
-create trigger trg_avisa_por_facturar
+-- El nombre va después de `trg_unidad_avisa_su_codigo_corregido`: corren por orden alfabético.
+drop trigger if exists trg_unidad_por_facturar on public.unidades;
+create trigger trg_unidad_por_facturar
   after update on public.unidades
   for each row when (new.codigo_interno is distinct from old.codigo_interno)
   execute function public.fn_avisa_por_facturar();

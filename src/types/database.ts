@@ -19275,7 +19275,6 @@ export type Database = {
         Args: {
           p_orden: string | null
           p_factura_anulada: string | null
-          p_codigo_de_antes: string | null
         }
         Returns: null
       }

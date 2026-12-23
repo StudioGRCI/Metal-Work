@@ -205,8 +205,8 @@ begin
   values ('facturas-venta', v_ruta, pg_temp.txt('conta'), '{"mimetype": "application/pdf", "size": 900}');
   perform pg_temp.como('conta');
   set local role authenticated;
-  perform public.registrar_factura_venta(pg_temp.id(p_factura), pg_temp.id(p_cot), p_numero, pg_temp.txt('hoy')::date, pg_temp.txt('hoy')::date + 30,
-    'PEN', p_total, p_concepto, v_ruta, 'f.pdf');
+  perform public.registrar_factura_venta_de_unidad(pg_temp.id(p_factura), pg_temp.id(p_cot), p_numero, pg_temp.txt('hoy')::date, pg_temp.txt('hoy')::date + 30,
+    'PEN', p_total, p_concepto, v_ruta, 'f.pdf', 1);
   perform pg_temp.cierre();
   reset role;
 end $$;
@@ -221,7 +221,7 @@ reset role;
 select test.afirmar(pg_temp.sin_leer('conta', 'Por facturar: ' || pg_temp.txt('cod_ot1')) = 0
     and (select count(*) from public.notificaciones where usuario_id = pg_temp.id('admin') and leida_en is null
           and titulo = 'Por facturar: ' || pg_temp.txt('cod_ot1')
-          and cuerpo = 'Se anuló la factura E001-5992: su código espera otra. Motivo: Salió con el RUC equivocado. Es de la cotización QA-599-c1, de QA CLIENTE 599 S.A.C.') = 1,
+          and cuerpo = 'Se anuló la factura E001-5992: la OT ' || pg_temp.txt('num_ot1') || ' espera otra. Motivo: Salió con el RUC equivocado. Es de la cotización QA-599-c1, de QA CLIENTE 599 S.A.C.') = 1,
   'anulada la factura, el saldo vuelve a esperar la suya: no se le repite a quien la anuló, y al resto le llega');
 
 -- El código que llega después de la OT, y la venta de dos unidades.
@@ -238,14 +238,44 @@ do $$ begin
 end $$;
 select pg_temp.le_llega('conta', 'Por facturar: ' || pg_temp.txt('cod_ot2'), '/contabilidad/facturacion', '%QA-599-c2 (unidad 1 de 2), de QA CLIENTE 599 S.A.C.');
 
--- El código que se corrige: queda por facturar con el nuevo, no con los dos.
+-- El código que se corrige: su aviso sin leer pasa al nuevo (20270103100000), y quien ya lo leyó recibe
+-- uno solo que lo dice. Nunca dos por lo mismo.
 savepoint corregido;
+create function pg_temp.corrige_el_codigo(p_nuevo text) returns void language sql as $$
+  select pg_temp.como('admin');
+  update public.unidades set codigo_interno = p_nuevo where id = (select unidad_id from public.ordenes_trabajo where id = pg_temp.id('ot2'));
+$$;
+create function pg_temp.lo_que_tiene(p_quien text) returns text language sql volatile as $$
+  select string_agg(titulo || ' = ' || cuerpo, ' | ' order by titulo) from public.notificaciones
+   where usuario_id = pg_temp.id(p_quien) and leida_en is null and origen_id in (pg_temp.id('c2'), pg_temp.id('ot2'))
+$$;
+savepoint antes_de_corregir;
+select pg_temp.corrige_el_codigo('QA599H SR/2');
+select test.afirmar(pg_temp.lo_que_tiene('conta') = 'Por facturar: ' || public.normalizar_codigo_interno('QA599H SR/2') || ' = La OT ' || pg_temp.txt('num_ot2')
+    || ' ya tiene su código. Es de la cotización QA-599-c2 (unidad 1 de 2), de QA CLIENTE 599 S.A.C.',
+  'corregido el código, a Contabilidad le queda el mismo aviso con el nuevo: ' || coalesce(pg_temp.lo_que_tiene('conta'), 'nada'));
+rollback to savepoint antes_de_corregir;
+update public.notificaciones set leida_en = now() where usuario_id = pg_temp.id('conta') and leida_en is null;
+select pg_temp.corrige_el_codigo('QA599H SR/2');
+select test.afirmar(pg_temp.lo_que_tiene('conta') like 'El código ' || pg_temp.txt('cod_ot2') || ' ahora es ' || public.normalizar_codigo_interno('QA599H SR/2') || ' = %'
+    and pg_temp.lo_que_tiene('conta') not like '% | %',
+  'si ya lo había leído, uno solo que dice cuál es ahora: ' || coalesce(pg_temp.lo_que_tiene('conta'), 'nada'));
+rollback to savepoint antes_de_corregir;
+-- El de la factura anulada nombra su OT: por ella pasa al código nuevo.
+select pg_temp.facturar('f9', 'c2', 'E001-5999', 5900, 'La primera unidad');
+select test.afirmar(pg_temp.lo_que_tiene('conta') is null, 'facturada la unidad, no queda nada: ' || coalesce(pg_temp.lo_que_tiene('conta'), ''));
 select pg_temp.como('admin');
-update public.unidades set codigo_interno = 'QA599H SR/2' where id = (select unidad_id from public.ordenes_trabajo where id = pg_temp.id('ot2'));
-select test.afirmar((select array_agg(titulo) from public.notificaciones where usuario_id = pg_temp.id('conta') and leida_en is null and origen_id = pg_temp.id('c2'))
-    = array['Por facturar: ' || public.normalizar_codigo_interno('QA599H SR/2')], 'corregido el código, a Contabilidad le queda por facturar solo el nuevo');
-select pg_temp.le_llega('conta', 'Por facturar: ' || public.normalizar_codigo_interno('QA599H SR/2'), '/contabilidad/facturacion',
-  'Se corrigió el código de la OT ' || pg_temp.txt('num_ot2') || ': antes era ' || pg_temp.txt('cod_ot2') || '. Es de la cotización QA-599-c2 (unidad 1 de 2), %');
+set local role authenticated;
+select public.anular_factura_venta(pg_temp.id('f9'), 'Salió con el RUC equivocado');
+reset role;
+select pg_temp.corrige_el_codigo('QA599H SR/2');
+select test.afirmar(pg_temp.lo_que_tiene('conta') like '%Por facturar: ' || public.normalizar_codigo_interno('QA599H SR/2') || ' = Se anuló la factura E001-5999: la OT '
+    || pg_temp.txt('num_ot2') || ' espera otra.%' and pg_temp.lo_que_tiene('conta') not like '%Por facturar: ' || pg_temp.txt('cod_ot2') || '%',
+  'el de la factura anulada también pasa al nuevo: ' || coalesce(pg_temp.lo_que_tiene('conta'), 'nada'));
+rollback to savepoint antes_de_corregir;
+-- Sin código no se puede facturar.
+select pg_temp.corrige_el_codigo(null);
+select test.afirmar(pg_temp.lo_que_tiene('conta') is null, 'sin código, no queda por facturar: ' || coalesce(pg_temp.lo_que_tiene('conta'), ''));
 rollback to savepoint corregido;
 
 -- La OT que pasa a otro comprador: lo que falta facturar es de la venta nueva.
