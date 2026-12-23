@@ -219,7 +219,7 @@ try {
     const tarjeta = await verCaja(pagina, menos(4))
     const fila = filaDe(tarjeta, DEPOSITO)
     const textoFila = limpio(await fila.innerText())
-    comprobar(textoFila.includes(`Es «${suyo[0].detalle}»`) && textoFila.includes('Se anula en: Cuentas por cobrar'), `en Caja diaria la fila dice de qué cobro es: «${textoFila}»`)
+    comprobar(textoFila.includes(`Es «${suyo[0].detalle}»`) && textoFila.includes('Está en: Cuentas por cobrar') && !textoFila.includes('Para anularlo'), `en Caja diaria, con el día cerrado, la fila dice de qué cobro es: «${textoFila}»`)
     await contexto.close()
   }
 
@@ -262,7 +262,7 @@ try {
     const tarjeta = await verCaja(pagina, hoy)
     const fila = filaDe(tarjeta, JUNTOS)
     const partes = (await fila.locator('[data-documento-de-lo-anotado]').allInnerTexts()).map(limpio)
-    comprobar(partes.length === 2 && partes[0].includes('S/ 300.00') && partes[1].includes('S/ 200.00') && partes.every((x) => x.includes('Se anula en: Gastos del mes')), `la fila dice sus dos gastos: ${partes.map((x) => `«${x}»`).join(' y ')}`)
+    comprobar(partes.length === 2 && partes[0].includes('S/ 300.00') && partes[1].includes('S/ 200.00') && partes.every((x) => x.includes('Para anularlo aquí, anula antes ese pago en: Gastos del mes')), `la fila dice sus dos gastos: ${partes.map((x) => `«${x}»`).join(' y ')}`)
     comprobar((await fila.locator('[data-anular-movimiento]').count()) === 0 && (await filaDe(tarjeta, 'Recibo del agua').locator('[data-anular-movimiento]').count()) === 1, 'ya no se anula suelto; el que no es de nadie, sí')
     await fila.scrollIntoViewIfNeeded()
     await retratar(pagina, 'caja-diaria-1440')
@@ -280,6 +280,8 @@ try {
     const despues = await tomados(juntos)
     comprobar((await gastoDe(ALQUILER)).estado === 'ANULADO' && despues[0].anulado && !despues[1].anulado, 'anulado el alquiler, se suelta su parte y la de la luz no')
     comprobar((await enLaCuenta()).neto === antes.neto, 'el egreso anotado a mano sigue en la caja')
+    const aMedias = limpio(await filaDe(await verCaja(pagina, hoy), JUNTOS).innerText())
+    comprobar(aMedias.includes('Quedan S/ 300.00 sin documento.'), `y su fila dice cuánto le falta: «${aMedias}»`)
     await contexto.close()
   }
 
@@ -323,6 +325,11 @@ try {
     await tresToques(v.getByRole('button', { name: 'Registrar pago' }))
     await cerrada(pagina)
     const [suyo] = await tomados(delSoat)
+    // El botón de la póliza se va con su fila: el aviso sigue en la barra de arriba.
+    const aviso = pagina.locator('[data-aviso-caja]')
+    await aviso.waitFor({ state: 'attached', timeout: 15000 })
+    await pagina.waitForTimeout(1500)
+    comprobar(limpio((await aviso.count()) ? await aviso.textContent() : '').includes('Pago registrado con su comprobante.'), 'pagada la póliza, el aviso sigue aunque su botón ya no esté')
     comprobar(suyo?.origen === 'PAGO_ACTIVO' && suyo.monto === 180 && (await enLaCuenta()).neto === antes.neto, `el SOAT es el egreso que ya anotó («${suyo?.detalle}») y la caja sigue igual`)
     await pagina.reload({ waitUntil: 'networkidle' })
     const pago = pagina.locator(`[data-pago-activo="${suyo.origen_id}"]`)
@@ -423,16 +430,13 @@ try {
     const tarjeta = await verCaja(pagina, hoy)
     const fila = filaDe(tarjeta, JUNTOS)
     const t = limpio(await fila.innerText())
-    comprobar(t.includes('Viene de: Gastos del mes') && !t.includes('Se anula en') && (await tarjeta.locator('[data-anular-movimiento]').count()) === 0, `Gerencia lo ve sin botones: «${t}»`)
+    comprobar(t.includes('Está en: Gastos del mes') && !t.includes('Para anularlo') && (await tarjeta.locator('[data-anular-movimiento]').count()) === 0, `Gerencia lo ve sin botones: «${t}»`)
     await contexto.close()
   }
   {
     const { pagina, contexto } = await abrir('contabilidad')
     await pagina.goto(`${BASE}/costos/gastos-generales`, { waitUntil: 'networkidle' })
-    if (!pagina.url().includes('/sin-permiso')) {
-      const fila = pagina.locator('tr', { hasText: LUZ })
-      comprobar((await fila.count()) === 1 && !limpio(await fila.innerText()).includes(BANCO), 'Contabilidad ve el gasto y no de qué cuenta salió: la caja no es suya')
-    }
+    comprobar(pagina.url().includes('/sin-permiso'), 'Contabilidad no abre Gastos del mes: lo registra Tesorería y lo consultan Administración y Gerencia')
     await contexto.close()
   }
 

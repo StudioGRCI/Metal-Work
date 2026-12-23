@@ -272,7 +272,9 @@ export function CuentaDeLaCaja({
             : iguales.length > 0
               ? [cualYaNoCalza, preguntaDeLoAnotado(tipo, iguales.length)].filter(Boolean).join(' ')
               : yaNoCalza
-                ? `${cualYaNoCalza} Corrígelo, o di que ${ESTE[tipo]} es ${tipo === 'devolucion' ? 'otra' : 'otro'}${parte.length > 0 ? ' aquí abajo' : ''}.`
+                ? esOtro
+                  ? cualYaNoCalza
+                  : `${cualYaNoCalza} Corrígelo, o di que ${ESTE[tipo]} es ${tipo === 'devolucion' ? 'otra' : 'otro'}${parte.length > 0 ? ' aquí abajo' : ''}.`
                 : parte.length > 0
                   ? `Hay ${masGrande}: debajo puedes decir si ${ESTE[tipo]} es parte de él.`
                   : ''}

@@ -233,7 +233,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                     )}
                   </TD>
                   <TD className="hidden max-w-72 md:table-cell">
-                    <span className="line-clamp-2 text-sm">{g.descripcion}</span>
+                    <span className="block text-sm break-words">{g.descripcion}</span>
                     {anulado && (
                       <span className="mt-1 block text-xs text-peligro">
                         Anulado{nombreDe(g.anulador) ? ` por ${nombreDe(g.anulador)}` : ''} el {fechaHora(g.anulado_en)}: {g.motivo_anulacion}

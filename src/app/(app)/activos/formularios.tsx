@@ -15,7 +15,7 @@ import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { ACEPTA_ARCHIVO_ACTIVO, BUCKET_ACTIVOS, TIPO_ACTIVO, TIPOS_ARCHIVO_ACTIVO } from '@/lib/dominio/activos'
-import { monedaDeCuenta, type CuentaParaPagar } from '@/lib/dominio/caja'
+import { avisoDeCajaPideAtencion, monedaDeCuenta, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MARGEN_DEL_PAGO } from '@/lib/dominio/detraccion'
 import type { ClaveDelEnvio } from '@/lib/dominio/envios'
 import { MAXIMO_MB_FINANZAS } from '@/lib/dominio/finanzas'
@@ -449,7 +449,8 @@ export function AvisoDelPago({ clave, className = '' }: { clave: string; classNa
   // El texto va con la vez del pago: el segundo pago dice lo mismo y, sin
   // cambiar de nodo, el lector de pantalla no lo volvía a leer.
   return (
-    <p role="status" data-aviso-del-pago className={aviso ? `text-sm text-exito ${className}` : 'sr-only'}>
+    <p role="status" data-aviso-del-pago
+      className={aviso ? `text-sm ${avisoDeCajaPideAtencion(aviso.mensaje) ? 'text-aviso' : 'text-exito'} ${className}` : 'sr-only'}>
       {aviso && <span key={aviso.vez}>{aviso.mensaje}</span>}
     </p>
   )
@@ -482,6 +483,8 @@ export function RegistrarPago({ activoId, activo, destinos, cuentas, inicial, lu
   const [destino, setDestino] = useState(inicial ?? destinos[0]?.valor ?? '')
   const elegidoAlEnviar = useRef('')
   const [, setAviso] = useEstadoCompartido<AvisoPagado | null>(avisoEn, null)
+  // En la ficha, el botón de la póliza pagada se va con su fila: qué pasó en la caja lo dice la página, como al anular.
+  const avisar = useAvisoDeLaCaja()
   const a = useAlta('pago_activo', (datos, id, salio) => {
     elegidoAlEnviar.current = destinos.find((d) => d.valor === datos.get('destino'))?.etiqueta ?? ''
     datos.set('compilacion', laCompilacionDeLaPestana() ?? '')
@@ -489,7 +492,7 @@ export function RegistrarPago({ activoId, activo, destinos, cuentas, inicial, lu
   },
   `${activoId}:${lugar}`,
   // En la lista se dice de qué fue, porque la fila ya no está para decirlo.
-  avisoEn ? (mensaje) => setAviso({ mensaje: `${activo} · ${elegidoAlEnviar.current} — ${mensaje}`, vez: Date.now() }) : undefined)
+  avisoEn ? (mensaje) => setAviso({ mensaje: `${activo} · ${elegidoAlEnviar.current} — ${mensaje}`, vez: Date.now() }) : avisar)
   const elegido = destinos.find((d) => d.valor === destino)
   // Lo elegido ya no está por pagar (la póliza se pagó o se anuló con la ventana abierta): el desplegable mostraba y
   // mandaba la primera opción, y lo del SOAT quedaba en el seguro (auditoría del 2026-12-23). Se elige otra vez.
@@ -538,7 +541,6 @@ export function RegistrarPago({ activoId, activo, destinos, cuentas, inicial, lu
         aria-label={`${texto}: ${activo}${delQue ? ` · ${delQue}` : ''}`} data-registrar-pago-activo={inicial ?? ''}>
         <HandCoins aria-hidden className="size-4" />{texto}
       </Boton>
-      {!avisoEn && <Listo resultado={a.resultado} />}
       <Ventana abierta={a.abierta} alCerrar={a.cerrar} titulo={`${esCobro ? 'Cobro' : 'Pago'}: ${activo}`}
         descripcion={esCobro
           ? 'Con su comprobante: el depósito o la constancia de la transferencia del comprador.'

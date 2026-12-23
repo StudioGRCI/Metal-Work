@@ -552,6 +552,10 @@ function BloqueDeCuenta({ cuenta: c, dia, hoy, movimientos, reabiertos, abiertas
   )
 }
 
+/** Cómo se nombra lo que hay que anular antes que lo anotado a mano. */
+const loDelDocumento = (origen: string, tipo: MovimientoDelDia['tipo']) =>
+  tipo === 'EGRESO' ? 'ese pago' : ['DEVOLUCION_ORDEN_COMPRA', 'REEMBOLSO_NOTA_CREDITO'].includes(origen) ? 'esa devolución' : 'ese cobro'
+
 function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }: {
   movimiento: MovimientoDelDia
   moneda: 'PEN' | 'USD'
@@ -566,6 +570,8 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
   const anulable = !anulado && abierta && (transferencia || (mov.origen === 'MANUAL' && mov.documentos.length === 0))
   const enElTelefono = [mov.codigo_interno, mov.operacion && `Op. ${mov.operacion}`, mov.registrado_por].filter(Boolean).join(' · ')
   const tachado = anulado ? 'line-through' : ''
+  // Lo que todavía no es de ningún documento, al céntimo.
+  const sinDocumento = mov.documentos.length === 0 ? 0 : Math.round(mov.monto * 100) - mov.documentos.reduce((suma, d) => suma + Math.round(d.monto * 100), 0)
   return (
     <TR className={anulado ? 'text-texto-suave' : undefined}>
       <TD className="max-w-xs">
@@ -602,8 +608,8 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
           <span key={d.id} className="block text-xs text-texto-suave" data-documento-de-lo-anotado>
             Es «{d.detalle}»{Math.round(d.monto * 100) < Math.round(mov.monto * 100) && <> · <span className="tabular whitespace-nowrap">{moneda(d.monto, m)}</span></>}
             {d.pantalla && (
-              <span className="flex min-h-11 items-center md:block md:min-h-0">
-                {lleva ? 'Se anula en:' : 'Viene de:'}&nbsp;
+              <span className="flex min-h-11 flex-wrap items-center md:block md:min-h-0">
+                {lleva && !anulado && abierta ? `Para anularlo aquí, anula antes ${loDelDocumento(d.origen, mov.tipo)} en:` : 'Está en:'}&nbsp;
                 <Link href={d.pantalla.ruta} className="text-acento underline underline-offset-2">
                   {d.pantalla.nombre}
                 </Link>
@@ -611,6 +617,11 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
             )}
           </span>
         ))}
+        {!anulado && sinDocumento > 0 && (
+          <span className="block text-xs text-texto-suave" data-queda-sin-documento>
+            Quedan <span className="tabular whitespace-nowrap">{moneda(sinDocumento / 100, m)}</span> sin documento.
+          </span>
+        )}
         {mov.tipo_cambio && <span className="block text-xs text-texto-suave">Cambio {numero(mov.tipo_cambio, 4)}</span>}
         {anulado && (
           <span className="block text-xs text-peligro">

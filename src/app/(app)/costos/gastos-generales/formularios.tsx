@@ -13,7 +13,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
-import { monedaDeCuenta, type CuentaParaPagar } from '@/lib/dominio/caja'
+import { avisoDeCajaPideAtencion, monedaDeCuenta, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
 
@@ -101,7 +101,7 @@ export function NuevoGastoDelMes({ conceptos, cuentas, hoy, mes }: {
         <Plus aria-hidden className="size-4" />Registrar gasto
       </Boton>
       {/* Siempre montada: la región que nace con su texto no se anuncia. */}
-      <p role="status" className={resultado?.ok ? 'mt-2 basis-full text-sm text-exito' : 'sr-only'}>
+      <p role="status" className={resultado?.ok ? `mt-2 basis-full text-sm ${avisoDeCajaPideAtencion(resultado.mensaje ?? '') ? 'text-aviso' : 'text-exito'}` : 'sr-only'}>
         {resultado?.ok ? resultado.mensaje : ''}
       </p>
       <Ventana

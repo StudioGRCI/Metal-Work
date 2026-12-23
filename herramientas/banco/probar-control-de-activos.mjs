@@ -304,7 +304,7 @@ try {
     comprobar(limpio(await v.locator('h2').first().innerText()).startsWith('Cobro:'), 'la ventana dice que es un cobro')
     await v.locator('select[name="caja_id"]').selectOption(caja.id)
     await v.getByRole('button', { name: 'Registrar cobro' }).click()
-    await pagina.getByText('Cobro registrado con su comprobante.').waitFor({ timeout: 20000 })
+    await pagina.locator('[data-aviso-caja]', { hasText: 'Cobro registrado con su comprobante.' }).waitFor({ state: 'attached', timeout: 20000 })
     const cobros = await consulta(`select 1 from activo_pagos where activo_id = $1 and concepto = 'COBRO_DE_VENTA'`, [activoId])
     comprobar(cobros.length === 1, 'el cobro de la venta queda con su comprobante')
     const ingresos = await consulta(`select m.tipo, m.monto::float, m.caja_id from movimientos_caja m join activo_pagos g on g.id = m.origen_id where g.activo_id = $1 and m.origen = 'COBRO_VENTA_ACTIVO'`, [activoId])
