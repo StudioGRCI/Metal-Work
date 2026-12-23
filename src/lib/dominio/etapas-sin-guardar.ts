@@ -30,15 +30,17 @@ export function cuantoCambiaron(mensaje: string | null | undefined): number | un
 export type EtapaEscrita = { id: string; nombre: string; area: string; peso: number }
 
 /**
- * Un cambio que la persona pidió en el formulario. `ids` y `nombres`: las etapas en
- * el orden que puso. `nuevas`, cuáles de ellas agregaba: van solo si alguna no quedó
- * al final, donde se agregan siempre.
+ * Un cambio que la persona pidió en el formulario. `orden`: las etapas que ya
+ * estaban, como las puso. `lugar`: la que agregaba y no quedó al final, donde se
+ * agregan siempre, con la que ya estaba y le sigue. Van aparte: poner una nueva
+ * en medio no cambia el orden de las demás.
  */
 export type CambioPedido =
   | { tipo: 'agregar'; id: string; nombre: string; area: string; peso: number }
   | { tipo: 'cambiar'; id: string; era: string; nombre?: string; area?: string; peso?: number }
   | { tipo: 'quitar'; id: string; nombre: string }
-  | { tipo: 'orden'; ids: string[]; nombres: string[]; nuevas: string[] }
+  | { tipo: 'orden'; ids: string[]; nombres: string[] }
+  | { tipo: 'lugar'; id: string; nombre: string; antesDe: string; suNombre: string }
 
 type Cambiar = Extract<CambioPedido, { tipo: 'cambiar' }>
 
@@ -72,16 +74,13 @@ export function loQueHabiasPuesto(antes: EtapaEscrita[], escrito: EtapaEscrita[]
   }
   for (const era of antes) if (!quedan.has(era.id)) pedidos.push({ tipo: 'quitar', id: era.id, nombre: era.nombre.trim() })
   const siguen = escrito.filter((e) => eran.has(e.id))
-  const nuevas = escrito.filter((e) => !eran.has(e.id))
-  const nuevaEnMedio = escrito.some((e, i) => i < siguen.length && !eran.has(e.id))
-  const sinMover = [...antes.filter((e) => quedan.has(e.id)), ...nuevas]
-  if (escrito.some((e, i) => e.id !== sinMover[i].id)) {
-    const enOrden = nuevaEnMedio ? escrito : siguen
-    pedidos.push({
-      tipo: 'orden', ids: enOrden.map((e) => e.id), nombres: enOrden.map((e) => e.nombre.trim()),
-      nuevas: nuevaEnMedio ? nuevas.map((e) => e.id) : [],
-    })
+  if (siguen.some((e, i) => e.id !== antes.filter((era) => quedan.has(era.id))[i].id)) {
+    pedidos.push({ tipo: 'orden', ids: siguen.map((e) => e.id), nombres: siguen.map((e) => e.nombre.trim()) })
   }
+  escrito.forEach((e, i) => {
+    const leSigue = eran.has(e.id) ? undefined : escrito.slice(i + 1).find((s) => eran.has(s.id))
+    if (leSigue) pedidos.push({ tipo: 'lugar', id: e.id, nombre: e.nombre.trim(), antesDe: leSigue.id, suNombre: leSigue.nombre.trim() })
+  })
   return pedidos
 }
 
@@ -98,10 +97,13 @@ export function loQueFalta(pedidos: CambioPedido[], etapas: EtapaEscrita[]): Cam
   const laAgregada = (id: string, nombre: string) => porId.get(id) ?? porNombre.get(comoSeCompara(nombre))
   return pedidos.flatMap((p): CambioPedido[] => {
     if (p.tipo === 'orden') {
-      // El lugar de la nueva sigue faltando mientras falte ella.
-      const pedidas = p.ids.map((id, i) => laAgregada(id, p.nombres[i])?.id)
-      if (p.ids.some((id, i) => p.nuevas.includes(id) && !pedidas[i])) return [p]
-      return etapas.filter((e) => pedidas.includes(e.id)).map((e) => e.id).join() === pedidas.filter(Boolean).join() ? [] : [p]
+      return etapas.filter((e) => p.ids.includes(e.id)).map((e) => e.id).join() === p.ids.filter((id) => porId.has(id)).join() ? [] : [p]
+    }
+    if (p.tipo === 'lugar') {
+      // Sigue faltando mientras falte ella; sin la que le seguía, ya no hay dónde.
+      const leSigue = porId.get(p.antesDe)
+      const nueva = laAgregada(p.id, p.nombre)
+      return !leSigue || (nueva && etapas.indexOf(nueva) < etapas.indexOf(leSigue)) ? [] : [p]
     }
     if (p.tipo === 'quitar') return porId.has(p.id) ? [p] : []
     const etapa = p.tipo === 'agregar' ? laAgregada(p.id, p.nombre) : porId.get(p.id)
@@ -118,6 +120,7 @@ export function loQueFalta(pedidos: CambioPedido[], etapas: EtapaEscrita[]): Cam
 function loNoTocado(faltaba: CambioPedido[], hechos: CambioPedido[]): CambioPedido[] {
   return faltaba.flatMap((p): CambioPedido[] => {
     if (p.tipo === 'orden') return hechos.some((h) => h.tipo === 'orden') ? [] : [p]
+    if (p.tipo === 'lugar') return hechos.some((h) => h.tipo === 'lugar' && (h.id === p.id || comoSeCompara(h.nombre) === comoSeCompara(p.nombre))) ? [] : [p]
     if (p.tipo !== 'cambiar') return [p]
     const hecho = hechos.find((h) => (h.tipo === 'agregar' || h.tipo === 'cambiar') && h.id === p.id)
     if (!hecho) return [p]
@@ -181,6 +184,8 @@ export function textoDelPedido(p: CambioPedido, areaPorId: (id: string) => strin
       return `Quitabas «${p.nombre}».`
     case 'orden':
       return `Cambiabas el orden: ${p.nombres.map((n) => `«${n}»`).join(', ')}.`
+    case 'lugar':
+      return `Ponías «${p.nombre}» antes de «${p.suNombre}».`
     case 'cambiar':
       return `En «${p.era}» ponías ${[
         p.nombre !== undefined ? `nombre «${p.nombre}»` : '',
@@ -200,7 +205,8 @@ export function leerSinGuardar(texto: string | null): EtapasSinGuardar | null {
     const nota = JSON.parse(texto) as EtapasSinGuardar
     const esTexto = (v: unknown) => typeof v === 'string'
     const seLee = (p: CambioPedido) =>
-      p.tipo === 'orden' ? p.ids.every(esTexto) && p.nombres.every(esTexto) && p.nuevas.every(esTexto)
+      p.tipo === 'orden' ? p.ids.every(esTexto) && p.nombres.every(esTexto)
+      : p.tipo === 'lugar' ? [p.id, p.nombre, p.antesDe, p.suNombre].every(esTexto)
       : esTexto(p.id) && (p.tipo === 'cambiar' ? esTexto(p.era) : (p.tipo === 'agregar' || p.tipo === 'quitar') && esTexto(p.nombre))
     const deOtraForma = !(nota.que === null || esTexto(nota.que)) || !nota.cambios.every(esTexto) || !nota.pedidos.every(seLee)
     return deOtraForma ? null : nota

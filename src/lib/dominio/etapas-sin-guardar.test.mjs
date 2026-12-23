@@ -47,9 +47,9 @@ test('la cifra y su signo no se parten en dos renglones', () => {
 
 test('la etapa nueva puesta entre otras dice su lugar, y falta hasta que quede ahí', () => {
   const pedidos = loQueHabiasPuesto(antes, [antes[0], soldadura, antes[1], antes[2]])
-  const lugar = 'Cambiabas el orden: «Corte», «Soldadura», «Armado», «Pintura».'
+  const lugar = 'Ponías «Soldadura» antes de «Armado».'
   assert.deepEqual(textos(pedidos), ['Agregabas «Soldadura», Producción, 5 %.', lugar])
-  assert.deepEqual(textos(loQueHabiasPuesto(antes, [soldadura, antes[2]])), ['Agregabas «Soldadura», Producción, 5 %.', 'Quitabas «Corte».', 'Quitabas «Armado».', 'Cambiabas el orden: «Soldadura», «Pintura».'])
+  assert.deepEqual(textos(loQueHabiasPuesto(antes, [soldadura, antes[2]])), ['Agregabas «Soldadura», Producción, 5 %.', 'Quitabas «Corte».', 'Quitabas «Armado».', 'Ponías «Soldadura» antes de «Pintura».'])
   // Sin ella en la lista, su lugar sigue anotado aunque las demás estén en orden.
   assert.deepEqual(textos(loQueFalta(pedidos, [...antes, { id: 'l', nombre: 'Lijado', area: 'prd', peso: 5 }])), textos(pedidos))
   // Repetida al final (otro identificador), falta el lugar; puesta en su sitio, nada.
@@ -116,8 +116,35 @@ test('otro rechazo suma lo nuevo a lo que seguía por repetir', () => {
   assert.equal(sumarALaNota(primera, rechazo, antes, escrito).pedidos.length, primera.pedidos.length)
 })
 
+test('poner una nueva en medio no borra el orden que faltaba, ni al revés', () => {
+  const orden = 'Cambiabas el orden: «Pintura», «Corte», «Armado».'
+  const lijado = { id: 'l', nombre: 'Lijado', area: 'prd', peso: 5 }
+  const nota = sumarALaNota(null, { que: 'Cambiaron.', cambios: [] }, antes, [antes[2], antes[0], antes[1]])
+  assert.deepEqual(textos(nota.pedidos), [orden])
+  const conLijado = [antes[0], antes[1], lijado, antes[2]]
+  assert.deepEqual(textos(trasGuardar(nota, antes, conLijado).pedidos), [orden])
+  // Otro rechazo: el orden pedido antes y, aparte, el lugar de la nueva.
+  const otra = sumarALaNota(nota, { que: 'Otra vez.', cambios: [] }, antes, conLijado)
+  assert.deepEqual(textos(otra.pedidos), [orden, 'Agregabas «Lijado», Producción, 5 %.', 'Ponías «Lijado» antes de «Pintura».'])
+  // El lugar de una no se va al poner otra, y vale el último que se le dio.
+  assert.deepEqual(textos(sumarALaNota(otra, { que: 'Y otra.', cambios: [] }, antes, [antes[0], soldadura, antes[1], antes[2]]).pedidos), [
+    orden, 'Agregabas «Lijado», Producción, 5 %.', 'Ponías «Lijado» antes de «Pintura».', 'Agregabas «Soldadura», Producción, 5 %.', 'Ponías «Soldadura» antes de «Armado».',
+  ])
+  assert.deepEqual(textos(sumarALaNota(otra, { que: 'Y otra.', cambios: [] }, antes, [antes[0], { ...lijado, id: 'l2' }, antes[1], antes[2]]).pedidos), [
+    orden, 'Agregabas «Lijado», Producción, 5 %.', 'Ponías «Lijado» antes de «Armado».',
+  ])
+  // Sin la que le seguía, ya no hay dónde ponerla.
+  assert.deepEqual(textos(loQueFalta(otra.pedidos, [antes[0], antes[1]])), ['Agregabas «Lijado», Producción, 5 %.'])
+})
+
+test('el orden se mira por la etapa, no por el nombre que otra tomó', () => {
+  const nota = sumarALaNota(null, { que: 'Cambiaron.', cambios: [] }, antes, [antes[1], antes[2], antes[0]])
+  // Quitaron «Armado» y «Pintura» pasó a llamarse así: ya está antes de «Corte».
+  assert.equal(notaDeAhora(nota, [{ ...antes[2], nombre: 'Armado' }, antes[0]]), null)
+})
+
 test('la nota guardada en la pestaña vuelve igual, y la que no se entiende no sale', () => {
-  const nota = { que: null, cambios: [], pedidos: loQueHabiasPuesto(antes, [antes[1], { ...antes[0], peso: 1 }, soldadura]) }
+  const nota = { que: null, cambios: [], pedidos: loQueHabiasPuesto(antes, [antes[1], soldadura, { ...antes[0], peso: 1 }]) }
   assert.deepEqual(leerSinGuardar(JSON.stringify(nota)), nota)
-  for (const mala of [null, '', 'no es json', 'null', '{}', '[]', '{"que":1,"cambios":[],"pedidos":[]}', '{"que":null,"cambios":[],"pedidos":[{"tipo":"otro"}]}', '{"que":null,"cambios":[],"pedidos":[{"tipo":"orden"}]}']) assert.equal(leerSinGuardar(mala), null)
+  for (const mala of [null, '', 'no es json', 'null', '{}', '[]', '{"que":1,"cambios":[],"pedidos":[]}', '{"que":null,"cambios":[],"pedidos":[{"tipo":"otro"}]}', '{"que":null,"cambios":[],"pedidos":[{"tipo":"orden"}]}', '{"que":null,"cambios":[],"pedidos":[{"tipo":"lugar","id":"a"}]}']) assert.equal(leerSinGuardar(mala), null)
 })
