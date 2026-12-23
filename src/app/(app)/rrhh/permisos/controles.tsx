@@ -265,6 +265,7 @@ export function DescontarPermiso({
   horasReporte,
   valorHora,
   oficina,
+  eraDelTaller,
   conRecibo,
 }: {
   permisoId: string
@@ -280,6 +281,8 @@ export function DescontarPermiso({
   /** La hora de su remuneración; `null` para quien no ve el sueldo o sin remuneración. */
   valorHora: number | null
   oficina: boolean
+  /** Hoy es de la oficina, pero ese día era del taller: se cuenta con sus horas del reporte. */
+  eraDelTaller: boolean
   /** Ese día lo paga un recibo por honorarios: ningún pago se lo resta. */
   conRecibo: boolean
 }) {
@@ -287,9 +290,9 @@ export function DescontarPermiso({
   const [vez, setVez] = useState(0)
   const descripcion = conRecibo
     ? queRestaConRecibo(porJustificar, dia, valorHora)
-    : oficina
+    : oficina && horasReporte === null && !eraDelTaller
       ? queRestaLaOficina(porJustificar, dia, valorHora)
-      : queRestaElTaller({ horas, porJustificar, justificadas, descontadas, horasReporte, valorHora, dia })
+      : queRestaElTaller({ horas, porJustificar, justificadas, descontadas, horasReporte, valorHora, dia, pago: oficina ? 'su próximo pago' : 'la próxima planilla diaria' })
   return (
     <>
       <Boton
@@ -352,6 +355,7 @@ function queRestaElTaller({
   horasReporte,
   valorHora,
   dia,
+  pago,
 }: {
   horas: number
   porJustificar: number
@@ -360,10 +364,12 @@ function queRestaElTaller({
   horasReporte: number | null
   valorHora: number | null
   dia: string
+  /** Quién se lo resta: la planilla diaria, o su pago si ya pasó a la oficina. */
+  pago: string
 }): string {
   const deLasHoras = `Las ${horasEnTexto(porJustificar)} h del ${dia} que faltan justificar no se pagan`
   if (horasReporte === null) {
-    return `${deLasHoras}: si el reporte de ese día se las cuenta como trabajadas, la próxima planilla diaria se las resta.`
+    return `${deLasHoras}: si el reporte de ese día se las cuenta como trabajadas, ${pago} se las resta.`
   }
   const solape = Math.max(Math.min(horasReporte, 8) + horas - 8, 0)
   const restable = (d: number) => Math.max(Math.min(d, solape - justificadas), 0)
@@ -371,7 +377,7 @@ function queRestaElTaller({
   if (nuevas <= 0) {
     return `${deLasHoras}. El reporte de ese día no se las cuenta como trabajadas, así que no hay nada que restar.`
   }
-  return `${deLasHoras}. El reporte de ese día le cuenta ${horasEnTexto(nuevas)} h de ellas como trabajadas: la próxima planilla diaria se las resta${enSoles(nuevas, valorHora) ? `,${enSoles(nuevas, valorHora)}` : ''}.`
+  return `${deLasHoras}. El reporte de ese día le cuenta ${horasEnTexto(nuevas)} h de ellas como trabajadas: ${pago} se las resta${enSoles(nuevas, valorHora) ? `,${enSoles(nuevas, valorHora)}` : ''}.`
 }
 
 function FormularioDescontar({ permisoId, conRecibo, alTerminar }: { permisoId: string; conRecibo: boolean; alTerminar: () => void }) {

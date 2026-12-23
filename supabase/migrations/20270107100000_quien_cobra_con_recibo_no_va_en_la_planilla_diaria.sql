@@ -374,7 +374,6 @@ AS $function$
       left join aplicado ap on ap.trabajador_id = x.trabajador_id and ap.concepto = 'PERMISO' and ap.fecha = x.fecha
       left join public.trabajador_remuneraciones w on w.trabajador_id = x.trabajador_id
      where x.fecha <= lim.hasta
-       and not exists (select 1 from recibo q where q.trabajador_id = x.trabajador_id and x.fecha between q.desde and q.hasta)
   ), permiso_monto as (
     select p.*, round(p.a_descontar * round(p.base / 240, 4), 2) - p.aplicado as falta from permiso p where p.base is not null
   )
@@ -399,7 +398,11 @@ AS $function$
          null::integer, null::numeric, f.trabajador_id is not null
     from permiso_monto p
     left join ficha f on f.trabajador_id = p.trabajador_id
-   where p.falta <> 0 and (f.trabajador_id is null or p.falta < 0)
+   -- El permiso de un día que paga un recibo no se resta; lo que ya se restó por uno que se
+   -- anuló sí se devuelve, aunque un recibo cubra ese día.
+   where p.falta < 0
+      or (p.falta > 0 and f.trabajador_id is null
+          and not exists (select 1 from recibo q where q.trabajador_id = p.trabajador_id and p.fecha between q.desde and q.hasta))
 $function$;
 revoke all on function public.descuentos_sin_aplicar(date) from public, anon, authenticated;
 comment on function public.descuentos_sin_aplicar(date) is
@@ -695,12 +698,15 @@ begin
   -- restó de esos mismos días, bien restados, el recibo los haría devolver.
   select o.desde, o.hasta into v_oficina from public.oficina_pagos o
    where o.trabajador_id = p_trabajador_id and o.anulado_en is null and o.desde <= p_periodo_hasta and o.hasta >= p_periodo_desde
+     and exists (select 1 from public.descuentos_del_pago d where d.oficina_pago_id = o.id and d.monto > 0)
    order by o.hasta desc limit 1;
   if found and exists (
       select 1 from public.lo_que_suma_el_recibo() s
        where s.trabajador_id = p_trabajador_id and s.concepto <> 'EXTRAS'
          and not exists (select 1 from jsonb_to_recordset(v_lo) as a(concepto text, fecha date, monto numeric)
-                          where a.concepto = s.concepto and a.fecha = s.fecha and a.monto = s.monto)) then
+                          where a.concepto = s.concepto and a.fecha = s.fecha and a.monto = s.monto
+                            -- Marcado, lo que había hasta su último día ya se anotó: si vuelve a haber, es nuevo.
+                            and (not v_suma or a.fecha > p_periodo_hasta))) then
     raise exception '% ya cobró del % al % en un pago de la oficina, que le restó tardanzas o permisos de esos días: el recibo no paga los mismos. Pon un periodo que no los incluya o, si ese pago está mal, que se anule antes.',
       v_nombre, to_char(v_oficina.desde, 'DD/MM/YYYY'), to_char(v_oficina.hasta, 'DD/MM/YYYY')
       using errcode = 'check_violation';

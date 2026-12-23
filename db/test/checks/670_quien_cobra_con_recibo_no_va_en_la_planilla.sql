@@ -16,6 +16,8 @@
 --   7. Lo que la planilla le restó de más antes de que emitiera recibo, también.
 --   8. Lo que se marca que suma tiene que estar en el monto, y un recibo no hace devolver
 --      lo que un pago de la oficina restó bien.
+--   9. Lo que sí se le restó de más se le devuelve aunque un recibo pague esos días, y no se
+--      culpa a un pago de la oficina que no restó nada.
 -- Termina en rollback.
 \set ON_ERROR_STOP on
 begin;
@@ -40,10 +42,13 @@ select set_config('prueba.sup', :'sup_id', true);
 select set_config('prueba.tesoreria', :'tesoreria_id', true);
 select set_config('prueba.contabilidad', :'contabilidad_id', true);
 select set_config('prueba.' || k, gen_random_uuid()::text, true)
-  from unnest(array['carla', 'juan', 'olga', 'pd1', 'pd2', 'rec1', 'rec2', 'rec3', 'rec4', 'rec5', 'of1', 'x1', 'x2', 'x3', 'pd3']) k;
+  from unnest(array['carla', 'juan', 'olga', 'pd1', 'pd2', 'rec1', 'rec2', 'rec3', 'rec4', 'rec5', 'of1', 'x1', 'x2', 'x3', 'pd3',
+                    'sofia', 'tania', 'of2', 'of3', 'of4', 'rec6', 'rec7', 'pm1']) k;
 select set_config('prueba.ruc', (select '1070000670' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000670' || d) limit 1), true);
 select set_config('prueba.ruc3', (select '1070000672' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000672' || d) limit 1), true);
 select set_config('prueba.ruc2', (select '1070000671' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000671' || d) limit 1), true);
+select set_config('prueba.ruc4', (select '1070000673' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000673' || d) limit 1), true);
+select set_config('prueba.ruc5', (select '1070000674' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000674' || d) limit 1), true);
 -- Cinco días seguidos del mismo mes, ya pasados (como el check 445).
 select set_config('prueba.base', (case when extract(day from (now() at time zone 'America/Lima')::date) >= 5
                                        then (now() at time zone 'America/Lima')::date
@@ -322,6 +327,61 @@ begin
     'el recibo de esos mismos días lo haría devolver: no entra', 'en un pago de la oficina, que le restó tardanzas o permisos');
   perform pg_temp.registrar('rec5', 'olga', 'E001-675', pg_temp.dia(2), pg_temp.dia(1), v_ruta, null, 1500);
   perform test.afirmar(pg_temp.sin_sumar('olga') = 'nada', 'desde el día siguiente a ese pago sí, y no hay nada que devolver');
+  reset role;
+end $$;
+
+-- ------------------------------------------------- 9. Lo que se le devuelve aunque un recibo pague esos días
+do $$
+declare v uuid; k text; n integer := 3;
+begin
+  perform pg_temp.como('rrhh');
+  set local role authenticated;
+  foreach k in array array['sofia', 'tania'] loop
+    n := n + 1;
+    v := public.rrhh_guardar_trabajador(pg_temp.id(k), initcap(k), 'Prueba 670', '7067000' || n, 'Asistente',
+           (select id from public.areas where codigo = 'MTZ'), '08:00', '17:00', 'Banco de Pruebas', 'AHORROS', '191-0000670-0-0' || n, null);
+    v := public.rrhh_guardar_remuneracion_trabajador(pg_temp.id(k), 2400);
+    v := public.rrhh_guardar_planilla_trabajador(pg_temp.id(k), 'ADMINISTRATIVA');
+  end loop;
+  reset role;
+end $$;
+-- Sofía llegó tarde el día 4; Tania, el 4 y el 3.
+insert into public.asistencias (id, trabajador_id, fecha, tipo, marcado_en, hora, tardanza_minutos, descuento, es_tardanza, registrado_por)
+select gen_random_uuid(), pg_temp.id(q.k), pg_temp.dia(q.d), 'INGRESO', now() - q.d * interval '1 day', '08:40', 40, 0, true, pg_temp.id('rrhh')
+  from (values ('sofia', 4), ('tania', 4), ('tania', 3)) q(k, d);
+do $$
+declare v_ruta text;
+begin
+  perform pg_temp.como('rrhh');
+  set local role authenticated;
+  -- A Sofía el pago del día 3 le resta la tardanza y un permiso de dos horas del día 4. El 4 se registra
+  -- después, cuando ya cobra con recibo: solo para el costeo.
+  perform public.rrhh_registrar_permiso(pg_temp.id('pm1'), pg_temp.id('sofia'), pg_temp.dia(4), 2, 'Trámite personal por la tarde.');
+  perform public.rrhh_descontar_permiso(gen_random_uuid(), pg_temp.id('pm1'));
+  perform public.rrhh_registrar_pago_oficina(pg_temp.id('of2'), pg_temp.id('sofia'), pg_temp.dia(3), pg_temp.dia(3), 300, 0, null);
+  perform test.afirmar((select sum(d.monto) from public.descuentos_del_pago d where d.oficina_pago_id = pg_temp.id('of2')) = 140, 'el pago le restó la tardanza (120) y el permiso (20)');
+  perform public.rrhh_guardar_rxh_trabajador(pg_temp.id('sofia'), current_setting('prueba.ruc4'), 1500, 'MENSUAL', false, true);
+  perform public.rrhh_registrar_pago_oficina(pg_temp.id('of3'), pg_temp.id('sofia'), pg_temp.dia(4), pg_temp.dia(4), 80, 0, null);
+  perform test.afirmar(not exists (select 1 from public.descuentos_del_pago d where d.oficina_pago_id = pg_temp.id('of3')), 'el registro para el costeo no resta ni devuelve');
+  perform pg_temp.registrar('rec6', 'sofia', 'E001-676', pg_temp.dia(4), pg_temp.dia(4), pg_temp.recibo('sofia'), null, 1500);
+  perform test.afirmar(pg_temp.sin_sumar('sofia') = 'TARDANZAS ' || date_trunc('month', pg_temp.dia(4))::date || ':-:120.00',
+    format('ese registro no traba el recibo del mismo día, y la tardanza que paga el recibo se devuelve en el siguiente (da %s)', pg_temp.sin_sumar('sofia')));
+  -- El permiso se anula cuando ese día ya lo paga un recibo: lo restado se devuelve igual.
+  perform public.rrhh_anular_permiso(pg_temp.id('pm1'), 'Al final no salió: se quedó a trabajar.');
+  perform test.afirmar(pg_temp.sin_sumar('sofia') like '%PERMISO ' || pg_temp.dia(4) || ':%:20.00',
+    format('lo restado por el permiso anulado también espera su recibo (da %s)', pg_temp.sin_sumar('sofia')));
+
+  -- A Tania el pago de esos dos días le restó dos tardanzas, y una se justificó: le tocan S/ 120. El recibo
+  -- de los mismos días le haría devolver otros S/ 120 por la que se le restó bien.
+  perform public.rrhh_registrar_pago_oficina(pg_temp.id('of4'), pg_temp.id('tania'), pg_temp.dia(4), pg_temp.dia(3), 600, 0, null);
+  perform public.rrhh_guardar_rxh_trabajador(pg_temp.id('tania'), current_setting('prueba.ruc5'), 1500, 'MENSUAL', false, true);
+  perform public.rrhh_justificar_tardanza((select a.id from public.asistencias a where a.trabajador_id = pg_temp.id('tania') and a.fecha = pg_temp.dia(3)), 'Tenía permiso por la mañana');
+  perform test.afirmar(pg_temp.sin_sumar('tania') = 'TARDANZAS ' || date_trunc('month', pg_temp.dia(4))::date || ':-:120.00', format('la justificada se le devuelve (da %s)', pg_temp.sin_sumar('tania')));
+  v_ruta := pg_temp.recibo('tania');
+  perform test.debe_fallar(format('select pg_temp.registrar(''rec7'', ''tania'', ''E001-677'', %L, %L, %L, pg_temp.claves(''tania'', %L), 1620)', pg_temp.dia(4), pg_temp.dia(1), v_ruta, pg_temp.dia(1)),
+    'aunque lo que devolvería de nuevo sea lo mismo que ya marcó', 'en un pago de la oficina, que le restó tardanzas o permisos');
+  perform pg_temp.registrar('rec7', 'tania', 'E001-677', pg_temp.dia(2), pg_temp.dia(1), v_ruta, pg_temp.claves('tania', pg_temp.dia(1)), 1620);
+  perform test.afirmar(pg_temp.sin_sumar('tania') = 'nada', format('con los días que no pagó la oficina, entra y no queda nada (da %s)', pg_temp.sin_sumar('tania')));
   reset role;
 end $$;
 

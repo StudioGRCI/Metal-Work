@@ -220,6 +220,9 @@ begin
   perform test.afirmar(pg_temp.por_restar('tito') = '2026-11-10 40.00', format('el permiso de un día de oficina se resta de su sueldo (da %s)', pg_temp.por_restar('tito')));
   perform public.rrhh_guardar_planilla_trabajador(pg_temp.id('tito'), 'TALLER');
   perform test.afirmar(pg_temp.por_restar('tito') = '2026-11-10 40.00', format('también si vuelve al taller (da %s)', pg_temp.por_restar('tito')));
+  -- Y Rita también vuelve: su permiso de un día de taller, que le restó un pago de la oficina, sigue siendo del taller.
+  perform public.rrhh_guardar_planilla_trabajador(pg_temp.id('rita'), 'TALLER');
+  perform test.afirmar(pg_temp.por_restar('rita') = 'nada', format('de vuelta en el taller no se le resta otra vez (da %s)', pg_temp.por_restar('rita')));
   -- 6. Nina fue dos semanas de octubre, con una en la oficina en medio.
   perform test.afirmar(pg_temp.tramos('nina') = '01/10-18/10 · 26/10-01/11',
     format('el primer mes con reportes es suyo entero solo hasta su primera salida (da %s)', pg_temp.tramos('nina')));
@@ -230,6 +233,12 @@ begin
   execute format('select public.rrhh_registrar_pago_oficina(%L, %L, %L, %L, 300, 0, null)', gen_random_uuid(), pg_temp.id('otto'), '2026-11-09', '2026-11-11');
   perform test.afirmar((select bool_and(cardinality(t.sin_horas) = 0) from public.rrhh_dias_de_taller_de_la_oficina() t where t.trabajador_id = pg_temp.id('otto')),
     'y pagados por la oficina, ya no');
+  perform public.rrhh_anular_pago_oficina((select o.id from public.oficina_pagos o where o.trabajador_id = pg_temp.id('otto') and o.anulado_en is null), 'Se registró por error, para la prueba.');
+  perform test.afirmar((select t.sin_horas <> '{}' and not t.con_recibo from public.rrhh_dias_de_taller_de_la_oficina() t where t.trabajador_id = pg_temp.id('otto')), 'anulado ese pago, vuelven a faltarle');
+  -- Quien cobra con recibo: sus días de taller no los paga la planilla, y los que no tienen horas tampoco se piden.
+  perform public.rrhh_guardar_rxh_trabajador(pg_temp.id('otto'), (select '1070000674' || d from generate_series(0, 9) d where public.ruc_es_valido('1070000674' || d) limit 1), 1500, 'MENSUAL', false, true);
+  perform test.afirmar((select t.con_recibo and not t.por_enviar and t.sin_horas = '{}' from public.rrhh_dias_de_taller_de_la_oficina() t where t.trabajador_id = pg_temp.id('otto')),
+    'de quien cobra con recibo se dice, y no se pide pagarle ningún día');
   reset role;
 end $$;
 

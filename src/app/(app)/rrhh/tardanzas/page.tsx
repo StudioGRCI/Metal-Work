@@ -86,7 +86,7 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
               {sinRemuneracion > 0 && ` (${sinRemuneracion} sin remuneración en su ficha)`}
             </>
           )}
-          {sinRestar > 0 && ` · a ${sinRestar} más no se ${sinRestar === 1 ? 'le' : 'les'} resta: ${sinRestar === 1 ? 'cobra' : 'cobran'} con recibo`}
+          {sinRestar > 0 && ` · a ${sinRestar} más no se ${sinRestar === 1 ? 'le' : 'les'} resta: sus tardanzas son de días que paga un recibo`}
         </p>
       </div>
 

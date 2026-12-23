@@ -144,6 +144,7 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
   ).length
   const descuento = resumen && descuentoSinElRecibo(resumen, delRecibo, regla)
   // Quien ahora cobra con recibo: lo que un pago le restó antes, para quien ve los montos.
+  const porDevolver = (porSumar?.get(id) ?? []).filter((x) => x.concepto === 'TARDANZAS' && x.fecha === `${mes}-01`).reduce((n, x) => n + (x.monto ?? 0), 0)
   const restada = rxh?.activo && veSueldo && mes >= DESCUENTOS_DESDE ? ((await tardanzasRestadas(mes)).get(id) ?? null) : null
   const partesVisibles = (Object.keys(PARTES) as Parte[]).filter((p) => ve[p])
   const nombre = `${persona.apellidos}, ${persona.nombres}`
@@ -195,7 +196,7 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
             icono={Clock}
             valor={<span className="tabular">{vigentes.tardanzas.length}</span>}
             tono={descuento && descuento.porcentaje > 0 ? 'aviso' : 'neutro'}
-            pie={pieDeTardanzas(minutos, justificadas, marcas.diasConIngreso, descuento, veSueldo, delRecibo, rxh?.activo === true, restada)}
+            pie={pieDeTardanzas(minutos, justificadas, marcas.diasConIngreso, descuento, veSueldo, delRecibo, rxh?.activo === true, restada, porDevolver)}
             href={`/rrhh/tardanzas?mes=${mes}`}
           />
           {ve.permisos && (
@@ -335,6 +336,8 @@ function pieDeTardanzas(
   delRecibo: number,
   cobraConRecibo: boolean,
   restada: { descontado: number; documentos: string | null } | null,
+  /** Lo que se le restó de más y va en su próximo recibo por honorarios. */
+  porDevolver: number,
 ): string {
   const partes = [
     minutos > 0
@@ -355,6 +358,7 @@ function pieDeTardanzas(
   } else if (delRecibo > 0) {
     partes.push(`${delRecibo} en días que pagó su recibo: no ${delRecibo === 1 ? 'resta' : 'restan'}`)
   }
+  if (porDevolver > 0) partes.push(`por devolver ${moneda(porDevolver)} en su próximo recibo`)
   if (descuento && descuento.porcentaje > 0) {
     partes.push(
       veSueldo && descuento.descuento !== null

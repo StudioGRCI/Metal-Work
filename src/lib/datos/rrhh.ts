@@ -907,8 +907,12 @@ export async function inicioDelRegistroDePagos(): Promise<Map<string, string>> {
   return new Map((data ?? []).flatMap((f) => (f.trabajador_id && f.desde ? [[f.trabajador_id, f.desde] as const] : [])))
 }
 
-/** De qué día a qué día fue del taller alguien de la oficina. `por_enviar`: algo de esos días espera en la planilla diaria. */
-export type TramoDeTaller = { desde: string; hasta: string; por_enviar: boolean; sin_horas: string[] }
+/**
+ * De qué día a qué día fue del taller alguien de la oficina. `por_enviar`: algo de esos
+ * días espera en la planilla diaria. `con_recibo`: algunos los paga un recibo por
+ * honorarios, no la planilla. `sin_horas`: los de en medio que no le paga nadie.
+ */
+export type TramoDeTaller = { desde: string; hasta: string; por_enviar: boolean; con_recibo: boolean; sin_horas: string[] }
 
 /**
  * Los días en que fue del taller cada persona de planilla administrativa, que le paga
@@ -924,7 +928,7 @@ export async function diasDeTallerDeLaOficina(): Promise<Map<string, TramoDeTall
     if (!f.trabajador_id || !f.desde || !f.hasta) continue
     porPersona.set(f.trabajador_id, [
       ...(porPersona.get(f.trabajador_id) ?? []),
-      { desde: f.desde, hasta: f.hasta, por_enviar: f.por_enviar === true, sin_horas: f.sin_horas ?? [] },
+      { desde: f.desde, hasta: f.hasta, por_enviar: f.por_enviar === true, con_recibo: f.con_recibo === true, sin_horas: f.sin_horas ?? [] },
     ])
   }
   return porPersona

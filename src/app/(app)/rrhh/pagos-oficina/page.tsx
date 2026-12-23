@@ -14,7 +14,7 @@ import {
   pagosOficinaDelMes,
   periodosAnteriores,
 } from '@/lib/datos/rrhh'
-import { diasEntre, diasSinPago, enTramos, finDeMes, parteDelMes, type Tramo } from '@/lib/dominio/pagos-oficina'
+import { diasEntre, diasSinPago, enTramos, finDeMes, parteDelMes, tramosSin } from '@/lib/dominio/pagos-oficina'
 import { mesDeLima, mesValido, mesVecino } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, mesLargo, moneda, sumarDias } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
@@ -70,8 +70,10 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
   // Los días de este mes en que era del taller: se los paga la planilla diaria.
   const tallerDelMes = (id: string) => (deTaller.get(id) ?? []).filter((x) => x.desde <= fin && x.hasta >= inicio)
   const sinHoras = (id: string) => enTramos(tallerDelMes(id).flatMap((x) => x.sin_horas).filter((d) => d >= inicio && d <= fin))
-  // Lo que el pago nuevo no puede volver a pagar.
-  const cubiertos = (id: string): Tramo[] => [...pagosDe(id), ...(deTaller.get(id) ?? [])].map(({ desde, hasta }) => ({ desde, hasta }))
+  // Los días que trabajó en el taller, de cualquier mes: un tramo sin los de en medio que nadie le paga,
+  // que sí se pueden pagar aquí si estuvo en la oficina.
+  const enElTaller = (id: string) =>
+    (deTaller.get(id) ?? []).flatMap((x) => tramosSin([x], x.sin_horas).map((t) => ({ ...t, por_enviar: x.por_enviar, con_recibo: x.con_recibo })))
   // Al elegir a la persona, «Desde» se llena con su primer día sin pago, o con el día
   // siguiente a lo último que ya se le pagó del mes, o con el 1.
   const primerDiaLibre = (id: string) => {
@@ -104,9 +106,10 @@ export default async function PaginaPagosOficina({ searchParams }: PageProps<'/r
                 nombre: nombre(t),
                 cargo: t.cargo,
                 inicio: primerDiaLibre(t.id),
-                deTaller: tallerDelMes(t.id),
+                deTaller: tallerDelMes(t.id).map(({ desde, hasta, por_enviar, con_recibo }) => ({ desde, hasta, por_enviar, con_recibo })),
                 sinHoras: sinHoras(t.id),
-                cubiertos: cubiertos(t.id),
+                enElTaller: enElTaller(t.id),
+                pagados: pagosDe(t.id).map(({ desde, hasta }) => ({ desde, hasta })),
                 conRecibo: conRecibo.personas.has(t.id),
                 descuentos: descuentos
                   .filter((d) => d.trabajador_id === t.id)

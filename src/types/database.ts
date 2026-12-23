@@ -27297,6 +27297,7 @@ export type Database = {
           desde: string | null
           hasta: string | null
           por_enviar: boolean | null
+          con_recibo: boolean | null
           sin_horas: string[] | null
         }[]
       }

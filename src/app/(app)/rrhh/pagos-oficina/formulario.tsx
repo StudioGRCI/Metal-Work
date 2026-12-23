@@ -8,7 +8,7 @@ import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
-import { FRECUENCIAS, type Frecuencia, type Tramo, diasEntre, hastaLoYaCubierto, tramoSugerido } from '@/lib/dominio/pagos-oficina'
+import { FRECUENCIAS, type Frecuencia, type Tramo, diasEntre, hastaLoYaCubierto, loQueCruza, tramoSugerido } from '@/lib/dominio/pagos-oficina'
 import { aplicarDescuentos } from '@/lib/dominio/planilla-diaria'
 import { useEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
@@ -19,20 +19,23 @@ import { anularPagoOficina, registrarPagoOficina } from './acciones'
  * `inicio`: su primer día sin pago en el mes, con el que se llena «Desde» al
  * elegirla. `descuentos`: lo que tiene por restar (o devolver, en negativo)
  * hasta hoy, en el orden en que la base lo aplica; `fecha` es el mes de las
- * tardanzas (su día 1) o el día del permiso. `deTaller`: los días de este mes que le
- * paga la planilla diaria, de cuando era del taller. `sinHoras`: los de en medio en que
- * nadie le paga nada: faltó, o estuvo en la oficina y falta registrarlo. `cubiertos`: los que ya paga eso u
- * otro pago, para que el tramo sugerido no los cruce. `conRecibo`: cobra con recibo por
- * honorarios: aquí se registra solo para el costeo y no se le resta nada.
+ * tardanzas (su día 1) o el día del permiso. `deTaller`: de qué día a qué día de este
+ * mes fue del taller. `sinHoras`: los de en medio en que nadie le paga nada: faltó, o
+ * estuvo en la oficina y falta registrarlo. `enElTaller`: sus días de taller de cualquier
+ * mes, sin esos, y `pagados`, los de otro pago del mes: el tramo sugerido no los cruza.
+ * `conRecibo`: cobra con recibo por honorarios: aquí se registra solo para el costeo y no
+ * se le resta nada.
  */
+type TramoDelTaller = Tramo & { por_enviar: boolean; con_recibo: boolean }
 export type PersonaOficina = {
   id: string
   nombre: string
   cargo: string | null
   inicio: string
-  deTaller: (Tramo & { por_enviar: boolean })[]
+  deTaller: TramoDelTaller[]
   sinHoras: Tramo[]
-  cubiertos: Tramo[]
+  enElTaller: TramoDelTaller[]
+  pagados: Tramo[]
   conRecibo: boolean
   descuentos: { fecha: string; monto: number; detalle: string }[]
 }
@@ -97,6 +100,21 @@ function tramosEnTexto(tramos: Tramo[]): string {
   return textos.length > 1 ? `${textos.slice(0, -1).join(', ')} y ${textos.at(-1)}` : (textos[0] ?? '')
 }
 
+const cuantosDias = (tramos: Tramo[]) => tramos.reduce((n, x) => n + diasEntre(x.desde, x.hasta), 0)
+
+/**
+ * Lo que hay que mirar si el pago incluye días que trabajó en el taller. La base solo
+ * rechaza los que ya salieron en una planilla diaria: los que esperan pasarían a este pago.
+ */
+function avisoDelTaller(cruza: TramoDelTaller[]): string | null {
+  if (cruza.length === 0) return null
+  const uno = cuantosDias(cruza) === 1
+  const cuales = `Este pago incluye ${tramosEnTexto(cruza)}, de cuando trabajó en el taller`
+  if (cruza.some((x) => x.por_enviar)) return `${cuales}: si lo registras así, la planilla diaria ya no se ${uno ? 'lo' : 'los'} paga.`
+  if (cruza.every((x) => x.con_recibo)) return `${cuales}: ${uno ? 'ese día no va' : 'esos días no van'} en este registro.`
+  return `${cuales}: ${uno ? 'ese día lo' : 'esos días los'} paga la planilla diaria, no la oficina.`
+}
+
 function FormularioPago({
   personal,
   inicio,
@@ -127,8 +145,13 @@ function FormularioPago({
     setFrecuencia(f)
     setDesde(d)
     const sugerido = tramoSugerido(f, d)
-    if (sugerido) setHasta(hastaLoYaCubierto(d, sugerido, persona?.cubiertos ?? []))
+    if (sugerido) setHasta(hastaLoYaCubierto(d, sugerido, persona ? [...persona.pagados, ...persona.enElTaller] : []))
   }
+  const pisaElTaller = avisoDelTaller(
+    elegida && dias > 0 ? elegida.enElTaller.flatMap((x) => loQueCruza(desde, hasta, [x]).map((t) => ({ ...x, ...t }))) : [],
+  )
+  const porLaPlanilla = (elegida?.deTaller ?? []).filter((x) => !x.con_recibo)
+  const porSuRecibo = (elegida?.deTaller ?? []).filter((x) => x.con_recibo)
 
   return (
     <form onSubmit={alEnviar} className="space-y-4">
@@ -164,13 +187,19 @@ function FormularioPago({
               devuelve nada.
             </p>
           )}
-          {elegida.deTaller.length > 0 && (
+          {porSuRecibo.length > 0 && (
             <p>
-              La planilla diaria le paga {tramosEnTexto(elegida.deTaller)}, de cuando era del taller: este pago no los incluye.
-              {elegida.deTaller.some((x) => x.por_enviar) && (
+              Fue del taller {tramosEnTexto(porSuRecibo)}: {cuantosDias(porSuRecibo) === 1 ? 'ese día no va' : 'esos días no van'} en este registro.
+            </p>
+          )}
+          {porLaPlanilla.length > 0 && (
+            <p>
+              La planilla diaria le paga {tramosEnTexto(porLaPlanilla)}, de cuando era del taller:{' '}
+              {cuantosDias(porLaPlanilla) === 1 ? 'ese día no va' : 'esos días no van'} en este pago.
+              {porLaPlanilla.some((x) => x.por_enviar) && (
                 <>
                   {' '}
-                  Algunos todavía esperan que los envíes en{' '}
+                  {cuantosDias(porLaPlanilla) === 1 ? 'Todavía espera que lo envíes en' : 'Algunos todavía esperan que los envíes en'}{' '}
                   <Link href="/planilla-diaria" className="font-medium text-acento underline underline-offset-2">
                     Planilla diaria
                   </Link>
@@ -181,7 +210,8 @@ function FormularioPago({
           )}
           {elegida.sinHoras.length > 0 && (
             <p data-sin-horas>
-              No tiene horas en el taller {tramosEnTexto(elegida.sinHoras)}, y nadie se lo paga: si estuvo en la oficina, regístralo en otro pago.
+              No tiene horas en el taller {tramosEnTexto(elegida.sinHoras)}, y nadie se {cuantosDias(elegida.sinHoras) === 1 ? 'lo' : 'los'} paga: si estuvo en
+              la oficina, {cuantosDias(elegida.sinHoras) === 1 ? 'regístralo' : 'regístralos'} en otro pago.
             </p>
           )}
         </div>
@@ -225,6 +255,14 @@ function FormularioPago({
           />
         </Campo>
       </div>
+      {/* Siempre puesta: la que nace ya con su texto no se anuncia. */}
+      <p
+        role="status"
+        className={pisaElTaller ? 'rounded-lg border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto' : 'sr-only'}
+        data-pisa-el-taller
+      >
+        {pisaElTaller}
+      </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo
           etiqueta="Su sueldo de esos días, antes de descuentos (S/)"

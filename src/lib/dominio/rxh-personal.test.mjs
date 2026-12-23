@@ -36,7 +36,9 @@ test('la marca y el monto dicen lo mismo, o se avisa', () => {
   assert.equal(aviso(true, 100, null), null)
   // Sin marcar: si el monto ya lo lleva, se le sumaría dos veces.
   assert.match(aviso(false, 152.6, 152.6), /ya pasa su fijo/)
-  assert.equal(aviso(false, 100, 152.6), null)
+  // Lleva una parte: no se marca (la marca es todo), pero se dice que todo sigue esperando.
+  assert.match(aviso(false, 100, 152.6), /todo vuelve a esperar al siguiente/)
+  assert.equal(aviso(false, -100, 152.6), null)
   assert.equal(aviso(false, 200, null), null)
   assert.equal(aviso(false, 0, 0), null)
   // Sin monto escrito, todavía nada.

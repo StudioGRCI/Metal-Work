@@ -91,7 +91,7 @@ export function loQueSuma(porSumar: PorSumar[], hasta: string): { items: PorSuma
 
 /**
  * Lo que hay que mirar entre el monto escrito y la marca «ya lo suma»: marcado y el
- * monto no lo lleva, o el monto lo lleva y no se marcó. `aparta` es cuánto pasa el monto
+ * monto no lo lleva, o el monto lo lleva (entero o una parte) y no se marcó. `aparta` es cuánto pasa el monto
  * de su fijo (`null` sin monto escrito) y `suma`, cuánto vale lo que hay por sumar
  * (`null` si no se sabe). El monto igual al fijo con la marca lo rechaza la base.
  */
@@ -101,6 +101,9 @@ export function avisoDeLoQueSuma({ marcada, aparta, suma }: { marcada: boolean; 
   if (marcada && aparta < (suma ?? 0)) return 'El monto no llega a su fijo más lo que suma: revísalo con el recibo antes de cargarlo.'
   if (!marcada && suma !== null && suma > 0 && aparta >= suma) {
     return 'El monto ya pasa su fijo en lo que tiene por sumar. Si el recibo lo lleva, márcalo: sin la marca se le suma otra vez en el siguiente.'
+  }
+  if (!marcada && suma !== null && aparta > 0 && aparta < suma) {
+    return 'El monto pasa su fijo, pero no llega a todo lo que tiene por sumar. Si lleva una parte, revísalo con la persona antes de cargarlo: sin la marca, todo vuelve a esperar al siguiente.'
   }
   return null
 }

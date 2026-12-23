@@ -45,6 +45,27 @@ export function enTramos(dias: string[]): Tramo[] {
   return tramos
 }
 
+/** Los tramos sin esos días (en orden): del 2 al 7 sin el 3 son el 2 y del 4 al 7. */
+export function tramosSin(tramos: Tramo[], dias: string[]): Tramo[] {
+  return tramos.flatMap(({ desde, hasta }) => {
+    const partes: Tramo[] = []
+    let empieza = desde
+    for (const d of dias.filter((x) => x >= desde && x <= hasta)) {
+      if (d > empieza) partes.push({ desde: empieza, hasta: sumarDias(d, -1) })
+      empieza = sumarDias(d, 1)
+    }
+    if (empieza <= hasta) partes.push({ desde: empieza, hasta })
+    return partes
+  })
+}
+
+/** Lo que `desde`–`hasta` toca de cada tramo. */
+export function loQueCruza(desde: string, hasta: string, tramos: Tramo[]): Tramo[] {
+  return tramos
+    .map((t) => ({ desde: t.desde > desde ? t.desde : desde, hasta: t.hasta < hasta ? t.hasta : hasta }))
+    .filter((t) => t.desde <= t.hasta)
+}
+
 /**
  * El último día de un pago que empieza en `desde`, sin pasar la víspera del siguiente
  * día que ya está cubierto (otro pago, o la planilla diaria de cuando era del taller):

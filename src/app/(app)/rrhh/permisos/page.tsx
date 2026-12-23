@@ -6,7 +6,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import { porSumarAlRecibo } from '@/lib/datos/rxh-personal'
-import { cobranConRecibo, listarPermisos, listarTrabajadores, type Permiso } from '@/lib/datos/rrhh'
+import { cobranConRecibo, diasDeTallerDeLaOficina, listarPermisos, listarTrabajadores, type Permiso } from '@/lib/datos/rrhh'
 import { DESCUENTOS_DESDE, horaCorta, horasCortas, mesDeLima, mesValido, mesVecino, minutosEntre, minutosLargos } from '@/lib/dominio/rrhh'
 import { fecha, hoyLima, mesLargo, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -32,6 +32,8 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
     // Lo que se le restó de más antes de cobrar así: quien carga su recibo ve cuánto se le suma.
     puede(perfil, 'rrhh.personal') ? porSumarAlRecibo() : Promise.resolve(null),
   ])
+  // El permiso de cuando era del taller se cuenta con las horas de su reporte, aunque ya sea de la oficina.
+  const deTaller = gestiona && puede(perfil, 'rrhh.personal') && pendientes.some((p) => p.planilla === 'ADMINISTRATIVA') ? await diasDeTallerDeLaOficina() : null
   const horasPendientes = pendientes.reduce((n, p) => n + p.por_justificar, 0)
   const vigentesDelMes = delMes.filter((p) => !p.anulado_en)
   const horasDelMes = vigentesDelMes.reduce((n, p) => n + p.horas, 0)
@@ -119,6 +121,7 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
                                   horasReporte={p.horas_reporte}
                                   valorHora={p.valor_hora}
                                   oficina={p.planilla === 'ADMINISTRATIVA'}
+                                  eraDelTaller={(deTaller?.get(p.trabajador_id) ?? []).some((x) => x.desde <= p.fecha && p.fecha <= x.hasta)}
                                   conRecibo={conRecibo.cubre(p.trabajador_id, p.fecha)}
                                 />
                               ) : (
