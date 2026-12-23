@@ -42,7 +42,8 @@
 -- las escriben: así avisa también el paso que se dé por otro camino, y ninguna
 -- función de otro trabajo se pisa. Un aviso que falla no detiene el paso que lo
 -- origina: deja un «warning» en el registro de la base, como fn_avisos_cumplidos.
--- Idempotente. Va después de 20270115510000. Checks 599, 600 y 601.
+-- Idempotente. Va después de 20270115510000 y de 20270104100000: el texto del cobro
+-- anulado cuenta con su regla (se anula primero el que dejó cobrada la factura). Checks 599, 600 y 601.
 -- =============================================================================
 
 -- 0. Corregir una función por su trozo (la misma ayuda de 20270115510000) ----------------------
@@ -218,7 +219,8 @@ create trigger trg_avisa_ot_anulada
 
 -- La OT terminó, o se anuló y su unidad no tiene otra. La garantía, el mantenimiento y la que
 -- termina Administración ya lo avisan en su función (`dar_por_terminada_la_garantia`,
--- `dar_por_terminada_la_ot`), pero ninguna mira el vehículo que entró con una garantía anulada.
+-- `dar_por_terminada_la_ot`), pero no miran todos los que entraron con otra OT, ya anulada: la
+-- primera, ninguno; la segunda, no el que entró con una garantía.
 create or replace function public.vehiculo_espera_otra_ot(p_registro uuid)
 returns boolean
 language sql
@@ -230,13 +232,13 @@ as $$
     select 1 from public.registro_vehiculos v
       join public.ordenes_trabajo a on a.id = v.orden_id
       join public.ordenes_trabajo x on x.unidad_id = coalesce(v.unidad_id, a.unidad_id) and x.id <> a.id
-     where v.id = p_registro and a.estado = 'ANULADA' and a.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO')
+     where v.id = p_registro and a.estado = 'ANULADA'
        and x.estado <> 'ANULADA' and not public.orden_garantia_terminada(x.id)
        -- La de fabricación de antes, que quedó sin cerrar, no es la que la reemplaza.
        and (x.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO') or x.creado_en >= a.creado_en));
 $$;
 comment on function public.vehiculo_espera_otra_ot(uuid) is
-  'El vehículo que entró con una OT de garantía o mantenimiento que se anuló, si su unidad tiene otra por terminar: vehiculo_lo_que_falta_para_salir mira solo la primera. Solo la usan los avisos. Migración 20270115520000.';
+  'El vehículo que entró con una OT que se anuló, si su unidad tiene otra por terminar: vehiculo_lo_que_falta_para_salir no mira la garantía ni el mantenimiento, ni la que reemplaza a una de esas. Solo la usan los avisos. Migración 20270115520000.';
 revoke all on function public.vehiculo_espera_otra_ot(uuid) from public, anon, authenticated;
 
 create or replace function public.fn_avisa_vehiculo_ya_puede_salir()
@@ -266,7 +268,8 @@ begin
       return null;
     end if;
     -- De los que entraron con ella ya avisó la función que la terminó.
-    v_de_otra := o.estado <> 'ANULADA' and (v_garantia or o.estado_segun is not distinct from 'TRABAJO_TERMINADO');
+    v_de_otra := tg_table_name = 'ot_garantia_terminada'
+                 or (o.estado = 'TERMINADA' and o.estado_segun is not distinct from 'TRABAJO_TERMINADO');
     v_por_que := case
       -- Su venta o su reclamo sigue y a Administración se le pidió otra OT.
       when o.estado = 'ANULADA'
@@ -274,8 +277,8 @@ begin
                 or exists (select 1 from public.garantia_reclamos g where g.orden_id = o.id and g.estado = 'CON_OT'))
         then 'Ya no hay trabajo que esperar, salvo que Administración suba otra OT. '
       when o.estado = 'ANULADA' then 'Ya no hay trabajo que esperar. '
-      when o.tipo_trabajo::text = 'GARANTIA' then 'Administración dio por terminada la garantía. '
-      when o.tipo_trabajo::text = 'MANTENIMIENTO' then 'Administración dio por terminado el mantenimiento. '
+      when v_de_otra and o.tipo_trabajo::text = 'GARANTIA' then 'Administración dio por terminada la garantía. '
+      when v_de_otra and o.tipo_trabajo::text = 'MANTENIMIENTO' then 'Administración dio por terminado el mantenimiento. '
       when v_de_otra then 'Administración la dio por terminada. '
       when o.estado_segun is not distinct from 'AVANCE_COMPLETO' then 'Las áreas cerraron sus etapas con el código al 100 %. '
       else 'Ya no hay trabajo que esperar. ' end;
@@ -291,7 +294,8 @@ begin
          and public.vehiculo_motivo_exige_codigo(v.motivo)
          -- También el que entró con la OT que esta reemplazó: sigue enlazado a la primera.
          and (v.orden_id = o.id or coalesce(v.unidad_id, a.unidad_id) = o.unidad_id)
-         and (not v_de_otra or (a.id <> o.id and a.estado = 'ANULADA' and a.tipo_trabajo::text in ('GARANTIA', 'MANTENIMIENTO')))
+         and (not v_de_otra or (a.id <> o.id and a.estado = 'ANULADA'
+                                and (tg_table_name = 'ot_garantia_terminada' or a.tipo_trabajo::text in ('GARANTIA', 'MANTENIMIENTO'))))
     loop
       -- La misma regla con que se le deja pedir la revisión, sin contar a Tesorería.
       continue when public.vehiculo_lo_que_falta_para_salir(r.id, false) is not null or public.vehiculo_espera_otra_ot(r.id)

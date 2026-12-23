@@ -420,6 +420,26 @@ select pg_temp.le_llega('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3') || '
 select test.afirmar(pg_temp.sin_leer('ger', 'OT ' || pg_temp.txt('num_ot3') || ' emitida en el sistema') = 0
     and pg_temp.llegaron('ger', 'OT ' || pg_temp.txt('num_ot3') || ' emitida en el sistema') = 1,
   'el que le contaba a Gerencia que la OT se emitió se da por leído al anularla');
+-- Era una garantía: Administración abre la suya, el vehículo la espera y avisa cuando termina.
+create function pg_temp.garantia_terminada(p_ot text) returns void language plpgsql as $$
+begin
+  perform pg_temp.como('ofi');
+  set local role authenticated;
+  perform public.dar_por_terminada_la_garantia(pg_temp.id(p_ot), null);
+  perform pg_temp.cierre();
+  reset role;
+  perform test.afirmar((select estado = 'TERMINADA' from public.ordenes_trabajo where id = pg_temp.id(p_ot)), 'la garantía ' || p_ot || ' queda terminada');
+end $$;
+savepoint era_garantia;
+select pg_temp.como('admin');
+insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+select '9597-2026', o.cliente_id, o.unidad_id, o.sede_id, 'GARANTIA', 'NORMAL', 'Garantía 599', 'APROBADA' from public.ordenes_trabajo o where o.id = pg_temp.id('ot3');
+select set_config('prueba.gar_ot3', (select id::text from public.ordenes_trabajo where numero = '9597-2026'), true);
+select test.afirmar(pg_temp.sin_leer('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3') || ': pide la revisión de la salida del vehículo') = 0,
+  'abierta la garantía de la misma unidad, el vehículo la espera');
+select pg_temp.garantia_terminada('gar_ot3');
+select pg_temp.le_llega('req', 'La OT 9597-2026 está terminada', '/vehiculos/' || pg_temp.txt('v3'), 'Administración dio por terminada la garantía. %');
+rollback to savepoint era_garantia;
 -- Revisada su salida, se da por leído; después sigue sin revisar, para lo que falta de la prueba.
 savepoint revisado;
 do $$ begin
@@ -442,6 +462,15 @@ select pg_temp.emitir('c3', 'ot3b', 'QA599C SR/3');
 select test.afirmar(pg_temp.sin_leer('req', 'Se anuló la OT ' || pg_temp.txt('num_ot3') || ': pide la revisión de la salida del vehículo') = 0
     and public.vehiculo_lo_que_falta_para_salir(pg_temp.id('v3'), false) is not null,
   'con la OT que la reemplaza, el vehículo vuelve a esperar y su aviso se da por leído');
+-- Si la termina Administración, avisa su función, que ya busca este vehículo: no se repite.
+savepoint la_termina_administracion;
+select pg_temp.como('ofi');
+set local role authenticated;
+select public.dar_por_terminada_la_ot(pg_temp.id('ot3b'), 'La unidad quedó lista');
+select pg_temp.cierre();
+reset role;
+select test.afirmar(pg_temp.llegaron('req', 'La OT ' || pg_temp.txt('num_ot3b') || ' está terminada') = 1, 'la que termina Administración llega una sola vez, también al que entró con la anulada');
+rollback to savepoint la_termina_administracion;
 -- La que se anula de la misma unidad, con esa otra por terminar: el vehículo sigue esperando.
 select pg_temp.como('admin');
 insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
@@ -539,19 +568,17 @@ begin
     jsonb_build_array(v_ruta), pg_temp.id('gar1'));
   reset role;
 end $$;
-create function pg_temp.garantia_terminada(p_ot text) returns void language plpgsql as $$
-begin
-  perform pg_temp.como('ofi');
-  set local role authenticated;
-  perform public.dar_por_terminada_la_garantia(pg_temp.id(p_ot), null);
-  perform pg_temp.cierre();
-  reset role;
-  perform test.afirmar((select estado = 'TERMINADA' from public.ordenes_trabajo where id = pg_temp.id(p_ot)), 'la garantía ' || p_ot || ' queda terminada');
-end $$;
 savepoint su_garantia;
 select pg_temp.garantia_terminada('gar1');
 select test.afirmar(pg_temp.sin_leer('req', 'La garantía de la OT 9591-2026 está terminada') = 1, 'del que entró con esa garantía avisa su función');
 select pg_temp.no_le_llega('req', 'La OT 9591-2026 está terminada', 'no se le repite');
+rollback to savepoint su_garantia;
+-- La que se termina con el cambio de estado a mano no pasa por esa función.
+select pg_temp.como('admin');
+update public.ordenes_trabajo set estado = 'EN_PROCESO' where id = pg_temp.id('gar1');
+update public.ordenes_trabajo set estado = 'TERMINADA' where id = pg_temp.id('gar1');
+select pg_temp.cierre();
+select pg_temp.le_llega('req', 'La OT 9591-2026 está terminada', '/vehiculos/' || pg_temp.txt('vg'), 'Ya no hay trabajo que esperar. Cierra la ficha %');
 rollback to savepoint su_garantia;
 select pg_temp.anula_gerencia('gar1', 'Se abrió con el número equivocado');
 select pg_temp.no_le_llega('req', '%9591-2026%', 'su unidad tiene otra OT de garantía por terminar');
