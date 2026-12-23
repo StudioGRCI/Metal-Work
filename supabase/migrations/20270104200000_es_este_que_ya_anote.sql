@@ -534,10 +534,14 @@ begin
     return exists (select 1 from public.pagos_orden_servicio p join public.ordenes_servicio s on s.id = p.orden_servicio_id
                     where p.id = p_origen_id and s.codigo_interno is not null);
   elsif p_origen in ('PAGO_ORDEN_COMPRA', 'PAGO_PARTE_BOLETA', 'PAGO_ADQUISICION') then
-    -- La OC suma por su código, o por el del RQ de cada línea; la factura, por sus OC.
+    -- Lo comprado para el almacén entra al costeo al salir, por el código de la OC o el del RQ de
+    -- cada línea: contarlo también por la caja lo sumaría dos veces. Lo que compró un área no pasa
+    -- por el almacén y ninguna otra cuenta lo suma: ahí sigue valiendo lo de la caja. La factura,
+    -- por sus OC.
     return exists (
       select 1 from public.ordenes_compra_materiales c
-       where c.id = any (case p_origen
+       where c.area_id is null
+         and c.id = any (case p_origen
                when 'PAGO_ORDEN_COMPRA' then array(select p.orden_compra_id from public.pagos_orden_compra p where p.id = p_origen_id)
                when 'PAGO_PARTE_BOLETA' then array(select p.orden_compra_id from public.pagos_parte_con_boleta p where p.id = p_origen_id)
                else (select public.compras_de_la_factura(a) from public.pagos_adquisicion p

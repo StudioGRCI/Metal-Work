@@ -668,7 +668,7 @@ export function PagarFactura({
             <Campo etiqueta="N.º de operación" htmlFor={campo('referencia')} requerido ayuda="El que da el banco en la constancia.">
               <Entrada id={campo('referencia')} name="referencia" minLength={3} maxLength={120} required autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? saldo} prefijo={`factura-${adquisicionId}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? saldo} prefijo={`factura-${adquisicionId}`} deCompra />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
@@ -879,7 +879,7 @@ export function PagarCompra({
                 <Entrada id={campo('comprobante')} name="comprobante" minLength={3} maxLength={30} autoComplete="off" className="tabular uppercase" />
               </Campo>
             )}
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? (aCuenta ? '' : saldo)} prefijo={`compra-${ordenCompraId}`} />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? (aCuenta ? '' : saldo)} prefijo={`compra-${ordenCompraId}`} deCompra />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />

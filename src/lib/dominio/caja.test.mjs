@@ -74,15 +74,15 @@ test('lo que se anotó con la ventana abierta se pregunta antes de sumarlo', () 
   const luz = a('EGRESO', 80, '2026-12-09', { descripcion: 'Luz' })
   assert.equal(
     avisoDeLoAnotadoEntretanto(luz, { moneda: 'PEN' }, 'pago', true),
-    'No se registró: después de abrir esta pantalla se anotó a mano en esa cuenta un egreso igual (09/12/2026 · S/\u00a080.00 · «Luz»). Di debajo de la cuenta si es este pago y vuelve a registrar.',
+    'No se registró: en esa cuenta hay un egreso igual anotado a mano que esta pantalla no mostraba (09/12/2026 · S/\u00a080.00 · «Luz»). Di debajo de la cuenta si es este pago y vuelve a registrar.',
   )
   // En la pestaña de otro despliegue la lista no se pone al día sola.
   assert.match(avisoDeLoAnotadoEntretanto(luz, { moneda: 'PEN' }, 'devolucion', false), /un ingreso igual .* vuelve a cargar la pantalla y di si es esta devolución\.$/)
 })
 
 test('antes de anular dice qué hace la caja con lo suyo', () => {
-  assert.equal(laCajaAlAnular({ cuenta: 'BCP soles', anotado: null }), 'Su egreso en la caja diaria (BCP soles) se anula con él.')
-  assert.equal(laCajaAlAnular({ cuenta: 'BCP soles', anotado: null }, 'cobro'), 'Su ingreso en la caja diaria (BCP soles) se anula con él.')
+  assert.equal(laCajaAlAnular({ cuenta: 'BCP soles', anotado: null }), 'Su egreso en la caja diaria (BCP soles) se anula con él; si su día ya está cerrado, el extorno entra hoy.')
+  assert.equal(laCajaAlAnular({ cuenta: 'BCP soles', anotado: null }, 'cobro'), 'Su ingreso en la caja diaria (BCP soles) se anula con él; si su día ya está cerrado, el extorno entra hoy.')
   // El anotado a mano es dinero que sí pasó por la cuenta: se queda.
   assert.equal(
     laCajaAlAnular({ cuenta: 'BCP soles', anotado: '2026-12-09' }),

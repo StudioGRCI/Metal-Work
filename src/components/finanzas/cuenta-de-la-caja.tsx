@@ -62,6 +62,7 @@ export function CuentaDeLaCaja({
   dia,
   monto,
   prefijo,
+  deCompra = false,
 }: {
   cuentas: CuentaParaPagar[]
   monedaDocumento: CodigoMoneda
@@ -72,6 +73,8 @@ export function CuentaDeLaCaja({
   monto: string | number
   /** Para los id de los campos: puede haber varios formularios en la misma pantalla. */
   prefijo: string
+  /** Paga una compra: su material entra al costeo de la unidad al salir del almacén, no al pagarse. */
+  deCompra?: boolean
 }) {
   const [elegida, setElegida] = useState(cuentas.length === 1 ? cuentas[0].id : '')
   const cuenta = cuentas.find((c) => c.id === elegida)
@@ -169,7 +172,7 @@ export function CuentaDeLaCaja({
 
   const cualYaNoCalza =
     yaNoCalza &&
-    `El de ${moneda(yaNoCalza.monto, cuenta!.moneda)} del ${fecha(yaNoCalza.fecha)} que elegiste ya no calza con el día o el importe que pusiste.`
+    `El de ${moneda(yaNoCalza.monto, cuenta!.moneda)} del ${fecha(yaNoCalza.fecha)} que elegiste ya no calza: cambió el día o el importe, o ya es de otro documento.`
 
   const deLosMasGrandes = (
     <fieldset className="space-y-2">
@@ -193,7 +196,8 @@ export function CuentaDeLaCaja({
             ? [
                 `La caja no suma otro ${entra ? 'ingreso' : 'egreso'}: ${EL[tipo]} es ${iguales.includes(esEste) ? 'el' : 'parte del'} que anotaste a mano el ${fecha(esEste.fecha)}.`,
                 dia && dia !== esEste.fecha && `Aquí dice el ${fecha(dia)}: si fue ese mismo día, corrige la fecha.`,
-                esEste.codigo_interno && `El costeo del código ${esEste.codigo_interno} no lo suma dos veces.`,
+                esEste.codigo_interno &&
+                  `En el costeo del código ${esEste.codigo_interno} se cuenta una sola vez${deCompra ? ': lo comprado para almacén, cuando sale' : ''}.`,
               ]
                 .filter(Boolean)
                 .join(' ')

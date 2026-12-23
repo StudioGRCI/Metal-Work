@@ -182,7 +182,7 @@ export const SALVO_LO_ANOTADO = 'salvo que sea uno que ya habías anotado a mano
 export function laCajaAlAnular(mov: { cuenta: string; anotado: string | null } | undefined, tipo: TipoDeLaCaja = 'pago') {
   if (!mov) return 'La caja diaria no cambia: este no la movió.'
   if (mov.anotado) return `Lo que anotaste a mano en ${mov.cuenta} el ${fecha(mov.anotado)} se queda en la caja; si también sobra, anúlalo allí.`
-  return `Su ${tipo === 'pago' ? 'egreso' : 'ingreso'} en la caja diaria (${mov.cuenta}) se anula con él.`
+  return `Su ${tipo === 'pago' ? 'egreso' : 'ingreso'} en la caja diaria (${mov.cuenta}) se anula con él; si su día ya está cerrado, el extorno entra hoy.`
 }
 
 /**
@@ -191,7 +191,7 @@ export function laCajaAlAnular(mov: { cuenta: string; anotado: string | null } |
  */
 export function avisoDeLoAnotadoEntretanto(m: AnotadoAMano, cuenta: Pick<CuentaParaPagar, 'moneda'>, tipo: TipoDeLaCaja, seRepinta: boolean) {
   const este = tipo === 'devolucion' ? 'esta devolución' : `este ${tipo}`
-  return `No se registró: después de abrir esta pantalla se anotó a mano en esa cuenta un ${tipo === 'pago' ? 'egreso' : 'ingreso'} igual (${detalleDeLoAnotado(m, cuenta)}). ${
+  return `No se registró: en esa cuenta hay un ${tipo === 'pago' ? 'egreso' : 'ingreso'} igual anotado a mano que esta pantalla no mostraba (${detalleDeLoAnotado(m, cuenta)}). ${
     seRepinta ? `Di debajo de la cuenta si es ${este} y vuelve a registrar.` : `El sistema se actualizó: vuelve a cargar la pantalla y di si es ${este}.`
   }`
 }
