@@ -1063,6 +1063,8 @@ function laDioPorPagadaDespues(b: CompraConBoleta, pago: CompraConBoleta['pagos'
     cuando(x) > cuando(pago) ||
     (cuando(x) === cuando(pago) && x.creado_en > pago.creado_en) ||
     (x.creado_en === pago.creado_en && (Number(x.monto) < Number(pago.monto) || (Number(x.monto) === Number(pago.monto) && x.id > pago.id)))
+  // Una factura registrada que la cubre entera ya no mira la marca: ahí la base no traba nada.
+  if (b.factura && b.entera) return null
   return b.pagos.find((x) => x.id !== pago.id && !x.anulado_en && x.cancela_sin_completar && despues(x)) ?? null
 }
 

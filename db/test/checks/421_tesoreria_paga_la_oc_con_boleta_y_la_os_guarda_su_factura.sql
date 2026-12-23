@@ -475,8 +475,32 @@ reset role;
 select pg_temp.como('tesoreria');
 set local role authenticated;
 select test.debe_fallar($$ select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo') $$,
-  'con su factura anexada, tampoco: lo que falte se paga por ella', 'se paga por su comprobante F004-4216');
+  'con su factura anexada, tampoco: lo que falte se paga por ella cuando Contabilidad la registre',
+  'se paga por su comprobante F004-4216 en Cuentas por pagar cuando Contabilidad lo registre');
 rollback to savepoint con_su_factura;
+-- Con una factura registrada que la cubre entera, la marca ya no cuenta para la
+-- OC: anular el anterior no la deja pagada sin deberlo, y no se traba.
+savepoint con_su_factura_entera;
+reset role;
+select pg_temp.como('contabilidad');
+select set_config('prueba.f4x', gen_random_uuid()::text, true);
+insert into public.adquisiciones (id, tipo, proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago)
+values (pg_temp.id('f4x'), 'FACTURA_COMPRA', 'Proveedor de prueba 421', 'F004-4217', current_setting('prueba.hoy')::date,
+        current_setting('prueba.hoy')::date, 'PEN', public.total_orden_compra(pg_temp.id('oc4')), 'CONTADO');
+insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id) values (pg_temp.id('f4x'), pg_temp.id('oc4'));
+insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+values ('comprobantes-financieros', 'adquisiciones/' || pg_temp.id('f4x') || '/comprobante.pdf', pg_temp.id('contabilidad'),
+        pg_temp.id('contabilidad')::text, jsonb_build_object('mimetype', 'application/pdf', 'size', 2048));
+update public.adquisiciones set estado = 'REGISTRADA', ruta_storage = 'adquisiciones/' || id || '/comprobante.pdf' where id = pg_temp.id('f4x');
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo');
+select test.afirmar((select anulado_en is not null from public.pagos_orden_compra where id = pg_temp.id('p4b'))
+                    and (select not cancelada and factura_saldo = current_setting('prueba.total1')::numeric - 50
+                           from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4'))
+                    and pg_temp.pago('oc4') = 'PAGO_PARCIAL',
+  'con su factura registrada entera, el anterior se anula y la factura debe lo que no se pagó');
+rollback to savepoint con_su_factura_entera;
 select test.afirmar((select count(*) = 2 from public.pagos_orden_compra
                       where id in (pg_temp.id('p4b'), pg_temp.id('p4c')) and anulado_en is null)
                     and (select cancelada from public.compras_con_boleta_por_pagar() where id = pg_temp.id('oc4')),
@@ -485,7 +509,13 @@ select public.anular_pago_compra(pg_temp.id('p4c'), 'Se registró en la OC que n
 select test.afirmar((select pagos_vigentes = 1 and not cancelada and saldo = 100
                        from public.situacion_de_pago_de_compra(pg_temp.id('oc4')))
                     and pg_temp.pago('oc4') = 'PAGO_PARCIAL',
-  'anulado primero el que la dio por pagada, vuelve a deber lo que falta y se le puede pagar');
+  'anulado primero el que la dio por pagada, vuelve a deber lo que falta');
+savepoint se_le_paga;
+select set_config('prueba.p4x', gen_random_uuid()::text, true);
+select pg_temp.pagar('p4x', 'oc4', 100, false, pg_temp.subir('pagos-compras', 'oc4'));
+select test.afirmar((select cancelada from public.situacion_de_pago_de_compra(pg_temp.id('oc4'))),
+  'y se le paga lo que falta: la base ya no dice «ya está pagada»');
+rollback to savepoint se_le_paga;
 select public.anular_pago_compra(pg_temp.id('p4b'), 'El banco devolvió la transferencia del saldo');
 select test.afirmar((select pagos_vigentes = 0 and not cancelada and saldo = current_setting('prueba.total1')::numeric
                        from public.situacion_de_pago_de_compra(pg_temp.id('oc4'))),

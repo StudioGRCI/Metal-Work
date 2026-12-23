@@ -15,7 +15,8 @@
 -- registrar con lo que de verdad quedó pagado. Es la misma regla de la orden
 -- de servicio (migración 20261022165000). Si la OC ya tiene su comprobante
 -- registrado o en camino, ya no se paga por la boleta: el aviso dice que lo
--- que falte se paga por él. El pago que completa el total no
+-- que falte se paga por él. Si una factura registrada la cubre entera, la
+-- marca ya no cuenta y no se traba nada. El pago que completa el total no
 -- cambia: anulado uno anterior, la OC vuelve a deber lo que falta, como ya
 -- hacía.
 --
@@ -29,7 +30,7 @@
 do $$
 declare
   conocidas constant jsonb := '{
-    "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "f20f8366ef84b95e879f1d4e740bbbe8"]
+    "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "99cf2c79a9bca8e1592fa6a31756c845"]
   }';
   firma text;
   huella text;
@@ -61,6 +62,8 @@ declare
   v_dev    record;
   v_marca  record;
   v_comp   text;
+  v_entera boolean;
+  v_camino boolean := false;
 begin
   perform public.exigir_permiso('tesoreria.registrar_pagos');
   if char_length(btrim(coalesce(p_motivo, ''))) not between 10 and 500 then
@@ -102,23 +105,28 @@ begin
      and x.cancela_sin_completar and x.id <> p_id
      and (x.creado_en, -x.monto, x.id) > (v_pago.creado_en, -v_pago.monto, v_pago.id)
    order by x.creado_en desc limit 1;
+  -- Si una factura registrada la cubre entera, la marca ya no cuenta para la
+  -- OC (`compras_con_boleta_por_pagar`): anular este no la deja pagada sin
+  -- deberlo, la factura toma lo que quede. Ahí no se traba nada.
   if found then
-    -- Con su comprobante ya registrado o en camino, la OC ya no se paga por la
-    -- boleta: lo que falte se paga por él, y «vuelve a registrarlo» no se podría.
-    select a.numero_documento into v_comp
-      from public.facturas_de_la_compra(v_pago.orden_compra_id) f
-      join public.adquisiciones a on a.id = f.adquisicion_id
-     order by a.fecha_emision, a.creado_en limit 1;
+    select pd.factura, coalesce(pd.entera, false) into v_comp, v_entera
+      from public.pago_directo_de_la_compra(v_pago.orden_compra_id) pd;
     if v_comp is null then
-      select e.numero into v_comp from public.comprobante_en_camino(v_pago.orden_compra_id) e
+      select e.numero, true into v_comp, v_camino from public.comprobante_en_camino(v_pago.orden_compra_id) e
        where e.origen in ('LOGISTICA', 'BORRADOR');
     end if;
-    raise exception 'El pago de % % del % dio por pagada la % con menos de su total contando este: %',
-      case when v_marca.moneda = 'USD' then 'US$' else 'S/' end, to_char(v_marca.monto, 'FM999G999G990D00'),
-      to_char(v_marca.fecha_pago, 'DD/MM/YYYY'), v_nombre,
-      case when v_comp is null then 'anula primero ese y vuelve a registrarlo con lo que de verdad quedó pagado.'
-           else 'anula primero ese. Lo que de verdad falte se paga por su comprobante ' || v_comp || ' en Cuentas por pagar.' end
-      using errcode = 'check_violation';
+    -- Con su comprobante registrado o en camino, la OC ya no se paga por la
+    -- boleta: «vuelve a registrarlo» no se podría, y se dice por dónde se paga.
+    if not (v_comp is not null and not v_camino and v_entera) then
+      raise exception 'El pago de % % del % dio por pagada la % con menos de su total contando este: %',
+        case when v_marca.moneda = 'USD' then 'US$' else 'S/' end, to_char(v_marca.monto, 'FM999G999G990D00'),
+        to_char(v_marca.fecha_pago, 'DD/MM/YYYY'), v_nombre,
+        case when v_comp is null then 'anula primero ese y vuelve a registrarlo con lo que de verdad quedó pagado.'
+             when v_camino then 'anula primero ese. Lo que de verdad falte se paga por su comprobante ' || v_comp
+                                || ' en Cuentas por pagar cuando Contabilidad lo registre.'
+             else 'anula primero ese. Lo que de verdad falte se paga por su comprobante ' || v_comp || ' en «Facturas por pagar».' end
+        using errcode = 'check_violation';
+    end if;
   end if;
   perform public.caja_anular_por_pago('PAGO_ORDEN_COMPRA', p_id, p_motivo, 'pago');
   update public.pagos_orden_compra
