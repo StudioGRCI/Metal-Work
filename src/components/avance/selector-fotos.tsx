@@ -1,8 +1,9 @@
 'use client'
 
-import { Camera, Images, RotateCcw, X } from 'lucide-react'
+import { Camera, FileText, Images, RotateCcw, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 
+import { revisarArchivo } from '@/components/ui/elegir-archivo'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez, type ResultadoAccion } from '@/lib/acciones'
 import { comprimirFoto } from '@/lib/comprimir-foto'
 import {
@@ -19,6 +20,7 @@ import {
 } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { tamanoArchivo } from '@/lib/format'
+import { primeraHojaDelPdf } from '@/lib/primera-hoja-del-pdf'
 import { subirARutaNueva } from '@/lib/ruta-nueva'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
@@ -29,7 +31,17 @@ export type FotoLista = {
   ruta?: string
   subiendo: boolean
   error?: string
+  /** El PDF del que salió la imagen (`hastaMbPdf`): sube con ella, y las dos rutas llegan a la vez. */
+  pdf?: { archivo: File; ruta?: string }
 }
+
+/** Lo que esa foto dejó en Storage: ella y, si salió de un PDF, el PDF. */
+const rutasDe = (f: FotoLista) => [f.ruta, f.pdf?.ruta].filter((r) => r !== undefined)
+
+/** Con qué nombre se dice: el del archivo que la persona eligió. */
+const nombreDe = (f: FotoLista) => f.pdf?.archivo.name ?? f.archivo.name
+
+const esPdf = (archivo: File) => archivo.type === 'application/pdf' || /\.pdf$/i.test(archivo.name)
 
 const MAXIMO_MB = 10
 // Lo que puede pesar la foto tal como sale de la cámara cuando se va a achicar antes de subirla.
@@ -96,7 +108,7 @@ export function quitarFotosSueltas(bucket: string, fotos: FotoLista[]) {
   // pestaña el reporte diario quita las suyas, y su envío cortado, otra vez.
   const nuevas = fotos.filter((f) => !quitandose.has(f))
   retirarLasQueSuben(nuevas)
-  const rutas = nuevas.flatMap((f) => (f.ruta ? [f.ruta] : []))
+  const rutas = nuevas.flatMap(rutasDe)
   const borrado = rutas.length > 0 ? quitarConLaCuenta(() => createClient().storage.from(bucket).remove(rutas)) : Promise.resolve()
   soltarMiniaturas(nuevas)
   for (const f of nuevas) quitandose.set(f, borrado)
@@ -126,11 +138,12 @@ export function quitarAlSaberseVieja(bucket: string, fotos: FotoLista[]) {
   if (van.length === 0) return null
   void quitarFotosSueltas(bucket, van)
   // La de antes la soltó `quitarFotosSueltas`: se pinta otra con el mismo archivo.
-  const miniaturas = new Map(van.map((f) => [f, URL.createObjectURL(f.archivo)]))
+  // La del PDF que todavía se dibujaba no tiene: se queda sin ella.
+  const miniaturas = new Map(van.map((f) => [f, esPdf(f.archivo) ? '' : URL.createObjectURL(f.archivo)]))
   return (lista: FotoLista[]) =>
     lista.map((f): FotoLista => {
       const vistaPrevia = miniaturas.get(f)
-      return vistaPrevia === undefined ? f : { ...f, ruta: undefined, subiendo: false, vistaPrevia, error: SE_QUITO_SE_ACTUALIZO }
+      return vistaPrevia === undefined ? f : { ...f, ruta: undefined, pdf: undefined, subiendo: false, vistaPrevia, error: SE_QUITO_SE_ACTUALIZO }
     })
 }
 
@@ -546,11 +559,11 @@ const MOSAICO =
   'flex size-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--radius-base)] border border-dashed border-borde text-texto-suave hover:bg-superficie-2 hover:text-texto has-[:focus-visible]:border-acento has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-anillo-foco has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50'
 
 /** Qué le pasó a la subida, en palabras del taller. */
-function explicarFalla(mensaje: string) {
+function explicarFalla(mensaje: string, topeMb = MAXIMO_MB) {
   const m = mensaje.toLowerCase()
-  if (m.includes('mime') || m.includes('type')) return 'El servidor no acepta este tipo de foto.'
-  if (m.includes('size') || m.includes('large') || m.includes('too big')) return `Pesa más de ${MAXIMO_MB} MB.`
-  if (m.includes('row-level') || m.includes('policy') || m.includes('unauthorized')) return 'No tienes permiso para subir fotos acá.'
+  if (m.includes('mime') || m.includes('type')) return 'El servidor no acepta este tipo de archivo.'
+  if (m.includes('size') || m.includes('large') || m.includes('too big')) return `Pesa más de ${topeMb} MB.`
+  if (m.includes('row-level') || m.includes('policy') || m.includes('unauthorized')) return 'No tienes permiso para subirla aquí.'
   return 'No se pudo subir: revisa la señal y vuelve a intentar.'
 }
 
@@ -590,6 +603,11 @@ function explicarFalla(mensaje: string) {
  *
  * `cosa` es cómo se llama lo que se elige. El diseño de una unidad es una
  * «imagen»: pedirle una «foto» a quien exporta un dibujo lo hacía dudar.
+ *
+ * Con `hastaMbPdf` también entra un PDF de hasta ese peso: su primera hoja se
+ * dibuja aquí y es la imagen, y el PDF completo sube con ella (`FotoLista.pdf`).
+ * O entran los dos o ninguno: si uno no sube, el otro se quita. Se usa con
+ * `maximo` 1 y `cosa` «imagen».
  */
 export function SelectorFotos({
   fotos,
@@ -602,6 +620,7 @@ export function SelectorFotos({
   titulo = 'Fotos',
   cosa = 'foto',
   ladoMaximo,
+  hastaMbPdf,
 }: {
   fotos: FotoLista[]
   alCambiar: Dispatch<SetStateAction<FotoLista[]>>
@@ -615,6 +634,8 @@ export function SelectorFotos({
   cosa?: 'foto' | 'imagen'
   /** Con `comprimir`: el lado más largo, en píxeles, con que se guarda (1600 si no se dice). */
   ladoMaximo?: number
+  /** También entra un PDF, de hasta este peso: su primera hoja es la imagen. */
+  hastaMbPdf?: number
 }) {
   /**
    * Sube la foto con la sesión que haya. La sesión se mira justo antes de que
@@ -638,12 +659,19 @@ export function SelectorFotos({
       : (foto.archivo.name.split('.').pop() ?? 'jpg').toLowerCase()
     const ruta = `${prefijoRuta}/${crypto.randomUUID()}.${extension}`
 
-    const { error } = await subirARutaNueva(supabase.storage.from(bucket), ruta, foto.archivo, foto.archivo.type, quitarConLaCuenta)
-    // Se cerró sin registrar mientras subía: nada la va a nombrar.
-    if (retiradas.has(foto)) {
-      if (!error) void quitarConLaCuenta(() => supabase.storage.from(bucket).remove([ruta]))
-      return true
+    const cubeta = supabase.storage.from(bucket)
+    const rutaPdf = foto.pdf && `${prefijoRuta}/${crypto.randomUUID()}.pdf`
+    const [deLaFoto, delPdf] = await Promise.all([
+      subirARutaNueva(cubeta, ruta, foto.archivo, foto.archivo.type, quitarConLaCuenta),
+      foto.pdf && rutaPdf ? subirARutaNueva(cubeta, rutaPdf, foto.pdf.archivo, 'application/pdf', quitarConLaCuenta) : null,
+    ])
+    const error = deLaFoto.error ?? delPdf?.error ?? null
+    // Se cerró sin registrar mientras subía, o entró uno solo de los dos: nada los va a nombrar.
+    if (retiradas.has(foto) || error) {
+      const solos = [...(deLaFoto.error ? [] : [ruta]), ...(rutaPdf && !delPdf?.error ? [rutaPdf] : [])]
+      if (solos.length > 0) void quitarConLaCuenta(() => cubeta.remove(solos))
     }
+    if (retiradas.has(foto)) return true
 
     alCambiar((f) =>
       f.map((item) =>
@@ -652,8 +680,9 @@ export function SelectorFotos({
               ...item,
               subiendo: false,
               ruta: error ? undefined : ruta,
+              pdf: item.pdf && { ...item.pdf, ruta: error ? undefined : rutaPdf },
               // Si la sesión cambió mientras subía, el rechazo es por eso y no por el permiso.
-              error: error ? (laPestanaEsDeOtraCuenta() ? NO_SUBIO_OTRA_CUENTA : explicarFalla(error.message)) : undefined,
+              error: error ? (laPestanaEsDeOtraCuenta() ? NO_SUBIO_OTRA_CUENTA : explicarFalla(error.message, deLaFoto.error ? undefined : hastaMbPdf)) : undefined,
             }
           : item,
       ),
@@ -669,28 +698,32 @@ export function SelectorFotos({
   async function prepararYSubir(foto: FotoLista): Promise<'sigue' | 'retirada' | 'quitada' | 'cortada'> {
     let lista = foto
     if (sinAchicar.has(foto)) {
-      // Mientras se achica, la miniatura ya está con «subiendo…» encima.
+      // Mientras se achica, la miniatura ya está con «subiendo…» encima; la del
+      // PDF llega cuando se dibuja su primera hoja.
+      const delPdf = hastaMbPdf !== undefined && esPdf(foto.archivo)
       let achicada: File | null = null
       try {
-        achicada = await comprimirFoto(foto.archivo, { siempre: comprimir === 'siempre', ladoMaximo })
+        achicada = delPdf
+          ? await primeraHojaDelPdf(foto.archivo, { ladoMaximo })
+          : await comprimirFoto(foto.archivo, { siempre: comprimir === 'siempre', ladoMaximo })
       } catch {
         achicada = null
       }
       if (retiradas.has(foto)) return quitadas.has(foto) ? 'quitada' : 'retirada'
       const falla = !achicada
-        ? cosa === 'imagen'
-          ? 'No se pudo abrir esta imagen: elige otra.'
-          : 'No se pudo abrir esta foto: tómala de nuevo o elige otra.'
+        ? porQueNoSeAbrio(delPdf)
         : achicada.size > maximoMb * 1024 * 1024
           ? `Aun achicada pesa más de ${maximoMb} MB.`
           : null
       if (!achicada || falla) {
         // Sin miniatura no se ofrece «Reintentar»: volvería a fallar igual.
-        URL.revokeObjectURL(foto.vistaPrevia)
+        if (foto.vistaPrevia) URL.revokeObjectURL(foto.vistaPrevia)
         alCambiar((f) => f.map((item) => (item === foto ? { ...item, vistaPrevia: '', subiendo: false, error: falla ?? undefined } : item)))
         return 'sigue'
       }
-      lista = { ...foto, archivo: achicada }
+      lista = delPdf
+        ? { ...foto, archivo: achicada, vistaPrevia: URL.createObjectURL(achicada), pdf: { archivo: foto.archivo } }
+        : { ...foto, archivo: achicada }
       alCambiar((f) => f.map((item) => (item === foto ? lista : item)))
     }
     const salio = await subir(lista)
@@ -701,6 +734,21 @@ export function SelectorFotos({
   // «Elige otra» con el botón de elegir escondido no se podía cumplir: donde va
   // una sola, la que no sirvió (un PDF, una muy pesada) no ocupa el lugar.
   const ocupan = maximo === 1 ? fotos.filter((f) => !noEntro(f)).length : fotos.length
+
+  /** Con las mismas palabras que el campo de los documentos (ElegirArchivo). */
+  function porQueNoSirve(archivo: File) {
+    const tope = comprimir ? MAXIMO_ORIGINAL_MB : maximoMb
+    if (!TIPOS.includes(archivo.type)) return `No es una ${cosa} ${TIPOS_TEXTO}${hastaMbPdf ? ' ni un PDF: elige otro archivo.' : ': elige otra.'}`
+    if (archivo.size === 0) return 'Está vacía: elige otra.'
+    if (archivo.size > tope * 1024 * 1024) return `Pesa ${tamanoArchivo(archivo.size)} y el tope es ${tope} MB: elige otra.`
+    return null
+  }
+
+  /** La que no se pudo achicar: la del PDF, porque no se pudo abrir. */
+  function porQueNoSeAbrio(delPdf: boolean) {
+    if (delPdf) return 'No se pudo abrir este PDF: puede tener clave o estar dañado. Elige otro.'
+    return cosa === 'imagen' ? 'No se pudo abrir esta imagen: elige otra.' : 'No se pudo abrir esta foto: tómala de nuevo o elige otra.'
+  }
 
   async function agregar(lista: FileList | null) {
     // Cada foto sube al elegirla, con la sesión que haya: si es de otra cuenta,
@@ -714,23 +762,20 @@ export function SelectorFotos({
     // subir y con «Reintentar» para cuando vuelva la de la pantalla.
     let cortada = false
     for (const archivo of Array.from(lista).slice(0, disponibles)) {
-      // Con las mismas palabras que el campo de los documentos (ElegirArchivo).
-      const tope = comprimir ? MAXIMO_ORIGINAL_MB : maximoMb
-      const noSirve = !TIPOS.includes(archivo.type)
-        ? `No es una ${cosa} ${TIPOS_TEXTO}: elige otra.`
-        : archivo.size === 0
-          ? 'Está vacía: elige otra.'
-          : archivo.size > tope * 1024 * 1024
-            ? `Pesa ${tamanoArchivo(archivo.size)} y el tope es ${tope} MB: elige otra.`
-            : null
+      const delPdf = hastaMbPdf !== undefined && esPdf(archivo)
+      const noSirve = delPdf
+        ? // Aquí el campo no se toca para cambiarlo: el botón de elegir queda al lado.
+          (await revisarArchivo(archivo, 'application/pdf,.pdf', hastaMbPdf))?.replace(/toca para elegir otro$/, 'elige otro.')
+        : porQueNoSirve(archivo)
       if (noSirve) {
         alCambiar((f) => [...f, { archivo, vistaPrevia: '', subiendo: false, error: noSirve }])
         continue
       }
 
+      const vistaPrevia = delPdf ? '' : URL.createObjectURL(archivo)
       const foto: FotoLista = cortada
-        ? { archivo, vistaPrevia: URL.createObjectURL(archivo), subiendo: false, error: NO_SUBIO_OTRA_CUENTA }
-        : { archivo, vistaPrevia: URL.createObjectURL(archivo), subiendo: true }
+        ? { archivo, vistaPrevia, subiendo: false, error: NO_SUBIO_OTRA_CUENTA }
+        : { archivo, vistaPrevia, subiendo: true }
       if (comprimir) sinAchicar.add(foto)
       alCambiar((f) => [...f, foto])
       if (cortada) continue
@@ -758,8 +803,8 @@ export function SelectorFotos({
       retiradas.add(foto)
       quitadas.add(foto)
     }
-    const { ruta } = foto
-    if (ruta) await quitarConLaCuenta(() => createClient().storage.from(bucket).remove([ruta]))
+    const rutas = rutasDe(foto)
+    if (rutas.length > 0) await quitarConLaCuenta(() => createClient().storage.from(bucket).remove(rutas))
     if (foto.vistaPrevia) URL.revokeObjectURL(foto.vistaPrevia)
     alCambiar((f) => f.filter((item) => item !== foto))
   }
@@ -778,20 +823,22 @@ export function SelectorFotos({
             className={cn(
               'relative overflow-hidden rounded-[var(--radius-base)] border',
               // El dibujo se ve entero antes de guardarlo: recortado al cuadro no se sabía si era ese.
-              cosa === 'imagen' && foto.vistaPrevia ? 'h-40 w-full max-w-72 bg-white' : 'size-24',
+              cosa === 'imagen' && (foto.vistaPrevia || foto.subiendo) ? 'h-40 w-full max-w-72 bg-white' : 'size-24',
               foto.error ? 'border-peligro' : 'border-borde',
             )}
           >
             {foto.vistaPrevia ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={foto.vistaPrevia} alt={foto.archivo.name} className={cn('size-full', cosa === 'imagen' ? 'object-contain' : 'object-cover')} />
+              <img src={foto.vistaPrevia} alt={nombreDe(foto)} className={cn('size-full', cosa === 'imagen' ? 'object-contain' : 'object-cover')} />
             ) : (
-              <p className="p-1.5 text-xs text-peligro">{foto.error === SE_QUITO_SE_ACTUALIZO ? 'Se quitó' : 'No entró'}</p>
+              // El PDF que se está abriendo todavía no tiene su primera hoja: lo dice la franja de encima.
+              !foto.subiendo && <p className="p-1.5 text-xs text-peligro">{foto.error === SE_QUITO_SE_ACTUALIZO ? 'Se quitó' : 'No entró'}</p>
             )}
 
             {foto.subiendo && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs font-medium text-white">
-                subiendo…
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/50 text-xs font-medium text-white">
+                {!foto.vistaPrevia && <FileText aria-hidden className="size-6" />}
+                {foto.vistaPrevia ? 'subiendo…' : 'abriendo el PDF…'}
               </div>
             )}
 
@@ -803,7 +850,7 @@ export function SelectorFotos({
               <button
                 type="button"
                 onClick={() => reintentar(foto)}
-                aria-label={`Volver a subir ${foto.archivo.name}`}
+                aria-label={`Volver a subir ${nombreDe(foto)}`}
                 className="absolute inset-x-0 bottom-0 flex min-h-11 items-center justify-center gap-1 bg-black/60 text-xs font-medium text-white hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:py-1"
               >
                 <RotateCcw aria-hidden className="size-3.5" />
@@ -820,7 +867,7 @@ export function SelectorFotos({
             <button
               type="button"
               onClick={() => quitar(foto)}
-              aria-label={`Quitar ${foto.archivo.name}`}
+              aria-label={`Quitar ${nombreDe(foto)}`}
               className="absolute top-0 right-0 flex size-11 items-center justify-center text-white drop-shadow hover:text-peligro-suave disabled:cursor-not-allowed disabled:opacity-50 sm:size-6"
             >
               <span className="flex size-6 items-center justify-center rounded-full bg-black/60 sm:size-5">
@@ -847,11 +894,11 @@ export function SelectorFotos({
 
         {(maximo === undefined || ocupan < maximo) && <label className={MOSAICO}>
           <Images aria-hidden className="size-5" />
-          <span className="text-xs pointer-fine:hidden">De la galería</span>
-          <span className="hidden text-xs pointer-fine:inline">{maximo === 1 ? `Elegir ${cosa}` : cosa === 'imagen' ? 'Elegir imágenes' : 'Elegir fotos'}</span>
+          <span className="px-1 text-center text-xs pointer-fine:hidden">{hastaMbPdf ? 'Imagen o PDF' : 'De la galería'}</span>
+          <span className="hidden px-1 text-center text-xs pointer-fine:inline">{maximo === 1 ? `Elegir ${cosa}${hastaMbPdf ? ' o PDF' : ''}` : cosa === 'imagen' ? 'Elegir imágenes' : 'Elegir fotos'}</span>
           <input
             type="file"
-            accept="image/*"
+            accept={hastaMbPdf ? 'image/*,application/pdf,.pdf' : 'image/*'}
             multiple={maximo !== 1}
             className="sr-only"
             onChange={(e) => {
@@ -863,10 +910,10 @@ export function SelectorFotos({
       </div>
 
       {(fallidas.length > 0 || quitadasAlActualizar > 0) && (
-        <ul className="mt-2 space-y-1" aria-label="Fotos que no entraron">
+        <ul className="mt-2 space-y-1" aria-label={cosa === 'imagen' ? 'Lo que no entró' : 'Fotos que no entraron'}>
           {fallidas.map((f, i) => (
             <li key={`${f.archivo.name}-falla-${i}`} role="alert" className="text-xs text-peligro">
-              <span className="font-medium">{f.archivo.name}:</span> {f.error}
+              <span className="font-medium">{nombreDe(f)}:</span> {f.error}
             </li>
           ))}
           {quitadasAlActualizar > 0 && (
@@ -882,7 +929,9 @@ export function SelectorFotos({
       <p className="mt-1 text-xs text-texto-tenue">
         {comprimir
           ? maximo === 1
-            ? `Una ${cosa}, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB. Se achica ${cosa === 'imagen' ? 'sola' : 'en el teléfono'} antes de subir.`
+            ? hastaMbPdf
+              ? `Una ${cosa}, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB, o un PDF de hasta ${hastaMbPdf} MB. Del PDF se muestra la primera hoja, y se guarda completo.`
+              : `Una ${cosa}, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB. Se achica ${cosa === 'imagen' ? 'sola' : 'en el teléfono'} antes de subir.`
             : `${maximo ? `Hasta ${maximo} fotos` : 'Varias a la vez desde la galería'}, en ${TIPOS_TEXTO}, de hasta ${MAXIMO_ORIGINAL_MB} MB cada una. Se achican en el teléfono antes de subir.`
           : `${maximo === 1 ? 'Una foto' : 'Varias a la vez desde la galería'}. Hasta ${maximoMb} MB por foto, en ${TIPOS_TEXTO}.`}
       </p>

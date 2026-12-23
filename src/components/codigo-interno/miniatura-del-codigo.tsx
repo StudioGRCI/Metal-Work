@@ -59,11 +59,11 @@ export function MiniaturaDelCodigo({ imagen, hueco = false }: { imagen: { id: st
   )
 }
 
-/** Cuando las imágenes de una lista no se pueden leer: se dice, y la lista sigue. */
+/** Cuando los diseños de una lista no se pueden leer: se dice, y la lista sigue. */
 export function AvisoSinImagenes() {
   return (
     <p className="text-xs text-texto-suave" data-sin-imagenes="">
-      Las imágenes de los diseños no se pudieron leer ahora: recarga la pantalla para verlas.
+      Los diseños no se pudieron leer ahora: recarga la pantalla para verlos.
     </p>
   )
 }

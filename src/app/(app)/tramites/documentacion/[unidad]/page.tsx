@@ -58,7 +58,7 @@ export default async function PaginaDocumentacionDeLaUnidad({ params, searchPara
   const clases = CLASES_DOCUMENTO.filter((c) => subeLaClase(c, permisos))
   const faltan = documentosQueFaltan(hoja.actividad, hoja.documentos, hoja.facturas_mwp)
   const nombre = nombreDeLaUnidadDocumentada(hoja)
-  // La imagen del diseño va por el código: sin él, la unidad todavía no puede llevarla.
+  // El diseño va por el código: sin él, la unidad todavía no puede llevarlo.
   const codigo = hoja.codigo_interno && esUnidadDeDiseno(normalizarCodigo(hoja.codigo_interno)) ? normalizarCodigo(hoja.codigo_interno) : null
   const imagen = codigo ? await imagenDelCodigo(codigo) : null
 

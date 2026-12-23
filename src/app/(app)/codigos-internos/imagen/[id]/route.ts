@@ -23,7 +23,7 @@ export async function GET(peticion: Request, contexto: RouteContext<'/codigos-in
   const { id } = await contexto.params
   const tamano = new URL(peticion.url).searchParams.get('tamano') ?? 'chica'
   if (!z.guid().safeParse(id).success || !Object.hasOwn(ANCHOS_DE_MINIATURA, tamano)) {
-    return NextResponse.json({ error: 'La imagen no existe.' }, { status: 404 })
+    return NextResponse.json({ error: 'El diseño no existe.' }, { status: 404 })
   }
   const lado = ANCHOS_DE_MINIATURA[tamano as TamanoDeMiniatura]
   const guardar = {
@@ -35,9 +35,9 @@ export async function GET(peticion: Request, contexto: RouteContext<'/codigos-in
   const { data: imagen, error } = await db.from('codigo_imagenes').select('ruta').eq('id', id).maybeSingle()
   if (error) {
     console.error('Imagen de un código: no se pudo leer su fila.', error.message)
-    return NextResponse.json({ error: 'No se pudo consultar la imagen.' }, { status: 500 })
+    return NextResponse.json({ error: 'No se pudo consultar el diseño.' }, { status: 500 })
   }
-  if (!imagen) return NextResponse.json({ error: 'La imagen no existe o no es de tu puesto.' }, { status: 404 })
+  if (!imagen) return NextResponse.json({ error: 'El diseño no existe o no es de tu puesto.' }, { status: 404 })
   if (peticion.headers.get('if-none-match')?.includes(guardar.ETag)) return new NextResponse(null, { status: 304, headers: guardar })
   const archivo = await db.storage.from(BUCKET_IMAGENES_CODIGO).download(imagen.ruta)
   if (archivo.error || !archivo.data) {

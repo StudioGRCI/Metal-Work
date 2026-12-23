@@ -19,14 +19,14 @@ const RUTA = '/tramites/disenos'
 const POR_PAGINA = 24
 
 const FILTROS: Record<string, { etiqueta: string; cumple: (c: CodigoConSuImagen) => boolean }> = {
-  sin: { etiqueta: 'Sin imagen', cumple: (c) => c.imagen === null },
-  con: { etiqueta: 'Con imagen', cumple: (c) => c.imagen !== null },
+  sin: { etiqueta: 'Sin diseño', cumple: (c) => c.imagen === null },
+  con: { etiqueta: 'Con diseño', cumple: (c) => c.imagen !== null },
 }
 
 /**
- * «Diseños por código»: el Tramitador le pone a cada código interno la imagen
- * de su diseño (pedido de StudioGRCI, 2026-12-23, migración 20261231100000).
- * Los demás puestos la ven donde buscan el código: Códigos internos, Diseño,
+ * «Diseños por código»: el Tramitador le pone a cada código interno su diseño,
+ * una imagen o el PDF del plano (pedido de StudioGRCI, 2026-12-23, migración
+ * 20261231100000). Los demás puestos lo ven donde buscan el código: Códigos internos, Diseño,
  * Seguimiento y la documentación de la unidad.
  */
 export default async function PaginaDisenosPorCodigo({ searchParams }: PageProps<'/tramites/disenos'>) {
@@ -50,16 +50,16 @@ export default async function PaginaDisenosPorCodigo({ searchParams }: PageProps
   const paginas = Math.max(1, Math.ceil(codigos.length / POR_PAGINA))
   const pagina = Math.min(Math.max(1, Math.trunc(Number(params.pagina)) || 1), paginas)
   const mostrar = codigos.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
-  // Solo se firman las de esta página.
+  // Solo se firman los de esta página.
   const enlaces = await enlacesDeImagenes(mostrar.flatMap((c) => (c.imagen ? [c.imagen.ruta] : [])))
-  const conImagen = todos.filter(FILTROS.con.cumple).length
+  const conDiseno = todos.filter(FILTROS.con.cumple).length
 
   return (
     <>
       <EncabezadoPagina
         titulo="Diseños por código"
-        descripcion={todos.length > 0 ? `${cantidad(conImagen)} de ${cantidad(todos.length)} códigos con la imagen de su diseño.` : undefined}
-        ayuda="La imagen del diseño de cada código interno, para reconocer la unidad sin leer el código. La pones aquí o en la documentación de la unidad, y la ve cada puesto donde busca el código. Al cambiarla o quitarla, la anterior queda guardada como registro."
+        descripcion={todos.length > 0 ? `${cantidad(conDiseno)} de ${cantidad(todos.length)} códigos con su diseño.` : undefined}
+        ayuda="El diseño de cada código interno, para reconocer la unidad sin leer el código: el PDF del plano o una imagen. Lo pones aquí o en la documentación de la unidad, y cada puesto lo ve donde busca el código. La supervisión de un área ve solo la primera hoja del PDF. Al cambiarlo o quitarlo, el anterior queda guardado como registro."
         migas={[{ titulo: 'Trámites', ruta: '/tramites' }, { titulo: 'Diseños por código' }]}
       />
       <div className="space-y-5">
@@ -91,7 +91,7 @@ export default async function PaginaDisenosPorCodigo({ searchParams }: PageProps
               cliente: c.cliente,
               registrada: c.registrada,
               imagen: c.imagen ? { ...c.imagen, url: enlaces[c.imagen.ruta] ?? null } : null,
-              puesta: c.imagen_en ? `Puesta el ${fecha(c.imagen_en)}${c.imagen_de ? ` por ${c.imagen_de}` : ''}` : null,
+              puesto: c.imagen_en ? `${c.imagen?.pdf ? 'Plano en PDF, puesto' : 'Puesto'} el ${fecha(c.imagen_en)}${c.imagen_de ? ` por ${c.imagen_de}` : ''}` : null,
             }))}
           />
         )}
@@ -108,8 +108,8 @@ function vacio(total: number, q: string, filtro: string | null): { titulo: strin
       descripcion: 'Aparecen aquí apenas una unidad se registra con su código, o un requerimiento, un plano o un reporte lleva uno.',
     }
   }
-  if (!q && filtro === 'sin') return { titulo: 'Todos los códigos tienen su imagen', descripcion: 'Los ves en «Todos». El próximo código que entre aparece aquí.' }
-  if (!q && filtro === 'con') return { titulo: 'Ningún código tiene su imagen todavía', descripcion: 'Elige «Todos» y toca «Poner la imagen» en el código.' }
+  if (!q && filtro === 'sin') return { titulo: 'Todos los códigos tienen su diseño', descripcion: 'Los ves en «Todos». El próximo código que entre aparece aquí.' }
+  if (!q && filtro === 'con') return { titulo: 'Ningún código tiene su diseño todavía', descripcion: 'Elige «Todos» y toca «Poner el diseño» en el código.' }
   return {
     titulo: 'Ningún código con esta búsqueda o filtro',
     descripcion: filtro ? 'Borra la búsqueda o quita el filtro con «Todos».' : 'Prueba con el código, la placa, el vehículo o el cliente.',

@@ -259,9 +259,9 @@ test('los trámites: el Tramitador los lleva, Gerencia aprueba su anulación, Ad
   const menu = (rol, permisos) => rutas(menuDe(permisos, false, rol))
   // El Tramitador: su inicio, sus trámites y, como todos, lo que se reporta.
   // Con la documentación de las unidades y el reporte PRODUCE (entrega 9), junto a sus trámites.
-  // Y la imagen del diseño de cada código (20261231100000), que solo pone él.
+  // Y el diseño de cada código (20261231100000), que solo pone él.
   assert.deepEqual(menu('TRAMITADOR', ['tramites.gestionar']), ['/', '/tramites', '/tramites/documentacion', '/tramites/disenos', '/tramites/produce', '/ssoma', '/averias'])
-  assert.ok(!menu('GERENTE', GERENCIA).includes('/tramites/disenos'), 'Gerencia ve las imágenes en Códigos internos')
+  assert.ok(!menu('GERENTE', GERENCIA).includes('/tramites/disenos'), 'Gerencia ve los diseños en Códigos internos')
   assert.deepEqual(pestanasDe(['tramites.gestionar'], false, 'TRAMITADOR').map((p) => p.ruta), ['/tramites', '/tramites/documentacion', '/tramites/produce', '/'])
   assert.ok(rutasDeTrabajo(['tramites.gestionar'], false, 'TRAMITADOR').has('/tramites'), 'su globo cuenta los vencidos')
   // Gerencia los consulta, pero aprueba la anulación: le cuentan como suyos.

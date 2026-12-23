@@ -1,6 +1,6 @@
 'use client'
 
-import { Camera, ImagePlus, Trash2 } from 'lucide-react'
+import { Camera, FileText, ImagePlus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { fotosParaEnviar, hayFallidas, hayPorReintentar, haySubiendo, SelectorFotos, useFotosDelEnvio } from '@/components/avance/selector-fotos'
@@ -12,13 +12,39 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { useAccion, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 
-/** La foto vigente de algo: su ruta y, si se pudo firmar, su enlace. */
-export type FotoVigente = { ruta: string; url: string | null }
+/** La foto vigente de algo: su ruta, si se pudo firmar su enlace y, si salió de un PDF que quien mira puede abrir, dónde se abre. */
+export type FotoVigente = { ruta: string; url: string | null; enlaceDelPdf?: string | null }
 
 type Accion = (previo: unknown, formulario: FormData) => Promise<ResultadoAccion>
 
 /** Lo que recibe el botón que abre la ventana: `url` es nula si no hay foto o si no se pudo abrir. */
 export type BotonDeLaFoto = { abrir: () => void; url: string | null; alRomperse: () => void }
+
+/** Los textos de cada cosa, con su artículo: «la foto» de un material, «el diseño» de un código. */
+const TEXTOS = {
+  foto: {
+    nombre: 'Foto',
+    la: 'la foto',
+    Nueva: 'La foto nueva',
+    guardada: 'Foto guardada.',
+    quitada: 'Foto quitada.',
+    noSeAbrio: 'No se pudo abrir la foto ahora. Recarga la pantalla para verla.',
+    siQuitar: 'Sí, quitarla',
+    yaNoEsta: 'Esta foto ya no está puesta: se quitó. La anterior queda guardada como registro.',
+    noSubio: 'La foto no subió: vuelve a intentarlo, o quítala con la ✕ y elige otra.',
+  },
+  diseno: {
+    nombre: 'Diseño',
+    la: 'el diseño',
+    Nueva: 'El diseño nuevo',
+    guardada: 'Diseño guardado.',
+    quitada: 'Diseño quitado.',
+    noSeAbrio: 'No se pudo abrir el diseño ahora. Recarga la pantalla para verlo.',
+    siQuitar: 'Sí, quitarlo',
+    yaNoEsta: 'Este diseño ya no está puesto: se quitó. El anterior queda guardado como registro.',
+    noSubio: 'El diseño no subió: vuelve a intentarlo, o quítalo con la ✕ y elige otro.',
+  },
+} as const
 
 /**
  * La ventana de la única foto que lleva algo: un material del inventario, el
@@ -31,7 +57,9 @@ export type BotonDeLaFoto = { abrir: () => void; url: string | null; alRomperse:
  * pantalla ya puesta al día (`corrige`).
  *
  * `poner` recibe `campos`, `foto` (la ruta recién subida) y `antes` (la que la
- * pantalla mostraba, o vacío); `quitar`, `campos` y `foto`, la que se ve.
+ * pantalla mostraba, o vacío); `quitar`, `campos` y `foto`, la que se ve. Con
+ * `hastaMbPdf` también se puede elegir un PDF: su primera hoja es la imagen, y
+ * `poner` recibe además `pdf`, la ruta del archivo completo (o vacío).
  */
 export function VentanaDeFoto({
   titulo,
@@ -44,6 +72,7 @@ export function VentanaDeFoto({
   bucket,
   maximoMb,
   ladoMaximo,
+  hastaMbPdf,
   prefijoRuta,
   poner,
   quitar: accionQuitar,
@@ -57,8 +86,8 @@ export function VentanaDeFoto({
 }: {
   titulo: string
   descripcion?: string
-  /** Cómo se llama en los textos. */
-  cosa?: 'foto' | 'imagen'
+  /** Cómo se llama en los textos. El diseño se ve entero y sobre blanco. */
+  cosa?: keyof typeof TEXTOS
   foto: FotoVigente | null
   /** Pone, cambia y quita la foto. Los demás la miran. */
   pone: boolean
@@ -69,6 +98,7 @@ export function VentanaDeFoto({
   bucket: string
   maximoMb: number
   ladoMaximo?: number
+  hastaMbPdf?: number
   prefijoRuta: string
   poner: Accion
   quitar: Accion
@@ -108,12 +138,12 @@ export function VentanaDeFoto({
   }, [cambiando, quitando])
   const delEnvio = useFotosDelEnvio(bucket)
   const { fotos, setFotos } = delEnvio
-  const Nombre = cosa === 'foto' ? 'Foto' : 'Imagen'
+  const textos = TEXTOS[cosa]
   const Icono = cosa === 'foto' ? Camera : ImagePlus
   const envio = useEnvio(
     delEnvio.conFotos(poner),
     (r) => {
-      alDecir(`${r.mensaje ?? `${Nombre} guardada.`} ${titulo}.`)
+      alDecir(`${r.mensaje ?? textos.guardada} ${titulo}.`)
       setAbierta(false)
     },
     { corrige: true, documento },
@@ -121,7 +151,7 @@ export function VentanaDeFoto({
   const quitar = useAccion(
     accionQuitar,
     (r) => {
-      alDecir(`${r.mensaje ?? `${Nombre} quitada.`} ${titulo}.`)
+      alDecir(`${r.mensaje ?? textos.quitada} ${titulo}.`)
       setAbierta(false)
     },
     { corrige: true, documento },
@@ -129,6 +159,7 @@ export function VentanaDeFoto({
   const subiendo = haySubiendo(fotos)
   const fallidas = hayFallidas(fotos)
   const lista = fotosParaEnviar(fotos).length === 1
+  const abreElPdf = foto?.enlaceDelPdf ?? null
 
   function abrir() {
     envio.limpiar()
@@ -169,49 +200,50 @@ export function VentanaDeFoto({
 
       <Ventana abierta={abierta} alCerrar={cerrar} titulo={titulo} descripcion={descripcion} ancho={ancho}>
         <div className="space-y-4">
-          {foto &&
-            (url ? (
-              <div className="space-y-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
+          {foto && (
+            <div className="space-y-2">
+              {url ? (
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={url}
-                  alt={`${Nombre} de ${titulo}`}
+                  alt={`${textos.nombre} de ${titulo}`}
                   onError={() => setRota(url)}
                   // Mientras se cambia, chica: el selector y «Guardar» quedan a la vista en un teléfono bajo.
                   className={cn(
                     'w-full rounded-[var(--radius-base)] border border-borde object-contain',
                     // Un dibujo se guarda sobre blanco: con el fondo del tema salía entre dos franjas.
-                    cosa === 'imagen' ? 'bg-white' : 'bg-superficie-2',
+                    cosa === 'diseno' ? 'bg-white' : 'bg-superficie-2',
                     cambiando ? 'max-h-32' : 'max-h-[55vh]',
                   )}
                   data-foto-grande=""
                 />
-                {conEnlace && !cambiando && !quitando && (
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0"
-                  >
-                    Abrir en su tamaño
-                  </a>
-                )}
-              </div>
-            ) : (
-              <p className="rounded-[var(--radius-base)] bg-superficie-2 px-3 py-6 text-center text-sm text-texto-suave">
-                No se pudo abrir la {cosa} ahora. Recarga la pantalla para verla.
-              </p>
-            ))}
+              ) : (
+                <p className="rounded-[var(--radius-base)] bg-superficie-2 px-3 py-6 text-center text-sm text-texto-suave">{textos.noSeAbrio}</p>
+              )}
+              {!cambiando && !quitando && (abreElPdf || (conEnlace && url)) && (
+                <a
+                  href={abreElPdf ?? url ?? undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-acento hover:underline sm:min-h-0"
+                  data-abrir-diseno={abreElPdf ? 'pdf' : 'imagen'}
+                >
+                  {abreElPdf && <FileText aria-hidden className="size-4" />}
+                  {abreElPdf ? 'Abrir el PDF completo' : 'Abrir en su tamaño'}
+                </a>
+              )}
+            </div>
+          )}
 
           {pone && foto && !cambiando && !quitando && (
             <div className="flex flex-wrap gap-2">
               <Boton ref={botonCambiar} type="button" variante="contorno" onClick={empezarACambiar} data-cambiar-foto="">
                 <Icono aria-hidden className="size-4" />
-                Cambiar la {cosa}
+                Cambiar {textos.la}
               </Boton>
               <Boton type="button" variante="fantasma" onClick={() => preguntarSiQuitar(true)} data-quitar-foto="">
                 <Trash2 aria-hidden className="size-4" />
-                Quitar la {cosa}
+                Quitar {textos.la}
               </Boton>
             </div>
           )}
@@ -219,7 +251,7 @@ export function VentanaDeFoto({
           {pone && foto && quitando && (
             <div className="space-y-3 rounded-[var(--radius-base)] border border-borde p-3">
               <p ref={pregunta} tabIndex={-1} className="text-sm text-texto outline-none">
-                ¿Quitar la {cosa}? {alQuitar}
+                ¿Quitar {textos.la}? {alQuitar}
               </p>
               {quitar.error && (
                 <p role="alert" className="text-sm text-peligro">
@@ -242,7 +274,7 @@ export function VentanaDeFoto({
                     quitar.ejecutar(datos)
                   }}
                 >
-                  Sí, quitarla
+                  {textos.siQuitar}
                 </Boton>
               </div>
             </div>
@@ -252,9 +284,7 @@ export function VentanaDeFoto({
               pantalla se puso al día, o la quitó otra persona. Quedaba en blanco. */}
           {!foto && !cambiando && (
             <div className="space-y-3">
-              <AvisoEnfocado aviso>
-                Esta {cosa} ya no está puesta: se quitó. La anterior queda guardada como registro.
-              </AvisoEnfocado>
+              <AvisoEnfocado aviso>{textos.yaNoEsta}</AvisoEnfocado>
               <div className="flex justify-end">
                 <Boton type="button" variante="contorno" onClick={cerrar}>
                   Cerrar
@@ -266,7 +296,10 @@ export function VentanaDeFoto({
           {pone && cambiando && (
             <form
               onSubmit={(e) =>
-                envio.alEnviar(e, (datos) => datos.set('foto', fotosParaEnviar(fotos)[0]?.ruta_storage ?? ''))
+                envio.alEnviar(e, (datos) => {
+                  datos.set('foto', fotosParaEnviar(fotos)[0]?.ruta_storage ?? '')
+                  if (hastaMbPdf) datos.set('pdf', fotos.find((f) => f.ruta)?.pdf?.ruta ?? '')
+                })
               }
               className="space-y-4"
             >
@@ -276,7 +309,7 @@ export function VentanaDeFoto({
               <input type="hidden" name="antes" value={foto?.ruta ?? ''} />
               {/* Trabado mientras se envía: una foto elegida o quitada entonces no iba con el envío. */}
               <fieldset ref={elegir} tabIndex={-1} disabled={envio.enviando} className="min-w-0 space-y-1 outline-none">
-                <legend className="text-sm font-medium text-texto">{foto ? `La ${cosa} nueva` : rotulo}</legend>
+                <legend className="text-sm font-medium text-texto">{foto ? textos.Nueva : rotulo}</legend>
                 <p className="text-xs text-texto-suave">{consejo}</p>
                 <SelectorFotos
                   fotos={fotos}
@@ -287,16 +320,17 @@ export function VentanaDeFoto({
                   comprimir="siempre"
                   maximoMb={maximoMb}
                   titulo={null}
-                  cosa={cosa}
+                  cosa={cosa === 'diseno' ? 'imagen' : 'foto'}
                   ladoMaximo={ladoMaximo}
+                  hastaMbPdf={hastaMbPdf}
                 />
-                {hayPorReintentar(fotos) && !subiendo && <p className="pt-2 text-sm text-peligro">La {cosa} no subió: vuelve a intentarlo, o quítala con la ✕ y elige otra.</p>}
+                {hayPorReintentar(fotos) && !subiendo && <p className="pt-2 text-sm text-peligro">{textos.noSubio}</p>}
               </fieldset>
               <PieDeVentana
                 error={envio.error}
                 enviando={envio.enviando}
                 alCancelar={foto ? dejarDeCambiar : cerrar}
-                texto={subiendo ? `Esperando la ${cosa}…` : `Guardar la ${cosa}`}
+                texto={subiendo ? `Esperando ${textos.la}…` : `Guardar ${textos.la}`}
                 disabled={subiendo || fallidas || !lista}
               />
             </form>

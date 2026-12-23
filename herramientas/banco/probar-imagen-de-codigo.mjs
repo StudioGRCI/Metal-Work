@@ -1,36 +1,41 @@
 /**
- * La imagen del diseño de cada código interno (migración 20261231100000), con
- * clic real y la cuenta de cada puesto (nunca ADMIN):
+ * El diseño de cada código interno (migración 20261231100000), en una imagen o en
+ * el PDF del plano, con clic real y la cuenta de cada puesto (nunca ADMIN):
  *
  *   1. El Tramitador entra a «Diseños por código» desde su menú: una tarjeta por
- *      código que da la base. En uno sin imagen elige un PNG sin fondo y toca
- *      tres veces «Guardar la imagen»: queda una, a su nombre, en JPEG y con el
+ *      código que da la base. En uno sin diseño elige un PNG sin fondo y toca
+ *      tres veces «Guardar el diseño»: queda uno, a su nombre, en JPEG y con el
  *      fondo blanco (sin él, las líneas negras salían sobre negro).
  *      El cuadro baja una copia achicada, que el navegador guarda; la grande,
  *      la entera.
- *   2. La cambia: la anterior queda en el registro y en Storage. Otra pestaña
- *      abierta de antes no la pisa: dice que la imagen cambió. Al tocar «Cambiar»,
- *      «Quitar» o «No», el cursor queda dentro de la ventana.
- *   3. Elegir una y «Cancelar» la quita de Storage; un PDF no entra y deja elegir
- *      otra. «Quitar la imagen» deja el código sin imagen y las dos en el
- *      registro; si se pierde la respuesta, la ventana lo dice.
- *   4. «Sin imagen (N)» y «Con imagen (N)» cuentan lo que dice la base, y busca
+ *   2. Lo cambia por un plano en PDF: se ve su primera hoja y se guarda completo;
+ *      el anterior queda en el registro y en Storage. Otra pestaña abierta de
+ *      antes no lo pisa: dice que el diseño cambió. Al tocar «Cambiar», «Quitar»
+ *      o «No», el cursor queda dentro de la ventana.
+ *   3. Elegir una imagen o un PDF y «Cancelar» no deja nada en Storage; un PDF
+ *      dañado y un archivo de otro tipo no entran, y dejan elegir otro. «Quitar el
+ *      diseño» deja el código sin él y los dos en el registro; si se pierde la
+ *      respuesta, la ventana lo dice.
+ *   4. «Sin diseño (N)» y «Con diseño (N)» cuentan lo que dice la base, y busca
  *      por la placa y por el cliente.
  *   5. Desde la documentación de una unidad también se pone.
  *   6. Gerencia (lista y ficha del código), Administración (documentación),
  *      Diseño (Planos y su ficha), Almacén y Supervisión (seguimiento) y
- *      Contabilidad (documentación) la ven cargada, sin «Cambiar» ni «Quitar».
+ *      Contabilidad (documentación) lo ven cargado, sin «Cambiar» ni «Quitar». El
+ *      PDF completo lo abren todos ellos menos la Supervisión de un área, que no
+ *      ve el enlace ni lo consigue por su dirección.
  *   7. Portería y Gerencia no entran a «Diseños por código», y a Portería el
  *      enlace de la imagen no se la da, tampoco en el navegador donde la abrió
  *      Gerencia.
  *   8. Capturas en 390 y 1440; en 390 nada se sale de costado.
  *
- * Deja en el banco dos códigos con su imagen y las anteriores en el registro:
- * una imagen no se borra. Solo en la base del banco.
+ * Deja en el banco dos códigos con su diseño y los anteriores en el registro: un
+ * diseño no se borra. Solo en la base del banco.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
  * DIBUJOS (carpeta con furgon.png, plataforma.png y volquete.png, PNG sin fondo).
+ * El plano en PDF se arma aquí, con esos dibujos.
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import pg from 'pg'
@@ -64,7 +69,7 @@ function comprobar(cond, texto) {
   if (!cond) fallas.push(texto)
 }
 
-// Dos unidades con placa y cliente cuyo código todavía no tuvo imagen.
+// Dos unidades con placa y cliente cuyo código todavía no tiene diseño.
 const unidades = await consulta(
   `select u.id, public.normalizar_codigo_interno(u.codigo_interno) as codigo, u.placa, c.razon_social as cliente
      from public.unidades u join public.clientes c on c.id = u.cliente_id
@@ -72,7 +77,7 @@ const unidades = await consulta(
       and not exists (select 1 from public.codigo_imagenes i where i.codigo_interno = public.normalizar_codigo_interno(u.codigo_interno) and i.quitada_en is null)
     order by u.creado_en desc, u.codigo_interno limit 2`,
 )
-if (unidades.length < 2) throw new Error('El banco no tiene dos unidades con código y sin imagen: rehazlo con preparar.sh.')
+if (unidades.length < 2) throw new Error('El banco no tiene dos unidades con código y sin diseño: rehazlo con preparar.sh.')
 const [una, otra] = unidades
 const [tramitador] = await consulta(`select id from public.usuarios where correo = 'tramitador.local@metalwork.test'`)
 const [{ todos }] = await consulta(`select count(*)::int as todos from public.codigos_que_llevan_imagen()`)
@@ -82,7 +87,7 @@ console.log(`Códigos: ${una.codigo} y ${otra.codigo}, de ${todos}`)
 const [{ ahora }] = await consulta(`select now() as ahora`)
 const imagenesDe = (codigo) =>
   consulta(
-    `select ruta, mime_type, subida_por, quitada_en, quitada_por from public.codigo_imagenes
+    `select ruta, mime_type, pdf_ruta, pdf_bytes, subida_por, quitada_en, quitada_por from public.codigo_imagenes
       where codigo_interno = $1 and subida_en >= $2 order by subida_en, creado_en`,
     [codigo, ahora],
   )
@@ -92,7 +97,7 @@ const sueltas = async () =>
   (
     await consulta(
       `select count(*)::int n from storage.objects o where o.bucket_id = 'imagenes-codigo'
-          and not exists (select 1 from public.codigo_imagenes i where i.ruta = o.name)`,
+          and not exists (select 1 from public.codigo_imagenes i where o.name in (i.ruta, i.pdf_ruta))`,
     )
   )[0].n
 
@@ -133,9 +138,27 @@ const cargada = async (loc) => {
 }
 const ancho = (pagina) => pagina.evaluate(() => document.documentElement.scrollWidth)
 
+/** El plano general que entregaría Diseño: hoja A2, con su marco, su rótulo y una segunda hoja. */
+async function plano(dibujo, rotulo) {
+  const pagina = await navegador.newPage()
+  const img = `data:image/png;base64,${readFileSync(join(DIBUJOS, dibujo)).toString('base64')}`
+  await pagina.setContent(`<style>
+      @page { size: 594mm 420mm; margin: 0 } body { margin: 0; font: 7mm sans-serif }
+      section { position: relative; box-sizing: border-box; width: 594mm; height: 419mm; padding: 12mm; break-after: page }
+      div { box-sizing: border-box; height: 100%; border: 1mm solid #000; display: grid; place-items: center }
+      img { width: 440mm } p { position: absolute; right: 12mm; bottom: 12mm; margin: 0; padding: 5mm; border: 1mm solid #000 }
+    </style>
+    <section><div><img src="${img}"></div><p>PLANO GENERAL · ${rotulo} · 1 de 2</p></section>
+    <section><div>DETALLES</div><p>${rotulo} · 2 de 2</p></section>`)
+  const buffer = await pagina.pdf({ width: '594mm', height: '420mm', printBackground: true })
+  await pagina.close()
+  return { name: `PL 001 ${rotulo}.pdf`, mimeType: 'application/pdf', buffer }
+}
+
+const campo = (pagina, codigo) => ventana(pagina, codigo).locator('input[type="file"]:not([capture])')
 async function elegir(pagina, codigo, archivo) {
-  await ventana(pagina, codigo).locator('input[type="file"]:not([capture])').setInputFiles(join(DIBUJOS, archivo))
-  const guardar = ventana(pagina, codigo).getByRole('button', { name: 'Guardar la imagen' })
+  await campo(pagina, codigo).setInputFiles(typeof archivo === 'string' ? join(DIBUJOS, archivo) : archivo)
+  const guardar = ventana(pagina, codigo).getByRole('button', { name: 'Guardar el diseño' })
   await guardar.waitFor({ timeout: 30000 })
   for (let i = 0; i < 150 && (await guardar.isDisabled()); i++) await pagina.waitForTimeout(100)
   return guardar
@@ -162,6 +185,8 @@ async function esquina(pagina, src) {
 const suelto = await sueltas()
 /** El enlace de la copia chica de la imagen, para pedirlo con otra cuenta. */
 let enlaceDeUna = ''
+/** El enlace de su PDF completo. */
+let pdfDeUna = ''
 
 // ============================================ 1 a 5. El Tramitador
 {
@@ -171,7 +196,7 @@ let enlaceDeUna = ''
   await pagina.getByRole('heading', { level: 1, name: 'Diseños por código' }).waitFor({ timeout: 20000 })
   await pagina.locator('li[data-codigo]').first().waitFor()
   comprobar((await pagina.locator('li[data-codigo]').count()) === Math.min(todos, 24), `entra desde su menú y ve una tarjeta por código (${todos})`)
-  comprobar((await cuadro(pagina, una.codigo).getAttribute('aria-label')) === `Poner la imagen del diseño de ${una.codigo}`, 'el cuadro sin imagen dice qué hace')
+  comprobar((await cuadro(pagina, una.codigo).getAttribute('aria-label')) === `Poner el diseño de ${una.codigo}`, 'el cuadro sin diseño dice qué hace')
 
   // Otra pestaña, abierta de antes: más abajo se comprueba que no pisa nada.
   const vieja = esperarReactAlNavegar(await contexto.newPage())
@@ -180,6 +205,7 @@ let enlaceDeUna = ''
   await cuadro(pagina, una.codigo).click()
   await ventana(pagina, una.codigo).waitFor()
   const guardar = await elegir(pagina, una.codigo, 'furgon.png')
+  comprobar(await ventana(pagina, una.codigo).getByText('o un PDF de hasta 20 MB').isVisible(), 'la ventana dice que entra una imagen o un PDF, y hasta cuánto')
   await capturar(pagina, 'poner-1440.png')
   await guardar.evaluate((b) => {
     b.click()
@@ -192,7 +218,7 @@ let enlaceDeUna = ''
   let filas = await imagenesDe(una.codigo)
   comprobar(filas.length === 1 && filas[0].quitada_en === null && filas[0].subida_por === tramitador.id && filas[0].ruta.startsWith(`${tramitador.id}/`),
     `tres toques dejan una sola, vigente y a nombre del Tramitador (${filas.length})`)
-  comprobar((await enStorage(filas[0].ruta)) === 1 && filas[0].mime_type === 'image/jpeg', 'el archivo está en Storage, en JPEG')
+  comprobar((await enStorage(filas[0].ruta)) === 1 && filas[0].mime_type === 'image/jpeg' && filas[0].pdf_ruta === null, 'el archivo está en Storage, en JPEG')
   comprobar(await cargada(img), 'la tarjeta la muestra')
   enlaceDeUna = await img.getAttribute('src')
   const chica = await pagina.request.get(`${BASE}${enlaceDeUna}`)
@@ -201,21 +227,21 @@ let enlaceDeUna = ''
     chica.headers()['content-type'] === 'image/webp' && chica.headers()['cache-control'] === 'private, max-age=2592000, immutable' && medidas === 800,
     `el cuadro baja una copia de ${medidas} px y ${Math.round((await chica.body()).length / 1024)} KB, que el navegador guarda`,
   )
-  comprobar((await pagina.locator('[data-dicho-de-imagen]').innerText()).includes(`Imagen guardada. ${una.codigo}`), 'el lector oye «Imagen guardada.»')
+  comprobar((await pagina.locator('[data-dicho-de-imagen]').innerText()).includes(`Diseño guardado. ${una.codigo}`), 'el lector oye «Diseño guardado.»')
 
-  // La pestaña vieja cree que no tiene imagen.
+  // La pestaña vieja cree que no tiene diseño.
   await cuadro(vieja, una.codigo).click()
   await ventana(vieja, una.codigo).waitFor()
   await (await elegir(vieja, una.codigo, 'volquete.png')).click()
   const alerta = ventana(vieja, una.codigo).getByRole('alert').filter({ hasText: 'cambió' })
   await alerta.waitFor({ timeout: 15000 })
-  comprobar((await alerta.innerText()).includes(`Mientras tanto la imagen de «${una.codigo}» cambió`), 'una pestaña de antes no la pisa: dice que cambió')
+  comprobar((await alerta.innerText()).includes(`Mientras tanto el diseño de «${una.codigo}» cambió`), 'una pestaña de antes no lo pisa: dice que cambió')
   comprobar((await vigenteDe(una.codigo))[0]?.ruta === filas[0].ruta, 'y la vigente sigue siendo la misma')
   await ventana(vieja, una.codigo).getByRole('button', { name: 'Cancelar' }).click()
   await seCierra(vieja, una.codigo)
   await vieja.close()
 
-  // La cambia.
+  // Lo cambia por el plano en PDF.
   await cuadro(pagina, una.codigo).click()
   await ventana(pagina, una.codigo).waitFor()
   comprobar(await cargada(ventana(pagina, una.codigo).locator('[data-foto-grande]')), 'la abre en grande')
@@ -228,24 +254,61 @@ let enlaceDeUna = ''
   // El cursor no cae a la página al tocar un botón que desaparece.
   const cursor = () => ventana(pagina, una.codigo).evaluate((d) => (d.contains(document.activeElement) ? document.activeElement.textContent.trim().slice(0, 60) : 'fuera'))
   await ventana(pagina, una.codigo).locator('[data-quitar-foto]').click()
-  comprobar((await cursor()).startsWith('¿Quitar la imagen?'), `al tocar «Quitar», el cursor va a la pregunta («${await cursor()}»)`)
+  comprobar((await cursor()).startsWith('¿Quitar el diseño?'), `al tocar «Quitar», el cursor va a la pregunta («${await cursor()}»)`)
   await ventana(pagina, una.codigo).getByRole('button', { name: 'No', exact: true }).click()
-  comprobar((await cursor()) === 'Cambiar la imagen', `con «No», vuelve a «Cambiar la imagen» («${await cursor()}»)`)
+  comprobar((await cursor()) === 'Cambiar el diseño', `con «No», vuelve a «Cambiar el diseño» («${await cursor()}»)`)
   await ventana(pagina, una.codigo).locator('[data-cambiar-foto]').click()
-  comprobar((await cursor()).startsWith('La imagen nueva'), `al tocar «Cambiar», va a donde se elige («${await cursor()}»)`)
-  await (await elegir(pagina, una.codigo, 'volquete.png')).click()
+  comprobar((await cursor()).startsWith('El diseño nuevo'), `al tocar «Cambiar», va a donde se elige («${await cursor()}»)`)
+  const volquete = await plano('volquete.png', 'VOLQUETE DE PRUEBA')
+  const guardarPdf = await elegir(pagina, una.codigo, volquete)
+  comprobar(await cargada(ventana(pagina, una.codigo).getByAltText(volquete.name)), 'del PDF se ve la primera hoja antes de guardarlo')
+  await capturar(pagina, 'pdf-1440.png')
+  await guardarPdf.evaluate((b) => {
+    b.click()
+    b.click()
+    b.click()
+  })
   await seCierra(pagina, una.codigo)
   filas = await imagenesDe(una.codigo)
+  comprobar(filas.length === 2 && filas[1].mime_type === 'image/jpeg' && filas[1].pdf_ruta?.startsWith(`${tramitador.id}/`) && filas[1].pdf_bytes === volquete.buffer.length
+    && (await enStorage(filas[1].ruta)) === 1 && (await enStorage(filas[1].pdf_ruta)) === 1, 'el plano queda con la imagen de su primera hoja y el PDF completo')
+  comprobar((await tarjeta(pagina, una.codigo).innerText()).includes('Plano en PDF, puesto el'), 'y la tarjeta dice que es un plano en PDF')
   comprobar(filas.length === 2 && filas[0].quitada_en !== null && filas[0].quitada_por === tramitador.id && filas[1].quitada_en === null && (await enStorage(filas[0].ruta)) === 1,
     'al cambiarla, la nueva queda vigente y la anterior en el registro y en Storage')
 
-  // Un PDF no es una imagen: lo dice y deja elegir otra en su lugar. Elegir y cancelar.
+  // El PDF completo se abre desde la ventana, y es el mismo archivo.
+  await cuadro(pagina, una.codigo).click()
+  const abrirPdf = ventana(pagina, una.codigo).getByRole('link', { name: 'Abrir el PDF completo' })
+  await abrirPdf.waitFor({ timeout: 15000 })
+  const hoja = await esquina(pagina, await ventana(pagina, una.codigo).locator('[data-foto-grande]').getAttribute('src'))
+  comprobar(hoja.lado === 2000 && hoja.color.every((c) => c > 245), `la primera hoja se dibuja a 2000 px y sobre blanco (${hoja.lado}, ${hoja.color.join(', ')})`)
+  const elPdf = await pagina.request.get(`${BASE}${await abrirPdf.getAttribute('href')}`)
+  comprobar(elPdf.status() === 200 && Buffer.compare(await elPdf.body(), volquete.buffer) === 0, `«Abrir el PDF completo» da el mismo archivo (${elPdf.status()})`)
+  await capturar(pagina, 'ver-pdf-1440.png')
+  await pagina.keyboard.press('Escape')
+  await seCierra(pagina, una.codigo)
+
+  // Lo que no entra: lo dice y deja elegir otro en su lugar. Elegir y cancelar, con imagen y con PDF.
   await cuadro(pagina, otra.codigo).click()
   await ventana(pagina, otra.codigo).waitFor()
-  await ventana(pagina, otra.codigo)
-    .locator('input[type="file"]:not([capture])')
-    .setInputFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
-  comprobar(await ventana(pagina, otra.codigo).getByText('No es una imagen').isVisible(), 'un PDF no entra, y lo dice')
+  await campo(pagina, otra.codigo).setInputFiles({ name: 'medidas.txt', mimeType: 'text/plain', buffer: Buffer.from('largo 12 m') })
+  comprobar(await ventana(pagina, otra.codigo).getByText('ni un PDF: elige otro archivo').isVisible(), 'un archivo que no es imagen ni PDF no entra, y lo dice')
+  await campo(pagina, otra.codigo).setInputFiles({ name: 'nota.pdf', mimeType: 'application/pdf', buffer: Buffer.from('esto no es un PDF') })
+  await ventana(pagina, otra.codigo).getByText('no es un PDF de verdad').waitFor({ timeout: 15000 })
+  await campo(pagina, otra.codigo).setInputFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 cortado') })
+  await ventana(pagina, otra.codigo).getByText('No se pudo abrir este PDF').waitFor({ timeout: 15000 })
+  comprobar((await ventana(pagina, otra.codigo).locator('ul li').count()) === 1, 'ni uno que no es un PDF por dentro, ni uno dañado, y cada uno deja su lugar al siguiente')
+  comprobar(await ventana(pagina, otra.codigo).getByRole('button', { name: 'Guardar el diseño' }).isDisabled(), 'y con uno que no entró no se guarda')
+  await elegir(pagina, otra.codigo, volquete)
+  comprobar((await sueltas()) === suelto + 2, 'el PDF elegido sube con la imagen de su primera hoja')
+  await ventana(pagina, otra.codigo).getByRole('button', { name: `Quitar ${volquete.name}` }).click()
+  await ventana(pagina, otra.codigo).getByAltText(volquete.name).waitFor({ state: 'detached', timeout: 15000 })
+  comprobar((await sueltas()) === suelto, 'y la ✕ quita los dos')
+  await elegir(pagina, otra.codigo, volquete)
+  await ventana(pagina, otra.codigo).getByRole('button', { name: 'Cancelar' }).click()
+  await seCierra(pagina, otra.codigo)
+  await cuadro(pagina, otra.codigo).click()
+  await ventana(pagina, otra.codigo).waitFor()
   await elegir(pagina, otra.codigo, 'plataforma.png')
   await ventana(pagina, otra.codigo).getByRole('button', { name: 'Cancelar' }).click()
   await seCierra(pagina, otra.codigo)
@@ -263,17 +326,20 @@ let enlaceDeUna = ''
   await seCierra(pagina, una.codigo)
   await tarjeta(pagina, una.codigo).locator('[data-imagen-codigo="sin"]').waitFor({ timeout: 15000 })
   filas = await imagenesDe(una.codigo)
-  comprobar(filas.length === 2 && filas.every((f) => f.quitada_en !== null), 'al quitarla el código queda sin imagen, y las dos en el registro')
+  comprobar(filas.length === 2 && filas.every((f) => f.quitada_en !== null), 'al quitarlo el código queda sin diseño, y los dos en el registro')
 
-  // Con «Sin imagen», la que recibe la suya sale del filtro, y se anuncia igual.
+  // Con «Sin diseño», la que recibe el suyo sale del filtro, y se anuncia igual.
   await ir(pagina, '/tramites/disenos?ver=sin')
   const sinAntes = await pagina.locator('li[data-codigo]').count()
   await cuadro(pagina, una.codigo).click()
-  await (await elegir(pagina, una.codigo, 'furgon.png')).click()
+  await (await elegir(pagina, una.codigo, await plano('furgon.png', 'FURGÓN DE PRUEBA'))).click()
   await seCierra(pagina, una.codigo)
   await tarjeta(pagina, una.codigo).waitFor({ state: 'detached', timeout: 15000 })
-  comprobar((await pagina.locator('li[data-codigo]').count()) === sinAntes - 1, 'con «Sin imagen», la que recibe la suya sale de la lista')
+  comprobar((await pagina.locator('li[data-codigo]').count()) === sinAntes - 1, 'con «Sin diseño», la que recibe el suyo sale de la lista')
   comprobar((await pagina.locator('[data-dicho-de-imagen]').innerText()).includes(una.codigo), 'y el lector lo oye igual')
+  const [conPdf] = await consulta(`select id from public.codigo_imagenes where codigo_interno = $1 and quitada_en is null`, [una.codigo])
+  enlaceDeUna = `/codigos-internos/imagen/${conPdf.id}?tamano=mediana`
+  pdfDeUna = `/codigos-internos/imagen/${conPdf.id}/pdf`
 
   // Desde la documentación de la unidad.
   await ir(pagina, `/tramites/documentacion/${otra.id}`)
@@ -294,7 +360,7 @@ let enlaceDeUna = ''
   await pagina.locator('[data-imagen-codigo="con"]').click()
   await ventana(pagina, otra.codigo).locator('[data-quitar-foto]').click()
   await ventana(pagina, otra.codigo).locator('[data-confirmar-quitar-foto]').click()
-  const yaNoEsta = ventana(pagina, otra.codigo).getByText('Esta imagen ya no está puesta')
+  const yaNoEsta = ventana(pagina, otra.codigo).getByText('Este diseño ya no está puesto')
   await yaNoEsta.waitFor({ timeout: 20000 })
   comprobar((await vigenteDe(otra.codigo)).length === 0, 'si se pierde la respuesta al quitarla, la ventana dice que ya no está')
   await pagina.unroute('**/tramites/documentacion/**', perder)
@@ -313,8 +379,8 @@ let enlaceDeUna = ''
        from public.codigos_que_llevan_imagen() as k(codigo) left join public.codigo_imagenes i on i.codigo_interno = k.codigo and i.quitada_en is null`,
   )
   await ir(pagina, '/tramites/disenos?ver=con')
-  comprobar((await pagina.locator('li[data-codigo]').count()) === cuentas.con, `«Con imagen» lista ${cuentas.con}`)
-  comprobar((await pagina.getByText(`Con imagen (${cuentas.con})`).count()) > 0 && (await pagina.getByText(`Sin imagen (${cuentas.todos - cuentas.con})`).count()) > 0, 'y los filtros llevan su cuenta')
+  comprobar((await pagina.locator('li[data-codigo]').count()) === cuentas.con, `«Con diseño» lista ${cuentas.con}`)
+  comprobar((await pagina.getByText(`Con diseño (${cuentas.con})`).count()) > 0 && (await pagina.getByText(`Sin diseño (${cuentas.todos - cuentas.con})`).count()) > 0, 'y los filtros llevan su cuenta')
   await ir(pagina, `/tramites/disenos?q=${encodeURIComponent(una.placa.replace('-', '').toLowerCase())}`)
   comprobar((await pagina.locator('li[data-codigo]').count()) === 1 && (await tarjeta(pagina, una.codigo).count()) === 1, 'busca por la placa, sin guion y en minúsculas')
   await ir(pagina, `/tramites/disenos?q=${encodeURIComponent(una.cliente.slice(0, 12))}`)
@@ -350,7 +416,7 @@ const telefono = async () => {
 }
 
 // ============================================ 6. Los demás la ven, sin tocarla
-const mira = async (cuenta, quien, lista, ficha, viewport = MONITOR) => {
+const mira = async (cuenta, quien, lista, ficha, { viewport = MONITOR, abreElPdf = true } = {}) => {
   const { pagina, contexto, errores } = await entrar(cuenta, viewport)
   const lado = viewport.width
   if (lista) {
@@ -369,6 +435,12 @@ const mira = async (cuenta, quien, lista, ficha, viewport = MONITOR) => {
   const abierta = pagina.getByRole('dialog')
   comprobar(await cargada(abierta.locator('[data-foto-grande]')), `${quien}: la abre en grande`)
   comprobar((await abierta.locator('[data-cambiar-foto], [data-quitar-foto], input[type="file"]').count()) === 0, `${quien}: sin «Cambiar», «Quitar» ni dónde elegir`)
+  const enlaces = await abierta.getByRole('link', { name: abreElPdf ? 'Abrir el PDF completo' : 'Abrir en su tamaño' }).count()
+  const { status, tipo } = await pagina.request.get(`${BASE}${pdfDeUna}`).then((x) => ({ status: x.status(), tipo: x.headers()['content-type'] }))
+  comprobar(
+    enlaces === 1 && (await abierta.getByRole('link').count()) === 1 && (abreElPdf ? status === 200 && tipo === 'application/pdf' : status === 404),
+    `${quien}: ${abreElPdf ? 'abre el PDF completo' : 've la imagen y no el PDF completo, tampoco por su dirección'} (${status})`,
+  )
   comprobar(errores.length === 0, `${quien}: sin errores en la consola${errores.length ? `: ${errores.join(' | ')}` : ''}`)
   await contexto.close()
 }
@@ -381,6 +453,7 @@ const noEntra = async (cuenta, quien, veLaImagen) => {
     enlaceDeUna,
   )
   comprobar(veLaImagen ? status === 200 && tipo === 'image/webp' : status === 404, `${quien}: el enlace de la imagen ${veLaImagen ? 'la abre' : 'no se la da'} (${status})`)
+  if (!veLaImagen) comprobar((await pagina.request.get(`${BASE}${pdfDeUna}`)).status() === 404, `${quien}: ni el del PDF`)
   await contexto.close()
 }
 const de = (ruta, codigo = una.codigo) => `${ruta}?codigo=${encodeURIComponent(codigo)}`
@@ -388,9 +461,9 @@ const de = (ruta, codigo = una.codigo) => `${ruta}?codigo=${encodeURIComponent(c
 for (const tanda of [
   [telefono, () => mira('gerencia', 'Gerencia', '/codigos-internos', de('/codigos-internos/detalle'))],
   [() => mira('diseno', 'Diseño', '/diseno/planos', de('/diseno/codigo')), () => mira('almacen', 'Almacén', '/seguimiento', de('/seguimiento/codigo'))],
-  [() => mira('administracion', 'Administración', null, `/tramites/documentacion/${una.id}`), () => mira('sup.mtz', 'Supervisión', null, de('/seguimiento/codigo'))],
-  [() => mira('gerencia', 'Gerencia en el teléfono', '/codigos-internos', de('/codigos-internos/detalle'), CELULAR), () => noEntra('gerencia', 'Gerencia', true)],
-  [() => mira('diseno', 'Diseño en el teléfono', '/diseno/planos', de('/diseno/codigo'), CELULAR), () => noEntra('porteria', 'Portería', false)],
+  [() => mira('administracion', 'Administración', null, `/tramites/documentacion/${una.id}`), () => mira('sup.mtz', 'Supervisión', null, de('/seguimiento/codigo'), { abreElPdf: false })],
+  [() => mira('gerencia', 'Gerencia en el teléfono', '/codigos-internos', de('/codigos-internos/detalle'), { viewport: CELULAR }), () => noEntra('gerencia', 'Gerencia', true)],
+  [() => mira('diseno', 'Diseño en el teléfono', '/diseno/planos', de('/diseno/codigo'), { viewport: CELULAR }), () => noEntra('porteria', 'Portería', false)],
   [() => mira('contabilidad', 'Contabilidad', null, `/tramites/documentacion/${una.id}`)],
 ]) {
   await Promise.all(tanda.map((f) => f()))

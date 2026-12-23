@@ -5,6 +5,9 @@ import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { BUCKET_IMAGENES_CODIGO, type ImagenDeCodigo, type ImagenLeida } from '@/lib/dominio/imagen-de-codigo'
 import { createClient } from '@/lib/supabase/server'
 
+/** El diseño vigente de un código, como sale de su fila. */
+type DeLaFila = { id: string; ruta: string; conPdf: boolean }
+
 /**
  * La imagen vigente de cada código interno (migración 20261231100000), por
  * código. El que no está en el mapa no tiene. Quién las ve lo decide la base
@@ -12,7 +15,7 @@ import { createClient } from '@/lib/supabase/server'
  * leer: la lista sale igual y lo dice. Sin enlace firmado: una fila pinta la
  * miniatura (`enlaceDeMiniatura`).
  */
-export async function imagenesDeCodigos(codigos: readonly string[]): Promise<Map<string, { id: string; ruta: string }> | null> {
+export async function imagenesDeCodigos(codigos: readonly string[]): Promise<Map<string, DeLaFila> | null> {
   const pedidos = new Set(codigos.map(normalizarCodigo).filter(Boolean))
   if (pedidos.size === 0) return new Map()
   const supabase = await createClient()
@@ -21,7 +24,7 @@ export async function imagenesDeCodigos(codigos: readonly string[]): Promise<Map
   const [uno] = pedidos
   const { data, error } = await todasLasFilas(
     () => {
-      const vigentes = supabase.from('codigo_imagenes').select('id, codigo_interno, ruta').is('quitada_en', null)
+      const vigentes = supabase.from('codigo_imagenes').select('id, codigo_interno, ruta, pdf_ruta').is('quitada_en', null)
       return pedidos.size === 1 ? vigentes.eq('codigo_interno', uno) : vigentes
     },
     ['id'],
@@ -30,10 +33,12 @@ export async function imagenesDeCodigos(codigos: readonly string[]): Promise<Map
     console.error(`No se pudieron leer las imágenes de los códigos: ${error.message}`)
     return null
   }
-  return new Map(data.filter((f) => pedidos.has(f.codigo_interno)).map((f) => [f.codigo_interno, { id: f.id, ruta: f.ruta }]))
+  return new Map(
+    data.filter((f) => pedidos.has(f.codigo_interno)).map((f) => [f.codigo_interno, { id: f.id, ruta: f.ruta, conPdf: f.pdf_ruta !== null }]),
+  )
 }
 
-/** La de un solo código, para su ficha, con su enlace firmado para abrirla en grande. */
+/** La de un solo código, para su ficha, con su enlace firmado para verla en grande y si quien mira abre su PDF. */
 export async function imagenDelCodigo(codigo: string): Promise<ImagenLeida> {
   const imagenes = await imagenesDeCodigos([codigo]).catch((e: unknown) => {
     console.error('[imagenes-de-codigo]', e)
@@ -42,7 +47,16 @@ export async function imagenDelCodigo(codigo: string): Promise<ImagenLeida> {
   if (imagenes === null) return 'sin-leer'
   const suya = imagenes.get(normalizarCodigo(codigo))
   if (!suya) return null
-  return { ...suya, url: (await enlacesDeImagenes([suya.ruta]))[suya.ruta] ?? null }
+  const [enlaces, pdf] = await Promise.all([enlacesDeImagenes([suya.ruta]), suya.conPdf ? veElPdf() : false])
+  return { id: suya.id, ruta: suya.ruta, url: enlaces[suya.ruta] ?? null, pdf }
+}
+
+/** Si esta cuenta abre el PDF completo del diseño (`ve_pdf_de_codigos`, la misma puerta que el archivo). */
+async function veElPdf(): Promise<boolean> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('ve_pdf_de_codigos')
+  if (error) console.error(`No se pudo saber si la cuenta abre el PDF del diseño: ${error.message}`)
+  return data === true
 }
 
 /**
@@ -69,26 +83,26 @@ export type CodigoConSuImagen = {
   vehiculo: string | null
   carroceria: string | null
   cliente: string | null
-  /** Si alguna unidad activa lleva el código; si no, solo está en otros documentos o en su imagen. */
+  /** Si alguna unidad activa lleva el código; si no, solo está en otros documentos o en su diseño. */
   registrada: boolean
-  /** Su imagen; el enlace se firma solo para las que se pintan. */
-  imagen: { id: string; ruta: string } | null
+  /** Su diseño; el enlace se firma solo para los que se pintan. */
+  imagen: { id: string; ruta: string; pdf: boolean } | null
   imagen_en: string | null
   imagen_de: string | null
 }
 
 /**
- * Los códigos internos de una unidad con su imagen, la unidad más nueva primero
+ * Los códigos internos de una unidad con su diseño, la unidad más nueva primero
  * (`codigos_internos_con_imagen`, que exige `tramites.gestionar`).
  */
 export async function codigosConSuImagen(): Promise<CodigoConSuImagen[]> {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(
-    () => supabase.rpc('codigos_internos_con_imagen').select('codigo, placa, vehiculo, carroceria, cliente, registrada, imagen_id, imagen_ruta, imagen_en, imagen_de'),
+    () => supabase.rpc('codigos_internos_con_imagen').select('codigo, placa, vehiculo, carroceria, cliente, registrada, imagen_id, imagen_ruta, imagen_en, imagen_de, con_pdf'),
     // Ninguno: la función ya da un orden total (la unidad más nueva y después el código, que no se repite).
     [],
   )
-  if (error) throw new Error(`No se pudieron leer los códigos internos con su imagen: ${error.message}`)
+  if (error) throw new Error(`No se pudieron leer los códigos internos con su diseño: ${error.message}`)
   return data.flatMap((c) =>
     c.codigo
       ? [
@@ -99,7 +113,8 @@ export async function codigosConSuImagen(): Promise<CodigoConSuImagen[]> {
             carroceria: c.carroceria,
             cliente: c.cliente,
             registrada: c.registrada === true,
-            imagen: c.imagen_id && c.imagen_ruta ? { id: c.imagen_id, ruta: c.imagen_ruta } : null,
+            // El Tramitador abre siempre el PDF: lo puso su puesto.
+            imagen: c.imagen_id && c.imagen_ruta ? { id: c.imagen_id, ruta: c.imagen_ruta, pdf: c.con_pdf === true } : null,
             imagen_en: c.imagen_en,
             imagen_de: c.imagen_de,
           },

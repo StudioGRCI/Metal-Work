@@ -8,8 +8,10 @@ import { ImagenAchicada } from '@/components/codigo-interno/miniatura-del-codigo
 import { VentanaDeFoto } from '@/components/ui/ventana-de-foto'
 import {
   BUCKET_IMAGENES_CODIGO,
+  enlaceDelPdf,
   LADO_IMAGEN_CODIGO,
   MAXIMO_MB_IMAGEN_CODIGO,
+  MAXIMO_MB_PDF_CODIGO,
   type ImagenLeida,
 } from '@/lib/dominio/imagen-de-codigo'
 import { cn } from '@/lib/utils'
@@ -23,10 +25,10 @@ const FORMA = {
 } as const
 
 /**
- * La imagen del diseño de un código interno: el cuadro que la muestra y la
- * ventana que la abre en grande. Con `pone` (el Tramitador, `tramites.gestionar`)
- * también se pone, se cambia y se quita. Sin imagen, a quien solo mira no le
- * sale nada.
+ * El diseño de un código interno: el cuadro que lo muestra y la ventana que lo
+ * abre en grande, con el PDF del plano si lo tiene y quien mira puede abrirlo.
+ * Con `pone` (el Tramitador, `tramites.gestionar`) también se pone, se cambia y
+ * se quita. Sin diseño, a quien solo mira no le sale nada.
  *
  * Dentro de una fila que ya es un enlace va `MiniaturaDelCodigo` (en su propio
  * archivo), que no se toca.
@@ -45,7 +47,7 @@ export function ImagenDelCodigo({
   unidad?: string | null
   imagen: ImagenLeida
   pone?: boolean
-  /** La carpeta de quien la sube. Solo hace falta con `pone`. */
+  /** La carpeta de quien lo sube. Solo hace falta con `pone`. */
   cuentaId?: string
   forma?: keyof typeof FORMA
   /** La región de la lista. Sin ella, el cuadro lleva la suya: en una ficha no se va a ningún lado. */
@@ -53,12 +55,12 @@ export function ImagenDelCodigo({
 }) {
   const [dicho, setDicho] = useState('')
   const [rota, setRota] = useState<string | null>(null)
-  // No se sabe si tiene: ni se da por sin imagen, ni se ofrece ponerla.
+  // No se sabe si tiene: ni se da por sin diseño, ni se ofrece ponerlo.
   if (imagen === 'sin-leer') {
     return (
-      <span className={cn(CAJA, FORMA[forma], 'border-borde bg-superficie-2 text-texto-suave')} title="No se pudo leer la imagen del diseño" data-imagen-codigo="sin-leer">
+      <span className={cn(CAJA, FORMA[forma], 'border-borde bg-superficie-2 text-texto-suave')} title="No se pudo leer el diseño" data-imagen-codigo="sin-leer">
         <ImageOff aria-hidden className="size-5" />
-        <span className="sr-only">No se pudo leer la imagen del diseño. Recarga la pantalla.</span>
+        <span className="sr-only">No se pudo leer el diseño. Recarga la pantalla.</span>
       </span>
     )
   }
@@ -74,20 +76,21 @@ export function ImagenDelCodigo({
       <VentanaDeFoto
         titulo={codigo}
         descripcion={unidad ?? undefined}
-        cosa="imagen"
-        foto={imagen}
+        cosa="diseno"
+        foto={imagen && { ruta: imagen.ruta, url: imagen.url, enlaceDelPdf: imagen.pdf ? enlaceDelPdf(imagen.id) : null }}
         pone={pone}
         campos={{ codigo }}
         documento={codigo}
         bucket={BUCKET_IMAGENES_CODIGO}
         maximoMb={MAXIMO_MB_IMAGEN_CODIGO}
         ladoMaximo={LADO_IMAGEN_CODIGO}
+        hastaMbPdf={MAXIMO_MB_PDF_CODIGO}
         prefijoRuta={cuentaId}
         poner={ponerImagenDeCodigo}
         quitar={quitarImagenDeCodigo}
-        rotulo="La imagen del diseño"
-        consejo="Una sola: el dibujo o el render de la unidad completa, para reconocerla sin leer el código."
-        alQuitar="El código queda sin imagen; la de ahora se guarda como registro."
+        rotulo="El diseño del código"
+        consejo="Uno solo: el plano general en PDF, o una imagen del dibujo o del render, con la unidad completa."
+        alQuitar="El código queda sin diseño; el de ahora se guarda como registro."
         ancho={imagen ? 'xl' : 'md'}
         conEnlace
         alDecir={alDecir ?? setDicho}
@@ -95,7 +98,7 @@ export function ImagenDelCodigo({
           <button
             type="button"
             onClick={abrir}
-            aria-label={imagen ? `Ver la imagen del diseño de ${codigo}` : `Poner la imagen del diseño de ${codigo}`}
+            aria-label={imagen ? `Ver el diseño de ${codigo}` : `Poner el diseño de ${codigo}`}
             data-imagen-codigo={imagen ? 'con' : 'sin'}
             className={cn(
               CAJA,
@@ -111,7 +114,7 @@ export function ImagenDelCodigo({
             ) : (
               <span className={cn('flex flex-col items-center text-center text-xs', forma === 'tarjeta' ? 'gap-1 px-1' : 'gap-0.5 px-1 leading-tight sm:gap-1')}>
                 {imagen ? <ImageOff aria-hidden className="size-5" /> : <ImagePlus aria-hidden className={forma === 'tarjeta' ? 'size-5' : 'size-4 sm:size-5'} />}
-                {imagen ? forma === 'tarjeta' && 'No se pudo abrir' : forma === 'tarjeta' ? 'Poner la imagen' : 'Poner imagen'}
+                {imagen ? forma === 'tarjeta' && 'No se pudo abrir' : forma === 'tarjeta' ? 'Poner el diseño' : 'Poner diseño'}
               </span>
             )}
           </button>

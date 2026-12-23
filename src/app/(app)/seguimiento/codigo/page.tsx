@@ -78,7 +78,7 @@ export default async function PaginaSeguimientoDeCodigo({ searchParams }: PagePr
       : null,
     // El último cambio de cliente de la unidad, para su franja (entrega 3).
     esUnidad ? ultimoCambioDeCliente({ codigo }) : null,
-    // La imagen de su diseño, que pone el Tramitador.
+    // Su diseño, que pone el Tramitador.
     esUnidad ? imagenDelCodigo(codigo) : null,
   ])
   const daVobo = areaDelVobo !== null

@@ -2510,6 +2510,8 @@ export type Database = {
           ruta: string
           mime_type: string
           tamano_bytes: number
+          pdf_ruta: string | null
+          pdf_bytes: number | null
           subida_por: string | null
           subida_en: string
           quitada_por: string | null
@@ -2523,6 +2525,8 @@ export type Database = {
           ruta: string
           mime_type: string
           tamano_bytes: number
+          pdf_ruta?: string | null
+          pdf_bytes?: number | null
           subida_por?: string | null
           subida_en?: string
           quitada_por?: string | null
@@ -2536,6 +2540,8 @@ export type Database = {
           ruta?: string
           mime_type?: string
           tamano_bytes?: number
+          pdf_ruta?: string | null
+          pdf_bytes?: number | null
           subida_por?: string | null
           subida_en?: string
           quitada_por?: string | null
@@ -18589,6 +18595,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      archivo_de_diseno_subido: {
+        Args: {
+          p_ruta: string | null
+          p_tipos: string[] | null
+          p_tope: number | null
+        }
+        Returns: Json
+      }
       archivo_ot_vinculado: {
         Args: {
           p_ruta: string | null
@@ -20404,6 +20418,7 @@ export type Database = {
           imagen_ruta: string | null
           imagen_en: string | null
           imagen_de: string | null
+          con_pdf: boolean | null
         }[]
       }
       codigos_internos_costo: {
@@ -24945,6 +24960,7 @@ export type Database = {
           p_codigo: string | null
           p_ruta: string | null
           p_antes: string | null
+          p_pdf: string | null
         }
         Returns: string
       }
@@ -29468,6 +29484,10 @@ export type Database = {
         Returns: boolean
       }
       ve_ordenes_de_servicio: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      ve_pdf_de_codigos: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }

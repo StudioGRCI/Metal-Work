@@ -14,8 +14,8 @@ export type TarjetaDeCodigo = {
   cliente: string | null
   registrada: boolean
   imagen: ImagenDeCodigo | null
-  /** «Puesta el 23/12/2026 por …». */
-  puesta: string | null
+  /** «Plano en PDF, puesto el 23/12/2026 por …». */
+  puesto: string | null
 }
 
 /** Si el código no entra en un renglón, se parte después de «_» o «/», no en medio de un número. */
@@ -33,11 +33,11 @@ function CodigoPartible({ codigo }: { codigo: string }) {
 }
 
 /**
- * Las tarjetas de «Diseños por código»: la imagen arriba, que se toca para
- * ponerla o verla, y debajo cómo reconocer la unidad.
+ * Las tarjetas de «Diseños por código»: el diseño arriba, que se toca para
+ * ponerlo o verlo, y debajo cómo reconocer la unidad.
  */
 export function Galeria({ codigos, cuentaId }: { codigos: TarjetaDeCodigo[]; cuentaId: string }) {
-  // La de la lista y no una por tarjeta: con «Sin imagen», la que recibe la suya
+  // La de la lista y no una por tarjeta: con «Sin diseño», la que recibe el suyo
   // sale del filtro y se llevaría lo dicho.
   const [dicho, setDicho] = useState('')
   return (
@@ -70,7 +70,7 @@ export function Galeria({ codigos, cuentaId }: { codigos: TarjetaDeCodigo[]; cue
               ) : (
                 <p className="text-xs text-texto-suave">Ninguna unidad activa lleva este código.</p>
               )}
-              {c.puesta && <p className="text-xs break-words text-texto-tenue">{c.puesta}</p>}
+              {c.puesto && <p className="text-xs break-words text-texto-tenue">{c.puesto}</p>}
             </div>
           </li>
         ))}

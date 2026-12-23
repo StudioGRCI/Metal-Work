@@ -118,7 +118,7 @@ export default async function PaginaCodigoInterno({ searchParams }: PageProps<'/
   const vista = vistas.some((v) => v.valor === pedida) ? pedida : 'avance'
   // El último cambio de cliente de la unidad, para su franja (entrega 3), a la par de lo demás.
   const elCambio = aTodos ? Promise.resolve(null) : ultimoCambioDeCliente({ codigo })
-  // La imagen de su diseño, que pone el Tramitador.
+  // Su diseño, que pone el Tramitador.
   const laImagen = esUnidadDeDiseno(codigo) ? imagenDelCodigo(codigo) : Promise.resolve(null)
 
   const [{ codigos: conDocumentos, diseno: deDiseno, avances }, facturado, reparto, horasDelMes, faltaOficina, faltaPlanilla, lineas, delRecorrido, debe] = await Promise.all([

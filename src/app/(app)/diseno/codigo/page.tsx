@@ -101,7 +101,7 @@ export default async function PaginaCodigoDeDiseno({ searchParams }: PageProps<'
         }),
     // Si la unidad cambió de cliente, Diseño lo lee y marca su «Enterado» aquí también.
     esUnidadDeDiseno(codigo) ? ultimoCambioDeCliente({ codigo }) : Promise.resolve(null),
-    // La imagen de su diseño, que pone el Tramitador.
+    // Su diseño, que pone el Tramitador.
     esUnidadDeDiseno(codigo) ? imagenDelCodigo(codigo) : Promise.resolve(null),
   ])
   const resumen = codigos.find((c) => c.codigo === codigo)
