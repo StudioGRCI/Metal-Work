@@ -28,6 +28,13 @@ begin
       from public.roles r where r.codigo = split_part(v, ':', 1);
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
+  -- Otra persona de Contabilidad: el aviso no le llega a quien hizo el cambio.
+  v_id := gen_random_uuid();
+  insert into auth.users (id, email) values (v_id, 'contabilidad2.594@prueba.local');
+  insert into public.usuarios (id, nombres, apellidos, correo, rol_id, area_id)
+  select v_id, 'CONTABILIDAD 2', 'Check 594', 'contabilidad2.594@prueba.local', r.id, (select id from public.areas where codigo = 'CON')
+    from public.roles r where r.codigo = 'CONTABILIDAD';
+  perform set_config('prueba.contabilidad2', v_id::text, true);
   perform set_config('prueba.area_mtz', (select id::text from public.areas where codigo = 'MTZ'), true);
   perform set_config('prueba.und', (select id::text from public.unidades_medida where codigo = 'UND'), true);
   perform set_config('prueba.cat', (select id::text from public.categorias_material
@@ -139,7 +146,7 @@ $$;
 create or replace function pg_temp.pendiente(p_doc text) returns text language sql as $$
   select e.estado from public.pendientes_entre_areas e
    where e.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and e.documento_id = pg_temp.id(p_doc)
-   order by e.creado_en desc limit 1;
+   order by (e.estado = 'ABIERTO') desc, e.creado_en desc limit 1;
 $$;
 
 -- ============================================ 0. Lo que quedó al aplicar
@@ -526,6 +533,17 @@ select test.afirmar(pg_temp.tomado('fp', 'pp') = 0
                     and (select monto from public.anticipo_sin_descontar_del_ruc(current_setting('prueba.ruc11'), 'PEN')) = 100
                     and pg_temp.pendiente('op') = 'ABIERTO',
   'con el RUC de otro proveedor, la factura suelta lo de la P y el pendiente de Contabilidad vuelve a abrirse');
+select test.afirmar(
+  (select count(*) from public.pendientes_entre_areas e
+    where e.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and e.documento_id = pg_temp.id('op') and e.estado = 'CERRADO') = 1
+  and (select count(*) from public.pendientes_entre_areas e
+        where e.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and e.documento_id = pg_temp.id('op') and e.estado = 'ABIERTO') = 1
+  and exists (select 1 from public.pendientes_entre_areas e
+                join public.notificaciones n on n.origen_tabla = 'pendientes_entre_areas' and n.origen_id = e.id
+                                            and n.usuario_id = current_setting('prueba.contabilidad2')::uuid
+               where e.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and e.documento_id = pg_temp.id('op') and e.estado = 'ABIERTO'
+                 and n.leida_en is null and n.titulo like '%vuelve a esperar tu paso'),
+  'el cierre de antes se queda como estaba, y el pendiente nuevo llega a Contabilidad con un aviso que dice por qué volvió');
 
 -- ============================================ 16. La factura corregida de una OC a otra del mismo proveedor
 -- La Q y la S, del mismo proveedor, pagadas enteras a cuenta. Contabilidad
@@ -550,9 +568,12 @@ select test.afirmar(public.corregir_factura_compra(pg_temp.id('c9'), pg_temp.id(
 set constraints all immediate;
 reset role;
 select test.afirmar(pg_temp.saldo('fq') = 0
+                    and pg_temp.tomado('fq', 'ps') = current_setting('prueba.total_os')::numeric
+                    and pg_temp.tomado('fq', 'pq') = 0
                     and (select monto from public.anticipo_sin_descontar_del_ruc(current_setting('prueba.ruc12'), 'PEN'))
-                        = current_setting('prueba.total_os')::numeric
-                    and pg_temp.pendiente('os') = 'CERRADO',
-  'la factura sigue pagada, lo de la otra OC queda a cuenta para la próxima factura y el pendiente de la S se cierra');
+                        = current_setting('prueba.total_oq')::numeric
+                    and pg_temp.pendiente('os') = 'CERRADO'
+                    and pg_temp.pendiente('oq') = 'ABIERTO',
+  'la factura toma ahora lo pagado por la S; lo de la Q queda a cuenta y su pendiente vuelve a abrirse, porque le falta su factura');
 
 rollback;
