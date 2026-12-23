@@ -111,6 +111,9 @@ export async function registrarSalidaAlmacen(_previo: unknown, formulario: FormD
   const foto = await comprobarFoto(supabase, v.data.foto_ruta)
   if (foto) return { ok: false, error: foto }
 
+  // Si quien recibe y el dueño esperan la misma compra, no hace falta prestar: la base lo dice y la
+  // salida entra sin préstamo (migración 20270126104000).
+  let mismaCompra = false
   if (prestamo) {
     const { data, error } = await supabase.rpc('registrar_prestamo_entre_codigos', {
       p_id: v.data.operacion_id,
@@ -125,16 +128,19 @@ export async function registrarSalidaAlmacen(_previo: unknown, formulario: FormD
       p_duenos: prestamo.duenos,
       p_motivo_prestamo: prestamo.motivo,
     })
-    if (error) return { ok: false, error: mensajeDeError(error) }
-    if (data !== v.data.operacion_id) return { ok: false, error: NO_TOCO_NADA }
-    revalidatePath('/almacen/kardex')
-    revalidatePath('/almacen/prestamos')
-    revalidatePath('/requerimientos')
-    const de = prestamo.duenos.map((d) => normalizarCodigo(d.codigo))
-    const lista = de.length < 2 ? de.join('') : `${de.slice(0, -1).join(', ')} y ${de[de.length - 1]}`
-    return {
-      ok: true,
-      mensaje: `Salida registrada con préstamo de ${lista}. Se avisó a Requerimientos para que registre el RQ de reposición.`,
+    mismaCompra = error?.hint === 'MISMA_COMPRA'
+    if (!mismaCompra) {
+      if (error) return { ok: false, error: mensajeDeError(error) }
+      if (data !== v.data.operacion_id) return { ok: false, error: NO_TOCO_NADA }
+      revalidatePath('/almacen/kardex')
+      revalidatePath('/almacen/prestamos')
+      revalidatePath('/requerimientos')
+      const de = prestamo.duenos.map((d) => normalizarCodigo(d.codigo))
+      const lista = de.length < 2 ? de.join('') : `${de.slice(0, -1).join(', ')} y ${de[de.length - 1]}`
+      return {
+        ok: true,
+        mensaje: `Salida registrada con préstamo de ${lista}. Se avisó a Requerimientos para que registre el RQ de reposición.`,
+      }
     }
   }
 
@@ -162,6 +168,12 @@ export async function registrarSalidaAlmacen(_previo: unknown, formulario: FormD
   const { data: salida, error: alLeer } = await supabase.from('movimientos_materiales')
     .select('codigo_interno, de_la_unidad, material:materiales(unidad:unidades_medida(codigo))').eq('id', data).maybeSingle()
   if (alLeer) console.error('registrarSalidaAlmacen: no se pudo leer la salida registrada', alLeer)
+  if (mismaCompra) {
+    return {
+      ok: true,
+      mensaje: 'Salida registrada y descontada del requerimiento, sin préstamo: los dos esperan la misma compra, y lo que falta llegar es para el otro código.',
+    }
+  }
   if (porRq) {
     const deLaUnidad = Number(salida?.de_la_unidad ?? 0)
     const medida = salida?.material?.unidad?.codigo
