@@ -4,7 +4,9 @@ import { RotateCw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { startTransition, useEffect, useRef, useState } from 'react'
 
+import { useLoQueLlega } from '@/components/estructura/lo-que-llega'
 import { Boton } from '@/components/ui/boton'
+import type { AvisosDeLaCampana } from '@/lib/datos/notificaciones'
 import { cn } from '@/lib/utils'
 import { hayVentanaAbierta } from '@/lib/ventanas-abiertas'
 import {
@@ -62,18 +64,20 @@ function alguienEscribe() {
 type Cuenta = { sinLeer: number; compilacion: string | null }
 
 export function RefrescoAlVolver({
-  sinLeer,
+  avisos,
   compilacion,
   contar,
 }: {
-  /** Los avisos sin leer con los que se pintó la pantalla. */
-  sinLeer: number
+  /** Los avisos con los que se pintó la campana: de aquí sale cuántos sin leer conoce la pantalla. */
+  avisos: Promise<AvisosDeLaCampana | null>
   /** De qué despliegue es el servidor que pintó la pantalla (`compilacionDelServidor`). */
   compilacion: string | null
   /** La acción de servidor que cuenta los avisos sin leer de esta cuenta. */
   contar: () => Promise<Cuenta>
 }) {
   const router = useRouter()
+  // `null` mientras no llegan o si no se pudieron leer: el sondeo siguiente los trae.
+  const sinLeer = useLoQueLlega(avisos).valor?.sinLeer ?? null
   const conocido = useRef(sinLeer)
   const fueraDesde = useRef<number | null>(null)
   // La del primer pintado: un repintado de otra compilación Next no lo aplica

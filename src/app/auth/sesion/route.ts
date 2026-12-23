@@ -20,7 +20,7 @@ const SIN_GUARDAR = { 'Cache-Control': 'no-store' }
  *
  * Solo toca la sesión de quien llama, con su propio token de refresco, y no
  * devuelve nada. De `getSession` se mira solo cuándo vence: quién es lo sigue
- * diciendo `getUser` en el proxy y en cada acción.
+ * diciendo `getUser`, en el proxy antes de cada acción y en la acción misma.
  *
  * Con `?comprobar`, antes de poner la pantalla al día con una ventana abierta
  * (`sePuedePonerAlDia`), dice además lo que ya se sabe que la recargaría entera: 401 sin sesión
@@ -28,7 +28,7 @@ const SIN_GUARDAR = { 'Cache-Control': 'no-store' }
  * crítica, quincuagésima cuarta pasada)— y, con sesión, de qué despliegue es el
  * servidor (`x-compilacion`), que en otro el refresco recarga el documento
  * entero (R34 de realización). `/auth` es pública, así que sin esto contestaba
- * 204 igual. Quién es lo dice `getUser`, lo mismo que mira el proxy. Que la
+ * 204 igual. Quién es lo dice `getUser`, lo mismo que mira la página. Que la
  * página misma llegue no lo dice: esta es otra ruta (G1 de la crítica,
  * quincuagésima quinta pasada).
  */

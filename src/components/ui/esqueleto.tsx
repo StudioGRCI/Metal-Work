@@ -119,7 +119,33 @@ export function EsqueletoTarjeta({ lineas = 4, className }: { lineas?: number; c
   )
 }
 
-/** Dashboard: la fila de indicadores y las dos tarjetas de abajo. */
+/** Las cifras del Dashboard mientras se leen: su título y una fila de tarjetas. */
+export function EsqueletoCifras() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Cargando las cifras">
+      <CifrasPorLeer />
+    </div>
+  )
+}
+
+function CifrasPorLeer() {
+  return (
+    <div>
+      <Esqueleto className="mb-2 h-6 w-32" />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="rounded-[var(--radius-base)] border border-borde bg-superficie p-4 shadow-[var(--sombra)]">
+            <Esqueleto className="h-3.5 w-24" />
+            <Esqueleto className="mt-3 h-7 w-12" />
+            <Esqueleto className="mt-2.5 h-3 w-4/5" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Dashboard: «Te toca», que es lo primero, y las cifras. */
 export function EsqueletoTablero() {
   return (
     <div role="status" aria-busy="true" aria-label="Cargando el dashboard">
@@ -127,22 +153,9 @@ export function EsqueletoTablero() {
         <Esqueleto className="h-6 w-48" />
         <Esqueleto className="h-4 w-64" />
       </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div
-            key={i}
-            className="rounded-[var(--radius-base)] border border-borde bg-superficie p-4 shadow-[var(--sombra)]"
-          >
-            <Esqueleto className="h-3.5 w-24" />
-            <Esqueleto className="mt-3 h-7 w-12" />
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <EsqueletoTarjeta lineas={6} className="lg:col-span-2" />
+      <div className="space-y-5">
         <EsqueletoTarjeta lineas={4} />
+        <CifrasPorLeer />
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { BUCKET_FOTOS_SSOMA, ordenDeAcciones, type AlcanceAccionSsoma, type AlcanceSsoma } from '@/lib/dominio/ssoma'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 /*
@@ -883,10 +884,10 @@ export type EppPorAtender = { porAsignar: number; vencidos: number; porRenovar: 
  * listan `ssoma_salidas_de_epp` y «Por renovar», y no tiene tope. A quien no ve SSOMA, ceros.
  */
 export async function eppPorAtender(): Promise<EppPorAtender> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('ssoma_epp_por_atender').single()
+  const { data, error } = await unaVez('ssoma_epp_por_atender')
   if (error) throw new Error(`No se pudo leer lo que espera del EPP: ${error.message}`)
-  return { porAsignar: data?.por_asignar ?? 0, vencidos: data?.vencidos ?? 0, porRenovar: data?.por_renovar ?? 0 }
+  const cuentas = data?.[0]
+  return { porAsignar: cuentas?.por_asignar ?? 0, vencidos: cuentas?.vencidos ?? 0, porRenovar: cuentas?.por_renovar ?? 0 }
 }
 
 /**
