@@ -114,9 +114,10 @@ export default async function PaginaAprobacionCompras() {
           )}
           {/* Siempre puesta, también vacía: guarda la que se acaba de decidir. */}
           <ListaQueSeDecide
-            comoQuedaron={Object.fromEntries(decididas.map((c) => [`${c.tipo}-${c.id}`, c.aprobacion]))}
+            comoQuedaron={Object.fromEntries(decididas.map((c) => [`${c.tipo}-${c.id}`, { pedido: c.pedida_en ?? '', estado: c.aprobacion }]))}
             filas={pendientes.map((c, i) => ({
               id: `${c.tipo}-${c.id}`,
+              pedido: c.pedida_en ?? '',
               nodo: (
                 <CompraPorAprobar
                   compra={c}

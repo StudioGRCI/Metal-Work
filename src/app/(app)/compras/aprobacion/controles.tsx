@@ -73,17 +73,29 @@ export function FormularioRegla({ regla, puestos }: { regla: ReglaAprobacion | n
   )
 }
 
+/** La que dejó de esperar sin que la base diga cómo: sin nombre de estado, solo eso. */
+const YA_NO_ESPERA = { etiqueta: 'Ya no espera', tono: 'neutro' } as const
+
 /**
  * «Por aprobar» y, decidida aquí, cómo quedó: la tarjeta sigue en su sitio y su
  * cabecera no puede seguir pidiéndola. Nombra la tarjeta a la que lleva un aviso.
  */
 export function EstadoDeLaCompra({ fila }: { fila: string }) {
-  const estado = APROBACION_COMPRA[useLoDecidido(fila).dice?.estado ?? 'POR_APROBAR']
+  const { dice } = useLoDecidido(fila)
+  const estado = APROBACION_COMPRA[dice ? (dice.estado ?? '') : 'POR_APROBAR'] ?? YA_NO_ESPERA
   return (
     <Insignia tono={estado.tono} data-nombra-la-fila>
       {estado.etiqueta}
     </Insignia>
   )
+}
+
+/** Cómo quedó la que no se decidió aquí: la anularon, la decidió otra persona, o las dos cosas tras cambiar. */
+function comoLoDiceLaBase(numero: string, { estado, otroPedido }: { estado: string | null; otroPedido: boolean }) {
+  const etiqueta = APROBACION_COMPRA[estado ?? '']?.etiqueta.toLowerCase()
+  if (!etiqueta) return `${numero}: ya no espera tu aprobación.`
+  // Dos renglones en el teléfono: lo que medían los botones. Con tres, la de abajo se corría.
+  return otroPedido ? `${numero}: cambió y ahora está ${etiqueta}. Mira cómo quedó en «Decididas».` : `${numero}: ahora está ${etiqueta}.`
 }
 
 /**
@@ -161,14 +173,13 @@ export function DecisionCompra({
   if (dice)
     return (
       <div data-decidida={numero}>
-        {/* Centrado en el alto de los botones. El verde, solo para la aprobada. */}
+        {/* Centrado en el alto de los botones. El verde, solo para la aprobada que es la que se ve. */}
         <AvisoEnfocado
           soloSiQuedoSuelto
           sinMoverLaPagina
-          className={cn('flex min-h-11 items-center sm:min-h-9', dice.estado !== 'APROBADA' && 'text-texto')}
+          className={cn('flex min-h-11 items-center sm:min-h-9', (dice.estado !== 'APROBADA' || dice.otroPedido) && 'text-texto')}
         >
-          {/* Sin texto, lo dice la base: se anuló después, o la decidió otra persona. */}
-          {dice.texto ?? `${numero}: ahora está ${(APROBACION_COMPRA[dice.estado]?.etiqueta ?? 'decidida').toLowerCase()}.`}
+          {dice.texto ?? comoLoDiceLaBase(numero, dice)}
         </AvisoEnfocado>
       </div>
     )

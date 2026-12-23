@@ -953,10 +953,15 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   quedó sin lugar. Manda el orden que ya está a la vista, no el que trae el
   servidor: la que vuelve (la aprobada a la que le subieron el precio) vuelve a
   su sitio con sus botones; puesta al final, como la traía la base, arrastraba a
-  las decididas, la lista saltaba y dos toques volvían a aprobar dos órdenes. El
-  estado que da la base (`comoQuedaron`) manda sobre lo que se dijo: aprobada y
-  anulada en la misma pantalla, la tarjeta seguía diciendo «ya puede enviarla al
-  proveedor». Lo que pide hacer algo «antes de aprobarla» va en
+  las decididas, la lista saltaba y dos toques volvían a aprobar dos órdenes. Por
+  lo mismo **ninguna fila que estuvo a la vista se va**, tampoco la que nadie
+  decidió: la orden de servicio que Logística anulaba desaparecía, y la de abajo
+  subía. El estado que da la base (`comoQuedaron`) manda sobre lo que se dijo:
+  aprobada y anulada en la misma pantalla, la tarjeta seguía diciendo «ya puede
+  enviarla al proveedor». Y cada fila lleva cuál de sus pedidos es (`pedido`, la
+  hora en que se pidió): que llegue otra vez no dice si volvió a esperar o si la
+  lista se leyó antes de decidirla, y la que subía de precio con otra aprobación
+  en camino se quedaba «Aprobada», con el monto nuevo y sin botones. Lo que pide hacer algo «antes de aprobarla» va en
   `MientrasEspera`. Se prueba con el dedo, por coordenadas y con el segundo
   toque apenas se repinta: `probar-toque-de-mas.mjs`.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.

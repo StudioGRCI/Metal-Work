@@ -2,9 +2,18 @@
 
 import { Component, createContext, createRef, useContext, useState } from 'react'
 
-type Fila = { id: string; nodo: React.ReactNode }
-/** Cómo quedó la fila. `texto`: lo que contestó la decisión tomada aquí; `null` si el estado lo da solo la base. */
-type ComoQuedo = { estado: string; texto: string | null }
+/**
+ * `pedido` dice cuál de sus pedidos es (en una compra, la hora en que se pidió): la
+ * que ya se decidió puede volver a esperar, y es otro.
+ */
+type Fila = { id: string; pedido: string; nodo: React.ReactNode }
+type Dicho = { pedido: string; estado: string; texto: string }
+/**
+ * Cómo quedó la fila. `texto`: lo que contestó la decisión tomada aquí; `null` si lo
+ * dice solo la base. `estado`: `null` si ni la base lo dice, solo que ya no espera.
+ * `otroPedido`: se decidió después de cambiar, y lo que muestra la tarjeta es de antes.
+ */
+type ComoQuedo = { estado: string | null; texto: string | null; otroPedido: boolean }
 
 /**
  * Una lista donde cada fila se decide con un toque (aprobar una compra). La que
@@ -16,10 +25,14 @@ type ComoQuedo = { estado: string; texto: string | null }
  * espere: quien decide diez seguidas las decide igual de rápido, y ninguna se
  * mueve.
  *
- * Por eso manda el orden que ya está a la vista. La que vuelve a esperar
- * (Logística le subió el precio a una ya aprobada) vuelve a su sitio con sus
- * botones, aunque la base la traiga al final; solo la que nunca estuvo entra
- * abajo.
+ * Por eso ninguna fila que estuvo a la vista se va, la haya decidido quien mira o
+ * no: la orden de servicio que Logística anulaba mientras Gerencia aprobaba también
+ * hacía subir a la siguiente. Y manda el orden que ya está a la vista: solo la que
+ * nunca estuvo entra abajo.
+ *
+ * La que vuelve a esperar (Logística le subió el precio a una ya aprobada) trae otro
+ * `pedido`, y con él vuelven sus botones. No basta con que llegue otra vez: la lista
+ * que se leyó antes de decidirla también la trae.
  *
  * La fila la pinta el servidor (`nodo`); sus botones avisan con `useLoDecidido`.
  */
@@ -34,50 +47,61 @@ export function ListaQueSeDecide({
    * lo que se dijo aquí (se aprobó y después se anuló) y dice cómo quedó la que
    * decidió otra persona, o la que se decidió aquí sin que llegara la respuesta.
    */
-  comoQuedaron: Record<string, string>
+  comoQuedaron: Record<string, { pedido: string; estado: string }>
   vacia?: React.ReactNode
 }) {
-  const [dichos, setDichos] = useState<ReadonlyMap<string, ComoQuedo>>(new Map())
+  const [dichos, setDichos] = useState<ReadonlyMap<string, Dicho>>(new Map())
   const [recibidas, setRecibidas] = useState(filas)
   const [vistas, setVistas] = useState(filas)
   if (filas !== recibidas) {
-    // La que se fue y vuelve espera otra decisión: lo que se dijo de la primera ya no vale.
-    const estaban = new Set(recibidas.map((f) => f.id))
-    const vuelven = new Set(filas.filter((f) => !estaban.has(f.id) && dichos.has(f.id)).map((f) => f.id))
-    if (vuelven.size) setDichos(new Map([...dichos].filter(([id]) => !vuelven.has(id))))
     setRecibidas(filas)
     setVistas(enSuSitio(vistas, filas))
   }
-  const [quedo] = useState(() => (id: string, como: ComoQuedo) => setDichos((d) => new Map(d).set(id, como)))
+  const [quedo] = useState(() => (id: string, dicho: Dicho) => setDichos((d) => new Map(d).set(id, dicho)))
 
   const esperan = new Set(filas.map((f) => f.id))
+  const pedidos = new Map(vistas.map((f) => [f.id, f.pedido]))
   const decididas = new Map<string, ComoQuedo>()
-  for (const { id } of vistas) {
-    const dicho = dichos.get(id)
-    const estado = esperan.has(id) ? undefined : comoQuedaron[id]
-    if (estado && estado !== dicho?.estado) decididas.set(id, { estado, texto: null })
-    else if (dicho) decididas.set(id, dicho)
+  for (const { id, pedido } of vistas) {
+    const suyo = dichos.get(id)
+    const dicho = suyo?.pedido === pedido ? suyo : undefined
+    const base = comoQuedaron[id]
+    if (esperan.has(id)) {
+      if (dicho) decididas.set(id, { ...dicho, otroPedido: false })
+    } else if (dicho && (!base || (base.pedido === pedido && base.estado === dicho.estado))) {
+      decididas.set(id, { ...dicho, otroPedido: false })
+    } else {
+      decididas.set(id, { estado: base?.estado ?? null, texto: null, otroPedido: base !== undefined && base.pedido !== pedido })
+    }
   }
   return (
-    <LoDecidido value={{ decididas, quedo }}>
-      {vistas
-        .filter((f) => esperan.has(f.id) || decididas.has(f.id))
-        .map((f) => (
-          <Sitio key={f.id} decidida={decididas.has(f.id)}>
-            {f.nodo}
-          </Sitio>
-        ))}
+    <LoDecidido value={{ decididas, pedidos, quedo }}>
+      {vistas.map((f) => (
+        <Sitio key={f.id} decidida={decididas.has(f.id)}>
+          {f.nodo}
+        </Sitio>
+      ))}
       {filas.length === 0 && vacia}
     </LoDecidido>
   )
 }
 
-const LoDecidido = createContext<{ decididas: ReadonlyMap<string, ComoQuedo>; quedo: (id: string, como: ComoQuedo) => void } | null>(null)
+const LoDecidido = createContext<{
+  decididas: ReadonlyMap<string, ComoQuedo>
+  pedidos: ReadonlyMap<string, string>
+  quedo: (id: string, dicho: Dicho) => void
+} | null>(null)
 
 /** Cómo quedó `id` (`null` mientras espera), y `quedo` para decirlo desde el `alTerminar` del envío. */
 export function useLoDecidido(id: string) {
   const lista = useContext(LoDecidido)
-  return { dice: lista?.decididas.get(id) ?? null, quedo: (como: { estado: string; texto: string }) => lista?.quedo(id, como) }
+  const pedido = lista?.pedidos.get(id)
+  return {
+    dice: lista?.decididas.get(id) ?? null,
+    quedo: (como: { estado: string; texto: string }) => {
+      if (pedido !== undefined) lista?.quedo(id, { ...como, pedido })
+    },
+  }
 }
 
 /** Lo que solo es cierto mientras la fila espera: los días, «puedes aprobarla igual…», «antes de aprobarla». */
@@ -101,14 +125,39 @@ function enSuSitio(vistas: Fila[], ahora: Fila[]): Fila[] {
  */
 class Sitio extends Component<{ decidida: boolean; children: React.ReactNode }> {
   caja = createRef<HTMLDivElement>()
+  mira: ResizeObserver | null = null
 
   getSnapshotBeforeUpdate(antes: { decidida: boolean }): number | null {
     return this.props.decidida && !antes.decidida ? (this.caja.current?.offsetHeight ?? null) : null
   }
 
   componentDidUpdate(antes: { decidida: boolean }, _estado: unknown, alto: number | null) {
-    if (!this.caja.current || this.props.decidida === antes.decidida) return
-    this.caja.current.style.minHeight = alto === null ? '' : `${alto}px`
+    if (this.props.decidida === antes.decidida) return
+    this.soltar()
+    if (this.caja.current && alto !== null) this.guardar(this.caja.current, alto)
+  }
+
+  componentWillUnmount() {
+    this.soltar()
+  }
+
+  /**
+   * El alto vale para el ancho en que se midió: al girar el teléfono dejaba un hueco en
+   * cada decidida. Los píxeles de una barra de desplazamiento que sale o se va no cuentan.
+   */
+  guardar(caja: HTMLDivElement, alto: number) {
+    const ancho = caja.offsetWidth
+    caja.style.minHeight = `${alto}px`
+    this.mira = new ResizeObserver(() => {
+      if (Math.abs(caja.offsetWidth - ancho) > 24) this.soltar()
+    })
+    this.mira.observe(caja)
+  }
+
+  soltar() {
+    this.mira?.disconnect()
+    this.mira = null
+    if (this.caja.current) this.caja.current.style.minHeight = ''
   }
 
   render() {

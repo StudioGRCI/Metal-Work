@@ -66,7 +66,22 @@ create or replace trigger trg_compra_cambia_de_moneda
   execute function public.fn_compra_cambia_de_moneda();
 
 -- La función de siempre, más la rechazada; con su candado, para que un
--- rechazo que entra a la vez se vea.
+-- rechazo que entra a la vez se vea. Antes de reemplazarla se mira que sea la que el
+-- repositorio conoce (la de antes o la de después de este cambio), para no pisar un
+-- arreglo hecho a mano en la base.
+do $$
+declare
+  huella text := (select md5(replace(p.prosrc, E'\r', '')) from pg_proc p
+                   where p.oid = to_regprocedure('public.fijar_condicion_pago_compra(uuid, text, integer, text)'));
+begin
+  if huella is null then
+    raise exception 'Falta la función fijar_condicion_pago_compra: esta base no tiene las migraciones anteriores.';
+  end if;
+  if huella not in ('6bd859bf11ba09287bf5c761f2c2fb11', 'd2988fd1b7d8440f8866f74d36dad73f') then
+    raise exception 'La función fijar_condicion_pago_compra no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.';
+  end if;
+end $$;
+
 create or replace function public.fijar_condicion_pago_compra(p_compra uuid, p_condicion text, p_dias integer, p_moneda text)
 returns uuid
 language plpgsql
@@ -231,9 +246,11 @@ create or replace trigger trg_tipo_de_cambio_recalcula_compras
 -- alterar la tabla. En producción, al 2026-12-23, no hay ninguna de las dos clases.
 select public.completar_monto_pen_de_compras();
 
--- La que Logística pasó de soles a dólares antes de esto cuenta sus dólares como soles. Se
--- mira otra vez como si la moneda cambiara hoy, y solo donde hoy se puede cambiar: si llega
--- al monto, espera a Gerencia y le sale el aviso. La aprobada no: su moneda no cambia.
+-- La que cambió de moneda antes de esto: en dólares con la cifra de sus soles, o en soles
+-- con la que tenía en dólares. Se mira otra vez como si la moneda cambiara hoy, y solo
+-- donde hoy se puede cambiar: si llega al monto, espera a Gerencia y le sale el aviso. La
+-- aprobada no: su moneda no cambia. Ni la que ya se pagó o tiene su factura, sola o
+-- repartida con otras: detener lo que ya salió de la caja no arregla nada.
 do $$
 declare
   v_compra uuid;
@@ -241,13 +258,16 @@ begin
   for v_compra in
     select c.id
       from public.ordenes_compra_materiales c
-     where c.moneda = 'USD'
-       and c.monto_pen > 0
-       and c.aprobacion in ('NO_REQUERIDA', 'POR_APROBAR')
+      join lateral (select round(sum(d.cantidad * coalesce(d.precio_unitario, 0)), 2) as total
+                      from public.orden_compra_material_detalles d where d.orden_compra_id = c.id) l on l.total > 0
+     where c.aprobacion in ('NO_REQUERIDA', 'POR_APROBAR')
+       and case c.moneda when 'USD' then c.monto_pen = l.total else c.monto_pen <> l.total end
        and c.entregado_almacen_en is null
        and not exists (select 1 from public.adquisiciones a where a.orden_compra_id = c.id)
-       and c.monto_pen = (select round(sum(d.cantidad * coalesce(d.precio_unitario, 0)), 2)
-                            from public.orden_compra_material_detalles d where d.orden_compra_id = c.id)
+       and not exists (select 1 from public.adquisiciones_ordenes_compra a where a.orden_compra_id = c.id and a.quitada_en is null)
+       and not exists (select 1 from public.documentos_compra_material f
+                        where f.orden_compra_id = c.id and f.monto_de_la_parte is not null and f.anulado_en is null)
+       and not exists (select 1 from public.pagos_orden_compra g where g.orden_compra_id = c.id and g.anulado_en is null)
   loop
     perform public.evaluar_aprobacion_compra(v_compra);
   end loop;

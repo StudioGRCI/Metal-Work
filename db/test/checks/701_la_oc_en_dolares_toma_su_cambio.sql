@@ -20,6 +20,9 @@
 --      la que nació en soles otro día; y no mueve la de otro día con igual valor.
 --   6. Administración no toca la OC de Logística, ni la moneda ni el precio, y
 --      las funciones están cerradas.
+--   7. La migración, puesta sobre compras que cambiaron de moneda antes de ella: las
+--      corrige y manda a Gerencia la que llega al monto, y no toca la aprobada, la
+--      pagada ni la que tiene factura o boleta.
 \set ON_ERROR_STOP on
 begin;
 
@@ -78,7 +81,8 @@ begin
      set activa = true, monto_desde = 5000, rol_aprobador_id = (select id from public.roles where codigo = 'GERENTE')
    where unica;
   foreach v in array array['mil', 'aprobada', 'rechazada', 'anulada', 'recibida', 'pagada', 'pasa', 'sin_regla', 'grande', 'directa', 'chica', 'vuelve',
-                           'factura', 'dia_viejo', 'nacio_soles', 'otro_dia', 'sin_precio', 'correccion'] loop
+                           'factura', 'dia_viejo', 'nacio_soles', 'otro_dia', 'sin_precio', 'correccion',
+                           'antes_usd', 'antes_pen', 'antes_aprobada', 'antes_pagada', 'antes_enlace', 'antes_boleta'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
 end $$;
@@ -311,5 +315,41 @@ select test.afirmar(not exists (
     join pg_proc p on p.proname = f and p.pronamespace = 'public'::regnamespace
    where has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute')),
   'ninguna de las cuatro la llama la gente: las llama la base');
+
+-- ------------------------------------------------ 7. Las que cambiaron de moneda antes de la migración
+select pg_temp.como('comprador');
+set local role authenticated;
+select pg_temp.de_rq('antes_usd', 13, 400, 'PEN'), pg_temp.de_rq('antes_pen', 14, 400, 'USD'), pg_temp.directa('antes_aprobada', 7, 400, 'PEN'),
+       pg_temp.directa('antes_pagada', 8, 400, 'PEN'), pg_temp.directa('antes_enlace', 9, 400, 'PEN'), pg_temp.directa('antes_boleta', 10, 400, 'PEN');
+reset role;
+select pg_temp.como('gerente');
+set local role authenticated;
+select public.aprobar_compra(pg_temp.id('antes_aprobada'));
+reset role;
+select pg_temp.es('antes_usd', 'PEN 4000.00 vacío NO_REQUERIDA', 'S/ 4,000 no pide aprobación');
+-- Como quedaban antes: la moneda cambiaba y la cifra no.
+set local session_replication_role = replica;
+update public.ordenes_compra_materiales set moneda = case moneda when 'PEN' then 'USD' else 'PEN' end
+ where id in (pg_temp.id('antes_usd'), pg_temp.id('antes_pen'), pg_temp.id('antes_aprobada'), pg_temp.id('antes_pagada'), pg_temp.id('antes_enlace'), pg_temp.id('antes_boleta'));
+insert into public.pagos_orden_compra (orden_compra_id, fecha_pago, moneda, monto, pagado_fuera, archivo_mime, archivo_tamano, registrado_por)
+values (pg_temp.id('antes_pagada'), pg_temp.hoy(), 'USD', 4000, 'Pago de prueba 701', 'application/pdf', 100, pg_temp.id('contabilidad'));
+insert into public.adquisiciones_ordenes_compra (adquisicion_id, orden_compra_id) values (gen_random_uuid(), pg_temp.id('antes_enlace'));
+insert into public.documentos_compra_material (orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes, subido_por, numero_documento, fecha_emision, monto_de_la_parte, parte_trae_igv)
+values (pg_temp.id('antes_boleta'), 'COMPROBANTE', 'boleta.pdf', 'prueba-701/boleta.pdf', 'application/pdf', 100, pg_temp.id('comprador'), 'B001-701', pg_temp.hoy(), 100, true);
+set local session_replication_role = origin;
+select pg_temp.es('antes_usd', 'USD 4000.00 vacío NO_REQUERIDA', 'antes, US$ 4,000 contaban S/ 4,000');
+-- Quien aplica la migración no tiene sesión de nadie.
+select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '', true);
+\ir ../../../supabase/migrations/20270110120000_la_oc_en_dolares_toma_su_cambio.sql
+select pg_temp.es('antes_usd', 'USD 15200.00 vacío POR_APROBAR', 'la que pasó a dólares cuenta lo que vale y espera a Gerencia');
+select test.afirmar((select count(*) from public.notificaciones where origen_id = pg_temp.id('antes_usd') and usuario_id = pg_temp.id('gerente')) = 1, 'con su aviso');
+select pg_temp.es('antes_pen', 'PEN 4000.00 vacío POR_APROBAR', 'la que volvió a soles deja de contar sus dólares, y sigue esperando');
+select pg_temp.es('antes_aprobada', 'USD 4000.00 4000.00 APROBADA', 'la aprobada queda como la aprobó Gerencia');
+select pg_temp.es('antes_pagada', 'USD 4000.00 vacío POR_APROBAR', 'la pagada no se toca');
+select pg_temp.es('antes_enlace', 'USD 4000.00 vacío POR_APROBAR', 'ni la que tiene su factura en Adquisiciones');
+select pg_temp.es('antes_boleta', 'USD 4000.00 vacío POR_APROBAR', 'ni la que tiene la boleta de una parte');
+select set_config('prueba.avisos', pg_temp.avisos()::text, true);
+\ir ../../../supabase/migrations/20270110120000_la_oc_en_dolares_toma_su_cambio.sql
+select test.afirmar(pg_temp.avisos() = current_setting('prueba.avisos')::bigint, 'y puesta otra vez no avisa de nuevo');
 
 rollback;
