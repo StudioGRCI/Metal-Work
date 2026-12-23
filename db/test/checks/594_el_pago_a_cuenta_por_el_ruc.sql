@@ -542,8 +542,17 @@ select test.afirmar(
                 join public.notificaciones n on n.origen_tabla = 'pendientes_entre_areas' and n.origen_id = e.id
                                             and n.usuario_id = current_setting('prueba.contabilidad2')::uuid
                where e.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and e.documento_id = pg_temp.id('op') and e.estado = 'ABIERTO'
-                 and n.leida_en is null and n.titulo like '%vuelve a esperar tu paso'),
-  'el cierre de antes se queda como estaba, y el pendiente nuevo llega a Contabilidad con un aviso que dice por qué volvió');
+                 and n.leida_en is null and n.titulo like '%vuelve a esperar tu paso')
+  and exists (select 1 from public.pendientes_entre_areas e
+                join public.notificaciones n on n.origen_tabla = 'pendientes_entre_areas' and n.origen_id = e.id
+                                            and n.usuario_id = current_setting('prueba.contabilidad')::uuid
+               where e.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and e.documento_id = pg_temp.id('op') and e.estado = 'ABIERTO'
+                 and n.leida_en is null)
+  and (select e.abierto_en from public.pendientes_entre_areas e
+        where e.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and e.documento_id = pg_temp.id('op') and e.estado = 'ABIERTO')
+      = (select e.abierto_en from public.pendientes_entre_areas e
+          where e.regla_codigo = 'FACTURA_REGISTRADA_PARA_PAGAR' and e.documento_id = pg_temp.id('op') and e.estado = 'CERRADO'),
+  'el cierre de antes se queda como estaba; el pendiente nuevo conserva cuándo siguió Tesorería y llega a Contabilidad, también a quien corrigió, con un aviso que dice por qué volvió');
 
 -- ============================================ 16. La factura corregida de una OC a otra del mismo proveedor
 -- La Q y la S, del mismo proveedor, pagadas enteras a cuenta. Contabilidad

@@ -561,13 +561,16 @@ $function$;
 
 -- 2.4 El pendiente de Contabilidad vuelve a abrirse si lo pagado a cuenta que
 -- ya estaba tomado se suelta (la factura que lo tomaba se anuló, cambió de RUC o
--- de OC, o su OC volvió a esperar a Gerencia): quedaba CERRADO con plata sin
+-- de OC, o su OC dejó de estar aprobada): quedaba CERRADO con plata sin
 -- descontar, y Contabilidad dejaba de ver que le falta la factura (lo vieron los
 -- dos auditores). Se abre uno nuevo con lo del último cerrado, que se queda
--- como estaba: lo que un área quedó debiendo y cuándo lo hizo es evidencia, y
--- los días se cuentan desde que vuelve a esperar. El aviso es nuevo y dice por
--- qué volvió: el viejo, marcado sin leer otra vez, quedaba debajo de los veinte
--- más recientes de la campana y no llegaba al celular.
+-- como estaba: lo que un área quedó debiendo y cuándo lo hizo es evidencia. El
+-- nuevo conserva cuándo siguió Tesorería (Por pagar lo muestra como la fecha
+-- del pago) y los días se cuentan desde que vuelve a esperar. El aviso es nuevo
+-- y dice por qué volvió: el viejo, marcado sin leer otra vez, quedaba debajo de
+-- los veinte más recientes de la campana y no llegaba al celular. Le llega
+-- también a quien hizo el cambio: quien corrige una factura no ve que otra OC
+-- vuelve a esperar, y con una sola persona en Contabilidad no le llegaba a nadie.
 create or replace function public.pago_a_cuenta_reabre_el_pendiente(p_compra uuid)
 returns void
 language plpgsql
@@ -605,14 +608,18 @@ begin
      avanzo_por, avanzo_puesto, debe, paso, permiso_que_debe, esperaba_desde, abierto_en)
   values
     (v_c.regla_codigo, v_c.documento_tipo, v_c.documento_id, v_c.documento_nombre, v_c.codigo_interno, v_c.motivo, 'ABIERTO',
-     v_c.avanzo_por, v_c.avanzo_puesto, v_c.debe, v_c.paso, v_c.permiso_que_debe, now(), now())
+     v_c.avanzo_por, v_c.avanzo_puesto, v_c.debe, v_c.paso, v_c.permiso_que_debe, now(), v_c.abierto_en)
   returning id into v_id;
-  perform public.avisar_a_permiso(
-    v_c.permiso_que_debe,
-    (case when char_length(v_c.documento_nombre) > 171 then left(v_c.documento_nombre, 170) || '…' else v_c.documento_nombre end)
-      || ' vuelve a esperar tu paso',
-    left(v_c.paso || ' Lo que Tesorería pagó a cuenta de esta OC volvió a quedar sin descontar: la factura que lo tomaba se anuló o se corrigió, o su OC volvió a esperar a Gerencia.', 500),
-    '/entre-areas', 'pendientes_entre_areas', v_id);
+  -- Como `avisar_a_permiso`, sin dejar fuera a quien hizo el cambio.
+  insert into public.notificaciones (usuario_id, titulo, cuerpo, ruta, origen_tabla, origen_id)
+  select u.id,
+         left((case when char_length(v_c.documento_nombre) > 171 then left(v_c.documento_nombre, 170) || '…' else v_c.documento_nombre end)
+              || ' vuelve a esperar tu paso', 200),
+         left(v_c.paso || ' Lo que Tesorería pagó a cuenta de esta OC volvió a quedar sin descontar: la factura que lo tomaba se anuló o se corrigió, o su OC dejó de estar aprobada.', 500),
+         '/entre-areas', 'pendientes_entre_areas', v_id
+    from public.usuarios u
+   where u.activo
+     and exists (select 1 from public.roles_permisos rp where rp.rol_id = u.rol_id and rp.permiso_codigo = v_c.permiso_que_debe);
 end;
 $$;
 comment on function public.pago_a_cuenta_reabre_el_pendiente(uuid) is

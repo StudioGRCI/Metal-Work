@@ -147,7 +147,8 @@ const pendiente = async (regla, documento) =>
   (
     await consulta(
       `select estado, motivo from public.pendientes_entre_areas
-        where regla_codigo = $1 and documento_id = $2 order by abierto_en desc nulls last limit 1`,
+        where regla_codigo = $1 and documento_id = $2
+        order by (estado = 'ABIERTO') desc, creado_en desc limit 1`,
       [regla, documento],
     )
   )[0] ?? null

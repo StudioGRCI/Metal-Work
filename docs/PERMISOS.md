@@ -1408,12 +1408,15 @@ Lo que tiene que saber quien cruce permisos:
 - El pendiente de Contabilidad se cierra cuando lo pagado a cuenta queda tomado
   entero, por la factura de su OC o por otra del mismo RUC, y se vuelve a abrir
   si lo tomado se suelta (la factura se anula, cambia de RUC o de OC, o su OC
-  vuelve a esperar a Gerencia): queda el cierre de antes como estaba, se abre
-  uno nuevo y a Contabilidad le llega un aviso que dice por qué volvió (no a
-  quien hizo el cambio). Con la regla quitada no se vuelve a abrir. La factura
-  de una OC que tiene su propio pago a cuenta toma ese pago antes que el de
-  otra OC del RUC: corregida de la OC A a la B, toma lo de la B, y lo de la A
-  queda a cuenta con su pendiente abierto.
+  deja de estar aprobada): queda el cierre de antes como estaba, se abre uno
+  nuevo (con la fecha en que siguió Tesorería) y a toda cuenta con
+  `adquisiciones.registrar` le llega un aviso que dice por qué volvió, también
+  a quien hizo el cambio. Con la regla quitada no se vuelve a abrir. Si la
+  factura de una OC con su propio pago a cuenta tomaba lo pagado a cuenta de
+  otra OC del RUC, pasa a tomar el de su OC por el mismo monto: corregida de la
+  OC A a la B, toma lo de la B, y lo de la A queda a cuenta con su pendiente
+  abierto. Lo que el pago de una OC ya descontó de una factura ajena se queda
+  ahí.
 - Las funciones nuevas (`facturas_a_cuenta_del_ruc`, `compras_a_cuenta_del_ruc`,
   `compra_a_cuenta_viva`, `anticipo_sin_descontar_del_ruc`,
   `pago_a_cuenta_reabre_el_pendiente`) son internas: nadie
