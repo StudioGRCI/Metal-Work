@@ -425,6 +425,10 @@ export type OrdenServicioListada = {
   control: ControlDocumental | null
   /** La cuenta activa del proveedor, para quien lee las cuentas (`proveedores.ver_cuentas`); los demás solo saben si la tiene. */
   cuenta: { banco: string; numero: string; moneda: string } | null
+  /** Lo que Tesorería ya pagó de ella: con algo pagado no se anula hasta que Tesorería anule esos pagos. */
+  pagada: 'NADA' | 'PARTE' | 'TODA'
+  /** Con la detracción depositada, o pagada entera, ya no cambia cuánto va a cada parte (`servicio_con_el_cambio_fijo`). */
+  detraccion_fija: boolean
 }
 
 export type PuntoDocumental = 'TIENE' | 'FALTA' | 'NO_APLICA'
@@ -668,6 +672,37 @@ export function detraccionDeFila(
 }
 
 /**
+ * Lo que Tesorería ya pagó de cada OS, para decirlo antes de anularla o de
+ * corregir su detracción. Las mismas reglas que `avanzar_orden_servicio` y
+ * `corregir_orden_servicio` (migración 20270104100000), que son las que mandan:
+ * si no se pudo leer, la ventana sale como siempre y responde la base.
+ */
+async function pagadoDeServicios(ids: string[]): Promise<Map<string, Pick<OrdenServicioListada, 'pagada' | 'detraccion_fija'>>> {
+  const mapa = new Map<string, Pick<OrdenServicioListada, 'pagada' | 'detraccion_fija'>>()
+  if (ids.length === 0) return mapa
+  const supabase = await createClient()
+  const tandas = Array.from({ length: Math.ceil(ids.length / 150) }, (_, i) => ids.slice(i * 150, i * 150 + 150))
+  await Promise.all(
+    tandas.map(async (tanda) => {
+      const { data, error } = await supabase
+        .from('pagos_orden_servicio')
+        .select('orden_servicio_id, destino, cancela')
+        .in('orden_servicio_id', tanda)
+        .is('anulado_en', null)
+      if (error) console.error('No se pudieron leer los pagos de las órdenes de servicio:', error.message)
+      for (const p of data ?? []) {
+        const antes = mapa.get(p.orden_servicio_id)
+        mapa.set(p.orden_servicio_id, {
+          pagada: p.cancela || antes?.pagada === 'TODA' ? 'TODA' : 'PARTE',
+          detraccion_fija: p.cancela || p.destino === 'DETRACCION' || antes?.detraccion_fija === true,
+        })
+      }
+    }),
+  )
+  return mapa
+}
+
+/**
  * Las OS con su código interno y su detracción. El listado de la base no los
  * trae (cambiarle las columnas exige borrarlo, y el conector de producción no
  * deja); se leen de la tabla, con las mismas 300 últimas.
@@ -683,11 +718,12 @@ export async function cargarOrdenesServicio(): Promise<OrdenServicioListada[]> {
   if (extra.error) throw new Error(`No se pudo leer la detracción de las órdenes de servicio: ${extra.error.message}`)
   const porId = new Map((extra.data ?? []).map((f) => [f.id, f]))
   const ids = (data ?? []).flatMap((s) => (s.id ? [s.id] : []))
-  const [documentos, cambios, control, cuentas] = await Promise.all([
+  const [documentos, cambios, control, cuentas, pagadas] = await Promise.all([
     documentosDeServicios(ids),
     cambioDeLosServicios((extra.data ?? []).filter((f) => f.moneda !== 'PEN').map((f) => f.id)),
     controlDocumentalDeServicios(ids),
     cuentasDeProveedores([...new Set((extra.data ?? []).map((f) => f.proveedor_id))]),
+    pagadoDeServicios(ids),
   ])
   return (data ?? []).map((s) => ({
     id: s.id ?? '',
@@ -719,6 +755,8 @@ export async function cargarOrdenesServicio(): Promise<OrdenServicioListada[]> {
     documentos: documentos.get(s.id ?? '') ?? [],
     control: control ? (control.get(s.id ?? '') ?? null) : null,
     cuenta: cuentaParaLaMoneda(cuentas.get(porId.get(s.id ?? '')?.proveedor_id ?? ''), s.moneda),
+    pagada: pagadas.get(s.id ?? '')?.pagada ?? 'NADA',
+    detraccion_fija: pagadas.get(s.id ?? '')?.detraccion_fija ?? false,
   }))
 }
 
