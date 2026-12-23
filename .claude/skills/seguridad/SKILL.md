@@ -286,8 +286,8 @@ En la misma migración que la crea, sin excepción:
   de la misma OC chocaba con la ruta del primero. El padre que guarda el id lo
   cambia cuando uno entró (`alAdjuntar`).
 - **La sesión se refresca antes de una acción, no durante ella.** El proxy
-  (`src/lib/supabase/sesion-proxy.ts`) llama a `getUser` en cada pedido y, a
-  90 s de vencer, refresca la sesión y escribe cookies nuevas; si eso pasa en
+  (`src/lib/supabase/sesion-proxy.ts`) mira la sesión en cada pedido y, a
+  90 s de vencer, la refresca y escribe cookies nuevas; si eso pasa en
   una acción, Next las cuenta como de la acción y la responde revalidada, y en
   una pestaña de otro despliegue eso recarga el documento entero aunque la
   acción no revalide (X8 de la trigesimosegunda). `refrescarLaSesionAntesDeCadaAccion`
@@ -304,6 +304,15 @@ En la misma migración que la crea, sin excepción:
   cookie pasó a ser de otra cuenta, la acción no sale (`OtraCuentaEnLaPestana`):
   quien envía miró la cuenta antes de la espera, y saldría a nombre de la otra.
   La pregunta de la traba, que sale ya sabiendo que es otra, no se corta.
+- **El proxy no es la barrera: la pantalla lo es.** Al abrir una pantalla (GET)
+  el proxy comprueba solo la firma del pase (`getClaims`, sin preguntarle a
+  nadie), y una sesión cerrada hace un minuto todavía la pasa. Quién es lo
+  pregunta la página con `exigirSesion`/`exigirPermiso`, y la base con el RLS:
+  toda página, ruta o acción nueva lo hace por su cuenta. El proxy sigue
+  preguntando con `getUser` en las acciones y en `/ingresar` (creerle a la firma
+  ahí manda a la persona del ingreso al inicio y de vuelta, sin fin). Preguntaba
+  también por cada enlace del menú que Next adelanta: treinta veces por
+  pantalla, un tercio de todo lo que se le pedía a producción (2026-12-23).
 - **La compilación que manda el navegador decide solo si se revalida.** La
   planilla del kardex, el conteo inicial y los avisos mandan `compilacion`
   (`laCompilacionDeLaPestana`) y el servidor no revalida si es de otro

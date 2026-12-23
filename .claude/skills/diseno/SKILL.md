@@ -1164,6 +1164,20 @@ en un check con `set local role authenticated`.
   cajón «Más» y con el dedo (`pointer-coarse:`). Un ícono no se repite en el menú de un puesto: con
   treinta entradas, dos iguales hacen dudar (Gerencia tenía cuatro pares).
 
+- **Lo que el marco cuenta no se espera, y mientras tanto dice «contando»**
+  (supervisión del 2026-12-23). El layout esperaba hasta treinta cuentas antes
+  de pintar algo; ahora las empieza y las pasa como promesa (`useLoQueLlega`).
+  Una lectura nueva en `src/app/(app)/layout.tsx` va igual, nunca con `await`,
+  salvo la sesión y las cookies. El globo que se cuenta dice «···» y su entrada
+  «contando lo pendiente»: vacío se leía «nada te espera». Guarda el ancho de
+  una cifra también sin nada (`SitioDelGlobo`): sin él, un nombre largo iba en
+  dos renglones mientras contaba y en uno después, y el menú de abajo saltaba.
+  No va en un `Suspense`: el menú se quitaría y se volvería a poner, con el
+  cursor y lo bajado de la lista. Una lectura que piden a la vez el menú y la
+  pantalla va con `unaVez` (`src/lib/datos/una-vez.ts`), que la hace una sola
+  vez por carga. Lo mira `probar-menu-cuenta-aparte.mjs`; una prueba que lee
+  globos espera antes a `nav[data-cuentas="contado"]`.
+
 - **Una lista de «lo que puede escribir» no sirve para decidir «lo que ve».**
   El 2026-09-14 la pestaña Actividades pasó a recibir solo las áreas cuya hoja
   la persona puede *armar*, y el mismo arreglo decidía qué tablas se pintaban:

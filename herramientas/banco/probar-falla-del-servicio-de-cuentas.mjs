@@ -132,6 +132,13 @@ const partes = {
     await fallar({ ruta: '/user', estado: 503, saltar: 1 })
     await pagina.goto(BASE + PANTALLA, { waitUntil: 'networkidle' })
     comprobar(donde(pagina) === PANTALLA && !(await reintentar(pagina).isVisible()), `fallan de la segunda en adelante: abre igual, porque no hay segunda (quedó en ${donde(pagina)})`)
+    // Con los enlaces del menú que Next adelanta: cada uno preguntaba quién es.
+    let adelantados = 0
+    pagina.on('request', (r) => { if (r.headers()['next-router-prefetch']) adelantados++ })
+    await fallar({ ruta: '/user', veces: 0 })
+    await pagina.goto(BASE + PANTALLA, { waitUntil: 'networkidle' })
+    const [{ vistos = 0 }] = await (await fetch(`${BANCO}/falla-de-cuentas`)).json()
+    comprobar(vistos === 1, `la pantalla y los ${adelantados} enlaces que Next adelanta preguntan una vez en total (${vistos})`)
     await contexto.close()
   },
 

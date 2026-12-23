@@ -264,10 +264,14 @@ function sesionParaUsuario(usuario) {
  * conexión sin contestar, `saltar` deja pasar los primeros pedidos, `veces` dice
  * cuántos fallan después (todos, si no viene) y `tarda`, los milisegundos antes
  * de contestar. Con `pagina: true` contesta HTML, como un intermediario. La lista
- * vacía las quita. Solo existe en el banco: el servicio de verdad tropieza cuando
- * quiere.
+ * vacía las quita. `GET` la devuelve con cuántos pedidos vio cada una (`vistos`):
+ * con `veces: 0` no falla ninguno y solo los cuenta. Solo existe en el banco: el
+ * servicio de verdad tropieza cuando quiere.
  */
 let fallasDeCuentas = []
+
+/** Lo que tarda de más cada consulta, en milisegundos: `PUT /demora` con el número. Una base sin carga contesta antes de poder ver qué dice la pantalla mientras espera. */
+let demoraDeConsultas = 0
 
 /** Si a este pedido le tocaba fallar, lo contesta con la falla y devuelve cierto. */
 async function fallarComoSePidio(res, ruta) {
@@ -776,11 +780,19 @@ const servidor = createServer(async (req, res) => {
 
   try {
     if (url.pathname.startsWith('/auth/v1')) return await manejarSesion(req, res, url)
-    if (url.pathname.startsWith('/rest/v1')) return await manejarDatos(req, res, url)
+    if (url.pathname.startsWith('/rest/v1')) {
+      if (demoraDeConsultas) await new Promise((listo) => setTimeout(listo, demoraDeConsultas))
+      return await manejarDatos(req, res, url)
+    }
     if (url.pathname.startsWith('/storage/v1')) return await manejarArchivos(req, res, url)
     if (url.pathname === '/salud') return responder(res, 200, { estado: 'bien' })
     if (url.pathname === '/falla-de-cuentas' && req.method === 'PUT') {
       fallasDeCuentas = JSON.parse((await leerCuerpo(req)).toString() || '[]')
+      return responder(res, 204, null)
+    }
+    if (url.pathname === '/falla-de-cuentas') return responder(res, 200, fallasDeCuentas)
+    if (url.pathname === '/demora' && req.method === 'PUT') {
+      demoraDeConsultas = Number((await leerCuerpo(req)).toString()) || 0
       return responder(res, 204, null)
     }
     return responder(res, 404, { message: `Ruta desconocida: ${url.pathname}` })
