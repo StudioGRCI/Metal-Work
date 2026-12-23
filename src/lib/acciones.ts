@@ -41,6 +41,13 @@ export type ResultadoAccion<T = never> =
     }
 
 /**
+ * La etapa elegida no está en la OT: la pantalla la mostraba y Diseño la quitó
+ * mientras tanto. «Elige una etapa de esta orden» no decía por qué, con la etapa
+ * elegida a la vista. El mismo texto que da la base (`validar_vinculo_etapa`).
+ */
+export const ETAPA_QUE_NO_ESTA = 'Esa etapa no está en esta OT. Si Diseño la acaba de quitar, vuelve a cargar la pantalla y elige otra.'
+
+/**
  * Lo que se le dice al usuario cuando la escritura no tocó ninguna fila.
  *
  * Una fila que la seguridad por fila esconde no es un error para Postgres: el

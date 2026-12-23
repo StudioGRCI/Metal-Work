@@ -19,7 +19,8 @@ const REGLAS: Record<string, string> = {
   uq_ot_material: 'Ese material ya está en la lista para ese plano (o sin plano). Corrige esa línea en vez de agregarlo otra vez.',
   ot_materiales_cantidad_check: 'La cantidad tiene que ser mayor que cero.',
   'Este material ya forma parte de un requerimiento': 'Este material ya está solicitado y su línea de Diseño quedó protegida.',
-  fk_ot_material_plano: 'Ese plano no es de esta orden.',
+  fk_ot_material_plano:
+    'Ese plano no está en esta OT. Si Diseño lo acaba de quitar, vuelve a cargar la pantalla: sus materiales siguen en la lista, sin plano.',
   fk_ot_material_etapa: 'Esa etapa no es de esta orden.',
 }
 

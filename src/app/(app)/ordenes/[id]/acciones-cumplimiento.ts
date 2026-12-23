@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
+import { ETAPA_QUE_NO_ESTA, mensajeDeError, NO_TOCO_NADA, type ResultadoAccion } from '@/lib/acciones'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/types/database'
@@ -110,7 +110,8 @@ export async function agregarPlano(_previo: unknown, datos: FormData): Promise<R
   const supabase = await createClient()
   const { data: etapa, error: errorEtapa } = await supabase.from('ot_etapas')
     .select('id').eq('id', v.etapa_id).eq('orden_id', v.orden_id).maybeSingle()
-  if (errorEtapa || !etapa) return { ok: false, error: 'Elige una etapa de esta orden.' }
+  if (errorEtapa) return { ok: false, error: mensajeDeError(errorEtapa) }
+  if (!etapa) return { ok: false, error: ETAPA_QUE_NO_ESTA }
 
   // Al final de la lista; el orden se corrige después si hace falta.
   const { data: previos } = await supabase
@@ -243,7 +244,8 @@ export async function editarPlano(_previo: unknown, datos: FormData): Promise<Re
 
   const { data: etapa, error: errorEtapa } = await supabase.from('ot_etapas')
     .select('id').eq('id', v.etapa_id).eq('orden_id', v.orden_id).maybeSingle()
-  if (errorEtapa || !etapa) return { ok: false, error: 'Elige una etapa de esta orden.' }
+  if (errorEtapa) return { ok: false, error: mensajeDeError(errorEtapa) }
+  if (!etapa) return { ok: false, error: ETAPA_QUE_NO_ESTA }
 
   const { data, error } = await supabase
     .from('ot_planos')
@@ -316,19 +318,29 @@ export async function quitarPlano(_previo: unknown, datos: FormData): Promise<Re
   const v = analisis.data
   const supabase = await createClient()
 
+  // Cuántos materiales se quedan sin plano, para decirlo.
+  const { count } = await supabase.from('ot_materiales').select('id', { count: 'exact', head: true }).eq('plano_id', v.id)
+
   const { data, error } = await supabase
     .from('ot_planos')
     .delete()
     .eq('id', v.id)
     .eq('orden_id', v.orden_id)
-    .select('id')
+    .select('numero_plano')
     .maybeSingle()
 
   if (error) return { ok: false, error: explicar(error) }
   if (!data) return { ok: false, error: NO_TOCO_NADA }
 
   revalidatePath(`/ordenes/${v.orden_id}`)
-  return { ok: true, mensaje: 'Plano quitado.' }
+  return {
+    ok: true,
+    mensaje: !count
+      ? `Plano ${data.numero_plano} quitado.`
+      : count === 1
+        ? `Plano ${data.numero_plano} quitado. Su material sigue en la lista de la OT, sin plano.`
+        : `Plano ${data.numero_plano} quitado. Sus ${count} materiales siguen en la lista de la OT, sin plano.`,
+  }
 }
 
 // ============================================================== las piezas

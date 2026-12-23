@@ -227,6 +227,8 @@ export type MaterialComparado = {
   comprado: number
   salido: number
   en_la_lista: boolean
+  /** Lo que va en requerimientos vivos y todavía no está en una OC. */
+  pedido: number
 } & ConReemplazos
 
 export async function materialesComparados(codigo: string): Promise<MaterialComparado[]> {
@@ -250,6 +252,7 @@ export async function materialesComparados(codigo: string): Promise<MaterialComp
             comprado: n(m.comprado),
             salido: n(m.salido),
             en_la_lista: m.en_la_lista === true,
+            pedido: n(m.pedido),
           },
         ]
       : [],

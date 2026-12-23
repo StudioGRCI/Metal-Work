@@ -20777,6 +20777,7 @@ export type Database = {
           comprado: number | null
           salido: number | null
           en_la_lista: boolean | null
+          pedido: number | null
         }[]
       }
       codigo_interno_personal: {
