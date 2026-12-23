@@ -27,9 +27,10 @@ import {
   MAXIMO_FOTOS_EVIDENCIA,
   MAXIMO_MB_FOTO_SSOMA,
 } from '@/lib/dominio/ssoma'
-import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
+import { deLaFila, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { sumarDias } from '@/lib/format'
+import { enCorto } from '@/lib/utils'
 
 import {
   anularAccionSsoma,
@@ -562,7 +563,7 @@ export function CerrarAccion({
       if (!envio.seCerroAlEnviar()) setAbierta(false)
       setEntro(r.mensaje ?? 'Acción cerrada.')
     },
-    { alYaEntrar: id.otro },
+    { alYaEntrar: id.otro, ...deLaFila(accionId, `el cierre de la acción «${enCorto(descripcion)}»`) },
   )
   function cerrar() {
     envio.cerrar()
@@ -705,16 +706,19 @@ function FormularioCierre({
 /** SSOMA reabre una acción cuya evidencia no basta: con su motivo y una fecha nueva. */
 export function ReabrirAccion({
   id,
+  accion,
   hoy,
   corregido = false,
 }: {
   id: string
+  /** Lo que hay que hacer, para nombrarla. */
+  accion: string
   hoy: string
   /** El reporte ya está corregido: reabrir lo vuelve a «En corrección». */
   corregido?: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error, limpiar } = useEnvio(reabrirAccionSsoma, () => setAbierta(false), { corrige: true })
+  const { alEnviar, enviando, error, limpiar } = useEnvio(reabrirAccionSsoma, () => setAbierta(false), { corrige: true, ...deLaFila(id, `lo de reabrir la acción «${enCorto(accion)}»`) })
   return (
     <>
       <Boton
@@ -774,12 +778,14 @@ export function ReabrirAccion({
 /** SSOMA le pasa la acción a otra cuenta o le cambia la fecha límite. */
 export function ReasignarAccion({
   id,
+  accion,
   responsableId,
   fechaLimite,
   cuentas,
   hoy,
 }: {
   id: string
+  accion: string
   responsableId: string
   fechaLimite: string
   cuentas: CuentaParaAsignar[]
@@ -788,7 +794,7 @@ export function ReasignarAccion({
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
   const [responsable, setResponsable] = useState(responsableId)
-  const { alEnviar, enviando, error, limpiar } = useEnvio(reasignarAccionSsoma, () => setAbierta(false), { corrige: true })
+  const { alEnviar, enviando, error, limpiar } = useEnvio(reasignarAccionSsoma, () => setAbierta(false), { corrige: true, ...deLaFila(id, `lo de reasignar la acción «${enCorto(accion)}»`) })
   return (
     <>
       <Boton
@@ -849,9 +855,9 @@ export function ReasignarAccion({
 }
 
 /** SSOMA anula una acción abierta con su motivo. No se borra. */
-export function AnularAccion({ id }: { id: string }) {
+export function AnularAccion({ id, accion }: { id: string; accion: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error, limpiar } = useEnvio(anularAccionSsoma, () => setAbierta(false), { corrige: true })
+  const { alEnviar, enviando, error, limpiar } = useEnvio(anularAccionSsoma, () => setAbierta(false), { corrige: true, ...deLaFila(id, `la anulación de la acción «${enCorto(accion)}»`) })
   return (
     <>
       <Boton

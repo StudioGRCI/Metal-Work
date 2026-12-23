@@ -143,3 +143,47 @@ export const TOPE_DE_UN_GUARDADO = 200
 /** Las fotos de los materiales (migración 20261210400000): privadas, ya achicadas en el teléfono. */
 export const BUCKET_FOTOS_MATERIALES = 'fotos-materiales'
 export const MAXIMO_MB_FOTO_MATERIAL = 5
+
+/**
+ * Lo que se dice fuera de la ventana de un archivo que se registra por partes
+ * (el conteo inicial, la planilla sin internet) cuando no entró entero y la
+ * persona ya se fue: cuánto quedó, por qué el resto no —si es uno solo el
+ * motivo— y qué hacer. `sinSaber`: alguna parte no contestó y pudo entrar; no se
+ * dice que no quedó.
+ */
+export function loQueQuedoDelArchivo({
+  el,
+  del,
+  cosa,
+  cosas,
+  entraron,
+  total,
+  motivos,
+  sinSaber,
+  otraVez,
+}: {
+  /** «el conteo inicial» */
+  el: string
+  /** «Del conteo inicial» */
+  del: string
+  /** «ningún material» */
+  cosa: string
+  /** «materiales» */
+  cosas: string
+  entraron: number
+  total: number
+  motivos: string[]
+  sinSaber: boolean
+  otraVez: string
+}): string {
+  const cuanto =
+    entraron > 0
+      ? `${del} ${entraron === 1 ? 'se registró' : 'se registraron'} ${entraron} de ${total} ${cosas}${sinSaber ? ', y del resto no se sabe' : ''}.`
+      : sinSaber
+        ? `No se sabe si ${el} se registró.`
+        : `${del} no se registró ${cosa}.`
+  const distintos = new Set(motivos)
+  // Solo su primera frase: la que sigue dice qué hacer en la ventana, que ya no está.
+  const motivo = !sinSaber && distintos.size === 1 ? `${motivos[0].split('. ')[0].replace(/\.$/, '')}.` : null
+  return [cuanto, motivo, otraVez].filter(Boolean).join(' ')
+}

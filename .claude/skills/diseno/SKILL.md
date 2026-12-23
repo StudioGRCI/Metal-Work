@@ -642,15 +642,22 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   si … se guardó»: decía lo contrario de lo que pasó, y su enlace llevaba a
   registrarlo dos veces (H1 de funcionalidad de la cuadragésima segunda). Lo
   enviado **desde una ventana** se dice igual, y se nombra con el título de la
-  ventana («Lo que enviaste en «Pagar la orden TR-0012» no se guardó…»): con
+  ventana («Lo que enviaste en «Pagar la orden OPT-0012» no se guardó…»): con
   «Atrás» la ventana se va con su rechazo adentro, y «Armar la etapa» o el
   subcontrato sin respuesta no lo decían en ningún lado (auditoría del PR
-  439). Por eso la ventana de cada fila lleva en su título de cuál es. No va
-  arriba lo que se guarda para decirlo junto a su botón al volver
-  (`dichoJuntoAlBoton`, `alVolver`): sería dos veces. Y si lo que se guarda
-  cuelga de una fila que puede irse de esa pestaña (la orden de tributos que
-  Contabilidad anula mientras Tesorería la paga), también lo dice el encabezado
-  de la pestaña que la pierde (`PagosDeAnuladas`). Lo que se lee sin el
+  439). La ventana que se pinta **una vez por fila con el mismo título**
+  («Anular el pago») lleva `...deLaFila(id, 'la anulación del pago del … por
+  …')` en sus opciones: con el título solo no se sabía cuál de los diez, y
+  anular la fila B se llevaba la línea de la A, que seguía vigente. Lo que se
+  guarda para decirlo en su pantalla (`dichoJuntoAlBoton`, `alVolver`) también
+  va arriba mientras la persona esté en otra, y la línea se va al llegar a la
+  suya (`seDiceAlla`). Ahí lo dice su botón o, si la fila perdió el botón —la
+  orden de tributos que otra persona anuló, pagó o volvió a emitir mientras
+  iba— o no está en la pestaña que se ve, el encabezado (`EnviosSinBoton`),
+  hasta que se quita. Lo guardado no pide «Recarga la pantalla»: recargarla se
+  lleva el aviso, que era el único rastro (`sinPedirRecargar`). Lo que se
+  registra por partes (el conteo inicial, la planilla del kardex) dice arriba
+  cuánto entró y cuánto no (`loQueQuedoDelArchivo`). Lo que se lee sin el
   formulario delante no pide «copia lo escrito» (`sinNadaQueCopiar`). Y
   lo que ya había quedado la primera vez se dice igual arriba, con el enlace
   a lo que quedó (`siSeVa.yaEntro`, H3), en azul de información y no en el

@@ -15,7 +15,7 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { nombreMoneda, SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { BUCKET_NOTAS_CREDITO, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda, type CodigoMoneda } from '@/lib/format'
 
 import {
@@ -259,7 +259,7 @@ export function DeshacerUsoDeLaNota({
   const { alEnviar, enviando, error, limpiar } = useEnvio(esDevolucion ? anularReembolsoNotaCredito : quitarDescuentoNotaCredito, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(uso.id, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton

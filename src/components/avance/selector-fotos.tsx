@@ -24,6 +24,7 @@ import {
   sigueDondeSalio,
   SIN_RESPUESTA,
   sinNadaQueCopiar,
+  sinPedirRecargar,
   vigilarLaVersion,
 } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
@@ -264,10 +265,10 @@ const entroSinFotos = (datos: unknown) =>
  * se dice también al volver, si la persona cerró la ventana y pasó a otra pestaña
  * o pantalla (`useEstadoCompartido`): el pago de un tributo que no entró no se
  * decía en ningún lado. Si se desmonta con la ventana abierta y el envío en
- * camino («Atrás»), cuenta como cerrada, como en `useEnvioDeLaVentana`. Sin
- * `guardar`, si la persona se fue de la pantalla lo dice la línea de arriba
- * (`useAccion`), y las fotos de un rechazo se quitan al desmontarse la ventana.
- * `seActualizo`, lo que se dice en una pestaña de antes del último despliegue
+ * camino («Atrás»), cuenta como cerrada, como en `useEnvioDeLaVentana`. Si la
+ * persona se fue a otra pantalla, allí lo dice la línea de arriba (`useAccion`);
+ * con `guardar`, hasta que vuelve. Las fotos de un rechazo se quitan al
+ * desmontarse la ventana. `seActualizo`, lo que se dice en una pestaña de antes del último despliegue
  * donde no hay nada escrito que copiar (`VentanaDeFoto`).
  */
 export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string, { guardar = false, seActualizo = SE_ACTUALIZO_CON_FOTOS }: { guardar?: boolean; seActualizo?: string } = {}) {
@@ -347,7 +348,8 @@ export function useFotosDelEnvio(bucket: string, clave?: string, aparte?: string
         else if (este.sinVentana) quitarFotosSueltas(bucket, este.fotos)
         // «Ya quedó la primera vez» no es un rechazo: se dice sin rojo, y que lo
         // cambiado al reenviarlo no se guardó (vigesimoséptima pasada).
-        if (!r.ok) decir({ tono: yaEntro ? 'ya-entro' : enDudaR ? 'en-duda' : 'no-entro', motivo: sinNadaQueCopiar(r.error) })
+        // Con `guardar`, sin «Recarga la pantalla»: recargarla se lleva este aviso.
+        if (!r.ok) decir({ tono: yaEntro ? 'ya-entro' : enDudaR ? 'en-duda' : 'no-entro', motivo: guardar ? sinPedirRecargar(sinNadaQueCopiar(r.error)) : sinNadaQueCopiar(r.error) })
         return r
       } catch (e) {
         // Una pestaña de antes del último despliegue: el servidor no conoce la
@@ -556,6 +558,33 @@ export function useLoQueDiceLaVentana(clave: string) {
   return { desenlace, sigue }
 }
 
+/** Lo que `EstadoDelEnvio` dice, para quien lo pinta con otra forma (los avisos del encabezado de Tributos). */
+export function loQueDiceElEnvio({
+  sigue,
+  desenlace,
+  registro,
+  femenino = false,
+}: {
+  sigue: boolean
+  desenlace: Desenlace | null
+  registro: string
+  femenino?: boolean
+}): { estado: string; alerta: string } {
+  if (sigue) return { estado: `${registro} se sigue enviando: lo que conteste se dice aquí.`, alerta: '' }
+  switch (desenlace?.tono) {
+    case 'ya-entro':
+      return { estado: `${registro} ya había quedado ${femenino ? 'registrada' : 'registrado'} la primera vez: lo que cambiaste al reenviar no se guardó.`, alerta: '' }
+    case 'entro':
+      return { estado: `${registro} que se estaba enviando ${desenlace.motivo}`, alerta: '' }
+    case 'no-entro':
+      return { estado: '', alerta: `${registro} que se estaba enviando no se registró: ${desenlace.motivo}` }
+    case 'en-duda':
+      return { estado: '', alerta: `${registro} que se estaba enviando: ${desenlace.motivo}` }
+    default:
+      return { estado: '', alerta: '' }
+  }
+}
+
 type IntentoDeLaVentana = { sinVentana: boolean; termino: boolean; cerradaEn?: number; alIrse?: () => void }
 // El envío en curso de cada ventana, por su clave: el botón que la abre puede
 // desmontarse y volver mientras va.
@@ -588,17 +617,7 @@ export function EstadoDelEnvio({
   femenino?: boolean
   className?: string
 }) {
-  const estado = sigue
-    ? `${registro} se sigue enviando: lo que conteste se dice aquí.`
-    : desenlace?.tono === 'ya-entro'
-      ? `${registro} ya había quedado ${femenino ? 'registrada' : 'registrado'} la primera vez: lo que cambiaste al reenviar no se guardó.`
-      : desenlace?.tono === 'entro'
-        ? `${registro} que se estaba enviando ${desenlace.motivo}`
-        : ''
-  const alerta =
-    !sigue && desenlace && (desenlace.tono === 'no-entro' || desenlace.tono === 'en-duda')
-      ? `${registro} que se estaba enviando${desenlace.tono === 'no-entro' ? ' no se registró' : ''}: ${desenlace.motivo}`
-      : ''
+  const { estado, alerta } = loQueDiceElEnvio({ sigue, desenlace, registro, femenino })
   const entro = !sigue && desenlace?.tono === 'entro'
   return (
     <>

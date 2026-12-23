@@ -247,7 +247,8 @@ export default async function PaginaHorasExtras() {
                         <AnularExtras
                           tipo="decision"
                           id={d.id}
-                          detalle={`${d.nombre}, ${fecha(d.fecha)}: ${horasCortas(d.horas)} ${d.decision === 'PAGAR' ? 'para pagar' : 'reservadas'}. Vuelven a esperar tu decisión.`}
+                          cuales={`${d.nombre}, ${fecha(d.fecha)}: ${horasCortas(d.horas)} ${d.decision === 'PAGAR' ? 'para pagar' : 'reservadas'}`}
+                          detalle="Vuelven a esperar tu decisión."
                         />
                       )}
                     </div>
@@ -271,7 +272,7 @@ export default async function PaginaHorasExtras() {
                     <p className="text-xs text-texto-suave">{u.anulado_en ? `Anulado: ${u.motivo_anulacion}` : u.motivo}</p>
                   </div>
                   {decide && !u.anulado_en && (
-                    <AnularExtras tipo="uso" id={u.id} detalle={`${u.nombre}, ${fecha(u.fecha)}: ${horasCortas(u.horas)}. Vuelven a su saldo.`} />
+                    <AnularExtras tipo="uso" id={u.id} cuales={`${u.nombre}, ${fecha(u.fecha)}: ${horasCortas(u.horas)}`} detalle="Vuelven a su saldo." />
                   )}
                 </li>
               ))}

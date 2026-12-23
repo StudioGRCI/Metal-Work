@@ -32,6 +32,10 @@ function yaEstaEn({ url, porOmision }: Ida, ruta: string, busqueda: URLSearchPar
   return true
 }
 
+// Dónde nació cada línea que su pantalla dice al volver (`seDiceAlla`), o que ya se vio en otra.
+const EN_OTRA = 'en otra pantalla'
+const dondeNacio = new WeakMap<Ida, string>()
+
 /** Una dirección escrita como la dan `usePathname` y `useSearchParams`, para compararla. */
 function comoDireccion(direccion: string) {
   const u = new URL(direccion, 'http://pantalla')
@@ -59,6 +63,10 @@ function comoDireccion(direccion: string) {
  * formulario). Si la dirección cambió y el formulario que la puso sigue en la pantalla
  * (otra pestaña de la lista que lo pinta encima), lo dice él y la línea se va.
  *
+ * Lo que su pantalla guarda y dice al volver (`seDiceAlla`: el pago de un
+ * tributo, en su botón o en el encabezado) se dice aquí mientras la persona esté
+ * en otra, y se va al llegar a la suya.
+ *
  * Y, en ámbar, la ventana que se llevó la recarga del documento mientras se
  * ponía al día (`decirLoQueSeLlevoLaRecarga`): eso sí se guarda en la pestaña,
  * porque lo dice la pantalla que nace de esa recarga.
@@ -79,7 +87,8 @@ export function IdaQueNoSalio() {
   // Se va al enviar otra vez (`mientrasSeEnvia`) o al quitarlo.
   // El rechazo es de su formulario, en su dirección exacta: en la OT, «vista»
   // elige la pestaña, y en la de Taller el formulario del gasto no está.
-  const ahi = ida ? (ida.rechazo ? comoDireccion(ida.url) === aqui : yaEstaEn(ida, ruta, busqueda)) : false
+  const alla = Boolean(ida?.seDiceAlla && new URL(ida.url, 'http://pantalla').pathname === ruta)
+  const ahi = ida ? alla || (ida.rechazo ? comoDireccion(ida.url) === aqui : yaEstaEn(ida, ruta, busqueda)) : false
   const llego = ahi && !ida?.rechazo
   // El formulario que la puso sigue en la pantalla, en otra dirección: lo dice
   // él, y la línea calla. Al pintar la pantalla nueva, la que se va todavía
@@ -136,9 +145,20 @@ export function IdaQueNoSalio() {
     else repintar()
   }, [llego, pareceSuya, ida, aqui, atras])
 
+  // Lo que se dice allá se va al llegar, o si lo que se pidió con «Atrás» o un
+  // enlace era otra pestaña de esa misma pantalla. Recién nacida no: la pantalla
+  // pedida está por llegar, y la línea es para ella.
+  useEffect(() => {
+    if (!ida?.seDiceAlla) return
+    const nacio = dondeNacio.get(ida)
+    if (!alla) dondeNacio.set(ida, EN_OTRA)
+    else if (nacio === undefined) dondeNacio.set(ida, aqui)
+    else if (nacio !== aqui) ponerIdaQueNoSalio(null)
+  }, [ida, alla, aqui])
+
   // Lo dice `YaQuedo`, si el formulario que la persona ve es el que envió.
   const yaLoDice = Boolean(ida?.dichaEn && comoDireccion(ida.dichaEn) === aqui && (!ida.dichaPor || sigueMontado(ida.dichaPor)))
-  const visible = ida && !llego && !pareceSuya && !loDiceEl && !yaLoDice ? ida : null
+  const visible = ida && !alla && !llego && !pareceSuya && !loDiceEl && !yaLoDice ? ida : null
 
   // La línea nace en el flujo, debajo de la barra pegada de arriba. Si la
   // página estaba bajada unos pocos píxeles, el navegador la baja lo que mide

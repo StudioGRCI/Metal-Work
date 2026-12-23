@@ -4,7 +4,7 @@ import { Ban, Check, FilePlus2, RotateCcw, Wallet, X } from 'lucide-react'
 import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
 
-import { EstadoDelEnvio, useFotosDelEnvio, useLoQueDiceLaVentana, type Desenlace } from '@/components/avance/selector-fotos'
+import { EstadoDelEnvio, loQueDiceElEnvio, useFotosDelEnvio, useLoQueDiceLaVentana } from '@/components/avance/selector-fotos'
 import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
 import { CuentaDeLaCaja, SinCuentasEnLaCaja } from '@/components/finanzas/cuenta-de-la-caja'
 import { Boton } from '@/components/ui/boton'
@@ -35,8 +35,9 @@ import {
   type OtraOrden,
 } from '@/lib/dominio/tributos'
 import { useEnvio, useIdDelEnvio } from '@/lib/envio'
-import { useEstadoCompartido } from '@/lib/estado-compartido'
+import { olvidarLoGuardado, useClavesConAlgo, useEstadoCompartido } from '@/lib/estado-compartido'
 import { fecha, moneda, sumarDias } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 import { anularOrden, anularPagoDeOrden, decidirOrden, emitirOrden, pagarOrden } from './acciones'
 
@@ -85,42 +86,71 @@ export function EstadoDeLasOrdenes() {
   )
 }
 
-/** El envío del pago de una orden: lo comparten su botón y, si entretanto se anuló, su fila. */
+/** El envío de cada orden: lo comparten su botón y, donde el botón no está, el encabezado. */
 const claveDelPago = (ordenId: string) => `tributos:paga:${ordenId}`
+const claveDeLaReemision = (ordenId: string) => `tributos:corrige:${ordenId}`
+/** Cómo terminó el último envío de una ventana: se calla cuando deja de ser cierto o la persona lo quita. */
+const olvidarElDesenlace = (clave: string) => olvidarLoGuardado(`${clave}:desenlace`)
 
-/** Cómo terminó el último envío de una ventana, para callarlo cuando deja de ser cierto. */
-function useOlvidarElDesenlace(clave: string) {
-  const [, setDesenlace] = useEstadoCompartido<Desenlace | null>(`${clave}:desenlace`, null, { guardar: true })
-  return () => setDesenlace(null)
-}
-
-/**
- * El pago que no entró porque Contabilidad anuló la orden mientras iba: la fila
- * ya no tiene su botón, y a quien pagó en el banco hay que decirle que aquí no quedó.
- */
-export function PagoQueNoEntro({ ordenId }: { ordenId: string }) {
-  const { desenlace, sigue } = useLoQueDiceLaVentana(claveDelPago(ordenId))
-  return <EstadoDelEnvio id={`pago-que-no-entro-${ordenId}`} sigue={sigue} desenlace={desenlace} registro="El pago" />
-}
+/** Una orden que en la pestaña que se ve no tiene el botón de su envío, y en qué quedó. */
+export type OrdenSinBoton = { id: string; numero: string; va?: 'ANULADA' | 'PAGADA' }
 
 /**
- * Lo mismo arriba, en la pestaña que no muestra las anuladas: Tesorería paga
- * desde «En Tesorería», y de ahí la fila se iba con la orden, sin que nada
- * dijera que su pago no se registró.
+ * Lo que ningún botón de la pestaña que se ve puede decir de un pago o de una
+ * reemisión: que sigue en camino o que no entró. Su botón se va con la orden que
+ * otra persona anuló, pagó o volvió a emitir mientras iba, y no está en las
+ * otras pestañas. Tesorería pagaba en el banco una orden ya pagada y nada decía
+ * que aquí su pago no quedó (lo encontraron los tres auditores de los avisos al
+ * salir de la pantalla). Se queda hasta que se quita: «Recarga la pantalla», que pedía el
+ * motivo, se llevaba el único rastro.
  */
-export function PagosDeAnuladas({ ordenes }: { ordenes: { id: string; numero: string }[] }) {
-  return ordenes.map((o) => <PagoDeUnaAnulada key={o.id} orden={o} />)
-}
-
-function PagoDeUnaAnulada({ orden }: { orden: { id: string; numero: string } }) {
-  const { desenlace, sigue } = useLoQueDiceLaVentana(claveDelPago(orden.id))
+export function EnviosSinBoton({ pagos, emisiones }: { pagos: OrdenSinBoton[]; emisiones: OrdenSinBoton[] }) {
+  const envios = [
+    ...pagos.map((orden) => ({ orden, clave: claveDelPago(orden.id), registro: `El pago de la orden ${orden.numero}`, pago: true })),
+    ...emisiones.map((orden) => ({ orden, clave: claveDeLaReemision(orden.id), registro: `La nueva emisión de la orden ${orden.numero}`, pago: false })),
+  ]
+  const conAlgo = new Set(useClavesConAlgo(envios.flatMap(({ clave }) => [`${clave}:desenlace`, `${clave}:sigue`])))
+  const hay = envios.filter(({ clave }) => conAlgo.has(`${clave}:desenlace`) || conAlgo.has(`${clave}:sigue`))
   return (
-    <div className={desenlace && !sigue ? 'flex flex-wrap items-baseline gap-x-2' : 'contents'} data-pago-de-anulada={desenlace ? orden.numero : undefined}>
-      <EstadoDelEnvio id={`pago-de-anulada-${orden.id}`} sigue={sigue} desenlace={desenlace} registro={`El pago de la orden ${orden.numero}`} className="text-sm" />
-      {desenlace && !sigue && (
-        <Link href={rutaDeLaOrden(orden.id)} className="text-sm font-medium text-acento underline underline-offset-2">
-          Ver la orden
-        </Link>
+    <div role="status" aria-atomic="false" className={hay.length > 0 ? 'w-full space-y-2 text-left' : 'sr-only'} data-envios-sin-boton>
+      {hay.map((envio) => (
+        <EnvioSinBoton key={envio.clave} {...envio} />
+      ))}
+    </div>
+  )
+}
+
+function EnvioSinBoton({ orden, clave, registro, pago }: { orden: OrdenSinBoton; clave: string; registro: string; pago: boolean }) {
+  const { desenlace, sigue } = useLoQueDiceLaVentana(clave)
+  const { estado, alerta } = loQueDiceElEnvio({ sigue, desenlace, registro, femenino: !pago })
+  // El egreso de la caja no quedó: si el dinero ya salió, alguien tiene que saberlo.
+  const siYaPago =
+    pago && alerta && orden.va === 'ANULADA'
+      ? ' Si el dinero ya salió del banco, avísale a Contabilidad.'
+      : pago && desenlace?.tono === 'no-entro' && orden.va === 'PAGADA'
+        ? ' Si tú también la pagaste en el banco, avísale a Contabilidad.'
+        : ''
+  return (
+    <div
+      className={cn('flex items-center gap-3 rounded-[var(--radius-base)] px-3 py-1.5', alerta ? 'bg-peligro-suave' : sigue ? 'bg-superficie-2' : 'bg-info-suave')}
+      data-envio-sin-boton={orden.numero}
+    >
+      <p className="min-w-0 flex-1 text-sm text-texto text-pretty">
+        <span className={alerta ? 'font-medium text-peligro' : 'font-medium'}>{alerta || estado}</span>
+        {siYaPago}
+        {!sigue && (
+          <>
+            {' '}
+            <Link href={rutaDeLaOrden(orden.id)} className="font-medium text-acento underline underline-offset-2">
+              Ver la orden
+            </Link>
+          </>
+        )}
+      </p>
+      {!sigue && (
+        <Boton type="button" variante="fantasma" tamano="icono" aria-label={`Quitar el aviso de la orden ${orden.numero}`} onClick={() => olvidarElDesenlace(clave)}>
+          <X aria-hidden className="size-4" />
+        </Boton>
       )}
     </div>
   )
@@ -137,6 +167,14 @@ export type OrdenRechazada = {
   vence: string
   nota: string | null
   motivo: string | null
+}
+
+/** Emite la orden. Si reemplaza a una rechazada, el «no se registró» de su «Volver a emitir» ya no va. */
+async function emitir(datos: FormData): Promise<ResultadoAccion> {
+  const r = await emitirOrden(null, datos)
+  const rechazada = String(datos.get('corrige') ?? '')
+  if (r.ok && rechazada) olvidarElDesenlace(claveDeLaReemision(rechazada))
+  return r
 }
 
 /**
@@ -163,8 +201,7 @@ export function EmitirOrden({
   const [vez, setVez] = useState(0)
   const [, setAviso] = useEstadoCompartido<Aviso | null>(AVISO, null)
   const id = useIdDelEnvio('orden_tributo', undefined, corrige?.id ?? 'nueva')
-  const olvidarLaNueva = useOlvidarElDesenlace(CLAVE_NUEVA)
-  const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, corrige ? `tributos:corrige:${corrige.id}` : CLAVE_NUEVA, corrige ? undefined : ID_DEL_ESTADO, { guardar: true })
+  const envio = useFotosDelEnvio(BUCKET_TRIBUTOS, corrige ? claveDeLaReemision(corrige.id) : CLAVE_NUEVA, corrige ? undefined : ID_DEL_ESTADO, { guardar: true })
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     envio.conFotos(async (_previo: unknown, datos: FormData): Promise<ResultadoAccion> => {
       const archivo = sacarArchivo(datos)
@@ -176,11 +213,11 @@ export function EmitirOrden({
       const carpeta = String(datos.get('id'))
       return subirArchivoTributo(carpeta, archivo, (ruta) => {
         datos.set('ruta', ruta)
-        if (!compensada || !comprobante) return emitirOrden(null, datos)
+        if (!compensada || !comprobante) return emitir(datos)
         // Si la orden no entra, cada subida retira su archivo: primero este, después la declaración.
         return subirArchivoTributo(carpeta, comprobante, (rutaDelComprobante) => {
           datos.set('compensacion_ruta', rutaDelComprobante)
-          return emitirOrden(null, datos)
+          return emitir(datos)
         })
       })
     }),
@@ -188,7 +225,7 @@ export function EmitirOrden({
       const emitida = id.id
       id.otro()
       // «…usa «Volver a emitir» en ella»: hecho, el rechazo de la otra ventana ya no va.
-      olvidarLaNueva()
+      olvidarElDesenlace(CLAVE_NUEVA)
       if (!envio.seCerroAlEnviar()) setAbierta(false)
       setAviso({ mensaje: r.mensaje ?? 'Orden emitida.', emitida: emitida ?? undefined })
     },
@@ -837,11 +874,10 @@ function FormularioPago({
 export function AnularPagoDeOrden({ ordenId, pagoId, numero }: { ordenId: string; pagoId: string; numero: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
-  const olvidarElPago = useOlvidarElDesenlace(claveDelPago(ordenId))
   const { alEnviar, enviando, error } = useEnvio(anularPagoDeOrden, (r) => {
     setAbierta(false)
     // «Mira si quedó»: quedó, y ahora se anula.
-    olvidarElPago()
+    olvidarElDesenlace(claveDelPago(ordenId))
     avisar(r.mensaje ?? null)
   })
   return (

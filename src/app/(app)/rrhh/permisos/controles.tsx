@@ -10,7 +10,7 @@ import { SeleccionBuscable } from '@/components/ui/seleccion-buscable'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { Ventana } from '@/components/ui/ventana'
 import { TIPOS_REPORTE_PERMISO, TIPO_OBSERVACION } from '@/lib/dominio/rrhh'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda } from '@/lib/format'
 
 import { anularPermiso, descontarPermiso, justificarPermiso, registrarPermiso, reportarPermiso } from './acciones'
@@ -479,7 +479,7 @@ function FormularioReportar({ permisoId, alTerminar }: { permisoId: string; alTe
 /** Anular un permiso con su motivo: lo justificado vuelve a su saldo. `emiteRecibos`: lo que se le devuelve va en su próximo recibo. */
 export function AnularPermiso({ id, descripcion, emiteRecibos }: { id: string; descripcion: string; emiteRecibos: boolean }) {
   const [abierta, setAbierta] = useState(false)
-  const envio = useEnvio(anularPermiso, () => setAbierta(false))
+  const envio = useEnvio(anularPermiso, () => setAbierta(false), deLaFila(id, `la anulación de «${descripcion}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" aria-label={`Anular ${descripcion}`} onClick={() => setAbierta(true)} data-anular-permiso={id}>

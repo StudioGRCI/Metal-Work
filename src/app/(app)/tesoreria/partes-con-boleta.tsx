@@ -16,7 +16,7 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { BUCKET_PAGOS_COMPRAS, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda, type CodigoMoneda } from '@/lib/format'
 
 import { anularPagoParte, registrarPagoParte } from './acciones-partes'
@@ -157,7 +157,7 @@ export function AnularPagoParte({ pagoId, etiqueta }: { pagoId: string; etiqueta
   const { alEnviar, enviando, error } = useEnvio(anularPagoParte, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton

@@ -11,8 +11,24 @@ import { ElegirArchivo, avisoDeArchivo, revisarArchivo } from '@/components/ui/e
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
+import { loQueQuedoDelArchivo } from '@/lib/dominio/almacen'
 import { normalizarNombre } from '@/lib/dominio/planilla-almacen'
-import { laCompilacionDeLaPestana, laPestanaEsDeLaVersionAnterior, laPestanaEsDeOtraCuenta, mientrasSeEnvia, motivoDelFallo, NO_SALIO_SE_ACTUALIZO, OtraCuentaEnLaPestana, refrescarSiEsDeLaPestana, SE_ACTUALIZO_EL_SISTEMA } from '@/lib/envio'
+import {
+  decirElRechazoSiSeFue,
+  laCompilacionDeLaPestana,
+  laPestanaEsDeLaVersionAnterior,
+  laPestanaEsDeOtraCuenta,
+  mientrasSeEnvia,
+  motivoDelFallo,
+  NO_SALIO_SE_ACTUALIZO,
+  OtraCuentaEnLaPestana,
+  partida,
+  quedoEnDuda,
+  refrescarSiEsDeLaPestana,
+  SE_ACTUALIZO_EL_SISTEMA,
+  useFormularioMontado,
+  yaSeResolvio,
+} from '@/lib/envio'
 import { cantidad } from '@/lib/format'
 import { NO_SE_CARGO_EL_ARCHIVO, subirArchivoPrivado } from '@/lib/subida-privada'
 import { createClient } from '@/lib/supabase/client'
@@ -27,6 +43,9 @@ const MAXIMO_MB_FOTO = 10
 type Resultado = { estado: 'enviando' } | { estado: 'ok' } | { estado: 'error'; mensaje: string }
 
 const NO_SALIO_OTRA_CUENTA = 'No se envió: en otra pestaña entró otra cuenta. Cuando vuelva la tuya, usa «Registrar lo que falta».'
+// Lo que la línea de arriba dice de la planilla que no entró entera (`loQueQuedoDelArchivo`).
+const DOCUMENTO = 'planilla-del-kardex'
+const NO_SE_CONFIRMO = 'No se confirmó: vuelve a intentar con «Registrar lo que falta»; lo registrado no se duplica.'
 /** Lo que eligió Almacén para una fila sin material: uno del catálogo o darlo de alta. */
 const NUEVO = 'NUEVO'
 
@@ -59,6 +78,7 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
   // Sube con cada reinicio: lo que llega de una lectura de antes de cerrar ya
   // no es de esta ventana, y al abrirla de nuevo no aparece.
   const vuelta = useRef(0)
+  const instancia = useFormularioMontado()
 
   // Las que se registran: de las elegidas, solo las que sirven.
   const fotos = Object.fromEntries(Object.entries(elegidas).filter(([, foto]) => !avisoDeArchivo(foto, ACEPTA_FOTO, MAXIMO_MB_FOTO)))
@@ -128,7 +148,11 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
       const r = await leerPlanillaAlmacen(null, datos)
       if (esta !== vuelta.current) return
       if (!r.ok) setAvisoArchivo(r.error)
-      else setFilas(r.datos?.filas ?? [])
+      else {
+        setFilas(r.datos?.filas ?? [])
+        // Leída otra vez, la ventana dice qué falta y qué ya estaba.
+        yaSeResolvio(DOCUMENTO)
+      }
     } catch (e) {
       if (esta === vuelta.current) setAvisoArchivo(motivoDelFallo(e, 'No se pudo leer la planilla: revisa la conexión y elígela otra vez'))
     } finally {
@@ -151,6 +175,7 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
     if (laPestanaEsDeOtraCuenta()) return
     enCurso.current = true
     setRegistrando(true)
+    const alSalir = partida()
     // Como en `useAccion`: «Volver a cargar», el del aviso de arriba tras un
     // despliegue, espera a la última fila, y si alguna no entró no recarga
     // encima de su motivo (D17 de la trigesimotercera pasada).
@@ -165,9 +190,9 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
         // Fila por fila, cada una sale con la sesión de ese momento. Si entró otra
         // cuenta, la que iba y las que siguen se quedan con su motivo, y salen
         // cuando vuelva la tuya (vigesimotercera pasada).
-        let todas = true
+        const fallaron: string[] = []
         const cortar = (desde: number, mensaje = NO_SALIO_OTRA_CUENTA) => {
-          todas = false
+          fallaron.push(...orden.slice(desde).map(() => mensaje))
           const quedan: Record<string, Resultado> = Object.fromEntries(orden.slice(desde).map((q) => [q.id, { estado: 'error', mensaje }]))
           setResultados((r) => ({ ...r, ...quedan }))
         }
@@ -225,7 +250,7 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
               cortar(i)
               break
             }
-            resultado = { ok: false, error: motivoDelFallo(e, 'No se confirmó: vuelve a intentar con «Registrar lo que falta»; lo registrado no se duplica.') }
+            resultado = { ok: false, error: motivoDelFallo(e, NO_SE_CONFIRMO) }
           }
           // Una pestaña de antes del último despliegue: ni esta ni las que siguen
           // salen desde aquí (vigesimoctava pasada). La causa la dice una vez el
@@ -234,10 +259,27 @@ export function CargarPlanilla({ abierta, alCerrar }: { abierta: boolean; alCerr
             cortar(i, NO_SALIO_SE_ACTUALIZO)
             break
           }
-          if (!resultado.ok) todas = false
+          if (!resultado.ok) fallaron.push(resultado.error)
           setResultados((r) => ({ ...r, [f.id]: resultado.ok ? { estado: 'ok' } : { estado: 'error', mensaje: resultado.error } }))
         }
-        if (todas) entro()
+        if (fallaron.length === 0) return entro()
+        // Con «Atrás» o el menú, la ventana se fue con el motivo de cada fila.
+        const dice = loQueQuedoDelArchivo({
+          el: 'la planilla',
+          del: 'De la planilla',
+          cosa: 'ningún movimiento',
+          cosas: 'movimientos',
+          entraron: orden.length - fallaron.length,
+          total: orden.length,
+          motivos: fallaron,
+          sinSaber: fallaron.some((m) => m === NO_SE_CONFIRMO || quedoEnDuda(m)),
+          otraVez: 'Vuelve a cargarla, con sus fotos: lo registrado no se duplica.',
+        })
+        decirElRechazoSiSeFue(alSalir, dice, { que: 'la planilla', enlace: 'Volver al kardex' }, {
+          de: { instancia, campos: DOCUMENTO, ventana: alSalir.ventana ?? undefined },
+          arriba: dice,
+          documento: DOCUMENTO,
+        })
       } finally {
         setRegistrando(false)
         setIntentos((n) => n + 1)

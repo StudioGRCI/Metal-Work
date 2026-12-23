@@ -10,7 +10,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { FRECUENCIAS, type Frecuencia, type Tramo, cubreTodo, diasDe, diasEntre, hastaLoYaCubierto, loQueCruza, tramosEnTexto, tramosSin, tramoSugerido } from '@/lib/dominio/pagos-oficina'
 import { aplicarDescuentos } from '@/lib/dominio/planilla-diaria'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import { moneda } from '@/lib/format'
 
 import { anularPagoOficina, registrarPagoOficina } from './acciones'
@@ -412,7 +412,7 @@ function FormularioPago({
 /** Anular un pago mal registrado: queda tachado, con su motivo, y sale del costeo. */
 export function AnularPago({ id, descripcion, porPagar }: { id: string; descripcion: string; /** Tesorería lo tiene por pagar: al anularlo, le avisa que ya no. */ porPagar: boolean }) {
   const [abierta, setAbierta] = useState(false)
-  const envio = useEnvio(anularPagoOficina, () => setAbierta(false))
+  const envio = useEnvio(anularPagoOficina, () => setAbierta(false), deLaFila(id, `la anulación de «${descripcion}»`))
   return (
     <>
       {/* En el teléfono la fila es una ficha y el ícono suelto no decía qué hace. */}
