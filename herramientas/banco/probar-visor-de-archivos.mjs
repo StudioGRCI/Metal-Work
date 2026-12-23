@@ -61,12 +61,8 @@ function comprobar(cond, texto) {
 }
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 
-const conDxf = await uno(`select codigo_interno codigo, count(*)::int n from codigo_dxf where nombre_archivo ilike '%.dxf' and quitado_en is null group by 1 order by 2 desc limit 1`)
-const envioGrande = await uno(`select envio, count(*)::int n from codigo_dxf where codigo_interno = $1 and quitado_en is null group by 1 order by 2 desc limit 1`, [conDxf?.codigo])
 const conOt = await uno(`select orden_id id from ot_adjuntos where tipo = 'ORDEN' group by 1 order by count(*) desc limit 1`)
 const conFotos = await uno(`select registro_id registro, count(*)::int n from registro_vehiculo_fotos group by 1 order by 2 desc limit 1`)
-comprobar(conDxf && conOt && conFotos, `el banco trae con qué probar (${conDxf?.n} DXF en ${conDxf?.codigo}, una OT con PDF, un vehículo con ${conFotos?.n} fotos)`)
-
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 const TELEFONO = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 const MONITOR = { viewport: { width: 1440, height: 900 } }
@@ -86,6 +82,27 @@ async function entrar(puesto, ancho) {
   return { pagina, contexto, errores }
 }
 const ir = (pagina, ruta) => pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle', timeout: 90000 })
+
+// Un envío con más piezas de las que se ven sin abrir el pliegue: la demostración trae de a tres. Lo carga Diseño, como siempre.
+const PIEZAS = 8
+const mayorEnvio = () => uno(`select codigo_interno codigo, envio, count(*)::int n from codigo_dxf where nombre_archivo ilike '%.dxf' and quitado_en is null group by 1, 2 order by 3 desc limit 1`)
+const deAntes = await mayorEnvio()
+if (deAntes && deAntes.n < PIEZAS) {
+  const { pagina, contexto } = await entrar('diseno', 1440)
+  await ir(pagina, `/diseno/codigo?${new URLSearchParams({ codigo: deAntes.codigo, vista: 'dxf' })}`)
+  const form = pagina.locator('form').filter({ has: pagina.locator('#dxf-archivos') })
+  const pieza = (ancho) => ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES',
+    '0', 'LWPOLYLINE', '8', 'CORTE', '90', '4', '70', '1', '10', '0', '20', '0', '10', `${ancho}`, '20', '0', '10', `${ancho}`, '20', '200', '10', '0', '20', '200',
+    '0', 'CIRCLE', '8', 'CORTE', '10', '80', '20', '100', '40', '15', '0', 'ENDSEC', '0', 'EOF', ''].join('\n')
+  await form.locator('#dxf-descripcion').fill('Piezas de la prueba del visor')
+  await form.locator('#dxf-archivos').setInputFiles(Array.from({ length: PIEZAS }, (_, i) => ({ name: `pieza-${i + 1}.dxf`, mimeType: 'application/dxf', buffer: Buffer.from(pieza(300 + i * 40)) })))
+  await form.getByRole('button', { name: 'Cargar DXF' }).click()
+  await pagina.getByText(`${PIEZAS} archivos cargados`).waitFor({ timeout: 60000 }).catch(() => {})
+  await contexto.close()
+}
+const conDxf = await uno(`select codigo_interno codigo, count(*)::int n from codigo_dxf where codigo_interno = $1 and quitado_en is null group by 1`, [(await mayorEnvio())?.codigo])
+const envioGrande = await mayorEnvio()
+comprobar(conDxf && conOt && conFotos, `el banco trae con qué probar (${conDxf?.n} DXF en ${conDxf?.codigo}, una OT con PDF, un vehículo con ${conFotos?.n} fotos)`)
 const visor = (pagina) => pagina.locator('[data-visor-de-archivos]')
 const titulo = async (pagina) => limpio(await visor(pagina).locator('h2').innerText().catch(() => '(sin visor)'))
 const detalle = async (pagina) => limpio(await visor(pagina).locator('header p').first().innerText().catch(() => ''))
@@ -125,7 +142,7 @@ async function diseno(ancho) {
 
   if (ancho === 1440) {
     const [descarga] = await Promise.all([pagina.waitForEvent('download', { timeout: 15000 }), visor(pagina).locator('[data-visor-descargar]').click()])
-    const guardado = await uno(`select tamano_bytes::int n from codigo_dxf where codigo_interno = $1 and nombre_archivo = $2 limit 1`, [conDxf.codigo, nombre])
+    const guardado = await uno(`select tamano_bytes::int n from codigo_dxf where envio = $1 and nombre_archivo = $2 and quitado_en is null limit 1`, [envioGrande.envio, nombre])
     const bajado = readFileSync(await descarga.path())
     comprobar(descarga.suggestedFilename() === nombre && bajado.length === guardado.n, `${donde} «Descargar» baja el archivo entero con su nombre (${descarga.suggestedFilename()}, ${bajado.length} de ${guardado.n} bytes)`)
   }
