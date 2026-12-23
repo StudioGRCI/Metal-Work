@@ -4,6 +4,7 @@ import { cambioDeLosServicios, COLUMNAS_DETRACCION, cargarTiposDetraccion, detra
 import { bajarComo } from '@/lib/descarga'
 import type { DetraccionDeServicio, SaldoDeServicio } from '@/lib/dominio/detraccion'
 import { BUCKET_COBROS_VENTA, BUCKET_FACTURAS_VENTA, BUCKET_PAGOS_SERVICIO, comoVaLaFactura, totalConIgv, type ComoVaLaFactura, type UnidadDeCotizacion } from '@/lib/dominio/finanzas'
+import type { CotizacionQueEspera } from '@/lib/dominio/recorrido'
 import type { CodigoMoneda } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 import type { Database, Tablas, Vistas } from '@/types/database'
@@ -386,6 +387,10 @@ export type FacturadoContraVendido = {
   como: ComoVaLaFactura[]
   /** Alguna sin confirmar si su monto incluye IGV: lo vendido se toma con IGV, como en la bandeja, y puede faltar el 18 %. */
   igvSinConfirmar: boolean
+  /** De las que falta facturar, las que están en corrección: la base no las deja facturar. `null`: no se pudo leer. */
+  esperan: CotizacionQueEspera[] | null
+  /** De las que falta facturar, cuántas están aprobadas y ya se pueden facturar. */
+  listas: number
 }
 
 /** Lo facturado de un código, en cada moneda, sin las anuladas, y cómo va contra lo vendido. */
@@ -420,7 +425,8 @@ export async function facturadoDelCodigo(codigo: string, leeLoVendido: boolean):
     const filas = ventas.data ?? []
     if (filas.some((v) => v.monto_venta === null)) sinComparar = 'SIN_MONTO'
     else if (filas.length > 0) {
-      contraVendido = { vendido: cero(), falta: cero(), como: [], igvSinConfirmar: filas.some((v) => v.incluye_igv === null) }
+      contraVendido = { vendido: cero(), falta: cero(), como: [], igvSinConfirmar: filas.some((v) => v.incluye_igv === null), esperan: [], listas: 0 }
+      const faltan: string[] = []
       for (const v of filas) {
         const m: CodigoMoneda = v.moneda === 'USD' ? 'USD' : 'PEN'
         const total = totalConIgv(Number(v.monto_venta), v.incluye_igv) ?? 0
@@ -432,8 +438,22 @@ export async function facturadoDelCodigo(codigo: string, leeLoVendido: boolean):
           enOtraMoneda: v.en_otra_moneda ?? false,
         })
         contraVendido.vendido[m] += total
-        if (como === 'POR_FACTURAR' || como === 'EN_PARTE') contraVendido.falta[m] += Math.round((total - Number(v.facturado_en_su_moneda)) * 100) / 100
+        if (como === 'POR_FACTURAR' || como === 'EN_PARTE') {
+          contraVendido.falta[m] += Math.round((total - Number(v.facturado_en_su_moneda)) * 100) / 100
+          if (v.cotizacion_id) faltan.push(v.cotizacion_id)
+        }
         contraVendido.como.push(como)
+      }
+      if (faltan.length > 0) {
+        // Todas las de `codigo_interno_lo_vendido` fueron aprobadas alguna vez: la que hoy no lo está, está en corrección.
+        const estados = await supabase.from('cotizaciones_pdf').select('id, numero, estado').in('id', faltan).order('creado_en')
+        if (estados.error || estados.data.length < faltan.length) {
+          console.error('Código interno: no se pudo leer si una cotización por facturar está en corrección.', estados.error)
+          contraVendido.esperan = null
+        } else {
+          contraVendido.esperan = estados.data.flatMap((c) => (c.estado === 'APROBADA' ? [] : [{ numero: c.numero, estado: c.estado, fueAprobada: true }]))
+          contraVendido.listas = estados.data.length - contraVendido.esperan.length
+        }
       }
     } else sinComparar = 'SIN_COTIZACION'
   }

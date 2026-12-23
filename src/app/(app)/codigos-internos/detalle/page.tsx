@@ -41,7 +41,7 @@ import {
 import { etapasDeCodigo } from '@/lib/datos/diseno-codigos'
 import { imagenDelCodigo } from '@/lib/datos/imagenes-de-codigo'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
-import { cotizacionesAprobadas, facturadoDelCodigo, facturasDelCodigo, type FacturadoDelCodigo } from '@/lib/datos/facturacion'
+import { cotizacionesAprobadas, facturadoDelCodigo, facturasDelCodigo } from '@/lib/datos/facturacion'
 import { mesesSinPagosDeOficina, mesesSinPlanillaDeTaller, repartoDelMes } from '@/lib/datos/gastos-generales'
 import { recorridoDeCotizaciones } from '@/lib/datos/recorrido'
 import { PERMISOS_BAJAR_COTIZACION, rutaParaBajarCotizacion } from '@/lib/descarga'
@@ -80,7 +80,7 @@ import { describirRecorridoDeLaCotizacion, quienTieneLaCorreccion, recorridoDeLa
 import { ESTADO_REPORTE, type EstadoReporte } from '@/lib/dominio/reporte-diario'
 import { ESTADO_REQUERIMIENTO_DEL_CODIGO } from '@/lib/dominio/requerimientos'
 import { horasCortas } from '@/lib/dominio/rrhh'
-import { cantidad, fecha, fechaLarga, hoyLima, moneda, numero, parteDe, periodo, porcentaje, porcentajeCorto, precioUnitario, type CodigoMoneda } from '@/lib/format'
+import { cantidad, fecha, fechaLarga, hoyLima, moneda, parteDe, periodo, porcentaje, porcentajeCorto, precioUnitario, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede, type PerfilSesion } from '@/lib/sesion'
 
 import { CerrarCosteo, ReabrirCosteo } from './cierre-costeo'
@@ -643,7 +643,7 @@ function IndicadorMargen({ c, codigo }: { c: ResumenCodigo; codigo: string }) {
     }
     // El margen se congeló con su costo: los dos dan la venta de ese día.
     const venta = m.pen + z.costo_pen
-    // El presupuesto de ese día no se guarda, y el fijado a mano se puede cambiar después: vale solo el de la cotización, si la venta es la misma.
+    // El presupuesto de ese día no se guarda, y el fijado a mano se podía cambiar después hasta la 20270121100000: vale solo el de la cotización, si la venta es la misma.
     const presupuesto = v && !v.presupuesto_fijado && Math.abs((v.precio_neto_pen ?? 0) - venta) < 0.01 ? v.presupuesto_pen : null
     const sePaso = presupuesto !== null && z.costo_pen > presupuesto
     return (
