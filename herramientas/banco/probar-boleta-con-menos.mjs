@@ -8,7 +8,9 @@
  * contaba con él y deja de valer. Se anula: la OC vuelve a deberlo, la tarjeta
  * ofrece pagarla y el pago de lo que falta entra (antes, «ya está pagada»).
  * Una ventana de pago abierta antes de que otra pestaña anule un pago no la da
- * por pagada con «Sí, queda pagada»: dice que lo que falta cambió.
+ * por pagada con «Sí, queda pagada»: dice que lo que falta cambió y hay que
+ * volver a elegir. Lo mismo la ventana «Registrar devolución» con «Sí, queda
+ * pagada con S/ X».
  *
  * Todo con la cuenta de Tesorería, en el monitor (1440) y lo que dice la fila
  * también en el teléfono (390). Siembra sus datos en la base del banco con un sufijo
@@ -291,15 +293,54 @@ async function loQueDice(v) {
   const alDia = await v.getByText(`Falta pagar S/ ${total.toFixed(2)}`).first().waitFor({ timeout: 20000 }).then(() => true).catch(() => false)
   comprobar(alDia, `y la ventana se pone al día sin cerrarse: falta pagar S/ ${total.toFixed(2)}`)
   await pagina.screenshot({ path: join(CAPTURAS, 'boleta-con-menos-1440-cambio.png'), fullPage: false })
+  // El «Sí» que venía ya no vale: se vuelve a elegir, y otro toque sin elegir no envía nada.
+  comprobar((await v.locator('select[name="cancela"]').inputValue()) === '', '«¿Cancela la OC?» queda en «Elige una»')
+  await v.locator('button[type="submit"]').last().click()
+  await pagina.waitForTimeout(2500)
+  comprobar((await situacion()).pagos_vigentes === 0, 'y otro toque sin elegir no registra nada')
   await contexto.close()
 }
 
-// 4. Y lo que falta se le paga: la base ya no dice «ya está pagada».
+// 4. Se le paga lo que falta, en dos pagos: la base ya no dice «ya está pagada».
+const [pagoDe100, pagoDe92] = [await pagar(100, false), await pagar(Math.round((total - 100) * 100) / 100, false)]
 {
-  let error = ''
-  await pagar(total, false).catch((e) => { error = e.message })
   const final = await situacion()
-  comprobar(!error && final.cancelada && final.saldo <= 0, `se le paga lo que falta y queda pagada${error ? ` (dijo «${error}»)` : ''}`)
+  comprobar(final.cancelada && final.saldo <= 0 && pagoDe100 && pagoDe92, 'se le paga lo que falta y queda pagada')
+}
+
+// 5. La ventana «Registrar devolución» abierta antes de que otra pestaña anule un pago: «Sí, queda pagada con
+//    S/ X» no la da por pagada con menos de X.
+{
+  const { pagina, contexto } = await entrar({ width: 1440, height: 900 })
+  await pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
+  const boton = pagina.locator(`[data-registrar-devolucion="${numero}"]`).first()
+  const plegada = pagina.locator('details', { has: boton })
+  if ((await plegada.count()) > 0 && !(await plegada.first().evaluate((d) => d.open))) await plegada.first().locator('summary').first().click()
+  await boton.scrollIntoViewIfNeeded()
+  await boton.click()
+  const v = pagina.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
+  await v.waitFor()
+  await v.locator('input[name="monto"]').fill('20')
+  const deja = v.locator('select[name="deja"]')
+  await deja.waitFor()
+  await deja.selectOption('si')
+  const opcion = await v.locator('select[name="caja_id"] option', { hasText: CAJA }).first().getAttribute('value')
+  if (opcion) await v.locator('select[name="caja_id"]').selectOption(opcion)
+  const constancia = join(ARCHIVOS, `devolucion-${SUFIJO}.pdf`)
+  writeFileSync(constancia, PDF)
+  await v.locator('input[type="file"][name="archivo"]').setInputFiles(constancia)
+  // Otra pestaña anula el de S/ 100: quedarían S/ 72, no S/ 172.
+  await conElRol(`select public.anular_pago_compra($1, 'El voucher era de otra compra')`, [pagoDe100])
+  await v.locator('button[type="submit"]').last().click()
+  const aviso = limpio(await v.locator('[role="alert"]').first().textContent({ timeout: 20000 }).catch(() => ''))
+  const [{ n }] = await consulta(`select count(*)::int as n from devoluciones_orden_compra where orden_compra_id = $1`, [oc])
+  comprobar(aviso.startsWith('Lo que queda pagado cambió') && aviso.includes('S/ 72.00') && n === 0,
+    `con lo pagado cambiado, la devolución con «Sí» no entra y lo dice: «${aviso}» (devoluciones ${n})`)
+  comprobar((await deja.inputValue()) === '', 'y «¿queda pagada?» vuelve a «Elige una»')
+  await pagina.waitForLoadState('networkidle')
+  await v.locator('[aria-busy="true"], button[type="submit"][disabled]').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+  await pagina.screenshot({ path: join(CAPTURAS, 'boleta-con-menos-1440-devolucion.png'), fullPage: false })
+  await contexto.close()
 }
 
 await navegador.close()

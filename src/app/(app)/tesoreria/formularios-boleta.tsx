@@ -15,7 +15,7 @@ import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { nombreMoneda, type CuentaParaPagar } from '@/lib/dominio/caja'
-import { BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
+import { BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, MAXIMO_MB_FINANZAS, QUEDA_PAGADO_CAMBIO, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
 import {
   facturaSegunElRechazo,
   preguntaSiQuedaPagada,
@@ -135,6 +135,8 @@ export function RegistrarDevolucion({
       return registrarDevolucionCompra(null, datos)
     })
     if (!r.ok) {
+      // Lo que quedaba pagado cambió: la respuesta que se dio ya no vale, se vuelve a elegir.
+      if (r.error.startsWith(QUEDA_PAGADO_CAMBIO)) setDeja('')
       const enCamino = facturaSegunElRechazo(r.error)
       // Contra lo que la ventana mostraba al mandar (`vigente`): la factura pudo llegar y después irse con ella abierta.
       if (enCamino !== null) setRechazo({ para: boleta, enCamino, otro: enCamino === (vigente.enCamino || Boolean(vigente.factura)) })
@@ -205,6 +207,8 @@ export function RegistrarDevolucion({
           </p>
           <input type="hidden" name="id" value={devolucion.id ?? ''} />
           <input type="hidden" name="orden_compra_id" value={ordenCompraId} />
+          {/* Con «Sí, queda pagada», la acción mira que no quede menos que esto: otra pestaña pudo anular un pago. */}
+          {pregunta && <input type="hidden" name="queda_al_abrir" value={queda} />}
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo etiqueta="Día en que entró" htmlFor={campo('fecha')} requerido>
               <Entrada

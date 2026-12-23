@@ -42,8 +42,8 @@ declare
   conocidas constant jsonb := '{
     "pago_que_cancela_la_compra(uuid,uuid)": ["44c83deed88e021ca30156ecde9e88cd", "1830a23c069f293b7b63f7829a991557"],
     "anular_pago_compra(uuid,text)": ["c13e82ac35f611fd39ee655be4ff522c", "5d952223f29d9b62f6d58154fc61c70a"],
-    "compras_con_boleta_por_pagar()": ["ee36f014d248d76e91fc06289abaf2cf", "974c38f1fcfa6ca0842656b4cf273c80"],
-    "devolucion_reembolsada(uuid)": ["4e8d04d271d9912ee10af5059a2012e6", "2383c391dc8fe43906aa3b45b4a308eb"]
+    "compras_con_boleta_por_pagar()": ["ee36f014d248d76e91fc06289abaf2cf", "97654bb60686485995f7cc5e69cb9841"],
+    "devolucion_reembolsada(uuid)": ["4e8d04d271d9912ee10af5059a2012e6", "7576c1ce4b42c74ceb994ca6cc3c1478"]
   }';
   firma text;
   huella text;
@@ -236,9 +236,10 @@ begin
              coalesce((select x.facturado from public.compras_facturadas(array[c.id], null) x), 0)::numeric(14, 2)
            end as facturado,
            -- Sin factura, lo que diría `sin_completar` si se anula cada devolución vigente: la ventana «Anular la devolución».
-           -- Y, si la OC está dada por pagada con menos, si se anula cada pago vigente: la ventana «Anular el pago»
-           -- (la marca que contaba con él deja de valer, o vuelve a valer una de antes; 20270116100000).
-           case when pd.factura is null and (coalesce(dv.devuelto, 0) > 0 or coalesce(pc.sin_completar, false)) then
+           -- Y, si la OC está dada por pagada con menos o algún pago vigente lo dijo, si se anula cada pago vigente:
+           -- la ventana «Anular el pago» (la marca que contaba con él deja de valer, o vuelve a valer una de antes;
+           -- 20270116100000).
+           case when pd.factura is null and (coalesce(dv.devuelto, 0) > 0 or coalesce(pc.sin_completar, false) or coalesce(g.alguna_marca, false)) then
              (select jsonb_object_agg(z.id, z.sin_completar)
                 from (select d.id, x.sin_completar
                         from public.devoluciones_orden_compra d
@@ -248,13 +249,14 @@ begin
                       select p.id, x.sin_completar
                         from public.pagos_orden_compra p
                         cross join lateral public.pago_que_cancela_la_compra(c.id, p.id) x
-                       where p.orden_compra_id = c.id and p.anulado_en is null and coalesce(pc.sin_completar, false)) z)
+                       where p.orden_compra_id = c.id and p.anulado_en is null and (coalesce(pc.sin_completar, false) or coalesce(g.alguna_marca, false))) z)
            end as sin_completar_al_anular
       from public.ordenes_compra_materiales c
       left join public.proveedores p on p.id = c.proveedor_id
       cross join lateral (select public.total_orden_compra(c.id) as total) t
       left join lateral (
-        select count(*) as n, sum(x.monto) as pagado, max(x.fecha_pago) as ultimo
+        select count(*) as n, sum(x.monto) as pagado, max(x.fecha_pago) as ultimo,
+               coalesce(bool_or(x.cancela_sin_completar), false) as alguna_marca
           from public.pagos_orden_compra x where x.orden_compra_id = c.id and x.anulado_en is null
       ) g on true
       cross join lateral public.pago_que_cancela_la_compra(c.id, null) pc
@@ -344,7 +346,7 @@ AS $function$
                               -- La marca que vale, como la cuenta la base: la que contaba con un pago que se anuló ya no (20270116100000).
                               + (select case when c.moneda::text = e.moneda
                                               and exists (select 1 from public.pago_que_cancela_la_compra(c.id, null) x
-                                                           where x.pago_id is not null and x.sin_completar)
+                                                           where x.sin_completar)
                                              then greatest(public.total_orden_compra(c.id)
                                                            - coalesce((select sum(x.monto) from public.pagos_orden_compra x
                                                                         where x.orden_compra_id = c.id and x.anulado_en is null), 0), 0)

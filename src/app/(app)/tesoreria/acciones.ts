@@ -11,7 +11,7 @@ import { camposDeLaCuenta, leerCuenta, montoDeLaCuenta, SIN_CAJA } from '@/lib/c
 import { cajaTrasAnular, cajaTrasElPago } from '@/lib/datos/caja'
 import { nombreMoneda, PAGO_A_CUENTA_SIN_LEER, SE_DESCONTO_DE_OTRA } from '@/lib/dominio/caja'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
-import { cambioDesdeQueAbrio, cambioLoQueFalta, faltaMasQueAlAbrir, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
+import { cambioDesdeQueAbrio, cambioLoQueFalta, faltaMasQueAlAbrir, QUEDA_PAGADO_CAMBIO, rechazoConConsejo, VUELVE_A_CARGAR } from '@/lib/dominio/finanzas'
 import { moneda } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -411,7 +411,8 @@ export async function registrarPagoCompra(_previo: unknown, formulario: FormData
   // más, la daría por pagada perdonando lo que nadie decidió perdonar (auditoría del 2026-12-23).
   if (d.cancela === 'si') {
     const s = await situacionDeLaCompra(supabase, d.orden_compra_id)
-    if (s && !s.cancelada && faltaMasQueAlAbrir(Number(s.saldo ?? 0), d.falta_al_abrir)) {
+    if (!s) return { ok: false, error: 'No se pudo leer lo que falta pagar de la OC. Vuelve a intentarlo.' }
+    if (!s.cancelada && faltaMasQueAlAbrir(Number(s.saldo ?? 0), d.falta_al_abrir)) {
       const alDia = seRepinta(formulario, true)
       if (alDia) repintarPagosDeCompra()
       return {
@@ -603,6 +604,7 @@ export async function registrarDevolucionCompra(_previo: unknown, formulario: Fo
       operacion: z.string().max(60, 'El número de operación pasa de 60 caracteres.'),
       ruta: z.string().min(1, 'Adjunta la constancia de la devolución.').max(200),
       deja: z.enum(['', 'si', 'no'], 'Di si con lo que queda la OC queda pagada.'),
+      queda_al_abrir: LO_QUE_FALTABA,
       ...camposDeLaCuenta('devolucion'),
     })
     .safeParse({
@@ -613,12 +615,24 @@ export async function registrarDevolucionCompra(_previo: unknown, formulario: Fo
       operacion: dato(formulario, 'operacion'),
       ruta: dato(formulario, 'ruta'),
       deja: dato(formulario, 'deja'),
+      queda_al_abrir: dato(formulario, 'queda_al_abrir'),
       ...leerCuenta(formulario),
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa la devolución.' }
   const d = analisis.data
 
   const supabase = await createClient()
+  // «Sí, queda pagada con S/ X»: X es lo que quedaba al abrir la ventana. Si desde entonces se anuló un pago
+  // y quedaría menos, la daría por pagada perdonando lo que nadie decidió perdonar (auditoría del 2026-12-23).
+  if (d.deja === 'si') {
+    const s = await situacionDeLaCompra(supabase, d.orden_compra_id)
+    if (!s) return { ok: false, error: 'No se pudo leer lo pagado de la OC. Vuelve a intentarlo.' }
+    const quedaria = Math.round((Number(s.neto ?? 0) - d.monto) * 100) / 100
+    if (d.queda_al_abrir !== '' && quedaria < Number(d.queda_al_abrir) - 0.005) {
+      if (seRepinta(formulario, true)) repintarPagosDeCompra()
+      return { ok: false, error: `${QUEDA_PAGADO_CAMBIO} con esta devolución quedarían ${moneda(Math.max(quedaria, 0), s.moneda === 'USD' ? 'USD' : 'PEN').replace(' ', '\u00a0')} pagados. Vuelve a elegir si la OC queda pagada.` }
+    }
+  }
   const { data, error } = await supabase.rpc('registrar_devolucion_compra', {
     p_id: d.id,
     p_orden_compra: d.orden_compra_id,
