@@ -41,6 +41,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Los sueldos de la oficina los paga Tesorería desde el sistema**: registras el sueldo en Pagos de la oficina como siempre y a Tesorería le llega el aviso para depositarlo. Ahí mismo, y en la hoja de la persona, ves si ya se pagó, qué día y cuánto se depositó. El que Tesorería ya pagó se anula después de que ella anule su pago.',
     '**Personal por confirmar**: Portería marca y el supervisor reporta a quien todavía no tiene ficha, y te llega en la bandeja «Por confirmar» de Personal, con de dónde vino y sus marcas y horas. Lo confirmas con su ficha (sus marcas pasan a su asistencia y sus horas al tareo con su costo) o lo descartas con su motivo: no se borra.',
     '**La etapa que arma un área**: si un área no espera tu etapa, la arma por confirmar. Desde «Te toca» del Dashboard entras a **Entre áreas**, que dice cuál, con el enlace a la etapa en Tiempos de entrega: decides el plazo y la confirmas. Una actividad que sale del plazo del área también espera tu decisión.',
     '**Costo del subcontrato por Gerencia**: cada subcontrato de mano de obra que registras espera que Gerencia apruebe su costo; Tesorería paga sus recibos después. Si Gerencia lo observa, lo corriges y le respondes desde el subcontrato; el filtro «Costo observado» los junta.',
@@ -124,13 +125,23 @@ const puesto = {
       ],
     },
     {
+      titulo: 'Registrar el sueldo de una persona de la oficina',
+      cuando: 'Cada vez que se le paga: por semana, por quincena o por mes.',
+      pasos: [
+        'En **Pagos de la oficina**, toca [[Registrar pago]] y elige a la persona y sus días.',
+        'Escribe su sueldo de esos días, antes de descuentos: las tardanzas y los permisos se restan solos. A quien cobra con recibo por honorarios no se le resta nada aquí.',
+        'Si los días ya pasaron, contesta si ya se depositó. El que falta le llega a Tesorería; el que ya se depositó, no.',
+        'A quien cobra con recibo por honorarios le paga su recibo: su sueldo se registra igual, solo para el costeo. Si unos días de antes de sus recibos se le depositaron como sueldo, elige «Ya se depositó» y ningún recibo los paga otra vez.',
+      ],
+    },
+    {
       titulo: 'Permisos, tardanzas, observaciones, planillas y costeo',
       cuando: 'Cuando hace falta, y cada mes.',
       pasos: [
         'En **Permisos**, [[Registrar permiso]]: se justifica con horas extras reservadas; lo que no, se descuenta.',
         'En **Tardanzas**, [[Justificar]] la de quien llegó tarde con permiso, con su motivo: la marca queda y deja de contar para el descuento.',
         'En **Observaciones**, [[Registrar observación]]. No se borran: se anulan con su motivo.',
-        'En **Planillas**, [[Importar del Excel]] la planilla del mes y [[Cerrar planilla]]. En **Costeo por código**, [[Cargar horas]] las que no vienen del reporte diario. En **Pagos de la oficina**, [[Registrar pago]].',
+        'En **Planillas**, [[Importar del Excel]] la planilla del mes y [[Cerrar planilla]]. En **Costeo por código**, [[Cargar horas]] las que no vienen del reporte diario.',
       ],
     },
   ],

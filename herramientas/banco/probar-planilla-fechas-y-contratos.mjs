@@ -178,6 +178,7 @@ try {
     await r.v.locator('input[name="desde"]').fill(`${mes}-01`)
     await r.v.locator('input[name="monto"]').fill('1200')
     await r.v.locator('input[name="aportes"]').fill('0')
+    await r.v.locator('select[name="deposito"]').selectOption('falta')
     await r.v.getByRole('button', { name: 'Registrar' }).click()
     const error = await esperarVentana(pagina)
     comprobar(!error, `RR. HH. le registra la quincena${error ? `: ${error}` : ''}`)
