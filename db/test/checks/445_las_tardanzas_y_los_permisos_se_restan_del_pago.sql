@@ -66,8 +66,8 @@ select set_config('prueba.j1', gen_random_uuid()::text, true);
 select set_config('prueba.x2', gen_random_uuid()::text, true);
 select set_config('prueba.r4', gen_random_uuid()::text, true);
 -- Cinco días seguidos del mismo mes, ya pasados: los de esta semana o, en los
--- primeros días del mes, los del mes anterior.
-select set_config('prueba.base', (case when extract(day from (now() at time zone 'America/Lima')::date) >= 7
+-- primeros cinco días del mes, los últimos del mes anterior.
+select set_config('prueba.base', (case when extract(day from (now() at time zone 'America/Lima')::date) >= 6
                                        then (now() at time zone 'America/Lima')::date
                                        else date_trunc('month', (now() at time zone 'America/Lima')::date)::date end)::text, true);
 select set_config('prueba.d1', (current_setting('prueba.base')::date - 1)::text, true);
@@ -76,11 +76,21 @@ select set_config('prueba.d3', (current_setting('prueba.base')::date - 3)::text,
 select set_config('prueba.d4', (current_setting('prueba.base')::date - 4)::text, true);
 select set_config('prueba.d5', (current_setting('prueba.base')::date - 5)::text, true);
 select set_config('prueba.mes', date_trunc('month', current_setting('prueba.d1')::date)::date::text, true);
+-- El reporte se sube hasta 7 días después (migración 20261014201000), y el 4 y el
+-- 5 de cada mes los primeros de esos cinco días ya pasaron ese plazo. Esos dos
+-- días, los reportes se suben corridos (1 o 2 días más cerca de hoy) y después
+-- vuelven a su fecha; los demás días no se corre nada.
+select set_config('prueba.corre', greatest((now() at time zone 'America/Lima')::date - 7
+                                           - current_setting('prueba.d5')::date, 0)::text, true);
 
 create or replace function pg_temp.como(p_clave text) returns void language plpgsql as $$
 begin
   perform test.como_usuario(current_setting('prueba.' || p_clave)::uuid);
 end $$;
+-- El día en que se sube el reporte de uno de los cinco días.
+create or replace function pg_temp.sube(p_dia text) returns date language sql as $$
+  select current_setting('prueba.' || p_dia)::date + current_setting('prueba.corre')::int;
+$$;
 -- Lo que falta restar (positivo) o devolver (negativo) a alguien, por concepto,
 -- leído como lo lee RR. HH.
 create or replace function pg_temp.falta(p_quien text, p_concepto text) returns numeric language sql as $$
@@ -126,19 +136,32 @@ begin
     ('d3', format('[{"descripcion": "Armado", "avance": 30, "personal": [{"trabajador_id": "%s", "horas": 6}]}]', current_setting('prueba.juan'))::jsonb),
     ('d1', format('[{"descripcion": "Pintura", "avance": 40, "personal": [{"trabajador_id": "%s", "horas": 8}]}]', current_setting('prueba.juan'))::jsonb)
   loop
-    v := public.registrar_reporte_diario(gen_random_uuid(), current_setting('prueba.' || d)::date, 'CHK445_A', 'Tolva de la unidad A',
+    v := public.registrar_reporte_diario(gen_random_uuid(), pg_temp.sube(d), 'CHK445_A', 'Tolva de la unidad A',
            'Trabajo del día en la tolva.', r, null, null);
     perform set_config('prueba.r_a_' || d, v::text, true);
   end loop;
-  v := public.registrar_reporte_diario(gen_random_uuid(), current_setting('prueba.d4')::date, 'CHK445_B', 'Bastidor de la unidad B',
+  v := public.registrar_reporte_diario(gen_random_uuid(), pg_temp.sube('d4'), 'CHK445_B', 'Bastidor de la unidad B',
          'Armado del bastidor.',
          format('[{"descripcion": "Armado", "avance": 10, "personal": [{"trabajador_id": "%s", "horas": 2}]}]', current_setting('prueba.juan'))::jsonb, null, null);
   perform set_config('prueba.r_b_d4', v::text, true);
-  v := public.registrar_reporte_diario(gen_random_uuid(), current_setting('prueba.d2')::date, 'CHK445_B', 'Bastidor de la unidad B',
+  v := public.registrar_reporte_diario(gen_random_uuid(), pg_temp.sube('d2'), 'CHK445_B', 'Bastidor de la unidad B',
          'Armado del bastidor.',
          format('[{"descripcion": "Montaje del piso", "avance": 20, "personal": [{"trabajador_id": "%s", "horas": 8}]}]', current_setting('prueba.juan'))::jsonb, null, null);
   perform set_config('prueba.r_b_d2', v::text, true);
   reset role;
+  -- Los que se subieron corridos vuelven a su fecha, antes de que nadie los valide.
+  if current_setting('prueba.corre')::int > 0 then
+    set local session_replication_role = replica;
+    update public.tareos t set fecha = t.fecha - current_setting('prueba.corre')::int
+      from public.reporte_diario_personal l join public.reportes_diarios r on r.id = l.reporte_id
+     where l.id = t.reporte_linea_id and r.codigo_interno in ('CHK445_A', 'CHK445_B');
+    update public.reporte_diario_personal l set fecha = l.fecha - current_setting('prueba.corre')::int
+      from public.reportes_diarios r
+     where r.id = l.reporte_id and r.codigo_interno in ('CHK445_A', 'CHK445_B');
+    update public.reportes_diarios set fecha = fecha - current_setting('prueba.corre')::int
+     where codigo_interno in ('CHK445_A', 'CHK445_B');
+    set local session_replication_role = origin;
+  end if;
 end $$;
 
 -- Gerencia y RR. HH. validan todo menos el d1 (ese entra en la segunda planilla).
