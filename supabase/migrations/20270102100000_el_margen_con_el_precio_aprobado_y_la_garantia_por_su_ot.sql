@@ -34,18 +34,20 @@
 --    fija en esas OT iban al código de la unidad: la merma de la garantía
 --    reemplazaba a la de fabricación y los dos presupuestos se sumaban. Desde
 --    aquí los dos van con `codigo_de_costeo_de_la_ot`, como los gastos de la OT,
---    y con ellos el material despachado para esa OT sin un código escrito: es
---    sobre lo que se calcula la merma.
+--    y con ellos lo que el almacén saca para esa OT, sobre lo que se calcula la
+--    merma: al elegir el vehículo, el almacén solo escribe el código de la
+--    unidad, y se lo llevaba ella. Lo que sale con un RQ, o con otro código, va
+--    donde dice.
 --    El estado de cuenta de los contratistas tenía lo mismo con el número de OT:
 --    al abrir una garantía, el trabajo de fabricación pasaba a mostrar esa OT.
 --
 -- 3. Lo que vuelve al proveedor sin reposición seguía contando como comprado, y
 --    en la OC de dos códigos lo cargaba uno solo: al volver a la lista de lo que
 --    falta comprar, su insumo se separa de la línea, y la línea entera quedaba
---    para el código que seguía en ella. Las compras del código van desde aquí sin lo
---    devuelto. Las compras no suman al costo; el IGV de la boleta de una parte,
---    sí, y va con la misma cuenta. El descuento de una nota de crédito no cambia:
---    es dinero que se dejó de pagar, y se reparte entero entre lo que quedó.
+--    para el código que seguía en ella. Las compras del código van desde aquí sin
+--    lo devuelto. No suman al costo; el IGV de la boleta de una parte, sí: ese
+--    IGV ya se pagó y no se recupera, y se reparte entero entre lo que quedó de
+--    la OC. El descuento de una nota de crédito no cambia.
 --
 -- 4. `codigo_interno_lineas` guarda un solo plan (`plan_cache_mode`): en una
 --    conexión nueva, Postgres la planificaba otra vez en cada una de las
@@ -53,8 +55,8 @@
 --
 -- Nadie gana ni pierde un permiso, ninguna columna cambia y no se toca ninguna
 -- fila. Con todas las cotizaciones aprobadas y sin OT de garantía ni de
--- mantenimiento (así está producción el 23/12/2026) solo cambian las compras de
--- las OC con algo devuelto que no se repone.
+-- mantenimiento (así está producción el 23/12/2026) solo cambian las compras y
+-- el IGV de las OC con algo devuelto que no se repone; ese día no hay ninguna.
 -- =============================================================================
 
 -- 0. La guarda: se reescriben enteras, así que tienen que ser las que conoce el repositorio ----------
@@ -65,7 +67,7 @@ do $$
 declare
   conocidas constant jsonb := '{
     "margen_ot(uuid)": ["31a5d97beec1781a0967f69640473dee", "a3875ae517abdda41e79fe6f19ff145e"],
-    "codigo_interno_lineas(text,boolean)": ["0a1ace0146220c80018ec2d41526616e", "19e3a23af2cefc53d5bea74f472f5d48"],
+    "codigo_interno_lineas(text,boolean)": ["0a1ace0146220c80018ec2d41526616e", "9009bc25620f82a8a3ec6c6f3104bfd0"],
     "codigos_internos_costo_calculado(text)": ["bb161aca193fc68361cee063d7d22d72", "aecb7f59c97d7bf9f0ead27b83715d35"],
     "codigo_interno_lo_vendido(text)": ["043e0d1a3af3344c82682960b743b71f", "29d1c91585919dd8a70d992b13158da3"],
     "cotizaciones_para_facturar()": ["324b09d17d3f2e40ccc21a7924fd5791", "240707bfae4bb3555508f3d6d6b0721c"],
@@ -73,7 +75,7 @@ declare
     "estado_de_cuenta_contratistas(date)": ["c11d4303ea1b8d1daaf0383aedc9d613", "16b9fbb5022d68ea24797cee1195e738"],
     "confirmar_igv_cotizacion(uuid,boolean)": ["4d09f22eef99e4bf8e84b471d1779bfb", "242bc5aa1593b5fe24976d72e5306d0a"],
     "codigo_interno_recorrido(text)": ["3560c133732a6ff3ee8b64e044814868", "33055cded4c6f2b278fc607d87b0c572"],
-    "codigo_interno_lineas_igv_de_parte(text)": ["d2d5e275f22c29843d4057051224c551", "3c99f1bcddcb208730e3581bcd0fbe2e"]
+    "codigo_interno_lineas_igv_de_parte(text)": ["d2d5e275f22c29843d4057051224c551", "42895f1f84f350449bb3a4c3e1f17ec6"]
   }';
   firma text;
   huella text;
@@ -277,12 +279,17 @@ begin
     select 'MANO_OBRA_SIN_COSTO', e.codigo, e.fecha, e.horas, null::numeric, e.trabajador_id, e.reporte_id, e.trabajo_id, e.labor from espera e
   ), salida_base as (
     select m.id, m.registrado_en, m.material_id, m.precio_unitario, m.moneda, m.documento_referencia, rq.numero as rq_numero,
-           -- Lo despachado para una garantía o un mantenimiento, sin un código escrito,
-           -- es de su OT y no de la unidad: el mismo código donde va su merma.
-           public.normalizar_codigo_interno(coalesce(m.codigo_interno, rq.codigo_interno,
-                                                     case when ot.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO')
+           -- Lo que salió para la OT de una garantía o un mantenimiento es de esa OT y no
+           -- de la unidad: el mismo código donde va su merma. Al elegir el vehículo, el
+           -- almacén escribe solo el código de la unidad; con otro código o con un RQ,
+           -- manda ese.
+           public.normalizar_codigo_interno(coalesce(case when ot.tipo_trabajo in ('GARANTIA', 'MANTENIMIENTO')
+                                                           and m.requerimiento_linea_id is null
+                                                           and (m.codigo_interno is null
+                                                                or public.normalizar_codigo_interno(m.codigo_interno)
+                                                                   = public.normalizar_codigo_interno(uo.codigo_interno))
                                                           then public.codigo_de_costeo_de_la_ot(ot.tipo_trabajo::text, ot.numero, null) end,
-                                                     u.codigo_interno, uo.codigo_interno,
+                                                     m.codigo_interno, rq.codigo_interno, u.codigo_interno, uo.codigo_interno,
                                                      case when m.unidad_id is null then m.codigo_unidad end)) as codigo,
            greatest(m.cantidad - coalesce((select sum(x.cantidad) from public.movimientos_materiales x
                                             where x.devolucion_de = m.id), 0), 0)::numeric as cantidad,
@@ -1202,11 +1209,11 @@ begin
     select x.id, x.numero_documento, x.fecha_emision, x.igv, c.moneda,
            public.nombre_de_oc(c.numero, c.referencia) as compra,
            coalesce(r.codigo, public.normalizar_codigo_interno(c.codigo_interno)) as codigo,
-           -- Lo devuelto que no se repone cuenta en toda la OC y en ningún código: su
-           -- IGV vuelve con su dinero, y no lo carga el otro código.
-           sum((d.cantidad - coalesce(v.cantidad, 0)) * d.precio_unitario * coalesce(r.parte, 1))::numeric as importe,
-           bool_or(bool_or(v.cantidad is not null)) over (partition by x.id) as con_devuelto,
-           sum(sum(d.cantidad * d.precio_unitario * coalesce(r.parte, 1))) over (partition by x.id)::numeric as base
+           sum(d.cantidad * d.precio_unitario * coalesce(r.parte, 1))::numeric as pedido,
+           sum(sum(d.cantidad * d.precio_unitario * coalesce(r.parte, 1))) over (partition by x.id)::numeric as pedido_en_todo,
+           sum((d.cantidad - coalesce(v.cantidad, 0)) * d.precio_unitario * coalesce(r.parte, 1))::numeric as quedo,
+           sum(sum((d.cantidad - coalesce(v.cantidad, 0)) * d.precio_unitario * coalesce(r.parte, 1)))
+             over (partition by x.id)::numeric as quedo_en_todo
       from parte x
       join public.ordenes_compra_materiales c on c.id = x.orden_compra_id
       join public.orden_compra_material_detalles d on d.orden_compra_id = c.id and d.precio_unitario is not null
@@ -1215,6 +1222,13 @@ begin
      where x.igv > 0
      group by x.id, x.numero_documento, x.fecha_emision, x.igv, c.moneda, c.id, c.numero, c.referencia,
               coalesce(r.codigo, public.normalizar_codigo_interno(c.codigo_interno))
+  ), repartido as (
+    -- El IGV ya se pagó y no se recupera: se reparte entero entre lo que quedó de la OC,
+    -- sin lo devuelto que no se repone (20270102100000). Si volvió todo, como se pidió.
+    select l.*, case when l.quedo_en_todo > 0 then l.quedo else l.pedido end as importe,
+           case when l.quedo_en_todo > 0 then l.quedo_en_todo else l.pedido_en_todo end as base,
+           l.quedo_en_todo > 0 and l.quedo_en_todo < l.pedido_en_todo as con_devuelto
+      from linea l
   )
   select l.codigo, 'MATERIALES'::text, l.fecha_emision,
          ('IGV de la boleta ' || l.numero_documento || ' (una parte)')::text,
@@ -1226,10 +1240,10 @@ begin
          1::numeric, null::text, null::numeric,
          round(l.igv * l.importe / l.base, 2), l.moneda::text, round(l.igv * l.importe / l.base, 2),
          0, l.compra::text, l.id
-    from linea l
+    from repartido l
    where l.codigo is not null and l.importe > 0 and l.base > 0
      and (public.normalizar_codigo_interno(p_codigo) is null or l.codigo = public.normalizar_codigo_interno(p_codigo));
 end;
 $function$;
 comment on function public.codigo_interno_lineas_igv_de_parte(text) is
-  'El IGV de la boleta de una parte de la OC en cada código: lo de la OC que quedó en ese código sobre toda la OC, sin lo devuelto al proveedor que no se repone (20270102100000). La llama codigo_interno_lineas, no la gente.';
+  'El IGV de la boleta de una parte de la OC, repartido entero entre los códigos según lo que les quedó de la OC, sin contar lo devuelto al proveedor que no se repone (20270102100000). La llama codigo_interno_lineas, no la gente.';

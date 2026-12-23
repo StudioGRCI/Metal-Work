@@ -1783,14 +1783,16 @@ leer sale con «—» y lo dice; nunca como si fuera cero.
   funciones que ya exigen su permiso. Comprobado con el check `620`.
 - La misma migración carga la merma y el presupuesto de cada OT al código con
   que se costea: los de una garantía o un mantenimiento van a «OT N», no a la
-  unidad fabricada, lo mismo que lo que almacén le despacha a esa OT, y el
-  estado de cuenta de los contratistas nombra la OT de cada código. No cambia
-  quién los fija ni quién los lee. Comprobado con los checks `621` y `559`.
+  unidad fabricada. También lo que Almacén saca para esa OT al elegir el
+  vehículo; lo que sale con un RQ o con otro código va donde dice. El estado de
+  cuenta de los contratistas nombra la OT de cada código. No cambia quién los
+  fija ni quién los lee. Comprobado con los checks `621` y `559`.
 - Y lo que vuelve al proveedor sin reposición deja de contar como comprado en
   el Costeo, en el gasto y en las compras del código: en la OC de dos códigos lo
-  cargaba entero el que seguía en la línea. El IGV de la boleta de una parte va
-  con la misma cuenta (`compras_devueltas_sin_reponer`, interna). Nadie gana ni
-  pierde un permiso. Comprobado con el check `622`.
+  cargaba entero el que seguía en la línea. El IGV de la boleta de una parte,
+  que no se recupera, se reparte entero entre lo que quedó de la OC. Lo cuenta
+  `compras_devueltas_sin_reponer`, interna. Nadie gana ni pierde un permiso.
+  Comprobado con el check `622`.
 - `ordenes_trabajo` no guarda un monto de cotización. Lo que Tesorería cobra
   sale de la factura de venta (`facturas_venta`), no de la cotización.
 - La cotización de venta no se arma ni se costea dentro de la aplicación. Se

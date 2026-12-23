@@ -12,6 +12,9 @@
 --      presupuestos se suman, como antes.
 --   5. La OT anulada no cuenta.
 --   6. Quien no pide la mano de obra (Requerimientos) no recibe la merma.
+--   7. La unidad ya entregada vuelve por garantía y Almacén le da material
+--      eligiendo el vehículo: va a la garantía, con su merma. Lo que sale con el
+--      código de otra unidad o por un RQ de la unidad va donde dice.
 --
 -- Cada paso con la cuenta del puesto —nunca ADMIN— y `set local role
 -- authenticated`; el armazón (las OT y el kardex) se pone como dueño. Termina en
@@ -29,7 +32,7 @@ do $$
 declare v text; v_id uuid; v_m uuid; v_uni uuid; v_sin uuid; v_cli uuid;
         v_sede uuid := (select id from public.sedes where codigo = 'QA621');
 begin
-  foreach v in array array['ADMIN', 'GERENTE', 'ADMINISTRACION', 'DISENO', 'REQUERIMIENTOS'] loop
+  foreach v in array array['ADMIN', 'GERENTE', 'ADMINISTRACION', 'DISENO', 'REQUERIMIENTOS', 'ALMACENERO'] loop
     v_id := test.crear_usuario(initcap(v), 'Check 621', lower(v) || '.621@prueba.local', v, v_sede);
     perform set_config('prueba.' || lower(v), v_id::text, true);
   end loop;
@@ -150,6 +153,80 @@ begin
   perform test.afirmar(not exists (select 1 from public.codigo_interno_gasto('OT 62102-2027') g where g.fuente = 'MERMA'),
     'Requerimientos no recibe la merma');
   reset role;
+end $$;
+
+-- 7. La salida de siempre: Almacén elige el vehículo, que está en el taller por
+--    garantía, y el sistema escribe el código de la unidad.
+alter table storage.objects enable row level security;
+grant select, insert, delete on storage.objects to authenticated;
+create or replace function pg_temp.sacar(p_cantidad numeric, p_unidad uuid, p_codigo text, p_linea uuid) returns void language plpgsql as $$
+declare v uuid := gen_random_uuid(); v_foto text;
+begin
+  perform pg_temp.como('almacenero');
+  set local role authenticated;
+  v_foto := auth.uid()::text || '/' || v || '.jpg';
+  insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+  values ('evidencias-almacen', v_foto, auth.uid(), auth.uid()::text, '{"mimetype": "image/jpeg", "size": 2048}');
+  perform public.registrar_salida_material(v, pg_temp.id('material'), p_cantidad, p_unidad, p_codigo, 'Para el trabajo del taller', 'Técnico de prueba', v_foto, p_linea);
+  reset role;
+end $$;
+do $$
+declare v_uni uuid; v_id uuid; v_unidad text; v_ot text;
+begin
+  perform pg_temp.como('admin');
+  insert into public.unidades (cliente_id, codigo_interno, placa, tipo_vehiculo)
+  select cliente_id, 'QA621_C_27/03', 'QC1-621', 'CAMION' from public.unidades where codigo_interno = 'QA621_A_27/01' returning id into v_uni;
+  set local session_replication_role = replica;
+  insert into public.ordenes_trabajo (numero, cliente_id, unidad_id, sede_id, tipo_trabajo, prioridad, descripcion, estado)
+  select x.numero, u.cliente_id, u.id, (select id from public.sedes where codigo = 'QA621'), x.tipo::public.tipo_trabajo_ot, 'NORMAL', 'Prueba 621', x.estado::public.estado_ot
+    from public.unidades u cross join (values ('62105-2027', 'FABRICACION', 'ENTREGADA'), ('62106-2027', 'GARANTIA', 'APROBADA')) x(numero, tipo, estado)
+   where u.id = v_uni;
+  insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
+  values ('CHK621-2', 'Disco de prueba 621',
+          (select id from public.categorias_material where activo and almacen = 'CONSUMIBLES' and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1),
+          (select id from public.unidades_medida where codigo = 'UND')) returning id into v_id;
+  insert into public.movimientos_materiales (id, tipo, material_id, cantidad, origen, documento_referencia, registrado_por, precio_unitario, moneda, registrado_en)
+  values (gen_random_uuid(), 'INGRESO', v_id, 100, 'SALDO_INICIAL', 'Saldo de la prueba', current_setting('prueba.admin')::uuid, 10, 'PEN', now() - interval '1 day');
+  set local session_replication_role = origin;
+  perform set_config('prueba.material', v_id::text, true);
+  perform set_config('prueba.gar2', (select id::text from public.ordenes_trabajo where numero = '62106-2027'), true);
+
+  perform pg_temp.sacar(8, v_uni, null, null);
+  perform test.afirmar((select m.codigo_interno = 'QA621_C_27/03' and m.orden_id = pg_temp.id('gar2')
+                          from public.movimientos_materiales m where m.material_id = v_id and m.tipo = 'SALIDA'),
+    'la salida lleva el código de la unidad y la OT de la garantía, la única abierta');
+  perform pg_temp.fijar('gar2', 40, 500);
+  set local role authenticated;
+  v_unidad := pg_temp.de('QA621_C_27/03');
+  v_ot := pg_temp.de('OT 62106-2027');
+  reset role;
+  perform test.afirmar(coalesce(v_unidad, '') not like '%80.00%' and v_ot = '32.00 · 112.00 · 500.00 · t',
+    'los 80 y su merma van a la garantía, no a la unidad: ' || coalesce(v_unidad, 'sin costo') || ' / ' || v_ot);
+
+  -- Con un RQ de la unidad, o con el código de otra, manda lo escrito.
+  v_id := gen_random_uuid();
+  perform pg_temp.como('requerimientos');
+  set local role authenticated;
+  perform public.emitir_requerimiento(v_id, 'OPERACION', (select id from public.areas where codigo = 'MTZ'), 'QA621_C_27/03', 'Repuesto de la unidad', null,
+    jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('material'), 'cantidad', 3)));
+  reset role;
+  perform pg_temp.como('almacenero');
+  set local role authenticated;
+  perform public.rq_revisar_stock(v_id, '[{"item": 1, "en_stock": 3}]'::jsonb, null);
+  reset role;
+  perform pg_temp.sacar(3, v_uni, null, (select l.id from public.requerimiento_lineas l where l.requerimiento_id = v_id));
+  perform pg_temp.sacar(2, null, 'QA621_A_27/01', null);
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  v_unidad := pg_temp.de('QA621_C_27/03');
+  v_ot := pg_temp.de('OT 62106-2027');
+  reset role;
+  perform test.afirmar(v_unidad = '0 · 30.00 · sin presupuesto · f' and v_ot = '32.00 · 112.00 · 500.00 · t',
+    'lo del RQ de la unidad es de la unidad: ' || v_unidad || ' / ' || v_ot);
+  set local role authenticated;
+  v_unidad := pg_temp.de('QA621_A_27/01');
+  reset role;
+  perform test.afirmar(v_unidad = '51.00 · 1071.00 · 40000.00 · t', 'y lo que sale con el código de otra unidad, de esa: ' || v_unidad);
 end $$;
 
 -- El plan de las líneas del costeo es uno solo desde la primera llamada. Un

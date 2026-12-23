@@ -1,16 +1,21 @@
 -- Lo que vuelve al proveedor y no se repone no cuenta como comprado (migración
 -- 20270102100000). Una OC de 7 discos a S/ 5 y 2 pernos a S/ 10 (S/ 55): 4 discos son
 -- del código A, y 3 discos y los 2 pernos, del B. Una parte llega con la boleta
--- B001-6221 por S/ 32.45, que trae S/ 4.95 de IGV (9 céntimos por cada sol de la OC).
+-- B001-6221 por S/ 32.45, que trae S/ 4.95 de IGV. Ese IGV se pagó y no se recupera
+-- (20261022210000): siempre suma S/ 4.95 entre los dos.
 --
 --   1. Recién llegada: A, S/ 20 de compras y S/ 1.80 de IGV; B, S/ 35 y S/ 3.15.
 --   2. Vuelven 2 discos y el proveedor los repone: no cambia nada.
 --   3. Al final no los repone: los 2 vuelven a la lista de Logística y salen de B.
---      A, que no pierde ningún disco, no cambia. Antes A subía a S/ 28.
---   4. Vuelven los 2 pernos, la línea entera: B queda con su disco.
+--      Las compras de A, que no pierde ningún disco, no cambian (antes subían a
+--      S/ 28), y el IGV se reparte entre los S/ 45 que quedaron: 20 y 25.
+--   4. Vuelven los 2 pernos, la línea entera: B queda con su disco, y el IGV se
+--      reparte entre S/ 25 (antes se perdía la parte de los pernos).
 --   5. Logística compra otra vez lo devuelto en otra OC: las compras de los dos
 --      vuelven a lo del principio, S/ 55 en total por lo que de verdad hay.
---   6. La OC de un solo código que vuelve entera sigue a la vista, en cero.
+--   6. Una OC de un solo código, con parte devuelta antes de que llegue su boleta:
+--      el IGV va entero al código. Si vuelve todo, la OC sigue a la vista, en cero,
+--      y su IGV también, porque se pagó.
 --   7. La cuenta es la de cada línea (`cuenta_de_la_linea_de_compra`) y nadie la
 --      pide de afuera.
 --
@@ -35,7 +40,7 @@ begin
     perform set_config('prueba.' || lower(split_part(v, ':', 1)), v_id::text, true);
   end loop;
   perform test.afirmar((select count(*) from public.usuarios where apellidos = 'Check 622') = 5, 'los cinco usuarios del check, uno por puesto');
-  foreach v in array array['rq_a', 'rq_b', 'rq_c', 'oc', 'oc2', 'oc3', 'boleta', 'dev1', 'dev2', 'dev3'] loop
+  foreach v in array array['rq_a', 'rq_b', 'rq_c', 'oc', 'oc2', 'oc3', 'boleta', 'boleta3', 'dev1', 'dev2', 'dev3', 'dev4'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.area', (select id::text from public.areas where codigo = 'MTZ'), true);
@@ -134,14 +139,28 @@ begin
   perform public.devolver_al_proveedor(pg_temp.id(p_dev), v_ing, p_cantidad, 'GR-622', 'Llegaron con fisuras', p_se_repone);
   reset role;
 end $$;
--- «compras · líneas · IGV de la boleta» de un código en el Costeo, como lo lee Gerencia.
+-- Logística anexa a una OC la boleta de una parte, como `registrarDocumentoCompra`.
+create or replace function pg_temp.anexar(p_doc text, p_oc text, p_numero text, p_monto numeric) returns void language plpgsql as $$
+declare v_ruta text := 'compra/' || pg_temp.id(p_oc) || '/' || pg_temp.id(p_doc) || '.pdf';
+begin
+  perform pg_temp.como('comprador');
+  set local role authenticated;
+  insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+  values ('documentos-compras', v_ruta, auth.uid(), auth.uid()::text, '{"mimetype": "application/pdf", "size": 2048}');
+  insert into public.documentos_compra_material (id, orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes,
+                                                 subido_por, numero_documento, fecha_emision, monto_de_la_parte, parte_trae_igv)
+  values (pg_temp.id(p_doc), pg_temp.id(p_oc), 'COMPROBANTE', 'boleta.pdf', v_ruta, 'application/pdf', 2048,
+          public.usuario_actual(), p_numero, current_setting('prueba.hoy')::date, p_monto, true);
+  reset role;
+end $$;
+-- «compras · líneas · IGV de las boletas» de un código en el Costeo, como lo lee Gerencia.
 create or replace function pg_temp.ve(p_codigo text) returns text language plpgsql as $$
 declare v text;
 begin
   perform pg_temp.como('gerente');
   set local role authenticated;
   select concat_ws(' · ', coalesce(sum(c.monto) filter (where c.fuente = 'COMPRAS'), 0), coalesce(sum(c.cantidad) filter (where c.fuente = 'COMPRAS'), 0),
-                   coalesce(sum(c.monto) filter (where c.concepto = 'IGV de la boleta B001-6221 (una parte)'), 0))
+                   coalesce(sum(c.monto) filter (where c.concepto like 'IGV de la boleta B001-622_ (una parte)'), 0))
     into v from public.codigo_interno_costeo(p_codigo) c;
   reset role;
   return v;
@@ -159,24 +178,13 @@ grant execute on all functions in schema pg_temp to authenticated;
 
 -- ============================================ 1. Una OC de dos códigos, recién llegada
 do $$
-declare v_ruta text;
 begin
   perform pg_temp.pedir('rq_a', 'CHK622_A', jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('disco'), 'cantidad', 4)));
   perform pg_temp.pedir('rq_b', 'CHK622_B', jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('disco'), 'cantidad', 3),
                                                              jsonb_build_object('material_id', pg_temp.id('perno'), 'cantidad', 2)));
   perform pg_temp.comprar('oc', jsonb_build_array(pg_temp.linea('disco', 5, array['rq_a', 'rq_b']), pg_temp.linea('perno', 10, array['rq_b'])));
   perform pg_temp.recibir('oc');
-  -- Logística anexa la boleta de una parte, como `registrarDocumentoCompra`.
-  v_ruta := 'compra/' || pg_temp.id('oc') || '/' || pg_temp.id('boleta') || '.pdf';
-  perform pg_temp.como('comprador');
-  set local role authenticated;
-  insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
-  values ('documentos-compras', v_ruta, auth.uid(), auth.uid()::text, '{"mimetype": "application/pdf", "size": 2048}');
-  insert into public.documentos_compra_material (id, orden_compra_id, tipo, nombre_archivo, ruta_storage, mime_type, tamano_bytes,
-                                                 subido_por, numero_documento, fecha_emision, monto_de_la_parte, parte_trae_igv)
-  values (pg_temp.id('boleta'), pg_temp.id('oc'), 'COMPROBANTE', 'boleta.pdf', v_ruta, 'application/pdf', 2048,
-          public.usuario_actual(), 'B001-6221', current_setting('prueba.hoy')::date, 32.45, true);
-  reset role;
+  perform pg_temp.anexar('boleta', 'oc', 'B001-6221', 32.45);
   perform test.afirmar(pg_temp.ve('CHK622_A') = '20.00 · 1 · 1.80', 'A: 4 discos y su IGV: ' || pg_temp.ve('CHK622_A'));
   perform test.afirmar(pg_temp.ve('CHK622_B') = '35.00 · 2 · 3.15', 'B: 3 discos, 2 pernos y su IGV: ' || pg_temp.ve('CHK622_B'));
   perform test.afirmar(pg_temp.dice('CHK622_A', 'COMPRAS') = '—', 'sin nada devuelto, la compra no trae nota');
@@ -197,11 +205,11 @@ begin
                           from public.requerimiento_lineas l join public.requerimientos r on r.id = l.requerimiento_id
                          where l.recompra_por = pg_temp.id('dev1')),
     'los 2 discos vuelven a la lista de Logística, en el RQ de B');
-  perform test.afirmar(pg_temp.ve('CHK622_A') = '20.00 · 1 · 1.80', 'A no carga con lo que se devolvió: ' || pg_temp.ve('CHK622_A'));
-  perform test.afirmar(pg_temp.ve('CHK622_B') = '25.00 · 2 · 2.25', 'B queda con 1 disco y los pernos: ' || pg_temp.ve('CHK622_B'));
+  perform test.afirmar(pg_temp.ve('CHK622_A') = '20.00 · 1 · 2.20', 'A no carga con lo que se devolvió: ' || pg_temp.ve('CHK622_A'));
+  perform test.afirmar(pg_temp.ve('CHK622_B') = '25.00 · 2 · 2.75', 'B queda con 1 disco y los pernos: ' || pg_temp.ve('CHK622_B'));
   perform test.afirmar(pg_temp.dice('CHK622_B', 'COMPRAS') = 'Sin lo devuelto al proveedor que no se repone', 'y la compra lo dice');
   perform test.afirmar(pg_temp.dice('CHK622_B', 'MATERIALES')
-      = 'Pagó IGV que no se recupera: 45.45 % va a este código, lo de la OC que es suyo, sin lo devuelto al proveedor',
+      = 'Pagó IGV que no se recupera: 55.56 % va a este código, lo de la OC que es suyo, sin lo devuelto al proveedor',
     'el IGV también: ' || pg_temp.dice('CHK622_B', 'MATERIALES'));
 end $$;
 
@@ -209,7 +217,7 @@ end $$;
 do $$
 begin
   perform pg_temp.devolver('dev2', 'oc', 'perno', 2, false);
-  perform test.afirmar(pg_temp.ve('CHK622_A') = '20.00 · 1 · 1.80' and pg_temp.ve('CHK622_B') = '5.00 · 1 · 0.45',
+  perform test.afirmar(pg_temp.ve('CHK622_A') = '20.00 · 1 · 3.96' and pg_temp.ve('CHK622_B') = '5.00 · 1 · 0.99',
     'sin los pernos, B queda con su disco y A igual: ' || pg_temp.ve('CHK622_A') || ' / ' || pg_temp.ve('CHK622_B'));
 end $$;
 
@@ -217,7 +225,7 @@ end $$;
 do $$
 begin
   perform pg_temp.comprar('oc2', jsonb_build_array(pg_temp.linea('disco', 5, array['rq_a', 'rq_b']), pg_temp.linea('perno', 10, array['rq_b'])));
-  perform test.afirmar(pg_temp.ve('CHK622_A') = '20.00 · 1 · 1.80' and pg_temp.ve('CHK622_B') = '35.00 · 3 · 0.45',
+  perform test.afirmar(pg_temp.ve('CHK622_A') = '20.00 · 1 · 3.96' and pg_temp.ve('CHK622_B') = '35.00 · 3 · 0.99',
     'con la otra OC, las compras vuelven a sumar lo que de verdad hay: ' || pg_temp.ve('CHK622_A') || ' / ' || pg_temp.ve('CHK622_B'));
   -- Requerimientos ve lo mismo en las compras del código.
   perform pg_temp.como('requerimientos');
@@ -234,8 +242,13 @@ begin
   perform pg_temp.comprar('oc3', jsonb_build_array(pg_temp.linea('perno', 10, array['rq_c'])));
   perform pg_temp.recibir('oc3');
   perform test.afirmar(pg_temp.ve('CHK622_C') = '60.00 · 1 · 0', 'C compró 6 pernos: ' || pg_temp.ve('CHK622_C'));
-  perform pg_temp.devolver('dev3', 'oc3', 'perno', 6, false);
-  perform test.afirmar(pg_temp.ve('CHK622_C') = '0.00 · 1 · 0'
+  -- Vuelven 4 y después llega la boleta de una parte, por S/ 35.40: S/ 5.40 de IGV.
+  perform pg_temp.devolver('dev3', 'oc3', 'perno', 4, false);
+  perform pg_temp.anexar('boleta3', 'oc3', 'B001-6222', 35.40);
+  perform test.afirmar(pg_temp.ve('CHK622_C') = '20.00 · 1 · 5.40' and pg_temp.dice('CHK622_C', 'MATERIALES') = 'Pagó IGV que no se recupera: todo va a este código',
+    'quedan 2, y el IGV de la boleta no se pierde: ' || pg_temp.ve('CHK622_C'));
+  perform pg_temp.devolver('dev4', 'oc3', 'perno', 2, false);
+  perform test.afirmar(pg_temp.ve('CHK622_C') = '0.00 · 1 · 5.40'
       and pg_temp.dice('CHK622_C', 'COMPRAS') = 'Sin lo devuelto al proveedor que no se repone',
     'devueltos todos, la OC sigue a la vista, en cero y con su nota: ' || pg_temp.ve('CHK622_C'));
 end $$;
