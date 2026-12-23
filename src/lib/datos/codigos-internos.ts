@@ -94,12 +94,12 @@ export const SIN_MANO_OBRA_SUBCONTRATADA: ManoObraSubcontratada = {
 
 /**
  * Lo que el resumen no trae y sale de `codigos_internos_costo` (migración
- * 20261017300000): el recargo de las horas extras, los gastos del mes, los
+ * 20261017300000): el recargo que pagó la planilla diaria, los gastos del mes, los
  * egresos de caja, los gastos aprobados en la OT y su merma, el costo total en
  * soles, lo vendido y el cierre.
  */
 export type CostoCompleto = {
-  /** Lo que la planilla diaria pagó de más por las horas extras: es mano de obra. */
+  /** Lo que la planilla diaria pagó de más por las horas extras y por el domingo o feriado trabajado: es mano de obra. */
   recargo_extras: number
   /** Luz, agua, celulares… de «Gastos del mes», con su tasa o en partes iguales. */
   gastos_mes_pen: number
@@ -596,7 +596,8 @@ export async function avanceDelCodigo(codigo: string): Promise<AvanceReportado[]
  * MANO_OBRA_SUBCONTRATADA_POR_PAGAR, el que espera su pago; y
  * MANO_OBRA_SUBCONTRATADA_POR_RECIBIR, lo pactado que todavía no tiene recibo
  * (documento: el número del subcontrato): los tres van.
- * RECARGO_EXTRAS, lo que la planilla diaria pagó de más por las horas extras;
+ * RECARGO_EXTRAS, lo que la planilla diaria pagó de más por las horas extras y por
+ * el domingo o feriado trabajado;
  * GASTOS_DEL_MES, la parte del código de cada gasto del mes; CAJA, cada egreso
  * de la caja diaria con el código; GASTOS_OT, cada trámite, comisión o viático
  * aprobado en la OT del código; MERMA, la merma de la OT sobre los materiales

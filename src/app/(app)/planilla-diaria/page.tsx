@@ -1,13 +1,13 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, SlidersHorizontal } from 'lucide-react'
 import Link from 'next/link'
 import { Fragment } from 'react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
-import { descuentosPorAplicar, type DescuentoPorAplicar } from '@/lib/datos/rrhh'
 import {
   fueraDeLaPlanillaPorRecibo,
   horasExtrasPorDecidir,
@@ -17,20 +17,23 @@ import {
   type DiaPorEnviar,
   type PersonaPorEnviar,
 } from '@/lib/datos/planilla-diaria'
+import { primerDiaConReglas, ultimoDiaPagado } from '@/lib/datos/reglas-planilla'
+import { descuentosPorAplicar, type DescuentoPorAplicar } from '@/lib/datos/rrhh'
 import {
   ESTADO_PLANILLA,
-  RECARGO_DEL_DESCANSO_PENDIENTE,
   aplicarDescuentos,
+  avisoSinRegla,
   estadoDePlanilla,
   montoExtras,
   montoOrdinarias,
   personasTexto,
   porElDescanso,
+  recargosDelDia,
   valorHora,
   type ReglaHorasExtras,
 } from '@/lib/dominio/planilla-diaria'
 import { horasCortas } from '@/lib/dominio/rrhh'
-import { fecha, moneda, parteDe, porcentaje } from '@/lib/format'
+import { fecha, moneda, parteDe, porcentaje, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
 
 import { EnviarPlanilla } from './enviar'
@@ -45,7 +48,11 @@ function estimado(p: PersonaPorEnviar, regla: ReglaHorasExtras, descuentos: Desc
   if (p.remuneracion === null) return null
   const hora = valorHora(p.remuneracion)
   const bruto = p.dias.reduce(
-    (n, d) => n + (d.concepto === 'EXTRAS' ? montoExtras(hora, d.tramo1, d.tramo2, regla) : montoOrdinarias(hora, d.horas)),
+    (n, d) =>
+      n +
+      (d.concepto === 'EXTRAS'
+        ? montoExtras(hora, d.tramo1, d.tramo2, recargosDelDia(regla, d.recargo))
+        : montoOrdinarias(hora, d.horas, d.concepto === 'ORDINARIAS' ? d.recargo : 0)),
     0,
   )
   return { bruto, ...aplicarDescuentos(bruto, descuentos) }
@@ -74,7 +81,7 @@ function DiasPorEnviar({ dias, regla }: { dias: DiaPorEnviar[]; regla: ReglaHora
       {d.concepto === 'ORDINARIAS' ? (
         <>
           <span className="tabular">{horasCortas(d.horas)}</span> ordinarias
-          {d.sin_taller && `, trabajadas en ${d.sin_taller}`}
+          {d.sin_taller && `, trabajadas en ${d.sin_taller} (${d.recargo > 0 ? `${porcentajeCorto(d.recargo)} de recargo` : 'sin recargo'})`}
         </>
       ) : d.concepto === 'PERMISO' ? (
         <>
@@ -87,7 +94,7 @@ function DiasPorEnviar({ dias, regla }: { dias: DiaPorEnviar[]; regla: ReglaHora
       ) : (
         <span className="font-medium text-acento">
           <span className="tabular">{horasCortas(d.horas)}</span> extras
-          {regla && ` (${tramos(d.tramo1, d.tramo2, regla)})`}
+          {regla && ` (${tramos(d.tramo1, d.tramo2, recargosDelDia(regla, d.recargo))})`}
         </span>
       )}
     </li>
@@ -103,7 +110,7 @@ export default async function PaginaPlanillaDiaria() {
   // «Paga a cada una a su cuenta» solo a quien la ve: el administrador no (migración 20261126620000).
   const veCuentas = editaComoRrhh(perfil, 'planilla_diaria.pagar')
 
-  const [planillas, porEnviar, extras, regla, descuentos, fueraPorRecibo] = await Promise.all([
+  const [planillas, porEnviar, extras, regla, descuentos, fueraPorRecibo, reglasDesde, ultimoPagado] = await Promise.all([
     listarPlanillasDiarias(),
     arma ? planillaPorEnviar() : Promise.resolve([]),
     arma ? horasExtrasPorDecidir() : Promise.resolve([]),
@@ -111,6 +118,9 @@ export default async function PaginaPlanillaDiaria() {
     // Lo que la planilla le va a restar o devolver a cada persona (migración 20261026200000).
     arma ? descuentosPorAplicar() : Promise.resolve([]),
     arma ? fueraDeLaPlanillaPorRecibo() : Promise.resolve([]),
+    // Desde cuándo rige lo que guardó RR. HH. sobre el domingo trabajado (migración 20270126100000).
+    primerDiaConReglas(),
+    arma ? ultimoDiaPagado() : Promise.resolve(null),
   ])
   // Las de quien cobra con recibo por honorarios no se pagan aquí: no se le piden decidir para la planilla.
   const porDecidir = extras.filter((e) => !e.cobra_con_recibo)
@@ -127,8 +137,15 @@ export default async function PaginaPlanillaDiaria() {
         .map((d) => [d.trabajador_id, d.nombre]),
     ).values(),
   ]
-  // Quien trabajó un domingo o un feriado: sus horas van sin recargo hasta que lo confirme el contador.
-  const enDescanso = porEnviar.filter((p) => p.dias.some((d) => d.sin_taller && d.concepto === 'ORDINARIAS'))
+  // Quien trabajó un domingo o un feriado de antes de que rijan las reglas guardadas (o sin ninguna):
+  // esas horas van sin recargo porque nadie lo puso, no porque la regla lo diga.
+  const diasSinRegla = (p: PersonaPorEnviar) =>
+    p.dias.filter((d) => d.sin_taller && d.concepto === 'ORDINARIAS' && (reglasDesde === null || d.fecha < reglasDesde)).map((d) => d.fecha)
+  const sinRegla = porEnviar.filter((p) => diasSinRegla(p).length > 0)
+  const porQueSinRecargo = (gente: PersonaPorEnviar[]) => {
+    const dias = gente.flatMap(diasSinRegla)
+    return dias.length > 0 ? avisoSinRegla({ dias, reglasDesde, ultimoPagado }) : null
+  }
   const porPagar = planillas.filter((p) => ['POR_PAGAR', 'PAGO_PARCIAL'].includes(estadoDePlanilla(p.anulado_en, p.gente)))
 
   return (
@@ -143,6 +160,12 @@ export default async function PaginaPlanillaDiaria() {
               : 'Las planillas diarias que Recursos Humanos manda a Tesorería, con lo que se le paga a cada persona por sus horas validadas y por sus domingos y feriados.'
         }
         migas={[{ titulo: 'Planilla diaria' }]}
+        acciones={
+          <EnlaceBoton href="/rrhh/reglas-de-la-planilla" variante="contorno">
+            <SlidersHorizontal aria-hidden className="size-4" />
+            Reglas de la planilla
+          </EnlaceBoton>
+        }
       />
 
       <div className="space-y-5">
@@ -151,14 +174,14 @@ export default async function PaginaPlanillaDiaria() {
             <TarjetaCabecera
               titulo="Por enviar a Tesorería"
               descripcion={conRemuneracion.length > 0 ? `${personasTexto(conRemuneracion.length)} · ${moneda(total)}` : undefined}
-              ayuda="Suma las horas de los reportes con los dos vistos buenos, los permisos justificados con horas reservadas y, a quien fue al menos un día de la semana, sus domingos y feriados de 8 horas. Quien estuvo todo el mes cuenta 30 días: sin faltas cobra su remuneración entera, y una falta resta su día. Se restan solas las tardanzas y los permisos que decidiste descontar; lo que no alcanza queda para la siguiente planilla."
+              ayuda="Suma las horas de los reportes con los dos vistos buenos, los permisos justificados con horas reservadas y los domingos y feriados de 8 horas de quien fue algún día de la semana, enteros o según los días que fue: lo dicen las reglas de la planilla. Quien estuvo todo el mes cuenta 30 días: sin faltas cobra su remuneración entera, y una falta resta su día. Se restan solas las tardanzas y los permisos que decidiste descontar; lo que no alcanza queda para la siguiente planilla."
               acciones={
                 envia &&
                 conRemuneracion.length > 0 && (
                   <EnviarPlanilla
                     id={crypto.randomUUID()}
                     resumen={`${personasTexto(conRemuneracion.length)} por ${moneda(total)}`}
-                    sinRecargo={conRemuneracion.some((p) => enDescanso.includes(p))}
+                    avisoSinRegla={porQueSinRecargo(conRemuneracion)}
                   />
                 )
               }
@@ -182,10 +205,15 @@ export default async function PaginaPlanillaDiaria() {
                 .
               </p>
             )}
-            {enDescanso.length > 0 && (
+            {sinRegla.length > 0 && (
               <p className="border-b border-borde bg-aviso-suave px-4 py-2 text-sm text-texto" data-trabajo-en-descanso>
-                {enDescanso.length === 1 ? 'Trabajó un domingo o feriado: ' : 'Trabajaron un domingo o feriado: '}
-                {enDescanso.map((p) => p.nombre).join(', ')}. {RECARGO_DEL_DESCANSO_PENDIENTE}
+                {sinRegla.length === 1 ? 'Trabajó un domingo o feriado: ' : 'Trabajaron un domingo o feriado: '}
+                {sinRegla.map((p) => p.nombre).join(', ')}.{' '}
+                {porQueSinRecargo(sinRegla)}{' '}
+                <Link href="/rrhh/reglas-de-la-planilla" className="font-medium text-acento underline">
+                  Reglas de la planilla
+                </Link>
+                .
               </p>
             )}
             {fueraPorRecibo.length > 0 && (
