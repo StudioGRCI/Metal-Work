@@ -26,7 +26,7 @@ import { cargarRequerimientos, catalogoParaRequerimiento, type MaterialParaReque
 import { stockEnAlmacen, type MaterialEnStock } from '@/lib/datos/stock-almacen'
 import { ESTADO_METRADO, FRENO_DEL_RQ, frenaElRq, frenoDelRq, listaDeItems, queFaltaDelFreno } from '@/lib/dominio/metrado-rq'
 import {
-  ESPERA_REPOSICION,
+  enlaceAlPrestamo,
   esperaReposicion,
   partesDelInsumo,
   esGastoOperativo,
@@ -561,7 +561,7 @@ function Fila({
   // Con todo prestado a otro código no hay nada que marcar listo ni que sacar: espera su reposición.
   const partes = rq.lineas.map((l) => partesDelInsumo(l, rq.estado))
   const prestado = esperaReposicion(partes)
-  const estado = prestado ? ESPERA_REPOSICION : estadoDelRequerimiento(rq)
+  const estado = estadoDelRequerimiento(rq)
   // De lo que falta sacar, lo que está en el almacén: lo prestado entero sale cuando se reponga.
   const porSacarHoy = porSacar?.filter((p) => {
     const i = rq.lineas.findIndex((l) => l.item === p.item)
@@ -694,7 +694,8 @@ function Fila({
             className="md:max-xl:whitespace-normal"
           />
         </span>
-        <AvanceDelRequerimiento rq={rq} frenado={enEspera && { etiqueta: enEspera.etapa, tono: enEspera.tono }} />
+        {/* Con todo prestado, la barra diría «Listo en almacén» debajo de «Espera reposición». */}
+        {!prestado && <AvanceDelRequerimiento rq={rq} frenado={enEspera && { etiqueta: enEspera.etapa, tono: enEspera.tono }} />}
         <ul className="mt-1 space-y-0.5 text-xs text-texto-suave">
           {pasos.map((p) =>
             typeof p === 'string' ? (
@@ -808,8 +809,11 @@ function Fila({
           {/* Con la revisión tardía al lado, lo que Almacén debe es revisar: «Listo» va con borde. */}
           {prestado && (recibe || despacha) && (
             <p className="max-w-xs basis-full text-xs text-texto-suave md:text-right" data-espera-reposicion>
-              <span className="font-medium text-aviso">Prestado a otro código: espera su reposición.</span> No hay nada que recoger.{' '}
-              <Link href="/almacen/prestamos" className="inline-flex min-h-6 items-center font-medium text-acento hover:underline pointer-coarse:min-h-11">
+              <span className="font-medium text-aviso">Prestado a otro código: espera su reposición.</span> No hay nada que recoger.
+              <Link
+                href={enlaceAlPrestamo(rq.codigo_interno)}
+                className="flex min-h-6 w-fit items-center font-medium text-acento hover:underline md:ml-auto pointer-coarse:min-h-11"
+              >
                 Ver el préstamo
               </Link>
             </p>
@@ -821,6 +825,7 @@ function Fila({
               numero={rq.numero}
               paso="listo"
               variante={revisionTardia || prestado ? 'contorno' : undefined}
+              prestado={prestado}
             />
           )}
           {despacha && rq.estado === 'LISTO_EN_ALMACEN' && (porSacar?.length === 0 ? (

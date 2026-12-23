@@ -23,7 +23,7 @@ import {
   ETAPA_AVANCE_RQ,
   ETAPAS_DE_RECOJO,
   ESPERA_REPOSICION,
-  esperaReposicion,
+  enlaceAlPrestamo,
   FALTA_LO_NO_COMPRADO,
   GASTO_OPERATIVO,
   laCompraQuedoCorta,
@@ -36,6 +36,7 @@ import {
   tieneParaRecoger,
   vistoDelMetrado,
   YA_LLEGO_TODO,
+  todoPrestado,
   yaLlegoTodo,
   type PartesDelInsumo,
   type PasoDelRq,
@@ -91,9 +92,6 @@ const delProveedor = (etapa: string | null) => (ETAPAS_DE_RECOJO as readonly (st
 function llegoTodo(rq: RequerimientoListado): boolean {
   return (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION') && yaLlegoTodo(rq.lineas.map((l) => partesDelInsumo(l, rq.estado)))
 }
-
-/** ¿Todo lo que le falta recoger está prestado a otro código? */
-const prestadoEntero = (rq: RequerimientoListado) => esperaReposicion(rq.lineas.map((l) => partesDelInsumo(l, rq.estado)))
 
 /**
  * Las partes con lo que la OC no compró fuera de «por llegar»: nadie lo trae, así
@@ -174,7 +172,7 @@ export function ResumenDeRequerimientos({
     }
   }
   const enCamino = requerimientos.filter((r) => abierto(r.estado)).length
-  const listos = requerimientos.filter((r) => (r.estado === 'LISTO_EN_ALMACEN' && !prestadoEntero(r)) || llegoTodo(r)).length
+  const listos = requerimientos.filter((r) => (r.estado === 'LISTO_EN_ALMACEN' && !todoPrestado(r)) || llegoTodo(r)).length
   const quien = compran.size === 1 ? `que trae ${[...compran][0]}` : compran.size > 1 ? 'que traen Logística y Administración' : 'que se compran'
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-resumen-rq>
@@ -340,7 +338,7 @@ export function TarjetaRequerimiento({
     ? { etiqueta: 'Por validar', tono: 'aviso' as const, descripcion: 'Pedido de un área: valídalo para que pase a Almacén, corrígelo o recházalo.' }
     : enEspera
     ? { ...enEspera, descripcion: enEspera.etapa }
-    : prestadoEntero(rq)
+    : todoPrestado(rq)
     ? ESPERA_REPOSICION
     : llegoTodo(rq)
       ? YA_LLEGO_TODO
@@ -539,7 +537,7 @@ const TITULO_PASO: Record<PasoDelRq, string> = {
 function PasosDelRequerimiento({ rq, enEspera }: { rq: RequerimientoListado; enEspera?: string }) {
   const actual = pasoDelRequerimiento(rq.estado, partesParaElPaso(rq))
   if (!actual) return null
-  const prestado = prestadoEntero(rq)
+  const prestado = todoPrestado(rq)
   // La validación de Requerimientos va solo en el pedido de un área.
   const pasos = PASOS_DEL_RQ.filter((p) => p !== 'VALIDACION' || pasaPorRequerimientos(rq))
   const indice = pasos.indexOf(actual)
@@ -640,7 +638,7 @@ function InsumosConPartes({
   const cuenta = (k: keyof PartesDelInsumo) => partes.filter((p) => p && p[k] > 0).length
   const fichas = [
     { n: cuenta('recoger'), texto: 'para recoger', tono: 'exito' as Tono },
-    { n: cuenta('prestado'), texto: cuenta('prestado') === 1 ? 'prestado a otro código' : 'prestados a otro código', tono: 'aviso' as Tono },
+    { n: cuenta('prestado'), texto: cuenta('prestado') === 1 ? 'prestado a otro código' : 'prestados a otro código', tono: 'acento' as Tono },
     { n: cuenta('porLlegar'), texto: 'por llegar', tono: 'aviso' as Tono },
     { n: cuenta('revisar'), texto: 'por revisar', tono: 'neutro' as Tono },
     { n: cuenta('entregado'), texto: cuenta('entregado') === 1 ? 'entregado' : 'entregados', tono: 'neutro' as Tono },
@@ -758,12 +756,12 @@ function InsumoConPartes({
             )}
             {partes.prestado > 0 && (
               <Parte color="bg-acento" cifra={`${cantidad(partes.prestado)} ${u}`} data-parte="prestado">
-                <span className="font-medium text-aviso">{partes.prestado === 1 ? 'prestado a otro código' : 'prestados a otro código'}</span>
+                <span className="font-medium text-texto">{partes.prestado === 1 ? 'prestado a otro código' : 'prestados a otro código'}</span>
                 <span className="text-texto-suave"> · {partes.prestado === 1 ? 'espera' : 'esperan'} su reposición</span>
                 {autoriza && (
                   <>
                     {' '}
-                    <Link href="/almacen/prestamos" className="inline-flex min-h-6 items-center font-medium text-acento hover:underline pointer-coarse:min-h-11">
+                    <Link href={enlaceAlPrestamo(rq.codigo_interno)} className="inline-flex min-h-6 items-center font-medium text-acento hover:underline pointer-coarse:min-h-11">
                       Ver el préstamo
                     </Link>
                   </>

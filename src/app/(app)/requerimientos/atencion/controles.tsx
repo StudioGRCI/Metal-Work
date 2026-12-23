@@ -56,13 +56,18 @@ const PASO = {
   },
 } satisfies Record<Paso, unknown>
 
+const LISTO_CON_LO_PRESTADO =
+  'Lo que falta está prestado a otro código. Si ya no hace falta, déjalo listo y ciérralo con «Entregar con faltante». Al área no le llega ningún aviso.'
+
 /** Un botón por paso; cada uno abre su ventana con la nota y manda a la base. */
-export function PasoRequerimiento({ id, numero, paso, variante }: {
+export function PasoRequerimiento({ id, numero, paso, variante, prestado = false }: {
   id: string
   numero: string
   paso: Paso
   /** Con otro primario en la fila («Generar OC»), este va con borde. */
   variante?: 'contorno'
+  /** Al marcarlo listo, lo que falta está prestado a otro código: no hay qué recoger ni a quién avisar. */
+  prestado?: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisar()
@@ -81,7 +86,7 @@ export function PasoRequerimiento({ id, numero, paso, variante }: {
         <Icono aria-hidden className="size-4" />
         {d.texto}
       </Boton>
-      <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`${d.titulo} · ${numero}`} descripcion={d.descripcion} ancho="md">
+      <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`${d.titulo} · ${numero}`} descripcion={prestado ? LISTO_CON_LO_PRESTADO : d.descripcion} ancho="md">
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="paso" value={paso} />

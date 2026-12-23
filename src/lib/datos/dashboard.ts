@@ -36,12 +36,13 @@ import { leerListaDeCodigos, sumarCodigosDeDiseno } from '@/lib/datos/codigos-in
 import { codigosDeDiseno, etapasDeCodigo, planosDeCodigo } from '@/lib/datos/diseno-codigos'
 import { listarGastoPorCodigo } from '@/lib/datos/gasto-por-codigo'
 import { pendientesGlobales } from '@/lib/datos/pendientes-globales'
+import { cargarRequerimientos } from '@/lib/datos/requerimientos'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { consolidado, sumaEnLaCaja } from '@/lib/dominio/caja'
 import { CODIGO_SIN_AVANCE, costoDelCodigo, enlaceCodigo } from '@/lib/dominio/codigos-internos'
 import { faltaDelServicio } from '@/lib/dominio/detraccion'
 import { estadoDeReporte } from '@/lib/dominio/reporte-diario'
-import { ESTADOS_RQ_ABIERTOS, type TipoRequerimiento } from '@/lib/dominio/requerimientos'
+import { ESTADOS_RQ_ABIERTOS, todoPrestado, type TipoRequerimiento } from '@/lib/dominio/requerimientos'
 import { esperaDeGerencia } from '@/lib/dominio/subcontratos'
 import { tardanzasDelMes } from '@/lib/datos/rrhh'
 import { hoyLima, moneda, numero, parteDe, porcentaje, porcentajeCorto, sumarDias } from '@/lib/format'
@@ -136,10 +137,24 @@ async function todas<T>(
 
 const rqAbiertos = (c: Contexto) =>
   c.una('rq', async () => {
-    const r = await c.supabase.from('requerimientos').select('estado, tipo, area_id').in('estado', [...ESTADOS_RQ_ABIERTOS]).limit(1000)
+    const r = await c.supabase.from('requerimientos').select('id, estado, tipo, area_id').in('estado', [...ESTADOS_RQ_ABIERTOS]).limit(1000)
     fallo(r)
     return r.data ?? []
   })
+
+/**
+ * De esos RQ listos, cuántos tienen todo prestado a otro código: no hay nada
+ * que recoger hasta que se reponga. Casi nunca hay ninguno, y entonces no se
+ * lee nada más.
+ */
+async function todosPrestados(c: Contexto, ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0
+  const r = await c.supabase.rpc('prestado_de_requerimientos', { p_ids: ids })
+  fallo(r)
+  const conPrestamo = [...new Set((r.data ?? []).flatMap((p) => (p.requerimiento_id && Number(p.prestado) > 0 ? [p.requerimiento_id] : [])))]
+  if (conPrestamo.length === 0) return 0
+  return (await cargarRequerimientos({ ids: conPrestamo, conEntregado: true, sinFechaCorregida: true })).filter(todoPrestado).length
+}
 
 /** Los RQ que lleva este puesto: Requerimientos los de operación; la administradora los suyos; el supervisor los de su área. */
 function rqDelPuesto<T extends { tipo: string | null; area_id: string | null }>(c: Contexto, filas: T[]): T[] {
@@ -232,7 +247,8 @@ const CIFRAS = {
           tono: mios.length > 0 ? 'acento' : 'neutro',
         }
       }
-      const listos = mios.filter((r) => r.estado === 'LISTO_EN_ALMACEN').length
+      const enAlmacen = mios.filter((r) => r.estado === 'LISTO_EN_ALMACEN')
+      const listos = enAlmacen.length - (await todosPrestados(c, enAlmacen.map((r) => r.id)))
       const enListos = listos > 0 ? `${plural(listos, 'listo', 'listos')} en almacén` : 'ninguno listo en almacén'
       // A Requerimientos, cuántos pedidos de las áreas esperan su validación (migración 20261201100000).
       const porValidar = puede(c.perfil, 'requerimientos.validar') ? mios.filter((r) => r.estado === 'PEDIDO').length : 0

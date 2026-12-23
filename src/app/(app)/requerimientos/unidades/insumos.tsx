@@ -7,6 +7,7 @@ import {
   ETAPA_AVANCE_RQ,
   PASOS_DEL_INSUMO,
   cuandoLlega,
+  esperaReposicion,
   ESPERA_LA_COMPRA,
   partesDelInsumo,
   pasaPorRequerimientos,
@@ -59,6 +60,8 @@ type Insumo = {
   porAprobar: boolean
   /** Lo que Almacén le prestó a otro código y no se repone. */
   prestado: number
+  /** Eso es todo lo que le falta: nada que recoger ni que llegue. */
+  soloPrestado: boolean
 }
 
 /**
@@ -90,7 +93,12 @@ export function InsumosDelRequerimiento({
     const s = seguimiento?.get(`${rq.id}:${l.item}`) ?? null
     const paso = pasoDelInsumo(l, s?.visto_diseno ?? null, pasaPorRequerimientos(rq))
     const llega = paso !== null && ESPERA_LA_COMPRA.includes(paso.actual) ? (s?.fecha_esperada ?? null) : null
-    return { linea: l, seguimiento: s, paso, llega, porAprobar: l.etapa === 'OC_POR_APROBAR', prestado: partesDelInsumo(l, rq.estado)?.prestado ?? 0 }
+    const partes = partesDelInsumo(l, rq.estado)
+    return {
+      linea: l, seguimiento: s, paso, llega, porAprobar: l.etapa === 'OC_POR_APROBAR',
+      prestado: partes?.prestado ?? 0,
+      soloPrestado: esperaReposicion([partes]),
+    }
   })
   // Lo que espera el sustento, antes de la revisión o ya revisado (no sale sin él).
   const sinSustento = insumos.filter(
@@ -138,7 +146,7 @@ export function InsumosDelRequerimiento({
         )
       )}
       <ol className="divide-y divide-borde" aria-label={`Insumos de ${rq.numero}`}>
-        {insumos.map(({ linea: l, seguimiento: s, paso, llega, porAprobar, prestado }) => {
+        {insumos.map(({ linea: l, seguimiento: s, paso, llega, porAprobar, prestado, soloPrestado }) => {
           const visto = s?.visto_diseno ?? null
           const etapa = l.etapa ? ETAPA_AVANCE_RQ[l.etapa] : undefined
           // El visto solo se dice si sigue valiendo: autorizado, o frenando ahora.
@@ -156,7 +164,7 @@ export function InsumosDelRequerimiento({
                 ? { etiqueta: `Entregado con faltante: no salió ${cantidad(paso.faltante)} ${l.unidad}`, tono: 'aviso' as Tono }
                 : paso?.actual === 'ENTREGADO'
                   ? { etiqueta: 'Entregado', tono: 'neutro' as Tono }
-                  : prestado > 0
+                  : soloPrestado
                   ? { etiqueta: `Prestado ${cantidad(prestado)} a otro código: espera su reposición`, tono: 'aviso' as Tono }
                   : etapa
           return (
@@ -182,6 +190,12 @@ export function InsumosDelRequerimiento({
                 <span className={cn(TEXTO[paso?.frenaLaSalida ? 'aviso' : (dice?.tono ?? 'neutro')], titulo === dice?.etiqueta && 'sm:hidden')}>
                   {dice?.etiqueta ?? 'Sin etapa'}
                 </span>
+                {prestado > 0 && !soloPrestado && (
+                  <span className="text-aviso" data-prestado={prestado}>
+                    {' · '}
+                    {cantidad(prestado)} {l.unidad} en préstamo a otro código, por reponer
+                  </span>
+                )}
                 {llega && (
                   <span className={atrasada ? 'text-aviso' : undefined} data-llega={llega}>
                     {' · '}
@@ -241,7 +255,7 @@ function TituloDelPliegue({
     // Lo que no sale del almacén sin el visto se cuenta por lo que espera, no por dónde está.
     const espera = i.paso.actual === 'VISTO_DISENO' || i.paso.frenaLaSalida
     const p: EnElResumen = !espera
-      ? i.prestado > 0 ? 'PRESTADO' : i.paso.actual
+      ? i.soloPrestado ? 'PRESTADO' : i.paso.actual
       : VISTO_QUE_PIDE_SUSTENTO.includes(i.seguimiento?.visto_diseno ?? '')
         ? 'SUSTENTO'
         : 'VISTO_DISENO'
@@ -257,6 +271,9 @@ function TituloDelPliegue({
     .map((i) => i.llega)
     .filter((d): d is string => d !== null)
     .sort()
+  // Lo prestado de a pocos no tapa lo que se recoge ni lo que llega: va al final.
+  const conParte = insumos.filter((i) => i.prestado > 0 && !i.soloPrestado).length
+  if (conParte > 0) enPasos.push(`${insumos.length === 1 ? '' : `${conParte} `}con una parte en préstamo a otro código`)
   const resumen = enPasos.join(', ')
   // La fecha más cercana; si ya pasó, no se promete: se dice que se esperaba.
   const primera = llegan[0] ?? null
