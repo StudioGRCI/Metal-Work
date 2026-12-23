@@ -86,6 +86,8 @@ const cerrada = (pagina) => ventana(pagina).waitFor({ state: 'hidden', timeout: 
   // Su menú y su dashboard.
   const menu = (await pagina.locator('nav').first().innerText()).replace(/\s+/g, ' ')
   comprobar(/Equipos/.test(menu), `el menú de Mantenimiento trae «Equipos»: ${menu.slice(0, 80)}`)
+  // Las cifras llegan después que la pantalla: se espera a la primera.
+  await pagina.locator('main').getByText('Equipos parados').first().waitFor({ timeout: 20000 }).catch(() => {})
   const inicio = (await pagina.locator('main').innerText()).replace(/\s+/g, ' ')
   comprobar(/Equipos parados/.test(inicio) && /Con observación/.test(inicio), 'su dashboard cuenta los equipos parados y con observación')
 
