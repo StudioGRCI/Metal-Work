@@ -1,0 +1,202 @@
+{
+  "id": "como-aprobar-una-orden-de-pago-de-tributos",
+  "tarea": "Cómo aprobar una orden de pago de tributos",
+  "puesto": "Gerencia",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Gerencia, Por decidir, Tributos, Órdenes de pago de tributos por aprobar, Aprobar o rechazar, declaración, vencimiento, Aprobar, Rechazar, motivo, En Tesorería, Contabilidad.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Aprueba un tributo **con su declaración a la vista**",
+      "frases": [
+        "Aprueba el pago de un tributo con su declaración a la vista."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Solo cabía como orden de compra",
+        "Pedía un proveedor y un material"
+      ],
+      "ahora": {
+        "captura": "02-grupo",
+        "resalte": "que",
+        "puntos": [
+          "Ninguna orden se paga sin tu aprobación",
+          "Monto, vencimiento y declaración, juntos"
+        ]
+      },
+      "frases": [
+        "Antes, un tributo solo podía pedirse como orden de compra, con un proveedor y un material.",
+        "Ahora ves el monto, el vencimiento y la declaración juntos, y la orden no se paga sin tu aprobación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Por decidir › Tributos",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "tarjeta",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En tu menú, entra a Por decidir.",
+        "La tarjeta Tributos dice cuántas órdenes te esperan. Tócala."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Aprobar o rechazar»",
+      "tomas": [
+        {
+          "captura": "02-grupo",
+          "resalte": "que"
+        },
+        {
+          "captura": "02-grupo",
+          "resalte": "abrir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cada fila dice qué se paga, cuánto es y cuándo vence.",
+        "Toca Aprobar o rechazar para abrir la orden."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Compara el monto con la declaración",
+      "tomas": [
+        {
+          "captura": "03-orden",
+          "resalte": [
+            "nombre",
+            "va"
+          ]
+        },
+        {
+          "captura": "03-orden",
+          "resalte": "declaracion",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-orden",
+          "resalte": "vence",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Esta es la orden que emitió Contabilidad.",
+        "Abre la declaración y compara el monto.",
+        "Mira también el vencimiento: el sistema te avisa cuando se acerca."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si algo no cuadra, «Rechazar» con tu motivo",
+      "tomas": [
+        {
+          "captura": "03-orden",
+          "resalte": "rechazar"
+        },
+        {
+          "captura": "04-rechazar",
+          "resalte": "motivo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si algo no cuadra, toca Rechazar.",
+        "Escribe por qué: Contabilidad recibe tu motivo y la emite de nuevo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si todo está bien, «Aprobar»",
+      "tomas": [
+        {
+          "captura": "03-orden",
+          "resalte": "aprobar"
+        },
+        {
+          "captura": "05-aprobar",
+          "resalte": "ventana",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-aprobar",
+          "resalte": "confirmar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Si todo está bien, toca Aprobar.",
+        "La ventana te repite qué se paga y cuándo vence.",
+        "Confirma con Aprobar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pasa a «En Tesorería»",
+      "tomas": [
+        {
+          "captura": "06-en-tesoreria",
+          "resalte": "pestana"
+        },
+        {
+          "captura": "06-en-tesoreria",
+          "resalte": [
+            "nombre",
+            "va"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La orden ya está en la pestaña En Tesorería.",
+        "Tesorería recibe el aviso para pagarla, y Contabilidad sabe que la aprobaste."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Se paga exactamente lo que apruebas",
+        "Tu motivo queda en la orden"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque Tesorería paga exactamente el monto que apruebas,",
+        "y si la rechazas, tu motivo queda escrito en la orden."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre Tributos en «Por decidir»",
+        "Compara el monto con la declaración",
+        "Aprueba, o rechaza con tu motivo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Tributos en Por decidir.",
+        "Dos: compara el monto con la declaración.",
+        "Tres: aprueba la orden, o recházala con tu motivo."
+      ]
+    }
+  ]
+}
