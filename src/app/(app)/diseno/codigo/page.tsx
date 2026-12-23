@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 
 import { AvisoSinCronograma, AvisoSinEntreAreas } from '@/components/codigo-interno/cronograma'
 import { ListaEtapas, resumenEtapas } from '@/components/codigo-interno/etapas'
-import { TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/codigo-interno/materiales'
+import { AyudaDeComoVa, TablaComparada, TablaListaDiseno, TablaLoPedido } from '@/components/codigo-interno/materiales'
 import { ListaDxf } from '@/components/codigo-interno/dxf'
 import { ImagenDelCodigo } from '@/components/codigo-interno/imagen-del-codigo'
 import { TarjetaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-diseno'
@@ -460,7 +460,7 @@ async function VistaMateriales({ codigo, completo }: { codigo: string; completo:
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="La lista contra lo comprado y lo salido"
-          ayuda="Lo comprado son las OC para este código, también las que esperan a Gerencia, menos las rechazadas y las anuladas. De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales. Lo salido, las salidas del almacén para el código menos lo devuelto. «Con reemplazo»: Logística compró otra marca u otra medida, y debajo dice cuánto. «Reemplazo»: el que va en su lugar. Si ese también está en la lista de Diseño, «Solo reemplazo» es que lo suyo todavía no se compra, y «También reemplaza», que una parte va por el otro."
+          ayuda={<>Lo comprado son las OC para este código, también las que esperan a Gerencia, menos las rechazadas, las anuladas y lo devuelto al proveedor que no se repone. De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales. Lo salido, las salidas del almacén para el código menos lo devuelto.<AyudaDeComoVa /></>}
         />
         <TablaComparada materiales={comparados} />
       </Tarjeta>
