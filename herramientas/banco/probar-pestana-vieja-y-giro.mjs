@@ -8942,13 +8942,19 @@ if (corre('1ze-cronograma')) {
 // y de qué día es, y justificar otra no se la lleva.
 if (corre('1ze-tardanza')) {
   const [{ id: rrhh }] = await consulta(`select id from usuarios where correo = $1`, [CUENTAS.rrhh])
+  // La demostración marca hoy a todo su personal: las dos personas son de la prueba, y se dan de baja al final.
+  const inventadas = await consulta(
+    `insert into trabajadores (nombres, apellidos, dni, cargo, area_id, creado_por, planilla)
+     select 'Rita', x.apellidos, x.dni, 'Ayudante', (select id from areas where codigo = 'MTZ'), $1, 'TALLER'
+       from (values ($2::text, $3::text), ($4, $5)) as x (apellidos, dni) returning id`,
+    [rrhh, `QA_ZE ${sello} Uno`, `7${String(sello).slice(-6)}1`, `QA_ZE ${sello} Dos`, `7${String(sello).slice(-6)}2`])
   const marcas = await consulta(
     `insert into asistencias (trabajador_id, fecha, tipo, hora, tardanza_minutos, es_tardanza, registrado_por)
      select t.id, $1::date, 'INGRESO', '08:40', 40, true, $2 from trabajadores t
-      where t.activo and not exists (select 1 from asistencias a where a.trabajador_id = t.id and a.fecha = $1::date)
+      where t.id = any($3) and t.activo and not exists (select 1 from asistencias a where a.trabajador_id = t.id and a.fecha = $1::date)
         and not exists (select 1 from permisos_personal p where p.trabajador_id = t.id and p.fecha = $1::date)
       order by t.apellidos, t.nombres limit 2
-     returning id, trabajador_id`, [diaDeLima(), rrhh])
+     returning id, trabajador_id`, [diaDeLima(), rrhh, inventadas.map((p) => p.id)])
   const nombres = new Map((await consulta(`select id, apellidos, nombres from trabajadores where id = any($1)`, [marcas.map((m) => m.trabajador_id)])).map((t) => [t.id, t]))
   if (marcas.length < 2) {
     comprobar(false, `[RR. HH. 390] 1ze-tardanza. hay dos personas sin marca hoy (${marcas.length})`)
@@ -9005,6 +9011,7 @@ if (corre('1ze-tardanza')) {
     comprobar(errores.length === 0, `[RR. HH. 390] 1ze-tardanza. sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
     await contexto.close()
   }
+  await consulta(`update trabajadores set activo = false where id = any($1)`, [inventadas.map((p) => p.id)])
 }
 
 // La función de un área admite 500 letras: citada entera, «no se guardó» quedaba
