@@ -43,6 +43,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Reglas de la planilla**: con el botón de Planilla diaria ves cómo paga el domingo trabajado, el de quien faltó y el mes de quien entra a la mitad, desde qué fecha y quién lo cambió. Las cambia Recursos Humanos; la planilla que ya recibiste no cambia.',
     '**Sueldos de la oficina**: cuando RR. HH. registra el sueldo de una persona de la oficina te llega el aviso y sale en esta pantalla, con su cuenta de banco. Registras de qué cuenta salió, qué día y cuánto se depositó, y su egreso sale solo en la **Caja diaria**, sin el nombre de la persona. No lo anotes a mano.',
     '**Pago de tributos**: cada tributo que declara Contabilidad te llega con su propia orden, ya aprobada por Gerencia. La pagas entera, con su número de operación y su constancia, y el egreso sale solo en tu caja diaria. El sistema te avisa antes del vencimiento.',
     '**No se paga más de lo que se debe**: en Pagos de servicio y en el SOAT o el seguro, un importe mayor a lo que falta no se registra. Se puede pagar menos: la ventana dice cuánto quedaría. Si otra persona cambió lo que falta mientras tenías la ventana abierta, te lo dice y conserva lo que escribiste.',

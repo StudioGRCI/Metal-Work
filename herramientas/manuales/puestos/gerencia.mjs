@@ -43,6 +43,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Reglas de la planilla**: en tu menú ves cómo paga la planilla diaria el domingo trabajado, el de quien faltó y el mes de quien entra a la mitad, desde qué fecha y quién lo cambió. Las cambia Recursos Humanos.',
     '**Decides sobre lo que tienes en la pantalla**: si Logística corrige una compra o un servicio, o Ventas una cotización, mientras la miras, no se aprueba ni se rechaza. La tarjeta dice qué cambió, por ejemplo «el monto sin IGV pasó de … a …». Toca «Ver lo de ahora», revísala y decide. Lo que habías escrito se queda.',
     'Si Ventas corrige una cotización que todavía no revisaste, te llega el aviso **Cotización corregida**, con la versión en que va.',
     '**Decisiones tomadas**, en «Por decidir», suma lo que decidiste sobre las órdenes de tributos, el costo de los subcontratos de mano de obra, los recibos por honorarios del personal y la anulación de los trámites, con su fecha y su motivo.',
