@@ -109,21 +109,39 @@ select pg_temp.cambiar('prestado_de_la_linea_de_compra(uuid,timestamptz)', 'd2dd
                         where o.id = m.requerimiento_linea_id and o.orden_compra_detalle_id = d.id)
 $t$, $t$     where d.id = p_detalle
        -- También si salió con un requerimiento de esta misma compra: a ese no se le cuenta (20270126104000).
+$t$],
+  -- Lo que salió con su requerimiento pero le prestó otro no era de esta compra: al reponerle lo que él
+  -- prestó no se le guarda otra vez.
+  array[$t$           greatest(coalesce((select sum(greatest(m.cantidad::numeric - coalesce((select sum(v.cantidad::numeric) from public.movimientos_materiales v
+                                                                                   where v.devolucion_de = m.id and v.tipo = 'INGRESO'
+                                                                                     and (p_hasta is null or v.registrado_en <= p_hasta)), 0), 0))
+$t$, $t$           greatest(coalesce((select sum(greatest(m.cantidad::numeric - coalesce((select sum(v.cantidad::numeric) from public.movimientos_materiales v
+                                                                                   where v.devolucion_de = m.id and v.tipo = 'INGRESO'
+                                                                                     and (p_hasta is null or v.registrado_en <= p_hasta)), 0)
+                                                        - (select coalesce(sum(e.cantidad), 0) from public.prestamos_entre_codigos e
+                                                            where e.movimiento_id = m.id and e.estado <> 'ANULADO'), 0))
 $t$]]);
 
 select pg_temp.cambiar('en_mano_de_la_linea_de_compra(uuid)', '57418949f57e0f3f99c1425a6ce75263', array[
+  array[$t$           case when l.material_id <> k.material then coalesce(p.fuera_seguro, 0) else 0 end as de_otro
+$t$, $t$           case when l.material_id <> k.material then coalesce(p.fuera_seguro, 0) else 0 end as de_otro,
+           coalesce(sum(n.recibida), 0) as recibido
+$t$],
   array[$t$        select greatest(m.cantidad::numeric - coalesce((select sum(d.cantidad::numeric) from public.movimientos_materiales d
                                                           where d.devolucion_de = m.id and d.tipo = 'INGRESO'), 0), 0) as neta) n on true
 $t$, $t$        -- Lo que le prestó otro código se cuenta en el dueño, contando que lo primero que volvió es eso.
-        select least(q.neta, m.cantidad::numeric - (select least(coalesce(sum(e.cantidad), 0), m.cantidad::numeric) from public.prestamos_entre_codigos e
-                                                      where e.movimiento_id = m.id and e.estado <> 'ANULADO')) as neta
+        select least(q.neta, m.cantidad::numeric - q.prestado) as neta, least(q.neta, q.prestado) as recibida
           from (select greatest(m.cantidad::numeric - coalesce((select sum(d.cantidad::numeric) from public.movimientos_materiales d
-                                                                  where d.devolucion_de = m.id and d.tipo = 'INGRESO'), 0), 0) as neta) q) n on true
+                                                                  where d.devolucion_de = m.id and d.tipo = 'INGRESO'), 0), 0) as neta,
+                       (select least(coalesce(sum(e.cantidad), 0), m.cantidad::numeric) from public.prestamos_entre_codigos e
+                         where e.movimiento_id = m.id and e.estado <> 'ANULADO') as prestado) q) n on true
 $t$],
-  -- Quien prestó lo suyo y después recoge se lleva más de lo que pidió de esta compra: todo eso salió. El
-  -- tope de lo pedido lo ofrecía para devolver al proveedor, y lo que quedaba ya era de otro.
-  array[$t$select sum(least(s.falta, s.de_otro + greatest(s.despues - greatest(s.en_stock - s.antes, 0), 0))) from s$t$,
-        $t$select sum(s.de_otro + greatest(s.despues - greatest(s.en_stock - s.antes, 0), 0)) from s$t$]]);
+  -- Quien prestó lo suyo y después recoge se lleva más de lo que pidió. Eso de más salió de esta compra solo
+  -- si alguien de ella recibió un préstamo y dejó libre lo suyo; si no, salió de otro lado.
+  array[$t$  select greatest(k.neto - coalesce((select sum(least(s.falta, s.de_otro + greatest(s.despues - greatest(s.en_stock - s.antes, 0), 0))) from s), 0), 0)
+    from k$t$, $t$  select greatest(k.neto - coalesce((select sum(least(g.falta, g.gastado)) + least(sum(greatest(g.gastado - g.falta, 0)), sum(g.recibido))
+                                      from (select s.falta, s.recibido, s.de_otro + greatest(s.despues - greatest(s.en_stock - s.antes, 0), 0) as gastado from s) g), 0), 0)
+    from k$t$]]);
 
 select pg_temp.cambiar('registrar_prestamo_entre_codigos(uuid,uuid,numeric,uuid,text,text,text,text,uuid,jsonb,text)',
   'bd425b4317fbedc53ee13c479f193fae', array[
@@ -144,6 +162,39 @@ $t$, $t$      select s.linea, s.cantidad
 $t$]]);
 
 -- 2. No se anula si lo que volvió ya no está -------------------------------------------------------
+-- Repuesto o anulado, el requerimiento del dueño que ya estaba listo vuelve a tener qué recoger, y nadie
+-- más se lo dice: marcarlo listo con todo prestado no avisó. El mismo aviso de antes,
+-- si sigue sin leer, se da por leído: queda uno.
+create or replace function public.avisar_que_volvio_lo_prestado(p_lineas jsonb) returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  v_rq public.requerimientos%rowtype;
+  v_titulo text;
+  v_cuerpo text;
+begin
+  for v_rq in
+    select r.* from public.requerimientos r
+     where r.estado = 'LISTO_EN_ALMACEN'
+       and r.id in (select l.requerimiento_id from jsonb_array_elements(p_lineas) x
+                      join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid
+                      join public.v_rq_lineas_para_salida v on v.linea_id = l.id and v.pendiente > 0)
+  loop
+    v_titulo := 'Listo en almacén: ' || v_rq.numero;
+    v_cuerpo := format('Volvió lo que Almacén había prestado a otro código: %s ya puede recogerlo · %s',
+                       coalesce((select a.nombre from public.areas a where a.id = v_rq.area_id), 'El área'), v_rq.codigo_interno);
+    update public.notificaciones n set leida_en = now()
+     where n.origen_id = v_rq.id and n.titulo = v_titulo and n.cuerpo = v_cuerpo and n.leida_en is null and n.creado_en < now();
+    perform public.fn_rq_avisar(v_rq, v_titulo, v_cuerpo, x.a) from (values ('AREA'), ('EMISOR')) x(a);
+  end loop;
+end;
+$function$;
+comment on function public.avisar_que_volvio_lo_prestado(jsonb) is
+  'Avisa a quien pidió, y al supervisor de su área, que su requerimiento listo ya tiene qué recoger: volvió lo que Almacén había prestado a otro código. La llaman `prestamo_cerrar_con_su_rq` y `anular_prestamo_entre_codigos` (migración 20270126104000).';
+revoke all on function public.avisar_que_volvio_lo_prestado(jsonb) from public, anon, authenticated;
+
 select pg_temp.cambiar('anular_prestamo_entre_codigos(uuid,text)', '23ebad528dfd8539ee3fc5126063170d', array[
   array[$t$  v_devuelto numeric;
 begin$t$, $t$  v_devuelto numeric;
@@ -163,6 +214,7 @@ end$t$, $t$   where id = p_id;
     raise exception 'Lo que % devolvió ya no está libre: salió otra vez o es de otro requerimiento. Para separárselo de nuevo a % faltan %. No se anula: se repone con su RQ de reposición.',
       v_p.codigo_destino, v_p.codigo_dueno, trim_scale(v_quedaria - coalesce(v_de_mas, 0)) using errcode = 'check_violation';
   end if;
+  perform public.avisar_que_volvio_lo_prestado(v_p.lineas);
   return p_id;
 end$t$]]);
 
@@ -171,7 +223,6 @@ select pg_temp.cambiar('prestamo_cerrar_con_su_rq(uuid)', '4f6e562d266ed60f8cea0
   array[$t$  v_vivas boolean := true;
 begin$t$, $t$  v_vivas boolean := true;
   v_cerrados numeric;
-  v_dueno public.requerimientos%rowtype;
 begin$t$],
   array[$t$    -- ¿Siguen abiertas las líneas del dueño a las que se les tomó?
     v_vivas := not exists (
@@ -195,20 +246,8 @@ $t$, $t$    v_texto := case when v_vivas and v_cerrados > 0
                   trim_scale(v_p.cantidad - v_cerrados), v_p.codigo_dueno, trim_scale(v_cerrados), v_p.codigo_dueno)
       when v_vivas
 $t$],
-  -- El requerimiento del dueño que ya estaba listo vuelve a tener qué recoger, y nadie más se lo dice.
   array[$t$    v_n := v_n + 1;
-$t$, $t$    for v_dueno in
-      select r.* from public.requerimientos r
-       where r.estado = 'LISTO_EN_ALMACEN'
-         and r.id in (select l.requerimiento_id from jsonb_array_elements(v_p.lineas) x
-                        join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid
-                        join public.v_rq_lineas_para_salida v on v.linea_id = l.id and v.pendiente > 0)
-    loop
-      perform public.fn_rq_avisar(v_dueno, 'Listo en almacén: ' || v_dueno.numero,
-        format('Volvió lo que Almacén había prestado a otro código: %s ya puede recogerlo · %s',
-               coalesce((select a.nombre from public.areas a where a.id = v_dueno.area_id), 'El área'), v_dueno.codigo_interno), x.a)
-         from (values ('AREA'), ('EMISOR')) x(a);
-    end loop;
+$t$, $t$    perform public.avisar_que_volvio_lo_prestado(v_p.lineas);
     v_n := v_n + 1;
 $t$]]);
 

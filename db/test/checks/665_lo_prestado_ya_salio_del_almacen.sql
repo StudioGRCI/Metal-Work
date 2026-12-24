@@ -472,6 +472,60 @@ select pg_temp.entra('requerimientos');
 select pg_temp.igual(pg_temp.espera('a'), 'Almacén YA_LLEGO_TODO', 'Y A, que ya se llevó todo, no espera ninguna reposición');
 reset role;
 
+-- B presta 5, recibe 3 de A y todavía le falta material. Al reponerle los 5 no se le guarda además lo que
+-- recibió: A sigue con sus 2.
+rollback to nada;
+select pg_temp.pide('a', 5), pg_temp.pide('b', 10);
+select pg_temp.compra('oc1', 15);
+select pg_temp.llegan('oc1', 10);
+select pg_temp.lista('a');
+select pg_temp.presta('b', 5);
+select pg_temp.presta('a', 3, p_rq => 'b');
+select pg_temp.repone('b', 5);
+select pg_temp.igual(pg_temp.almacen() || ' · ' || pg_temp.esta('a'), 'hay 7, separado 7 (A 2, B 5) · LISTO_EN_ALMACEN 5/5', 'Reponer un préstamo en cadena no separa lo que no hay');
+
+-- A presta lo suyo y después recoge de lo que entró por otro lado: lo de B sigue siendo de esta compra, y se
+-- puede devolver al proveedor.
+rollback to nada;
+select pg_temp.pide('a', 5), pg_temp.pide('b', 5);
+select pg_temp.compra('oc1', 10);
+select pg_temp.llegan('oc1', 10);
+select pg_temp.presta('a', 5);
+select pg_temp.entra('almacenero');
+select public.registrar_ingreso_almacen(pg_temp.id('otros 5'), pg_temp.id('m1'), 5, 'INGRESO_GENERAL', 'GR 665-5', null, 'PEN', null);
+reset role;
+select pg_temp.recoge('a', 5);
+select pg_temp.entra('almacenero');
+select pg_temp.igual((select trim_scale(i.se_puede)::text from public.ingresos_para_devolver() i where i.ingreso_id = pg_temp.id('llegada oc1')), '5',
+  'Lo de B se puede devolver al proveedor aunque A haya recogido de otro lado');
+reset role;
+
+-- Listo con todo prestado no avisó; cuando el otro lo regresa y se anula, sí.
+rollback to nada;
+select pg_temp.pide('b', 5);
+select pg_temp.compra('oc1', 5);
+select pg_temp.llegan('oc1', 5);
+select pg_temp.presta('b', 5);
+select pg_temp.lista('b');
+select pg_temp.igual((select count(*)::text from public.notificaciones n where n.origen_id = pg_temp.id('b') and n.cuerpo like '%ya puede recogerlo%'), '0', 'Con todo prestado, nadie dice que lo recojan');
+select pg_temp.entra('almacenero');
+select public.registrar_ingreso_almacen(pg_temp.id('regresa x'), pg_temp.id('m1'), 5, 'DEVOLUCION', 'Vale 665', null, 'PEN', pg_temp.id('préstamo b'));
+select public.anular_prestamo_entre_codigos(pg_temp.prestamo('b'), 'La unidad C no salió hoy');
+reset role;
+select pg_temp.igual((select count(*)::text from public.notificaciones n where n.usuario_id = pg_temp.id('requerimientos') and n.origen_id = pg_temp.id('b') and n.cuerpo like 'Volvió%ya puede recogerlo%'), '1', 'Al anular el préstamo se avisa que ya puede recogerlo');
+
+-- Dos préstamos repuestos por separado: queda un solo aviso sin leer.
+rollback to nada;
+select pg_temp.pide('b', 6);
+select pg_temp.compra('oc1', 6);
+select pg_temp.llegan('oc1', 6);
+select pg_temp.presta('b', 3, 'b1');
+select pg_temp.presta('b', 3, 'b2');
+select pg_temp.lista('b');
+select pg_temp.repone('b', 3, 'b1');
+select pg_temp.repone('b', 3, 'b2');
+select pg_temp.igual((select count(*) || ' de ' || count(*) filter (where n.leida_en is null) from public.notificaciones n where n.usuario_id = pg_temp.id('requerimientos') and n.origen_id = pg_temp.id('b') and n.cuerpo like 'Volvió%'), '2 de 1', 'Repuestos dos préstamos, queda un aviso sin leer');
+
 -- ================================ 8. Lo prestado era del stock de Almacén, no de la compra
 rollback to nada;
 select pg_temp.entra('almacenero');
