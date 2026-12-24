@@ -19706,6 +19706,12 @@ export type Database = {
         }
         Returns: null
       }
+      avisar_que_volvio_lo_prestado: {
+        Args: {
+          p_lineas: Json | null
+        }
+        Returns: null
+      }
       avisar_reembolso_a_tesoreria: {
         Args: {
           p_compra: string | null
