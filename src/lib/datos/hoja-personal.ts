@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { motivoDeLaJustificacion, rangoDelMes, type Justificacion } from '@/lib/datos/rrhh'
+import { depositoDelSueldo, motivoDeLaJustificacion, rangoDelMes, type Justificacion, type PagoOficina } from '@/lib/datos/rrhh'
 import { hoyLima } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
@@ -94,6 +94,12 @@ export type PagoDeLaHoja =
       monto: number
       aportes: number
       descuentos: number
+      /** En qué va el depósito, que registra Tesorería; `null` si no hay qué depositar o no lo paga ella. */
+      deposito: PagoOficina['deposito']
+      /** Va solo para el costeo: a la persona le paga su recibo por honorarios. */
+      solo_costeo: boolean
+      /** RR. HH. lo registró cuando ya se había depositado: Tesorería no lo paga aquí. */
+      ya_depositado: boolean
       nota: string | null
       anulado_en: string | null
       motivo_anulacion: string | null
@@ -139,7 +145,7 @@ export async function pagosDeLaPersona(
       : Promise.resolve({ data: [] as { id: string; numero: string; fecha: string; anulado_en: string | null; motivo_anulacion: string | null }[], error: null }),
     supabase
       .from('oficina_pagos')
-      .select('id, desde, hasta, monto, aportes, nota, anulado_en, motivo_anulacion, descuentos:descuentos_del_pago!descuentos_del_pago_oficina_pago_id_fkey(monto)')
+      .select('id, desde, hasta, monto, aportes, nota, anulado_en, motivo_anulacion, como_se_paga, descuentos:descuentos_del_pago!descuentos_del_pago_oficina_pago_id_fkey(monto), depositos:oficina_pagos_tesoreria!oficina_pagos_tesoreria_pago_id_fkey(fecha_pago, monto, anulado_en)')
       .eq('trabajador_id', trabajadorId)
       .lt('desde', hasta)
       .gte('hasta', desde),
@@ -193,6 +199,9 @@ export async function pagosDeLaPersona(
       monto: Number(p.monto),
       aportes: Number(p.aportes),
       descuentos: (p.descuentos ?? []).reduce((n, d) => n + Number(d.monto), 0),
+      deposito: depositoDelSueldo(p),
+      solo_costeo: p.como_se_paga === 'RECIBO',
+      ya_depositado: p.como_se_paga === 'YA_DEPOSITADO',
       nota: p.nota,
       anulado_en: p.anulado_en,
       motivo_anulacion: p.motivo_anulacion,

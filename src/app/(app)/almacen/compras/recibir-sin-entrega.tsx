@@ -13,6 +13,7 @@ import { useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cantidad } from '@/lib/format'
 
 import { recibirSinEntrega } from './acciones'
+import { useLoUltimoAnotado } from './lo-que-salio'
 
 /** De qué campo es el rechazo, para decirlo en su campo y llevar el cursor ahí. */
 function campoDelRechazo(error: string | null): 'motivo' | 'documento' | null {
@@ -40,6 +41,9 @@ export function RecibirSinEntrega({
   proveedor,
   lineas,
   claves,
+  lista,
+  tras,
+  ver,
 }: {
   ordenId: string
   /** Cómo se nombra la orden: «OC-0001-MW». */
@@ -48,14 +52,22 @@ export function RecibirSinEntrega({
   lineas: LineaPorRecibir[]
   /** El id de la recepción de cada línea, de esta pintada de la pantalla. */
   claves: Record<string, string>
+  /** La vista, el día y la búsqueda de la lista, la fila de arriba y adónde se ve esta compra: para decir que entró si su fila sale de ahí. */
+  lista: string
+  tras: string | null
+  ver: string
 }) {
   const [abierta, setAbierta] = useState(false)
   const [listo, setListo] = useState<{ texto: string; n: number } | null>(null)
+  const [, setUltima] = useLoUltimoAnotado(lista)
   const { alEnviar, enviando, error } = useEnvio(
     recibirSinEntrega,
     (r) => {
       setAbierta(false)
-      setListo((previo) => ({ texto: r.mensaje ?? 'Recibido.', n: (previo?.n ?? 0) + 1 }))
+      const texto = r.mensaje ?? 'Recibido.'
+      setListo((previo) => ({ texto, n: (previo?.n ?? 0) + 1 }))
+      // El mensaje ya nombra la compra.
+      setUltima({ id: ordenId, tras, nombre, texto: texto.replace(`${nombre}: `, '').replace(/^./, (c) => c.toUpperCase()), ver, n: Date.now() })
     },
     { documento: `recibir-sin-entrega:${ordenId}`, siSeVa: { que: 'la recepción de la compra', enlace: 'Volver al control de compras' } },
   )

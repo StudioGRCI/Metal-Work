@@ -27,6 +27,7 @@ export const ORIGEN_MOVIMIENTO: Record<string, string> = {
   PAGO_RECIBO_HONORARIOS: 'Pago de recibo por honorarios',
   PAGO_RXH_PERSONAL: 'Pago de recibo por honorarios del personal',
   PAGO_PLANILLA_DIARIA: 'Pago de planilla diaria',
+  PAGO_OFICINA: 'Pago de sueldo de la oficina',
   PAGO_TRIBUTO: 'Pago de orden de tributos',
   GASTO_DEL_MES: 'Pago de gasto del mes',
   PAGO_ACTIVO: 'Pago de un activo',
@@ -49,6 +50,8 @@ export const PANTALLA_DEL_ORIGEN: Record<string, { ruta: string; nombre: string 
   PAGO_RECIBO_HONORARIOS: { ruta: '/tesoreria/recibos-por-honorarios?ver=pagados', nombre: 'Recibos por honorarios' },
   PAGO_RXH_PERSONAL: { ruta: '/tesoreria/recibos-por-honorarios?de=personal&ver=pagados', nombre: 'Recibos por honorarios del personal' },
   PAGO_PLANILLA_DIARIA: { ruta: '/planilla-diaria', nombre: 'Planilla diaria' },
+  // El movimiento no dice de quién es (lo lee Gerencia): se busca en su lista (migración 20270124100000).
+  PAGO_OFICINA: { ruta: '/tesoreria/sueldos-oficina?ver=pagados', nombre: 'Sueldos de la oficina' },
   // La orden pagada, con su botón de anular el pago (migración 20261230601000).
   PAGO_TRIBUTO: { ruta: '/tributos?ver=pagadas', nombre: 'Pago de tributos' },
   // El gasto se anula en su mes y el pago del activo en la ficha del activo (migración 20270104300000):

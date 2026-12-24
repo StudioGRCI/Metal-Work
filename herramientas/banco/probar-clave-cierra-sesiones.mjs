@@ -131,11 +131,12 @@ try {
   await administrador.locator('main tr').filter({ hasText: ALMACEN }).first().getByRole('button', { name: /contraseña/i }).first().click()
   comprobar((await cambiar(ventana).count()) === 1 && !(await ventana.getByText('Contraseña cambiada').isVisible()), 'al abrirla otra vez se puede volver a cambiar')
 
+  // Una pantalla que existe: la sesión cerrada la ve la pantalla al preguntar quién es, no el proxy.
   for (const [aparato, pagina] of [['teléfono', telefono], ['monitor', monitor]]) {
-    await pagina.goto(`${BASE}/almacen`, { waitUntil: 'load' })
+    await pagina.goto(`${BASE}/almacen/inventario`, { waitUntil: 'load' })
     comprobar(enElIngreso(pagina), `Almacén salió en el ${aparato}`)
   }
-  await logistica.goto(`${BASE}/logistica`, { waitUntil: 'load' })
+  await logistica.goto(`${BASE}/adquisiciones`, { waitUntil: 'load' })
   comprobar(!enElIngreso(logistica), 'Logística sigue dentro')
   await administrador.goto(`${BASE}/personal`, { waitUntil: 'load' })
   comprobar(!enElIngreso(administrador), 'y el administrador también')

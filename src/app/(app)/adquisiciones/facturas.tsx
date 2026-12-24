@@ -22,7 +22,7 @@ import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { devolucionesSinNota, notasDeLasFacturas, type DevolucionSinNota, type NotaDeLaFactura } from '@/lib/datos/notas-credito'
 import { ESTADO_COMPROBANTE, TIPO_COMPROBANTE, definir } from '@/lib/dominio/estados'
 import { esAnticipo, ocDelAnticipo } from '@/lib/dominio/adquisiciones'
-import { CONTROL_FACTURA_COMPRA, detalleDelControl } from '@/lib/dominio/finanzas'
+import { CONTROL_FACTURA_COMPRA, detalleDelControl, elControlAvisa, loFacturadoPasaDeLoQueLlego } from '@/lib/dominio/finanzas'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
 import { puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -138,7 +138,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
   // La que espera a Contabilidad pudo pagarse fuera: no es «por pagar» hasta que lo diga.
   const porPagar = tabla.facturas.filter((f) => f.factura.saldo !== null && f.factura.saldo > 0 && !f.factura.enEspera)
   const porConfirmar = tabla.facturas.filter((f) => f.factura.enEspera)
-  const noCalzan = tabla.facturas.filter((f) => f.factura.control?.control === 'NO_CALZA' || (avisosDe.get(f.factura.id)?.length ?? 0) > 0)
+  const noCalzan = tabla.facturas.filter((f) => (f.factura.control && elControlAvisa(f.factura.control)) || (avisosDe.get(f.factura.id)?.length ?? 0) > 0)
   const cuenta: Record<Vista, number> = {
     facturas: tabla.facturas.length + tabla.sinFactura.length,
     'por-pagar': porPagar.length,
@@ -160,7 +160,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
 
   return (
     <>
-      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso no está en lo que se ve aquí: ya se confirmó, se registró o está en otra vista." />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso no está en lo que se ve aquí: ya se confirmó, se registró, está en otra vista o, si no llegó nada de la compra, ya no espera factura." />
       {registra && (
         <Tarjeta id="nuevo-comprobante" className="mb-5 scroll-mt-20">
           <TarjetaCabecera
@@ -273,7 +273,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
                       <CeldaRq orden={orden} acceso={acceso} />
                       <CeldaOc orden={orden} acceso={acceso} />
                       <TD className="align-top">
-                        <Insignia tono="neutro">{compra.facturas.length > 0 ? 'Facturada en parte' : 'Espera su factura'}</Insignia>
+                        <EsperaDeLaCompra compra={compra} />
                         {compra.en_borrador && (
                           <Insignia tono="aviso" className="ml-1">
                             En un borrador
@@ -282,6 +282,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
                         {compra.facturas.length > 0 && (
                           <p className="mt-1 text-xs text-texto-suave">
                             {compra.facturas.join(', ')}: {moneda(compra.facturado, codigo(compra.moneda))}
+                            {compra.notas > 0 && ', ya descontada su nota de crédito'}
                           </p>
                         )}
                         <p className="mt-1 text-xs text-texto-suave min-[1700px]:hidden" data-fecha-en-fila>
@@ -296,7 +297,9 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
                         {compra.sin_precio ? <span className="text-aviso">Precio pendiente</span> : moneda(compra.total, codigo(compra.moneda))}
                         {!compra.sin_precio && compra.facturado > 0 && (
                           <p className="text-xs font-normal text-texto-suave">
-                            Falta {moneda(Math.max(compra.total - compra.facturado, 0), codigo(compra.moneda))}
+                            {loFacturadoPasaDeLoQueLlego(compra)
+                              ? 'Lo facturado pasa de lo que sí llegó'
+                              : `Falta ${moneda(Math.max(compra.total - compra.facturado, 0), codigo(compra.moneda))}`}
                           </p>
                         )}
                       </TD>
@@ -503,7 +506,7 @@ function ComprasEnTelefono({
                   </p>
                 </div>
                 <p className="flex flex-wrap items-center gap-1 text-xs text-texto-suave">
-                  <Insignia tono="neutro">{compra.facturas.length > 0 ? 'Facturada en parte' : 'Espera su factura'}</Insignia>
+                  <EsperaDeLaCompra compra={compra} />
                   {compra.en_borrador && <Insignia tono="aviso">En un borrador</Insignia>}
                   <span>
                     OC del {fecha(compra.creado_en)} · {compra.condicion_pago === 'CREDITO' ? 'a crédito' : 'al contado'}
@@ -512,7 +515,11 @@ function ComprasEnTelefono({
                 {compra.facturas.length > 0 && (
                   <p className="text-xs text-texto-suave">
                     {compra.facturas.join(', ')}: {moneda(compra.facturado, codigo(compra.moneda))}
-                    {!compra.sin_precio && ` · falta ${moneda(Math.max(compra.total - compra.facturado, 0), codigo(compra.moneda))}`}
+                    {compra.notas > 0 && ', ya descontada su nota de crédito'}
+                    {!compra.sin_precio &&
+                      (loFacturadoPasaDeLoQueLlego(compra)
+                        ? ' · pasa de lo que sí llegó'
+                        : ` · falta ${moneda(Math.max(compra.total - compra.facturado, 0), codigo(compra.moneda))}`)}
                   </p>
                 )}
                 <AnexadasPorRegistrar facturas={porRegistrarDe.get(compra.orden_compra_id) ?? []} />
@@ -604,6 +611,13 @@ function AnexadasPorRegistrar({ facturas }: { facturas: FacturaDeLogistica[] }) 
       ))}
     </ul>
   )
+}
+
+/** Qué espera la OC sin su factura completa: su factura, el resto o, si lo facturado pasa de lo que sí llegó, la nota de crédito. */
+function EsperaDeLaCompra({ compra }: { compra: CompraSinFactura }) {
+  if (compra.facturas.length === 0) return <Insignia tono="neutro">Espera su factura</Insignia>
+  if (!compra.sin_precio && loFacturadoPasaDeLoQueLlego(compra)) return <Insignia tono="aviso">Espera su nota de crédito</Insignia>
+  return <Insignia tono="neutro">Facturada en parte</Insignia>
 }
 
 function vacio(vista: Vista) {
@@ -774,8 +788,8 @@ function DatosDeFactura({
       {/* Fuera de la espera, para que lo anotado se quede a la vista cuando la fila deja de esperar. */}
       {corrige && f.estado === 'REGISTRADA' && <ConfirmarPagoDeBoleta espera={f.enEspera} factura={f.numero_documento} monedaFactura={f.moneda} hoy={hoyLima()} />}
       {f.control && detalleDelControl(f.control, (n) => moneda(n, m)) && (
-        <p className={`mt-1 max-w-56 text-xs ${f.control.control === 'NO_CALZA' ? 'text-aviso' : 'text-texto-suave'}`}>
-          {detalleDelControl(f.control, (n) => moneda(n, m))}
+        <p className={`mt-1 max-w-56 text-xs ${elControlAvisa(f.control) ? 'text-aviso' : 'text-texto-suave'}`}>
+          {detalleDelControl(f.control, (n, otra) => moneda(n, otra ? codigo(otra) : m))}
         </p>
       )}
       <div className="max-w-64">
@@ -795,7 +809,7 @@ function DatosDeFactura({
                 ) : (
                   <span className="tabular">Nota {n.numero}</span>
                 )}{' '}
-                <span className="tabular">−{moneda(n.monto, codigo(n.moneda))}</span> · {n.tipo === 'DEVOLUCION' ? 'por lo devuelto' : 'descuento'}
+                <span className="tabular">−{moneda(n.monto, codigo(n.moneda))}</span> · {n.tipo === 'DESCUENTO' ? 'descuento' : n.porLoQueNoLlego ? 'por lo que no llegó' : 'por lo devuelto'}
               </span>
               {n.anulada ? (
                 <span className="basis-full text-peligro">Anulada: {n.anulada.motivo}</span>
@@ -832,6 +846,7 @@ function DatosDeFactura({
               condicion_pago: f.condicion_pago,
               observacion: f.observacion ?? '',
               pagado: f.pagado ?? 0,
+              noLlego: notas.reduce((s, n) => s + (n.porLoQueNoLlego && !n.anulada ? n.monto : 0), 0),
             }}
             ordenes={f.control?.ordenes ?? []}
             disponibles={corrige}

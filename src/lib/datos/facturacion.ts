@@ -6,6 +6,7 @@ import type { DetraccionDeServicio, SaldoDeServicio } from '@/lib/dominio/detrac
 import { BUCKET_COBROS_VENTA, BUCKET_FACTURAS_VENTA, BUCKET_PAGOS_SERVICIO, comoVaLaFactura, totalConIgv, type ComoVaLaFactura, type UnidadDeCotizacion } from '@/lib/dominio/finanzas'
 import type { CotizacionQueEspera } from '@/lib/dominio/recorrido'
 import type { CodigoMoneda } from '@/lib/format'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 import type { Database, Tablas, Vistas } from '@/types/database'
 
@@ -101,10 +102,9 @@ export async function unidadesDeCotizaciones(ids: string[]): Promise<Map<string,
   const mapa = new Map<string, UnidadDeCotizacion[]>()
   const unicos = [...new Set(ids)]
   if (unicos.length === 0) return mapa
-  const supabase = await createClient()
   // De a 500, el tope de la función.
   for (let i = 0; i < unicos.length; i += 500) {
-    const { data, error } = await supabase.rpc('facturacion_por_unidad', { p_ids: unicos.slice(i, i + 500) })
+    const { data, error } = await unaVez('facturacion_por_unidad', { p_ids: unicos.slice(i, i + 500) })
     if (error) throw new Error(`No se pudieron leer las unidades de las cotizaciones aprobadas: ${error.message}`)
     for (const f of data ?? []) {
       if (!f.cotizacion || f.numero_de_unidad == null) continue
@@ -138,7 +138,7 @@ export async function unidadesDeCotizaciones(ids: string[]): Promise<Map<string,
  */
 export async function cotizacionesAprobadas(codigo?: string): Promise<CotizacionAprobada[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('cotizaciones_para_facturar')
+  const { data, error } = await unaVez('cotizaciones_para_facturar')
   if (error) throw new Error(`No se pudieron leer las cotizaciones aprobadas: ${error.message}`)
   const unidades = await unidadesDeCotizaciones((data ?? []).flatMap((f) => (f.cotizacion_id ? [f.cotizacion_id] : [])))
   // La base da siempre al menos una unidad por cotización. Si faltara, no se inventa: pintarla

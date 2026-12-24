@@ -13,6 +13,7 @@ import {
 } from '@/lib/dominio/caja'
 import type { CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import { fecha as textoFecha, hoyLima, sumarDias, type CodigoMoneda } from '@/lib/format'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 import type { Tablas } from '@/types/database'
 
@@ -141,11 +142,17 @@ async function pantallasDe(
   return (origen, origenId) => (origenId && directa.get(origenId)) || PANTALLA_DEL_ORIGEN[origen] || null
 }
 
-/** Con `conCodigos` falso (quien solo consulta, que no registra) no pide la lista de códigos para elegir: no la puede leer. */
-export async function cajaDelDia(dia: string, { conCodigos = true }: { conCodigos?: boolean } = {}): Promise<CajaDelDia> {
+/**
+ * Con `conCodigos` falso (quien solo consulta, que no registra) no pide la lista de códigos para elegir: no la
+ * puede leer. Con `conSueldos` falso, el pago de un sueldo va sin enlace: esa pantalla es solo de quien paga.
+ */
+export async function cajaDelDia(
+  dia: string,
+  { conCodigos = true, conSueldos = true }: { conCodigos?: boolean; conSueldos?: boolean } = {},
+): Promise<CajaDelDia> {
   const supabase = await createClient()
   const [cuentas, movimientos, reabiertos, cambio, codigos, capturas] = await Promise.all([
-    supabase.rpc('caja_del_dia', { p_fecha: dia }),
+    unaVez('caja_del_dia', { p_fecha: dia }),
     supabase.rpc('movimientos_caja_del_dia', { p_fecha: dia }),
     supabase.rpc('cierres_caja_reabiertos', { p_fecha: dia }),
     supabase.rpc('cambio_del_dia', { p_fecha: dia, p_operacion: 'COMPRA' }),
@@ -173,10 +180,11 @@ export async function cajaDelDia(dia: string, { conCodigos = true }: { conCodigo
     if (error) throw new Error(`No se pudo leer de qué documento es lo anotado a mano: ${error.message}`)
     tomados.push(...(data ?? []))
   }
-  const pantalla = await pantallasDe(supabase, [
+  const laPantalla = await pantallasDe(supabase, [
     ...(movimientos.data ?? []).map((m) => ({ origen: m.origen ?? 'MANUAL', origen_id: m.origen_id })),
     ...tomados,
   ])
+  const pantalla: typeof laPantalla = (origen, origenId) => (origen === 'PAGO_OFICINA' && !conSueldos ? null : laPantalla(origen, origenId))
 
   return {
     cuentas: (cuentas.data ?? []).flatMap((c) =>
@@ -275,7 +283,7 @@ export async function cuentasParaPagar(): Promise<CuentaParaPagar[]> {
   const supabase = await createClient()
   const hoy = hoyLima()
   const [{ data, error }, aMano] = await Promise.all([
-    supabase.rpc('caja_del_dia', { p_fecha: hoy }),
+    unaVez('caja_del_dia', { p_fecha: hoy }),
     supabase
       .from('movimientos_caja')
       .select(

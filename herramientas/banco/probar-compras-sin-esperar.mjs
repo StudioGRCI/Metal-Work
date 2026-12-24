@@ -221,6 +221,17 @@ async function recibir(ancho, oc) {
   comprobar((await nota.count()) >= 1 && /Logística no marcó la entrega/.test(await nota.innerText()), 'la fila dice que Logística no marcó la entrega')
   await capturar(alm, `compras-sin-esperar-${ancho}-01-almacen-lista.png`, boton.first())
   await sinDesborde(alm, 'Control de compras')
+  // Que es local se anota antes de recibir: la guía de la recepción entra igual.
+  await alm.getByRole('button', { name: `Anotar lo recibido de ${oc.numero}` }).click()
+  const anotar = alm.locator('[role="dialog"]:not([data-nextjs-dialog])')
+  await anotar.locator('select[name="llegada"]').selectOption('LOCAL')
+  await anotar.getByRole('button', { name: 'Guardar' }).click()
+  await anotar.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  const soloLocal = limpio(await alm.locator(`tbody tr[data-compra="${oc.numero}"]`).textContent())
+  comprobar(
+    soloLocal.includes('Falta anotar la factura y la guía.') && !soloLocal.includes('Nada todavía')
+      && await alm.getByRole('button', { name: `Anotar la factura recibida de ${oc.numero}` }).count() === 1,
+    'con solo «Local» anotado, la fila y su botón dicen que falta la factura')
   await boton.first().click()
   const ventana = alm.locator(`form#recibir-${oc.id}`)
   await ventana.waitFor({ timeout: 10000 })
@@ -247,8 +258,8 @@ async function recibir(ancho, oc) {
     comprobar(/recibido 1 material/.test(verde), `y dice lo que entró: «${verde}»`)
     const celda = limpio(await alm.locator(`tr[data-compra="${oc.numero}"]`).first().innerText())
     comprobar(
-      !/Nada todavía/.test(celda) && new RegExp(`Guía GR-PRUEBA-${ancho}`, 'i').test(celda) && /Falta la factura/.test(celda) && !/Falta anotar la factura y la guía/.test(celda),
-      `«Almacén recibió» anota la guía con que llegó y pide solo la factura: «${celda.slice(0, 200)}»`,
+      !/Nada todavía/.test(celda) && new RegExp(`Guía GR-PRUEBA-${ancho}`, 'i').test(celda) && /Falta la factura/.test(celda) && /Producto local/.test(celda) && !/Falta anotar la factura y la guía/.test(celda),
+      `«Almacén recibió» anota la guía con que llegó, aunque ya decía que es local, y pide solo la factura: «${celda.slice(0, 200)}»`,
     )
     await capturar(alm, `compras-sin-esperar-${ancho}-02b-almacen-en-partes.png`, resto)
     await resto.click()
@@ -273,6 +284,7 @@ async function recibir(ancho, oc) {
   comprobar((await alm.locator(`[data-recibir-sin-entrega="${oc.numero}"]`).count()) === 0, '«Recibir» ya no se ofrece en esa OC')
   const alFinal = limpio(await alm.locator(`[data-recibido-sin-entrega="${oc.numero}"]`).first().innerText().catch(() => ''))
   comprobar(/recibido/.test(alFinal), `recibida entera, el verde se queda en la fila: «${alFinal}»`)
+  if (enPartes) comprobar(alFinal.includes(`sigue la guía GR-PRUEBA-${ancho}; la GR-RESTO-${ancho} quedó en el kardex`), 'y dice que la segunda guía quedó en el kardex')
   if (enPartes) {
     const [{ n }] = await consulta(`select count(*)::int as n from public.pendientes_entre_areas
                                     where regla_codigo = 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA' and documento_id = $1`, [oc.id])

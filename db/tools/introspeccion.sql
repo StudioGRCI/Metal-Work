@@ -74,10 +74,11 @@ select json_build_object(
               from unnest(con.confkey) with ordinality as uf(attnum, ord)
               join pg_attribute attf on attf.attrelid = con.confrelid and attf.attnum = uf.attnum
             ),
-            -- Es uno a uno si las columnas de origen forman por sí solas un índice único.
+            -- Es uno a uno si las columnas de origen forman por sí solas un índice único. Uno parcial («uno
+            -- vigente por documento») no cuenta: la API de Supabase no lo mira y devuelve una lista.
             'uno_a_uno', exists (
               select 1 from pg_index i
-               where i.indrelid = con.conrelid and i.indisunique
+               where i.indrelid = con.conrelid and i.indisunique and i.indpred is null
                  and i.indnatts = array_length(con.conkey, 1)
                  and i.indkey::int2[] @> con.conkey and con.conkey @> i.indkey::int2[]
             )

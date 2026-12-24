@@ -2291,6 +2291,7 @@ declare
   v_esm     uuid := (select id from public.ordenes_compra_materiales where referencia = 'PROF-2231');
   v_os1     uuid := (select id from public.ordenes_servicio where referencia = 'COT-TSR-311');
   v_os2     uuid := (select id from public.ordenes_servicio where referencia = 'COT-TSR-318');
+  v_os8     uuid := (select id from public.ordenes_servicio where referencia = 'COT-TSR-330');
   v_ferre   uuid := (select id from public.proveedores where razon_social = 'FERRETERÍA INDUSTRIAL SAN JORGE E.I.R.L.');
   v_pintu   uuid := (select id from public.proveedores where razon_social = 'PINTURAS Y RECUBRIMIENTOS DEL NORTE S.A.');
   v_sc1     uuid := (select id from public.subcontratos where descripcion = 'Soldadura de las cartelas de refuerzo de la tolva');
@@ -2363,7 +2364,7 @@ begin
   if num_nulls(v_con, v_tes, v_rrhh, v_adm, v_ger, v_alm, v_ven, v_por, v_sup_prd, v_sup_mtz, v_sup_acb) > 0 then
     raise exception 'Plata y personal: faltan las fichas del personal de la demostración (Contabilidad, Tesorería, Recursos Humanos, Administración, Gerencia, Almacén, Ventas, la portería y las supervisiones de Producción, Maestranza y Acabados).';
   end if;
-  if num_nulls(v_pint, v_pl4, v_ele, v_disc, v_mig, v_plan, v_esm, v_os1, v_os2, v_sc1, v_sc5, v_ot1, v_ot2, v_ot3, v_ot4) > 0
+  if num_nulls(v_pint, v_pl4, v_ele, v_disc, v_mig, v_plan, v_esm, v_os1, v_os2, v_os8, v_sc1, v_sc5, v_ot1, v_ot2, v_ot3, v_ot4) > 0
      or cardinality(array_remove(v_cot, null)) <> 4 then
     raise exception 'Plata y personal: faltan las compras, los servicios, las cotizaciones o las OT de las secciones anteriores.';
   end if;
@@ -2400,11 +2401,16 @@ begin
     perform public.cargar_guia_remision(v_id, v_t.oc, v_t.numero, v_hoy, v_t.numero || '.pdf');
   end loop;
 
-  -- Almacén anota la factura y la guía del proveedor que llegaron con dos compras.
+  -- Almacén anota lo que llegó con tres compras: la pintura vino por agencia y
+  -- en dos facturas. Los bujes se pagaron de la caja chica, sin comprobante.
   perform pg_temp.demo_como(v_alm);
-  perform public.anotar_documentos_recibidos(v_ele, null, 'F001-011254', 'EG01-000869', null, null);
-  perform public.anotar_documentos_recibidos(v_disc, null, 'F001-011273', 'EG01-000877',
+  perform public.anotar_documentos_recibidos(v_ele, null, array['F001-011254'], false, 'EG01-000869', 'LOCAL', null, null);
+  perform public.anotar_documentos_recibidos(v_disc, null, array['F001-011273'], false, 'EG01-000877', 'LOCAL',
     'La factura llegó por los cien discos; la guía, por los sesenta que entraron', null);
+  perform public.anotar_documentos_recibidos(v_pint, null, array['F002-004518', 'F002-004519'], false, '0003-001245', 'ENVIADO',
+    'La segunda factura es del flete de la agencia', null);
+  perform public.anotar_documentos_recibidos(null, v_os8, '{}', true, null, null,
+    'Se pagó de la caja chica al recogerlos: el tornero no dio comprobante', null);
 
   -- ------------------------------------------- facturas de compra registradas
   -- Contabilidad registra las facturas que anexó Logística, con los datos de
@@ -2687,7 +2693,8 @@ begin
   perform public.rrhh_registrar_observacion(gen_random_uuid(), (select id from public.trabajadores where apellidos = 'PARI CONDORI'),
     v_dias[3], 'OBSERVACION', 'EPP', 'Trabajaba en la tolva sin sus lentes de seguridad; se le dieron unos de la caseta.', v_cod1, null);
 
-  -- El sueldo del mes pasado de las dos personas de la oficina.
+  -- El sueldo del mes pasado de las dos personas de la oficina: Tesorería deposita uno, más abajo, y el otro
+  -- la espera en «Sueldos de la oficina».
   perform public.rrhh_registrar_pago_oficina(gen_random_uuid(), v_ofi1, (date_trunc('month', v_hoy) - interval '1 month')::date,
     (date_trunc('month', v_hoy) - interval '1 day')::date, 2300, 207, null);
   perform public.rrhh_registrar_pago_oficina(gen_random_uuid(), v_ofi2, (date_trunc('month', v_hoy) - interval '1 month')::date,
@@ -2780,6 +2787,10 @@ begin
   select id into v_rec from public.recibos_honorarios where subcontrato_id = v_sc1 and anulado_en is null;
   v_ruta := pg_temp.demo_subir('subcontratos', v_sc1::text, v_tes);
   perform public.registrar_pago_recibo_honorarios(gen_random_uuid(), v_rec, pg_temp.demo_habil(2), '004133902', v_ruta, v_bcp, null);
+  -- El sueldo de una de las dos personas de la oficina, menos el 13 % de ONP que se le retuvo.
+  perform public.tesoreria_pagar_sueldo_oficina(gen_random_uuid(), p.id, pg_temp.demo_habil(2), round(p.monto * 0.87, 2), '004133911', v_bcp, null)
+     from public.oficina_pagos p where p.trabajador_id = v_ofi1 and p.anulado_en is null;
+  if not found then raise exception 'Plata y personal: falta el sueldo de la oficina que Tesorería deposita.'; end if;
   -- Ayer: el saldo del corte de cartelas, la detracción de las bocinas, la
   -- devolución de la ferretería y parte del adelanto del furgón; y Pinturas
   -- descuenta el galón abollado.
@@ -2893,12 +2904,17 @@ begin
    where creado_en = now();
   update public.recepcion_documentos_compra r set creado_en = coalesce(c.dejado_en, now() - interval '100 minutes') + interval '5 minutes'
     from public.ordenes_compra_materiales c where c.id = r.orden_compra_id and r.creado_en = now();
+  update public.recepcion_documentos_compra set creado_en = now() - interval '90 minutes'
+   where orden_servicio_id is not null and creado_en = now();
   update public.trabajador_costos set creado_en = (v_hoy - 29 + time '10:00') at time zone 'America/Lima' where creado_en = now();
   update public.trabajadores set creado_en = (fecha_ingreso + time '09:00') at time zone 'America/Lima'
    where id in (v_ofi1, v_ofi2) and creado_en = now();
   update public.trabajador_remuneraciones set creado_en = (v_hoy - 29 + time '10:00') at time zone 'America/Lima' where creado_en = now();
-  update public.oficina_pagos set creado_en = (hasta + 3 + time '11:00') at time zone 'America/Lima'
+  update public.oficina_pagos_tesoreria set creado_en = (fecha_pago + time '16:20') at time zone 'America/Lima'
    where creado_en = now();
+  update public.oficina_pagos o set creado_en = least((o.hasta + 3 + time '11:00') at time zone 'America/Lima',
+     coalesce((select min(p.creado_en) from public.oficina_pagos_tesoreria p where p.pago_id = o.id), now()) - interval '4 hours')
+   where o.creado_en = now();
   update public.planillas
      set creado_en = case when periodo < date_trunc('month', v_hoy) then ((periodo + interval '1 month')::date + 1 + time '10:00') at time zone 'America/Lima'
                           else now() - interval '7 hours' end,
@@ -2978,8 +2994,13 @@ begin
           union all select 'facturas_venta', id, creado_en from public.facturas_venta
           union all select 'reportes_diarios', id, creado_en from public.reportes_diarios
           union all select 'planillas_diarias', id, creado_en from public.planillas_diarias
-          union all select 'guias_remision_compra', id, creado_en from public.guias_remision_compra) x
+          union all select 'guias_remision_compra', id, creado_en from public.guias_remision_compra
+          union all select 'oficina_pagos', id, creado_en from public.oficina_pagos) x
    where n.id = any (v_avisos) and n.origen_tabla = x.t and n.origen_id = x.id;
+  update public.notificaciones n set creado_en = p.creado_en
+    from public.oficina_pagos_tesoreria p
+   where n.id = any (v_avisos) and n.origen_tabla = 'oficina_pagos' and n.origen_id = p.pago_id
+     and n.titulo like 'Sueldo de la oficina pagado: %';
   -- Lo que se anuló, a la hora en que se anuló: el cobro, y la factura cuyo código espera otra.
   update public.notificaciones n set creado_en = c.anulado_en
     from public.cobros_factura_venta c
@@ -3016,6 +3037,9 @@ begin
                                          and exists (select 1 from public.usuarios u join public.roles_permisos rp on rp.rol_id = u.rol_id
                                                       where u.id = n.usuario_id and rp.permiso_codigo = 'reporte_diario.validar_rrhh')))))
            and n.titulo not like 'Por facturar: %'
+           and not (n.titulo like 'Sueldo de la oficina por pagar: %'
+                    and not exists (select 1 from public.oficina_pagos_tesoreria p
+                                     where p.pago_id = n.origen_id and p.anulado_en is null))
            and not (n.titulo like 'Factura por cobrar%'
                     and not exists (select 1 from public.cobros_factura_venta c
                                      where c.factura_id = n.origen_id and c.cancela and c.anulado_en is null))
@@ -3032,6 +3056,9 @@ begin
           or (n.titulo like 'Recibo por honorarios por pagar%'
               and exists (select 1 from public.pagos_recibo_honorarios p
                            where p.recibo_id = n.origen_id and p.anulado_en is null))
+          or (n.titulo like 'Sueldo de la oficina por pagar: %'
+              and exists (select 1 from public.oficina_pagos_tesoreria p
+                           where p.pago_id = n.origen_id and p.anulado_en is null))
           or (n.titulo like 'Comprobante de servicio por pagar%'
               and exists (select 1 from public.documentos_orden_servicio d
                             join public.pagos_orden_servicio p on p.orden_servicio_id = d.orden_servicio_id

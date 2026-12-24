@@ -240,17 +240,21 @@ export function TableroMateriales({
                       Descargar compra {compra.nombre} ({aprobacion?.etiqueta.toLowerCase() ?? 'detenida'})
                     </a>
                   )}
-                  {puedeCrearCompra && !detenida && [compra].length > 0 && (
+                  {/* La condición sigue también por aprobar: cambiar la moneda puede dejarla esperando a Gerencia,
+                      y ahí se dice y se corrige. Mismo lugar en los dos casos, para que no se vaya con su mensaje. */}
+                  {puedeCrearCompra && (!detenida || compra.aprobacion === 'POR_APROBAR') && (
                     <div className="space-y-2">
-                      <p className="text-xs font-semibold text-texto">Compra y recojo</p>
-                      {[compra].map((compra) => compra.orden_compra_id && <CondicionCompra
-                        key={`condicion-${compra.orden_compra_id}`} compra={compra} />)}
-                      {[compra].map((compra) => compra.orden_compra_id && <RecojoCompra
-                        key={compra.orden_compra_id} compra={compra} />)}
-                      {[compra].map(c=><Link key={'pdf-'+c.orden_compra_id} href={`/compras/${c.orden_compra_id}/pdf`} className="inline-flex min-h-11 items-center text-sm font-medium text-acento underline">Descargar compra {c.nombre}</Link>)}
-                      {lineasCompra.filter((compra) => compra.precio_unitario === null).map((compra) => (
-                        <PrecioCompra key={compra.id} compra={compra} />
-                      ))}
+                      <p className="text-xs font-semibold text-texto">{detenida ? 'Condición de pago' : 'Compra y recojo'}</p>
+                      <CondicionCompra compra={compra} />
+                      {!detenida && (
+                        <>
+                          <RecojoCompra compra={compra} />
+                          <Link href={`/compras/${compra.orden_compra_id}/pdf`} className="inline-flex min-h-11 items-center text-sm font-medium text-acento underline">Descargar compra {compra.nombre}</Link>
+                          {lineasCompra.filter((compra) => compra.precio_unitario === null).map((compra) => (
+                            <PrecioCompra key={compra.id} compra={compra} />
+                          ))}
+                        </>
+                      )}
                     </div>
                   )}
                   {puedeRecibir && !detenida && pendientesCompra.length > 0 && (
@@ -375,6 +379,7 @@ function CondicionCompra({ compra }: { compra: CompraMaterialPendiente }) {
     <Campo etiqueta="Días de crédito (0 si contado)" htmlFor={`dias-${compra.orden_compra_id}`}><Entrada id={`dias-${compra.orden_compra_id}`} name="dias" type="number" min={0} max={365} defaultValue={compra.dias_credito} required /></Campo>
     <Campo etiqueta="Moneda" htmlFor={`mon-${compra.orden_compra_id}`}><Seleccion id={`mon-${compra.orden_compra_id}`} name="moneda" defaultValue={compra.moneda}><option value="PEN">Soles</option><option value="USD">Dólares</option></Seleccion></Campo>
     <Boton type="submit" tamano="sm" variante="secundario" cargando={enviando}>Guardar pago</Boton>
+    {compra.aprobacion === 'NO_REQUERIDA' && <p className="text-xs text-texto-suave sm:col-span-4">Si en la otra moneda llega al monto que pide aprobación, la compra queda detenida hasta que Gerencia la apruebe.</p>}
     {error && <p role="alert" className="text-xs text-peligro sm:col-span-4">{error}</p>}
     {resultado?.ok && <p role="status" className="text-xs text-exito sm:col-span-4">{resultado.mensaje}</p>}
   </form>

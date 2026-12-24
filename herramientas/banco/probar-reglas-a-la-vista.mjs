@@ -80,9 +80,6 @@ async function entrar(puesto, ancho = 1440) {
   })
   const pagina = await contexto.newPage()
   pagina.on('console', (m) => {
-    // El globo de «compras_de_mi_area» no se cuenta para quien administra el
-    // sistema en el banco: viene de main, no de esta pantalla, y se anota aparte.
-    if (puesto === 'admin' && m.text().includes('compras_de_mi_area')) return
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${puesto}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${puesto}: ${String(e).slice(0, 300)}`))

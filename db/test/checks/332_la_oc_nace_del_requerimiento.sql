@@ -97,7 +97,7 @@ $$;
 
 -- Generar la OC desde el RQ, como Logística: p_oc, p_items y el resto fijo.
 create or replace function pg_temp.generar(p_oc text, p_items smallint[]) returns uuid language sql as $$
-  select public.emitir_compra_del_requerimiento(current_setting('prueba.' || p_oc)::uuid, current_setting('prueba.rq')::uuid, p_items,
+  select test.compra_de_un_rq(current_setting('prueba.' || p_oc)::uuid, current_setting('prueba.rq')::uuid, p_items,
     current_setting('prueba.proveedor')::uuid, null, pg_temp.detalle(), null, 'CONTADO', 0, 'PEN', true);
 $$;
 
@@ -216,7 +216,7 @@ select pg_temp.como('comprador_log');
 set local role authenticated;
 select test.debe_fallar($q$select pg_temp.generar('oc1', null)$q$, 'entregado: no se le generan más compras');
 select test.debe_fallar(
-  format($q$select public.emitir_compra_del_requerimiento('%s', '%s', null, '%s', null, pg_temp.detalle(), null, 'CONTADO', 0, 'PEN', true)$q$,
+  format($q$select test.compra_de_un_rq('%s', '%s', null, '%s', null, pg_temp.detalle(), null, 'CONTADO', 0, 'PEN', true)$q$,
          gen_random_uuid(), current_setting('prueba.rq_con_stock'), current_setting('prueba.proveedor')),
   'un RQ que Almacén dejó listo con stock no se compra');
 reset role;
