@@ -43,6 +43,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Pagar a cuenta sin esperar la factura**: la OC de contado con factura que Contabilidad todavía no registra se paga a cuenta en **Cuentas por pagar**, con su voucher y el motivo. Es un adelanto al proveedor: antes de pagar, la ventana dice qué factura suya con saldo lo toma y cuánto queda a cuenta, y en «Facturas por pagar» esa factura sale con el anticipo descontado y la OC de la que salió.',
     '**Reglas de la planilla**: con el botón de Planilla diaria ves cómo paga el domingo trabajado, el de quien faltó y el mes de quien entra a la mitad, desde qué fecha y quién lo cambió. Las cambia Recursos Humanos; la planilla que ya recibiste no cambia.',
     '**Sueldos de la oficina**: cuando RR. HH. registra el sueldo de una persona de la oficina te llega el aviso y sale en esta pantalla, con su cuenta de banco. Registras de qué cuenta salió, qué día y cuánto se depositó, y su egreso sale solo en la **Caja diaria**, sin el nombre de la persona. No lo anotes a mano.',
     '**Pago de tributos**: cada tributo que declara Contabilidad te llega con su propia orden, ya aprobada por Gerencia. La pagas entera, con su número de operación y su constancia, y el egreso sale solo en tu caja diaria. El sistema te avisa antes del vencimiento.',
@@ -92,6 +93,28 @@ const puesto = {
         'En **Recibos por honorarios**, paga el neto (el bruto menos la retención) y adjunta el voucher. El de mano de obra dice «Espera la aprobación de Gerencia» hasta que apruebe su costo. En «Personal de la casa», solo los que Gerencia aprobó.',
       ],
       captura: { ruta: '/tesoreria/por-pagar', pie: 'Cuentas por pagar: primero lo vencido, con la factura, la OC y la cuenta del proveedor.' },
+    },
+    {
+      titulo: 'Pagar a cuenta una OC con factura que Contabilidad no registra',
+      cuando: 'Cuando el proveedor pide el pago antes de que Contabilidad registre su factura. Solo la OC de contado y aprobada.',
+      pasos: [
+        'En **Cuentas por pagar**, abre «OC con factura que Contabilidad no registra» y toca **Pagar a cuenta** en la OC.',
+        'Si el proveedor ya tiene una factura con saldo, la ventana lo dice antes de pagar: lo que pagues se descuenta primero de ella, sea de esa OC o de otra. Al escribir el importe ves cuánto toma cada factura y cuánto queda a cuenta.',
+        'Pon el día, el N.º de operación, la cuenta de la que salió, el voucher y por qué no esperas la factura. El egreso sale solo en la **Caja diaria**, y Contabilidad recibe el aviso para registrar la factura.',
+        'La OC dice de qué factura se descontó y cuánto sigue a cuenta. Lo que sigue a cuenta lo descuenta sola la próxima factura del proveedor que registre Contabilidad: no lo restes a mano. Video: «Cómo pagar a cuenta una OC sin esperar su factura».',
+      ],
+      captura: {
+        ruta: '/tesoreria/por-pagar',
+        antes: async (p) => {
+          const seccion = p.locator('#compras-a-cuenta')
+          if (!(await seccion.evaluate((d) => d.open))) await seccion.locator('summary').click()
+          await seccion.locator('[data-pagar-compra]').first().click()
+          await p.locator('[role="dialog"]:not([data-nextjs-dialog])').waitFor()
+          await p.waitForTimeout(800)
+        },
+        lugar: '[role="dialog"]',
+        pie: 'La ventana para pagar a cuenta una OC con factura: antes de pagar dice qué factura del proveedor lo toma.',
+      },
     },
     {
       titulo: 'Pagar una orden de tributos',

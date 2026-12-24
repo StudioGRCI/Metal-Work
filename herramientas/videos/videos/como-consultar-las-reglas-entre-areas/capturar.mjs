@@ -61,7 +61,7 @@ try {
   await pagina.waitForTimeout(500)
   await tomar('05-avisa', { avisa: principal.getByRole('group', { name: 'Modo de hoy' }).getByRole('link', { name: /^Avisa/ }), primera: principal.locator('[data-regla]').first() }, { arriba: principal.locator('h1') })
 
-  // 6. La regla 24: sigue frenando hasta su propia entrega.
+  // 6. La regla 24: desde su entrega (PR 434 y 472) avisa: Tesorería paga a cuenta sin esperar la factura.
   await ir('/configuracion/reglas-entre-areas#regla-24')
   const r24 = principal.locator('#regla-24')
   await r24.waitFor()

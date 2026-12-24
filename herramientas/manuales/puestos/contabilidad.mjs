@@ -40,6 +40,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Lo que Tesorería pagó a cuenta lo descuenta tu factura sola**: Tesorería ya puede pagar a cuenta una OC de contado con factura antes de que la registres. En **Adquisiciones**, la OC dice cuánto sigue sin descontar; al marcarla en el comprobante nuevo, un aviso dice cuánto le pagaron a cuenta, de qué OC y cuánto descuenta. Registrada, la factura dice «Anticipo descontado», con la OC que lo pagó.',
     '**Pago de tributos**: emites la orden de pago de cada tributo (IGV, renta mensual, EsSalud, ONP…) con su monto, su vencimiento y su declaración. Sale con su número OPT, Gerencia la aprueba o la rechaza y Tesorería la paga. El sistema avisa antes del vencimiento a quien le toca. Los tributos no suben el costo de ninguna unidad.',
     '**El tributo que ya compensaste con retenciones lo cierras tú**, al emitir su orden: no pasa por Gerencia ni por Tesorería, y la caja no se mueve. Queda en la pestaña «Compensadas» de **Pago de tributos**.',
     '**Cargas el recibo por honorarios que falta**: si Recursos Humanos no lo cargó, lo cargas tú con su PDF. El del personal, en **Recibos del personal**; el de un contratista de mano de obra, en su subcontrato. Queda «lo cargó Contabilidad» y RR. HH. recibe el aviso. Contestas o anulas solo los tuyos.',
@@ -87,6 +88,17 @@ const puesto = {
         'Si la compra ya no va o la guía salió mal, toca [[Anular guía]] y escribe por qué: la anulas tú, no Logística.',
       ],
       captura: { ruta: '/adquisiciones', pie: 'Adquisiciones: cada OC y OS hasta su pago, con sus pestañas arriba.' },
+    },
+    {
+      titulo: 'Registrar la factura de una OC pagada a cuenta',
+      cuando: 'Cuando llega la factura de una OC que Tesorería ya pagó a cuenta.',
+      pasos: [
+        'En **Adquisiciones**, la OC dice cuánto pagó Tesorería a cuenta y cuánto sigue sin descontar.',
+        'En la pestaña [[Facturas]], marca la OC en el comprobante nuevo: el aviso amarillo dice cuánto le pagaron a cuenta al proveedor y de qué OC salió.',
+        'Escribe el número, la fecha y el total con IGV, como siempre: el aviso dice cuánto descuenta y cuánto le queda por pagar. No restes nada a mano.',
+        'Si el aviso dice «así no se puede registrar», lee el porqué debajo: por ejemplo, una factura parcial de varias OC no puede descontar lo pagado a cuenta.',
+        'Registrada, la factura sale con su saldo ya descontado y dice «Anticipo descontado», con la OC que lo pagó y su voucher. Video: «Cómo registrar la factura de una OC pagada a cuenta».',
+      ],
     },
     {
       titulo: 'Emitir la orden de pago de un tributo',
