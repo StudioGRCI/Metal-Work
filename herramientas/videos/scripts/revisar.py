@@ -210,6 +210,10 @@ def es_resto_de_inventado(escrito: str, inventados: tuple[tuple[str, float], ...
     leido = re.sub(r'[^\d.,]', '', re.sub(r'^\s*5\s?/', '', escrito)).strip('.,')
     if not leido:
         return False
+    if re.match(r'\s*\$', escrito) and '.' in leido and any(f'{valor:,.2f}'.endswith(f'5{leido}') for _, valor in inventados):
+        # «$6.00» es el «56.00» de «756.00»: el borde corta el 5 y se lee «$». El sistema escribe los
+        # dólares con su US («US$ 6.00»), así que un «$» solo no es una moneda suya.
+        return True
     for suya, valor in inventados:
         entero = f'{valor:,.2f}'
         if moneda:
@@ -531,6 +535,10 @@ def revisar(carpeta: Path, formato: str) -> bool:
                 return True
             return any(d in digitos and len(digitos) - len(d) <= 2 for d in documentos)
         if clase == 'DNI':
+            # «0004-2026» con el guion leído como un espacio: solo si es, cifra por cifra, un número de
+            # documento con su año que las capturas muestran con su guion, igual que en las capturas.
+            if re.fullmatch(r'\d{4} \d{4}', valor):
+                return valor.replace(' ', '') in documentos
             return bool(re.fullmatch(r'\d{8}', valor)) and any(re.search(rf'(?<!\d){valor}(?!\d)', pegado) for pegado in sin_guiones)
         if clase == 'monto' and not moneda_del_monto(valor):
             # Con sus bordes: «5,000.00» no es lo que la captura dice si allí se lee «135,000.00».
@@ -559,13 +567,43 @@ def revisar(carpeta: Path, formato: str) -> bool:
                 return m.group(0)
         return None
 
+    # La medida de un material leída pegada: «1/2" X 1500 X 6000» sale en bloque «112701500 X 6000», nueve
+    # cifras, como un teléfono. Se perdona solo si salió nada más que en la lectura en bloque, si le sigue
+    # «X» y otra medida, y si son las cifras de una medida que la lectura suelta de la misma captura muestra
+    # entera, con la barra leída como «1» o «7» y las comillas con su «X» como una o dos cifras.
+    def medida_mal_leida(texto, hallado) -> str | None:
+        clase, valor = hallado
+        suelto, bloque = texto
+        if clase != 'teléfono' or not re.fullmatch(r'\d+', valor) or hallado in datos_en(suelto, inventados):
+            return None
+        for m in re.finditer(r'(?<!\d)(\d{1,2})/(\d{1,2})["”] ?X ?(\d{3,4}) ?X ?(\d{3,4})(?!\d)', suelto):
+            a, b, ancho, largo = m.groups()
+            if re.fullmatch(rf'{a}[17]?{b}\d{{0,2}}{ancho}', valor) and re.search(rf'(?<!\d){valor} ?X ?{largo}(?!\d)', bloque):
+                return m.group(0)
+        return None
+
+    # La placa de un vehículo leída con un punto: «PRU-418» sale en bloque «PRU-4.18», como un monto de
+    # cuatro soles. Se perdona solo si salió nada más que en la lectura en bloque, sin moneda, siempre
+    # detrás de las tres letras y el guion de una placa que la lectura suelta de la misma captura muestra
+    # entera, con las mismas cifras.
+    def placa_mal_leida(texto, hallado) -> str | None:
+        clase, valor = hallado
+        suelto, bloque = texto
+        if clase != 'monto' or not re.fullmatch(r'\d\.\d{2}', valor) or hallado in datos_en(suelto, inventados):
+            return None
+        veces = re.findall(rf'(\S*)(?<![\d.,]){re.escape(valor)}(?!\d)', bloque)
+        for m in re.finditer(r'(?<![A-Z0-9])([A-Z][A-Z0-9]{2}-)(\d{3})(?!\d)', suelto):
+            if m.group(2) == valor.replace('.', '') and veces and all(antes.endswith(m.group(1)) for antes in veces):
+                return m.group(0)
+        return None
+
     perdonados = []
     for c, t in zip(capturas, textos):
         for h in datos_de_pantalla(t, inventados):
-            visto = documento_mal_leido(t, h)
+            visto = documento_mal_leido(t, h) or medida_mal_leida(t, h) or placa_mal_leida(t, h)
             if visto and (c.name, h) in en_capturas:
                 en_capturas.remove((c.name, h))
-                perdonados.append(f'{c.name}: «{h[1]}» es «{visto}», que la captura muestra con su guion o su barra')
+                perdonados.append(f'{c.name}: «{h[1]}» es «{visto}», que la captura muestra así, entero')
     inf.paso(not en_capturas, f'las {len(capturas)} capturas, leídas a su tamaño completo: {sin_datos}' if not en_capturas else f'en las capturas: {en_capturas}')
     for perdonado in perdonados:
         inf.nota(f'lectura dudosa en una captura, perdonada y para mirar: {perdonado}')

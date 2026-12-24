@@ -966,15 +966,20 @@ propiedades que usa `hacer.mjs` (guion, `linea.json` y `capturas.json`).
   de 0,3 s.
 
 Las **capturas** se leen a su tamaño completo y ahí no se perdona nada: lo que
-se lea una vez tumba el video. La única excepción, anotada en el informe y en
-el veredicto para mirarla: ocho cifras que solo salen en la lectura en bloque y
+se lea una vez tumba el video. Hay tres excepciones, anotadas en el informe y en
+el veredicto para mirarlas. La primera: ocho cifras que solo salen en la lectura en bloque y
 que son un número de documento con su año («RQ-0015-2026», «9001-2026») que la
 lectura suelta de esa misma captura muestra con su guion o su barra, con una
 cifra cambiada como mucho («00152020», en el aviso de «Cómo autorizar los
 insumos de un RQ»), o con las mismas cifras y un espacio en lugar de cada guion
 («RQ 0015 2026», en «Cómo comprar un RQ que Almacén no revisó»). Un DNI que la lectura suelta también lee, o que no se parece
-a ningún número de documento de la captura, tumba el video igual. Todo lo que el video muestra del sistema sale de
-ellas. En los **cuadros** del video la letra es chica y a medio fundido hay dos
+a ningún número de documento de la captura, tumba el video igual. La segunda es la medida de una plancha
+leída pegada («1/2" X 1500 X 6000» sale «112701500 X 6000», en «Cómo cargar la lista
+de materiales de un código»): solo si la lectura suelta de esa captura muestra la
+medida entera. Y la tercera, la placa de un vehículo leída con un punto («PRU-418» sale
+«PRU-4.18», en «Cómo pagar el SOAT o el seguro de un vehículo»): solo detrás de las letras
+y el guion de una placa que la lectura suelta muestra entera. Todo lo que el video muestra
+del sistema sale de ellas. En los **cuadros** del video la letra es chica y a medio fundido hay dos
 pantallas encimadas, y el OCR se equivoca («90012026» por «9001-2026»,
 «135,900.00» por «135,000.00»): cada cuadro marcado se lee dos veces más, al
 doble y al triple de tamaño. Lo que sale igual en otra lectura es un dato y
@@ -989,7 +994,8 @@ queda como `DATO-…png` en `generado/<formato>/revision/`. Queda como
   «5,000.00» pintado junto a un «45,000.00» inventado queda como dudoso, no
   como dato: se mira. Esto vale solo en los cuadros: en las capturas no se
   perdona ningún trozo, y todo lo que el video muestra del sistema sale de
-  ellas. Un monto con moneda distinto («US$ 5,000.00») no es un
+  ellas. El 5 cortado por el borde se lee «$»: «$6.00» es el «56.00» de
+  «756.00», porque el sistema escribe los dólares «US$». Un monto con moneda distinto («US$ 5,000.00») no es un
   trozo;
 - un monto inventado con una sola cifra cambiada («135,900.00» por
   «135,000.00»), que es lo que sale cuando una raya de la otra pantalla cruza
@@ -998,8 +1004,10 @@ queda como `DATO-…png` en `generado/<formato>/revision/`. Queda como
   el video;
 - un número suelto que las capturas muestran con un guion, una barra o un
   espacio que el OCR se comió («9001-2026» leído «90012026», «1. 10 KG» leído
-  «1.10»). Ocho cifras partidas por un espacio no entran aquí: se marcan como
-  DNI en la propia captura;
+  «1.10»). Ocho cifras partidas por un espacio solo entran si son,
+  una por una, las de un número de documento con su año que las capturas
+  muestran con su guion («0004-2026» leído «0004 2026»): las demás se marcan
+  como DNI;
 - diez cifras que parecen un teléfono y son, a medio fundido, un número de
   documento con su año que las capturas muestran («9702-2026» encimado leído
   «0197022026»: el documento con dos cifras sueltas pegadas como mucho), o una

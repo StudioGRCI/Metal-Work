@@ -1,12 +1,11 @@
 import { z } from 'zod'
 import { seccionesDeOrden } from '@/lib/dominio/acceso-orden'
 import { verOBajar } from '@/lib/dominio/archivos'
-import { obtenerSesion } from '@/lib/sesion'
+import { exigirSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string; version: string }> }) {
-  const perfil = await obtenerSesion()
-  if (!perfil?.activo) return new Response('Inicia sesión para consultar el plano.', { status: 401 })
+  const perfil = await exigirSesion()
   // El PDF se abre desde la pestaña Planos: quien no la ve, no lo descarga por URL.
   if (!seccionesDeOrden(perfil).includes('planos')) return new Response('Tu puesto no consulta los planos de la orden.', { status: 403 })
   const { id, version } = await params

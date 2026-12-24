@@ -143,7 +143,7 @@ reset role;
 -- Logística compra el insumo 1 en la OC1 y el 2 en la OC2, las dos con factura. El 3 se queda sin OC.
 select pg_temp.como('comprador');
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id('oc' || n), pg_temp.id('rq'), array[n::smallint], pg_temp.id('proveedor'), null,
+select test.compra_de_un_rq(pg_temp.id('oc' || n), pg_temp.id('rq'), array[n::smallint], pg_temp.id('proveedor'), null,
   jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 100)),
   null, 'CONTADO', 0, 'PEN', true)
   from generate_series(1, 2) n;

@@ -43,7 +43,7 @@ export async function registrarNotaCredito(_previo: unknown, formulario: FormDat
         .number('Escribe el total de la nota.')
         .positive('Escribe el total de la nota.')
         .multipleOf(0.01, 'El total va en dos decimales.'),
-      tipo: z.enum(['DEVOLUCION', 'DESCUENTO'], 'Di si la nota es por lo devuelto o por un descuento.'),
+      tipo: z.enum(['DEVOLUCION', 'NO_LLEGO', 'DESCUENTO'], 'Di si la nota es por lo devuelto, por lo que no llegó o por un descuento.'),
       devolucion: z.union([z.literal(''), z.guid()]),
       motivo: z.string().min(10, 'Cuenta qué corrige la nota, en al menos 10 caracteres.').max(500, 'El motivo pasa de 500 caracteres.'),
       ruta: z.string().min(1, 'Adjunta la nota de crédito.').max(200),
@@ -61,7 +61,7 @@ export async function registrarNotaCredito(_previo: unknown, formulario: FormDat
     })
   if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Revisa la nota de crédito.' }
   const d = analisis.data
-  if (d.tipo === 'DESCUENTO' && d.devolucion) return { ok: false, error: 'Un descuento no va ligado a lo devuelto.' }
+  if (d.tipo !== 'DEVOLUCION' && d.devolucion) return { ok: false, error: 'Solo la nota por lo devuelto va ligada a una devolución.' }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('registrar_nota_credito', {

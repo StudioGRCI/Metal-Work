@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { createClient } from '@/lib/supabase/server'
+import { unaVez } from '@/lib/datos/una-vez'
 
 /*
  * Las OT de mantenimiento de las unidades de los clientes (plan «Las demás
@@ -38,8 +38,7 @@ export type OtDeMantenimiento = {
 
 /** Las OT de mantenimiento ya aprobadas: las abiertas y las 30 últimas terminadas. */
 export async function otsDeMantenimiento(): Promise<OtDeMantenimiento[]> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('mantenimiento_ots')
+  const { data, error } = await unaVez('mantenimiento_ots')
   if (error) throw new Error(`No se pudieron leer las OT de mantenimiento: ${error.message}`)
   return (data ?? []).flatMap((o) =>
     o.orden && o.numero && o.codigo

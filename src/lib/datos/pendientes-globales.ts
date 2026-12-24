@@ -31,6 +31,8 @@ import { esperaEtapas } from '@/lib/dominio/tiempos-entrega'
 import { hoyLima, sumarDias } from '@/lib/format'
 import { PERMISO_ENTRE_AREAS, rutasDeTrabajo } from '@/lib/navegacion'
 import { apruebaSinOrden, cierraElCostoDeLaOt, editaComoRrhh, puede, type PerfilSesion } from '@/lib/sesion'
+import { unaVez } from '@/lib/datos/una-vez'
+import { deAPocos } from '@/lib/de-a-pocos'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -53,8 +55,6 @@ export type PendientesGlobales = {
   tareas: TareaPendiente[]
   /** Las claves cuya cuenta no se pudo leer: la cifra del Dashboard que las suma no puede decir «nada por ahora». */
   clavesSinComprobar: string[]
-  /** Cuántas cuentas lleva el puesto: sin ninguna, «Te toca» no tiene nada que decir y no sale. */
-  cuentas: number
 }
 
 /**
@@ -81,6 +81,25 @@ export type TareaPendiente = { clave: string; ruta: string; pantalla: string; to
  */
 type Cuenta = () => Promise<number | { cantidad: number; ruta?: string; monto?: MontoPendiente; texto?: string }>
 
+/** Una cuenta que lleva el puesto, todavía sin contar. */
+type TareaPorContar = { clave: string; ruta: string; tono: Tono; texto: (n: number) => string; contar: Cuenta }
+
+/**
+ * Cuántas cuentas van a la vez. Un puesto lleva hasta treinta, y todas juntas
+ * se ponían en fila delante de lo que la persona abrió: la base del plan de hoy
+ * atiende pocas consultas a la vez (supervisión del 2026-12-23).
+ */
+const CUENTAS_A_LA_VEZ = 5
+
+/**
+ * Pasado este rato no empieza ninguna cuenta más: con la base sin contestar,
+ * cada una espera sus 8 s y de a cinco serían casi un minuto de «contando». Las
+ * que faltan salen con «!», y la base deja de recibir más preguntas.
+ */
+const EMPEZAR_HASTA_MS = 12_000
+
+const rutaBase = (ruta: string) => ruta.split(/[?#]/)[0]
+
 const enMonedas = <T,>(filas: T[], moneda: (f: T) => string | null, monto: (f: T) => number): MontoPendiente =>
   filas.reduce((m, f) => (moneda(f) === 'USD' ? { ...m, USD: m.USD + monto(f) } : { ...m, PEN: m.PEN + monto(f) }), { PEN: 0, USD: 0 })
 
@@ -98,10 +117,11 @@ const DE_CUALQUIER_PUESTO = new Set(['ssoma_acciones_vencidas', 'ssoma_acciones_
 export const listaLoQueHizoSeguir = (perfil: PerfilSesion) => perfil.rol.codigo !== 'ADMIN' && !puede(perfil, PERMISO_ENTRE_AREAS)
 
 /**
- * Con `cache`: el layout lo lee para los globos y el Dashboard para su cifra
- * de lo que espera, en la misma carga, y las consultas se hacen una sola vez.
+ * Las cuentas que lleva el puesto, sin contar ninguna: no pregunta nada a la
+ * base. Con esto el menú dice «contando» en cada pantalla que lleva globo antes
+ * de saber cuántos son (`rutasConCuenta`).
  */
-export const pendientesGlobales = cache(async function pendientesGlobales(perfil: PerfilSesion): Promise<PendientesGlobales> {
+const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSesion): Promise<TareaPorContar[]> {
   const supabase = await createClient()
   const hoy = hoyLima()
 
@@ -114,7 +134,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   const aprueba = puede(perfil, 'produccion.aprobar_reportes')
   const todoElTaller = aprueba || puede(perfil, 'produccion.cualquier_area')
 
-  const tareas: { clave: string; ruta: string; tono: Tono; texto: (n: number) => string; contar: Cuenta }[] = []
+  const tareas: TareaPorContar[] = []
 
   const tramitesMateriales = [
     { permiso: 'diseno.planos', campo: 'por_aprobar', texto: 'materiales propuestos por revisar', ruta: '/ordenes?estado=ABIERTAS' },
@@ -139,13 +159,11 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
 
   // La gestión de compras (migración 20261015140000): Logística y el conductor
   // cuentan cosas distintas de la misma lista, que se lee una vez.
-  let gestion: ReturnType<typeof leerGestion> | null = null
-  async function leerGestion() {
-    const { data, error } = await supabase.rpc('compras_en_gestion')
+  async function enGestion() {
+    const { data, error } = await unaVez('compras_en_gestion')
     if (error) throw new Error('No se pudo consultar el pendiente.')
     return data ?? []
   }
-  const enGestion = () => (gestion ??= leerGestion())
 
   // Logística: lo que Gerencia aprobó y todavía no está en la lista del conductor.
   if (puede(perfil, 'compras.programar_recojo')) tareas.push({
@@ -217,12 +235,13 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   })
 
   // La OC de un área administrativa ya aprobada: le toca adjuntar su comprobante
-  // y marcarla «Recibido» cuando llega (migración 20261204420000).
-  if (puede(perfil, 'compras.directa_area')) tareas.push({
+  // y marcarla «Recibido» cuando llega (migración 20261204420000). El administrador
+  // no es de ningún área que compre: la función lo rechaza y su menú llevaba «!» siempre.
+  if (puede(perfil, 'compras.directa_area') && perfil.rol.codigo !== 'ADMIN') tareas.push({
     clave: 'compras_de_mi_area', ruta: '/compras/mi-area', tono: 'aviso',
     texto: n => plural(n, 'OC de tu área por recibir o sin su comprobante', 'OC de tu área por recibir o sin su comprobante'),
     contar: async () => {
-      const { data, error } = await supabase.rpc('compras_de_mi_area')
+      const { data, error } = await unaVez('compras_de_mi_area')
       if (error) throw new Error('No se pudo consultar el pendiente.')
       return (data ?? []).filter((c) => loQueLeTocaAlArea({
         aprobacion: c.aprobacion ?? '', recibida_en: c.recibida_en, comprobantes: Number(c.comprobantes ?? 0), con_factura: c.con_factura === true,
@@ -576,7 +595,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       texto: (n) =>
         plural(n, 'permiso de un día pasado sin justificar, descontar ni reportar', 'permisos de días pasados sin justificar, descontar ni reportar'),
       contar: async () => {
-        const { data, error } = await supabase.rpc('rrhh_permisos_con_estado', {})
+        const { data, error } = await unaVez('rrhh_permisos_con_estado')
         if (error) throw new Error('No se pudieron leer los permisos.')
         return (data ?? []).filter((p) => p.fecha && p.fecha < hoy && Number(p.por_justificar ?? 0) > 0 && !p.reportado && !p.anulado_en).length
       },
@@ -679,7 +698,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
         // La cuenta es la de la base; lo que vale sale de las mismas unidades que lista
         // Facturación: las que tienen su OT y no tienen factura vigente o están facturadas en
         // parte (Plan 10.1), por lo que les falta facturar de su parte, con IGV.
-        const [cuenta, bandeja] = await Promise.all([facturacion(), supabase.rpc('cotizaciones_para_facturar')])
+        const [cuenta, bandeja] = await Promise.all([facturacion(), unaVez('cotizaciones_para_facturar')])
         const cantidad = cuenta.por_facturar ?? 0
         // El monto es un dato más: si la bandeja no se lee, el globo sigue con su cuenta.
         if (bandeja.error) return cantidad
@@ -743,7 +762,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       tono: 'aviso',
       texto: (n) => plural(n, 'salida de vehículo por revisar', 'salidas de vehículo por revisar'),
       contar: async () => {
-        const { data, error } = await supabase.rpc('revisiones_de_salida_pendientes')
+        const { data, error } = await unaVez('revisiones_de_salida_pendientes')
         if (error) throw new Error('No se pudo consultar el pendiente.')
         return (data ?? []).length
       },
@@ -816,10 +835,10 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     clave: 'compras_por_aprobar', ruta: '/compras/aprobacion', tono: 'aviso',
     texto: n => plural(n, 'compra o servicio por aprobar', 'compras y servicios por aprobar'),
     contar: async () => {
-      const aprueba = await supabase.rpc('es_aprobador_compras')
+      const aprueba = await unaVez('es_aprobador_compras')
       if (aprueba.error) throw new Error('No se pudo consultar el pendiente.')
       if (aprueba.data !== true) return 0
-      const { data, error } = await supabase.rpc('documentos_por_aprobar')
+      const { data, error } = await unaVez('documentos_por_aprobar')
       if (error) throw new Error('No se pudo consultar el pendiente.')
       const espera = (data ?? []).filter((d) => d.aprobacion === 'POR_APROBAR')
       // En soles al cambio de su fecha, como la pantalla; sin cambio, en su moneda.
@@ -1016,7 +1035,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     clave: 'rq_por_autorizar', ruta: '/requerimientos/metrado', tono: 'aviso',
     texto: n => plural(n, 'requerimiento pide más que el metrado y espera tu visto', 'requerimientos piden más que el metrado y esperan tu visto'),
     contar: async () => {
-      const { data, error } = await supabase.rpc('requerimientos_por_autorizar')
+      const { data, error } = await unaVez('requerimientos_por_autorizar')
       if (error) throw new Error('No se pudo consultar el pendiente.')
       return (data ?? []).length
     },
@@ -1073,7 +1092,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     clave: 'ingresos_por_validar', ruta: '/almacen/kardex', tono: 'aviso',
     texto: n => plural(n, 'compra dejada en almacén por validar', 'compras dejadas en almacén por validar'),
     contar: async () => {
-      const { data, error } = await supabase.rpc('ingresos_por_validar')
+      const { data, error } = await unaVez('ingresos_por_validar')
       if (error) throw new Error('No se pudo consultar el pendiente.')
       return new Set((data ?? []).map((l) => l.orden_compra_id)).size
     },
@@ -1083,7 +1102,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     clave: 'materiales_por_revisar', ruta: '/almacen/kardex#materiales-por-revisar', tono: 'aviso',
     texto: n => plural(n, 'material nuevo de Logística por revisar', 'materiales nuevos de Logística por revisar'),
     contar: async () => {
-      const { data, error } = await supabase.rpc('materiales_por_revisar')
+      const { data, error } = await unaVez('materiales_por_revisar')
       if (error) throw new Error('No se pudo consultar el pendiente.')
       return (data ?? []).length
     },
@@ -1101,12 +1120,14 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     const porPagar = () =>
       (saldos ??= (async () => {
         // La que espera a Contabilidad (migración 20261022175000) pudo pagarse fuera: no se le pide a Tesorería.
-        const [{ data, error }, espera] = await Promise.all([
+        // Ni la que solo cobra lo que no llegó (migración 20270122100500): espera la nota de crédito.
+        const [{ data, error }, espera, noLlego] = await Promise.all([
           supabase.from('v_cuentas_pagar').select('id, saldo, fecha_vencimiento').gt('saldo', 0).limit(1000),
-          supabase.rpc('facturas_en_espera', {}),
+          unaVez('facturas_en_espera'),
+          supabase.rpc('facturas_que_solo_cobran_lo_que_no_llego'),
         ])
-        if (error || espera.error) throw new Error('No se pudo consultar el pendiente.')
-        const esperan = new Set((espera.data ?? []).map((e) => e.adquisicion_id))
+        if (error || espera.error || noLlego.error) throw new Error('No se pudo consultar el pendiente.')
+        const esperan = new Set([...(espera.data ?? []), ...(noLlego.data ?? [])].map((e) => e.adquisicion_id))
         const exigibles = (data ?? []).filter((c) => !esperan.has(c.id))
         const vencidas = exigibles.filter((c) => c.fecha_vencimiento && c.fecha_vencimiento < hoy).length
         return { vencidas, resto: exigibles.length - vencidas }
@@ -1132,7 +1153,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     let boletas: Promise<{ porPagar: number; deMas: number }> | null = null
     const conBoleta = () =>
       (boletas ??= (async () => {
-        const { data, error } = await supabase.rpc('compras_con_boleta_por_pagar')
+        const { data, error } = await unaVez('compras_con_boleta_por_pagar')
         if (error) throw new Error('No se pudo consultar el pendiente.')
         const filas = data ?? []
         return {
@@ -1158,7 +1179,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       clave: 'partes_con_boleta_por_pagar', ruta: '/tesoreria/por-pagar#partes-con-boleta', tono: 'aviso',
       texto: n => plural(n, 'boleta de una parte por pagar', 'boletas de una parte por pagar'),
       contar: async () => {
-        const { data, error } = await supabase.rpc('partes_con_boleta_por_pagar')
+        const { data, error } = await unaVez('partes_con_boleta_por_pagar')
         if (error) throw new Error('No se pudo consultar el pendiente.')
         return (data ?? []).filter((x) => Number(x.saldo ?? 0) > 0).length
       },
@@ -1170,7 +1191,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     clave: 'cajas_sin_cerrar', ruta: '/tesoreria/caja-diaria', tono: 'aviso',
     texto: n => plural(n, 'cuenta con días sin cerrar', 'cuentas con días sin cerrar'),
     contar: async () => {
-      const { data, error } = await supabase.rpc('caja_del_dia', { p_fecha: hoy })
+      const { data, error } = await unaVez('caja_del_dia', { p_fecha: hoy })
       if (error) throw new Error('No se pudo consultar el pendiente.')
       return (data ?? []).filter((k) => k.caja_id && k.primer_dia_sin_cerrar && k.primer_dia_sin_cerrar < hoy).length
     },
@@ -1395,7 +1416,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       clave: 'extras_por_decidir', ruta: '/rrhh/horas-extras', tono: 'aviso',
       texto: n => plural(n, 'día con horas extras por decidir', 'días con horas extras por decidir'),
       contar: async () => {
-        const { data, error } = await supabase.rpc('horas_extras_por_decidir')
+        const { data, error } = await unaVez('horas_extras_por_decidir')
         if (error) throw new Error('No se pudo consultar el pendiente.')
         // Las de quien cobra con recibo por honorarios van en su recibo: no esperan una decisión.
         return (data ?? []).filter((f) => Number(f.por_decidir ?? 0) > 0 && !f.cobra_con_recibo).length
@@ -1405,7 +1426,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       clave: 'planilla_por_enviar', ruta: '/planilla-diaria', tono: 'acento',
       texto: n => plural(n, 'persona con horas por enviar a la planilla diaria', 'personas con horas por enviar a la planilla diaria'),
       contar: async () => {
-        const { data, error } = await supabase.rpc('planilla_diaria_por_enviar')
+        const { data, error } = await unaVez('planilla_diaria_por_enviar')
         if (error) throw new Error('No se pudo consultar el pendiente.')
         return new Set((data ?? []).map((f) => f.trabajador_id)).size
       },
@@ -1418,7 +1439,7 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     clave: 'facturas_por_confirmar', ruta: '/adquisiciones?vista=por-confirmar', tono: 'aviso',
     texto: n => plural(n, 'factura espera que digas si su OC ya se pagó', 'facturas esperan que digas si su OC ya se pagó'),
     contar: async () => {
-      const { data, error } = await supabase.rpc('facturas_en_espera', {})
+      const { data, error } = await unaVez('facturas_en_espera')
       if (error) throw new Error('No se pudo consultar el pendiente.')
       return (data ?? []).length
     },
@@ -1439,16 +1460,15 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   // 20261201300000): le esperan los códigos sin repartir y los vencidos. Diseño
   // ya no: las etapas las consulta.
   if (editaComoRrhh(perfil, 'rrhh.tiempos_entrega_asignar')) {
-    const deRrhh = cache(codigosConTiempos)
     tareas.push({
       clave: 'codigos_sin_etapas_rrhh', ruta: '/rrhh/tiempos-de-entrega?ver=sin-etapas', tono: 'aviso',
       texto: n => plural(n, 'código sin etapas repartidas', 'códigos sin etapas repartidas'),
-      contar: async () => (await deRrhh()).filter(esperaEtapas).length,
+      contar: async () => (await codigosConTiempos()).filter(esperaEtapas).length,
     })
     tareas.push({
       clave: 'codigos_vencidos_rrhh', ruta: '/rrhh/tiempos-de-entrega?ver=vencidos', tono: 'peligro',
       texto: n => plural(n, 'código con una etapa o la entrega vencida', 'códigos con una etapa o la entrega vencida'),
-      contar: async () => (await deRrhh()).filter((c) => c.semaforo === 'ROJO').length,
+      contar: async () => (await codigosConTiempos()).filter((c) => c.semaforo === 'ROJO').length,
     })
   }
 
@@ -1651,9 +1671,9 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
       clave: 'ssoma_sin_accion', ruta: '/ssoma', tono: 'aviso',
       texto: n => plural(n, 'reporte clasificado sin acción', 'reportes clasificados sin acción'),
       contar: async () => {
-        const { data, error } = await supabase.rpc('ssoma_por_atender').single()
+        const { data, error } = await unaVez('ssoma_por_atender')
         if (error) throw new Error('No se pudo consultar el pendiente.')
-        return data?.sin_accion ?? 0
+        return data?.[0]?.sin_accion ?? 0
       },
     })
     tareas.push({
@@ -1664,13 +1684,11 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     })
     // SSOMA (15.5): el equipo que Almacén ya entregó y nadie anotó a quién, y el EPP ya vencido.
     // Sin esto solo se veía entrando a la pantalla. Las dos cuentas salen de una sola consulta.
-    let eppPorAtender: Promise<{ por_asignar: number; vencidos: number }> | null = null
-    const contarEpp = () =>
-      (eppPorAtender ??= (async () => {
-        const { data, error } = await supabase.rpc('ssoma_epp_por_atender').single()
-        if (error) throw new Error('No se pudo consultar el pendiente.')
-        return { por_asignar: data?.por_asignar ?? 0, vencidos: data?.vencidos ?? 0 }
-      })())
+    const contarEpp = async () => {
+      const { data, error } = await unaVez('ssoma_epp_por_atender')
+      if (error) throw new Error('No se pudo consultar el pendiente.')
+      return { por_asignar: data?.[0]?.por_asignar ?? 0, vencidos: data?.[0]?.vencidos ?? 0 }
+    }
     tareas.push({
       clave: 'ssoma_epp_por_asignar', ruta: '/ssoma/epp?vista=salidas', tono: 'aviso',
       texto: n => plural(n, 'salida de EPP por anotar a quién le tocó', 'salidas de EPP por anotar a quién les tocó'),
@@ -1722,12 +1740,31 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   const enMenu = rutasDeTrabajo(perfil.permisos, perfil.rol.codigo === 'ADMIN', perfil.rol.codigo)
   // Salvo la acción correctiva a su cargo: SSOMA se la puede encargar a cualquier
   // cuenta, también a una que solo consulta `/ssoma` (Gerencia), y es suya igual.
-  const suyas = tareas.filter((t) => DE_CUALQUIER_PUESTO.has(t.clave) || enMenu.has(t.ruta.split(/[?#]/)[0]))
+  return tareas.filter((t) => DE_CUALQUIER_PUESTO.has(t.clave) || enMenu.has(rutaBase(t.ruta)))
+})
 
-  const cuentas = await Promise.all(suyas.map((t) => t.contar().catch((e: unknown) => {
-    console.error(`Pendientes: no se pudo contar «${t.clave}».`, e)
-    return null
-  })))
+/** Las rutas del menú que llevan globo en este puesto, se haya contado o no. */
+export async function rutasConCuenta(perfil: PerfilSesion): Promise<string[]> {
+  return [...new Set((await cuentasDelPuesto(perfil)).map((t) => rutaBase(t.ruta)))]
+}
+
+/**
+ * Con `cache`: el layout lo lee para los globos y el Dashboard para «Te toca»,
+ * en la misma carga, y las consultas se hacen una sola vez.
+ */
+export const pendientesGlobales = cache(async function pendientesGlobales(perfil: PerfilSesion): Promise<PendientesGlobales> {
+  const suyas = await cuentasDelPuesto(perfil)
+  const hasta = Date.now() + EMPEZAR_HASTA_MS
+
+  const cuentas = await deAPocos(suyas, CUENTAS_A_LA_VEZ, async (t) => {
+    try {
+      if (Date.now() > hasta) throw new Error('La base no contesta: esta cuenta no se llegó a pedir.')
+      return await t.contar()
+    } catch (e) {
+      console.error(`Pendientes: no se pudo contar «${t.clave}».`, e)
+      return null
+    }
+  })
 
   const porRuta: Record<string, number> = {}
   const sinComprobar = new Set<string>()
@@ -1736,13 +1773,13 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
   suyas.forEach((t, i) => {
     const cuenta = cuentas[i]
     if (cuenta === null) {
-      sinComprobar.add(t.ruta.split(/[?#]/)[0])
+      sinComprobar.add(rutaBase(t.ruta))
       clavesSinComprobar.push(t.clave)
       return
     }
     const n = typeof cuenta === 'number' ? cuenta : cuenta.cantidad
     if (n <= 0) return
-    const base = t.ruta.split(/[?#]/)[0]
+    const base = rutaBase(t.ruta)
     porRuta[base] = (porRuta[base] ?? 0) + n
     conAlgo.push({
       clave: t.clave,
@@ -1756,5 +1793,5 @@ export const pendientesGlobales = cache(async function pendientesGlobales(perfil
     })
   })
 
-  return { porRuta, sinComprobar: [...sinComprobar], tareas: conAlgo, clavesSinComprobar, cuentas: suyas.length }
+  return { porRuta, sinComprobar: [...sinComprobar], tareas: conAlgo, clavesSinComprobar }
 })

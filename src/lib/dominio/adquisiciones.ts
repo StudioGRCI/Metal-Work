@@ -19,7 +19,7 @@ export const ESTADO_PAGO: Record<string, Def> = {
     etiqueta: 'Pagada de más',
     tono: 'peligro',
     descripcion:
-      'Tesorería la pagó por su boleta y la factura que el proveedor entregó después ya estaba pagada o es por menos: se pagó de más. Tesorería pide al proveedor la devolución y la registra cuando entra, o la descuenta de otra factura suya. No se anula ningún pago.',
+      'Tesorería la pagó por su boleta y se pagó de más: la factura que el proveedor entregó después ya estaba pagada o es por menos, o una parte ya no va a llegar. Tesorería pide al proveedor la devolución y la registra cuando entra, o la descuenta de otra factura suya. No se anula ningún pago.',
   },
   // La OC con boleta a la que Logística anexó una factura registrada para otras OC que no alcanza también para esta.
   // La base no liga una OC con boleta a una factura ya registrada: la salida es anular el anexo o corregir el total.
@@ -46,7 +46,7 @@ export const ESTADO_PAGO: Record<string, Def> = {
       'Va con boleta y es de antes de que Tesorería registrara el pago de las OC con boleta: se dio por pagada fuera del sistema. Si no se pagó, Tesorería la pasa a Cuentas por pagar con «No se pagó».',
   },
   ESPERA_APROBACION: { etiqueta: 'Espera a Gerencia', tono: 'neutro', descripcion: 'No se paga hasta que Gerencia la apruebe.' },
-  NO_SE_PAGA: { etiqueta: 'No se paga', tono: 'neutro', descripcion: 'Rechazada o anulada.' },
+  NO_SE_PAGA: { etiqueta: 'No se paga', tono: 'neutro', descripcion: 'Rechazada, anulada o que no llegó nada de ella.' },
 }
 
 /** Los PDF que Logística adjunta a una OC. */
@@ -148,7 +148,7 @@ export const SITUACIONES = [
   { valor: 'por-pagar', etiqueta: 'Por pagar' },
   { valor: 'pagadas', etiqueta: 'Pagadas' },
   { valor: 'guia', etiqueta: 'Guía por cargar' },
-  { valor: 'no-se-pagan', etiqueta: 'Rechazadas o anuladas' },
+  { valor: 'no-se-pagan', etiqueta: 'No se pagan' },
 ] as const
 export type Situacion = (typeof SITUACIONES)[number]['valor']
 
@@ -162,7 +162,9 @@ export function enSituacion(f: FilaParaFiltrar, situacion: Situacion): boolean {
       // Como `compras_sin_factura()`: aprobada, con factura y sin una que la complete.
       // Y la OC con boleta a la que el proveedor entregó factura: espera que Contabilidad la registre.
       return (
-        (f.tipo === 'OC' && f.con_factura === true && (f.aprobacion === 'APROBADA' || f.aprobacion === 'NO_REQUERIDA') && !f.facturada_entera) ||
+        (f.tipo === 'OC' && f.con_factura === true && (f.aprobacion === 'APROBADA' || f.aprobacion === 'NO_REQUERIDA') && !f.facturada_entera &&
+          // Aprobada y sin nada que pagar: la compra de la que no llegó nada.
+          f.pago !== 'NO_SE_PAGA') ||
         (f.tipo === 'OC' && f.con_factura === false && f.pago === 'POR_FACTURAR')
       )
     case 'por-pagar':

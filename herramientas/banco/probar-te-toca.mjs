@@ -194,7 +194,10 @@ for (const puesto of PUESTOS) {
   const te = await leerTeToca(pagina)
   const orden = await pagina.evaluate(() => {
     const bloques = [...(document.querySelector('[data-te-toca]')?.parentElement ?? document.querySelector('main section')?.parentElement ?? document.body).children]
-    return { ultimo: bloques.at(-1)?.getAttribute('aria-label') ?? null, ancho: document.documentElement.scrollWidth }
+    // Las cifras y lo que sigue llegan en su propia caja (`SiNoLlega`): el último es el último de adentro.
+    let ultimo = bloques.at(-1)
+    while (ultimo?.tagName === 'DIV' && !ultimo.hasAttribute('aria-label') && ultimo.lastElementChild) ultimo = ultimo.lastElementChild
+    return { ultimo: ultimo?.getAttribute('aria-label') ?? null, ancho: document.documentElement.scrollWidth }
   })
   if (te) {
     comprobar(te.arriba < 400, `${puesto}: «Te toca» empieza en la primera pantalla (${te.arriba} px)`)
@@ -276,21 +279,26 @@ console.log('4. Una cuenta que no se puede leer no sale como «nada»')
     comprobar(te?.sinComprobar === 1, 'una fila dice «No se pudo contar lo que te espera»')
     comprobar(/1 sin comprobar/.test(te?.cabecera ?? ''), `la cabecera dice que falta comprobar una (${te?.cabecera})`)
     await pagina.screenshot({ path: join(CAPTURAS, 'te-toca-sin-comprobar-1440.png') })
-    // Con esa pantalla abierta, su línea del menú se lee sobre el color del módulo en que se está.
+    // Con esa pantalla abierta, su entrada lleva «!» y la cabecera del menú dice qué es, y se lee.
     const falla = te?.filas.find((f) => f.texto.includes('No se pudo contar'))
     await pagina.goto(`${BASE}${falla?.pantalla ?? '/'}`, { waitUntil: 'networkidle' })
     const linea = await pagina.evaluate(() => {
-      const enlace = document.querySelector('aside nav[aria-label="Menú principal"] a[aria-current="page"]')
-      const aviso = [...(enlace?.querySelectorAll('span') ?? [])].find((x) => x.childElementCount === 0 && x.textContent.startsWith('No se pudo contar'))
-      if (!aviso) return null
+      const menu = document.querySelector('aside nav[aria-label="Menú principal"]')
+      const aviso = menu?.querySelector('[data-aviso-cuentas]')
+      if (!aviso?.checkVisibility()) return null
+      const fondoDe = (e) => {
+        const color = getComputedStyle(e).backgroundColor
+        return e.parentElement && /^(transparent|rgba\(0, 0, 0, 0\))$/.test(color) ? fondoDe(e.parentElement) : color
+      }
       const luz = (color) => {
         const [r, g, b] = color.match(/[\d.]+/g).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
       }
-      const [a, b] = [luz(getComputedStyle(aviso).color), luz(getComputedStyle(enlace).backgroundColor)].sort((x, y) => y - x)
-      return { texto: aviso.textContent, contraste: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100 }
+      const [a, b] = [luz(getComputedStyle(aviso).color), luz(fondoDe(aviso))].sort((x, y) => y - x)
+      const enlace = menu.querySelector('a[aria-current="page"]')
+      return { texto: aviso.textContent, contraste: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, enSuEntrada: enlace?.innerText.replace(/\s+/g, ' ') }
     })
-    comprobar(linea?.contraste >= 4.5, `en su pantalla, el menú dice «${linea?.texto}» y se lee (contraste ${linea?.contraste})`)
+    comprobar(linea?.contraste >= 4.5 && /no se pudo contar/.test(linea.texto) && /!$/.test(linea.enSuEntrada ?? ''), `en su pantalla, el menú dice «${linea?.texto}» y se lee (contraste ${linea?.contraste}), y su entrada lleva «${linea?.enSuEntrada}»`)
     await pagina.screenshot({ path: join(CAPTURAS, 'menu-sin-contar-1440.png') })
     await contexto.close()
     // Otra cuenta que también lee los reportes diarios no se entera.

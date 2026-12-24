@@ -2,6 +2,7 @@ import 'server-only'
 
 import { lineasGuardadas, montosCompra } from '@/lib/dominio/compra-materiales'
 import type { CompraDelArea } from '@/lib/dominio/compras-del-area'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -11,7 +12,7 @@ import { createClient } from '@/lib/supabase/server'
  */
 export async function comprasDeMiArea(): Promise<CompraDelArea[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('compras_de_mi_area')
+  const { data, error } = await unaVez('compras_de_mi_area')
   if (error) throw new Error(`No se pudieron leer las órdenes de compra de tu área: ${error.message}`)
   // La rechazada y la anulada soltaron sus líneas: su total sale de las que
   // guardaron, con la misma cuenta que su PDF y que la lista de Logística.
