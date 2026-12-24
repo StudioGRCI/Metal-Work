@@ -112,8 +112,9 @@ const puesto = {
           await p.locator('[role="dialog"]:not([data-nextjs-dialog])').waitFor()
           await p.waitForTimeout(800)
         },
-        lugar: '[role="dialog"]',
-        pie: 'La ventana para pagar a cuenta una OC con factura: antes de pagar dice qué factura del proveedor lo toma.',
+        // Solo el aviso de la ventana: la ventana entera es más alta que la hoja, salía cortada y sola en la página siguiente.
+        lugar: '[role="dialog"] [data-facturas-que-toman]',
+        pie: 'En la ventana de «Pagar a cuenta», antes de pagar: qué factura del proveedor toma el pago y cuánto le falta.',
       },
     },
     {
