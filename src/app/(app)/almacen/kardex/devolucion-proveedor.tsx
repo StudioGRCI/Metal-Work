@@ -229,7 +229,7 @@ function Devolucion({
           {puedeRecibir && (
             <Boton
               type="button"
-              variante="secundario"
+              variante="contorno"
               tamano="sm"
               onClick={() => {
                 reposicion.abrir()
@@ -240,7 +240,7 @@ function Devolucion({
             </Boton>
           )}
           {puedeDejar && (
-            <Boton type="button" variante="secundario" tamano="sm" onClick={() => setAbierta('ya-no')}>
+            <Boton type="button" variante="contorno" tamano="sm" onClick={() => setAbierta('ya-no')}>
               No lo repone
             </Boton>
           )}

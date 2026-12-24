@@ -66,7 +66,7 @@ create or replace function pg_temp.id(p_clave text) returns uuid language sql as
 $$;
 -- Una OC por insumo del RQ: tres planchas a S/ 120.50.
 create or replace function pg_temp.generar(p_oc text, p_item smallint, p_con_factura boolean) returns uuid language sql as $$
-  select public.emitir_compra_del_requerimiento(pg_temp.id(p_oc), pg_temp.id('rq'),
+  select test.compra_de_un_rq(pg_temp.id(p_oc), pg_temp.id('rq'),
     array[p_item], pg_temp.id('proveedor'), null,
     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
     null, 'CONTADO', 0, 'PEN', p_con_factura);

@@ -228,9 +228,9 @@ $t$,
 $t$),
       -- La lista de compras del código dice qué área compró, sin proveedor ni número, a quien no ve las de esa área.
       ('public.codigo_interno_lineas(text, boolean)',
-       $t$           count(l.detalle_id)::numeric as lineas, bool_or(l.con_devuelto) as con_devuelto
+       $t$           bool_or(l.no_llega > 0) as no_llego, bool_or(l.volvio) as volvio
       from compra_linea l$t$,
-       $t$           count(l.detalle_id)::numeric as lineas, bool_or(l.con_devuelto) as con_devuelto,
+       $t$           bool_or(l.no_llega > 0) as no_llego, bool_or(l.volvio) as volvio,
            case when c.area_id is not null and not (select public.usuario_actual() is null or public.ve_las_compras_de_las_areas())
                      and not public.puede_ver_compra_por_su_area(c.id)
                 then 'Compra de ' || (select a.nombre from public.areas a where a.id = c.area_id) end as ajena

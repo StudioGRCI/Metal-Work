@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { diaLima } from '../format.ts'
-import { codigoQueCargaElArea, destinoDeCompra, enlaceAlMapa, pasosDelDia, puedeIrARecojo, situacionCompra, telefonoDiceMas, telefonosParaLlamar } from './logistica.ts'
+import { cierreDeLaCompra, codigoQueCargaElArea, destinoDeCompra, enlaceAlMapa, pasosDelDia, puedeIrARecojo, situacionCompra, telefonoDiceMas, telefonosParaLlamar, validacionDeCompra, validacionDeHoy } from './logistica.ts'
 
 // El teléfono del padrón es texto libre. Antes se juntaban todos sus dígitos en
 // un solo tel:, y con dos números el conductor marcaba uno que no existe.
@@ -144,7 +144,30 @@ test('la OC de un área no va a recojo y dice quién la recibe', () => {
   // La que Almacén observó porque faltaba y se completó después ya no se lee como un problema.
   const observada = { ...aprobada, recojo: 'DEJADO', validacion: 'OBSERVADO' }
   assert.deepEqual(situacionCompra(observada), { etiqueta: 'Observada por Almacén', tono: 'peligro' })
-  assert.deepEqual(situacionCompra({ ...observada, completa: true }), { etiqueta: 'Llegó completa', tono: 'exito' })
+  const hoy = (entera, completa, cierre) => situacionCompra({ ...observada, validacion: validacionDeHoy({ validacion: 'OBSERVADO', observada_entera: entera }, completa, cierre) }).etiqueta
+  assert.equal(hoy(false, false, null), 'Observada por Almacén')
+  assert.equal(hoy(false, true, null), 'Llegó completa')
+  assert.equal(hoy(false, true, 'PARTE'), 'Llegó una parte: el resto ya no viene')
+  assert.equal(hoy(false, true, 'TODO'), 'No llegó: ya no viene')
+  // Entera y con un reparo: ninguna llegada lo arregla.
+  assert.equal(hoy(true, true, null), 'Observada por Almacén')
+  // Recibida sin el conductor: no tiene validación, y cerrada no es «Entregada a Almacén».
+  const sinConductor = { ...aprobada, recojo: null, entregado_almacen_en: '2026-12-07T15:00:00Z', validacion: null }
+  assert.equal(situacionCompra(sinConductor).etiqueta, 'Entregada a Almacén')
+  assert.equal(situacionCompra({ ...sinConductor, validacion: validacionDeHoy({ validacion: null, observada_entera: false }, true, 'PARTE') }).etiqueta, 'Llegó una parte: el resto ya no viene')
+  assert.equal(validacionDeHoy({ validacion: 'PENDIENTE', observada_entera: false }, true, 'PARTE'), 'PENDIENTE')
+  assert.equal(validacionDeHoy({ validacion: 'VALIDADO', observada_entera: false }, true, null), 'VALIDADO')
+  // Por líneas, como lo da la base: manda lo que todavía pide algo.
+  assert.equal(validacionDeCompra(['VALIDADO', 'COMPLETADO', 'CERRADO']), 'CERRADO')
+  assert.equal(validacionDeCompra(['VALIDADO', 'NO_LLEGO']), 'CERRADO')
+  assert.equal(validacionDeCompra(['NO_LLEGO', 'NO_LLEGO']), 'NO_LLEGO')
+  assert.equal(validacionDeCompra(['COMPLETADO', 'OBSERVADO']), 'OBSERVADO')
+  // «Todo» es de cada material y de todos los materiales.
+  assert.equal(cierreDeLaCompra([], 2), null)
+  assert.equal(cierreDeLaCompra([{ comprado: 5, cantidad: 5 }], 2), 'PARTE')
+  assert.equal(cierreDeLaCompra([{ comprado: 5, cantidad: 5 }, { comprado: 4, cantidad: 3 }], 2), 'PARTE')
+  assert.equal(cierreDeLaCompra([{ comprado: 5, cantidad: 5 }, { comprado: 4, cantidad: 4 }], 2), 'TODO')
+  assert.equal(validacionDeCompra(['VALIDADO', 'COMPLETADO']), 'COMPLETADO')
   const directa = { tipo: 'OC', origen: 'DIRECTA', requerimientos: [], codigos: [], codigo_interno: 'OFICINA', ordenes: [], unidades: [] }
   assert.equal(destinoDeCompra({ ...directa, area_que_compra: 'Contabilidad' }), 'OFICINA · Oficina de Contabilidad: la recibe el área')
   // La que un área compra para una unidad suma al costo de esa unidad al aprobarla: Gerencia lee cuál es antes de decidir.
