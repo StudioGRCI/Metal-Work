@@ -1,4 +1,5 @@
 import { FileDown } from 'lucide-react'
+import { redirect } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
@@ -29,6 +30,9 @@ export const metadata = { title: 'Mis órdenes de compra' }
  */
 export default async function PaginaComprasDeMiArea() {
   const perfil = await exigirPermiso('compras.directa_area')
+  // El administrador entra a todo sin el permiso, pero no es de ningún área y la
+  // base no le da esta lista: las de todas las áreas las lee en «Órdenes de compra».
+  if (!perfil.permisos.includes('compras.directa_area')) redirect('/compras/ordenes?de=oficina')
   const [compras, proveedores, materiales, codigos] = await Promise.all([
     comprasDeMiArea(),
     // Lo de oficina, sin lo de planta (observaciones de Administración, pedidos 24 y

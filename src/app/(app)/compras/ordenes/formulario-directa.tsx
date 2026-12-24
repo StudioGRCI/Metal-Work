@@ -733,6 +733,7 @@ function FormularioCompraDirecta({
               <Campo etiqueta={`Material ${i + 1}`} htmlFor={`ocd-mat-${l.clave}`}>
                 <SeleccionBuscable
                   id={`ocd-mat-${l.clave}`}
+                  aria-describedby={l.insumos.length > 0 && !l.material_id ? `ocd-falta-${l.clave}` : undefined}
                   requerido
                   valor={l.material_id}
                   onChange={(v) => {
@@ -745,6 +746,17 @@ function FormularioCompraDirecta({
                   alNoEncontrar={altaDeMaterial ? { etiqueta: 'Darlo de alta', alElegir: (texto) => pedirAlta(l.clave, texto) } : undefined}
                 />
               </Campo>
+              {/* Sin material la orden no se puede emitir: se dice por qué. Si el que se
+                  pidió está en la lista, lo quitó la persona, y basta con elegirlo. */}
+              {l.insumos.length > 0 && !l.material_id && (
+                <p id={`ocd-falta-${l.clave}`} className="text-xs text-aviso sm:order-2 sm:col-span-4" data-sin-su-material>
+                  {!l.insumos.some((x) => x.material_id)
+                    ? 'Se pidió sin un material del catálogo: elige con cuál se compra.'
+                    : l.insumos.some((x) => x.material_id && porId.has(x.material_id))
+                      ? 'Elige con qué material se compra.'
+                      : 'El material que se pidió no se puede elegir: está de baja o le falta confirmar su unidad. Elige con cuál se compra.'}
+                </p>
+              )}
               <Campo etiqueta={`Cantidad${l.va.unidad ? ` (${l.va.unidad})` : ''}`} htmlFor={`ocd-cant-${l.clave}`}>
                 <Entrada
                   id={`ocd-cant-${l.clave}`}
