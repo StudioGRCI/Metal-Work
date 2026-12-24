@@ -391,7 +391,11 @@ try {
   comprobar(ingreso.length === 1 && ingreso[0].tipo === 'INGRESO' && ingreso[0].monto === 10 && ingreso[0].caja_id === caja, 'los 10 entran a la caja elegida como un ingreso')
   comprobar(reem?.archivo_ruta.startsWith(`${n2?.id}/`), 'la constancia quedó en notas-credito/{nota}/…')
   await tes.waitForFunction((t) => document.querySelector(`[data-nota-a-favor="${t}"]`)?.textContent?.includes('Usada entera'), `FC01-${SUFIJO}1`, { timeout: 15000 }).catch(() => {})
-  comprobar(limpio(await tarjeta.textContent()).includes('Usada entera'), 'la nota queda usada entera, con sus dos usos a la vista')
+  comprobar(limpio(await tarjeta.textContent()).includes('Usada entera'), 'la nota queda usada entera, con sus dos usos')
+  // Usada, ya no estorba lo que se paga: baja a su sección, cerrada, al final.
+  const usadas = tes.locator('details', { has: tarjeta })
+  comprobar((await usadas.count()) === 1 && !(await usadas.evaluate((d) => d.open)), 'y baja a «Notas de crédito usadas enteras», cerrada')
+  await usadas.locator('summary').first().click()
   comprobar((await anchoDe(tes)) <= 390, 'en el teléfono la página no se sale de los 390 px')
   await tes.screenshot({ path: join(CAPTURAS, '2-tesoreria-nota.png'), fullPage: true })
 

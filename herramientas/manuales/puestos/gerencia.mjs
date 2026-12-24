@@ -78,7 +78,7 @@ const puesto = {
       titulo: 'Decidir lo que te espera',
       cuando: 'Cada día, empezando por «Por decidir».',
       pasos: [
-        'Entra a **Por decidir**: cotizaciones, compras y servicios, pagos detenidos por una OC sin aprobar, reportes diarios, trabajos sin orden, cierre de códigos, trámites por anular, costos de subcontratos, recibos del personal y tributos. Va lo más antiguo primero, con sus días; los tributos, por su vencimiento.',
+        'Entra a **Por decidir**: cotizaciones, órdenes de trabajo, compras y servicios, pagos detenidos por una OC sin aprobar, reportes diarios, trabajos sin orden, cierre de códigos, trámites por anular, costos de subcontratos, recibos del personal y tributos. Va lo más antiguo primero, con sus días; los tributos, por su vencimiento.',
         'Toca el botón de cada fila: te lleva a su pantalla, donde apruebas o rechazas. En «Por decidir» no se aprueba.',
         'Lo que ya decidiste está en [[Decisiones tomadas]], arriba a la derecha: mes por mes, con su documento, su fecha y su motivo. Puedes filtrar por tipo de documento o por decisión, y «Abrir» te lleva al documento. Es solo lectura.',
       ],
@@ -99,7 +99,7 @@ const puesto = {
       titulo: 'Aprobar una orden sin cotización',
       cuando: 'Cuando Administración registra una reparación, una garantía, un mantenimiento o un trabajo suelto.',
       pasos: [
-        'En **Órdenes de trabajo**, filtra por «Borrador» y ábrela. Son las que suman en tu globo; en «Por decidir» no salen.',
+        'En **Por decidir**, toca su fila; o en **Órdenes de trabajo**, filtra por «Borrador» y ábrela. Son las que suman en tu globo.',
         'Lee qué se va a hacer: si se hizo en el sistema, está en su «Ficha técnica de la OT», en el Resumen; si vino en papel, lo dice arriba, junto a la placa, y el PDF lo abren Diseño y los supervisores.',
         'Toca [[Aprobar orden]]: desde ahí el taller la puede trabajar. Si no va, toca «Anular» y escribe el motivo.',
       ],
@@ -162,7 +162,7 @@ const puesto = {
       titulo: 'Validar el reporte diario y los trabajos sin orden',
       cuando: 'Cuando los supervisores reportan su día.',
       pasos: [
-        'En **Reporte diario**, abre cada reporte, con lo que se hará el día siguiente, y toca «Dar visto bueno», u «Observar» para que el supervisor lo corrija. Vale el primero que lo da: tú o Gerencia de Producción.',
+        'En **Reporte diario**, abre cada reporte de «Esperan tu visto», arriba, con lo que se hará el día siguiente, y toca «Dar visto bueno», u «Observar» para que el supervisor lo corrija. Vale el primero que lo da: tú o Gerencia de Producción.',
         'Con el visto de Gerencia y el de RR. HH., las horas pasan a la planilla diaria.',
         'En **Trabajos sin orden**, lo que el taller hace sin OT: abre el trabajo y aprueba u observa el reporte de cada día.',
       ],

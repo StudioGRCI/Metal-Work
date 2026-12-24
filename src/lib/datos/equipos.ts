@@ -104,16 +104,20 @@ export async function listarEquipos(filtros: FiltrosDeEquipos = {}): Promise<{
 /**
  * Cuántos equipos hay en cada estado y en cada categoría, para las pastillas y
  * el encabezado. El padrón son decenas de filas: se cuentan de una lectura.
+ * `deLaCategoria` cuenta los estados solo dentro de la categoría elegida, que es
+ * lo que se ve al tocar cada pastilla.
  */
-export async function contarEquipos(): Promise<{
+export async function contarEquipos(categoria?: string | null): Promise<{
   enUso: number
   deBaja: number
   porEstado: Record<EstadoEquipo, number>
   porCategoria: Record<string, number>
+  deLaCategoria: { total: number; porEstado: Record<EstadoEquipo, number> }
 }> {
   const supabase = await createClient()
   const porEstado: Record<EstadoEquipo, number> = { OPERATIVO: 0, CON_OBSERVACION: 0, PARADO: 0 }
   const porCategoria: Record<string, number> = {}
+  const deLaCategoria = { total: 0, porEstado: { OPERATIVO: 0, CON_OBSERVACION: 0, PARADO: 0 } as Record<EstadoEquipo, number> }
   let enUso = 0
   let deBaja = 0
   for (let desde = 0; ; desde += 1000) {
@@ -131,10 +135,14 @@ export async function contarEquipos(): Promise<{
       enUso += 1
       porEstado[e.estado as EstadoEquipo] = (porEstado[e.estado as EstadoEquipo] ?? 0) + 1
       porCategoria[e.categoria_id] = (porCategoria[e.categoria_id] ?? 0) + 1
+      if (!categoria || e.categoria_id === categoria) {
+        deLaCategoria.total += 1
+        deLaCategoria.porEstado[e.estado as EstadoEquipo] = (deLaCategoria.porEstado[e.estado as EstadoEquipo] ?? 0) + 1
+      }
     }
     if (!data || data.length < 1000) break
   }
-  return { enUso, deBaja, porEstado, porCategoria }
+  return { enUso, deBaja, porEstado, porCategoria, deLaCategoria }
 }
 
 export async function categoriasDeEquipo(): Promise<CategoriaDeEquipo[]> {

@@ -33,6 +33,17 @@ function limpio(valor?: string | null) {
   return t ? t : null
 }
 
+/**
+ * La placa como la dice la gente: «V2G-841». El ingreso a la planta la guarda
+ * pegada («V2G841») y la OT, los planos y el seguimiento la escriben con guion.
+ * Solo a las de seis con la forma de hoy —una letra, dos letras o números y tres
+ * números—; una con guion, de moto o de prueba queda como está.
+ */
+export function placaConGuion(placa: string): string {
+  const t = placa.trim()
+  return /^[A-Z][A-Z0-9]{2}\d{3}$/i.test(t) ? `${t.slice(0, 3)}-${t.slice(3)}` : t
+}
+
 /** El nombre de la unidad para una lista o un renglón. */
 export function nombreDeUnidad(unidad: UnidadNombrable | null | undefined): string {
   if (!unidad) return 'Sin unidad asignada'

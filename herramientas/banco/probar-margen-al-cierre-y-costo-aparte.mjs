@@ -654,14 +654,14 @@ const enElDetalle = async (frase, espera, nombre) => {
     tarjeta.includes(frase) && tarjeta.includes('el monto es el último aprobado') && tarjeta.includes(soles(118000)),
     `en el detalle del código, el total aprobado y «${frase}»`,
   )
-  // En «Facturación» las cifras van plegadas (PR 453): el recorrido se lee en «Avance», que las lleva enteras.
-  await ir(pagina, detalle(CODIGO, 'avance'))
+  await captura(pagina, `${nombre}-1440`)
+  // El recorrido va abierto en el Resumen; en las demás pestañas, plegado con las cifras.
+  await ir(pagina, detalle(CODIGO))
   const paso = await texto(pagina.locator('[data-paso="facturado"]'))
   comprobar(
     paso.includes(`por facturar ${soles(118000)} con IGV · Contabilidad la registra ${espera}`) && !paso.includes('la registra Contabilidad'),
     `y el recorrido: «${paso}»`,
   )
-  await captura(pagina, `${nombre}-1440`)
   await contexto.close()
 }
 {

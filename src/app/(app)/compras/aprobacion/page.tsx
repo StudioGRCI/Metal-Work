@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -6,7 +7,7 @@ import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { ListaQueSeDecide, MientrasEspera } from '@/components/ui/lista-que-se-decide'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
-import { Pliegue } from '@/components/ui/seccion-desplegable'
+import { Pliegue, SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   cargarAprobacionCompras,
@@ -23,6 +24,7 @@ import { APROBACION_COMPRA, condicionDePago } from '@/lib/dominio/proveedores'
 import { cantidad, fecha, fechaHora, moneda, precioUnitario } from '@/lib/format'
 import { comprasSinRevisionDeStock, dejaSeguir, reglasDeCompras, type CompraSinRevision } from '@/lib/datos/reglas-entre-areas'
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
+import { PERMISOS_POR_DECIDIR } from '@/lib/navegacion'
 import { exigirSesion, puede } from '@/lib/sesion'
 
 import { AnularCompra, DecisionCompra, EstadoDeLaCompra, FormularioRegla, SinDecidirla } from './controles'
@@ -151,54 +153,60 @@ export default async function PaginaAprobacionCompras() {
         {anulables.length > 0 && <ComprasAnulables compras={anulables} />}
 
         {decididas.length > 0 && (
-          <section className="space-y-3">
-            <h2 className="text-base font-semibold text-texto">Decididas en los últimos 30 días</h2>
+          // Cerrada: abierta era la mitad de la pantalla. El aviso de una ya decidida la abre en su fila.
+          <SeccionDesplegable titulo={`Decididas en los últimos 30 días (${decididas.length})`}>
+            {puede(perfil, PERMISOS_POR_DECIDIR) && (
+              <Link href="/por-decidir/decisiones" className="mb-2 inline-flex min-h-11 items-center text-sm text-acento hover:underline sm:min-h-0">
+                Ver las de otros meses en Decisiones tomadas
+              </Link>
+            )}
             {/* En el teléfono, una ficha por orden: quién la decidió y cuándo no salía. */}
-            <Tarjeta className="overflow-hidden">
-              <Tabla apilada>
-                <TablaCabecera>
-                  <tr>
-                    <TH>Orden</TH>
-                    <TH className="text-right">Monto</TH>
-                    <TH>Decisión</TH>
-                    <TH>Quién y cuándo</TH>
-                  </tr>
-                </TablaCabecera>
-                <tbody>
-                  {decididas.map((c) => {
-                    const estado = APROBACION_COMPRA[c.aprobacion]
-                    return (
-                      // El aviso de lo ya decidido cae aquí, donde dice quién y cuándo, no en «Anular».
-                      <TR key={`${c.tipo}-${c.id}`} data-fila-de={c.id}>
-                        <TD>
-                          <NombreDeLaOrden numero={c.sin_numero ? null : c.numero} referencia={c.referencia} proveedor={c.proveedor} />
-                          <p className="text-xs text-texto-suave">{destinoDeCompra(c)}</p>
-                          {c.motivo_rechazo && <p className="mt-1 text-xs text-texto-suave">Motivo: {c.motivo_rechazo}</p>}
-                          {/* En la ficha, el monto y la decisión en un renglón y quién la tomó
-                              debajo: con una celda por dato cada ficha medía 200 px. */}
-                          <p className="mt-1 flex flex-wrap items-center gap-2 md:hidden">
-                            <span className="tabular font-medium text-texto">{moneda(c.monto, divisa(c.moneda))}</span>
-                            {estado && <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>}
-                          </p>
-                          <p className="text-xs text-texto-suave md:hidden" data-quien-decidio>
-                            {c.decidida_por ?? '—'} · {fechaHora(c.decidida_en)}
-                          </p>
-                        </TD>
-                        <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">{moneda(c.monto, divisa(c.moneda))}</TD>
-                        <TD className="hidden md:table-cell" data-nombra-la-fila>
+            <Tabla apilada>
+              <TablaCabecera>
+                <tr>
+                  <TH>Orden</TH>
+                  <TH className="text-right">Monto sin IGV</TH>
+                  <TH>Decisión</TH>
+                  <TH>Quién y cuándo</TH>
+                </tr>
+              </TablaCabecera>
+              <tbody>
+                {decididas.map((c) => {
+                  const estado = APROBACION_COMPRA[c.aprobacion]
+                  return (
+                    // El aviso de lo ya decidido cae aquí, donde dice quién y cuándo, no en «Anular».
+                    <TR key={`${c.tipo}-${c.id}`} data-fila-de={c.id}>
+                      <TD>
+                        <NombreDeLaOrden numero={c.sin_numero ? null : c.numero} referencia={c.referencia} proveedor={c.proveedor} />
+                        <p className="text-xs text-texto-suave">{destinoDeCompra(c)}</p>
+                        {c.motivo_rechazo && <p className="mt-1 text-xs text-texto-suave">Motivo: {c.motivo_rechazo}</p>}
+                        {/* En la ficha, el monto y la decisión en un renglón y quién la tomó
+                            debajo: con una celda por dato cada ficha medía 200 px. */}
+                        <p className="mt-1 flex flex-wrap items-center gap-2 md:hidden">
+                          <span>
+                            <span className="tabular font-medium text-texto">{moneda(c.monto, divisa(c.moneda))}</span>{' '}
+                            <span className="text-xs text-texto-suave">sin IGV</span>
+                          </span>
                           {estado && <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>}
-                        </TD>
-                        <TD className="hidden text-texto-suave md:table-cell">
-                          {c.decidida_por ?? '—'}
-                          <p className="text-xs">{fechaHora(c.decidida_en)}</p>
-                        </TD>
-                      </TR>
-                    )
-                  })}
-                </tbody>
-              </Tabla>
-            </Tarjeta>
-          </section>
+                        </p>
+                        <p className="text-xs text-texto-suave md:hidden" data-quien-decidio>
+                          {c.decidida_por ?? '—'} · {fechaHora(c.decidida_en)}
+                        </p>
+                      </TD>
+                      <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">{moneda(c.monto, divisa(c.moneda))}</TD>
+                      <TD className="hidden md:table-cell" data-nombra-la-fila>
+                        {estado && <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>}
+                      </TD>
+                      <TD className="hidden text-texto-suave md:table-cell">
+                        {c.decidida_por ?? '—'}
+                        <p className="text-xs">{fechaHora(c.decidida_en)}</p>
+                      </TD>
+                    </TR>
+                  )
+                })}
+              </tbody>
+            </Tabla>
+          </SeccionDesplegable>
         )}
 
         {/* La regla va al final: Gerencia viene a aprobar, no a configurar; en el teléfono el formulario tapaba «Por aprobar» (27/10/2026).
@@ -220,6 +228,14 @@ export default async function PaginaAprobacionCompras() {
       </div>
     </>
   )
+}
+
+/** Para qué es, con las mismas palabras que en «Decididas»: la directa decía «PLANTA» aquí y «Para el almacén» allá. */
+function paraQueEs(c: CompraAnulable): (string | null)[] {
+  if (c.origen === 'DIRECTA') {
+    return [destinoDeCompra({ tipo: 'OC', origen: 'DIRECTA', requerimientos: [], codigos: [], codigo_interno: c.codigo_interno, ordenes: [], unidades: [], area_que_compra: c.area })]
+  }
+  return [c.codigos.join(', '), c.ordenes.length ? `OT ${c.ordenes.join(', ')}` : null]
 }
 
 /**
@@ -246,7 +262,7 @@ function ComprasAnulables({ compras }: { compras: CompraAnulable[] }) {
             <TablaCabecera>
               <tr>
                 <TH>Orden</TH>
-                <TH className="text-right">Monto</TH>
+                <TH className="text-right">Monto sin IGV</TH>
                 <TH>En qué va</TH>
                 <TH className="text-right md:w-28">Acciones</TH>
               </tr>
@@ -259,12 +275,15 @@ function ComprasAnulables({ compras }: { compras: CompraAnulable[] }) {
                     <TD>
                       <NombreDeLaOrden numero={c.sin_numero ? null : c.numero} referencia={c.referencia} proveedor={c.proveedor} />
                       <p className="text-xs text-texto-suave">
-                        {[c.codigos.join(', '), c.ordenes.length ? `OT ${c.ordenes.join(', ')}` : null, c.con_factura ? 'Con factura' : 'Con boleta', c.aprobado_en && `aprobada ${fecha(c.aprobado_en)}`]
+                        {[...paraQueEs(c), c.con_factura ? 'Con factura' : 'Con boleta', c.aprobado_en && `aprobada ${fecha(c.aprobado_en)}`]
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
                       <p className="mt-1 flex flex-wrap items-center gap-2 md:hidden">
-                        <span className="tabular font-medium text-texto">{moneda(c.monto, divisa(c.moneda))}</span>
+                        <span>
+                            <span className="tabular font-medium text-texto">{moneda(c.monto, divisa(c.moneda))}</span>{' '}
+                            <span className="text-xs text-texto-suave">sin IGV</span>
+                          </span>
                         <Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>
                       </p>
                     </TD>

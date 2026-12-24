@@ -60,13 +60,34 @@ export type PuntoDeDiseno = {
   hecho: boolean
   /** Lo que se dice al lado: cuántos y desde cuándo, o qué falta. */
   detalle: string
+  /** Lo que falta cuando ya hay parte: «plano de Producción», y no «planos». */
+  falta?: string
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
-/** Los cuatro puntos, en el orden en que Diseño los entrega. */
-export function puntosDeDiseno(d: LoQueDebeDiseno | undefined): PuntoDeDiseno[] {
+/** Los compromisos que interesan a quien mira: con `areas`, solo los de esas (el supervisor, la suya). */
+export const compromisosDe = (d: LoQueDebeDiseno | null | undefined, areas?: readonly string[]) =>
+  (d?.compromisos ?? []).filter((c) => !areas || areas.includes(c.area))
+
+/** Si a la unidad le falta un plano que un área necesitaba para un día que ya pasó. */
+export const tienePlanoVencido = (d: LoQueDebeDiseno | null | undefined) => compromisosDe(d).some((c) => c.situacion === 'VENCIDO')
+
+/** Las áreas que ya tienen fecha para su plano y todavía no lo tienen. */
+export const areasSinSuPlano = (d: LoQueDebeDiseno | null | undefined, areas?: readonly string[]) =>
+  compromisosDe(d, areas).filter((c) => c.situacion === 'VENCIDO' || c.situacion === 'PENDIENTE').map((c) => c.areaNombre)
+
+/**
+ * Los cuatro puntos, en el orden en que Diseño los entrega. «Planos» no se da
+ * por hecho con uno cargado si a otra área todavía le falta el suyo: el visto
+ * verde iba al lado de «Plano de Producción vencido». Con `areas`, se mide solo
+ * el de esas.
+ */
+export function puntosDeDiseno(d: LoQueDebeDiseno | undefined, areas?: readonly string[]): PuntoDeDiseno[] {
   const desde = (en: string | null) => (en ? ` desde el ${fecha(en)}` : '')
+  const hayPlanos = (d?.planos ?? 0) > 0
+  const esperan = hayPlanos ? areasSinSuPlano(d, areas) : []
+  const deEsas = `de ${esperan.join(' y de ')}`
   return [
     {
       clave: 'ficha',
@@ -81,8 +102,11 @@ export function puntosDeDiseno(d: LoQueDebeDiseno | undefined): PuntoDeDiseno[] 
     {
       clave: 'planos',
       etiqueta: 'Planos',
-      hecho: (d?.planos ?? 0) > 0,
-      detalle: d && d.planos > 0 ? `${plural(d.planos, 'vigente', 'vigentes')}${desde(d.planosEn)}` : 'Ninguno cargado',
+      hecho: hayPlanos && esperan.length === 0,
+      detalle: d && hayPlanos
+        ? `${plural(d.planos, 'vigente', 'vigentes')}${desde(d.planosEn)}${esperan.length === 0 ? '' : `; ${esperan.length === 1 ? 'falta el' : 'faltan los'} ${deEsas}`}`
+        : 'Ninguno cargado',
+      falta: esperan.length === 0 ? undefined : `${esperan.length === 1 ? 'plano' : 'planos'} ${deEsas}`,
     },
     {
       clave: 'materiales',
@@ -102,9 +126,9 @@ export function puntosDeDiseno(d: LoQueDebeDiseno | undefined): PuntoDeDiseno[] 
 /** «Falta la ficha técnica y los DXF», o «Diseño entregó los cuatro puntos». */
 export function resumenDeLoQueFalta(puntos: readonly PuntoDeDiseno[]): string {
   // «DXF» es sigla: se queda en mayúsculas.
-  const faltan = puntos.filter((p) => !p.hecho).map((p) => (p.etiqueta === p.etiqueta.toUpperCase() ? p.etiqueta : p.etiqueta.toLowerCase()))
+  const faltan = puntos.filter((p) => !p.hecho).map((p) => p.falta ?? (p.etiqueta === p.etiqueta.toUpperCase() ? p.etiqueta : p.etiqueta.toLowerCase()))
   if (faltan.length === 0) return 'Diseño entregó los cuatro puntos'
-  if (faltan.length === puntos.length) return 'Diseño todavía no entregó ninguno de los cuatro puntos'
+  if (faltan.length === puntos.length && !puntos.some((p) => p.falta)) return 'Diseño todavía no entregó ninguno de los cuatro puntos'
   const lista = faltan.length === 1 ? faltan[0] : `${faltan.slice(0, -1).join(', ')} y ${faltan.at(-1)}`
   return `Falta: ${lista}`
 }

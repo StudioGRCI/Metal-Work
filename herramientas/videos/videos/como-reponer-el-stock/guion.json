@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["Te enterabas cuando ya no había", "A veces se compraba dos veces"],
-      "ahora": { "captura": "07-por-reponer", "resalte": ["insignia", "comprar"], "puntos": ["El sistema te avisa antes", "Dice cuánto comprar"] },
+      "ahora": { "captura": "07-por-reponer", "resalte": ["hay", "comprar"], "puntos": ["El sistema te avisa antes", "Dice cuánto comprar"] },
       "frases": [
         "Antes, te enterabas cuando ya no había, y a veces se compraba dos veces.",
         "Ahora el sistema te avisa antes, y dice cuánto comprar."
@@ -75,7 +75,7 @@
       "tipo": "paso",
       "rotulo": "Mira cuánto comprar en «Por reponer»",
       "tomas": [
-        { "captura": "07-por-reponer", "resalte": "insignia" },
+        { "captura": "07-por-reponer", "resalte": "hay" },
         { "captura": "07-por-reponer", "resalte": "comprar", "desdeFrase": 1 }
       ],
       "frases": [

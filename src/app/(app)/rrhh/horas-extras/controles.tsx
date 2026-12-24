@@ -43,10 +43,10 @@ export function DecidirExtras({ id, trabajadorId, fecha, conRecibo = false }: { 
     datos.set('decision', decision)
     ejecutar(datos)
   }
-  if (error && yaEntro) return <AvisoYaQuedo error={error} alVer={() => router.refresh()} className="flex flex-col items-end text-left" />
+  if (error && yaEntro) return <AvisoYaQuedo error={error} alVer={() => router.refresh()} className="flex flex-col items-start text-left md:items-end" />
   return (
     <div className="space-y-1">
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap gap-2 md:justify-end">
         {!conRecibo && (
           <Boton type="button" tamano="sm" cargando={enviando && elegida === 'PAGAR'} disabled={enviando} onClick={() => decidir('PAGAR')} data-decidir="PAGAR">
             <Banknote aria-hidden className="size-4" />
@@ -67,7 +67,7 @@ export function DecidirExtras({ id, trabajadorId, fecha, conRecibo = false }: { 
         </Boton>
       </div>
       {error && (
-        <p role="alert" className="text-right text-xs text-peligro">
+        <p role="alert" className="text-xs text-peligro md:text-right">
           {error}
         </p>
       )}

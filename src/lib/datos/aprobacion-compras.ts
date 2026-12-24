@@ -121,6 +121,10 @@ export type CompraAnulable = {
   aprobado_en: string | null
   creado_en: string | null
   recojo: string | null
+  /** `DIRECTA` es la del almacén, o la de la oficina de su área; null si no se pudo leer. */
+  origen: string | null
+  /** El de la orden misma: el de la directa, que no lo toma de un requerimiento. */
+  codigo_interno: string | null
   ordenes: string[]
   codigos: string[]
   /** Lo que impide anularla (algo entró, se recogió, se facturó o quedó pagado); null si se puede. */
@@ -139,14 +143,14 @@ export async function cargarComprasAnulables(): Promise<CompraAnulable[]> {
   // la referencia aparte, como en Facturas, para que no se parta en el teléfono.
   // Sin poder leerla, queda el nombre de la base.
   const ids = (data ?? []).flatMap((c) => (c.id ? [c.id] : []))
-  const crudas = new Map<string, { numero: string | null; referencia: string; area: string | null; recibida_en: string | null }>()
+  const crudas = new Map<string, { numero: string | null; referencia: string; origen: string; codigo_interno: string | null; area: string | null; recibida_en: string | null }>()
   if (ids.length > 0) {
     const r = await supabase
       .from('ordenes_compra_materiales')
-      .select('id, numero, referencia, recibida_en, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
+      .select('id, numero, referencia, origen, codigo_interno, recibida_en, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
       .in('id', ids)
     if (r.error) console.error('No se pudo leer la referencia de las compras que se pueden anular', r.error)
-    for (const o of r.data ?? []) crudas.set(o.id, { numero: o.numero, referencia: o.referencia, area: o.area?.nombre ?? null, recibida_en: o.recibida_en })
+    for (const o of r.data ?? []) crudas.set(o.id, { numero: o.numero, referencia: o.referencia, origen: o.origen, codigo_interno: o.codigo_interno, area: o.area?.nombre ?? null, recibida_en: o.recibida_en })
   }
   return (data ?? []).map((c) => ({
     id: c.id ?? '',
@@ -161,6 +165,8 @@ export async function cargarComprasAnulables(): Promise<CompraAnulable[]> {
     aprobado_en: c.aprobado_en,
     creado_en: c.creado_en,
     recojo: c.recojo,
+    origen: (c.id && crudas.get(c.id)?.origen) || null,
+    codigo_interno: (c.id && crudas.get(c.id)?.codigo_interno) || null,
     ordenes: c.ordenes ?? [],
     codigos: c.codigos ?? [],
     impide: c.impide,

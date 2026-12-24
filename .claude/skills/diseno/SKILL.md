@@ -171,6 +171,18 @@ En `src/components/ui/`:
   códigos y quedó en 4 450 (2026-12-23). El `data-codigo` va en el `<article>`,
   no en el enlace, que lo cubre con su `::after`: para tocarlo en una prueba se
   busca `[data-codigo="…"] a`.
+- `FiltrosPlegables` para los filtros que se tocan poco (fechas, área, pago, el
+  reporte por periodo): en el teléfono van bajo un botón que dice qué hay
+  dentro y cuántos están puestos («Pago, fechas y reporte (1)»), y desde 768 px
+  se ven siempre. La búsqueda y las vistas de todos los días quedan fuera. Con
+  uno puesto sale abierto; con un aviso adentro, `abierto` (2026-12-23).
+- **Lo que una cifra o una pastilla cuenta es lo que se ve al tocarla.** Un
+  filtro nuevo manda también en la línea «N órdenes: …», en el reporte por
+  periodo y en el enlace de la cifra del Dashboard; y dos filtros juntos se
+  cuentan uno dentro del otro (los estados de Equipos, dentro de la categoría).
+  Si la búsqueda no encuentra nada por el filtro puesto, se dice y se ofrece
+  «Verla»: «Ninguna orden con ese filtro» decía que la orden no existía
+  (auditoría del 2026-12-23; `probar-lo-que-cuenta-es-lo-que-se-ve.mjs`).
 
 Estructura: `EncabezadoPagina` (migas, título, descripción, ayuda, acciones) arriba
 de toda pantalla; las secciones de un documento (la OT, el código interno) van

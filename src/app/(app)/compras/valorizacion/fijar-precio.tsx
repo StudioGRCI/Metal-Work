@@ -24,6 +24,8 @@ export type MaterialAValorizar = {
   monedaCompra: 'PEN' | 'USD' | null
   /** La última compra entró con su OC: ese precio manda aunque Logística fije otro. */
   compraConOc: boolean
+  /** El precio que usa hoy el costeo; vacío si no tiene ninguno. */
+  costeo: { precio: number; moneda: 'PEN' | 'USD'; origen: 'COMPRA' | 'LOGISTICA' } | null
 }
 
 /**
@@ -56,9 +58,13 @@ export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
     setAbierta(true)
   }
 
+  const { costeo } = material
+  const hoy = costeo ? precioUnitario(costeo.precio, costeo.moneda) : null
+
   return (
     <>
-      <Boton tamano="sm" variante={material.precio === null ? 'primario' : 'contorno'} onClick={abrir}>
+      {/* Lleno solo donde falta: con precio, fijar otro no es lo que la pantalla pide. */}
+      <Boton tamano="sm" variante={costeo === null ? 'primario' : 'contorno'} onClick={abrir}>
         <Tag aria-hidden className="size-4" />{material.precio === null ? 'Fijar precio' : 'Cambiar'}
       </Boton>
       <Ventana
@@ -66,8 +72,10 @@ export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
         alCerrar={() => setAbierta(false)}
         titulo={`Precio de ${material.descripcion}`}
         descripcion={material.compraConOc
-          ? 'Precio unitario de Logística, para comparar con el de la compra. No cambia el costo mientras mande la OC.'
-          : 'Precio unitario con el que se valoriza el almacén. Rige desde ahora; lo que ya salió conserva su costo.'}
+          ? 'Precio unitario de Logística, para comparar con el de la compra.'
+          : `Precio unitario con el que se valoriza el almacén. ${hoy
+            ? `Hoy se usa ${hoy}, ${costeo?.origen === 'COMPRA' ? 'el que se anotó a mano al ingresar' : 'el que fijó Logística'}. El que fijes rige desde ahora`
+            : 'Rige desde ahora'}; lo que ya salió conserva su costo.`}
       >
         <form key={id} onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="operacion_id" value={id} />
@@ -81,7 +89,7 @@ export function FijarPrecio({ material }: { material: MaterialAValorizar }) {
           </p>
           {material.compraConOc && (
             <p className="rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-3 py-2 text-sm text-texto" data-manda-la-oc>
-              Su última compra fue con OC y ese precio manda: el costeo lo sigue usando aunque fijes otro aquí.
+              Hoy se usa {hoy ?? 'el precio de la compra'}, el de su última compra con OC, y ese precio manda: el que fijes aquí se guarda, pero no cambia el costo.
             </p>
           )}
 

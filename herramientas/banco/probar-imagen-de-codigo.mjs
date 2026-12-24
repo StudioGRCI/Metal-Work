@@ -594,13 +594,15 @@ const noEntra = async (cuenta, quien, veLaImagen) => {
   await contexto.close()
 }
 const de = (ruta, codigo = una.codigo) => `${ruta}?codigo=${encodeURIComponent(codigo)}`
+// Las listas de Diseño y de Seguimiento salen de a 50: con la búsqueda, la fila está seguro en la primera página.
+const laBusca = (ruta) => `${ruta}?${new URLSearchParams({ q: una.codigo })}`
 // De a dos: juntos cargaban el banco y las fotos tardaban más de lo que se espera.
 for (const tanda of [
   [telefono, () => mira('gerencia', 'Gerencia', '/codigos-internos', de('/codigos-internos/detalle'))],
-  [() => mira('diseno', 'Diseño', '/diseno/planos', de('/diseno/codigo')), () => mira('almacen', 'Almacén', '/seguimiento', de('/seguimiento/codigo'))],
+  [() => mira('diseno', 'Diseño', laBusca('/diseno/planos'), de('/diseno/codigo')), () => mira('almacen', 'Almacén', laBusca('/seguimiento'), de('/seguimiento/codigo'))],
   [() => mira('administracion', 'Administración', null, `/tramites/documentacion/${una.id}`), () => mira('sup.mtz', 'Supervisión', null, de('/seguimiento/codigo'), { abreElPdf: false })],
   [() => mira('gerencia', 'Gerencia en el teléfono', '/codigos-internos', de('/codigos-internos/detalle'), { viewport: CELULAR }), () => noEntra('gerencia', 'Gerencia', true)],
-  [() => mira('diseno', 'Diseño en el teléfono', '/diseno/planos', de('/diseno/codigo'), { viewport: CELULAR }), () => noEntra('porteria', 'Portería', false)],
+  [() => mira('diseno', 'Diseño en el teléfono', laBusca('/diseno/planos'), de('/diseno/codigo'), { viewport: CELULAR }), () => noEntra('porteria', 'Portería', false)],
   [() => mira('contabilidad', 'Contabilidad', null, `/tramites/documentacion/${una.id}`), () => miraEnPlanos(MONITOR)],
   [() => miraEnPlanos(CELULAR)],
 ]) {

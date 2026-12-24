@@ -4,6 +4,7 @@ import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Paginacion } from '@/components/estructura/paginacion'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
+import { SeleccionDeFiltro } from '@/components/estructura/seleccion-de-filtro'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
@@ -23,7 +24,7 @@ import { fecha } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { AccionesEquipo, AvisoDelPadron, CategoriasDeEquipo, NuevoEquipo } from './formulario'
-import { LecturaDeEquipos } from './lectura'
+import { LecturaDeEquipos, LosQueMasFallan } from './lectura'
 
 export const metadata = { title: 'Equipos' }
 
@@ -55,7 +56,7 @@ export default async function PaginaEquipos({ searchParams }: PageProps<'/equipo
   const [categorias, areas, cuenta, siguientes, lista, historia, parados] = await Promise.all([
     categoriasDeEquipo(),
     areasDeEquipo(),
-    contarEquipos(),
+    contarEquipos(categoria),
     gestiona ? codigosQueSiguen() : Promise.resolve({} as Record<string, string>),
     listarEquipos({
       busqueda,
@@ -82,8 +83,20 @@ export default async function PaginaEquipos({ searchParams }: PageProps<'/equipo
           .filter(Boolean)
           .join(' · ')
 
-  const columnas = 5 + (gestiona || asigna ? 1 : 0)
+  // Quien lleva el padrón entra a buscar un equipo: en el teléfono, lo que es solo para leer va después de la lista.
+  const llevaElPadron = gestiona || asigna
+  const columnas = 5 + (llevaElPadron ? 1 : 0)
   const categoriasConEquipos = categorias.filter((c) => (cuenta.porCategoria[c.id] ?? 0) > 0 || c.id === categoria)
+
+  // Cambiar la categoría conserva lo demás de la URL y vuelve a la primera página, como las pastillas.
+  const conCategoria = (id: string | null) => {
+    const query = new URLSearchParams()
+    for (const [clave, valor] of Object.entries(params)) {
+      if (clave !== 'categoria' && clave !== 'pagina' && typeof valor === 'string' && valor) query.set(clave, valor)
+    }
+    if (id) query.set('categoria', id)
+    return query.size > 0 ? `/equipos?${query}` : '/equipos'
+  }
 
   return (
     <>
@@ -99,52 +112,52 @@ export default async function PaginaEquipos({ searchParams }: PageProps<'/equipo
         }
       />
 
-      {(gestiona || asigna) && <AvisoDelPadron />}
+      {llevaElPadron && <AvisoDelPadron />}
       {conLectura && historia && (
-        <LecturaDeEquipos parados={parados?.equipos ?? []} totalParados={parados?.total ?? 0} historia={historia} />
+        <LecturaDeEquipos
+          parados={parados?.equipos ?? []}
+          totalParados={parados?.total ?? 0}
+          historia={historia}
+          fallanAbajo={llevaElPadron}
+        />
       )}
       {/* 20 px entre los filtros y la lista, como entre bloques (la escala de la skill diseno). */}
       <div className="space-y-5">
       <div className="space-y-3">
-        <BuscadorSimple ruta="/equipos" etiqueta="Buscar equipos" marcador="Código, nombre, marca o serie" />
-        {(cuenta.deBaja > 0 || deBaja) && (
-          <PastillaFiltro
-            ruta="/equipos"
-            clave="ver"
-            params={params}
-            activo={deBaja ? 'de-baja' : null}
-            etiqueta="En uso o dados de baja"
-            opciones={[
-              { valor: null, etiqueta: `En uso (${cuenta.enUso})` },
-              { valor: 'de-baja', etiqueta: `Dados de baja (${cuenta.deBaja})` },
-            ]}
-          />
-        )}
-        {!deBaja && cuenta.enUso > 0 && (
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 grow basis-72 sm:max-w-xl">
+            <BuscadorSimple ruta="/equipos" etiqueta="Buscar equipos" marcador="Código, nombre, marca o serie" />
+          </div>
+          {!deBaja && categoriasConEquipos.length > 1 && (
+            <SeleccionDeFiltro
+              etiqueta="Categoría"
+              className="w-full sm:w-72"
+              opciones={[
+                { etiqueta: 'Todas las categorías', href: conCategoria(null), activa: !categoria },
+                ...categoriasConEquipos.map((c) => ({
+                  etiqueta: `${c.nombre} (${cuenta.porCategoria[c.id] ?? 0})`,
+                  href: conCategoria(c.id),
+                  activa: categoria === c.id,
+                })),
+              ]}
+            />
+          )}
+        </div>
+        {(cuenta.enUso > 0 || cuenta.deBaja > 0 || deBaja) && (
           <PastillaFiltro
             ruta="/equipos"
             clave="estado"
             params={params}
-            activo={estado ? filtroEstado : null}
+            activo={deBaja ? 'de-baja' : estado ? filtroEstado : null}
             etiqueta="Estado del equipo"
             opciones={[
-              { valor: null, etiqueta: `Todos (${cuenta.enUso})` },
-              { valor: 'parados', etiqueta: `Parados (${cuenta.porEstado.PARADO})` },
-              { valor: 'con-observacion', etiqueta: `Con observación (${cuenta.porEstado.CON_OBSERVACION})` },
-              { valor: 'operativos', etiqueta: `Operativos (${cuenta.porEstado.OPERATIVO})` },
-            ]}
-          />
-        )}
-        {!deBaja && categoriasConEquipos.length > 1 && (
-          <PastillaFiltro
-            ruta="/equipos"
-            clave="categoria"
-            params={params}
-            activo={categoria ?? null}
-            etiqueta="Categoría"
-            opciones={[
-              { valor: null, etiqueta: 'Todas las categorías' },
-              ...categoriasConEquipos.map((c) => ({ valor: c.id, etiqueta: `${c.nombre} (${cuenta.porCategoria[c.id] ?? 0})` })),
+              { valor: null, etiqueta: `Todos (${cuenta.deLaCategoria.total})` },
+              { valor: 'parados', etiqueta: `Parados (${cuenta.deLaCategoria.porEstado.PARADO})` },
+              { valor: 'con-observacion', etiqueta: `Con observación (${cuenta.deLaCategoria.porEstado.CON_OBSERVACION})` },
+              { valor: 'operativos', etiqueta: `Operativos (${cuenta.deLaCategoria.porEstado.OPERATIVO})` },
+              ...(cuenta.deBaja > 0 || deBaja
+                ? [{ valor: 'de-baja', clave: 'ver', etiqueta: `Dados de baja (${cuenta.deBaja})` }]
+                : []),
             ]}
           />
         )}
@@ -165,7 +178,7 @@ export default async function PaginaEquipos({ searchParams }: PageProps<'/equipo
               <TH className="hidden md:table-cell">Área y ubicación</TH>
               <TH className="hidden xl:table-cell">A cargo de</TH>
               <TH className="hidden md:table-cell">{deBaja ? 'Baja' : 'Estado'}</TH>
-              {(gestiona || asigna) && <TH className="md:w-80">Acciones</TH>}
+              {llevaElPadron && <TH className="md:w-80">Acciones</TH>}
             </tr>
           </TablaCabecera>
           <tbody>
@@ -234,7 +247,7 @@ export default async function PaginaEquipos({ searchParams }: PageProps<'/equipo
                     <TD className="hidden text-texto-suave md:table-cell">{donde || <span className="text-aviso">Sin área</span>}</TD>
                     <TD className="hidden text-texto-suave xl:table-cell">{e.a_cargo_de ?? '—'}</TD>
                     <TD className="hidden md:table-cell">{estadoODeBaja}</TD>
-                    {(gestiona || asigna) && (
+                    {llevaElPadron && (
                       <TD>
                         <AccionesDeFila className="md:justify-start">
                           <AccionesEquipo equipo={e} gestiona={gestiona} asigna={asigna} categorias={categorias} areas={areas} />
@@ -251,6 +264,9 @@ export default async function PaginaEquipos({ searchParams }: PageProps<'/equipo
       </div>
 
       <Paginacion ruta="/equipos" pagina={pagina} paginas={paginas} total={total} porPagina={EQUIPOS_POR_PAGINA} params={params} />
+
+      {/* En el monitor va arriba, al lado de «Parados hoy». */}
+      {conLectura && historia && llevaElPadron && <LosQueMasFallan historia={historia} plegada className="mt-5 lg:hidden" />}
     </>
   )
 }

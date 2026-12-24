@@ -284,6 +284,7 @@ try {
       // «Desactivar» y «Reactivar» con clic real; la unidad vuelve a quedar activa.
       try {
         await fila.getByRole('button', { name: 'Desactivar' }).click()
+        await pagina.getByRole('button', { name: 'Sí, desactivar' }).click()
         await pagina.waitForFunction((u) => !document.querySelector(`main tbody a[href="/unidades/${u}"]`), id, { timeout: 20000 }).catch(() => {})
         comprobar((await uno('select activo from unidades where id = $1', [id])).activo === false, '«Desactivar» deja la unidad inactiva en la base')
         await ir(pagina, '/unidades?estado=inactivas')
@@ -366,6 +367,8 @@ try {
         sinNada: e.hasAttribute('data-sin-nada'),
         puntos: [...e.querySelectorAll('[data-punto]')].map((p) => ({ clave: p.dataset.punto, hecho: p.dataset.hecho === 'true' })),
         insignias: e.querySelectorAll('[data-punto] > span').length,
+        // Un plano cargado a medias o con el día vencido va con sus casillas: algo hay que mirar.
+        aMedias: Boolean(e.querySelector('[data-compromiso], [data-a-medias]')),
         texto: e.querySelector('ul')?.innerText.replace(/\s+/g, ' ').trim() ?? '',
         alto: Math.round(e.getBoundingClientRect().height),
       })),
@@ -383,7 +386,7 @@ try {
     const { pagina, contexto, errores } = await entrar('gerencia', ancho)
     await ir(pagina, '/codigos-internos')
     const lineas = await leerLineas(pagina)
-    const vacias = lineas.filter((l) => l.puntos.length === 4 && l.puntos.every((p) => !p.hecho))
+    const vacias = lineas.filter((l) => l.puntos.length === 4 && !l.aMedias && l.puntos.every((p) => !p.hecho))
     comprobar(vacias.length > 0 && vacias.every((l) => l.sinNada && l.insignias === 0), `Códigos internos ${ancho}: el código sin nada de Diseño lo dice en una línea, sin casillas (${vacias.length})`)
     // En el teléfono la línea espera a «Más»: escondida, `innerText` la da sin los espacios.
     comprobar(vacias.every((l) => /^Diseño todavía no carga: ?ficha técnica, ?planos, ?materiales, ?DXF\.$/.test(l.texto)), `Códigos internos ${ancho}: la línea nombra los cuatro puntos («${vacias[0]?.texto}»)`)
@@ -411,7 +414,7 @@ try {
     const { pagina, contexto, errores } = await entrar('diseno', ancho)
     await ir(pagina, '/diseno/planos')
     const lineas = await leerLineas(pagina)
-    const vacias = lineas.filter((l) => l.puntos.length === 4 && l.puntos.every((p) => !p.hecho))
+    const vacias = lineas.filter((l) => l.puntos.length === 4 && !l.aMedias && l.puntos.every((p) => !p.hecho))
     comprobar(vacias.length > 0 && vacias.every((l) => l.sinNada && l.insignias === 0), `Planos de Diseño ${ancho}: el código sin nada lo dice en una línea, sin casillas (${vacias.length})`)
     comprobar(vacias.every((l) => l.texto.startsWith('Falta cargar: ficha técnica, planos, materiales, DXF')), `Planos de Diseño ${ancho}: a Diseño se lo dice como suyo («${vacias[0]?.texto}»)`)
     comprobar((await separacion(pagina, 'main ul:has(> li [data-codigo])')) === 20, `Planos de Diseño ${ancho}: 20 px entre los filtros y la lista`)
@@ -432,8 +435,10 @@ try {
   {
     const { pagina, contexto, errores } = await entrar('gerencia', 1440)
     await ir(pagina, '/reportes-diarios')
-    const hayLista = (await pagina.locator('main ul:has(> li > [data-reporte])').count()) > 0
-    if (hayLista) comprobar((await separacion(pagina, 'main ul:has(> li > [data-reporte])')) === 20, 'Reporte diario: 20 px entre los filtros y la lista')
+    // Lo que espera su visto va arriba, en su tarjeta; los filtros son de la lista de abajo.
+    const lista = '#consulta ul:has(> li > [data-reporte])'
+    const hayLista = (await pagina.locator(lista).count()) > 0
+    if (hayLista) comprobar((await separacion(pagina, lista)) === 20, 'Reporte diario: 20 px entre los filtros y la lista')
     else console.log('  — Reporte diario sin reportes este mes: no se mide la separación')
     comprobarCaja(await leerTabla(pagina), errores, 'Reporte diario 1440')
     await contexto.close()

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { comoVaLaEntrega, cuentaDelInsumo } from './cuenta-del-insumo.ts'
+import { comoVaLaEntrega, cuentaDelInsumo, loQueNoLlego } from './cuenta-del-insumo.ts'
 
 const suma = (c) => Math.round((c.separado + c.prestado + c.porLlegar + c.porComprar + c.porRevisar) * 1000) / 1000
 
@@ -52,4 +52,25 @@ test('lo prestado a otro código no se cuenta como separado', () => {
   assert.equal(c.separado, 1)
   assert.equal(c.prestado, 4)
   assert.equal(suma(c), c.falta)
+})
+
+test('lo que no llegó: por comprar, por llegar y por revisar; lo que ya está no sale', () => {
+  const tubo = { cantidad: 12 }
+  const plancha = { cantidad: 5.3 }
+  const perno = { cantidad: 100 }
+  const viejo = { cantidad: 4 }
+  assert.deepEqual(
+    loQueNoLlego([
+      { insumo: tubo, partes: { porLlegar: 12, revisar: 0 }, yaEsta: false },
+      { insumo: plancha, partes: { porLlegar: 3.2, revisar: 0.1 }, yaEsta: false },
+      { insumo: perno, partes: { porLlegar: 0, revisar: 0 }, yaEsta: true },
+    ]),
+    [
+      { insumo: tubo, cantidad: 12 },
+      { insumo: plancha, cantidad: 3.3 },
+    ],
+  )
+  // Sin partes, por la etapa de su compra.
+  assert.deepEqual(loQueNoLlego([{ insumo: viejo, partes: null, yaEsta: false }]), [{ insumo: viejo, cantidad: 4 }])
+  assert.deepEqual(loQueNoLlego([{ insumo: viejo, partes: null, yaEsta: true }]), [])
 })

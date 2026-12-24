@@ -18897,6 +18897,17 @@ export type Database = {
           compras: string | null
         }[]
       }
+      anticipos_sin_descontar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          orden_compra_id: string | null
+          oc: string | null
+          ruc: string | null
+          moneda: string | null
+          monto: number | null
+          ultimo_pago: string | null
+        }[]
+      }
       anular_acta_de_conformidad: {
         Args: {
           p_entrega: string | null
@@ -23786,6 +23797,18 @@ export type Database = {
           adquisicion_id: string | null
         }[]
       }
+      facturas_que_toman_el_pago_a_cuenta: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: {
+          adquisicion_id: string | null
+          numero: string | null
+          ordenes: string | null
+          saldo: number | null
+          de_su_oc: boolean | null
+        }[]
+      }
       facturas_venta_toman_su_codigo: {
         Args: {
           p_cotizacion: string | null
@@ -24840,6 +24863,15 @@ export type Database = {
           p_material: string | null
         }
         Returns: number
+      }
+      lo_que_falta_pagar_de_las_compras: {
+        Args: {
+          p_compras: string[] | null
+        }
+        Returns: {
+          orden_compra_id: string | null
+          falta: number | null
+        }[]
       }
       lo_que_lleva_el_codigo: {
         Args: {

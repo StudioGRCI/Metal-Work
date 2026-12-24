@@ -74,7 +74,7 @@ const puesto = {
       titulo: 'Validar el reporte diario y decidir las horas extras',
       cuando: 'Cada día.',
       pasos: [
-        'En **Reporte diario**, da el visto de RR. HH. a cada reporte, u obsérvalo.',
+        'En **Reporte diario**, da el visto de RR. HH. a cada reporte de «Esperan tu visto», arriba, u obsérvalo.',
         'En **Horas extras**, lo que pasa de 8 horas en un día: [[Pagar]] (entra a la próxima planilla con su recargo) o [[Reservar]] (pasa al saldo de la persona).',
         'Las de quien cobra con recibo por honorarios salen en su propia tarjeta, sin «Pagar»: van en su próximo recibo. También las puedes reservar.',
       ],
@@ -104,7 +104,7 @@ const puesto = {
       titulo: 'Repartir las etapas de un código y ampliar un plazo',
       cuando: 'Cuando entra un código nuevo, y cuando un área necesita más días.',
       pasos: [
-        'En **Tiempos de entrega**, abre el código y da a cada área su etapa, con su inicio y su fecha comprometida. Al área le llega el aviso.',
+        'En **Tiempos de entrega**, abre el código que dice «Te toca repartir sus etapas» y da a cada área la suya, con su inicio y su fecha comprometida. Al área le llega el aviso.',
         'Si Administración ya dio por terminada la OT de un código sin etapas, el formulario te lo dice: con la primera etapa, la OT vuelve a abrirse hasta que Maestranza, Producción y Acabados cierren la suya.',
         'Cada supervisor arma dentro su cronograma de actividades. A ti te llega el aviso de cada etapa terminada.',
         'Si a la unidad le falta un área, el código lo dice con la marca «Sin etapa». Toca [[Darle su etapa]] y pon sus fechas, o [[Marcar que no la lleva]] y escribe el motivo. Si te equivocaste, [[Quitar la marca]]. Un área con planos que tienen porcentaje no se puede marcar: primero Diseño los anula o les quita el porcentaje.',

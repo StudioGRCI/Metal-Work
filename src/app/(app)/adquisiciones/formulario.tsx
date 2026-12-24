@@ -62,6 +62,12 @@ type Props = {
   compras: CompraSinFactura[]
   /** Las facturas que Logística anexó a sus OC y todavía nadie registra. */
   documentos: FacturaDeLogistica[]
+  /**
+   * Lo pagado a cuenta que ninguna factura tomó todavía, por OC (regla 24,
+   * entrega 24B): con el RUC y la moneda de la factura, se dice cuánto va a
+   * descontar al registrarse y de qué OC sale. `null`: no se pudo leer.
+   */
+  anticipos?: { orden_compra_id: string; oc: string; ruc: string | null; moneda: string; monto: number; ultimo_pago: string | null }[] | null
 }
 
 const mismoNombre = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase()
@@ -155,6 +161,7 @@ function Formulario({
   ordenes,
   compras,
   documentos,
+  anticipos,
   borrador,
   completado,
   alRegistrar,
@@ -269,6 +276,17 @@ function Formulario({
 
   const elegidas = compras.filter((c) => marcadas.includes(c.orden_compra_id))
   const enParte = elegidas.filter((c) => parciales.includes(c.orden_compra_id))
+  // Lo que la base dirá al registrarla por lo pagado a cuenta de sus OC (`factura_que_no_toma_lo_pagado_a_cuenta`):
+  // la caja lo dice antes, sin prometer un descuento que no llega (auditoría de la 24B).
+  const noEntraACuenta = tipo === 'FACTURA_COMPRA' ? loQueDiraLaBase(
+          // Lo que el registro manda: las marcadas o, sin ninguna, la OC del anexo (`registrarAdquisicion`).
+          elegidas.length > 0 ? elegidas : compras.filter((c) => c.orden_compra_id === elegida?.orden_compra_id),
+          parciales,
+          anticipos ?? [],
+          monedaFactura,
+          total,
+        )
+      : null
   // Una OC entra con las marcadas si es del mismo proveedor y condición que ellas.
   const encajaCon = (ids: string[], c: CompraSinFactura) => {
     const base = compras.find((x) => ids.includes(x.orden_compra_id))
@@ -764,7 +782,25 @@ function Formulario({
           onChange={(e) => escribir('total', e.target.value)}
         />
       </Campo>
-      <AvisoDeMonto elegidas={elegidas} enParte={enParte} total={total} monedaFactura={monedaFactura} />
+      <AvisoDeMonto elegidas={elegidas} enParte={enParte} total={total} monedaFactura={monedaFactura} noEntra={Boolean(noEntraACuenta)} />
+      {tipo === 'FACTURA_COMPRA' && (
+        <AnticipoDelProveedor
+          anticipos={anticipos}
+          ruc={rucEscrito.length === 11 ? rucEscrito : (elegidas.find((c) => c.ruc)?.ruc ?? elegida?.ruc ?? null)}
+          monedaFactura={monedaFactura}
+          total={total}
+          motivo={noEntraACuenta}
+          noLoToma={
+            // Lo mismo que deja fuera `facturas_a_cuenta_del_ruc`: la parcial de varias OC, y la OC del anexo que
+            // no espera su factura (con boleta o sin aprobar, que `compras_sin_factura` no trae).
+            enParte.length > 0 && elegidas.length + (elegida && !elegidas.some((c) => c.orden_compra_id === elegida.orden_compra_id) ? 1 : 0) > 1
+              ? 'parcial'
+              : elegida && !compras.some((c) => c.orden_compra_id === elegida.orden_compra_id)
+                ? 'anexo'
+                : null
+          }
+        />
+      )}
       <DetectorDeFactura
         lectura={lectura}
         leyendo={leyendo.logistica}
@@ -967,6 +1003,63 @@ function DetectorDeFactura({
 }
 
 /**
+ * Lo mismo que `factura_que_no_toma_lo_pagado_a_cuenta` (migración 20261225100000), con lo que la pantalla ya
+ * tiene: por qué la base no registraría así la factura de las OC marcadas, o null. La parcial de varias OC, con
+ * cualquier pago vigente (`con_pago_vigente`); lo demás, con lo que sigue a cuenta de cada OC
+ * (`anticipos_sin_descontar`). Si la base ve otra cosa, el registro lo frena con su mensaje: lo libre de la base
+ * resta lo que tomaron las facturas, y el de la pantalla, lo tomado en la moneda del pago, que solo se separan
+ * con una toma al cambio de un pago a cuenta.
+ */
+function loQueDiraLaBase(
+  elegidas: CompraSinFactura[],
+  parciales: string[],
+  anticipos: NonNullable<Props['anticipos']>,
+  moneda: string,
+  total: string,
+): string | null {
+  const libre = (c: CompraSinFactura) => anticipos.find((a) => a.orden_compra_id === c.orden_compra_id)
+  const enParte = (c: CompraSinFactura) => parciales.includes(c.orden_compra_id)
+  // La base mira cualquier pago vigente, también el que ya descontó entero otra factura, no solo lo libre;
+  // y nombra la primera por su número.
+  if (elegidas.length > 1 && elegidas.some(enParte)) {
+    const pagada = elegidas
+      .filter((c) => c.con_pago_vigente)
+      .sort((x, y) => (x.numero === null ? 1 : y.numero === null ? -1 : x.numero.localeCompare(y.numero)))[0]
+    if (pagada) {
+      return `Tesorería pagó a cuenta de la ${nombreDeOc(pagada)}, y una factura parcial de varias OC no le puede descontar ese pago (el sistema la reparte en proporción al total de cada OC). Pide a Tesorería que anule el pago a cuenta y regístrala después: ese mismo pago, con su voucher, se registra por la factura en «Facturas por pagar».`
+    }
+  }
+  const conAnticipo = elegidas.filter((c) => (libre(c)?.monto ?? 0) > 0.005)
+  if (conAnticipo.length === 0) return null
+  const escrito = Number(total)
+  const conTotal = Boolean(total) && Number.isFinite(escrito) && escrito > 0
+  let resto = 0
+  const nombres: string[] = []
+  let completa = false
+  for (const c of conAnticipo) {
+    const a = libre(c)!
+    const m = codigo(c.moneda)
+    if (c.moneda !== moneda) {
+      return `Tesorería pagó a cuenta ${dinero(a.monto, m)} de la ${nombreDeOc(c)}: la factura va en la moneda de la OC para tomarlo. Revisa la moneda.`
+    }
+    // La parcial que con esta factura completa la OC (de una sola OC) la cubre entera.
+    const laCompleta = enParte(c) && elegidas.length === 1 && conTotal && c.facturado + escrito >= Number(c.total) - 0.005
+    if (!enParte(c) || laCompleta) {
+      resto += a.monto
+      nombres.push(nombreDeOc(c))
+      completa = completa || enParte(c)
+    }
+  }
+  resto = Math.round(resto * 100) / 100
+  if (!conTotal || escrito + 0.005 >= resto) return null
+  const m = codigo(moneda)
+  const de = nombres.join(' y la ')
+  return completa
+    ? `Tesorería pagó a cuenta ${dinero(resto, m)} de la ${de}, y con esta factura de ${dinero(escrito, m)} la OC queda facturada entera: lo facturado no va por menos de lo pagado a cuenta. Revisa el total, o pide a Tesorería que anule el pago a cuenta que sobra.`
+    : `Tesorería pagó a cuenta ${dinero(resto, m)} de la ${de}, y la factura es por ${dinero(escrito, m)}: si cubre solo una parte de la OC, márcala como parcial; si no, revisa el total.`
+}
+
+/**
  * Cuánto falta facturar de las OC marcadas frente al total de la factura: de
  * una OC que ya va en otra factura, solo lo que queda. No frena nada.
  */
@@ -975,12 +1068,15 @@ function AvisoDeMonto({
   enParte,
   total,
   monedaFactura,
+  noEntra,
 }: {
   elegidas: CompraSinFactura[]
   /** Las marcadas que esta factura cubre solo en parte. */
   enParte: CompraSinFactura[]
   total: string
   monedaFactura: string
+  /** La base no la registraría así por lo pagado a cuenta: lo dice la caja del anticipo, y aquí no se ofrece «registrarla igual». */
+  noEntra?: boolean
 }) {
   if (elegidas.length === 0) return null
   const clase = 'self-end text-sm sm:col-span-2 xl:col-span-3'
@@ -1000,6 +1096,19 @@ function AvisoDeMonto({
     return <p className={`${clase} text-texto-suave`}>{queda}, con IGV si van con factura.</p>
   }
   const diferencia = Math.round((escrito - suma) * 100) / 100
+  // Lo que la base no registraría va primero: ni el verde de «calza» ni el gris de la parcial encima de la caja que
+  // dice «Así no se puede registrar» (auditoría de diseño de la 24B).
+  if (noEntra) {
+    return (
+      <p role="status" className={`${clase} text-aviso`}>
+        {Math.abs(diferencia) <= 1
+          ? `Calza con lo que falta facturar de las OC marcadas, ${dinero(suma, m)}, pero así no se puede registrar: abajo, por qué.`
+          : enParte.length > 0 && diferencia < 0
+            ? `Factura parcial: cubre ${dinero(escrito, m)} de ${dinero(suma, m)}, pero así no se puede registrar: abajo, por qué.`
+            : `${queda} y la factura dice ${dinero(escrito, m)}: ${diferencia > 0 ? 'sobran' : 'faltan'} ${dinero(Math.abs(diferencia), m)}. Abajo, por qué así no se puede registrar.`}
+      </p>
+    )
+  }
   if (Math.abs(diferencia) <= 1) {
     return (
       <p className={`${clase} ${enParte.length > 0 ? 'text-aviso' : 'text-exito'}`}>
@@ -1022,6 +1131,114 @@ function AvisoDeMonto({
       {diferencia < 0 ? ' si la factura cubre solo una parte de la OC, márcala como parcial; si' : ' si'} cubre otra cosa o falta una OC, puedes
       registrarla igual.
     </p>
+  )
+}
+
+/**
+ * Lo que Tesorería ya le pagó a cuenta al proveedor y ninguna factura tomó (regla 24,
+ * entrega 24B): la factura que Contabilidad registra con su RUC y su moneda lo descuenta
+ * sola. Se dice antes de registrar, con la OC de la que sale. La región está siempre
+ * puesta: la que nace con su texto no se anuncia. `noLoToma`: la factura que la base deja
+ * fuera del reparto (`facturas_a_cuenta_del_ruc`); `motivo`: la que no registraría así.
+ */
+function AnticipoDelProveedor({
+  anticipos,
+  ruc,
+  monedaFactura,
+  total,
+  motivo,
+  noLoToma,
+}: {
+  anticipos: Props['anticipos']
+  ruc: string | null
+  monedaFactura: string
+  total: string
+  /** Por qué la base no la registraría así (`loQueDiraLaBase`), o null. */
+  motivo: string | null
+  noLoToma: 'parcial' | 'anexo' | null
+}) {
+  const clase = 'text-sm sm:col-span-2 xl:col-span-3'
+  const del = ruc && anticipos ? anticipos.filter((a) => a.ruc === ruc && a.moneda === monedaFactura) : []
+  const sinLeer = Boolean(ruc) && anticipos === null
+  const visible = sinLeer || del.length > 0 || Boolean(motivo)
+  return (
+    <div
+      className={visible ? `${clase} rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-texto` : 'sr-only'}
+      role="status"
+      // Lo que cambia al escribir el total es el segundo párrafo: el lector no relee el recuadro entero (D3).
+      aria-atomic="false"
+      data-anticipo-del-proveedor={sinLeer ? 'sin-leer' : visible ? '' : undefined}
+    >
+      {sinLeer ? (
+        <p>No se pudo leer si Tesorería le pagó algo a cuenta a este proveedor: al registrarla, el aviso dice cuánto descontó.</p>
+      ) : (
+        (del.length > 0 || motivo) && <LoQueDescuenta del={del} monedaFactura={monedaFactura} total={total} noLoToma={noLoToma} motivo={motivo} />
+      )}
+    </div>
+  )
+}
+
+
+function LoQueDescuenta({
+  del,
+  monedaFactura,
+  total,
+  noLoToma,
+  motivo,
+}: {
+  del: NonNullable<Props['anticipos']>
+  monedaFactura: string
+  total: string
+  noLoToma: 'parcial' | 'anexo' | null
+  /** Por qué la base no la registraría así (`loQueDiraLaBase`), o null. */
+  motivo: string | null
+}) {
+  const m = codigo(monedaFactura)
+  const suma = Math.round(del.reduce((t, a) => t + a.monto, 0) * 100) / 100
+  const escrito = Number(total)
+  const conTotal = Boolean(total) && Number.isFinite(escrito) && escrito > 0
+  const r = (x: number) => Math.round(x * 100) / 100
+  let despues: string
+  if (motivo) {
+    despues = `Así no se puede registrar: ${motivo}`
+  } else if (noLoToma === 'parcial') {
+    despues = 'Esta no lo descuenta: una factura parcial de varias OC no toma lo pagado a cuenta. Lo descuenta la próxima factura del proveedor.'
+  } else if (noLoToma === 'anexo') {
+    despues = 'Esta no lo descuenta mientras su OC no espere su factura (con boleta o sin aprobar): lo descuenta la próxima factura del proveedor.'
+  } else if (!conTotal) {
+    despues = 'Al registrarla, la factura lo descuenta sola, hasta su total, y Tesorería ya la ve con ese saldo.'
+  } else if (escrito > suma) {
+    despues = `Al registrarla, esta factura descuenta ${dinero(suma, m)} y le quedan ${dinero(r(escrito - suma), m)} por pagar: Tesorería ya la ve con ese saldo.`
+  } else {
+    despues = `Al registrarla, esta factura queda pagada con lo pagado a cuenta${escrito < suma ? `, y ${dinero(r(suma - escrito), m)} siguen a cuenta para la próxima factura del proveedor` : ''}.`
+  }
+  return (
+    <>
+      {/* Con el motivo, este ya lo dice con su OC y su monto: no se repite (P3 de la cuarta vuelta). */}
+      {del.length > 0 && !motivo && (
+        <p>
+          Tesorería ya le pagó a cuenta a este proveedor <span className="tabular whitespace-nowrap font-medium">{dinero(suma, m)}</span> que
+          ninguna factura descontó: {del.length === 1 ? 'salió' : 'salieron'} de{' '}
+          {del.map((a, i) => (
+            <span key={a.orden_compra_id}>
+              {i > 0 && (i === del.length - 1 ? ' y ' : ', ')}
+              la <span className="tabular whitespace-nowrap">{a.oc}</span>
+              {/* Con una sola OC, su monto es el de arriba. */}
+              {del.length > 1 && (
+                <>
+                  {' '}
+                  (<span className="tabular whitespace-nowrap">{dinero(a.monto, m)}</span>)
+                </>
+              )}
+            </span>
+          ))}
+          .
+        </p>
+      )}
+      <p key={despues} className={motivo ? 'font-medium text-texto' : 'text-texto-suave'} data-antes-de-registrar={motivo ? 'no-entra' : undefined}>
+        {despues}
+      </p>
+    </>
   )
 }
 

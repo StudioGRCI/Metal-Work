@@ -210,7 +210,7 @@ let numeroSc = null
   await pagina.locator(`[data-recibo="${numeroRecibo}"]`).waitFor({ timeout: 15000 }).catch(() => {})
   const recibo = limpio(await pagina.locator(`[data-recibo="${numeroRecibo}"]`).textContent().catch(() => ''))
   comprobar(recibo.includes('Por pagar') && recibo.includes('1,840.00') && recibo.includes('Recibo'), `el recibo queda por pagar, con su archivo (${recibo.slice(0, 120)})`)
-  const cifras = limpio(await pagina.locator('[data-cuentas]').textContent())
+  const cifras = limpio(await pagina.locator('dl[data-cuentas]').textContent())
   comprobar(cifras.includes('Por pagar') && cifras.includes('1,840.00') && cifras.includes('1,500.00'), `«Cómo va»: falta recibir S/ 1,500 y por pagar S/ 1,840 (${cifras})`)
   await pagina.screenshot({ path: join(CAPTURAS, 'sc-04-subcontrato-por-pagar.png'), fullPage: true })
   comprobar(errores.length === 0, `sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
@@ -286,7 +286,7 @@ comprobar(
   const href = await recibo.getByRole('link', { name: 'Voucher' }).getAttribute('href').catch(() => null)
   const abre = href ? await pagina.request.get(new URL(href, BASE).toString()).then((r) => r.ok()).catch(() => false) : false
   comprobar(abre, 'el enlace del voucher abre el archivo')
-  const cifras = limpio(await pagina.locator('[data-cuentas]').textContent())
+  const cifras = limpio(await pagina.locator('dl[data-cuentas]').textContent())
   comprobar(cifras.includes('Pagado por Tesorería') && cifras.includes('1,840.00'), `«Cómo va»: pagado S/ 1,840 (${cifras})`)
   await pagina.screenshot({ path: join(CAPTURAS, 'sc-07-administracion-pagado.png'), fullPage: true })
   comprobar(errores.length === 0, `sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)

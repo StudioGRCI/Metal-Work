@@ -61,3 +61,18 @@ export function comoVaLaEntrega(c: CuentaDelInsumo): 'COMPLETA' | 'PARCIAL' | 'N
   if (c.falta === 0 && c.pedido > 0) return 'COMPLETA'
   return c.entregado > 0 ? 'PARCIAL' : 'NADA'
 }
+
+/**
+ * Lo que el sistema todavía no cuenta en el almacén, insumo por insumo: Almacén
+ * lo lee antes de dejar listo el RQ, que le avisa al área que venga por todo.
+ * Sin partes (un RQ de antes de que se anotara lo entregado) decide la etapa de
+ * su compra (`yaEsta`).
+ */
+export function loQueNoLlego<T extends { cantidad: number }>(
+  insumos: readonly { insumo: T; partes: { porLlegar: number; revisar: number } | null; yaEsta: boolean }[],
+): { insumo: T; cantidad: number }[] {
+  return insumos.flatMap(({ insumo, partes, yaEsta }) => {
+    const falta = partes ? redondear(partes.porLlegar + partes.revisar) : yaEsta ? 0 : redondear(insumo.cantidad)
+    return falta > 0 ? [{ insumo, cantidad: falta }] : []
+  })
+}

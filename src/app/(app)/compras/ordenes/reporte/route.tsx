@@ -4,12 +4,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { loQueNoLlego } from '@/lib/datos/compras-incompletas'
 import { cargarOrdenesCompra, preciosAnterioresDeCompras, type OrdenCompraListada, type PrecioAnterior } from '@/lib/datos/logistica'
 import { plazosDeCompras } from '@/lib/datos/plazos-compras'
+import { recorridoDeOrdenesCompra } from '@/lib/datos/recorrido'
 import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte, type ReportePdf } from '@/lib/documentos/reporte-tabla'
 import { generarReporteWord } from '@/lib/documentos/word-reporte'
 import { compraEnFiltros, esCompraDeOficina, filtrosEnPalabras, leerFiltrosDeCompras, TOPE_DE_LA_LISTA_DE_OC } from '@/lib/dominio/filtros-de-compras'
-import { cierreDeLaCompra, situacionCompra, validacionDeHoy } from '@/lib/dominio/logistica'
+import { filtroDeOrdenes, filtroDeOrdenesEnPalabras, ordenDeCompraParaFiltrar, pasaElFiltro, type FiltroDeOrdenes } from '@/lib/dominio/filtros-de-ordenes'
+import { cierreDeLaCompra, sigueObservada, situacionCompra, validacionDeHoy } from '@/lib/dominio/logistica'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { condicionDePago } from '@/lib/dominio/proveedores'
 import { resumenDePrecios, resumenEnPalabras } from '@/lib/dominio/variacion-de-precio'
@@ -41,9 +43,10 @@ function paraQuien(c: OrdenCompraListada) {
 /**
  * El reporte de órdenes de compra por periodo, en Excel, PDF o Word, con el
  * logo (pedido 27 de Administración, entrega 3): con los mismos filtros de la
- * lista (oficina o planta, la búsqueda, crédito o contado), y el precio de
- * cada OC frente a las compras de antes (pedido 28). Lo baja quien ve la
- * lista, y qué OC salen lo decide la base, como en la lista.
+ * lista (oficina o planta, la búsqueda, crédito o contado, quién la tiene o
+ * qué le falta), y el precio de cada OC frente a las compras de antes (pedido
+ * 28). Lo baja quien ve la lista, y qué OC salen lo decide la base, como en la
+ * lista.
  */
 export async function GET(request: NextRequest) {
   const perfil = await exigirPermiso(['compras.crear', 'compras.ver'])
@@ -59,35 +62,53 @@ export async function GET(request: NextRequest) {
   const logo = leerLogoDocumento()
   const leidas = await cargarOrdenesCompra()
   const tope = leidas.length >= TOPE_DE_LA_LISTA_DE_OC
-  const compras = leidas
+  const delPeriodo = leidas
     .filter((c) => {
       const dia = diaLima(c.creado_en)
       // Las fechas de la búsqueda, si las hay, recortan el periodo elegido.
       return dia >= rango.primerDia && dia <= rango.ultimoDia && compraEnFiltros(c, filtros)
     })
     .sort((a, b) => a.creado_en.localeCompare(b.creado_en))
-  const ids = compras.map((c) => c.id)
-  const [precios, plazos, noLlegan] = await Promise.all([
-    // Sin la comparación el reporte sale igual, y lo dice.
-    preciosAnterioresDeCompras(ids).catch((e: unknown) => {
-      console.error(e)
-      return null
-    }),
+  // El filtro «ver» de la lista: quién la tiene o qué le falta.
+  const pedido = filtroDeOrdenes(p.get('ver') ?? undefined)
+  const ids = delPeriodo.map((c) => c.id)
+  const [plazos, recorridos, noLlegan] = await Promise.all([
     // «En qué va» dice lo mismo que la lista: la que se completó después de observada, completa.
     plazosDeCompras(ids).catch((e: unknown) => {
       console.error(e)
       return null
     }),
+    pedido === 'logistica'
+      ? recorridoDeOrdenesCompra(ids).catch((e: unknown) => {
+          console.error(e)
+          return null
+        })
+      : null,
     loQueNoLlego(ids).catch((e: unknown) => {
       console.error(e)
       return null
     }),
   ])
+  // Como en la lista: el que la base no dejó calcular no se aplica, y el reporte lo dice.
+  const sinDatos: FiltroDeOrdenes[] = [...(recorridos ? [] : ['logistica' as const]), ...(plazos ? [] : ['atrasadas' as const, 'observadas' as const])]
+  const ver = pedido && !sinDatos.includes(pedido) ? pedido : null
+  const cierreDe = (c: OrdenCompraListada) => cierreDeLaCompra(noLlegan?.get(c.id) ?? [], c.lineas)
+  const compras = delPeriodo.filter((c) =>
+    pasaElFiltro(
+      ordenDeCompraParaFiltrar(c, { plazo: plazos?.get(c.id), recorrido: recorridos?.get(c.id), observada: sigueObservada(c, Boolean(plazos?.get(c.id)?.completa_en)), cierre: cierreDe(c) }),
+      ver,
+    ),
+  )
+  // Sin la comparación el reporte sale igual, y lo dice.
+  const precios = await preciosAnterioresDeCompras(compras.map((c) => c.id)).catch((e: unknown) => {
+    console.error(e)
+    return null
+  })
   // Sin saber qué cerró Logística, la observada se queda observada: no se dice que llegó completa.
   const enQueVa = (c: OrdenCompraListada) =>
     situacionCompra({
       ...c,
-      validacion: noLlegan ? validacionDeHoy(c, Boolean(plazos?.get(c.id)?.completa_en), cierreDeLaCompra(noLlegan.get(c.id) ?? [], c.lineas)) : c.validacion,
+      validacion: noLlegan ? validacionDeHoy(c, Boolean(plazos?.get(c.id)?.completa_en), cierreDe(c)) : c.validacion,
     }).etiqueta
   const precioDe = (c: OrdenCompraListada) => {
     if (!precios) return 'No se pudo comparar'
@@ -98,6 +119,8 @@ export async function GET(request: NextRequest) {
   const detalle = [
     'Emitidas en el periodo',
     ...filtrosEnPalabras({ ...filtros, de: null }),
+    ...(ver ? [filtroDeOrdenesEnPalabras(ver)] : []),
+    ...(pedido && !ver ? [`salen todas: no se pudo leer cuáles son «${filtroDeOrdenesEnPalabras(pedido)}»`] : []),
     ...(precios ? [] : ['sin la comparación de precios: no se pudo leer']),
     ...(tope ? [`solo entre las ${TOPE_DE_LA_LISTA_DE_OC} órdenes más nuevas: las de antes no entran`] : []),
   ]

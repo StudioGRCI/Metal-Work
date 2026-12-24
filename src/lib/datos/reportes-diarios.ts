@@ -140,6 +140,31 @@ function rangoDelMes(mes: string) {
   return { desde: `${mes}-01`, hasta }
 }
 
+/** Lo que lee la lista: la cabecera, su gente con sus horas y cuántas fotos tiene. */
+const COLUMNAS_LISTA =
+  `${COLUMNAS_REPORTE},` +
+  ' personal:reporte_diario_personal!reporte_diario_personal_reporte_id_fkey(trabajador_id, horas),' +
+  ' por_confirmar:reporte_diario_por_confirmar!reporte_diario_por_confirmar_reporte_id_fkey(persona_id, horas, linea_id, sin_pasar),' +
+  ' fotos:reporte_diario_fotos!reporte_diario_fotos_reporte_id_fkey(id)'
+
+type FilaListada = FilaReporte & {
+  personal: { trabajador_id: string; horas: number | string }[] | null
+  por_confirmar: { persona_id: string; horas: number | string; linea_id: string | null; sin_pasar: string | null }[] | null
+  fotos: { id: string }[] | null
+}
+
+function enLista(f: FilaListada): ReporteListado {
+  return {
+    ...cabecera(f),
+    personal: (f.personal ?? []).map((p) => ({ trabajador_id: p.trabajador_id, horas: Number(p.horas) })),
+    // La que ya pasó con su ficha está en `personal`; la que no pasó, no cuenta.
+    por_confirmar: (f.por_confirmar ?? [])
+      .filter((p) => p.linea_id === null && p.sin_pasar === null)
+      .map((p) => ({ persona_id: p.persona_id, horas: Number(p.horas) })),
+    fotos: (f.fotos ?? []).length,
+  }
+}
+
 /**
  * Los reportes de un mes (`YYYY-MM`), del más reciente al más viejo, con los
  * anulados. El RLS decide cuáles: al supervisor, los suyos; a RR. HH. y
@@ -151,34 +176,36 @@ export async function listarReportesDiarios(mes: string): Promise<ReporteListado
   const supabase = await createClient()
   const { desde, hasta } = rangoDelMes(mes)
   const { data, error } = await todasLasFilas(
-    () =>
-      supabase
-        .from('reportes_diarios')
-        .select(
-          `${COLUMNAS_REPORTE},` +
-            ' personal:reporte_diario_personal!reporte_diario_personal_reporte_id_fkey(trabajador_id, horas),' +
-            ' por_confirmar:reporte_diario_por_confirmar!reporte_diario_por_confirmar_reporte_id_fkey(persona_id, horas, linea_id, sin_pasar),' +
-            ' fotos:reporte_diario_fotos!reporte_diario_fotos_reporte_id_fkey(id)',
-        )
-        .gte('fecha', desde)
-        .lt('fecha', hasta),
+    () => supabase.from('reportes_diarios').select(COLUMNAS_LISTA).gte('fecha', desde).lt('fecha', hasta),
     ['fecha.desc', 'creado_en.desc', 'id'],
   )
   if (error) throw new Error(`No se pudieron leer los reportes diarios: ${error.message}`)
-  type Fila = FilaReporte & {
-    personal: { trabajador_id: string; horas: number | string }[] | null
-    por_confirmar: { persona_id: string; horas: number | string; linea_id: string | null; sin_pasar: string | null }[] | null
-    fotos: { id: string }[] | null
-  }
-  return (data as unknown as Fila[]).map((f) => ({
-    ...cabecera(f),
-    personal: (f.personal ?? []).map((p) => ({ trabajador_id: p.trabajador_id, horas: Number(p.horas) })),
-    // La que ya pasó con su ficha está en `personal`; la que no pasó, no cuenta.
-    por_confirmar: (f.por_confirmar ?? [])
-      .filter((p) => p.linea_id === null && p.sin_pasar === null)
-      .map((p) => ({ persona_id: p.persona_id, horas: Number(p.horas) })),
-    fotos: (f.fotos ?? []).length,
-  }))
+  return (data as unknown as FilaListada[]).map(enLista)
+}
+
+/** Cuántos de los que esperan su visto se ven de una vez; al dárselo, sale el que sigue. */
+const TOPE_POR_VALIDAR = 10
+
+/**
+ * Los reportes que esperan el visto de Gerencia o el de RR. HH., de cualquier
+ * mes, el más antiguo primero: los mismos que cuentan el globo del menú y «Por
+ * decidir». Vienen los primeros y cuántos son en total.
+ */
+export async function reportesQueEsperanVisto(lado: LadoValidacion): Promise<{ total: number; reportes: ReporteListado[] }> {
+  const supabase = await createClient()
+  const { data, count, error } = await supabase
+    .from('reportes_diarios')
+    .select(COLUMNAS_LISTA, { count: 'exact' })
+    .is('anulado_en', null)
+    .is('observado_en', null)
+    .is(lado === 'GERENCIA' ? 'visto_gerencia_en' : 'visto_rrhh_en', null)
+    .order('fecha')
+    .order('creado_en')
+    .order('id')
+    .limit(TOPE_POR_VALIDAR)
+  if (error) throw new Error(`No se pudieron leer los reportes que esperan el visto: ${error.message}`)
+  const reportes = (data as unknown as FilaListada[]).map(enLista)
+  return { total: count ?? reportes.length, reportes }
 }
 
 /**

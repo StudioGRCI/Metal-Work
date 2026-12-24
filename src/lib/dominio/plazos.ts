@@ -57,9 +57,6 @@ export function estadoDelPlazo(p: PlazoDeCompra | undefined, { servicio = false,
   return null
 }
 
-/** Para el filtro «Atrasadas»: lo que se puede filtrar por dirección. */
-export const FILTRO_ATRASADAS = 'atrasadas'
-
 /** «faltan 4 de 10 UND»: lo que falta de lo pedido, con su unidad. */
 export function faltaDe(l: LoQueFalta, formato: (n: number) => string): string {
   return `faltan ${formato(l.falta)} de ${formato(l.pedido)}${l.unidad ? ` ${l.unidad}` : ''}`
