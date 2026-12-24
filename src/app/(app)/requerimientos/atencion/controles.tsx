@@ -57,12 +57,17 @@ const PASO = {
 } satisfies Record<Paso, unknown>
 
 /** Un botón por paso; cada uno abre su ventana con la nota y manda a la base. */
-export function PasoRequerimiento({ id, numero, paso, variante }: {
+export function PasoRequerimiento({ id, numero, paso, variante, sinComprar = [] }: {
   id: string
   numero: string
   paso: Paso
   /** Con otro primario en la fila («Generar OC»), este va con borde. */
   variante?: 'contorno'
+  /**
+   * Lo que no alcanzó en una orden y todavía no compra ninguna otra: listo ya no se
+   * compra, y la base pide decir por qué (`rq_marcar_listo_en_almacen`, migración 20270122120000).
+   */
+  sinComprar?: { texto: string }[]
 }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisar()
@@ -74,6 +79,8 @@ export function PasoRequerimiento({ id, numero, paso, variante }: {
     if ((paso === 'entregado' || r.datos?.salio) && r.mensaje) avisar(`${numero}: ${r.mensaje}`, r.datos?.aviso)
   })
   const d = PASO[paso]
+  const cierra = paso === 'listo' && sinComprar.length > 0
+  const minimo = paso === 'entregado' ? 3 : cierra ? 10 : undefined
   const Icono = d.icono
   return (
     <>
@@ -81,12 +88,38 @@ export function PasoRequerimiento({ id, numero, paso, variante }: {
         <Icono aria-hidden className="size-4" />
         {d.texto}
       </Boton>
-      <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`${d.titulo} · ${numero}`} descripcion={d.descripcion} ancho="md">
+      <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`${d.titulo} · ${numero}`} descripcion={cierra ? 'Al supervisor del área le llega el aviso para que venga a recoger lo que hay.' : d.descripcion} ancho="md">
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="paso" value={paso} />
-          <Campo etiqueta={d.nota} htmlFor={`rq-${paso}-${id}`} requerido={paso === 'entregado'}>
-            <AreaTexto id={`rq-${paso}-${id}`} name="nota" rows={2} maxLength={500} required={paso === 'entregado'} minLength={paso === 'entregado' ? 3 : undefined} placeholder={d.ejemplo} />
+          {cierra && (
+            <div className="rounded-[var(--radius-base)] border border-borde bg-superficie-2 p-3 text-sm text-texto" data-sin-comprar>
+              <p className="font-medium">Todavía falta comprar:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                {sinComprar.map((s) => (
+                  <li key={s.texto} className="break-words">
+                    {s.texto}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-texto-suave">Si lo dejas listo así, ya no se compra.</p>
+            </div>
+          )}
+          <Campo
+            etiqueta={cierra ? 'Por qué queda listo sin eso' : d.nota}
+            htmlFor={`rq-${paso}-${id}`}
+            requerido={minimo !== undefined}
+            ayuda={cierra ? 'La lee el área. Al menos 10 caracteres.' : undefined}
+          >
+            <AreaTexto
+              id={`rq-${paso}-${id}`}
+              name="nota"
+              rows={2}
+              maxLength={500}
+              required={minimo !== undefined}
+              minLength={minimo}
+              placeholder={cierra ? 'Por ejemplo: el área dijo que con lo que llegó le alcanza.' : d.ejemplo}
+            />
           </Campo>
           {/* El botón se desactiva mientras envía y el foco caía en la página: el
               rechazo se lo lleva, y Escape sigue cerrando la ventana. */}

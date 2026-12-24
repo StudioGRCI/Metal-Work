@@ -13,12 +13,14 @@ import { Ventana } from '@/components/ui/ventana'
 import { CamposDeCorreccion, useCorreccion } from '@/components/correcciones/justificante'
 import { partesDeNombreDeOc } from '@/lib/dominio/adquisiciones'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
+import { cuentaDelMaterial, loQueNoSeCompra, loQueVuelve, losRequerimientos, repartoPorRequerimiento, type Resto } from '@/lib/dominio/compra-a-medias'
 import { precioConIgv, precioSinIgv } from '@/lib/dominio/compra-materiales'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
 import { motivoDelFallo, useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
-import { precioUnitario } from '@/lib/format'
+import { cantidad as formatoCantidad, precioUnitario } from '@/lib/format'
 
 import { corregirCompra, lineasDeLaCompra, mandarARecojo, type DatosParaCorregir, type LineaParaCorregir } from './acciones'
+import { LoQueNoSeCompra, RepartoPorRequerimiento } from './lo-que-no-se-compra'
 
 /**
  * Lo que Logística hace con una compra desde la lista: mandarla a recojo,
@@ -254,7 +256,20 @@ function CorregirCompra({
     cantidad: String(l.cantidad),
     precio: l.precio_con_igv ?? l.precio_unitario ?? '',
     conIgv: conFactura && l.precio_con_igv !== null,
+    // A la que ya compraba menos se le había dicho que con eso alcanza: sigue así si no se cambia.
+    resto: (l.pedido?.corto ?? 0) > 0 && !l.pedido?.insumos.some((i) => i.aparte) ? 'ALCANZA' : 'DESPUES',
   })
+  const cambioLaCantidad = (l: LineaParaCorregir, v: ValorDeLinea) => v.cantidad !== '' && Number(v.cantidad) !== l.cantidad
+  // Lo que piden sus requerimientos y la cantidad nueva no compra. En otra unidad no se sabe cuánto falta.
+  const noSeCompra = (l: LineaParaCorregir, v: ValorDeLinea) =>
+    l.recibida || l.pedido === null || l.pedido.corto === null || !cambioLaCantidad(l, v) ? 0 : loQueNoSeCompra(v.cantidad, l.pedido.insumos)
+  // Al subirla, lo que había quedado por comprar en otra orden vuelve a esta: si no, se compraba dos veces.
+  const vuelve = (l: LineaParaCorregir, v: ValorDeLinea) =>
+    l.recibida || l.pedido === null || l.pedido.corto === null || !cambioLaCantidad(l, v)
+      ? 0
+      : noSeCompra(l, v) > 0 && v.resto === 'ALCANZA'
+        ? cuentaDelMaterial(l.pedido).aparte
+        : loQueVuelve(v.cantidad, l.pedido.insumos)
   const valor = (l: LineaParaCorregir) => valores[l.detalle_id] ?? inicial(l)
 
   // Solo viaja lo que cambió: la base anota antes y después.
@@ -264,8 +279,11 @@ function CorregirCompra({
   const lineasCambiadas = lista.flatMap((l) => {
     const v = valor(l)
     const antes = inicial(l)
-    const c: { detalle_id: string; cantidad?: number; precio_unitario?: string; precio_con_igv?: string } = { detalle_id: l.detalle_id }
-    if (v.cantidad !== '' && Number(v.cantidad) !== l.cantidad) c.cantidad = Number(v.cantidad)
+    const c: { detalle_id: string; cantidad?: number; precio_unitario?: string; precio_con_igv?: string; resto?: Resto } = { detalle_id: l.detalle_id }
+    if (cambioLaCantidad(l, v)) {
+      c.cantidad = Number(v.cantidad)
+      if (noSeCompra(l, v) > 0) c.resto = v.resto
+    }
     // Sin factura no hay IGV que separar: el precio es el final. El precio
     // viaja como texto, por `precio_con_igv` si ya trae el IGV y por
     // `precio_unitario` si no; la base saca el otro.
@@ -385,6 +403,29 @@ function CorregirCompra({
                 disabled={l.recibida}
               />
               </div>
+              {l.pedido && !l.recibida && (
+                <>
+                  <RepartoPorRequerimiento
+                    partes={repartoPorRequerimiento(noSeCompra(l, v) > 0 && v.resto === 'DESPUES' ? v.cantidad : null, l.pedido.insumos)}
+                    unidad={l.pedido.corto === null ? '' : l.pedido.unidad}
+                  />
+                  <LoQueNoSeCompra
+                    nombre={`corregir-resto-${l.detalle_id}`}
+                    compra={v.cantidad}
+                    falta={cuentaDelMaterial(l.pedido).pedido}
+                    queda={noSeCompra(l, v)}
+                    unidad={l.pedido.unidad}
+                    deOficina={l.pedido.insumos.every((i) => i.deOficina)}
+                    valor={v.resto}
+                    alCambiar={(resto) => poner({ resto })}
+                  />
+                  {/* Siempre montado: el lector de pantalla lo anuncia al subir la cantidad. */}
+                  <p role="status" className={vuelve(l, v) > 0 ? 'text-xs text-aviso' : 'sr-only'}>
+                    {vuelve(l, v) > 0 &&
+                      `Con esto la orden toma también ${formatoCantidad(vuelve(l, v))} ${l.pedido.unidad} que ${vuelve(l, v) === 1 ? 'había' : 'habían'} quedado por comprar en otra (${losRequerimientos(l.pedido.insumos.filter((i) => i.aparte))}).`}
+                  </p>
+                </>
+              )}
               {l.recibida ? (
                 <p className={factura === conFactura ? 'text-xs text-texto-suave' : 'text-xs text-aviso'}>{notaDeLaRecibida(l)}</p>
               ) : (
@@ -409,7 +450,7 @@ function CorregirCompra({
 }
 
 /** Lo que la ventana tiene escrito de una línea: su precio va como texto, con todos sus decimales. */
-type ValorDeLinea = { cantidad: string; precio: string; conIgv: boolean }
+type ValorDeLinea = { cantidad: string; precio: string; conIgv: boolean; resto: Resto }
 
 /** «25.00» y «25» son el mismo precio; se comparan como números escritos, sin pasar por coma flotante. */
 function mismoNumero(a: string, b: string) {

@@ -294,7 +294,7 @@ const ESPERAS_DEL_REQUERIMIENTO: Record<string, (oc: string | null) => string> =
   OBSERVADO: (oc) => `Almacén observó el ingreso de la ${oc ?? 'compra'}: trae lo que falta.`,
   POR_REPONER: (oc) => `Espera que el proveedor reponga lo devuelto de la ${oc ?? 'compra'}.`,
   // La compra ya entró entera y no alcanzó para todo el insumo: lo dice igual la insignia de la tarjeta.
-  COMPRA_CORTA: (oc) => `La ${oc ?? 'orden de compra'} compró menos: pide el resto en un RQ nuevo.`,
+  COMPRA_CORTA: (oc) => `La ${oc ?? 'orden de compra'} compró menos: si hace falta el resto, avísale a quien la generó; si se compró en otra unidad, pídelo en un RQ nuevo.`,
   // Ya no le falta llegar nada, aunque su orden de compra siga abierta: lo dice igual la insignia de la tarjeta.
   YA_LLEGO_TODO: () => 'Ya llegó todo: falta marcarlo listo para recoger.',
   // Ya salió del kardex todo lo pedido (20261126170000): solo falta cerrarlo.

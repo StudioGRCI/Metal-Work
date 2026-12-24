@@ -117,12 +117,17 @@ const materiales = await consulta(
 const [proveedor] = await consulta(
   `select id::text, razon_social, numero_documento as ruc from public.proveedores where activo and tipo_documento = 'RUC' and direccion is not null order by razon_social limit 1`,
 )
-// El de lo pagado a cuenta: sin facturas, para que nadie más tome el adelanto.
-const [adelantado] = await consulta(
-  `select p.id::text, p.razon_social, p.numero_documento as ruc from public.proveedores p
-    where p.activo and p.tipo_documento = 'RUC' and p.direccion is not null and p.id <> $1
-    order by (select count(*) from public.adquisiciones a where a.ruc_proveedor = p.numero_documento), p.razon_social limit 1`, [proveedor?.id ?? null],
-)
+// El de lo pagado a cuenta: el que menos facturas y pagos tiene, para que nadie más tome el adelanto. Uno por
+// ancho: lo que sobra del primero lo descontaría la factura del segundo.
+const sinFacturas = async () =>
+  (await consulta(
+    `select p.id::text, p.razon_social, p.numero_documento as ruc from public.proveedores p
+      where p.activo and p.tipo_documento = 'RUC' and p.direccion is not null and p.id <> $1
+      order by (select count(*) from public.adquisiciones a where a.ruc_proveedor = p.numero_documento)
+             + (select count(*) from public.pagos_orden_compra x join public.ordenes_compra_materiales c on c.id = x.orden_compra_id
+                 where c.proveedor_id = p.id), p.razon_social limit 1`, [proveedor?.id ?? null],
+  ))[0]
+let adelantado = await sinFacturas()
 const [maestranza] = await consulta(`select id::text from public.areas where codigo = 'MTZ'`)
 if (materiales.length < 2 || !proveedor || !adelantado || !maestranza) throw new Error('Al banco le faltan materiales, proveedor o área: prepáralo de nuevo.')
 const [uno, dos] = materiales
@@ -833,6 +838,7 @@ for (const ancho of ANCHOS) {
     devuelta: await compraParaElAlmacen(10, false),
     mixta: await compraParaElAlmacen(5, true),
   })
+  adelantado = await sinFacturas()
   await aCuenta(ancho, { entera: await compraParaElAlmacen(5, true, adelantado), porPagar: await compraParaElAlmacen(5, true, adelantado) })
   await seCortaLaSenal(ancho, await compraDeRq({ [uno.id]: 10, [dos.id]: 0 }))
   await losDemas(ancho, stock)

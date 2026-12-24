@@ -195,7 +195,7 @@ export function ResumenDeRequerimientos({
             {noComprados > 0 && (
               <span className="block text-aviso">
                 {porLlegar > 0 ? 'y ' : ''}
-                {noComprados} que la OC compró de menos: {noComprados === 1 ? 'se pide' : 'se piden'} en un RQ nuevo
+                {noComprados} que la OC compró de menos y ninguna otra compra
               </span>
             )}
             {(esperanRecojo > 0 || enRecojo > 0) && (
@@ -487,7 +487,7 @@ export function TarjetaRequerimiento({
  * ve de un vistazo si le toca ir a Almacén o esperar.
  */
 function LoQueLoTieneVencido({ rq, freno }: { rq: RequerimientoListado; freno: ReturnType<typeof frenoDelRq> }) {
-  // Lo que la OC no compró ya no está «por llegar»: la tarjeta pide un RQ nuevo para eso.
+  // Lo que la OC no compró ya no está «por llegar»: la tarjeta lo dice aparte.
   // Y lo que no tiene OC, o la tiene rechazada o anulada, está «por comprar».
   const falta = loQueLoAtrasa(
     rq.lineas.map((l) => {
@@ -724,12 +724,13 @@ function InsumoConPartes({
         {l.descripcion}
       </p>
       <p className="text-xs text-texto-suave">
-        <MaterialDelInsumo linea={l} />
+        <MaterialDelInsumo linea={l} estadoRq={rq.estado} />
         {l.categoria}
       </p>
       {metrado && metrado.estado !== 'NO_APLICA' && <MetradoDeLaLinea metrado={metrado} unidad={u} autoriza={autoriza} />}
       {comoVa}
-      {partes && (
+      {/* Lo que no se compró no tiene partes: lo dice arriba. */}
+      {partes && (Object.values(partes).some((n) => n > 0) || noSalio > 0) && (
         <>
           <BarraDePartes partes={partes} tonoPorLlegar={tono} noSalio={noSalio} />
           <ul className="mt-1.5 flex flex-col gap-1 text-xs sm:flex-row sm:flex-wrap sm:gap-x-5">

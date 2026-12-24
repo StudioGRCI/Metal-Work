@@ -18,6 +18,7 @@ import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { catalogoDePlanta } from '@/lib/datos/atencion-materiales'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { comprasIncompletas, loQueNoLlego, type NoLlego } from '@/lib/datos/compras-incompletas'
+import { insumosDeLasCompras } from '@/lib/datos/compras-a-medias'
 import { devolucionesPorReponer } from '@/lib/datos/kardex'
 import { cargarOrdenesCompra, preciosAnterioresDeCompras, type OrdenCompraListada, type PrecioAnterior } from '@/lib/datos/logistica'
 import { plazosDeCompras } from '@/lib/datos/plazos-compras'
@@ -26,6 +27,7 @@ import { compraConUnidadPorConfirmar } from '@/lib/datos/reglas-entre-areas'
 import { proveedoresParaCompra } from '@/lib/datos/proveedores'
 import { conSuProveedor } from '@/lib/datos/proveedores-de-materiales'
 import { ocParaDetector } from '@/lib/dominio/adquisiciones'
+import type { MaterialDeLaCompra } from '@/lib/dominio/compra-a-medias'
 import { cierreDeLaCompra, ORIGEN_COMPRA, puedeIrARecojo, situacionCompra, validacionDeHoy, type Cierre } from '@/lib/dominio/logistica'
 import { FILTRO_ATRASADAS, type PlazoDeCompra } from '@/lib/dominio/plazos'
 import { correccionDeLaFecha, describirRecorridoDeLaOrdenDeCompra, type PasoDelRecorrido } from '@/lib/dominio/recorrido'
@@ -44,6 +46,7 @@ import { SeguimientoDeLaCompra } from '../seguimiento'
 import { VerTodas } from '../ver-todas'
 import { YaNoLlegan } from '../ya-no-llega'
 
+import { ComprasAMedias } from './a-medias'
 import { AccionesCompra } from './acciones-compra'
 import { InsigniaDePrecios, PreciosDeAntes } from './precios-de-antes'
 import { NuevaCompraDirecta } from './formulario-directa'
@@ -88,7 +91,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
   // Sin categorías ni unidades no hay alta: se dice, en vez de que el botón desaparezca.
   const altaDeMaterial = catalogoDeAlta && catalogoDeAlta !== 'fallo' ? catalogoDeAlta : null
   const monedaDe = new Map(compras.map((c) => [c.id, c.moneda]))
-  const [correcciones, plazos, recorridos, params, sinEntrega, noLlegan] = await Promise.all([
+  const [correcciones, plazos, recorridos, params, sinEntrega, noLlegan, aMedias] = await Promise.all([
     correccionesDe('ORDEN_COMPRA', compras.map((c) => c.id), (id) => monedaDe.get(id) ?? null),
     // Cada OC contra la fecha que prometió el proveedor. Si la base no contesta,
     // la lista sale igual, sin plazos, y lo dice arriba.
@@ -110,6 +113,13 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
       console.error(e)
       return null
     }),
+    // Las que compran menos de lo que piden sus requerimientos, para quien puede comprar lo demás.
+    emite || llevaSuRqa
+      ? insumosDeLasCompras(compras.flatMap((c) => (c.requerimientos.length > 0 ? [c.id] : [])), true).catch((e: unknown) => {
+          console.error(e)
+          return null
+        })
+      : Promise.resolve(new Map<string, MaterialDeLaCompra[]>()),
   ])
   const esperan = new Set(porReponer.map((d) => d.orden_compra_id))
   // De oficina o de planta, la búsqueda, crédito o contado y las fechas (pedidos 22 y 26 de
@@ -211,6 +221,12 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
       {noLlegan === null && (
         <p role="status" className="mb-5 text-sm text-aviso">
           No se pudo leer lo que ya no llega de las compras: las que Logística cerró pueden salir como observadas. Recarga la pantalla.
+        </p>
+      )}
+
+      {aMedias === null && (
+        <p role="status" className="mb-5 text-sm text-aviso">
+          No se pudo leer qué órdenes compran menos de lo que piden sus requerimientos: recarga la pantalla.
         </p>
       )}
 
@@ -414,7 +430,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
               />
             ) : (
               // La OC de un área la recibe el área: el plazo y su seguimiento son de Logística, no le van.
-              visibles.map((c) => <FilaCompra key={c.id} compra={c} precios={precios ? (precios.get(c.id) ?? []) : null} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} recibidaSinEntrega={sinEntrega?.get(c.id)} revisa={emite} noLlego={noLlegan ? noLlegan.get(c.id) : null} cierre={cierreDe(c)} esperaElResto={esperanElResto.has(c.id)} />)
+              visibles.map((c) => <FilaCompra key={c.id} compra={c} precios={precios ? (precios.get(c.id) ?? []) : null} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} recibidaSinEntrega={sinEntrega?.get(c.id)} revisa={emite} noLlego={noLlegan ? noLlegan.get(c.id) : null} aMedias={aMedias?.get(c.id)} cierre={cierreDe(c)} esperaElResto={esperanElResto.has(c.id)} />)
             )}
           </tbody>
         </Tabla>
@@ -441,6 +457,7 @@ function FilaCompra({
   recibidaSinEntrega,
   revisa,
   noLlego = [],
+  aMedias,
   cierre,
   esperaElResto,
 }: {
@@ -460,6 +477,8 @@ function FilaCompra({
   revisa: boolean
   /** Lo que Logística dijo que el proveedor ya no trae de esta OC; `null`: no se pudo leer. */
   noLlego?: NoLlego[] | null
+  /** Sus materiales que compran menos de lo que piden los requerimientos, si quien mira puede comprar lo demás. */
+  aMedias?: MaterialDeLaCompra[]
   /** Si con eso la OC se cerró con una parte, o sin que llegara nada. */
   cierre: Cierre
   /** Le falta una parte: sale en la tarjeta «Llegaron incompletas». */
@@ -566,6 +585,7 @@ function FilaCompra({
           </p>
         )}
         <YaNoLlegan noLlego={noLlego ?? undefined} className="mt-1" />
+        {aMedias && <ComprasAMedias id={c.id} compra={c.nombre} materiales={aMedias} className="mt-1" />}
         <p className="text-xs text-texto-suave xl:hidden">Para {para || '—'}</p>
         {recibidaSinEntrega && <RecibidaSinEntrega compraId={c.id} nombre={c.nombre} paso={recibidaSinEntrega} revisa={revisa} />}
         {/* En el teléfono el plazo va aquí, con el resto de la fila. */}

@@ -21,6 +21,8 @@ export type InsumoPorComprar = InsumoParaCompra & {
   /** Días que su RQ lleva esperando la compra, por fecha de Lima (de la base), y desde cuándo. */
   dias: number | null
   desde: string | null
+  /** La OC en que no alcanzó: esto es lo que quedó aparte de ella. */
+  noAlcanzoEn: string | null
 }
 
 /** Los insumos de un tipo de RQ: una orden no junta los de operación con los de Administración. */
@@ -262,6 +264,11 @@ function MaterialPorComprar({
           </TD>
           <TD className="text-sm text-texto">
             {i.descripcion}
+            {i.noAlcanzoEn && (
+              <span className="block text-xs text-texto-suave" data-no-alcanzo>
+                No alcanzó en la {i.noAlcanzoEn}
+              </span>
+            )}
             <DetalleEnTelefono className="text-xs text-texto-suave" data-rq-en-telefono>
               <span className="flex flex-wrap items-center gap-1">
                 <span className="tabular font-medium whitespace-nowrap text-texto">{i.requerimiento}</span>

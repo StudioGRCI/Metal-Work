@@ -501,6 +501,7 @@ function insumosPorComprar(
               desde: espera.get(r.id)?.en ?? null,
               sinRevision: sinRevision(r),
               sinRevisionDeStock: sinAnotar(r),
+              noAlcanzoEn: l.recompra?.por === 'APARTE' ? l.recompra.compra : null,
             })),
         ),
     }))
@@ -624,7 +625,7 @@ function Fila({
               </span>{' '}
               <span className="text-texto">{l.descripcion}</span>
               <span className="block text-xs text-texto-suave">
-                <MaterialDelInsumo linea={l} />
+                <MaterialDelInsumo linea={l} estadoRq={rq.estado} />
                 {l.categoria}
                 <CompraDelInsumo linea={l} estadoRq={rq.estado} />
                 {l.sin_salida !== null && (
@@ -800,6 +801,11 @@ function Fila({
               numero={rq.numero}
               paso="listo"
               variante={revisionTardia ? 'contorno' : undefined}
+              sinComprar={rq.lineas.flatMap((l) =>
+                l.aparte_por_comprar && (l.por_comprar ?? l.cantidad) > 0
+                  ? [{ texto: `${cantidad(l.por_comprar ?? l.cantidad)} ${l.unidad} de ${l.descripcion}` }]
+                  : [],
+              )}
             />
           )}
           {despacha && rq.estado === 'LISTO_EN_ALMACEN' && (porSacar?.length === 0 ? (

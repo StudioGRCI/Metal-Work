@@ -8,6 +8,8 @@ import { esDeOtroDespliegue } from '@/lib/compilacion'
 import { cambiosDelFormulario, datosDeCorreccion } from '@/lib/correccion-accion'
 import { CODIGO_INTERNO_LARGO, FALTA_CODIGO_INTERNO, FALTA_CODIGO_INTERNO_DEL_AREA } from '@/lib/dominio/codigo-interno'
 import { compraComoLogistica, exigirSesion, puede } from '@/lib/sesion'
+import { insumosDeLasCompras } from '@/lib/datos/compras-a-medias'
+import type { MaterialDeLaCompra } from '@/lib/dominio/compra-a-medias'
 import { precioEnTexto, unidadesDelRechazo } from '@/lib/dominio/compra-materiales'
 import { PRECIO_DE_COMPRA } from '@/lib/precio-de-compra'
 import { createClient } from '@/lib/supabase/server'
@@ -28,6 +30,12 @@ function refrescar() {
   revalidatePath('/almacen/kardex')
   // El tablero de Atención de materiales vive también en la pestaña de la OT.
   revalidatePath('/ordenes/[id]', 'page')
+}
+
+/** Lo que se compra para cada uno y lo que sigue «Por comprar». */
+function refrescarLosRequerimientos() {
+  revalidatePath('/requerimientos')
+  revalidatePath('/requerimientos/atencion')
 }
 
 /**
@@ -257,6 +265,8 @@ const INSUMOS_DE_LINEAS = z
         .array(z.guid('No se reconocieron los insumos marcados. Vuelve a cargar la pantalla.'))
         .min(1, 'Cada material de la orden cubre al menos un insumo de un requerimiento.')
         .max(300, 'Una orden cubre hasta 300 insumos.'),
+      // Si la línea compra menos de lo que falta: qué pasa con lo demás (20270122120000).
+      resto: z.enum(['DESPUES', 'ALCANZA'], 'Di si lo que falta se compra después o si con esto alcanza.').optional(),
     }),
   )
   .min(1)
@@ -292,7 +302,7 @@ export async function emitirCompraDeInsumos(_previo: unknown, formulario: FormDa
   }
   const { data, error } = await supabase.rpc('emitir_compra_de_requerimientos', {
     p_id: d.operacion_id,
-    p_lineas: d.lineas.map((l, i) => ({ ...l, insumos: insumos.data[i].insumos })),
+    p_lineas: d.lineas.map((l, i) => ({ ...l, ...insumos.data[i] })),
     p_proveedor_id: d.proveedor_id,
     p_referencia: d.referencia || null,
     p_fecha: d.fecha_estimada ?? null,
@@ -305,12 +315,17 @@ export async function emitirCompraDeInsumos(_previo: unknown, formulario: FormDa
   if (data !== d.operacion_id) return { ok: false, error: 'La compra no quedó registrada. Recarga la pantalla.' }
 
   const numero = await numeroEmitido(supabase, d.operacion_id)
+  // Con menos de lo que falta, el insumo al que no le alcanzó nada no entró: los que sí, los dice la base.
+  const aMedias = insumos.data.some((l) => l.resto === 'DESPUES')
+  const enlazados = aMedias
+    ? (await supabase.from('requerimiento_lineas').select('id', { count: 'exact', head: true }).eq('orden_compra_id', d.operacion_id)).count
+    : todos.length
   refrescar()
   revalidatePath('/requerimientos')
   revalidatePath('/requerimientos/atencion')
   return {
     ok: true,
-    mensaje: `Orden ${numero} emitida con ${todos.length} ${todos.length === 1 ? 'insumo' : 'insumos'}. Espera la aprobación de Gerencia; aprobada, prográmala en Gestión de compras con su peso y el conductor la recoge y la deja en almacén.`,
+    mensaje: `Orden ${numero} emitida${enlazados ? ` con ${enlazados} ${enlazados === 1 ? 'insumo' : 'insumos'}` : ''}.${aMedias ? ' Lo que no compra sigue en «Por comprar».' : ''} Espera la aprobación de Gerencia; aprobada, prográmala en Gestión de compras con su peso y el conductor la recoge y la deja en almacén.`,
   }
 }
 
@@ -342,6 +357,11 @@ export type LineaParaCorregir = {
   precio_con_igv: string | null
   /** Ya entró al almacén: su cantidad y su precio quedaron en el kardex y no se corrigen aquí. */
   recibida: boolean
+  /**
+   * Para qué requerimientos compra la línea y lo suyo que quedó por comprar aparte: si la cantidad no
+   * alcanza, la ventana pregunta qué pasa con lo demás. Vacío en la OC sin requerimiento.
+   */
+  pedido: MaterialDeLaCompra | null
 }
 
 /** Lo que la corrección lee de la OC al abrirse. */
@@ -360,7 +380,7 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Dato
   const supabase = await createClient()
   // Logística no lee el kardex: qué líneas ya entraron se lo dice la base, y
   // si Contabilidad ya tiene la factura, con la misma cuenta de la traba (20261203520000).
-  const [{ data, error }, entraron, factura] = await Promise.all([
+  const [{ data, error }, entraron, factura, insumos] = await Promise.all([
     supabase
       .from('orden_compra_material_detalles')
       .select('id, cantidad, precio_unitario, precio_con_igv, creado_en, material:materiales(codigo, descripcion, unidad:unidades_medida(codigo))')
@@ -369,10 +389,17 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Dato
       .order('id'),
     supabase.rpc('lineas_de_la_compra_que_entraron', { p_compra: v.data }),
     supabase.rpc('factura_de_la_compra_en_contabilidad', { p_compra: v.data }),
+    // Lo que piden los RQ todavía abiertos, y lo suyo que quedó por comprar en otra orden.
+    insumosDeLasCompras([v.data], false).catch((e: unknown) => {
+      console.error(e)
+      return null
+    }),
   ])
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (entraron.error) return { ok: false, error: mensajeDeError(entraron.error) }
   if (factura.error) return { ok: false, error: mensajeDeError(factura.error) }
+  if (insumos === null) return { ok: false, error: 'No se pudo leer para qué requerimientos compra esta orden. Vuelve a abrir la corrección.' }
+  const materiales = new Map((insumos.get(v.data) ?? []).map((m) => [m.detalle, m]))
   const recibidas = new Set((entraron.data ?? []).map((r) => r.detalle_id))
   return {
     ok: true,
@@ -388,6 +415,7 @@ export async function lineasDeLaCompra(id: string): Promise<ResultadoAccion<Dato
         precio_unitario: d.precio_unitario === null ? null : precioEnTexto(d.precio_unitario),
         precio_con_igv: d.precio_con_igv === null ? null : precioEnTexto(d.precio_con_igv),
         recibida: recibidas.has(d.id),
+        pedido: materiales.get(d.id) ?? null,
       })),
     },
   }
@@ -408,6 +436,8 @@ const CAMBIOS_OC = z.object({
         // Uno de los dos, según cómo se escribió el precio; la base rechaza los dos a la vez.
         precio_unitario: PRECIO_DE_COMPRA.optional(),
         precio_con_igv: PRECIO_DE_COMPRA.optional(),
+        // Si la cantidad baja de lo que piden sus requerimientos (20270122120000).
+        resto: z.enum(['DESPUES', 'ALCANZA'], 'Di si lo que falta se compra después o si con esto alcanza.').optional(),
       }),
     )
     .max(200)
@@ -445,6 +475,8 @@ export async function corregirCompra(_previo: unknown, formulario: FormData): Pr
 
   refrescar()
   revalidatePath('/adquisiciones')
+  // La cantidad que cambia mueve insumos entre la orden y «Por comprar».
+  refrescarLosRequerimientos()
   return { ok: true, mensaje: 'Compra corregida.' }
 }
 
@@ -465,6 +497,50 @@ export async function darPorRevisadaLaRecepcion(_previo: unknown, formulario: Fo
   revalidatePath('/compras/ordenes')
   revalidatePath('/entre-areas')
   return { ok: true, mensaje: data && data > 0 ? 'Revisada: ya no te espera.' : 'Ya estaba revisada.' }
+}
+
+const LO_QUE_NO_SE_COMPRA = z
+  .array(
+    z.object({
+      detalle_id: z.guid(),
+      resto: z.enum(['DESPUES', 'ALCANZA'], 'Di si lo que falta se compra después o si con esto alcanza.'),
+    }),
+  )
+  .min(1, 'Elige qué pasa con lo que falta.')
+  .max(200)
+
+/**
+ * Quien generó la OC cambia qué pasa con lo que ella no alcanza a comprar: vuelve a
+ * «por comprar» en otra orden, o con lo comprado alcanza (`cambiar_lo_que_no_se_compra`,
+ * migración 20270122120000, permiso `compras.crear`). También con la OC ya recibida.
+ */
+export async function cambiarLoQueNoSeCompra(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  const perfil = await exigirSesion()
+  if (!puede(perfil, 'compras.crear')) return { ok: false, error: 'No tienes permiso para cambiar lo que compra esta orden.' }
+  const id = z.guid().safeParse(dato(formulario, 'id'))
+  if (!id.success) return { ok: false, error: 'No se reconoció la compra. Vuelve a cargar la pantalla.' }
+  let crudas: unknown
+  try {
+    crudas = JSON.parse(dato(formulario, 'lineas') || '[]')
+  } catch {
+    return { ok: false, error: 'No se pudo leer lo que elegiste. Vuelve a cargar la pantalla.' }
+  }
+  const lineas = LO_QUE_NO_SE_COMPRA.safeParse(crudas)
+  if (!lineas.success) return { ok: false, error: lineas.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('cambiar_lo_que_no_se_compra', { p_compra: id.data, p_lineas: lineas.data })
+  if (error) return { ok: false, error: mensajeDeError(error) }
+  refrescar()
+  refrescarLosRequerimientos()
+  if (!data) return { ok: true, mensaje: 'Ya estaba así: no cambió nada.' }
+  return {
+    ok: true,
+    mensaje: lineas.data.every((l) => l.resto === 'DESPUES')
+      ? 'Listo: lo que falta quedó en «Por comprar», para otra orden.'
+      : lineas.data.every((l) => l.resto === 'ALCANZA')
+        ? 'Listo: con esta orden alcanza, y lo demás ya no se compra.'
+        : 'Listo: quedó como lo elegiste para cada material.',
+  }
 }
 
 const DEJAR_DE_ESPERAR = z.object({

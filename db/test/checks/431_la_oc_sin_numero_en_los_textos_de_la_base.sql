@@ -180,7 +180,7 @@ select test.debe_fallar(format($q$ select public.emitir_compra_de_requerimientos
                                current_setting('prueba.proveedor')),
   'el insumo que ya va en la OC sin número no va en otra, y el mensaje no hace pasar su referencia por número',
   'Ya va en otra compra: el 2 del ' || (select numero from public.requerimientos where id = pg_temp.id('rq'))
-    || ', en la OC sin número (ref. del proveedor OC-0431). Desmárcalo');
+    || ', en la OC sin número (ref. del proveedor OC-0431). Recarga la pantalla');
 -- Y si le anexa una boleta de una parte que se come todo el total (la OC que llega en partes).
 select test.debe_fallar($$ select pg_temp.anexar_parte('oc2', 'B001-4310', 361.50) $$,
   'la boleta de una parte que se come el total no entra, y el mensaje nombra bien la OC sin número',

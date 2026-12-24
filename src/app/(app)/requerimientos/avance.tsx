@@ -42,18 +42,31 @@ export function AvanceDelRequerimiento({
   )
 }
 
+/** Lo que quedó por comprar en otra orden cuando Almacén dejó listo el requerimiento sin eso. */
+const sinComprarse = (l: LineaRequerimiento, estadoRq: string) => l.aparte_por_comprar && (estadoRq === 'LISTO_EN_ALMACEN' || estadoRq === 'ENTREGADO')
+
 /**
  * De dónde sale el insumo: el código del catálogo de Almacén, o «material nuevo»
  * mientras Almacén no lo da de alta. Va delante de la categoría.
  */
-export function MaterialDelInsumo({ linea: l }: { linea: LineaRequerimiento }) {
+export function MaterialDelInsumo({ linea: l, estadoRq }: { linea: LineaRequerimiento; estadoRq: string }) {
   if (l.material_nuevo && !l.material_id) {
     return <span className="font-medium text-aviso">Material nuevo: Almacén lo da de alta al revisarlo · </span>
   }
-  const recompra = l.recompra && (
+  // Almacén cerró el requerimiento sin eso: ya no se compra aparte ni en otra.
+  const recompra = sinComprarse(l, estadoRq) ? (
     <span className="font-medium text-aviso">
-      Se compra otra vez:{' '}
-      {l.recompra.por === 'DEVUELTO'
+      {(l.por_comprar ?? l.cantidad) === 1 ? 'No se compró' : 'No se compraron'} {cantidad(l.por_comprar ?? l.cantidad)} {l.unidad}: Almacén lo dejó listo sin eso ·{' '}
+    </span>
+  ) : l.recompra && (
+    // Lo que quedó aparte y ya va en su OC no pide nada a nadie: solo cuenta de dónde salió.
+    <span className={l.recompra.por === 'APARTE' && l.orden_compra && !l.compra_rechazada ? undefined : 'font-medium text-aviso'}>
+      {l.recompra.por === 'APARTE' ? (l.orden_compra && !l.compra_rechazada ? 'Va aparte: ' : 'Se compra aparte: ') : 'Se compra otra vez: '}
+      {l.recompra.por === 'APARTE'
+        ? l.recompra.compra
+          ? `no alcanzó en la ${l.recompra.compra}`
+          : 'es parte de otro insumo de este requerimiento'
+        : l.recompra.por === 'DEVUELTO'
         ? 'el proveedor no repuso lo devuelto'
         : `${l.recompra.compra ? `ya no llega con la ${l.recompra.compra}` : 'el proveedor ya no lo trae'}${l.recompra.motivo ? ` («${l.recompra.motivo}»)` : ''}`}
       {' · '}
@@ -122,9 +135,10 @@ export function CompraDelInsumo({ linea: l, estadoRq }: { linea: LineaRequerimie
  */
 export function EntregaDelInsumo({ linea: l, estadoRq }: { linea: LineaRequerimiento; estadoRq: string }) {
   const partes = partesDelInsumo(l, estadoRq)
-  if (!partes) return null
+  // Lo que no se compró lo dice el insumo mismo: no hay nada que entregar.
+  if (!partes || (sinComprarse(l, estadoRq) && partes.entregado === 0 && partes.recoger === 0)) return null
   // La OC que ya entró entera y compró menos: lo que falta no lo compra nadie
-  // desde Atención (no sale en «Por comprar»), se pide en un RQ nuevo.
+  // desde Atención (no sale en «Por comprar»), lo pone por comprar quien generó esa OC, en Órdenes de compra.
   const corta = laCompraQuedoCorta(l, partes)
   const compraViva = Boolean(l.orden_compra) && !l.compra_rechazada && !corta
   const c = cuentaDelInsumo(l.cantidad, partes, compraViva)
@@ -147,7 +161,7 @@ export function EntregaDelInsumo({ linea: l, estadoRq }: { linea: LineaRequerimi
     },
     c.porComprar > 0 &&
       (corta
-        ? { clave: 'compra-corta', texto: `Sin compra ${cantidad(c.porComprar)}: pide el resto en un RQ nuevo`, clase: 'text-aviso' }
+        ? { clave: 'compra-corta', texto: `Sin compra ${cantidad(c.porComprar)}: su OC compró menos`, clase: 'text-aviso' }
         : { clave: 'por-comprar', texto: `Por comprar ${cantidad(c.porComprar)}`, clase: 'text-aviso' }),
     c.porRevisar > 0 && { clave: 'por-revisar', texto: `Por revisar ${cantidad(c.porRevisar)}`, clase: 'text-texto-suave' },
   ].filter((p): p is { clave: string; texto: string; clase: string } => Boolean(p))

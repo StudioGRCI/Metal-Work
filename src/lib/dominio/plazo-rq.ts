@@ -100,7 +100,7 @@ export function loQueLoAtrasa(lineas: readonly { item: number; partes: Partes }[
     { clave: 'porLlegar', texto: 'por llegar' },
     { clave: 'porComprar', texto: 'por comprar' },
     { clave: 'revisar', texto: 'por revisar en Almacén' },
-    { clave: 'sinCompra', texto: 'sin comprar: pide el resto en un RQ nuevo' },
+    { clave: 'sinCompra', texto: 'sin comprar: su OC compró menos' },
   ]
   return grupos.flatMap(({ clave, texto }) => {
     const items = lineas.filter((l) => (l.partes?.[clave] ?? 0) > 0).map((l) => l.item)
