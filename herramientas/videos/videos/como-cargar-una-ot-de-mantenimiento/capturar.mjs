@@ -206,6 +206,8 @@ try {
   await tomar('08-gente', { persona, horas }, { arriba: persona })
 
   // 8. Subir el reporte: queda como el último de la OT.
+  await pagina.fill('#rd-plan-siguiente', 'Seguir con lo que falta del mismo trabajo.')
+  await pagina.locator('#rd-plan-siguiente').blur()
   const subir = pagina.getByRole('button', { name: 'Subir reporte' })
   await subir.scrollIntoViewIfNeeded()
   await tomar('09-subir', { subir })

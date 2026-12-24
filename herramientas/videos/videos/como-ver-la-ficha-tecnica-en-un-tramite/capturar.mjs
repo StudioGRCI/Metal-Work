@@ -31,7 +31,7 @@ const menu = pagina.locator('nav[aria-label="Menú principal"]')
 await ir('/tramites')
 const fila = pagina.locator('main').getByRole('link', { name: new RegExp(TRAMITE) }).first()
 await fila.waitFor()
-await tomar('01-tramites', { entrada: menu.getByRole('link', { name: 'Trámites', exact: true }), fila: cenido(fila.locator('xpath=ancestor::td[1]')) })
+await tomar('01-tramites', { entrada: menu.getByRole('link', { name: /^Trámites/ }), fila: cenido(fila.locator('xpath=ancestor::td[1]')) })
 
 // 2. El trámite, como siempre: qué se tramita y sus gestiones.
 await fila.click()

@@ -6,8 +6,7 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-dar-el-visto-de-rrhh-al-reporte-diario/capturar.mjs horizontal
  *
  * Antes, el banco recién preparado y, sobre él, `como-enviar-el-reporte-diario` y `como-dar-el-visto-de-gerencia-al-reporte-diario`:
- * parte del reporte de hoy de Maestranza, con el visto de Gerencia. Si RR. HH. ya dio su
- * visto, se detiene y lo dice.
+ * abre el primero de «Esperan tu visto», el más antiguo. Si ninguno espera, se detiene y lo dice.
  *
  * En cámara, RR. HH. abre el reporte que ya tiene el visto de Gerencia, lo lee y le da el suyo.
  * Con los dos vistos, las horas pasan a la planilla diaria.
@@ -29,17 +28,14 @@ const tarjetaTitulada = (titulo) =>
 
 // 1. Reporte diario: arriba, lo que espera su visto.
 await ir('/reportes-diarios')
-const falta = pagina.getByRole('link', { name: /^Por validar \(1\)/ })
-if (!(await falta.count())) {
-  console.error('No hay reportes por validar: corre antes «como-enviar-el-reporte-diario» sobre un banco recién preparado.')
+const bandeja = pagina.locator('[data-esperan-tu-visto]')
+await bandeja.waitFor({ timeout: 15000 }).catch(() => {
+  console.error('Ningún reporte espera su visto: corre antes los videos que dice la cabecera, sobre un banco recién preparado.')
   process.exit(1)
-}
-await tomar('01-lista', { entrada: menu.getByRole('link', { name: 'Reporte diario' }), falta })
-await falta.click()
-await pagina.waitForURL(/validar=|filtro=|ver=|estado=/).catch(() => {})
-const fila = pagina.locator('a[href^="/reportes-diarios/"]:not([href$="nuevo"])').first()
-await fila.waitFor()
-await tomar('02-reporte', { fila })
+})
+const fila = bandeja.locator('a[href^="/reportes-diarios/"]').first()
+await tomar('01-lista', { entrada: menu.getByRole('link', { name: 'Reporte diario' }), falta: cenido(bandeja.getByText(/^Esperan tu visto/).first()) })
+await tomar('02-reporte', { fila }, { arriba: bandeja })
 await fila.click()
 await pagina.waitForURL(/reportes-diarios\/[0-9a-f-]{36}/)
 

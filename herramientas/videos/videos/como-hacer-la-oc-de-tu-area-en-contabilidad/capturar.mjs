@@ -11,6 +11,8 @@
  * antes de otra corrida, o correrlo después del de otra área: cada área ve solo sus órdenes. Es el
  * mismo camino que el video de Recursos Humanos, con otra cuenta, otro material y otros montos.
  */
+import pg from 'pg'
+
 import { abrir, cenido, cerrar, entrar, formatoPedido, pdfConTexto } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
@@ -41,6 +43,18 @@ async function elegir(disparador, texto) {
   await caja.fill(texto)
   await pagina.locator('[role="option"]', { hasText: texto }).first().click()
 }
+
+// El padrón de las áreas lo lleva Administración (PR 376): el proveedor de la demostración se suma aquí, solo en el banco.
+const base = new pg.Client({
+  host: process.env.PGHOST ?? '/tmp',
+  port: Number(process.env.PGPORT ?? 5433),
+  user: process.env.PGUSER ?? 'postgres',
+  database: process.env.BANCO_BASE ?? 'mw_demo',
+})
+await base.connect()
+await base.query('update public.proveedores set de_administracion = true where razon_social = $1', [PROVEEDOR])
+await base.query('update public.materiales set de_oficina = true where descripcion = $1', [MATERIAL])
+await base.end()
 
 // 1. Mis órdenes de compra, en el menú del área.
 await ir('/compras/mi-area')

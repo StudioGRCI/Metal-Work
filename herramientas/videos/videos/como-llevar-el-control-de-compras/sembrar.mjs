@@ -18,7 +18,7 @@ export const STOCK = {
 }
 /** Lo que suma cada OC, en soles: los únicos montos que el video muestra. */
 export const MONTOS = Object.values(STOCK).map((m) => ({ moneda: 'PEN', valor: m.compra * m.precio }))
-export const GUIA_ELECTRODOS = 'T001-3105'
+export const GUIA_ELECTRODOS = 'T001-310'
 const cuenta = (puesto) => `${puesto}.local@metalwork.test`
 
 export async function sembrar() {
@@ -54,8 +54,9 @@ export async function sembrar() {
       throw e
     }
   }
-  const [{ n: antes }] = await consulta('select count(*)::int as n from public.ordenes_compra_materiales')
-  if (antes > 0) throw new Error('El banco ya tiene compras: rehazlo con preparar.sh para que los números salgan iguales.')
+  // La demostración ya trae compras de otros días: aquí solo estorbaría haber corrido antes este video.
+  const [{ n: antes }] = await consulta("select count(*)::int as n from public.ordenes_compra_materiales where referencia like 'COT-BANCO-%'")
+  if (antes > 0) throw new Error('Este video, u otro que siembra compras, ya se capturó en este banco: rehazlo con preparar.sh.')
 
   const almacen = await idDe('almacen')
   const ids = {}

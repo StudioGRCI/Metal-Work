@@ -4,7 +4,7 @@
  *
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-descargar-la-oc-por-aprobar/capturar.mjs horizontal
  *
- * Sobre un banco recién preparado: la demostración trae la OC-5599-MW (guantes
+ * Sobre un banco recién preparado: la demostración trae la OC-7032-MW (guantes
  * de soldador, compra directa para PLANTA) esperando a Gerencia. Desde el PR 358
  * esa OC ya se descarga, con la marca POR APROBAR; desde el 364 la aprobada
  * firma «APROBADO POR: GERENCIA».
@@ -30,7 +30,7 @@ import pg from 'pg'
 import { abrir, cenido, cerrar, formatoPedido } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const OC = 'OC-5599-MW'
+const OC = 'OC-7032-MW'
 
 const { pagina, contexto, ir, tomar: tomarEntera } = await abrir({
   video: import.meta.url,

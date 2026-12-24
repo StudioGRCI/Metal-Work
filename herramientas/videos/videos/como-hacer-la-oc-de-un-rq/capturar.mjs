@@ -95,7 +95,7 @@ await ir('/compras/ordenes')
 const fila = pagina.locator('tbody tr', { hasText: numero }).first()
 await fila.waitFor()
 await fila.evaluate((el) => el.setAttribute('data-objetivo', ''))
-await tomar('09-lista', { orden: cenido(fila.getByText(numero, { exact: true }).first()), enCamino: fila.locator('td').nth(3) })
+await tomar('09-lista', { orden: cenido(fila.getByText(numero, { exact: true }).first()), enCamino: fila.locator('td').nth(3) }, { arriba: fila })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Logística emitió ${numero}.`)

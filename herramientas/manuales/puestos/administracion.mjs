@@ -78,6 +78,7 @@ const puesto = {
     '**Órdenes de servicio** (en Consultas): si el proveedor no tiene cuenta, Gerencia la aprueba con un motivo y Tesorería no la paga hasta que Logística la registre.',
     'En «Por comprar» de **Atención de requerimiento**, cada insumo dice su **proveedor**: así juntas en una orden lo del mismo proveedor.',
     '**En la OC, el precio dice por qué unidad va**, por ejemplo «Precio unitario por KG». Si el material se cuenta en otra unidad que la pedida, la cantidad viene vacía y al lado dice en cuál escribirla.',
+    '**La OC de un área ya suma al costo**: desde que Gerencia la aprueba entra en **Códigos internos**, en «Gastos y caja». Ahí mismo dice cuántas esperan todavía a Gerencia.',
     '**Evaluación de desempeño**: evalúas a la gente de tu oficina y la envías a RR. HH.; las de los demás jefes las consultas. **Indicadores del personal** junta las tardanzas, los permisos y las faltas, por área y por persona. **Recibos del personal** se consulta.',
     'En **Clientes**, cada uno lleva su clasificación (frecuente, ocasional, potencial o sin movimiento), que calcula el sistema, y su última compra.',
     '**Documentación de unidades** y **Reporte PRODUCE** (en Consultas): la hoja de cada unidad y el reporte del trimestre. En **Trámites**, la vista «Por renovar» junta los documentos que ya vencieron y nadie renovó. Los lleva el Tramitador.',
@@ -264,7 +265,7 @@ const puesto = {
       pasos: [
         'Entra a **Mis órdenes de compra** y toca [[Nueva OC de tu área]].',
         'Elige el proveedor, la moneda y la condición de pago, y agrega cada línea con su cantidad y su precio (con o sin IGV), en la unidad que dice al lado, como «Precio unitario por UND». El número OC-…-MW lo pone el sistema.',
-        'Espera la aprobación de Gerencia. Mientras tanto su PDF sale con la marca POR APROBAR.',
+        'Espera la aprobación de Gerencia: desde ese momento suma al costo del código que pusiste. Mientras tanto su PDF sale con la marca POR APROBAR.',
         'Tesorería la paga y te avisa. Con «Adjuntar» subes la factura o la boleta, y cuando llegue todo, toca «Recibido»: no se deshace.',
       ],
       captura: {

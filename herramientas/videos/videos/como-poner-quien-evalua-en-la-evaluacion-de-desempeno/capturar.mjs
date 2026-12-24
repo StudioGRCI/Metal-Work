@@ -7,7 +7,7 @@
  * Diseño abre «Nueva evaluación», pone a quién evalúa y escribe el nombre y el cargo de quien
  * evalúa, que ya no es el de la cuenta. Califica los veinte criterios, guarda, y la ficha
  * muestra a esa persona como evaluador. La evaluación queda en borrador: no se envía a
- * Administración.
+ * Recursos Humanos.
  *
  * Los nombres son inventados (terminan en PRUEBA). No sale ningún monto.
  */
@@ -70,9 +70,9 @@ await pagina.waitForLoadState('networkidle')
 const hecha = pagina.getByText(`Hecha por ${EVALUADOR.nombre}`).first()
 await tomar('06-ficha', { dato, hecha: cenido(hecha) })
 
-// 7. Mientras no se envía, se corrige; después va a Administración.
+// 7. Mientras no se envía, se corrige; después va a Recursos Humanos.
 const corregir = pagina.locator('main').getByRole('link', { name: 'Corregir' }).first()
-const enviar = pagina.getByRole('button', { name: 'Enviar a Administración' })
+const enviar = pagina.getByRole('button', { name: 'Enviar a RR. HH.' })
 await tomar('07-enviar', { corregir, enviar })
 
 await cerrar()

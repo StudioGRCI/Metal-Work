@@ -99,7 +99,7 @@
       "tipo": "paso",
       "rotulo": "Queda en el personal",
       "tomas": [
-        { "captura": "07-lista", "resalte": ["nombre", "estado"] },
+        { "captura": "07-lista", "resalte": "nombre" },
         { "captura": "07-lista", "resalte": "fila", "desdeFrase": 1 }
       ],
       "frases": [

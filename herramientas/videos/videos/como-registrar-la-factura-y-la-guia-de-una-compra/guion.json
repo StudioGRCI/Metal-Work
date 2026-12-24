@@ -25,11 +25,11 @@
       "tipo": "paso",
       "rotulo": "Entra a «Adquisiciones»",
       "tomas": [
-        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": ["entrada", "esperan"] },
         { "captura": "02-orden", "resalte": ["porRegistrar", "faltaGuia"], "desdeFrase": 1 }
       ],
       "frases": [
-        "Entra a Adquisiciones.",
+        "Entra a Adquisiciones: se abre en las que esperan su factura.",
         "Cada orden dice qué le falta: a esta, registrar su factura y cargar su guía."
       ]
     },
@@ -77,12 +77,14 @@
       "tipo": "paso",
       "rotulo": "Carga la guía de remisión",
       "tomas": [
-        { "captura": "09-guia", "resalte": "cargar" },
-        { "captura": "10-ventana", "resalte": ["numero", "archivo"], "desdeFrase": 1 },
-        { "captura": "10-ventana", "resalte": "cargar", "desdeFrase": 2 }
+        { "captura": "09-incompletas", "resalte": "incompletas" },
+        { "captura": "09-guia", "resalte": "cargar", "desdeFrase": 1 },
+        { "captura": "10-ventana", "resalte": ["numero", "archivo"], "desdeFrase": 2 },
+        { "captura": "10-ventana", "resalte": "cargar", "desdeFrase": 3 }
       ],
       "frases": [
-        "Ahora la guía: en la misma orden, toca Cargar guía.",
+        "Ahora la guía: toca Incompletas.",
+        "Ahí sigue la misma orden: toca Cargar guía.",
         "Pon su número y adjunta el PDF.",
         "Y confirma con Cargar guía."
       ]

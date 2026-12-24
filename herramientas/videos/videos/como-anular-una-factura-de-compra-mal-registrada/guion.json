@@ -1,0 +1,172 @@
+{
+  "id": "como-anular-una-factura-de-compra-mal-registrada",
+  "tarea": "Cómo anular una factura de compra mal registrada",
+  "puesto": "Contabilidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, Adquisiciones, Facturas, factura de compra, Anular, comprobante, motivo, Tesorería, OC, Corregir, Todas, Por pagar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Una factura mal registrada **se anula sin borrarla**",
+      "frases": [
+        "¿Una factura mal registrada? Anúlala, sin borrar nada."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La factura mala se quedaba por pagar",
+        "Su OC no recibía la factura buena"
+      ],
+      "ahora": {
+        "captura": "05-tachada",
+        "resalte": "fila",
+        "puntos": [
+          "Queda tachada, con su motivo",
+          "La OC espera la factura buena"
+        ]
+      },
+      "frases": [
+        "Antes, la factura mala se quedaba por pagar, y su orden de compra no podía recibir la buena.",
+        "Ahora queda tachada con su motivo, y la orden vuelve a esperar la factura buena."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Adquisiciones» y «Facturas»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "pestana",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-factura",
+          "resalte": "numero",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En el menú de Contabilidad, abre Adquisiciones.",
+        "Entra a la pestaña Facturas.",
+        "Y busca la factura que está mal."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "¿Solo un dato mal? Corrígela",
+      "tomas": [
+        {
+          "captura": "02-factura",
+          "resalte": "corregir"
+        },
+        {
+          "captura": "02-factura",
+          "resalte": "anular",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si solo hay un dato mal, no la anules: toca Corregir.",
+        "Si se registró dos veces, o el proveedor la dio de baja, toca Anular."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué va a pasar y escribe por qué",
+      "tomas": [
+        {
+          "captura": "03-ventana",
+          "resalte": "quePasa"
+        },
+        {
+          "captura": "03-ventana",
+          "resalte": "motivo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-ventana",
+          "resalte": "confirmar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "La ventana te dice qué va a pasar: la factura ya no se paga, y su número queda libre.",
+        "Escribe por qué se anula. Lo lee Tesorería.",
+        "Y toca Anular. No vuelve atrás."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda tachada, y la OC espera la buena",
+      "tomas": [
+        {
+          "captura": "05-tachada",
+          "resalte": "fila"
+        },
+        {
+          "captura": "06-espera",
+          "resalte": "orden",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La factura queda tachada, con quién la anuló, cuándo y por qué.",
+        "Y su orden de compra vuelve a la lista de las que esperan su factura."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "¿Tesorería ya la pagó?",
+      "tomas": [
+        {
+          "captura": "07-pagada",
+          "resalte": "traba"
+        }
+      ],
+      "frases": [
+        "Si Tesorería ya le pagó algo, la ventana no te deja: primero Tesorería anula ese pago."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "No se paga dos veces",
+        "Queda la historia completa"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque nadie paga dos veces la misma compra,",
+        "y queda la historia completa.",
+        "El sistema te guía; tú decides qué anular."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Si es un dato, corrige",
+        "Si está de más, anula con su motivo",
+        "Registra la factura buena"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: si es un dato, corrige.",
+        "Dos: si está de más, anúlala con su motivo.",
+        "Tres: registra la factura buena."
+      ]
+    }
+  ]
+}

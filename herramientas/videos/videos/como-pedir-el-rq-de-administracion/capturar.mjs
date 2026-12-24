@@ -5,8 +5,8 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-pedir-el-rq-de-administracion/capturar.mjs horizontal
  *
  * Sobre un banco recién preparado: la demostración ya trae dos RQA de Administración. El que se
- * registra aquí es de oficina (código OFICINA) y de un material que el catálogo todavía no tiene:
- * Administración lo pide como material nuevo y Almacén lo da de alta al revisarlo. No cambia el
+ * registra aquí es de oficina (código OFICINA) y de un insumo que su base todavía no tiene:
+ * Administración lo registra como insumo nuevo y queda en la base de insumos de oficina. No cambia el
  * recorrido del RQ de Administración, que no pasa por la validación de Requerimientos. Deja un RQA
  * nuevo en el banco: rehacerlo antes de otra corrida.
  */
@@ -16,7 +16,7 @@ const formato = formatoPedido()
 const AREA = 'Contabilidad'
 const CODIGO = 'OFICINA'
 const JUSTIFICACION = 'Útiles para la oficina del área: se acabaron las resmas.'
-const INSUMO = { descripcion: 'Resma de papel bond A4 de 75 g', cantidad: '10', categoria: 'CONSUMIBLES E INSUMOS' }
+const INSUMO = { descripcion: 'Resma de papel bond A4 de 75 g', cantidad: '10', tipo: 'Útil', categoria: 'Papelería' }
 
 const { pagina, ir, tomar } = await abrir({
   video: import.meta.url,
@@ -52,15 +52,16 @@ await justificacion.fill(JUSTIFICACION)
 await justificacion.blur()
 await tomar('03-justificacion', { justificacion })
 
-// 4. El insumo: como no está en el catálogo, se pide como material nuevo.
-await ventana.getByRole('button', { name: 'Pedirlo como material nuevo' }).click()
+// 4. El insumo: como no está en la base de oficina, se registra como insumo nuevo.
+await ventana.getByRole('button', { name: 'Registrarlo como insumo nuevo' }).click()
 const descripcion = ventana.locator('[id^="rq-desc-"]')
 await descripcion.fill(INSUMO.descripcion)
 await ventana.locator('[id^="rq-cant-"]').fill(INSUMO.cantidad)
 await ventana.locator('[id^="rq-und-"]').selectOption({ label: 'UND' })
 await ventana.locator('[id^="rq-cat-"]').selectOption({ label: INSUMO.categoria })
+await ventana.locator('[id^="rq-tipo-"]').selectOption({ label: INSUMO.tipo })
 await descripcion.blur()
-await tomar('04-material-nuevo', { descripcion, categoria: ventana.locator('[id^="rq-cat-"]') })
+await tomar('04-material-nuevo', { descripcion, tipo: ventana.locator('[id^="rq-tipo-"]'), categoria: ventana.locator('[id^="rq-cat-"]') })
 
 // 5. Registrar.
 const registrar = ventana.getByRole('button', { name: /^Registrar y mandar a/ })

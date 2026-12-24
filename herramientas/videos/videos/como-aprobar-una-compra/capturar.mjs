@@ -5,7 +5,7 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-aprobar-una-compra/capturar.mjs horizontal
  *
  * Sobre un banco recién preparado: la demostración ya trae compras y órdenes de servicio por aprobar.
- * Gerencia abre «Aprobación de compras y servicios», lee la OC-5599-MW (guantes de soldador, compra
+ * Gerencia abre «Aprobación de compras y servicios», lee la OC-7032-MW (guantes de soldador, compra
  * directa) y la aprueba. Los importes de esa compra los inventa la demostración y se declaran
  * (`montosInventados`); los de las demás tarjetas salen borrosos. Deja la compra aprobada en el
  * banco: rehacerlo antes de otra corrida.
@@ -13,7 +13,7 @@
 import { abrir, cenido, cerrar, formatoPedido } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const OC = 'OC-5599-MW'
+const OC = 'OC-7032-MW'
 
 const { pagina, ir, tomar } = await abrir({
   video: import.meta.url,

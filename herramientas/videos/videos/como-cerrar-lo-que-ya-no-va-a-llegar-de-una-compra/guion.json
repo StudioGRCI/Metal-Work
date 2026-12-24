@@ -1,0 +1,165 @@
+{
+  "id": "como-cerrar-lo-que-ya-no-va-a-llegar-de-una-compra",
+  "tarea": "Cómo cerrar lo que ya no va a llegar de una compra",
+  "puesto": "Logística",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Logística, Órdenes de compra, Llegaron incompletas, Ya no va a llegar, Almacén, Tesorería, proveedor, por comprar, Atención de requerimiento, motivo, discos de corte.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Lo que el proveedor ya no trae **deja de esperarse**",
+      "frases": [
+        "¿Ya no traen lo que falta? Ciérralo, y cómpralo en otro lado."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La compra quedaba esperando para siempre",
+        "Nadie volvía a pedir lo que faltaba"
+      ],
+      "ahora": {
+        "captura": "06-atencion",
+        "resalte": "fila",
+        "puntos": [
+          "Lo cierras con su motivo",
+          "Vuelve a «por comprar» solo"
+        ]
+      },
+      "frases": [
+        "Antes, la compra quedaba esperando para siempre, y nadie volvía a pedir lo que faltaba.",
+        "Ahora lo cierras con su motivo, y lo que falta vuelve solo a por comprar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira «Llegaron incompletas»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "02-incompletas",
+          "resalte": "titulo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-incompletas",
+          "resalte": "falta",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "02-incompletas",
+          "resalte": "nota",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "En el menú de Logística, abre Órdenes de compra.",
+        "La tarjeta Llegaron incompletas junta las compras a las que les falta algo.",
+        "Dice cuánto falta, de qué material y para quién es.",
+        "Y lo que anotó Almacén cuando la recibió."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "¿Todavía lo va a traer? No toques nada",
+      "tomas": [
+        {
+          "captura": "02-incompletas",
+          "resalte": "falta"
+        }
+      ],
+      "frases": [
+        "Si el proveedor todavía lo va a traer, no toques nada: Almacén lo recibe contra la misma orden."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Ya no va a llegar»",
+      "tomas": [
+        {
+          "captura": "03-boton",
+          "resalte": "boton"
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": "explica",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": "motivo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "04-ventana",
+          "resalte": "confirmar",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Si ya no lo trae, toca Ya no va a llegar.",
+        "La ventana te dice qué va a pasar. El total de la orden no cambia, y esto no vuelve atrás.",
+        "Escribe el motivo: lo leen quien lo pidió, Almacén y quien lleva el pago.",
+        "Y confirma."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cómpralo a otro proveedor",
+      "tomas": [
+        {
+          "captura": "05-aviso",
+          "resalte": "aviso"
+        },
+        {
+          "captura": "06-atencion",
+          "resalte": "fila",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El sistema avisa a cada área, y te deja el enlace a Atención de requerimiento.",
+        "Ahí, lo que faltó ya está otra vez por comprar, listo para otro proveedor."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El área recibe lo que pidió",
+        "Tesorería paga solo lo que llegó"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque el área sí recibe lo que pidió,",
+        "y Tesorería paga solo lo que llegó.",
+        "El sistema te guía; tú decides qué cerrar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Mira lo que llegó incompleto",
+        "Cierra lo que ya no llega, con su motivo",
+        "Cómpralo a otro proveedor"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: mira lo que llegó incompleto.",
+        "Dos: cierra lo que ya no llega, con su motivo.",
+        "Tres: cómpralo a otro proveedor."
+      ]
+    }
+  ]
+}

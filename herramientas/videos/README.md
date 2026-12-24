@@ -195,9 +195,9 @@ Los videos de las compras (entrega 6) también salen de la demostración tal com
 sembrar nada. Todos dejan rastro, así que cada uno pide un banco recién preparado, salvo donde
 se dice: `como-hacer-la-oc-de-un-rq` (Logística) emite una OC nueva del RQ-0009-2026, que
 queda esperando a Gerencia (se rehízo con el PR 447: su fila está más abajo);
-`como-aprobar-una-compra` (Gerencia) aprueba la OC-5599-MW;
-`como-programar-un-recojo` (Logística) le pone peso a la OC-5603-MW y la manda primera en la
-lista; `como-hacer-la-ruta-de-recojos` (conductor) lleva la OC-5587-MW, que tiene que seguir
+`como-aprobar-una-compra` (Gerencia) aprueba la OC-7032-MW;
+`como-programar-un-recojo` (Logística) le pone peso a la OC-7036-MW y la manda primera en la
+lista; `como-hacer-la-ruta-de-recojos` (conductor) lleva la OC-7020-MW, que tiene que seguir
 primera en la lista, hasta dejarla en almacén; `como-hacer-una-orden-de-servicio` (Logística)
 emite una OS nueva; y `como-poner-precio-a-un-material-que-nunca-se-compro` (Logística) le fija
 el precio al casco, y muestra el valor del almacén antes y después. Los tres últimos pueden ir
@@ -208,7 +208,7 @@ captura.
 
 Dos videos de compras y almacén se sumaron el 2026-12-10, después de los PR 358, 362 y 364, y
 cada uno pide un banco recién preparado. `como-descargar-la-oc-por-aprobar` (Logística) baja el
-PDF de la OC-5599-MW mientras espera a Gerencia, la aprueba fuera de cámara con la sesión de
+PDF de la OC-7032-MW mientras espera a Gerencia, la aprueba fuera de cámara con la sesión de
 Gerencia y la vuelve a bajar limpia; aprueba la misma OC que `como-aprobar-una-compra`, así que
 no van seguidos. Chromium sin ventana no muestra un PDF: la hoja se pasa a imagen con
 `pdftoppm` y se pone en un visor sencillo, y los recuadros salen de dónde está cada renglón en el
@@ -223,7 +223,7 @@ se cambia en el banco por el de la demostración.
 Los videos de las facturas y los pagos (entrega 7) también salen de la demostración tal como
 viene, y los seis pueden ir seguidos sobre un mismo banco recién preparado, porque cada uno toca
 un documento distinto: `como-registrar-la-factura-y-la-guia-de-una-compra` (Contabilidad)
-registra la factura que Logística anexó a la OC-5597-MW y le carga su guía;
+registra la factura que Logística anexó a la OC-7030-MW y le carga su guía;
 `como-registrar-la-detraccion-de-una-os` (Contabilidad) le pone su tipo de servicio a la
 OS-415-MW, que nació «no sujeta»; `como-cuadrar-la-caja-diaria` (Tesorería) cierra el día de la
 caja chica; `como-registrar-un-cobro` cobra el saldo de la factura E001-9419;
@@ -814,6 +814,38 @@ El de los archivos es nuevo; los otros cuatro se volvieron a capturar:
 El PR 452 pide de qué cuenta sale lo que se paga, y el egreso queda anotado solo en la caja diaria. Por eso
 `como-registrar-un-gasto-del-mes` y `como-pagar-el-soat-o-el-seguro-de-un-vehiculo` (Tesorería) señalan
 «Sale de la cuenta» y terminan con ese egreso en Caja diaria. Van recién preparados, como antes.
+
+### Los de lo publicado en los PR 449 a 475
+
+Tres videos nuevos, cada uno sobre un banco recién preparado:
+
+| PR | Video (puesto) | Banco |
+| --- | --- | --- |
+| 464 | `como-poner-las-reglas-de-la-planilla` (RR. HH.) | nadie tiene que haber guardado reglas. El recargo de 100 % es un ejemplo y el video lo dice. Deja unas reglas guardadas, que no se borran |
+| 456 | `como-cerrar-lo-que-ya-no-va-a-llegar-de-una-compra` (Logística) | fuera de cámara, con la sesión de cada puesto, se pide, se compra, se aprueba, se recoge y Almacén recibe 6 de 10 discos. En cámara se cierran los 4 que faltan. No vuelve atrás |
+| 473 | `como-anular-una-factura-de-compra-mal-registrada` (Contabilidad) | usa una factura de la demostración, sin pagos ni nota de crédito, que busca en la base. La deja anulada |
+
+Y siete se rehicieron, porque la pantalla ya no era la que contaban:
+
+| Video | Qué cambió |
+| --- | --- |
+| `como-llevar-el-control-de-compras` | varias facturas por compra, si es local o por agencia, y la caja chica (PR 449) |
+| `como-registrar-la-factura-y-la-guia-de-una-compra` | Adquisiciones abre en «Esperan su factura»; registrada la factura, la orden se busca en «Incompletas» |
+| `como-dar-el-visto-de-gerencia-al-reporte-diario` y `como-dar-el-visto-de-rrhh-al-reporte-diario` | la pantalla abre con «Esperan tu visto», de cualquier mes y el más antiguo primero |
+| `como-hacer-una-orden-de-servicio` | la casilla «Lleva IGV» (PR 475) |
+| `como-poner-quien-evalua-en-la-evaluacion-de-desempeno` | la evaluación se envía a RR. HH., ya no a Administración |
+| `como-pedir-el-rq-de-administracion` | el insumo sale de la base de oficina; el nuevo se registra con su tipo y queda en esa base |
+
+- Para saber cuáles habían quedado viejos se corrieron los 186 `capturar.mjs` contra las pantallas de ese día.
+  En otros veinte el video seguía bien y solo fallaba la captura (una cuenta nueva en el menú, un campo que
+  ahora se pide, el número de una OC de la demostración): se corrigió la captura y el video no se rehízo.
+- La demostración numera sus OC de corrido: si se le suman compras, los números de `como-aprobar-una-compra`,
+  `como-descargar-la-oc-por-aprobar`, `como-programar-un-recojo`, `como-hacer-la-ruta-de-recojos` y
+  `como-registrar-la-factura-y-la-guia-de-una-compra` hay que buscarlos otra vez.
+- `como-reponer-el-stock` y `como-responder-una-nota-de-entrega` siguen pidiendo un banco sin compras ni
+  requerimientos, y la demostración ya los trae: sus capturas no corren como están.
+- La cadena del subcontrato de mano de obra lleva sus fechas escritas (del 3 al 17 de diciembre de 2026): fuera de
+  ese plazo se detiene en el segundo video. Para volver a capturarla, se corren las fechas.
 
 ### El reloj del banco
 

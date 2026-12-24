@@ -46,6 +46,7 @@ const puesto = {
   },
   nuevo: [
     '**La pantalla de cada código cambió de orden**: arriba, y siempre a la vista al bajar, van las pestañas Planos, Materiales, Etapas y DXF, cada una con cuánto hay cargado. Debajo está la OT con lo que te falta cargar. La **ficha técnica** y «Lo que Diseño entrega» van al final.',
+    '**El plano que va para Acabados se carga en 0 %**: esa área avanza por su cronograma, no por lo que vale el plano.',
     'La OT que Administración **crea en el sistema** te llega al momento, ya aprobada. En su Resumen está la **Ficha técnica de la OT**: lo que se vendió, sección por sección, y sus accesorios, sin precios. No es la ficha técnica que tú adjuntas a la unidad: esa sigue igual. Si Administración la corrige, te llega el aviso con la versión que vale.',
     'La OT tiene la pestaña **Cotización aprobada**: lo que se fabrica, sus accesorios y la entrega comprometida, sin precio ni forma de pago.',
     '**Una unidad puede cambiar de cliente o de accesorios** con el trabajo empezado: te llega el aviso y sale una franja en la OT y en el código. Revisa si afecta tus planos o tu lista y toca [[Enterado (Diseño)]]: basta con que lo marque uno de Diseño. El código y la OT no cambian.',

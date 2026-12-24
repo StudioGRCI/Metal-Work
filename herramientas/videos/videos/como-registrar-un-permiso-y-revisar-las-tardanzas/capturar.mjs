@@ -75,7 +75,7 @@ const resumen = pagina.locator('[data-resumen-tardanzas]')
 await resumen.waitFor()
 const conTardanzas = pagina.locator('main tr[data-tardanzas]').filter({ hasText: CON_TARDANZAS }).first()
 await conTardanzas.waitFor()
-await tomar('06-tardanzas', { entrada: menu.getByRole('link', { name: 'Tardanzas', exact: true }), fila: conTardanzas }, { arriba: pagina.locator('main h1') })
+await tomar('06-tardanzas', { entrada: menu.getByRole('link', { name: 'Tardanzas', exact: true }), fila: conTardanzas }, { arriba: conTardanzas })
 
 // 6. La regla: la tolerancia y cada cuántas tardanzas hay descuento.
 const regla = pagina.getByText('La regla de tardanza', { exact: true }).locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " border ")][1]')

@@ -66,10 +66,17 @@ await tomar('03-codigo', { codigo, area: ventana.locator('#os-area') })
 await ventana.locator('#os-referencia').fill('COT-TSR-352')
 const monto = ventana.locator('#os-monto')
 await monto.fill(MONTO)
-await ventana.locator('#os-inicio').fill('2026-12-07')
-await ventana.locator('#os-fin').fill('2026-12-11')
+// Desde hoy, para que la orden recién hecha no salga atrasada.
+const enDias = (n) => new Date(Date.now() + (n * 24 - 5) * 3600e3).toISOString().slice(0, 10)
+await ventana.locator('#os-inicio').fill(enDias(2))
+await ventana.locator('#os-fin').fill(enDias(6))
 await ventana.locator('#os-fin').blur()
 await tomar('04-monto', { monto, entrega: ventana.locator('#os-fin'), pago: ventana.locator('#os-pago') })
+
+// 4b. «Lleva IGV»: sale marcado; se quita si el recibo o la boleta del proveedor no lo lleva.
+const igv = ventana.locator('label', { has: pagina.locator('#os-lleva-igv') })
+await igv.scrollIntoViewIfNeeded()
+await tomar('04-igv', { igv })
 
 // 5. La detracción: el tipo de servicio decide el porcentaje.
 const detraccion = ventana.locator('#os-detraccion')

@@ -5,7 +5,7 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-hacer-la-ruta-de-recojos/capturar.mjs horizontal
  *
  * Sobre un banco recién preparado: la demostración ya trae la lista del conductor, con la
- * OC-5587-MW primera y con su guía de remisión. El conductor sale a recogerla, la marca recogida y
+ * OC-7020-MW primera y con su guía de remisión. El conductor sale a recogerla, la marca recogida y
  * la deja en almacén. El teléfono del proveedor, el número de la guía y el código interno salen
  * borrosos (la revisión los leería como datos reales o como importes), y también las medidas de los
  * materiales. Deja la compra en almacén:
@@ -14,7 +14,7 @@
 import { abrir, cenido, cerrar, formatoPedido } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const OC = 'OC-5587-MW' // de los datos de demostración del banco
+const OC = 'OC-7020-MW' // de los datos de demostración del banco
 
 const { pagina, ir, tomar: tomarSinTapar } = await abrir({
   video: import.meta.url,

@@ -4,7 +4,7 @@
   "puesto": "Diseño e Ingeniería",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Diseño e Ingeniería, Evaluación de desempeño, Nueva evaluación, evaluador, evaluado, cargo, firma, criterios, puntaje total, Guardar evaluación, ficha, PDF, Administración, Corregir.",
+  "pista_whisper": "Metal Work. Diseño e Ingeniería, Evaluación de desempeño, Nueva evaluación, evaluador, evaluado, cargo, firma, criterios, puntaje total, Guardar evaluación, ficha, PDF, Recursos Humanos, Corregir.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -87,29 +87,29 @@
       ],
       "frases": [
         "Mientras no la envías, la puedes corregir.",
-        "Una vez enviada a Administración, ya no cambia."
+        "Ya enviada, solo cambia si Recursos Humanos te la devuelve."
       ]
     },
     {
       "tipo": "porque",
       "titulo": "Por qué importa",
-      "puntos": ["La evaluación lleva la firma correcta", "Administración sabe quién evaluó"],
+      "puntos": ["La evaluación lleva la firma correcta", "RR. HH. sabe quién evaluó"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
         "Esto importa porque una evaluación vale por quien la firma.",
-        "Y así Administración sabe quién evaluó, sin tener que preguntar.",
+        "Y así Recursos Humanos sabe quién evaluó, sin tener que preguntar.",
         "El sistema te guía; tú decides cómo calificas."
       ]
     },
     {
       "tipo": "cierre",
       "titulo": "En resumen",
-      "puntos": ["Escribe quién evalúa y su cargo", "Califica cada criterio", "Revisa y envía a Administración"],
+      "puntos": ["Escribe quién evalúa y su cargo", "Califica cada criterio", "Revisa y envía a RR. HH."],
       "frases": [
         "En resumen.",
         "Uno: escribe quién evalúa, y su cargo.",
         "Dos: califica cada criterio.",
-        "Tres: revisa, y envía a Administración."
+        "Tres: revisa, y envía a Recursos Humanos."
       ]
     }
   ]
