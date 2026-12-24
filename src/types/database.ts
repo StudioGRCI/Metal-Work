@@ -20756,6 +20756,27 @@ export type Database = {
           referencia_id: string | null
         }[]
       }
+      codigo_interno_lineas_compra_area: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          codigo: string | null
+          fuente: string | null
+          fecha: string | null
+          concepto: string | null
+          detalle: string | null
+          cantidad: number | null
+          unidad: string | null
+          horas: number | null
+          precio_unitario: number | null
+          moneda: string | null
+          monto: number | null
+          sin_precio: number | null
+          documento: string | null
+          referencia_id: string | null
+        }[]
+      }
       codigo_interno_lineas_gastos_ot: {
         Args: {
           p_codigo: string | null
@@ -21137,6 +21158,20 @@ export type Database = {
           trabajos: number | null
           trabajos_terminados: number | null
           ultimo_reporte: string | null
+        }[]
+      }
+      codigos_internos_compras_area: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          codigo: string | null
+          compras: number | null
+          pen: number | null
+          usd: number | null
+          ajustes: number | null
+          en_dolares: number | null
+          por_aprobar: number | null
+          por_aprobar_pen: number | null
+          por_aprobar_usd: number | null
         }[]
       }
       codigos_internos_con_imagen: {
