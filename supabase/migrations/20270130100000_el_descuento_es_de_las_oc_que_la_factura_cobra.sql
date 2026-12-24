@@ -6,10 +6,13 @@
 -- de crédito de esa factura: la unidad de la OC quitada salía más barata de lo que
 -- costó, y las que sí cobra la factura, más caras.
 --
--- `compras_de_la_factura` da las OC que la factura «puede estar pagando», también
--- las que se le quitaron: Tesorería la necesita así para no pagar dos veces. Para
--- el costo hace falta otra pregunta, cuáles cobra hoy. La contesta
--- `compras_que_cobra_la_factura`, y la usan las tres cuentas del costeo:
+-- `compras_de_la_factura` da las OC que la factura «puede estar pagando»: también
+-- las que se le quitaron, la de otra compra cuyo pago a cuenta tomó y la que lleva
+-- su número en un anexo equivocado. Tesorería la necesita así para no pagar dos
+-- veces. Para el costo hace falta otra pregunta, cuáles cobra hoy, que ya contestaba
+-- `compras_que_ven_la_factura` (la principal, las ligadas que siguen y las que van
+-- con boleta y tienen su anexo). `compras_que_cobra_la_factura` la da como lista, y
+-- la usan las tres cuentas del costeo:
 --
 --   1. El descuento que va en «Materiales» (OC de Logística).
 --   2. La nota de crédito de la OC de un área.
@@ -27,13 +30,10 @@ stable
 security definer
 set search_path to 'public'
 as $function$
-  select coalesce(array_agg(x.id), '{}')
-    from unnest(public.compras_de_la_factura(p_factura)) x(id)
-   where not exists (select 1 from public.adquisiciones_ordenes_compra l
-                      where l.adquisicion_id = p_factura.id and l.orden_compra_id = x.id and l.quitada_en is not null);
+  select coalesce(array_agg(v.orden_compra_id), '{}') from public.compras_que_ven_la_factura(p_factura.id) v(orden_compra_id);
 $function$;
 comment on function public.compras_que_cobra_la_factura(public.adquisiciones) is
-  'Las OC que esa factura cobra hoy: compras_de_la_factura sin las que Contabilidad le quitó. Para el costo; el pago usa la otra. Ayudante interno.';
+  'Las OC que esa factura cobra hoy (compras_que_ven_la_factura, como lista). Para el costo; el pago usa compras_de_la_factura, que trae también las quitadas y las de los pagos a cuenta que tomó. Ayudante interno.';
 revoke all on function public.compras_que_cobra_la_factura(public.adquisiciones) from public, anon, authenticated;
 
 -- Las tres cuentas, por el trozo que cambia -----------------------------------------------------------
