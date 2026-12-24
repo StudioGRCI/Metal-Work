@@ -1290,7 +1290,11 @@ function LoQueNoSePaga({
               factura suya con saldo. Si te los devuelve, anula el pago y registra solo lo que quedó.
             </>
           ) : (
-            `: lo que sobraba ya se descontó de ${aCuenta.deOtras > 0 ? 'otra' : 'una'} factura suya.`
+            <>
+              : lo que sobraba ya se descontó de {aCuenta.deOtras > 0 ? 'otra' : 'una'} factura suya.
+              {/* Si esa factura se llevó más de lo que sobraba, lo que llegó no quedó cubierto: falta por su factura. */}
+              {falta !== undefined && falta > 0 && <> Por lo que sí llegó falta pagar {monto(falta)}, por su factura.</>}
+            </>
           )}
         </p>
       ) : (
@@ -1312,7 +1316,9 @@ function LoQueNoSePaga({
           (!cancelada || falta !== undefined) && (
             <p className="text-xs font-medium text-aviso">
               Lo que no llegó vale {monto(vale)}
-              {devuelto > 0 && <> y lo que se devolvió, {monto(devuelto)}</>}. Por {devuelto > 0 ? 'lo demás' : 'lo que sí llegó'} falta pagar {monto(porPagar)}.
+              {devuelto > 0 && <> y lo que se devolvió, {monto(devuelto)}</>}. Por {devuelto > 0 ? 'lo demás' : 'lo que sí llegó'} falta pagar {monto(porPagar)}
+              {/* Pagada a cuenta hasta su tope: lo que falta ya no se paga a cuenta. */}
+              {cancelada ? ', por su factura.' : '.'}
             </p>
           )
         ))
@@ -2386,7 +2392,7 @@ function CompraACuentaFila({
               <Insignia tono="aviso">Falta por su factura</Insignia>
             ) : c.cancelada ? (
               <Insignia tono="exito">Pagada a cuenta</Insignia>
-            ) : pagado > 0 && falta < total - 0.005 ? (
+            ) : pagado > 0 && falta < sePaga - 0.005 ? (
               <Insignia tono="aviso">Pagada en parte</Insignia>
             ) : null}
             {c.sin_precio && <Insignia tono="aviso">Líneas sin precio</Insignia>}
