@@ -69,7 +69,7 @@ const puesto = {
       titulo: 'Cargar lo de un código',
       cuando: 'Cuando entra una OT nueva.',
       pasos: [
-        'En **Planos** toca [[Abrir código]]. Arriba están las pestañas Planos, Materiales, Etapas y DXF. Debajo, la OT de la unidad y los cuatro puntos que entregas: en verde, lo que ya está; en gris, lo que falta.',
+        'En **Planos** abre la unidad; si su código todavía no está en la lista, ábrelo abajo, con [[Abrir un código nuevo]]. Arriba están las pestañas Planos, Materiales, Etapas y DXF. Debajo, la OT de la unidad y los cuatro puntos que entregas: en verde, lo que ya está; en gris, lo que falta.',
         'En la pestaña «Planos» sube los planos revisados: el supervisor de cada área los abre y toca «Marcar recibido». Cada plano lleva su área y su % de la unidad.',
         'En la pestaña «Materiales», carga lo que lleva la unidad: contra esa lista se mira lo pedido, lo comprado y lo salido del almacén, y lo que se pasa pide el visto de Requerimientos. Más abajo, cada material dice cómo va.',
         'En la pestaña «DXF», sube los archivos para el corte en plasma de Maestranza.',

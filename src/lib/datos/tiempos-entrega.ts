@@ -4,7 +4,7 @@ import { cache } from 'react'
 
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
-import { pesoDeSemaforo, semaforoValido, type AreaDeLaUnidad, type OtsPorCodigo, type Semaforo } from '@/lib/dominio/tiempos-entrega'
+import { pesoDeSemaforo, pesoEnElTablero, semaforoValido, type AreaDeLaUnidad, type OtsPorCodigo, type Semaforo } from '@/lib/dominio/tiempos-entrega'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -52,13 +52,13 @@ export async function codigoConTiempos(codigo: string): Promise<CodigoConTiempos
   return (await leerCodigos(normalizarCodigo(codigo)))[0] ?? null
 }
 
-/** El tablero: lo vencido primero y, dentro de cada color, lo que vence antes. */
+/** El tablero: lo vencido primero, lo que espera sus etapas detrás de lo por vencer y, dentro de cada grupo, lo que vence antes. */
 export async function codigosConTiempos(): Promise<CodigoConTiempos[]> {
   const filas = [...(await leerCodigos(null))]
   // La fecha que manda en la fila: la más próxima entre sus etapas y su entrega.
   const antes = (c: CodigoConTiempos) => [c.proxima_fecha, c.fecha_entrega].filter(Boolean).sort()[0] ?? '9999-12-31'
   return filas.sort(
-    (a, b) => pesoDeSemaforo(a.semaforo) - pesoDeSemaforo(b.semaforo) || antes(a).localeCompare(antes(b)) || a.codigo.localeCompare(b.codigo),
+    (a, b) => pesoEnElTablero(a) - pesoEnElTablero(b) || antes(a).localeCompare(antes(b)) || a.codigo.localeCompare(b.codigo),
   )
 }
 

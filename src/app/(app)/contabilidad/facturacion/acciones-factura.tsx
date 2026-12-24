@@ -98,6 +98,7 @@ export function RegistrarFactura({
   unidadesAOtroComprador = null,
   unidades,
   antesDeLaOt = false,
+  principal = true,
 }: {
   cotizacionId: string
   numeroCotizacion: string
@@ -119,6 +120,8 @@ export function RegistrarFactura({
   unidades?: UnidadPorFacturar[]
   /** La regla 2 deja facturar sin esperar la OT, y a esta cotización le falta alguna. */
   antesDeLaOt?: boolean
+  /** Lleno solo donde falta facturar algo; en la que ya se facturó entera, con contorno. */
+  principal?: boolean
 }) {
   const factura = useIdDelEnvio('factura_venta', undefined, cotizacionId)
   const [abierta, setAbierta] = useState(false)
@@ -214,6 +217,7 @@ export function RegistrarFactura({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Boton
           type="button"
+          variante={principal ? 'primario' : 'contorno'}
           tamano="sm"
           onClick={() => abrir()}
           data-registrar-factura={cotizacionId}

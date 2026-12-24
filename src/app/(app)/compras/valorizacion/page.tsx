@@ -2,7 +2,7 @@ import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { Insignia } from '@/components/ui/etiqueta-estado'
-import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
+import { DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import { materialesParaValorizar, precioDeCosteo } from '@/lib/datos/valorizacion'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
@@ -101,14 +101,14 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
           titulo="Materiales del almacén"
           ayuda="El costeo del código interno y el de la OT usan el mismo precio: el congelado en la salida; si no lo hay, el de la última compra que entró al almacén. Si esa compra se anotó a mano, sin OC, vale hasta que Logística fije otro, desde el día en que lo fija. Y si el material nunca se compró, el que fija Logística."
         />
-        <Tabla>
+        <Tabla apilada>
           <TablaCabecera>
             <tr>
               <TH>Material</TH>
               <TH className="text-right">Saldo</TH>
-              <TH className="hidden text-right md:table-cell">Última compra</TH>
-              <TH className="hidden text-right sm:table-cell">Precio de Logística</TH>
-              <TH className="hidden sm:table-cell">Para el costeo</TH>
+              <TH className="text-right">Última compra</TH>
+              <TH className="text-right">Precio de Logística</TH>
+              <TH>Para el costeo</TH>
               <TH className="hidden text-right lg:table-cell">Valor del saldo</TH>
               {puedeValorizar && <TH><span className="sr-only">Acción</span></TH>}
             </tr>
@@ -128,24 +128,39 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
               const costeo = m.costeo === null
                 ? <Insignia tono="aviso">Sin precio</Insignia>
                 : <Insignia tono={m.costeo.origen === 'COMPRA' ? 'neutro' : 'info'}>{m.costeo.origen === 'COMPRA' ? 'Compra' : 'Logística'}</Insignia>
+              const vale = m.costeo ? moneda(Number(m.existencia ?? 0) * m.costeo.precio, m.costeo.moneda) : null
               return (
-                <TR key={m.material_id}>
-                  <TD className="max-w-72">
-                    <span className="line-clamp-2 text-sm">{m.descripcion}</span>
+                // En el teléfono, una ficha: el nombre entero con su precio y lo que vale, y debajo el saldo junto al botón.
+                <TR key={m.material_id} className="max-md:flex max-md:flex-wrap max-md:items-center">
+                  <TD className="max-md:w-full md:max-w-72">
+                    <span className="block text-sm break-words md:line-clamp-2" title={m.descripcion ?? undefined}>{m.descripcion}</span>
                     <span className="block font-mono text-xs text-texto-tenue">{m.codigo}</span>
-                    {/* En el teléfono el precio y de dónde sale van aquí, para que
-                        «Fijar precio» quepa en la fila sin correrla de costado. */}
-                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-texto-suave sm:hidden">
-                      {costeo}
-                      {m.precio !== null && monedaLogistica && <span className="tabular">Logística: {precioUnitario(m.precio, monedaLogistica)}</span>}
-                    </span>
-                    {m.ultima_compra !== null && monedaCompra && (
-                      <span className="tabular mt-1 block text-xs text-texto-suave md:hidden">
-                        Última compra: <span className="whitespace-nowrap">{precioUnitario(m.ultima_compra, monedaCompra)}</span>, {m.compra_con_oc ? 'con OC' : 'anotada a mano'}
-                      </span>
-                    )}
+                    <DetalleEnTelefono className="space-y-1 text-xs text-texto-suave md:hidden">
+                      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1" data-precio-del-costeo="">
+                        {costeo}
+                        {m.costeo && (
+                          <>
+                            <span className="tabular font-medium whitespace-nowrap text-texto">{precioUnitario(m.costeo.precio, m.costeo.moneda)}</span>
+                            <span>
+                              {m.costeo.origen === 'COMPRA' ? (m.compra_con_oc ? 'con OC' : 'anotada a mano') : `desde ${fecha(m.valorizado_en)}`}
+                            </span>
+                            <span className="tabular whitespace-nowrap">· vale {vale}</span>
+                          </>
+                        )}
+                      </p>
+                      {/* El otro precio, el que hoy no usa el costeo. */}
+                      {m.costeo?.origen !== 'COMPRA' && m.ultima_compra !== null && monedaCompra && (
+                        <p className="tabular">Última compra: {precioUnitario(m.ultima_compra, monedaCompra)}, {m.compra_con_oc ? 'con OC' : 'anotada a mano'}</p>
+                      )}
+                      {m.costeo?.origen !== 'LOGISTICA' && m.precio !== null && monedaLogistica && (
+                        <p className="tabular">Precio de Logística: {precioUnitario(m.precio, monedaLogistica)}, desde {fecha(m.valorizado_en)}</p>
+                      )}
+                    </DetalleEnTelefono>
+                    {/* La columna «Valor del saldo» no cabe hasta 1024 px. */}
+                    {vale && <span className="tabular mt-1 hidden text-xs text-texto-suave md:block lg:hidden">Vale {vale}</span>}
                   </TD>
-                  <TD className="tabular text-right">
+                  <TD className="tabular text-right max-md:mr-auto">
+                    <span className="mr-2 text-xs text-texto-suave md:hidden">Saldo</span>
                     {cantidad(m.existencia)}
                     {m.unidad && <span className="ml-1 text-xs text-texto-tenue">{m.unidad}</span>}
                   </TD>
@@ -157,7 +172,7 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
                       </>
                     ) : <span className="text-texto-tenue">—</span>}
                   </TD>
-                  <TD className="tabular hidden text-right sm:table-cell">
+                  <TD className="tabular hidden text-right md:table-cell">
                     {m.precio !== null && monedaLogistica ? (
                       <>
                         {precioUnitario(m.precio, monedaLogistica)}
@@ -165,9 +180,9 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
                       </>
                     ) : <span className="text-texto-tenue">—</span>}
                   </TD>
-                  <TD className="hidden sm:table-cell">{costeo}</TD>
-                  <TD className="tabular hidden text-right lg:table-cell">
-                    {m.costeo ? moneda(Number(m.existencia ?? 0) * m.costeo.precio, m.costeo.moneda) : <span className="text-texto-tenue">—</span>}
+                  <TD className="hidden md:table-cell">{costeo}</TD>
+                  <TD className="tabular hidden text-right whitespace-nowrap lg:table-cell">
+                    {vale ?? <span className="text-texto-tenue">—</span>}
                   </TD>
                   {puedeValorizar && (
                     <TD className="text-right">
@@ -182,6 +197,7 @@ export default async function PaginaValorizacion({ searchParams }: PageProps<'/c
                           ultimaCompra: m.ultima_compra === null ? null : Number(m.ultima_compra),
                           monedaCompra,
                           compraConOc: m.compra_con_oc === true,
+                          costeo: m.costeo,
                         }} />
                       )}
                     </TD>

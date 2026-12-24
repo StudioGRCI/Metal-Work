@@ -187,7 +187,7 @@ function UltimaInspeccion({ area: a }: { area: AreaInspeccionada }) {
   return (
     <Link
       href={`/ssoma/inspecciones/${a.ultima_id}`}
-      className="tabular inline-flex min-h-11 items-center text-texto hover:text-acento hover:underline sm:min-h-0"
+      className="tabular inline-flex min-h-11 items-center text-acento hover:underline sm:min-h-0"
     >
       {fecha(a.ultima)}
       {a.dias !== null && <span className="ml-1 text-texto-suave">· {haceCuanto(a.dias)}</span>}
@@ -271,7 +271,7 @@ function FilaInspeccion({ inspeccion: i }: { inspeccion: InspeccionSsoma }) {
         <Link
           href={`/ssoma/inspecciones/${i.id}`}
           className={cn(
-            'mt-1 inline-flex min-h-11 items-center text-sm font-medium text-texto hover:text-acento hover:underline sm:min-h-0',
+            'mt-1 inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0',
             anulada && 'text-texto-suave line-through',
           )}
         >

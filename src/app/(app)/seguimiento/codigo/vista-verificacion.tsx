@@ -47,7 +47,7 @@ export async function VistaVerificacion({ codigo }: { codigo: string }) {
         {orden.cerrada
           ? 'La OT ya está cerrada: los vistos buenos quedan como están.'
           : columna
-            ? `Marca tu V°B° en la columna de ${columna} cuando hayas comprobado cada paso en la unidad.`
+            ? `Marca tu V°B° de ${columna} cuando hayas comprobado cada paso en la unidad.`
             : 'Los vistos buenos de los pasos de verificación de esta unidad.'}
       </p>
       <Verificacion

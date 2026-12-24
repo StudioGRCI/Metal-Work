@@ -927,6 +927,8 @@ function NotaDeLaSalida({ nota: n }: { nota: NotaDeConformidad }) {
  * que su gris no se junte con el de lo entregado; en un RQ entregado con
  * faltante, al final lo que no salió del kardex. Es solo para el ojo: la
  * leyenda de abajo dice lo mismo con números, primero lo que pide ir a Almacén.
+ * Con el insumo entero en un solo lugar no hay nada que partir: una barra llena
+ * de un color se leía como «completo», también la de lo que falta comprar.
  */
 function BarraDePartes({ partes, tonoPorLlegar, noSalio }: { partes: PartesDelInsumo; tonoPorLlegar: Tono; noSalio: number }) {
   const tramos = [
@@ -936,6 +938,7 @@ function BarraDePartes({ partes, tonoPorLlegar, noSalio }: { partes: PartesDelIn
     { n: partes.revisar, clase: 'bg-borde-fuerte' },
     { n: noSalio, clase: 'bg-aviso' },
   ].filter((t) => t.n > 0)
+  if (tramos.length < 2) return null
   return (
     <div aria-hidden className="mt-2 flex h-2.5 w-full max-w-xl gap-0.5 overflow-hidden rounded-full bg-neutro-suave">
       {tramos.map((t, i) => (

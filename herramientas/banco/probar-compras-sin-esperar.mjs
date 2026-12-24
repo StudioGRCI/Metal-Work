@@ -218,7 +218,7 @@ async function recibir(ancho, oc) {
   const boton = alm.locator(`[data-recibir-sin-entrega="${oc.numero}"]`)
   comprobar((await boton.count()) >= 1, `«Recibir» aparece en la ${oc.numero}`)
   const nota = alm.locator('[data-espera-entrega]').first()
-  comprobar((await nota.count()) >= 1 && /Logística no marcó la entrega/.test(await nota.innerText()), 'la fila dice que Logística no marcó la entrega')
+  comprobar((await nota.count()) >= 1 && /El conductor todavía no la trajo/.test(await nota.innerText()), 'la fila dice que el conductor todavía no la trajo')
   await capturar(alm, `compras-sin-esperar-${ancho}-01-almacen-lista.png`, boton.first())
   await sinDesborde(alm, 'Control de compras')
   // Que es local se anota antes de recibir: la guía de la recepción entra igual.
@@ -416,7 +416,7 @@ async function pagarLasFacturasDelRuc(oc) {
         id,
       ])
       await base.query('set local role authenticated')
-      await base.query(`select public.registrar_pago_factura(gen_random_uuid(), $1, current_date, $2, 'OP-BANCO', $3, $4, null)`, [f.id, f.saldo, ruta, caja.id])
+      await base.query(`select public.registrar_pago_factura(gen_random_uuid(), $1, (now() at time zone 'America/Lima')::date, $2, 'OP-BANCO', $3, $4, null)`, [f.id, f.saldo, ruta, caja.id])
       await base.query('commit')
     } catch (e) {
       await base.query('rollback')
@@ -464,7 +464,8 @@ async function pagarACuenta(ancho, oc) {
   const campoMotivo = dialogo.locator('input[name="motivo_para_seguir"]')
   await hasta(async () => campoMotivo.getAttribute('aria-invalid'), (v) => v === 'true', 10000)
   comprobar((await campoMotivo.getAttribute('aria-invalid')) === 'true', 'el motivo vacío se dice en su campo')
-  comprobar(await campoMotivo.evaluate((e) => e === document.activeElement), 'y el cursor va a él')
+  // El cursor llega un instante después del aviso, cuando el formulario se destraba.
+  comprobar(await hasta(() => campoMotivo.evaluate((e) => e === document.activeElement), Boolean, 5000), 'y el cursor va a él')
   const subidosDespues = Number((await consulta(`select count(*)::int as n from storage.objects where bucket_id = 'pagos-compras' and name like $1`, [`${oc.id}/%`]))[0].n)
   comprobar(subidosDespues === subidosAntes, 'sin subir el voucher')
   await campoMotivo.fill('El proveedor no despacha sin el adelanto')

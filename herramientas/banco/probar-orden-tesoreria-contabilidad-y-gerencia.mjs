@@ -7,8 +7,8 @@
  *   1. Adquisiciones › OC y OS, con Contabilidad, Tesorería, Gerencia y Logística: de
  *      1280 px en adelante, la tabla, sin salirse (a 1280 y 1366 «De dónde
  *      sale» va bajo la orden; desde 1440 tiene su columna); por debajo, una ficha
- *      por orden con sus cuatro partes rotuladas («De dónde sale», «En qué
- *      va», «Documentos», «Pago»). Las fichas son las mismas órdenes que las
+ *      por orden con sus cuatro partes rotuladas («En qué va», «Documentos»,
+ *      «Pago» y, en su pliegue, «De dónde sale», con los documentos al día). Las fichas son las mismas órdenes que las
  *      filas.
  *   2. Adquisiciones › Facturas, con Contabilidad: a 1720 las ocho columnas; a
  *      1280, 1366, 1440 y 1536 la fecha va bajo la factura y el código interno bajo
@@ -22,8 +22,8 @@
  *      diferencia o «Cuadra con el banco»), también en el teléfono; de 1400 en
  *      adelante tiene sus columnas.
  *   4. Aprobación de compras, con Gerencia: nada se sale a 1440, 1024, 768 y
- *      390 (a 390 se salían dos listas); en el teléfono cada decidida dice
- *      quién y cuándo, y cada insumo su precio unitario; «Anular» va en su
+ *      390 (a 390 se salían dos listas); las decididas van en su sección,
+ *      cerrada, y en el teléfono cada una dice quién y cuándo, y cada insumo su precio unitario; «Anular» va en su
  *      renglón de acciones, sin borde, y abre su ventana con el motivo.
  *   5. Órdenes de servicio, con Contabilidad («PDF» y «Detracción») y con
  *      Tesorería («PDF» y «Adjuntar documento») a 1440, 1280, 1024 y 768: en
@@ -196,6 +196,9 @@ try {
         }
       } else {
         comprobar(fichasVistas === fichas && filasVistas === 0, `${donde}: se ven las fichas y no la tabla (${fichasVistas} fichas, ${filasVistas} filas)`)
+        const plegadas = await pagina.locator('main li[data-orden-telefono] details[data-origen-de-la-orden]').evaluateAll((ds) =>
+          ds.map((d) => { const cerrado = !d.open; d.open = true; return cerrado }))
+        comprobar(plegadas.length === fichas && plegadas.every(Boolean), `${donde}: «De dónde sale» llega plegado en cada ficha (${plegadas.filter(Boolean).length} de ${fichas})`)
         const partes = await pagina.locator('main li[data-orden-telefono]').evaluateAll((lis) =>
           lis.map((li) =>
             [...li.querySelectorAll('[data-parte] > dt')].filter((dt) => dt.getBoundingClientRect().height > 0).map((dt) => dt.textContent.trim()),
@@ -361,6 +364,9 @@ try {
     const { pagina, contexto, errores } = await entrar('gerencia', ancho)
     await ir(pagina, '/compras/aprobacion')
     const donde = `Aprobación (gerencia) ${ancho}`
+    const decididas = pagina.locator('main details', { hasText: /^Decididas en los últimos 30 días \(\d+\)/ })
+    comprobar((await decididas.count()) === 1 && !(await decididas.evaluate((d) => d.open)), `${donde}: las decididas llegan plegadas, con su cuenta`)
+    await decididas.locator('summary').first().click()
     const quien = await pagina.locator('main [data-quien-decidio]').count()
     const quienVisto = await aLaVista(pagina, 'main [data-quien-decidio]')
     const precio = await pagina.locator('main [data-precio-en-telefono]').count()

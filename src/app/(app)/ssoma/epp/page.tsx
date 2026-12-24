@@ -18,7 +18,7 @@ import {
   type PersonaParaMarcar,
   type SalidaDeEpp,
 } from '@/lib/datos/ssoma'
-import { cuandoSeRenueva, DIAS_DE_AVISO_EPP, tonoDeRenovacion } from '@/lib/dominio/ssoma'
+import { cuandoSeRenueva, DIAS_DE_AVISO_EPP, salidaQueLaRenueva, tonoDeRenovacion } from '@/lib/dominio/ssoma'
 import { cantidad, fecha } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -26,7 +26,7 @@ import { AsignarEpp, EstadoDeLaEntrega, NoSeRenueva, NoVaPorPersona, RepartirSal
 
 export const metadata = { title: 'Seguridad: EPP por persona' }
 
-const ENLACE = 'inline-flex min-h-11 items-center text-sm font-medium text-texto hover:text-acento hover:underline sm:min-h-0'
+const ENLACE = 'inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0'
 
 /**
  * El equipo de protección de cada persona: lo que hay que renovar, lo que tiene
@@ -47,22 +47,19 @@ export default async function PaginaEppSsoma({ searchParams }: PageProps<'/ssoma
   const [cuenta, porRenovar, salidas, personas, personal] = await Promise.all([
     eppPorAtender(),
     vista === 'renovar' ? entregasDeEpp({ porRenovar: true }) : Promise.resolve([]),
-    vista === 'salidas' ? salidasDeEpp() : Promise.resolve([]),
+    // En «Por renovar», quien anota ve en la fila si ya hay con qué renovar.
+    vista === 'salidas' || (vista === 'renovar' && gestiona) ? salidasDeEpp() : Promise.resolve([]),
     vista === 'personas' ? eppPorPersona() : Promise.resolve([]),
-    gestiona && vista === 'salidas' ? personalParaEpp() : Promise.resolve([]),
+    gestiona && vista !== 'personas' ? personalParaEpp() : Promise.resolve([]),
   ])
 
   const vencidas = cuenta.vencidos
   // Lo que espera por SSOMA: equipo fuera de Almacén sin dueño anotado, salvo lo que ya dijo que no va por persona.
   const porAsignar = cuenta.porAsignar
-  const resumen = [
+  const resumen =
     cuenta.porRenovar === 0
       ? 'Nada por renovar'
-      : `${cuenta.porRenovar} por renovar${vencidas > 0 ? `, ${vencidas} ${vencidas === 1 ? 'vencido' : 'vencidos'}` : ''}`,
-    porAsignar > 0 ? `${porAsignar} ${porAsignar === 1 ? 'salida de Almacén por asignar' : 'salidas de Almacén por asignar'}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+      : `${cuenta.porRenovar} por renovar${vencidas > 0 ? `, ${vencidas} ${vencidas === 1 ? 'vencido' : 'vencidos'}` : ''}`
 
   return (
     <>
@@ -78,10 +75,10 @@ export default async function PaginaEppSsoma({ searchParams }: PageProps<'/ssoma
       {gestiona && porAsignar > 0 && vista !== 'salidas' && (
         <p role="note" className="mb-3 rounded-[var(--radius-base)] border border-aviso bg-aviso-suave px-4 py-3 text-sm text-texto" data-epp-por-asignar={porAsignar}>
           Almacén entregó equipo que falta anotar a quién le tocó:{' '}
-          <Link href="/ssoma/epp?vista=salidas" className="inline-flex min-h-11 items-center font-medium underline underline-offset-2 md:inline md:min-h-0">
+          <Link href="/ssoma/epp?vista=salidas" className="flex min-h-11 items-center font-medium underline underline-offset-2 md:inline md:min-h-0">
             {porAsignar === 1 ? 'ver la salida por asignar' : `ver las ${porAsignar} salidas por asignar`}
           </Link>
-          .
+          <span className="hidden md:inline">.</span>
         </p>
       )}
 
@@ -103,7 +100,7 @@ export default async function PaginaEppSsoma({ searchParams }: PageProps<'/ssoma
             titulo="Por renovar"
             ayuda={`El equipo vigente de quien sigue en la planta que ya venció o vence en los próximos ${DIAS_DE_AVISO_EPP} días, lo más atrasado primero. Sale de la lista cuando se le anota una entrega nueva del mismo equipo, o cuando SSOMA dice que ya no se renueva.`}
           />
-          <TablaPorRenovar entregas={porRenovar} gestiona={gestiona} />
+          <TablaPorRenovar entregas={porRenovar} salidas={salidas} personal={personal} gestiona={gestiona} />
           {cuenta.porRenovar > porRenovar.length && porRenovar.length >= MAXIMO_ENTREGAS_EPP && (
             <p className="border-t border-borde px-4 py-3 text-xs text-texto-suave" data-tope-por-renovar>
               Se ven las {MAXIMO_ENTREGAS_EPP} más atrasadas de {cuenta.porRenovar} por renovar.
@@ -158,7 +155,17 @@ function Equipo({ e }: { e: { material: string; cantidad: number; unidad: string
   )
 }
 
-function TablaPorRenovar({ entregas, gestiona }: { entregas: EntregaDeEpp[]; gestiona: boolean }) {
+function TablaPorRenovar({
+  entregas,
+  salidas,
+  personal,
+  gestiona,
+}: {
+  entregas: EntregaDeEpp[]
+  salidas: SalidaDeEpp[]
+  personal: PersonaParaMarcar[]
+  gestiona: boolean
+}) {
   if (entregas.length === 0) {
     return (
       <div className="px-4 pb-4" data-nada-por-renovar>
@@ -170,6 +177,13 @@ function TablaPorRenovar({ entregas, gestiona }: { entregas: EntregaDeEpp[]; ges
       </div>
     )
   }
+  // Con qué se renueva cada una, para quien lo anota: la salida de Almacén del mismo equipo que todavía espera dueño.
+  const renuevan = new Map(
+    (gestiona ? entregas : []).flatMap((e) => {
+      const salida = salidaQueLaRenueva(e, salidas)
+      return salida ? [[e.id, salida] as const] : []
+    }),
+  )
   // Apilada: en el teléfono cada entrega es una ficha y su botón se pinta una sola vez (guarda su ventana y su envío).
   return (
     <Tabla apilada>
@@ -180,7 +194,7 @@ function TablaPorRenovar({ entregas, gestiona }: { entregas: EntregaDeEpp[]; ges
           <TH className="hidden lg:table-cell">Entregado</TH>
           <TH className="hidden md:table-cell">Renovación</TH>
           {gestiona && (
-            <TH className="md:w-40">
+            <TH className={renuevan.size > 0 ? 'md:w-72' : 'md:w-40'}>
               <span className="sr-only">Acciones</span>
             </TH>
           )}
@@ -203,6 +217,7 @@ function TablaPorRenovar({ entregas, gestiona }: { entregas: EntregaDeEpp[]; ges
                   <Insignia tono={tonoDeRenovacion(e.situacion)}>{cuandoSeRenueva(e.dias)}</Insignia>
                   <span className="tabular">renovar el {fecha(e.renovar_el)}</span>
                 </p>
+                {gestiona && !renuevan.has(e.id) && <PideloAAlmacen />}
               </div>
             </TD>
             <TD className="hidden align-top text-sm text-texto md:table-cell">
@@ -217,11 +232,13 @@ function TablaPorRenovar({ entregas, gestiona }: { entregas: EntregaDeEpp[]; ges
               <p className="mt-1">
                 <Insignia tono={tonoDeRenovacion(e.situacion)}>{cuandoSeRenueva(e.dias)}</Insignia>
               </p>
+              {gestiona && !renuevan.has(e.id) && <PideloAAlmacen />}
             </TD>
             {gestiona && (
               <TD className="align-top">
                 <AccionesDeFila>
-                  <NoSeRenueva entrega={e} />
+                  <Renovar entrega={e} salida={renuevan.get(e.id)} personal={personal} />
+                  <NoSeRenueva entrega={e} variante="fantasma" />
                 </AccionesDeFila>
               </TD>
             )}
@@ -229,6 +246,21 @@ function TablaPorRenovar({ entregas, gestiona }: { entregas: EntregaDeEpp[]; ges
         ))}
       </tbody>
     </Tabla>
+  )
+}
+
+/** «Anotar a quién», con la persona ya marcada, si Almacén ya entregó ese equipo; si no, nada. */
+function Renovar({ entrega, salida, personal }: { entrega: EntregaDeEpp; salida?: SalidaDeEpp; personal: PersonaParaMarcar[] }) {
+  if (!salida) return null
+  return <AsignarEpp salida={salida} personal={personal} renueva={{ trabajador_id: entrega.trabajador_id, persona: entrega.persona }} />
+}
+
+/** Qué hacer con lo vencido cuando Almacén todavía no entregó otro: SSOMA no lo pide por el sistema. */
+function PideloAAlmacen() {
+  return (
+    <p className="mt-1 text-xs text-texto-suave" data-pidelo-a-almacen>
+      Pídelo a Almacén: no hay una salida de este equipo por asignar.
+    </p>
   )
 }
 

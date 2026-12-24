@@ -7,13 +7,14 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cargarRecojos, type CompraParaRecojo } from '@/lib/datos/logistica'
-import { enlaceAlMapa, pasosDelDia, RECOJO_COMPRA, RECOJO_NO_LOGRADO, telefonoDiceMas, telefonosParaLlamar } from '@/lib/dominio/logistica'
+import { comprasDelDia, enlaceAlMapa, pasosDelDia, RECOJO_COMPRA, RECOJO_NO_LOGRADO, telefonoDiceMas, telefonosParaLlamar } from '@/lib/dominio/logistica'
 import { CODIGO_SIN_AVANCE } from '@/lib/dominio/codigos-internos'
 import { comprobantePedido } from '@/lib/dominio/proveedores'
-import { cantidad, diaLima, fecha, fechaHora, hora, hoyLima } from '@/lib/format'
+import { cantidad, diaLima, fecha, fechaHora, horaDelDia, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { LoQueEntroEnRecojos } from './lo-que-entro'
@@ -38,8 +39,8 @@ export default async function PaginaRecojos() {
   const pendientes = recojos.filter((r) => r.recojo === 'EN_RECOJO' || r.recojo === 'RECOGIDO' || (r.recojo === 'POR_RECOGER' && r.en_lista))
   const sinProgramar = recojos.filter((r) => r.recojo === 'POR_RECOGER' && !r.en_lista)
   const dejadas = recojos.filter((r) => r.recojo === 'DEJADO')
-  // Lo recogido y lo dejado hoy, con su hora: sale de las horas que ya guarda cada compra.
-  const deHoy = pasosDelDia(recojos, hoyLima(), diaLima)
+  // Lo recogido y lo dejado hoy, con sus horas: salen de las que ya guarda cada compra.
+  const deHoy = comprasDelDia(pasosDelDia(recojos, hoyLima(), diaLima))
   const paraQuien = new Map(recojos.map((r) => [r.id, paraQuienEs(r)]))
 
   return (
@@ -101,15 +102,17 @@ export default async function PaginaRecojos() {
                   const paso = p.paso === 'NO_LOGRADO' ? RECOJO_NO_LOGRADO : RECOJO_COMPRA[p.paso]
                   const para = paraQuien.get(p.compra)
                   return (
-                    <li key={`${p.compra}-${p.paso}`} className="flex items-start gap-3 px-4 py-3 text-sm">
-                      <span className="tabular w-12 shrink-0 font-semibold text-texto">{hora(p.en)}</span>
-                      <span className="min-w-0 flex-1 space-y-0.5">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="font-medium text-texto">{p.nombre}</span>
-                          {paso && <Insignia tono={paso.tono}>{paso.etiqueta}</Insignia>}
-                        </span>
-                        <span className="block text-xs text-texto-suave">{[p.proveedor, ...(para ?? [])].join(' · ')}</span>
-                      </span>
+                    <li key={`${p.compra}-${p.paso}`} className="space-y-1 px-4 py-3 text-sm">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-medium text-texto">{p.nombre}</span>
+                        {paso && <Insignia tono={paso.tono}>{paso.etiqueta}</Insignia>}
+                      </p>
+                      <p className="tabular text-texto">
+                        {p.paso === 'NO_LOGRADO'
+                          ? `Avisado a las ${horaDelDia(p.en)}`
+                          : [p.recogido_en && `Recogida ${horaDelDia(p.recogido_en)}`, p.dejado_en && `Dejada ${horaDelDia(p.dejado_en)}`].filter(Boolean).join(' · ')}
+                      </p>
+                      <p className="text-xs text-texto-suave">{[p.proveedor, ...(para ?? [])].join(' · ')}</p>
                     </li>
                   )
                 })}
@@ -119,12 +122,14 @@ export default async function PaginaRecojos() {
         </section>
 
         {dejadas.length > 0 && (
-          <section className="space-y-3">
-            <h2 className="text-base font-semibold text-texto">Dejadas en almacén esta semana</h2>
-            {dejadas.map((r) => (
-              <TarjetaRecojo key={r.id} recojo={r} conductor={false} cuentaId={perfil.id} />
-            ))}
-          </section>
+          // Ya no se hace nada con ellas: plegadas, con la ficha entera adentro.
+          <SeccionDesplegable id="dejadas" titulo={`Dejadas en almacén esta semana (${dejadas.length})`}>
+            <div className="space-y-3">
+              {dejadas.map((r) => (
+                <TarjetaRecojo key={r.id} recojo={r} conductor={false} cuentaId={perfil.id} />
+              ))}
+            </div>
+          </SeccionDesplegable>
         )}
       </div>
     </>
@@ -180,20 +185,20 @@ function TarjetaRecojo({ recojo: r, conductor, cuentaId }: { recojo: CompraParaR
         {(r.recojo === 'POR_RECOGER' || r.recojo === 'EN_RECOJO') && <NoSeLogroRecoger compra={r} />}
         <ul className="space-y-1 text-sm text-texto">
           {r.proveedor_direccion && (
-            <li className="flex items-start gap-2">
-              <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-texto-suave" />
+            <li className="flex items-center gap-2 sm:items-start">
+              <MapPin aria-hidden className="size-4 sm:mt-0.5 shrink-0 text-texto-suave" />
               {botones ? (
                 <span>{r.proveedor_direccion}</span>
               ) : (
-                <a className="text-acento hover:underline" href={enlaceAlMapa(r.proveedor_direccion)} target="_blank" rel="noreferrer">
+                <a className="flex min-h-11 items-center text-acento hover:underline sm:inline sm:min-h-0" href={enlaceAlMapa(r.proveedor_direccion)} target="_blank" rel="noreferrer">
                   {r.proveedor_direccion}
                 </a>
               )}
             </li>
           )}
           {r.proveedor_telefono && (!botones || diceMas || telefonos.length === 0) && (
-            <li className="flex items-start gap-2">
-              <Phone aria-hidden className="mt-0.5 size-4 shrink-0 text-texto-suave" />
+            <li className="flex items-center gap-2 sm:items-start">
+              <Phone aria-hidden className="size-4 sm:mt-0.5 shrink-0 text-texto-suave" />
               <span className="tabular">
                 {(diceMas || telefonos.length === 0) && <span>{r.proveedor_telefono}</span>}
                 {!botones && telefonos.length > 0 && (
@@ -202,7 +207,7 @@ function TarjetaRecojo({ recojo: r, conductor, cuentaId }: { recojo: CompraParaR
                     {telefonos.map((t, i) => (
                       <Fragment key={t.numero}>
                         {i > 0 && ' / '}
-                        <a className="whitespace-nowrap text-acento hover:underline" href={`tel:${t.numero}`}>
+                        <a className="inline-flex min-h-11 items-center whitespace-nowrap text-acento hover:underline sm:min-h-0" href={`tel:${t.numero}`}>
                           {t.texto}
                         </a>
                       </Fragment>
@@ -227,10 +232,10 @@ function TarjetaRecojo({ recojo: r, conductor, cuentaId }: { recojo: CompraParaR
             </li>
           )}
           {r.recojo !== 'DEJADO' && (
-            <li className="flex items-start gap-2">
-              <FileText aria-hidden className="mt-0.5 size-4 shrink-0 text-texto-suave" />
+            <li className="flex items-center gap-2 sm:items-start">
+              <FileText aria-hidden className="size-4 sm:mt-0.5 shrink-0 text-texto-suave" />
               {r.guia ? (
-                <Link className="font-medium text-acento hover:underline" href={`/compras/guia/${r.guia.id}`} target="_blank" prefetch={false}>
+                <Link className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0" href={`/compras/guia/${r.guia.id}`} target="_blank" prefetch={false}>
                   Guía de remisión {r.guia.numero} (PDF)
                 </Link>
               ) : (

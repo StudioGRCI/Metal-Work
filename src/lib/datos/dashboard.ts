@@ -32,15 +32,21 @@ import {
 } from 'lucide-react'
 
 import type { TonoIndicador } from '@/components/ui/indicador'
+import { controlDeFacturas } from '@/lib/datos/adquisiciones'
 import { leerListaDeCodigos, sumarCodigosDeDiseno } from '@/lib/datos/codigos-internos'
+import { loQueNoLlego } from '@/lib/datos/compras-incompletas'
 import { codigosDeDiseno, etapasDeCodigo, planosDeCodigo } from '@/lib/datos/diseno-codigos'
 import { listarGastoPorCodigo } from '@/lib/datos/gasto-por-codigo'
+import { facturasQueNoSePagan } from '@/lib/datos/lo-que-falta'
 import { pendientesGlobales } from '@/lib/datos/pendientes-globales'
+import { reposicionDeStock } from '@/lib/datos/reposicion'
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { consolidado, sumaEnLaCaja } from '@/lib/dominio/caja'
 import { CODIGO_SIN_AVANCE, costoDelCodigo, enlaceCodigo } from '@/lib/dominio/codigos-internos'
 import { faltaDelServicio } from '@/lib/dominio/detraccion'
+import { conLoQueSePaga, loQueSeDebe } from '@/lib/dominio/por-pagar'
 import { estadoDeReporte } from '@/lib/dominio/reporte-diario'
+import { decirReposicion, repartirReposicion } from '@/lib/dominio/reposicion'
 import { ESTADOS_RQ_ABIERTOS, type TipoRequerimiento } from '@/lib/dominio/requerimientos'
 import { esperaDeGerencia } from '@/lib/dominio/subcontratos'
 import { tardanzasDelMes } from '@/lib/datos/rrhh'
@@ -189,20 +195,6 @@ const marcasDeHoy = (c: Contexto) =>
     return r.data ?? []
   })
 
-const bajoMinimo = (c: Contexto) =>
-  c.una('minimo', async () => {
-    const [minimos, existencias] = await Promise.all([
-      todasLasFilas(() => c.supabase.from('materiales').select('id, stock_minimo').not('stock_minimo', 'is', null).eq('activo', true), ['id']),
-      todasLasFilas(() => c.supabase.from('v_existencias_materiales').select('material_id, existencia'), ['material_id']),
-    ])
-    fallo(minimos)
-    fallo(existencias)
-    const saldo = new Map(existencias.data.map((e) => [e.material_id, num(e.existencia)]))
-    const conSaldo = existencias.data.filter((e) => num(e.existencia) > 0).length
-    // Como en el kardex: cuenta el que tiene kardex y quedó por debajo de su mínimo.
-    const bajo = minimos.data.filter((m) => saldo.has(m.id) && (saldo.get(m.id) ?? 0) < num(m.stock_minimo)).length
-    return { bajo, conSaldo }
-  })
 
 // ── El catálogo de cifras ───────────────────────────────────────────────────
 
@@ -288,18 +280,33 @@ const CIFRAS = {
   },
 
   // Almacén
-  bajo_minimo: {
+  por_reponer: {
     ruta: '/almacen/kardex',
+    // La misma cuenta, con las mismas palabras, que Reposición y el Kardex.
     calcular: async (c) => {
-      const { bajo } = await bajoMinimo(c)
-      return { titulo: 'Bajo su stock mínimo', valor: String(bajo), pie: bajo > 0 ? 'materiales por reponer' : 'todo sobre su mínimo', icono: AlertTriangle, tono: bajo > 0 ? 'peligro' : 'exito' }
+      const { porReponer, yaVienen, sinContar } = repartirReposicion(await reposicionDeStock())
+      const aparte = [
+        yaVienen.length > 0 && decirReposicion('ya-viene', yaVienen.length),
+        sinContar.length > 0 && decirReposicion('sin-contar', sinContar.length),
+      ].filter(Boolean)
+      // Supervisión general no tiene Reposición en su menú: ve lo mismo en el Kardex.
+      const enMenu = rutasDeTrabajo(c.perfil.permisos, c.perfil.rol.codigo === 'ADMIN', c.perfil.rol.codigo)
+      return {
+        titulo: 'Por reponer',
+        valor: String(porReponer.length),
+        pie: aparte.length > 0 ? aparte.join(' · ') : porReponer.length > 0 ? 'no llegan a su mínimo' : 'todo sobre su mínimo',
+        ...(enMenu.has('/almacen/reposicion') ? { href: '/almacen/reposicion' } : {}),
+        icono: AlertTriangle,
+        tono: porReponer.length > 0 ? 'peligro' : aparte.length > 0 ? 'neutro' : 'exito',
+      }
     },
   },
   materiales_con_saldo: {
     ruta: '/almacen/kardex',
     calcular: async (c) => {
-      const { conSaldo } = await bajoMinimo(c)
-      return { titulo: 'Materiales con saldo', valor: String(conSaldo), pie: 'en los cuatro almacenes', icono: Boxes }
+      const r = await c.supabase.from('v_existencias_materiales').select('material_id', { count: 'exact', head: true }).gt('existencia', 0)
+      fallo(r)
+      return { titulo: 'Materiales con saldo', valor: String(r.count ?? 0), pie: 'en los cuatro almacenes', icono: Boxes }
     },
   },
   salidas_del_mes: {
@@ -337,6 +344,7 @@ const CIFRAS = {
           .join(' · '),
         icono: Clock,
         tono: oc.length > 0 ? 'aviso' : 'neutro',
+        ...(oc.length > 0 ? { href: '/compras/ordenes?ver=gerencia' } : {}),
       }
     },
   },
@@ -383,6 +391,7 @@ const CIFRAS = {
         pie: atrasadas > 0 ? plural(atrasadas, 'atrasado', 'atrasados') : 'ninguno atrasado',
         icono: Wrench,
         tono: atrasadas > 0 ? 'aviso' : 'neutro',
+        ...(atrasadas > 0 ? { href: '/compras/servicios?ver=atrasadas' } : {}),
       }
     },
   },
@@ -565,33 +574,45 @@ const CIFRAS = {
   por_pagar: {
     ruta: '/tesoreria/por-pagar',
     calcular: async (c) => {
-      const [r, espera] = await Promise.all([
+      const [r, boletas, partes] = await Promise.all([
         todas((d, h) => c.supabase.from('v_cuentas_pagar').select('id, moneda, total, saldo, fecha_vencimiento').gt('saldo', 0).order('id').range(d, h)),
-        unaVez('facturas_en_espera'),
+        unaVez('compras_con_boleta_por_pagar'),
+        unaVez('partes_con_boleta_por_pagar'),
       ])
-      fallo(r)
-      fallo(espera)
-      // La que espera a Contabilidad pudo pagarse fuera: no suma hasta que lo diga (migración 20261022175000).
-      const esperan = new Set((espera.data ?? []).map((e) => e.adquisicion_id))
-      const filas = (r.data ?? []).filter((f) => !esperan.has(f.id))
-      const vencidas = filas.filter((f) => f.fecha_vencimiento && f.fecha_vencimiento < c.hoy).length
-      const enSoles = filas.filter((f) => f.moneda !== 'USD')
-      const saldoPen = enSoles.reduce((n, f) => n + num(f.saldo), 0)
-      const parte = parteDe(saldoPen, enSoles.reduce((n, f) => n + num(f.total), 0))
+      for (const lectura of [r, boletas, partes]) fallo(lectura)
+      const facturas = r.data ?? []
+      const ids = facturas.flatMap((f) => (f.id ? [f.id] : []))
+      // Lo que Logística dijo que ya no llega no se paga: baja la boleta, y la factura que lo cobra espera su nota.
+      const [noSePagan, control, noLlegan] = await Promise.all([
+        facturasQueNoSePagan(ids),
+        controlDeFacturas(ids),
+        loQueNoLlego((boletas.data ?? []).flatMap((b) => (b.id ? [b.id] : []))),
+      ])
+      // El mismo cálculo que la pantalla: la que espera a Contabilidad o a Gerencia no suma, y las OC con boleta sí.
+      const { documentos, vencidos } = loQueSeDebe({
+        facturas: facturas.map((f) => ({ ...f, control: control.get(f.id ?? '') })),
+        boletas: (boletas.data ?? []).map((b) => conLoQueSePaga(b, noLlegan.get(b.id ?? ''))),
+        partes: partes.data ?? [],
+        noSePagan,
+        hoy: c.hoy,
+      })
+      const enSoles = documentos.filter((d) => d.moneda !== 'USD')
+      const saldoPen = enSoles.reduce((n, d) => n + d.monto, 0)
+      const parte = parteDe(saldoPen, enSoles.reduce((n, d) => n + d.total, 0))
       return {
         titulo: 'Por pagar',
         ...soles(
           saldoPen,
-          filas.filter((f) => f.moneda === 'USD').reduce((n, f) => n + num(f.saldo), 0),
+          documentos.filter((d) => d.moneda === 'USD').reduce((n, d) => n + d.monto, 0),
           [
-            vencidas > 0 ? plural(vencidas, 'factura vencida', 'facturas vencidas') : plural(filas.length, 'factura', 'facturas'),
-            parte === null ? null : `falta pagar el ${porcentaje(parte)} de ${enSoles.length === 1 ? 'esa factura' : 'esas facturas'}`,
+            vencidos > 0 ? plural(vencidos, 'vencido', 'vencidos') : plural(documentos.length, 'documento', 'documentos'),
+            parte === null ? null : `falta pagar el ${porcentaje(parte)} de ${enSoles.length === 1 ? 'ese documento' : 'esos documentos'}`,
           ]
             .filter(Boolean)
             .join(' · '),
         ),
         icono: Banknote,
-        tono: vencidas > 0 ? 'peligro' : 'neutro',
+        tono: vencidos > 0 ? 'peligro' : 'neutro',
       }
     },
   },
@@ -674,7 +695,7 @@ const CIFRAS = {
   },
   // Contabilidad las carga en Adquisiciones (migración 20261020171000).
   guias_del_mes: {
-    ruta: '/adquisiciones',
+    ruta: '/adquisiciones?situacion=todas',
     calcular: async (c) => {
       const r = await c.supabase
         .from('guias_remision_compra')
@@ -694,7 +715,7 @@ const CIFRAS = {
       const n = codigos.filter((k) => k.etapas > 0 && k.etapas_terminadas < k.etapas).length
       const vencidas = codigos.filter((k) => k.etapas_vencidas > 0).length
       return {
-        titulo: 'Códigos en curso',
+        titulo: 'Con etapas por terminar',
         valor: String(n),
         pie: vencidas > 0 ? `${vencidas} con etapas vencidas` : 'ninguno con etapas vencidas',
         icono: CalendarClock,
@@ -739,7 +760,7 @@ const CIFRAS = {
       const n = codigos.filter((k) => k.etapas > 0 && k.etapas_terminadas < k.etapas).length
       const vencidas = codigos.filter((k) => k.etapas_vencidas > 0).length
       return {
-        titulo: 'Códigos en curso',
+        titulo: 'Con etapas por terminar',
         valor: String(n),
         pie: vencidas > 0 ? `${vencidas} con etapas vencidas` : 'ninguno con etapas vencidas',
         icono: CalendarClock,
@@ -1080,7 +1101,7 @@ type ClaveCifra = keyof typeof CIFRAS
  */
 const CIFRAS_POR_PUESTO: Record<string, { titulo: string; cifras: ClaveCifra[] }> = {
   REQUERIMIENTOS: { titulo: 'Requerimientos', cifras: ['rq_abiertos', 'rq_por_comprar', 'vehiculos_en_planta', 'gasto_por_codigo'] },
-  ALMACENERO: { titulo: 'Almacén', cifras: ['rq_en_compra', 'bajo_minimo', 'materiales_con_saldo', 'salidas_del_mes'] },
+  ALMACENERO: { titulo: 'Almacén', cifras: ['rq_en_compra', 'por_reponer', 'materiales_con_saldo', 'salidas_del_mes'] },
   COMPRADOR: { titulo: 'Logística', cifras: ['oc_por_aprobar', 'en_recojo', 'os_abiertas', 'compras_del_mes'] },
   CONDUCTOR: { titulo: 'Tus recojos', cifras: ['por_recoger', 'en_camino', 'dejadas_del_mes'] },
   GERENTE: { titulo: 'Códigos internos', cifras: ['codigos_en_trabajo', 'costo_de_codigos', 'facturado_y_cobrado', 'codigos_por_completar'] },
@@ -1092,7 +1113,7 @@ const CIFRAS_POR_PUESTO: Record<string, { titulo: string; cifras: ClaveCifra[] }
   PORTERO: { titulo: 'Portería hoy', cifras: ['entraron_hoy', 'salieron_hoy', 'tardanzas_de_hoy'] },
   MANTENIMIENTO: { titulo: 'Equipos de la planta', cifras: ['averias_por_atender', 'equipos_parados', 'equipos_con_observacion', 'equipos_en_el_padron'] },
   SUPERVISOR: { titulo: 'Tu área', cifras: ['reportes_del_mes', 'planos_del_area', 'rq_abiertos'] },
-  SUPERVISOR_GENERAL: { titulo: 'Seguimiento', cifras: ['seguimiento_en_curso', 'rq_abiertos', 'vehiculos_en_planta', 'bajo_minimo'] },
+  SUPERVISOR_GENERAL: { titulo: 'Seguimiento', cifras: ['seguimiento_en_curso', 'rq_abiertos', 'vehiculos_en_planta', 'por_reponer'] },
   VENDEDOR: { titulo: 'Ventas', cifras: ['cotizaciones_en_gerencia', 'aprobadas_del_mes', 'clientes'] },
   // Las mismas cifras de Ventas, pero de todo el equipo (`deVentas`).
   GERENTE_COMERCIAL: { titulo: 'Ventas', cifras: ['cotizaciones_en_gerencia', 'aprobadas_del_mes', 'clientes'] },

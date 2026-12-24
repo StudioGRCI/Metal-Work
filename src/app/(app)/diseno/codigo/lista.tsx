@@ -5,17 +5,21 @@ import { LineaLoQueDebeDiseno } from '@/components/codigo-interno/lo-que-debe-di
 import { AvisoSinImagenes, MiniaturaDelCodigo } from '@/components/codigo-interno/miniatura-del-codigo'
 import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { Paginacion } from '@/components/estructura/paginacion'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { SinDatos } from '@/components/ui/tabla'
-import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
+import { Tarjeta } from '@/components/ui/tarjeta'
 import { codigosDeDiseno, dxfDeCodigo, otPorCodigo, type CodigoDeDiseno, type DxfDeCodigo, type OtDeCodigo } from '@/lib/datos/diseno-codigos'
 import { imagenesDeCodigos } from '@/lib/datos/imagenes-de-codigo'
-import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
+import { codigosConOtSinPlanos, codigosConPlanoVencido, loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { esUnidadDeDiseno, llaveParecido } from '@/lib/dominio/codigos-internos'
-import { VISTAS_DISENO, VISTAS_SEGUIMIENTO, enlaceDisenoCodigo, enlaceSeguimientoCodigo, type VistaDiseno } from '@/lib/dominio/diseno-codigos'
+import { VISTAS_DISENO, VISTAS_SEGUIMIENTO, enlaceDisenoCodigo, enlaceSeguimientoCodigo, otYaTermino, type VistaDiseno } from '@/lib/dominio/diseno-codigos'
 import { ESTADO_OT, definir } from '@/lib/dominio/estados'
+import { areasSinSuPlano } from '@/lib/dominio/lo-que-debe-diseno'
+import { paginaPedida } from '@/lib/dominio/paginas'
 import { nombreDeUnidadOCodigo, nombreVaTenue } from '@/lib/dominio/unidades'
 import { fecha, parteDe, porcentaje } from '@/lib/format'
 
@@ -25,6 +29,9 @@ import { AbrirCodigo } from './formularios'
 type Fila = CodigoDeDiseno & { ot: OtDeCodigo | null; dxf: number }
 
 type Filtro = { valor: string; etiqueta: string; cumple: (c: Fila) => boolean }
+
+/** Cuántos códigos se pintan por página, como en Códigos internos. */
+const POR_PAGINA = 50
 
 /** Los filtros de cada lista: primero lo que espera por Diseño. */
 const FILTROS: Record<VistaDiseno, Filtro[]> = {
@@ -39,7 +46,7 @@ const FILTROS: Record<VistaDiseno, Filtro[]> = {
   ],
   etapas: [
     { valor: 'vencidas', etiqueta: 'Con etapas vencidas', cumple: (c) => c.etapas_vencidas > 0 },
-    { valor: 'en-curso', etiqueta: 'En curso', cumple: (c) => c.etapas > 0 && c.etapas_terminadas < c.etapas },
+    { valor: 'en-curso', etiqueta: 'Con etapas por terminar', cumple: (c) => c.etapas > 0 && c.etapas_terminadas < c.etapas },
     { valor: 'sin', etiqueta: 'Sin etapas', cumple: (c) => c.etapas === 0 },
   ],
   dxf: [
@@ -97,22 +104,39 @@ export async function ListaDeCodigosDeDiseno({
   const ruta = seguimiento ? '/seguimiento' : `/diseno/${vista}`
   const enlace = seguimiento ? enlaceSeguimientoCodigo : enlaceDisenoCodigo
   const q = typeof params.q === 'string' ? params.q.trim() : ''
-  const filtros = FILTROS[vista]
-  const filtro = filtros.find((f) => f.valor === params.ver) ?? null
-
   // Almacén y Supervisión (seguimiento) no leen la OT: no se pregunta, para no
   // decirles «Sin OT todavía» de una unidad que sí la tiene.
   const veOt = !seguimiento && completo
-  const [codigosSueltos, ots, dxf] = await Promise.all([
+  // Quien solo consulta no abre códigos nuevos ni entra a la pantalla de Diseño.
+  const consulta = seguimiento || soloLectura
+  // Lo que Diseño debe en planos, solo en su lista de Planos. Si no se puede
+  // leer, su pastilla no sale —con (0) diría que no falta nada— y la lista lo dice.
+  const debePlanos = vista === 'planos' && !consulta && completo
+  const leerParaFiltrar = (leer: () => Promise<ReadonlySet<string>>) =>
+    debePlanos
+      ? leer().catch((e: unknown) => {
+          console.error('[diseno] los planos que debe Diseño:', e)
+          return null
+        })
+      : Promise.resolve(null)
+  const [codigosSueltos, ots, dxf, conPlanoVencido, conOtSinPlanos] = await Promise.all([
     codigosDeDiseno(),
     veOt ? otPorCodigo() : Promise.resolve(new Map<string, OtDeCodigo>()),
     vista === 'dxf' && !seguimiento ? dxfDeCodigo(null) : Promise.resolve([]),
+    leerParaFiltrar(codigosConPlanoVencido),
+    leerParaFiltrar(codigosConOtSinPlanos),
   ])
+  const sinLeerLoQueDebe = debePlanos && (!conPlanoVencido || !conOtSinPlanos)
+  const filtros: Filtro[] = [
+    ...(conPlanoVencido ? [{ valor: 'vencidos', etiqueta: 'Con un plano vencido', cumple: (c: Fila) => conPlanoVencido.has(c.codigo) }] : []),
+    ...(conOtSinPlanos ? [{ valor: 'ot-sin-planos', etiqueta: 'OT abierta sin planos', cumple: (c: Fila) => conOtSinPlanos.has(c.codigo) }] : []),
+    ...FILTROS[vista],
+    ...(veOt ? [{ valor: 'terminados', etiqueta: 'Terminados y entregados', cumple: (c: Fila) => otYaTermino(c.ot) }] : []),
+  ]
+  const filtro = filtros.find((f) => f.valor === params.ver) ?? null
   const dxfPorCodigo = new Map<string, number>()
   for (const d of dxf) dxfPorCodigo.set(d.codigo, (dxfPorCodigo.get(d.codigo) ?? 0) + 1)
   const archivosDe = (codigo: string): DxfDeCodigo[] => dxf.filter((d) => d.codigo === codigo)
-  // Quien solo consulta no abre códigos nuevos ni entra a la pantalla de Diseño.
-  const consulta = seguimiento || soloLectura
   const todos = ordenarPorIngresoDeOt(codigosSueltos.map((c) => ({ ...c, ot: ots.get(c.codigo) ?? null, dxf: dxfPorCodigo.get(c.codigo) ?? 0 })))
   const llave = llaveParecido(q)
   const palabras = palabrasDeBusqueda(q)
@@ -126,7 +150,13 @@ export async function ListaDeCodigosDeDiseno({
           coincide(palabras, [c.codigo, c.unidad, c.ot?.numero, c.ot?.cliente]),
       )
     : todos
-  const codigos = filtro ? buscados.filter(filtro.cumple) : buscados
+  // De entrada, lo que está en curso; al buscar, en todos: quien escribe un
+  // código entregado lo está pidiendo. Sin leer la OT no se sabe cuál terminó.
+  const deEntrada = veOt && !q ? { etiqueta: 'En curso', cumple: (c: Fila) => !otYaTermino(c.ot) } : { etiqueta: 'Todos', cumple: () => true }
+  const filtrados = buscados.filter(filtro ? filtro.cumple : deEntrada.cumple)
+  const paginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA))
+  const pagina = Math.min(paginaPedida(params.pagina), paginas)
+  const codigos = filtrados.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
   // Lo que Diseño le debe a cada unidad (plan 6.1), solo en sus propias listas:
   // el seguimiento es de Almacén y del Gerente de producción, que el plan no
   // nombra, y Gerencia en Archivos DXF solo descarga. Si no se puede leer, cada
@@ -148,6 +178,27 @@ export async function ListaDeCodigosDeDiseno({
   // Cuando la mitad ya la tiene, las demás filas guardan su ancho en el monitor: los códigos quedan en columna.
   const conHueco = codigos.filter((c) => imagenes?.has(c.codigo)).length * 2 >= codigos.length
 
+  // La búsqueda que no encontró nada puede ser de una unidad nueva: se ofrece abrirla.
+  const sinEncontrar = buscados.length === 0
+  const vacio =
+    todos.length === 0
+      ? {
+          titulo: 'Todavía no hay códigos internos',
+          texto: consulta
+            ? 'Aparecen aquí apenas Diseño cargue algo para una unidad o un área pida con su código.'
+            : 'Escribe el código de la unidad en «Abrir un código nuevo», aquí abajo, y ábrelo para empezar.',
+        }
+      : !q && !filtro
+        ? { titulo: 'Ningún código en curso', texto: 'Los de una OT que ya terminó están en «Terminados y entregados».' }
+        : {
+            titulo: 'Ningún código con esta búsqueda o filtro',
+            texto: !sinEncontrar
+              ? `Quita el filtro con «${deEntrada.etiqueta}».`
+              : consulta
+                ? 'Borra la búsqueda con «Limpiar».'
+                : 'Borra la búsqueda con «Limpiar». Si es una unidad nueva, ábrela con su código aquí abajo.',
+          }
+
   return (
     <>
       <EncabezadoPagina
@@ -159,7 +210,7 @@ export async function ListaDeCodigosDeDiseno({
       {/* 20 px entre los bloques, 12 entre el buscador y sus filtros y entre las
           fichas de la lista (la escala de la skill diseno; entrega 5). */}
       <div className="space-y-5">
-        {seguimiento ? (
+        {seguimiento && (
           <PastillaFiltro
             ruta={ruta}
             clave="vista"
@@ -168,13 +219,6 @@ export async function ListaDeCodigosDeDiseno({
             etiqueta="Qué mirar de cada código"
             opciones={VISTAS_SEGUIMIENTO.map((v) => ({ valor: v.valor === 'etapas' ? null : v.valor, etiqueta: v.etiqueta }))}
           />
-        ) : soloLectura ? null : (
-          <Tarjeta>
-            <TarjetaCabecera titulo="Abrir un código" ayuda="Para una unidad nueva, escribe su código interno tal cual: aparece en la lista apenas cargues algo." />
-            <TarjetaCuerpo>
-              <AbrirCodigo codigos={todos.map((c) => c.codigo)} vista={vista} />
-            </TarjetaCuerpo>
-          </Tarjeta>
         )}
 
         <div className="space-y-3">
@@ -186,28 +230,21 @@ export async function ListaDeCodigosDeDiseno({
             activo={filtro?.valor ?? null}
             etiqueta="Qué códigos mostrar"
             opciones={[
-              { valor: null, etiqueta: `Todos (${buscados.length})` },
+              { valor: null, etiqueta: `${deEntrada.etiqueta} (${buscados.filter(deEntrada.cumple).length})` },
               ...filtros.map((f) => ({ valor: f.valor, etiqueta: `${f.etiqueta} (${buscados.filter(f.cumple).length})` })),
             ]}
           />
+          {sinLeerLoQueDebe && (
+            <p className="text-xs text-texto-suave" data-sin-lo-que-debe="">
+              No se pudo leer qué planos están vencidos o faltan: recarga la pantalla para poder filtrarlos.
+            </p>
+          )}
           {imagenes === null && <AvisoSinImagenes />}
         </div>
 
         {codigos.length === 0 ? (
           <Tarjeta>
-            <SinDatos
-              enTabla={false}
-              titulo={todos.length === 0 ? 'Todavía no hay códigos internos' : 'Ningún código con esta búsqueda o filtro'}
-              descripcion={
-                todos.length === 0
-                  ? consulta
-                    ? 'Aparecen aquí apenas Diseño cargue algo para una unidad o un área pida con su código.'
-                    : 'Escribe el código de la unidad arriba y ábrelo para empezar.'
-                  : consulta
-                    ? 'Borra la búsqueda o quita el filtro con «Todos».'
-                    : 'Borra la búsqueda o quita el filtro con «Todos». Si es una unidad nueva, ábrela con su código arriba.'
-              }
-            />
+            <SinDatos enTabla={false} titulo={vacio.titulo} descripcion={vacio.texto} />
           </Tarjeta>
         ) : (
           <ul className="space-y-3">
@@ -220,7 +257,7 @@ export async function ListaDeCodigosDeDiseno({
                         <MiniaturaDelCodigo imagen={imagenes?.get(c.codigo)} hueco={conHueco} />
                         <Nombre c={c} veOt={veOt} />
                       </div>
-                      <Resumen c={c} vista={vista} />
+                      <Resumen c={c} vista={vista} faltaPlano={false} />
                     </div>
                     {vista === 'dxf' && c.dxf > 0 && (
                       <div className="mt-3">
@@ -243,7 +280,7 @@ export async function ListaDeCodigosDeDiseno({
                           <MiniaturaDelCodigo imagen={imagenes?.get(c.codigo)} hueco={conHueco} />
                           <Nombre c={c} veOt={veOt} />
                         </div>
-                        <Resumen c={c} vista={vista} />
+                        <Resumen c={c} vista={vista} faltaPlano={debe === 'sin-leer' || areasSinSuPlano(debe?.get(c.codigo)).length > 0} />
                       </div>
                     </Link>
                     {/* Fuera del enlace: dentro, el lector leía los cinco puntos como parte de su nombre. */}
@@ -256,10 +293,22 @@ export async function ListaDeCodigosDeDiseno({
             ))}
           </ul>
         )}
+
+        <Paginacion ruta={ruta} pagina={pagina} paginas={paginas} total={filtrados.length} porPagina={POR_PAGINA} params={params} />
+
+        {/* Debajo: arriba, con su botón lleno, se tomaba por el buscador de la lista. */}
+        {!consulta && (
+          <SeccionDesplegable titulo="Abrir un código nuevo" abierta={sinEncontrar}>
+            <AbrirCodigo key={sinEncontrar ? q : ''} codigos={todos.map((c) => c.codigo)} vista={vista} inicial={sinEncontrar && pareceCodigo(q) ? q : ''} />
+          </SeccionDesplegable>
+        )}
       </div>
     </>
   )
 }
+
+/** «PLA_SR_O4_1_26/28» sí; «toyota» o «transportes andinos» no: solo lo primero se propone como código nuevo. */
+const pareceCodigo = (texto: string) => /\d/.test(texto) && !/\s/.test(texto)
 
 /**
  * Primero las OT abiertas, en el orden en que entraron; después los códigos
@@ -321,7 +370,12 @@ function Nombre({ c, veOt }: { c: Fila; veOt: boolean }) {
   )
 }
 
-function Resumen({ c, vista }: { c: Fila; vista: VistaDiseno }) {
+function Resumen({ c, vista, faltaPlano }: {
+  c: Fila
+  vista: VistaDiseno
+  /** Si un área todavía espera su plano, o no se pudo saber: los cargados llegaron, pero «todos» no se afirma. */
+  faltaPlano: boolean
+}) {
   if (vista === 'dxf') {
     return c.dxf === 0 ? (
       <span className="text-xs text-texto-suave">Sin DXF</span>
@@ -336,7 +390,13 @@ function Resumen({ c, vista }: { c: Fila; vista: VistaDiseno }) {
     return (
       <span className="flex flex-wrap items-center gap-2 text-xs text-texto">
         {c.planos} {c.planos === 1 ? 'plano' : 'planos'}
-        {c.planos_por_recibir > 0 ? <Insignia tono="aviso">{c.planos_por_recibir} por recibir</Insignia> : <Insignia tono="exito">Todos recibidos</Insignia>}
+        {c.planos_por_recibir > 0 ? (
+          <Insignia tono="aviso">{c.planos_por_recibir} por recibir</Insignia>
+        ) : faltaPlano ? (
+          <Insignia>{c.planos === 1 ? 'Recibido' : 'Recibidos'}</Insignia>
+        ) : (
+          <Insignia tono="exito">Todos recibidos</Insignia>
+        )}
       </span>
     )
   }
@@ -349,7 +409,7 @@ function Resumen({ c, vista }: { c: Fila; vista: VistaDiseno }) {
   }
   if (c.etapas === 0) return <span className="text-xs text-texto-suave">Sin etapas</span>
   return (
-    <span className="flex flex-col items-end gap-1 text-xs text-texto">
+    <span className="flex flex-col items-start gap-1 text-xs text-texto sm:items-end">
       <span>
         {c.etapas_terminadas} de {c.etapas} {c.etapas === 1 ? 'terminada' : 'terminadas'}{' '}
         <span className="tabular text-texto-suave">({porcentaje(parteDe(c.etapas_terminadas, c.etapas))})</span>

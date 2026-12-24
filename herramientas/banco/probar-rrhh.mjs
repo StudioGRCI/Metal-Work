@@ -114,6 +114,8 @@ async function registrar(pagina, p, entrada, salida) {
   comprobar(((await pagina.locator('tbody tr', { hasText: tarde.dni }).textContent()) ?? '').includes('Soldador homologado'), 'la corrección se ve')
 
   await pagina.goto(`${BASE}/rrhh/tardanzas`, { waitUntil: 'networkidle' })
+  // La regla va plegada: se abre para cambiarla.
+  await pagina.locator('summary', { hasText: 'Cambiar la regla' }).click()
   await pagina.locator('#regla-tolerancia').fill('0')
   await pagina.locator('#regla-veces').fill('3')
   await pagina.locator('#regla-porcentaje').fill('5')

@@ -169,7 +169,8 @@ const CASOS = [
   { puesto: 'almacen', ruta: '/requerimientos/atencion', nombre: 'Atención (Almacén)', monto: false, maxRenglones: 2 },
   { puesto: 'logistica', ruta: '/requerimientos/atencion', nombre: 'Atención (Logística)', monto: false, maxRenglones: 2, unPrimario: true },
   // Reposición lleva un solo botón por fila («Cambiar»): se mira que sea ficha.
-  { puesto: 'almacen', ruta: '/almacen/reposicion', nombre: 'Reposición', monto: false, maxRenglones: 1, sinRenglon: true },
+  // En «Todos»: «Por reponer» puede salir vacía si nada con kardex falta.
+  { puesto: 'almacen', ruta: '/almacen/reposicion?vista=todos', nombre: 'Reposición', monto: false, maxRenglones: 1, sinRenglon: true },
   { puesto: 'mantenimiento', ruta: '/equipos', nombre: 'Equipos (Mantenimiento)', monto: false, maxRenglones: 1 },
   { puesto: 'almacen', ruta: '/equipos', nombre: 'Equipos (Almacén)', monto: false, maxRenglones: 1 },
 ]
@@ -222,7 +223,7 @@ try {
         // Antes, entre 768 y 1279, un botón por renglón (revisión de diseño).
         const apilados = conMandos.filter((f) => f.mandos.length >= 3 && f.renglones >= f.mandos.length)
         comprobar(apilados.length === 0, `${caso.nombre} 1024: ninguna fila de tres o más botones con uno por renglón (${apilados.map((f) => `${f.texto}: ${f.renglones}`).join(' | ')})`)
-        await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\//g, '_')}-${caso.puesto}-1024.png`) })
+        await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\W/g, '_')}-${caso.puesto}-1024.png`) })
       }
       if (caso.unPrimario) {
         // «Generar OC» y «Lo estoy comprando» juntos: uno solo es primario.
@@ -249,7 +250,7 @@ try {
         // «Entregar con faltante» suman más que los 356 px de la ficha.
         const apilados = conMandos.filter((f) => f.mandos.length >= 2 && f.renglones >= f.mandos.length && f.cabrian)
         comprobar(apilados.length === 0, `${caso.nombre} 390: ninguna fila con sus botones uno debajo del otro (${apilados.map((f) => f.texto).join(' | ')})`)
-        await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\//g, '_')}-390.png`), fullPage: true })
+        await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\W/g, '_')}-390.png`), fullPage: true })
       }
       // En el monitor el monto va en su columna, bajo «Monto total» (OC) o «Monto
       // sin IGV» (OS); en la ficha, con su «total» o su «sin IGV» al lado.
@@ -263,7 +264,7 @@ try {
         comprobar(conAnular.every((f) => f.ultimoEsAnular && f.anularSinBorde), `${caso.nombre} ${w}: «Anular» va al final y sin borde`)
       }
       comprobar(errores.length === 0, `${caso.nombre} ${w}: sin errores en la consola${errores.length ? ` (${errores[0]})` : ''}`)
-      if (w === 1440) await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\//g, '_')}-1440.png`) })
+      if (w === 1440) await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\W/g, '_')}-1440.png`) })
       await contexto.close()
     }
   }
