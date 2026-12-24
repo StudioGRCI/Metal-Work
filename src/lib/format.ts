@@ -173,6 +173,14 @@ export function hora(valor: string | Date | null | undefined) {
   )
 }
 
+/** La hora como la dice `fechaHora`, «01:39 p. m.»: donde el día ya está dicho y la misma pantalla muestra las dos. */
+export function horaDelDia(valor: string | Date | null | undefined) {
+  if (!valor) return '—'
+  const d = typeof valor === 'string' ? new Date(valor) : valor
+  if (Number.isNaN(d.getTime())) return '—'
+  return espaciosNormales(d.toLocaleTimeString('es-PE', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' }))
+}
+
 /** El mes de una planilla o un periodo de la base (`2026-09-01`), como «09/2026». */
 export function periodo(valor: string | null | undefined) {
   const partes = valor ? /^(\d{4})-(\d{2})/.exec(valor.trim()) : null

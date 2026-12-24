@@ -256,8 +256,8 @@ const CASOS = [
   ['admin', '/personal', 'Buscar personal', 'q', 'ventas.bus@banco.test', 'ventas.bus@banco.test'],
   ['gerencia', '/codigos-internos', 'Buscar código interno', 'q', `qa bus ${sello}`, CODIGO],
   ['requerimientos', '/requerimientos/gasto-por-codigo', 'Buscar código interno', 'q', `qa_bus_${sello}`, CODIGO],
-  ['logistica', '/compras/servicios', 'Buscar por código interno', 'codigo', CODIGO.toLowerCase(), SERVICIO],
-  ['gerencia', '/subcontratos', 'Buscar por código interno', 'codigo', CODIGO.toLowerCase(), SUBCONTRATO],
+  ['logistica', '/compras/servicios', 'Buscar una orden de servicio', 'q', CODIGO.toLowerCase(), SERVICIO],
+  ['gerencia', '/subcontratos', 'Buscar subcontrato o contratista', 'q', CODIGO.toLowerCase(), SUBCONTRATO],
   ['sup.mtz', '/almacen/stock', 'Buscar en el stock', 'q', `angulo ${sello}`, MATERIAL],
 ]
 
@@ -301,12 +301,12 @@ for (const ancho of [390, 1280]) {
   {
     const { pagina } = await sesion('gerencia')
     await pagina.goto(`${BASE}/subcontratos?estado=todos`, { waitUntil: 'networkidle' })
-    await buscar(pagina, 'Buscar por código interno', 'codigo', 'qa')
+    await buscar(pagina, 'Buscar subcontrato o contratista', 'q', 'qa')
     await pagina.getByRole('button', { name: 'Limpiar' }).click()
-    await pagina.waitForURL((u) => !new URL(u).searchParams.has('codigo'), { timeout: 15000 }).catch(() => {})
+    await pagina.waitForURL((u) => !new URL(u).searchParams.has('q'), { timeout: 15000 }).catch(() => {})
     const params = new URL(pagina.url()).searchParams
-    comprobar(!params.has('codigo') && params.get('estado') === 'todos', `Subcontratos: «Limpiar» deja estado=todos y quita el código (${pagina.url().replace(BASE, '')})`)
-    comprobar((await pagina.getByRole('searchbox', { name: 'Buscar por código interno' }).inputValue()) === '', 'Subcontratos: la caja queda vacía después de «Limpiar»')
+    comprobar(!params.has('q') && params.get('estado') === 'todos', `Subcontratos: «Limpiar» deja estado=todos y quita lo buscado (${pagina.url().replace(BASE, '')})`)
+    comprobar((await pagina.getByRole('searchbox', { name: 'Buscar subcontrato o contratista' }).inputValue()) === '', 'Subcontratos: la caja queda vacía después de «Limpiar»')
   }
 
   // El Kardex de Almacén: el material con su buscador y la unidad, que se

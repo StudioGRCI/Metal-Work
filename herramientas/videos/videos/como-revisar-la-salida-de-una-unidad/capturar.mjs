@@ -17,7 +17,7 @@
 import { abrir, cenido, cerrar, entrar, formatoPedido } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const PLACA = 'G9K284' // de los datos de demostración del banco
+const PLACA = 'G9K-284' // de los datos de demostración del banco, como la escribe la pantalla
 const PEDIDO = 'Sale la plataforma entregada: revisar que la factura esté cobrada.'
 const RESPUESTA = 'Cobrada por completo; puede salir.'
 const COTIZADO = 38940 // lo que cuesta la cotización de ese código en la demostración, y lo que ya se cobró

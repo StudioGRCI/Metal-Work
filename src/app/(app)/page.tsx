@@ -553,7 +553,8 @@ async function OrdenesDelTaller({ perfil }: { perfil: PerfilSesion }) {
                                     title={costo.codigo ? `El costo del código ${costo.codigo}, el mismo de Códigos internos` : undefined}
                                     data-costo-orden={costo.pen}
                                   >
-                                    {moneda(costo.pen)}
+                                    {/* Como en «Códigos con movimiento»: sin nada cargado no se dice «S/ 0.00». */}
+                                    {costo.pen > 0 ? moneda(costo.pen) : 'Sin costo'}
                                   </span>
                                   {costo.margenPct !== null && (
                                     <span className={cn('block', costo.margenPct < 0 ? 'text-peligro' : 'text-texto-suave')}>

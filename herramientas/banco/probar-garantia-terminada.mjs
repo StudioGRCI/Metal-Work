@@ -324,7 +324,9 @@ let registroId = null
   const fila = pagina.locator('tbody tr', { hasText: CODIGO_OT })
   await fila.first().waitFor({ timeout: 15000 }).catch(() => {})
   const situacion = limpio(await fila.locator('[data-garantia-salida]:visible').first().innerText().catch(() => ''))
-  comprobar(situacion.includes('terminada, falta Tesorería'), `la fila dice «${situacion}»`)
+  // Lo que detiene la salida con el trabajo hecho va aparte, en la insignia ámbar.
+  const detiene = limpio(await fila.locator('[data-falta-para-salir]:visible').first().innerText().catch(() => ''))
+  comprobar(situacion.endsWith('· terminada') && detiene === 'Falta Tesorería', `la fila dice «${situacion}» y «${detiene}»`)
   comprobar(await fila.getByRole('button', { name: 'Marcar salida' }).isDisabled(), 'sin el visto de Tesorería sigue sin salir')
   await pagina.goto(`${BASE}/vehiculos/${registroId}`, { waitUntil: 'networkidle' })
   const dato = limpio(await pagina.locator('[data-garantia-salida]').innerText().catch(() => ''))

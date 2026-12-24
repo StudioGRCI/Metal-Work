@@ -2,14 +2,15 @@
  * El V°B° de los pasos de verificación de la ficha y quién observó el reporte
  * (migración 20261129100000), con la cuenta de cada puesto, en 1440 y 390:
  *
- *   1. sup.prd ve «Verificación (N por marcar)» en la tarjeta del código en
- *      Planos y etapas (y no en la de un código sin pasos), y
- *      la pestaña «Verificación» en el seguimiento del código; sus casillas de
- *      Producción se tocan y las de Maestranza no. Un toque pone el V°B° en la
- *      base, con su cuenta como autor, y la casilla lo nombra por su puesto.
- *   2. sup.mtz ve en «Te toca» los pasos que esperan su V°B°, marca la
- *      columna de Maestranza del mismo paso; las de Producción no se le dejan
- *      tocar. En un código sin pasos, la pestaña lo dice sin contradecirse.
+ *   1. sup.prd ve en Planos y etapas la bandeja «Esperan tu V°B°» con el código
+ *      y sus pasos, y «Verificación (N por marcar)» en la tarjeta del código (y
+ *      no en la de un código sin pasos), y la pestaña «Verificación» en el
+ *      seguimiento; sus casillas de Producción se tocan, y de las de Maestranza
+ *      lee si faltan. Un toque pone el V°B° en la base, con su cuenta como
+ *      autor, y la casilla lo nombra por su puesto.
+ *   2. sup.mtz ve en «Te toca» los pasos que esperan su V°B° y marca la
+ *      columna de Maestranza del mismo paso; el visto de Producción lo lee bajo
+ *      el paso. En un código sin pasos, la pestaña lo dice sin contradecirse.
  *   3. sup.acb no tiene la pestaña ni el botón, y por su dirección le sale
  *      «Etapas».
  *   4. Gerencia ve los dos V°B° en Códigos internos › Ficha, sin casillas que
@@ -155,13 +156,32 @@ const sinDesborde = (pagina) =>
 const rutaVerificacion = `/seguimiento/codigo?${new URLSearchParams({ codigo: ficha.codigo, vista: 'verificacion' })}`
 const casilla = (pagina, area) =>
   pagina.getByRole('button', { name: `Visto bueno de Supervisión de ${area}, paso ${ficha.numero}`, exact: true })
+/** La fila del paso, tal como se lee: lo que está escondido a ese ancho no cuenta. */
+const filaDelPaso = async (pagina) =>
+  ((await pagina.locator('main tr', { has: pagina.getByRole('cell', { name: String(ficha.numero), exact: true }) }).first().innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ')
+/** Lo que dice de este código la bandeja «Esperan tu V°B°» de Planos y etapas, y adónde lleva su botón. */
+const enLaBandeja = async (pagina, codigo) => {
+  const fila = pagina.locator(`[data-por-verificar] [data-codigo-por-verificar="${codigo}"]`)
+  if ((await fila.count()) !== 1) return null
+  return { texto: (await fila.innerText()).replace(/\s+/g, ' '), va: await fila.getByRole('link', { name: /Marcar los pasos/ }).getAttribute('href') }
+}
 
 // 1. Producción
 for (const ancho of [1440, 390]) {
   const { pagina, contexto, errores } = await entrar('sup.prd', ancho)
   const faltanPrd = Number((await uno(
     `select count(*) filter (where not avance_1) as n from public.ot_verificaciones where orden_id = $1`, [ficha.orden])).n)
+  await ir(pagina, '/planos')
+  const arriba = await enLaBandeja(pagina, ficha.codigo)
+  comprobar(arriba?.texto.includes(`${faltanPrd} ${faltanPrd === 1 ? 'paso' : 'pasos'} por marcar`) && arriba.va === `${rutaVerificacion}#seccion-elegida`,
+    `${ancho} · «Esperan tu V°B°» lo dice arriba y lleva a sus pasos (${JSON.stringify(arriba)})`)
+  const antesDeLaLista = await pagina.evaluate(() => {
+    const y = (s) => document.querySelector(s)?.getBoundingClientRect().top ?? NaN
+    return y('[data-por-verificar]') < y('main [data-codigo]')
+  })
+  comprobar(antesDeLaLista, `${ancho} · la bandeja va antes de la lista de códigos`)
   await ir(pagina, `/planos?q=${encodeURIComponent(ficha.codigo)}`)
+  comprobar((await pagina.locator('[data-por-verificar]').count()) === 0, `${ancho} · con búsqueda no sale la bandeja`)
   const boton = pagina.locator(`[data-codigo="${ficha.codigo}"]`).getByRole('link', { name: `Verificación (${faltanPrd} por marcar)` })
   comprobar((await boton.count()) === 1, `${ancho} · sup.prd ve «Verificación (${faltanPrd} por marcar)» en la tarjeta del código`)
   if (sinPasos) {
@@ -173,7 +193,7 @@ for (const ancho of [1440, 390]) {
   await ir(pagina, rutaVerificacion)
   comprobar((await pagina.getByRole('link', { name: 'Verificación' }).count()) >= 1, `${ancho} · la pestaña «Verificación» está en el seguimiento del código`)
   comprobar(await casilla(pagina, 'Producción').isEnabled(), `${ancho} · su casilla de Producción se puede tocar`)
-  comprobar(await casilla(pagina, 'Maestranza').isDisabled(), `${ancho} · la de Maestranza no`)
+  comprobar((await casilla(pagina, 'Maestranza').count()) === 0 && /falta/i.test(await filaDelPaso(pagina)), `${ancho} · la de Maestranza no sale: se lee que falta («${await filaDelPaso(pagina)}»)`)
   comprobar(await sinDesborde(pagina), `${ancho} · nada se sale de costado`)
   await pagina.screenshot({ path: `${CAPTURAS}/verificacion-produccion-${ancho}-antes.png`, fullPage: true })
   if (ancho === 1440) {
@@ -232,6 +252,7 @@ for (const ancho of [1440, 390]) {
       await pagina.waitForURL((u) => u.pathname === '/planos', { timeout: 30000 })
       await pagina.waitForSelector('main h1')
       for (const codigo of [ficha.codigo, sinPasos]) {
+        comprobar(Boolean(await enLaBandeja(pagina, codigo)), `390 · ${codigo} está en «Esperan tu V°B°»`)
         const enLista = pagina.locator(`[data-codigo="${codigo}"]`).getByRole('link', { name: /^Verificación \(\d+ por marcar\)$/ })
         comprobar((await enLista.count()) === 1, `390 · con dos códigos, «Te toca» lleva a Planos y ${codigo} está en «Por hacer» con su botón`)
       }
@@ -243,7 +264,8 @@ for (const ancho of [1440, 390]) {
   }
 
   await ir(pagina, rutaVerificacion)
-  comprobar(await casilla(pagina, 'Producción').isDisabled(), '390 · sup.mtz no toca la casilla de Producción')
+  comprobar((await casilla(pagina, 'Producción').count()) === 0 && (await filaDelPaso(pagina)).includes('Producción: Supervisor de producción ·'),
+    `390 · sup.mtz lee el visto de Producción bajo el paso, sin su casilla («${await filaDelPaso(pagina)}»)`)
   await casilla(pagina, 'Maestranza').click()
   await pagina.waitForFunction(
     (nombre) => document.querySelector(`button[aria-label="${nombre}"]`)?.getAttribute('aria-pressed') === 'true',
@@ -274,10 +296,10 @@ for (const ancho of [1440, 390]) {
 {
   const { pagina, contexto, errores } = await entrar('gerencia', 1440)
   await ir(pagina, `/codigos-internos/detalle?${new URLSearchParams({ codigo: ficha.codigo, vista: 'ficha' })}`)
-  const filaDelPaso = pagina.locator('tr', { has: casilla(pagina, 'Producción') })
-  comprobar((await filaDelPaso.getByText('Supervisor de producción ·').count()) === 1 && (await filaDelPaso.getByText('Supervisor de maestranza ·').count()) === 1,
+  const loQueLee = await filaDelPaso(pagina)
+  comprobar(loQueLee.includes('Supervisor de producción ·') && loQueLee.includes('Supervisor de maestranza ·'),
     `1440 · Gerencia ve los dos V°B° del paso ${ficha.numero} por su puesto`)
-  comprobar(await casilla(pagina, 'Producción').isDisabled() && (await casilla(pagina, 'Maestranza').isDisabled()), '1440 · Gerencia no toca las casillas')
+  comprobar((await pagina.getByRole('button', { name: /Visto bueno de Supervisión/ }).count()) === 0, '1440 · a Gerencia no le sale ninguna casilla')
   await pagina.getByText('Verificación y funcionamiento').first().scrollIntoViewIfNeeded()
   await pagina.screenshot({ path: `${CAPTURAS}/verificacion-gerencia-1440.png`, fullPage: true })
   comprobar(errores.length === 0, `1440 · Gerencia sin errores en la consola ${errores.join(' | ')}`)

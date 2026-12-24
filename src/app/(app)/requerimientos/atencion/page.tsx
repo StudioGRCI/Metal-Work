@@ -23,15 +23,21 @@ import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
 import { compraConUnidadPorConfirmar, esperasDeRequerimientos, reglasDeMateriales, type EsperaDelRequerimiento } from '@/lib/datos/reglas-entre-areas'
 import { cargarRequerimientos, catalogoParaRequerimiento, type MaterialParaRequerimiento, type RequerimientoListado } from '@/lib/datos/requerimientos'
 import { stockEnAlmacen, type MaterialEnStock } from '@/lib/datos/stock-almacen'
+import { loQueNoLlego } from '@/lib/dominio/cuenta-del-insumo'
 import { ESTADO_METRADO, FRENO_DEL_RQ, frenaElRq, frenoDelRq, listaDeItems, queFaltaDelFreno } from '@/lib/dominio/metrado-rq'
 import {
   esGastoOperativo,
   estadoDelRequerimiento,
+  ETAPA_AVANCE_RQ,
   GASTO_OPERATIVO,
+  laCompraQuedoCorta,
   leTocaAtender,
+  LLEGO_AL_ALMACEN,
   loTieneQuienAtiende,
+  partesDelInsumo,
   quienAtiende,
   tipoDeRequerimiento,
+  yaLlegoTodo,
   type CompraDe,
 } from '@/lib/dominio/requerimientos'
 import { REGLAS_DE_MATERIALES } from '@/lib/dominio/seguir-sin-esperar'
@@ -45,7 +51,7 @@ import { AvanceDelRequerimiento, CompraDelInsumo, EntregaDelInsumo, MaterialDelI
 import { ConAvisos } from './avisos'
 import { NotasDeLasEntregas } from './notas-de-entregas'
 import { AvisoDeLasNotas } from './responder-nota'
-import { EntregarConFaltante, PasoRequerimiento, RevisarStock, type StockDelSistema } from './controles'
+import { EntregarConFaltante, PasoRequerimiento, RevisarStock, type InsumoSinLlegar, type StockDelSistema } from './controles'
 import { PorComprar, type GrupoPorComprar } from './por-comprar'
 
 export const metadata = { title: 'Atención de requerimiento' }
@@ -578,6 +584,26 @@ function Fila({
         (!l.orden_compra || l.compra_rechazada) &&
         !frenados.includes(l),
     )
+  // «Listo en almacén» le avisa al área que venga: manda solo cuando el sistema dice que ya llegó todo.
+  // Antes se puede igual (llegó sin que nadie lo marcara), y su ventana dice qué falta.
+  const partes = rq.lineas.map((l) => partesDelInsumo(l, rq.estado))
+  const yaEstaTodo = espera ? espera.espera === 'YA_LLEGO_TODO' : yaLlegoTodo(partes)
+  // Lo que no alcanzó en una orden y nadie compra todavía va aparte: no está por llegar.
+  const sinComprar = rq.lineas.filter((l) => l.aparte_por_comprar && (l.por_comprar ?? l.cantidad) > 0)
+  const sinLlegar: InsumoSinLlegar[] = yaEstaTodo
+    ? []
+    : loQueNoLlego(rq.lineas.map((l, i) => ({ insumo: l, partes: partes[i], yaEsta: LLEGO_AL_ALMACEN.includes(l.etapa ?? '') })).filter((x) => !sinComprar.includes(x.insumo))).map(
+        ({ insumo: l, cantidad: falta }) => {
+          const p = partesDelInsumo(l, rq.estado)
+          return {
+            item: l.item,
+            cantidad: falta,
+            unidad: l.unidad,
+            descripcion: l.descripcion,
+            etapa: p && laCompraQuedoCorta(l, p) ? 'No va en ninguna compra' : (ETAPA_AVANCE_RQ[l.etapa ?? '']?.etiqueta ?? null),
+          }
+        },
+      )
   const pasos = [
     [`Registrado ${fechaHora(rq.creado_en)}`, rq.fecha_requerida ? `se necesita el ${fecha(rq.fecha_requerida)}` : null].filter(Boolean).join(' · '),
     rq.revision_stock_en && rq.estado !== 'LISTO_EN_ALMACEN' && rq.estado !== 'ENTREGADO' ? `Almacén revisó ${fechaHora(rq.revision_stock_en)}` : null,
@@ -794,18 +820,15 @@ function Fila({
           {compra && rq.estado === 'SIN_STOCK' && (
             <PasoRequerimiento id={rq.id} numero={rq.numero} paso="en_atencion" variante={generaOc ? 'contorno' : undefined} />
           )}
-          {/* Con la revisión tardía al lado, lo que Almacén debe es revisar: «Listo» va con borde. */}
+          {/* Con la revisión tardía al lado, o con algo sin llegar, «Listo» va con borde. */}
           {recibe && (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION') && (
             <PasoRequerimiento
               id={rq.id}
               numero={rq.numero}
               paso="listo"
-              variante={revisionTardia ? 'contorno' : undefined}
-              sinComprar={rq.lineas.flatMap((l) =>
-                l.aparte_por_comprar && (l.por_comprar ?? l.cantidad) > 0
-                  ? [{ texto: `${cantidad(l.por_comprar ?? l.cantidad)} ${l.unidad} de ${l.descripcion}` }]
-                  : [],
-              )}
+              variante={revisionTardia || !yaEstaTodo || sinComprar.length > 0 ? 'contorno' : undefined}
+              sinLlegar={sinLlegar}
+              sinComprar={sinComprar.map((l) => ({ texto: `${cantidad(l.por_comprar ?? l.cantidad)} ${l.unidad} de ${l.descripcion}` }))}
             />
           )}
           {despacha && rq.estado === 'LISTO_EN_ALMACEN' && (porSacar?.length === 0 ? (

@@ -5,10 +5,12 @@ import { FotosDelRecojo, NoSeLogroRecoger } from '@/components/compras/evidencia
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { cargarRecojos, type CompraParaRecojo } from '@/lib/datos/logistica'
-import { RECOJO_COMPRA } from '@/lib/dominio/logistica'
+import { plazosDeCompras } from '@/lib/datos/plazos-compras'
+import { RECOJO_COMPRA, VALIDACION_INGRESO, sigueObservada } from '@/lib/dominio/logistica'
 import { cantidad, fecha, fechaHora } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -39,7 +41,14 @@ export default async function PaginaGestionCompras() {
   const porProgramar = compras.filter((c) => c.recojo === 'POR_RECOGER' && !c.en_lista)
   const enLista = compras.filter((c) => c.recojo === 'POR_RECOGER' && c.en_lista).sort((a, b) => (a.lugar ?? 0) - (b.lugar ?? 0))
   const enCamino = compras.filter((c) => c.recojo === 'EN_RECOJO' || c.recojo === 'RECOGIDO')
-  const dejadas = compras.filter((c) => c.recojo === 'DEJADO')
+  // La observada deja de estarlo cuando llegó lo que faltaba, como en Órdenes de compra.
+  const conNota = compras.filter((c) => c.recojo === 'DEJADO' && c.validacion === 'OBSERVADO')
+  const plazos = await plazosDeCompras(conNota.map((c) => c.id)).catch((e: unknown) => {
+    console.error(e)
+    return null
+  })
+  const observadas = new Set(conNota.filter((c) => sigueObservada(c, Boolean(plazos?.get(c.id)?.completa_en))).map((c) => c.id))
+  const dejadas = compras.filter((c) => c.recojo === 'DEJADO').sort((a, b) => Number(observadas.has(b.id)) - Number(observadas.has(a.id)))
   const sinGuia = [...enLista, ...enCamino].filter((c) => !c.guia).length
 
   return (
@@ -65,6 +74,20 @@ export default async function PaginaGestionCompras() {
           <span className="tabular font-semibold text-texto">{enCamino.length}</span> en camino ·{' '}
           <span className={sinGuia > 0 ? 'tabular font-semibold text-aviso' : 'tabular font-semibold text-texto'}>{sinGuia}</span> sin guía de
           remisión · <span className="tabular font-semibold text-texto">{porProgramar.length}</span> por programar
+          {observadas.size > 0 && (
+            <>
+              {' · '}
+              {puede(perfil, ['compras.crear', 'compras.ver']) ? (
+                <Link href="/compras/ordenes?ver=observadas" className="font-medium text-peligro underline underline-offset-2" data-observadas>
+                  <span className="tabular font-semibold">{observadas.size}</span> {observadas.size === 1 ? 'observada' : 'observadas'} por Almacén en 7 días
+                </Link>
+              ) : (
+                <span className="font-medium text-peligro" data-observadas>
+                  <span className="tabular font-semibold">{observadas.size}</span> {observadas.size === 1 ? 'observada' : 'observadas'} por Almacén en 7 días
+                </span>
+              )}
+            </>
+          )}
         </p>
 
         <section className="space-y-3" aria-labelledby="titulo-por-programar">
@@ -122,22 +145,30 @@ export default async function PaginaGestionCompras() {
         )}
 
         {dejadas.length > 0 && (
-          <section className="space-y-3" aria-labelledby="titulo-dejadas">
-            <h2 id="titulo-dejadas" className="text-base font-semibold text-texto">
-              Dejadas en almacén esta semana <span className="tabular text-texto-suave">({dejadas.length})</span>
-            </h2>
-            {dejadas.map((c) => (
-              <TarjetaGestion key={c.id} compra={c} quien={quien} cuantas={0} />
-            ))}
-          </section>
+          // Ya no esperan nada del conductor: plegadas, para que lo que falta recoger quede a la vista.
+          <SeccionDesplegable
+            id="dejadas"
+            titulo={`Dejadas en almacén esta semana (${dejadas.length})`}
+            descripcion={
+              observadas.size > 0
+                ? `${observadas.size === 1 ? '1 observada' : `${observadas.size} observadas`} por Almacén, con lo que anotó.`
+                : undefined
+            }
+          >
+            <div className="space-y-3">
+              {dejadas.map((c) => (
+                <TarjetaGestion key={c.id} compra={c} quien={quien} cuantas={0} observada={observadas.has(c.id)} />
+              ))}
+            </div>
+          </SeccionDesplegable>
         )}
       </div>
     </>
   )
 }
 
-function TarjetaGestion({ compra: c, quien, cuantas }: { compra: CompraParaRecojo; quien: Quien; cuantas: number }) {
-  const estado = RECOJO_COMPRA[c.recojo]
+function TarjetaGestion({ compra: c, quien, cuantas, observada = false }: { compra: CompraParaRecojo; quien: Quien; cuantas: number; observada?: boolean }) {
+  const estado = observada ? VALIDACION_INGRESO.OBSERVADO : RECOJO_COMPRA[c.recojo]
   const pendiente = c.recojo === 'POR_RECOGER'
   // La devolvió el conductor y Logística no la volvió a programar desde entonces
   // (si la programó y después la sacó ella de la lista, no es «devuelta»).
@@ -174,6 +205,11 @@ function TarjetaGestion({ compra: c, quien, cuantas }: { compra: CompraParaRecoj
       <TarjetaCuerpo className="space-y-4">
         {/* El conductor la devolvió: el porqué, para volver a programarla. */}
         {pendiente && <NoSeLogroRecoger compra={c} />}
+        {observada && c.observaciones.length > 0 && (
+          <p className="text-sm text-peligro" data-observado-por-almacen>
+            <span className="font-medium">Almacén anotó:</span> {c.observaciones.join(' · ')}
+          </p>
+        )}
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <ul className="space-y-1.5 text-sm text-texto">
             <li className="flex items-start gap-2">

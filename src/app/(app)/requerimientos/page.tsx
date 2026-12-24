@@ -5,6 +5,7 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Vistas } from '@/components/estructura/vistas'
+import { FiltrosPlegables } from '@/components/ui/filtros-plegables'
 import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { correccionesDe } from '@/lib/datos/correcciones'
@@ -254,6 +255,23 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
   const conPlazo = (href: string) => (plazo ? `${href}${href.includes('?') ? '&' : '?'}plazo=${plazo}` : href)
   // La pastilla de la fecha quita «para recoger» y «esperan tu sustento»: no se suman.
   const { ver: _ver, ...sinVer } = params
+  const vencidos = cuentasDePlazo?.get('vencidos') ?? 0
+  const porFecha = (
+    <PastillaFiltro
+      etiqueta="Por la fecha en que se necesita"
+      ruta="/requerimientos"
+      clave="plazo"
+      params={sinVer}
+      activo={plazo}
+      opciones={[
+        { valor: null, etiqueta: 'Cualquier fecha' },
+        ...(Object.keys(FILTROS_DE_PLAZO) as FiltroDePlazo[]).map((f) => ({
+          valor: f,
+          etiqueta: cuentasDePlazo ? `${FILTROS_DE_PLAZO[f]} (${cuentasDePlazo.get(f) ?? 0})` : FILTROS_DE_PLAZO[f],
+        })),
+      ]}
+    />
+  )
 
   return (
     <>
@@ -321,17 +339,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
 
       {!supervisaArea && !soloUno && !soloValidar && (
         <div className="space-y-3" data-buscador-rq>
-          <BuscadorSimple ruta="/requerimientos" etiqueta="Buscar por código interno" marcador="Código interno: OFICINA, PLA_SR_04…" clave="buscar" />
-          {areasDelApartado.length > 1 && (
-            <PastillaFiltro
-              etiqueta="Área que pidió"
-              ruta="/requerimientos"
-              clave="del"
-              params={sinVer}
-              activo={delArea ?? null}
-              opciones={[{ valor: null, etiqueta: 'Todas las áreas' }, ...areasDelApartado.map((a) => ({ valor: a.id, etiqueta: a.nombre }))]}
-            />
-          )}
+          <BuscadorSimple ruta="/requerimientos" etiqueta="Buscar por código interno" marcador="Código: OFICINA, PLA_SR_04…" clave="buscar" />
           {(buscar || areaBuscada) && (
             <p className="text-sm text-texto-suave" data-busqueda-rq>
               Solo los {[areaBuscada ? `de ${areaBuscada}` : null, buscar ? `con el código que lleva «${buscar}»` : null].filter(Boolean).join(' y ')}.{' '}
@@ -403,7 +411,7 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
               ? `El pedido ${pedidos[0].numero} de ${pedidos[0].area} espera que lo valides: Almacén ya lo revisó sin esperar.`
               : `El pedido ${pedidos[0].numero} de ${pedidos[0].area} espera que lo valides para pasar a Almacén.`
             : `${pedidos.length} pedidos de las áreas esperan que los valides${pedidosTarde.length > 0 ? `; ${pedidosTarde.length === 1 ? 'uno ya pasó' : `${pedidosTarde.length} ya pasaron`} a Almacén sin esperar` : ' para pasar a Almacén'}.`}{' '}
-          <Link href={conValidar} className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0">
+          <Link href={conValidar} className="flex min-h-11 items-center font-medium text-acento hover:underline sm:inline sm:min-h-0">
             {pedidos.length === 1 ? 'Ver solo ese' : 'Ver solo esos'}
           </Link>
         </p>
@@ -447,32 +455,37 @@ export default async function PaginaRequerimientos({ searchParams }: PageProps<'
         />
       )}
 
-      {!soloUno && !soloValidar && requerimientos.length > 0 && (
-        <PastillaFiltro
-          etiqueta="Por la fecha en que se necesita"
-          className="mb-3"
-          ruta="/requerimientos"
-          clave="plazo"
-          params={sinVer}
-          activo={plazo}
-          opciones={[
-            { valor: null, etiqueta: 'Cualquier fecha' },
-            ...(Object.keys(FILTROS_DE_PLAZO) as FiltroDePlazo[]).map((f) => ({
-              valor: f,
-              etiqueta: cuentasDePlazo ? `${FILTROS_DE_PLAZO[f]} (${cuentasDePlazo.get(f) ?? 0})` : FILTROS_DE_PLAZO[f],
-            })),
-          ]}
-        />
-      )}
-
-      {reporteDe && (
-        <ReportePorPeriodo
-          ruta="/requerimientos/reporte"
-          hoy={hoy}
-          filtros={{ tipo: reporteDe, ...(delArea ? { del: delArea } : {}), ...(buscar ? { buscar } : {}) }}
-          detalle={[areaBuscada ? `de ${areaBuscada}` : null, buscar ? `con el código que lleva «${buscar}»` : null].filter(Boolean).join(' y ') || null}
-          que={reporteDe === 'ADMINISTRACION' ? 'los requerimientos de oficina registrados' : 'los requerimientos de planta registrados'}
-        />
+      {/* El supervisor solo filtra por la fecha: queda a la vista. Los demás suman área y reporte, que en el
+          teléfono empujaban el primer requerimiento a la segunda pantalla. */}
+      {!soloUno && !soloValidar && supervisaArea && requerimientos.length > 0 && porFecha}
+      {!soloUno && !soloValidar && !supervisaArea && (requerimientos.length > 0 || delArea || plazo) && (
+        <FiltrosPlegables
+          activos={(delArea ? 1 : 0) + (plazo ? 1 : 0)}
+          etiqueta={reporteDe ? 'Área, fecha y reporte' : 'Área y fecha'}
+          nota={vencidos > 0 ? (vencidos === 1 ? '1 vencido' : `${vencidos} vencidos`) : null}
+          data-filtrar-rq
+        >
+          {areasDelApartado.length > 1 && (
+            <PastillaFiltro
+              etiqueta="Área que pidió"
+              ruta="/requerimientos"
+              clave="del"
+              params={sinVer}
+              activo={delArea ?? null}
+              opciones={[{ valor: null, etiqueta: 'Todas las áreas' }, ...areasDelApartado.map((a) => ({ valor: a.id, etiqueta: a.nombre }))]}
+            />
+          )}
+          {porFecha}
+          {reporteDe && (
+            <ReportePorPeriodo
+              ruta="/requerimientos/reporte"
+              hoy={hoy}
+              filtros={{ tipo: reporteDe, ...(delArea ? { del: delArea } : {}), ...(buscar ? { buscar } : {}) }}
+              detalle={[areaBuscada ? `de ${areaBuscada}` : null, buscar ? `con el código que lleva «${buscar}»` : null].filter(Boolean).join(' y ') || null}
+              que={reporteDe === 'ADMINISTRACION' ? 'los requerimientos de oficina registrados' : 'los requerimientos de planta registrados'}
+            />
+          )}
+        </FiltrosPlegables>
       )}
 
       {mostrados.length === 0 ? (

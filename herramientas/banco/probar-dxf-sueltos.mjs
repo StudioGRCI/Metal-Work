@@ -270,7 +270,8 @@ for (const [puesto, nombreArea] of [['sup.prd', 'Producción'], ['sup.acb', 'Aca
 // ------------------------------------------------ 5. Gerencia
 {
   const { pagina, contexto } = await entrar('gerencia')
-  await ir(pagina, '/diseno/dxf')
+  // «Con DXF»: la lista sale de a 50, y de entrada con todo lo que está en curso.
+  await ir(pagina, '/diseno/dxf?ver=con')
   const texto = limpio(await pagina.locator('body').innerText())
   // Los consulta desde la 20261126310000 (`diseno.ver_dxf`): los ve y descarga, sin subir ni abrir códigos.
   comprobar(!pagina.url().includes('sin-permiso') && texto.includes(`Cartelas y piso ${sello}`), `Gerencia consulta los DXF (${pagina.url().replace(BASE, '')})`)

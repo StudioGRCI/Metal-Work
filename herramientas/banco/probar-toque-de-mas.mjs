@@ -578,6 +578,8 @@ try {
     const despues = await hasta(async () => limpio(await tarjeta(s[1]).innerText()), (t) => /\bAnulada\b/.test(t))
     comprobar(/\bAnulada\b/.test(despues) && !/\bAprobada\b|puede encargar/.test(despues), 'la aprobada y después anulada deja de decir que se puede encargar')
     await abrir()
+    // La lista va plegada: se abre como la abre Gerencia.
+    await pagina.locator('summary', { hasText: 'Decididas en los últimos 30 días' }).click()
     const fila = limpio(await pagina.locator('tr', { hasText: s[1].numero }).first().innerText())
     comprobar(/\bAnulada\b/.test(fila) && fila.includes('El proveedor ya no puede hacerlo a tiempo') && !fila.includes('Gerente'), `y en «Decididas» dice quién la anuló y por qué («${fila}»)`)
     await comoPuesto('gerencia', [`select public.aprobar_orden_servicio($1)`, [s[3].id]])

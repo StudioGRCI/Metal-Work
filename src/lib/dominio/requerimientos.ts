@@ -242,7 +242,7 @@ export const ETAPA_AVANCE_RQ: Record<string, Def> = {
 export type PartesDelInsumo = { entregado: number; recoger: number; porLlegar: number; revisar: number }
 
 /** Las etapas en que lo comprado ya está en el almacén y se puede entregar. */
-const LLEGO_AL_ALMACEN = ['EN_KARDEX', 'EN_STOCK', 'LISTO_EN_ALMACEN', 'ENTREGADO']
+export const LLEGO_AL_ALMACEN: readonly string[] = ['EN_KARDEX', 'EN_STOCK', 'LISTO_EN_ALMACEN', 'ENTREGADO']
 
 export function partesDelInsumo(
   l: { cantidad: number; en_stock: number | null; etapa: string | null; entregado: number | null; llegado: number | null; sin_salida?: number | null; aparte_por_comprar?: boolean },

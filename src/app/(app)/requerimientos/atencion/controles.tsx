@@ -56,13 +56,18 @@ const PASO = {
   },
 } satisfies Record<Paso, unknown>
 
+/** Lo que el sistema todavía no cuenta en el almacén de un insumo, con dónde está. */
+export type InsumoSinLlegar = { item: number; cantidad: number; unidad: string | null; descripcion: string; etapa: string | null }
+
 /** Un botón por paso; cada uno abre su ventana con la nota y manda a la base. */
-export function PasoRequerimiento({ id, numero, paso, variante, sinComprar = [] }: {
+export function PasoRequerimiento({ id, numero, paso, variante, sinLlegar = [], sinComprar = [] }: {
   id: string
   numero: string
   paso: Paso
-  /** Con otro primario en la fila («Generar OC»), este va con borde. */
+  /** Con otro primario en la fila («Generar OC»), o si todavía no es su momento, este va con borde. */
   variante?: 'contorno'
+  /** Al dejar listo: lo que falta llegar, para que nadie avise al área antes de tiempo. */
+  sinLlegar?: InsumoSinLlegar[]
   /**
    * Lo que no alcanzó en una orden y todavía no compra ninguna otra: listo ya no se
    * compra, y la base pide decir por qué (`rq_marcar_listo_en_almacen`, migración 20270122120000).
@@ -88,10 +93,38 @@ export function PasoRequerimiento({ id, numero, paso, variante, sinComprar = [] 
         <Icono aria-hidden className="size-4" />
         {d.texto}
       </Boton>
-      <Ventana abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`${d.titulo} · ${numero}`} descripcion={cierra ? 'Al supervisor del área le llega el aviso para que venga a recoger lo que hay.' : d.descripcion} ancho="md">
+      <Ventana
+        abierta={abierta}
+        alCerrar={() => setAbierta(false)}
+        titulo={`${d.titulo} · ${numero}`}
+        descripcion={
+          sinLlegar.length > 0
+            ? `Al supervisor del área le llega el aviso para que venga a recoger ${cierra ? 'lo que hay' : 'todo el pedido'}: déjalo listo solo si ya está en el almacén.`
+            : cierra
+              ? 'Al supervisor del área le llega el aviso para que venga a recoger lo que hay.'
+              : d.descripcion
+        }
+        ancho="md"
+      >
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="paso" value={paso} />
+          {sinLlegar.length > 0 && (
+            <div className="rounded-[var(--radius-base)] border border-borde bg-superficie-2 px-3 py-2">
+              <p className="text-xs font-medium text-aviso">El sistema todavía no lo cuenta en el almacén</p>
+              <ul className="mt-1 space-y-0.5 text-sm text-texto" data-sin-llegar>
+                {sinLlegar.map((f) => (
+                  <li key={f.item}>
+                    <span className="tabular font-medium">
+                      {formatoCantidad(f.cantidad)} {f.unidad}
+                    </span>{' '}
+                    de {f.descripcion}
+                    {f.etapa && <span className="text-texto-suave"> · {f.etapa}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {cierra && (
             <div className="rounded-[var(--radius-base)] border border-borde bg-superficie-2 p-3 text-sm text-texto" data-sin-comprar>
               <p className="font-medium">Todavía falta comprar:</p>

@@ -72,7 +72,7 @@ export default async function PaginaPagosDeServicio() {
       <IrALaTarjetaDelAviso siNoEsta="El servicio del aviso ya no está en esta lista: se anuló o dejó de esperar pago." />
 
       <Tarjeta>
-        <TarjetaCabecera titulo="Por pagar" ayuda="Una orden a cuenta sigue aquí hasta que registres el pago que la cancela." />
+        <TarjetaCabecera titulo="Por pagar" ayuda="Una orden a cuenta sigue aquí hasta que registres el pago que la cancela. La detracción se deposita en la cuenta del proveedor en el Banco de la Nación, no en las otras." />
         <TarjetaCuerpo className="space-y-3">
           {porPagar.length === 0 ? (
             <div className="flex flex-col items-center py-8 text-center">
@@ -179,7 +179,6 @@ function Servicio({
               {/* El detalle ya dice cuánto va al proveedor y qué parte es, en soles; en dólares se repite en su moneda, que es la del voucher. */}
               Detracción {detraccion.detalle}.
               {m !== 'PEN' && saldo.alProveedor > 0 && ` Al proveedor se le pagan ${moneda(saldo.alProveedor, m)}.`}
-              {' '}La detracción va a la cuenta del proveedor en el Banco de la Nación.
             </p>
           )}
         </div>
@@ -250,6 +249,8 @@ function Servicio({
           <div className="flex flex-wrap items-center gap-2">
             {paga && !todoPagado && !sinTipoDeCambio && (
               <PagarServicio
+                // Lleno solo en la conforme, que es la que le toca: con las cinco llenas no se veía cuál.
+                principal={s.estado === 'CONFORME'}
                 ordenServicioId={s.id}
                 numero={s.numero ?? 'orden de servicio'}
                 proveedor={s.proveedor ?? 'Proveedor'}

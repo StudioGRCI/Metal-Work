@@ -66,7 +66,7 @@ export function ReglaDeClasificacion({
             ))}
           </dl>
           <p className="text-xs text-texto-suave">
-            La calcula el sistema con las órdenes de trabajo de cada cliente; no se escribe a mano. Cada OT que no está anulada, en borrador
+            La calcula el sistema con las órdenes de trabajo de cada cliente; no se escribe a mano. Cada OT que no está anulada, por aprobar
             ni es de garantía cuenta como una unidad, por su fecha.
             {veTodasLasCotizaciones ? '' : ' Las cotizaciones se cuentan solo las que tu puesto puede ver.'}
           </p>
