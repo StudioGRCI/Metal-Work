@@ -14,7 +14,7 @@ import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import type { DocumentoDeServicio } from '@/lib/datos/logistica'
 import { COMPROBANTES_DE_SERVICIO, etiquetaDocumentoServicio, TIPO_DOCUMENTO_SERVICIO } from '@/lib/dominio/adquisiciones'
 import { BUCKET_DOCUMENTOS_SERVICIO, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, hoyLima } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -74,6 +74,7 @@ export function ListaDocumentosServicio({
               documentoId={d.id}
               tipo={d.tipo}
               etiqueta={etiquetaDocumentoServicio(d)}
+              de={de}
               mueveElCambio={enOtraMoneda && d.tipo === 'FACTURA' && Boolean(d.fecha_emision)}
             />
           )}
@@ -228,16 +229,19 @@ function AnularDocumentoServicio({
   documentoId,
   tipo,
   etiqueta,
+  de,
   mueveElCambio,
 }: {
   documentoId: string
   tipo: string
   etiqueta: string
+  /** De qué OS y de qué proveedor es: tres OS del día pueden llevar su «Contrato». */
+  de: string
   /** Es la factura con fecha de una OS en otra moneda: sin ella la OS vuelve al cambio del día en que se emitió. */
   mueveElCambio: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(anularDocumentoServicio, () => setAbierta(false))
+  const { alEnviar, enviando, error } = useEnvio(anularDocumentoServicio, () => setAbierta(false), deLaFila(documentoId, `la anulación de «${etiqueta}» (${de})`))
   return (
     <>
       <button

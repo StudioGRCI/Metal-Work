@@ -1759,7 +1759,7 @@ function Factura({
                       monto={moneda(aManoDe(p.ordenCompraDeLaBoleta), m)}
                     />
                   )}
-                  {paga && !p.anulado_en && !deLaBoleta && <AnularPagoFactura pagoId={p.id} />}
+                  {paga && !p.anulado_en && !deLaBoleta && <AnularPagoFactura pagoId={p.id} etiqueta={`el pago del ${fecha(p.fecha)} por ${moneda(p.monto, m)}`} />}
                 </span>
               </li>
             )

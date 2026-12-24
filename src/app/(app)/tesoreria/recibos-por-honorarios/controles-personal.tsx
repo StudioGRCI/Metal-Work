@@ -15,7 +15,7 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoRxhPersonal } from '@/lib/archivos-rxh-personal'
 import { SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MAXIMO_MB_SUBCONTRATOS } from '@/lib/dominio/subcontratos'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
 
 import { anularPagoRxhPersonal, pagarRxhPersonal } from './acciones-personal'
@@ -161,13 +161,13 @@ function FormularioPago({
 }
 
 /** Anular un pago mal registrado, con su motivo: el recibo vuelve a quedar por pagar. */
-export function AnularPagoRxhPersonal({ pagoId, trabajadorId, numero }: { pagoId: string; trabajadorId: string; numero: string }) {
+export function AnularPagoRxhPersonal({ pagoId, trabajadorId, numero, persona }: { pagoId: string; trabajadorId: string; numero: string; persona: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(anularPagoRxhPersonal, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación del pago del recibo ${numero} de ${persona}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-pago-rxh={numero}>

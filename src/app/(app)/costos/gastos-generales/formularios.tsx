@@ -15,7 +15,7 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { avisoDeCajaPideAtencion, monedaDeCuenta, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
 import { anularGastoDelMes, registrarGastoDelMes } from './acciones'
 
@@ -185,14 +185,14 @@ export function NuevoGastoDelMes({ conceptos, cuentas, hoy, mes }: {
 }
 
 /** Anular con motivo. El gasto se queda en la lista, tachado, con quién y cuándo; `caja` dice qué pasa con lo suyo en la caja diaria. */
-export function AnularGastoDelMes({ id, nombre, caja }: { id: string; nombre: string; caja: string }) {
+export function AnularGastoDelMes({ id, nombre, monto, caja }: { id: string; nombre: string; monto: string; caja: string }) {
   const [abierta, setAbierta] = useState(false)
   // El botón se va con la anulación: lo que pasó lo dice la página.
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(anularGastoDelMes, (r) => {
     avisar(r.mensaje ?? null)
     setAbierta(false)
-  })
+  }, deLaFila(id, `la anulación de «${nombre}» por ${monto}`))
 
   return (
     <>

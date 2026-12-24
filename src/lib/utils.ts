@@ -16,3 +16,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function esUuid(texto: string | undefined | null): texto is string {
   return typeof texto === 'string' && UUID.test(texto)
 }
+
+/** Un texto largo, cortado para nombrarlo dentro de una frase. */
+export const enCorto = (texto: string, hasta = 60) => (texto.length > hasta ? `${texto.slice(0, hasta).trimEnd()}…` : texto)
