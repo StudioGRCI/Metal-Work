@@ -4,7 +4,6 @@ import { cache } from 'react'
 
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { porSumarAlRecibo } from '@/lib/datos/rxh-personal'
-import { unaVez } from '@/lib/datos/una-vez'
 import { DESCUENTOS_DESDE, descuentoSinElRecibo } from '@/lib/dominio/rrhh'
 import { createClient } from '@/lib/supabase/server'
 
@@ -429,7 +428,7 @@ export type PersonaAlCosto = {
  * El primer mes (`YYYY-MM-01`) cuya planilla de taller ajusta la mano de obra de
  * los códigos al cerrarse (`planilla_ajuste_desde()`): noviembre de 2026. Las de
  * antes quedan como registro. Es una fecha fija: no pide permiso. Una vez por
- * petición: la leen la pantalla de Planillas y el globo del menú.
+ * petición.
  */
 export const planillaAjusteDesde = cache(async (): Promise<string> => {
   const supabase = await createClient()
@@ -569,7 +568,8 @@ export type Permiso = {
  * lo restado en soles.
  */
 export async function listarPermisos(mes?: string): Promise<Permiso[]> {
-  const { data, error } = await unaVez('rrhh_permisos_con_estado', mes ? { p_mes: `${mes}-01` } : {})
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('rrhh_permisos_con_estado', mes ? { p_mes: `${mes}-01` } : {})
   if (error) throw new Error(`No se pudieron leer los permisos: ${error.message}`)
   return (data ?? []).flatMap((f) =>
     f.id && f.trabajador_id && f.fecha && f.creado_en

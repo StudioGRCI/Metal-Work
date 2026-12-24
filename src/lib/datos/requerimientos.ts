@@ -201,8 +201,6 @@ export async function cargarRequerimientos(
     /** Con PLANTA: true, solo el gasto operativo del área; false, solo los de antes de esa opción. */
     paraElArea?: boolean
     conEntregado?: boolean
-    /** Para contar, sin la fecha esperada: no lee si Logística la corrigió. */
-    sinFechaCorregida?: boolean
     /** Solo los que se necesitan entre estas fechas (YYYY-MM-DD, inclusive), del que vence primero al último. */
     necesitadoDesde?: string | null
     necesitadoHasta?: string
@@ -254,7 +252,7 @@ export async function cargarRequerimientos(
       opciones.conEntregado
         ? todasLasFilas(() => supabase.rpc('entregado_de_requerimientos', { p_ids: ids }), ['requerimiento_id', 'item'])
         : null,
-      opciones.sinFechaCorregida ? new Map() : fechasCorregidas(supabase, { oc: idsOc }),
+      fechasCorregidas(supabase, { oc: idsOc }),
       vueltos.length > 0
         ? supabase
             .from('requerimiento_lineas')

@@ -1,6 +1,6 @@
 /**
  * El menú cuenta lo que espera sin frenar la pantalla (supervisión del
- * 2026-12-23, punto 08). Con la base tardando 300 ms de más en cada consulta
+ * 2026-12-23, punto 08). Con la base tardando 1,2 s de más en cada consulta
  * (`PUT /demora`, que solo tiene el banco):
  *
  *   1. Con la cuenta de cada puesto, a 1440 × 760: el menú y el encabezado del
@@ -38,7 +38,8 @@ const NAVEGADOR =
   ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome', '/opt/pw-browsers/chromium'].find((r) => existsSync(r))
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const SOLO = process.env.SOLO?.split(',')
-const DEMORA_MS = 300
+// Con todas las cuentas en una consulta, 300 ms se iban antes de que la prueba mirara.
+const DEMORA_MS = 1200
 const PUESTOS = [
   'gerencia', 'gerencia.comercial', 'gerencia.produccion', 'administracion', 'almacen', 'logistica', 'mantenimiento',
   'conductor', 'contabilidad', 'diseno', 'colaborador', 'porteria', 'rrhh', 'requerimientos', 'ssoma', 'calidad',

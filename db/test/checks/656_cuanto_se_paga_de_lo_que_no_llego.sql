@@ -268,6 +268,11 @@ select pg_temp.como('tesoreria');
 select test.afirmar(not exists (select 1 from public.facturas_que_solo_cobran_lo_que_no_llego()), 'mientras quede algo por pagar, se cuenta');
 select pg_temp.pagar_factura('fa', 944), pg_temp.como('tesoreria');
 select test.afirmar((select array_agg(x.adquisicion_id) from public.facturas_que_solo_cobran_lo_que_no_llego() x) = array[pg_temp.id('fa')], 'pagado lo que llegó, ya no');
+-- El globo del menú y «Te toca» la descuentan igual: tiene saldo y no espera a Contabilidad, así que solo esta regla la saca.
+select test.afirmar(
+  (select (c.dato->>'vencidas')::int + (c.dato->>'resto')::int from public.cuentas_de_mi_puesto(array['facturas_por_pagar']) c)
+    = (select count(*) from public.v_cuentas_pagar v where v.saldo > 0
+         and v.id not in (select e.adquisicion_id from public.facturas_en_espera() e)) - 1, 'y el menú tampoco la cuenta');
 select pg_temp.como('comprador');
 select test.debe_fallar($$ select * from public.facturas_que_solo_cobran_lo_que_no_llego() $$, 'solo quien paga pregunta qué no se paga', 'No tienes permiso');
 -- 1180 con un descuento de 100: puede ser por lo que no llegó o por otra cosa. No se dice un monto.

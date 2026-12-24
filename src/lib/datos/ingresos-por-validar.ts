@@ -2,7 +2,6 @@ import 'server-only'
 
 import { diasEnEspera } from '@/lib/datos/dias-en-espera'
 import { fechasCorregidas } from '@/lib/datos/plazos-compras'
-import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 export type LineaPorValidar = {
@@ -56,7 +55,7 @@ export async function ingresosPorValidar(): Promise<{
   sinLeer: string[]
 }> {
   const db = await createClient()
-  const { data, error } = await unaVez('ingresos_por_validar')
+  const { data, error } = await db.rpc('ingresos_por_validar')
   // Sin la función todavía en la base (la pantalla salió antes que la
   // migración del conductor) no hay nada que validar; cualquier otro error sí
   // se muestra.

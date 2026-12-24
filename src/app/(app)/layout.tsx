@@ -23,7 +23,8 @@ export default async function LayoutAplicacion({ children }: LayoutProps<'/'>) {
   const perfil = await exigirSesion()
   const esAdmin = perfil.rol.codigo === 'ADMIN'
 
-  const [galletas, rutas] = await Promise.all([cookies(), rutasConCuenta(perfil)])
+  const galletas = await cookies()
+  const rutas = rutasConCuenta(perfil)
   // Los grupos que esta persona plegó: el menú sale así desde el servidor, sin saltar al hidratar.
   const plegado = leerPlegado(galletas.get(cookieDelMenu(perfil.rol.codigo))?.value)
 

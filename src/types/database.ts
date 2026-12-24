@@ -22370,6 +22370,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      cuentas_de_mi_puesto: {
+        Args: {
+          p_cuentas: string[] | null
+        }
+        Returns: {
+          cuenta: string | null
+          dato: Json | null
+          fallo: string | null
+        }[]
+      }
       cumplimiento_de_proveedores: {
         Args: {
           p_ids: string[] | null

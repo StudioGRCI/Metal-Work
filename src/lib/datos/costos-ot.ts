@@ -24,8 +24,9 @@ export const ESTADOS_DE_COSTO_CERRABLE = ['TERMINADA', 'ENTREGADA', 'FACTURADA']
  * Todas, de mil en mil: con el tope de 500 de antes, las terminadas de más
  * quedaban fuera sin aviso. Lee con el RLS de quien mira (`puede_ver_orden` y
  * `costos.ver` en `ot_cierres_costo`): quien la llama tiene que ver el costo,
- * o todas le saldrían sin cierre. Una vez por pedido (`cache`): la piden el
- * menú y la lista de la misma pantalla.
+ * o todas le saldrían sin cierre. El globo del menú las cuenta con la misma
+ * regla en la base (`costo_por_cerrar` de `cuentas_de_mi_puesto`): si cambia
+ * una, cambia la otra.
  */
 export const ordenesConCostoPorCerrar = cache(async (): Promise<string[]> => {
   // Devuelve los id de la más reciente a la más antigua, como la lista de órdenes.

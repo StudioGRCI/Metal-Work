@@ -1312,9 +1312,10 @@ en un check con `set local role authenticated`.
   cursor y lo bajado de la lista. Ni en el valor de un contexto que envuelva la
   pantalla: si cambia mientras algo de abajo todavía se carga, React tira lo que
   mandó el servidor y lo arma otra vez en el navegador; `PendientesDelMenu`
-  guarda las cuentas aparte y cada lista se suscribe. Una lectura que piden a la vez el menú y la
-  pantalla va con `unaVez` (`src/lib/datos/una-vez.ts`), que la hace una sola
-  vez por carga. Lo mira `probar-menu-cuenta-aparte.mjs`; una prueba que lee
+  guarda las cuentas aparte y cada lista se suscribe. Las cuentas salen todas de una sola
+  consulta (`cuentas_de_mi_puesto`, migración `20270126101500`): una cuenta
+  nueva lleva su `when` ahí y su lectura en `cuentas-del-menu.ts`, y la regla
+  que comparte con una lista se cambia en los dos lados. Lo mira `probar-menu-cuenta-aparte.mjs`; una prueba que lee
   globos espera antes a `nav[data-cuentas="contado"]`.
 
 - **Una lista de «lo que puede escribir» no sirve para decidir «lo que ve».**

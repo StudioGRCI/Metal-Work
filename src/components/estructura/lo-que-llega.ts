@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 
 /**
  * Cuánto se espera antes de decir que no se pudo. El servidor contesta antes de
- * eso, aunque sea que no pudo contar (`EMPEZAR_HASTA_MS` más lo que tarde su
+ * eso, aunque sea que no pudo contar (`PREGUNTAR_HASTA_MS` más lo que tarde su
  * última consulta); pasado, la respuesta se cortó en el camino —el teléfono se
  * quedó sin señal— y React no lo dice: la promesa queda sin contestar.
  */

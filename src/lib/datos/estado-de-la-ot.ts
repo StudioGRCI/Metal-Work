@@ -153,7 +153,8 @@ export type OtQueEsperaElActa = {
  *
  * Lee con el RLS de quien mira. El acta se lee con `ordenes.ver`
  * (`ver_ot_entregas`): quien la llama tiene que tenerlo, o toda entregada le
- * saldría sin acta. Una vez por pedido (`cache`): la piden el menú y la lista.
+ * saldría sin acta. El globo del menú las cuenta con la misma regla en la base
+ * (`ordenes_por_cerrar` de `cuentas_de_mi_puesto`): si cambia una, cambia la otra.
  */
 export const ordenesQueEsperanElActa = cache(async (): Promise<OtQueEsperaElActa[]> => {
   const supabase = await createClient()
