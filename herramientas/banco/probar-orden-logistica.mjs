@@ -117,7 +117,7 @@ const leerFilas = (pagina) =>
         ? mandos.reduce((suma, m) => suma + m.getBoundingClientRect().width, 0) + 8 * (mandos.length - 1) <= acciones.getBoundingClientRect().width
         : true
       const montos = [...tr.querySelectorAll('td, td *')].filter(
-        (el) => visible(el) && el.children.length === 0 && /(sin IGV|total)$/.test(el.textContent.trim()),
+        (el) => visible(el) && el.children.length === 0 && /(sin IGV|no lleva IGV|total)$/.test(el.textContent.trim()),
       ).length
       const textoMandos = mandos.map((m) => m.textContent.replace(/\s+/g, ' ').trim())
       const ultimo = mandos.at(-1)
@@ -161,7 +161,7 @@ const CASOS = [
   // Dos: desde #244 la OC atrasada suma «Motivo del atraso» y «Corregir fecha»; con cinco mandos (531 px) no caben en uno sin quitarle la columna a la orden.
   { puesto: 'logistica', ruta: '/compras/ordenes', nombre: 'Órdenes de compra', monto: true, maxRenglones: 2 },
   // La OS emitida lleva seis: «En ejecución», «Conforme», «Adjuntar documento»,
-  // «Código y detracción», «PDF» y «Anular». Antes, uno por renglón.
+  // «Corregir», «PDF» y «Anular». Antes, uno por renglón.
   { puesto: 'logistica', ruta: '/compras/servicios', nombre: 'Órdenes de servicio', monto: true, maxRenglones: 3, anular: true },
   { puesto: 'logistica', ruta: '/proveedores', nombre: 'Proveedores', monto: false, maxRenglones: 1 },
   { puesto: 'requerimientos', ruta: '/vehiculos', nombre: 'Vehículos', monto: false, maxRenglones: 1, anular: true },

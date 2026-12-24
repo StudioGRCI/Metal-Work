@@ -295,7 +295,9 @@ function FilaServicio({
         </p>
         {/* Por debajo de 768 px cada OS es una ficha (`apilada`): el monto y en qué va van aquí. */}
         <div className="mt-2 space-y-1 md:hidden">
-          <p className="tabular text-sm font-semibold text-texto">{moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')} sin IGV</p>
+          <p className="tabular text-sm font-semibold text-texto">
+            {`${moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')}${s.detraccion.lleva_igv ? ' sin IGV' : ', no lleva IGV'}`}
+          </p>
           <EnQueVa servicio={s} vigente={vigente} plazo={plazo} recorrido={recorrido} />
         </div>
       </TD>
@@ -303,7 +305,11 @@ function FilaServicio({
         <p className={s.codigo_interno ? 'tabular font-medium text-texto' : 'text-aviso'}>{s.codigo_interno ?? 'Sin código interno'}</p>
         {para && <p className="text-xs text-texto-suave">{para}</p>}
       </TD>
-      <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">{moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')}</TD>
+      <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">
+        {moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')}
+        {/* La columna dice «sin IGV»: de esta, ese es el total. */}
+        {!s.detraccion.lleva_igv && <span className="block text-xs text-texto-suave">Es el total</span>}
+      </TD>
       <TD className="hidden md:table-cell">
         <EnQueVa servicio={s} vigente={vigente} plazo={plazo} recorrido={recorrido} />
       </TD>
@@ -346,13 +352,17 @@ function FilaServicio({
               numero={s.numero}
               codigoInterno={s.codigo_interno}
               detraccion={s.detraccion}
+              monto={moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')}
               montoSinIgvPen={s.monto_pen}
               enDolares={s.moneda === 'USD'}
               tipos={tipos}
               codigos={codigos}
               cambiaCodigo={emite && abierta}
+              cambiaIgv={emite}
               detraccionFija={s.detraccion_fija}
               pagada={s.pagada === 'TODA'}
+              conPagos={s.pagada !== 'NADA'}
+              conforme={s.estado === 'CONFORME'}
             />
           )}
           {emite && s.aprobacion !== 'RECHAZADA' && abierta && (

@@ -190,7 +190,7 @@ const fila = (pagina, numero) => pagina.locator(`[data-subcontrato="${numero}"]`
 
   // La ficha dice lo mismo que la lista.
   await pagina.goto(`${BASE}/subcontratos/${pagado.id}`, { waitUntil: 'networkidle' })
-  const cuentas = limpio(await pagina.locator('[data-cuentas]').innerText().catch(() => ''))
+  const cuentas = limpio(await pagina.locator('dl[data-cuentas]').innerText().catch(() => ''))
   comprobar(cuentas.includes('Pagado en bruto') && cuentas.includes(importe(pagado.bruto)) && cuentas.includes('Saldo del contrato') && cuentas.includes(importe(saldo)),
     `la ficha de ${pagado.numero} dice el pagado en bruto y el saldo del contrato («${cuentas}»)`)
   await pagina.screenshot({ path: join(CAPTURAS, '8-2-administracion-1440-3-ficha.png'), fullPage: true })

@@ -280,6 +280,7 @@ export function PagarServicio({
   proveedor,
   hoy,
   saldo,
+  llevaIgv,
   codigoMoneda,
   cuentas,
   paraPagar,
@@ -291,6 +292,8 @@ export function PagarServicio({
   proveedor: string
   hoy: string
   saldo: SaldoDeServicio
+  /** Lo marca Logística: sin él, el total es el monto de la orden. */
+  llevaIgv: boolean
   codigoMoneda: CodigoMoneda
   cuentas: CuentaParaPagar[]
   /** Los documentos de la OS y las cuentas del proveedor, a la vista mientras se paga. */
@@ -378,9 +381,8 @@ export function PagarServicio({
     saldo.saldoProveedor > 0 && `${montoEntero(saldo.saldoProveedor, codigoMoneda)} al proveedor`,
     saldo.saldoDetraccion > 0 && `${montoEntero(saldo.saldoDetraccion, 'PEN')} de detracción`,
   ].filter(Boolean)
-  const descripcion = falta.length > 0
-    ? `${conPunto(proveedor)} Falta pagar ${falta.join(' y ')}, del total de ${montoEntero(saldo.total, codigoMoneda)} con IGV.`
-    : `${conPunto(proveedor)} Ya se pagó el total de ${montoEntero(saldo.total, codigoMoneda)} con IGV.`
+  const elTotal = `el total de ${montoEntero(saldo.total, codigoMoneda)}${llevaIgv ? ' con IGV' : ''}`
+  const descripcion = `${conPunto(proveedor)} ${falta.length > 0 ? `Falta pagar ${falta.join(' y ')}, d${elTotal}.` : `Ya se pagó ${elTotal}.`}${llevaIgv ? '' : ' La orden no lleva IGV.'}`
 
   return (
     <>
@@ -423,7 +425,9 @@ export function PagarServicio({
                 ayuda={
                   conDetraccion
                     ? `Al proveedor se le paga el total con IGV menos la detracción (${montoEntero(saldo.alProveedor, codigoMoneda)}). La detracción (${montoEntero(saldo.detraccion, 'PEN')}) se deposita en soles en su cuenta del Banco de la Nación.`
-                    : 'La orden ya no lleva detracción: el total con IGV va al proveedor.'
+                    : llevaIgv
+                      ? 'La orden ya no lleva detracción: el total con IGV va al proveedor.'
+                      : 'La orden ya no lleva IGV ni detracción: el total va al proveedor.'
                 }
               >
                 <Seleccion
