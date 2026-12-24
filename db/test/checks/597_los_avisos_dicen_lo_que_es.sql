@@ -229,7 +229,7 @@ select public.rq_marcar_sin_stock(pg_temp.id('rq'), 'No hay nada de esto');
 reset role;
 select test.como_usuario(pg_temp.id('log'));
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id('oc1'), pg_temp.id('rq'), array[1::smallint], pg_temp.id('proveedor'), null,
+select test.compra_de_un_rq(pg_temp.id('oc1'), pg_temp.id('rq'), array[1::smallint], pg_temp.id('proveedor'), null,
     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
     null, 'CONTADO', 0, 'PEN', false);
 set constraints all immediate;
