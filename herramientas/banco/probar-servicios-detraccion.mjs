@@ -130,11 +130,11 @@ let previas = 0
   await r.ventana.getByRole('button', { name: 'Emitir orden de servicio' }).click()
   await pagina.waitForTimeout(800)
   comprobar(await r.ventana.isVisible(), 'no sujeta sin motivo no se envía')
-  await r.ventana.locator('#os-detraccion-motivo').fill('El transportista no cobra IGV: está en el RUS')
+  await r.ventana.locator('#os-detraccion-motivo').fill('SUNAT no le pone detracción a este traslado')
   os3 = await guardar(pagina, r.ventana)
   await pagina.waitForTimeout(500)
   t = await texto(fila(pagina, os3))
-  comprobar(t.includes('No sujeta a detracción') && t.includes('RUS') && t.includes('PLANTA'), `${os3}: no sujeta con su motivo`)
+  comprobar(t.includes('No sujeta a detracción') && t.includes('SUNAT no le pone') && t.includes('PLANTA'), `${os3}: no sujeta con su motivo`)
 
   // Sin código interno tampoco: el campo es obligatorio.
   r = await emitir(pagina, { codigo: '', monto: 300, detraccion: '025', descripcion: 'Doblado de dos planchas de 3 mm según plano' })
@@ -146,7 +146,7 @@ let previas = 0
   await pagina.goto(`${BASE}/compras/servicios?codigo=${encodeURIComponent('pla_sr_o4_1_26/28')}`, { waitUntil: 'networkidle' })
   const filas = await pagina.locator('tr[data-servicio]').count()
   comprobar(filas === previas + 2 && (await fila(pagina, os3).count()) === 0, `buscar el código en minúsculas trae sus 2 OS nuevas (trajo ${filas}, ya tenía ${previas})`)
-  comprobar((await fila(pagina, os1).getByRole('button', { name: 'Código y detracción' }).count()) === 1, 'Logística corrige código y detracción')
+  comprobar((await fila(pagina, os1).getByRole('button', { name: 'Código, IGV y detracción' }).count()) === 1, 'Logística corrige código y detracción')
   await pagina.screenshot({ path: `${CAPTURAS}/servicios-logistica.png`, fullPage: true })
   comprobar(errores.length === 0, `sin errores de consola como Logística${errores.length ? `: ${errores[0]}` : ''}`)
 }
@@ -176,7 +176,7 @@ let previas = 0
   comprobar((await pagina.locator('nav a[href="/compras/servicios"]').count()) > 0, 'Contabilidad tiene «Órdenes de servicio» en su menú')
   await pagina.goto(`${BASE}/compras/servicios`, { waitUntil: 'networkidle' })
   comprobar((await pagina.getByRole('button', { name: 'Nueva orden de servicio' }).count()) === 0, 'Contabilidad no emite')
-  comprobar((await fila(pagina, os2).getByRole('button', { name: 'Código y detracción' }).count()) === 0, 'Contabilidad no cambia el código')
+  comprobar((await fila(pagina, os2).getByRole('button', { name: 'Código, IGV y detracción' }).count()) === 0, 'Contabilidad no cambia el código')
 
   await fila(pagina, os2).getByRole('button', { name: 'Detracción' }).click()
   let ventana = pagina.locator('[role="dialog"]')

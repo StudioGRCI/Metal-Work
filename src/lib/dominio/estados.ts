@@ -13,7 +13,8 @@ import type { Tono } from '@/components/ui/etiqueta-estado'
 type Def = { etiqueta: string; tono: Tono; descripcion?: string }
 
 export const ESTADO_OT: Record<string, Def> = {
-  BORRADOR: { etiqueta: 'Borrador', tono: 'neutro', descripcion: 'En elaboración, aún no aprobada' },
+  // La OT registrada ya está completa: lo que le falta es que la aprueben.
+  BORRADOR: { etiqueta: 'Por aprobar', tono: 'aviso', descripcion: 'Registrada; falta que Gerencia la apruebe' },
   // Desde la entrega 2 del plan de áreas independientes no hace falta programarla
   // para que empiece: el primer registro del taller la pasa a «En proceso».
   APROBADA: { etiqueta: 'Aprobada', tono: 'info', descripcion: 'Aprobada, todavía sin iniciar' },
@@ -191,6 +192,8 @@ export const TIPO_COMPROBANTE: Record<string, Def> = {
 export const ESTADO_COMPROBANTE: Record<string, Def> = {
   BORRADOR: { etiqueta: 'Borrador', tono: 'aviso', descripcion: 'Falta adjuntar el PDF o vincular la factura' },
   REGISTRADA: { etiqueta: 'Registrado', tono: 'exito' },
+  // Contabilidad lo anuló con su motivo (migración 20270122110000): queda a la vista, tachado.
+  ANULADA: { etiqueta: 'Anulado', tono: 'peligro' },
 }
 
 /**
@@ -234,9 +237,9 @@ export function definir(mapa: Record<string, Def>, valor: string | null | undefi
 }
 
 /**
- * El estado de una orden como se lee. Una que abrió el taller y sigue en
- * borrador no es un borrador de oficina: está «por revisar», esperando que el
- * jefe de producción la apruebe o la rechace (migración 098).
+ * El estado de una orden como se lee. En `BORRADOR` ya está registrada y espera
+ * a quien la aprueba: la de oficina a Gerencia («Por aprobar»); la que abrió el
+ * taller, al jefe de producción («Por revisar», migración 098).
  */
 export function estadoDeOrden(estado: string | null | undefined, abiertaEnTaller?: boolean | null): Def {
   if (estado === 'BORRADOR' && abiertaEnTaller) {

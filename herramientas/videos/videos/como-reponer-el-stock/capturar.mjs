@@ -84,7 +84,7 @@ for (let i = 0; ; i++) {
 await ir(`/almacen/reposicion?q=${discos}`)
 await fila(discos).waitFor()
 await tomar('07-por-reponer', {
-  insignia: fila(discos).getByText(/^Bajo el mínimo$/),
+  hay: celda(discos, 1),
   comprar: celda(discos, 5),
 }, { arriba: titulo })
 

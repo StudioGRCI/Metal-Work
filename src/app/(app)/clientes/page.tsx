@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Fragment, type ReactNode } from 'react'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Paginacion } from '@/components/estructura/paginacion'
@@ -8,7 +8,7 @@ import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { SeleccionDeFiltro } from '@/components/estructura/seleccion-de-filtro'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
-import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
+import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { historialDeClientes, reglaDeClasificacion } from '@/lib/datos/clientes-historial'
 import { CLIENTES_POR_PAGINA, listarClientes, todosLosClientesDeLaLista } from '@/lib/datos/comercial'
@@ -140,7 +140,7 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                 href={`/clientes${verOtros ? `?${verOtros}` : ''}`}
                 // Se lleva lo que se está escribiendo, como una pastilla.
                 data-filtro=""
-                className="text-sm text-acento hover:underline"
+                className="inline-flex min-h-11 items-center text-sm text-acento hover:underline sm:min-h-0"
               >
                 {incluirInactivos ? 'Ver activas' : 'Ver también desactivados'}
               </Link>
@@ -175,24 +175,23 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
         )}
 
         <Tarjeta className="overflow-hidden">
-          <Tabla>
+          {/* En el teléfono, una ficha por cliente: con «Desactivar» en su columna, el nombre se partía. */}
+          <Tabla apilada>
             <TablaCabecera>
               <tr>
                 <TH>Cliente</TH>
-                <TH className="hidden sm:table-cell">Documento</TH>
-                {/* En el teléfono no caben seis columnas: documento, contacto y
-                    ubicación se esconden aquí y bajan a la celda del nombre en letra
-                    chica, que es donde el dedo ya está mirando. */}
-                <TH className="hidden sm:table-cell">Contacto</TH>
-                {/* La clasificación y la última compra desde 768 px; antes, bajo el nombre. */}
+                {/* En la ficha, documento, contacto, clasificación y ubicación bajan a la
+                    celda del nombre en letra chica, que es donde el dedo ya está mirando. */}
+                <TH className="hidden md:table-cell">Documento</TH>
+                <TH className="hidden md:table-cell">Contacto</TH>
                 {veHistorial && <TH className="hidden md:table-cell">Clasificación</TH>}
-                {/* Entre 640 y 1279 px no caben siete columnas (a 1024 la tabla se salía
+                {/* Entre 768 y 1279 px no caben siete columnas (a 1024 la tabla se salía
                     98 px): ubicación, unidades y órdenes bajan a la celda del nombre. */}
                 <TH className="hidden xl:table-cell">Ubicación</TH>
                 {/* Los vehículos registrados del cliente, no las unidades (OT) que cuenta la clasificación. */}
                 <TH className="hidden text-right xl:table-cell">Vehículos</TH>
                 <TH className="hidden text-right xl:table-cell">Órdenes</TH>
-                {puede(perfil, 'clientes.editar') && <TH>Acciones</TH>}
+                {puede(perfil, 'clientes.editar') && <TH className="text-right md:w-56">Acciones</TH>}
               </tr>
             </TablaCabecera>
             <tbody>
@@ -245,10 +244,16 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                       <TD>
                         <Link
                           href={`/clientes/${c.id}`}
-                          className="font-medium text-acento hover:underline"
+                          className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0"
                         >
                           {c.razon_social}
                         </Link>
+                        {!c.activo && (
+                          <>
+                            {' '}
+                            <Insignia tono="neutro">Inactivo</Insignia>
+                          </>
+                        )}
                         {c.nombre_comercial && (
                           <p className="text-xs text-texto-suave">{c.nombre_comercial}</p>
                         )}
@@ -259,17 +264,17 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                           </p>
                         )}
                         {enElTelefono && (
-                          <p className="text-xs text-texto-suave sm:hidden">{enElTelefono}</p>
+                          <p className="text-xs text-texto-suave md:hidden">{enElTelefono}</p>
                         )}
-                        <p className="hidden text-xs text-texto-suave sm:block xl:hidden" data-ubicacion-en-fila>
+                        <p className="hidden text-xs text-texto-suave md:block xl:hidden" data-ubicacion-en-fila>
                           {enLaLaptop}
                         </p>
                       </TD>
-                      <TD className="hidden whitespace-nowrap sm:table-cell">
+                      <TD className="hidden whitespace-nowrap md:table-cell">
                         <span className="text-texto-suave">{c.tipo_documento}</span>{' '}
                         <span className="tabular">{c.numero_documento}</span>
                       </TD>
-                      <TD className="hidden text-texto-suave sm:table-cell">
+                      <TD className="hidden text-texto-suave md:table-cell">
                         {c.telefono ?? '—'}
                         {/* A 12 px el correo, que no tiene dónde partirse, ensanchaba la tabla
                             12 px en una tableta: si no entra, baja después de la arroba. */}
@@ -299,7 +304,13 @@ export default async function PaginaClientes({ searchParams }: PageProps<'/clien
                       <TD className="tabular hidden text-right xl:table-cell">{ordenes}</TD>
                       {puede(perfil, 'clientes.editar') && (
                         <TD>
-                          <AccionesCatalogo tipo="cliente" id={c.id} nombre={c.razon_social} activo={c.activo} puedeEditar esAdmin={perfil.rol.codigo === 'ADMIN'} />
+                          <AccionesDeFila>
+                            <EnlaceBoton href={`/clientes/${c.id}/editar`} variante="contorno" tamano="sm" aria-label={`Editar ${c.razon_social}`}>
+                              <Pencil aria-hidden className="size-3.5" />
+                              Editar
+                            </EnlaceBoton>
+                            <AccionesCatalogo tipo="cliente" id={c.id} nombre={c.razon_social} activo={c.activo} puedeEditar esAdmin={perfil.rol.codigo === 'ADMIN'} enFila />
+                          </AccionesDeFila>
                         </TD>
                       )}
                     </TR>

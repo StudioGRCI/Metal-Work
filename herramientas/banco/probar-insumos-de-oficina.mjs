@@ -57,6 +57,11 @@ await adm.locator(`tr[data-insumo-de-oficina="${codigo}"]`).waitFor({ timeout: 2
 
 // 2. Sacarlo de la base y volver a sumarlo del catálogo.
 await adm.locator(`tr[data-insumo-de-oficina="${codigo}"] [data-sacar-insumo-de-oficina]`).click()
+// Pregunta antes, con el nombre del insumo.
+const pregunta = adm.getByRole('dialog')
+await pregunta.waitFor({ timeout: 10000 })
+afirmar((await pregunta.textContent()).includes(`${marca} RESALTADOR`), 'sacarlo pregunta antes y dice cuál')
+await pregunta.getByRole('button', { name: 'Sí, sacar' }).click()
 await adm.locator(`tr[data-insumo-de-oficina="${codigo}"]`).waitFor({ state: 'detached', timeout: 20000 })
 await adm.locator('p[role="status"]', { hasText: 'salió de tu base' }).waitFor({ timeout: 20000 })
 afirmar(await adm.locator('p[role="status"]', { hasText: 'salió de tu base' }).evaluate((p) => p === document.activeElement), 'sacarlo lo dice arriba y deja ahí el cursor')

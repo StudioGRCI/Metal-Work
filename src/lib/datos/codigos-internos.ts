@@ -43,6 +43,8 @@ export type ResumenCodigo = {
   subcontratos_por_pagar_usd: number
   /** Los subcontratos de mano de obra de RR. HH. (migración 20261210610000): suman aparte de los de Administración. */
   mano_obra_subcontratada: ManoObraSubcontratada
+  /** Lo que las áreas compraron con el código: suma al costo desde que Gerencia lo aprueba, porque no pasa por el almacén. */
+  compras_area: ComprasDeAreas
   ultima_actividad: string | null
   ultimo_reporte: string | null
   horas: number
@@ -91,6 +93,28 @@ export const SIN_MANO_OBRA_SUBCONTRATADA: ManoObraSubcontratada = {
   por_recibir_pen: 0,
   por_recibir_usd: 0,
 }
+
+/**
+ * Las OC directas de Administración, RR. HH. o Contabilidad con el código, desde
+ * que Gerencia las aprueba (`codigos_internos_compras_area`, migración
+ * 20270123100000): sin IGV las de factura, enteras las de boleta, menos lo que
+ * devolvió el proveedor. Las que esperan a Gerencia van aparte y no suman. Unas y
+ * otras están también en `compras`, que es la lista de todas.
+ */
+export type ComprasDeAreas = {
+  compras: number
+  pen: number
+  usd: number
+  /** Cuántas líneas de ajuste llevan: lo devuelto, lo descontado, el IGV de la boleta de una parte. */
+  ajustes: number
+  /** Cuántas de ellas son en dólares. */
+  en_dolares: number
+  por_aprobar: number
+  por_aprobar_pen: number
+  por_aprobar_usd: number
+}
+
+export const SIN_COMPRAS_DE_AREAS: ComprasDeAreas = { compras: 0, pen: 0, usd: 0, ajustes: 0, en_dolares: 0, por_aprobar: 0, por_aprobar_pen: 0, por_aprobar_usd: 0 }
 
 /**
  * Lo que el resumen no trae y sale de `codigos_internos_costo` (migración
@@ -277,7 +301,34 @@ export const leerListaDeCodigos = cache(async (): Promise<ListaDeCodigos> => {
     return parte as FilasDeLaLista[K]
   }
   return {
-    codigos: armarLista(filas('resumen'), filas('servicios'), filas('subcontratos'), manoObraSubcontratada(filas('mano_obra_subcontratada')), mapaDeCosto(filas('costo'))),
+    codigos: armarLista(
+      filas('resumen'),
+      filas('servicios'),
+      filas('subcontratos'),
+      manoObraSubcontratada(filas('mano_obra_subcontratada')),
+      new Map(
+        filas('compras_area').flatMap((a) =>
+          a.codigo
+            ? [
+                [
+                  a.codigo,
+                  {
+                    compras: n(a.compras),
+                    pen: n(a.pen),
+                    usd: n(a.usd),
+                    ajustes: n(a.ajustes),
+                    en_dolares: n(a.en_dolares),
+                    por_aprobar: n(a.por_aprobar),
+                    por_aprobar_pen: n(a.por_aprobar_pen),
+                    por_aprobar_usd: n(a.por_aprobar_usd),
+                  },
+                ] as const,
+              ]
+            : [],
+        ),
+      ),
+      mapaDeCosto(filas('costo')),
+    ),
     diseno: filas('diseno').flatMap(codigoDeDiseno),
     avances: mapaDeAvance(filas('avance')),
   }
@@ -288,6 +339,7 @@ type FilasDeLaLista = {
   servicios: Fila<'codigos_internos_servicios'>[]
   subcontratos: Fila<'codigos_internos_subcontratos'>[]
   mano_obra_subcontratada: Fila<'codigos_internos_mano_obra_subcontratada'>[]
+  compras_area: Fila<'codigos_internos_compras_area'>[]
   costo: Fila<'codigos_internos_costo'>[]
   avance: Fila<'codigos_internos_avance'>[]
   diseno: Fila<'codigos_internos_de_diseno'>[]
@@ -336,6 +388,7 @@ function armarLista(
   porServicio: Fila<'codigos_internos_servicios'>[],
   porSubcontrato: Fila<'codigos_internos_subcontratos'>[],
   manoObraSub: Map<string, ManoObraSubcontratada>,
+  comprasDeAreas: Map<string, ComprasDeAreas>,
   completo: Map<string, CostoCompleto>,
 ): ResumenCodigo[] {
   const servicios = new Map(porServicio.flatMap((s) => (s.codigo ? [[s.codigo, s] as const] : [])))
@@ -367,6 +420,7 @@ function armarLista(
             subcontratos_por_pagar_pen: n(sc?.por_pagar_pen),
             subcontratos_por_pagar_usd: n(sc?.por_pagar_usd),
             mano_obra_subcontratada: manoObraSub.get(f.codigo) ?? SIN_MANO_OBRA_SUBCONTRATADA,
+            compras_area: comprasDeAreas.get(f.codigo) ?? SIN_COMPRAS_DE_AREAS,
             ultima_actividad: f.ultima_actividad,
             ultimo_reporte: f.ultimo_reporte,
             horas: n(f.horas),
@@ -587,7 +641,9 @@ export async function avanceDelCodigo(codigo: string): Promise<AvanceReportado[]
 /**
  * Una línea del costeo. MANO_OBRA lleva horas y costo (cantidad = personas);
  * MANO_OBRA_SIN_COSTO, horas sin costo; MATERIALES y MATERIALES_SIN_PRECIO, cada
- * salida; COMPRAS, cada OC sin IGV, que no va al total; SERVICIOS, cada OS
+ * salida; COMPRAS, cada OC sin IGV, que no va al total; COMPRAS_AREA, la OC
+ * directa de un área que Gerencia aprobó (y lo que devolvió el proveedor, en
+ * negativo), que sí va porque no pasa por el almacén; SERVICIOS, cada OS
  * aprobada sin IGV, que sí va; SERVICIOS_POR_APROBAR, la que espera a Gerencia;
  * SUBCONTRATOS, cada recibo por honorarios pagado de un subcontrato de
  * Administración, por su bruto, y SUBCONTRATOS_POR_PAGAR, el que espera a
@@ -610,6 +666,7 @@ export type LineaCosteo = {
     | 'MATERIALES'
     | 'MATERIALES_SIN_PRECIO'
     | 'COMPRAS'
+    | 'COMPRAS_AREA'
     | 'SERVICIOS'
     | 'SERVICIOS_POR_APROBAR'
     | 'SUBCONTRATOS'
@@ -920,6 +977,7 @@ function resumenVacio(codigo: string, ultima: string | null, completo: CostoComp
     subcontratos_por_pagar_pen: 0,
     subcontratos_por_pagar_usd: 0,
     mano_obra_subcontratada: SIN_MANO_OBRA_SUBCONTRATADA,
+    compras_area: SIN_COMPRAS_DE_AREAS,
     ultima_actividad: ultima,
     ultimo_reporte: null,
     horas: 0,

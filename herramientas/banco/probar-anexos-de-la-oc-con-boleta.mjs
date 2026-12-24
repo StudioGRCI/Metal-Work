@@ -462,14 +462,14 @@ const cifra = (n) => new Intl.NumberFormat('es-PE', { minimumFractionDigits: 2, 
   comprobar(texto.includes('Anexo por revisar') && texto.includes('no alcanza para esta') && texto.includes(FY), 'la tarjeta dice «Anexo por revisar» con la factura')
   comprobar(texto.includes('No se paga hasta revisar el anexo'), 'y que no se paga hasta revisarlo')
   comprobar((await tarjeta.locator('[data-pagar-compra]').count()) === 0, 'sin botón de pagar')
-  await pagina.goto(`${BASE}/adquisiciones`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/adquisiciones?q=${encodeURIComponent(nombre(oc.B))}`, { waitUntil: 'networkidle' })
   const fila = limpio(await pagina.locator(`tr[data-orden="${nombre(oc.B)}"]`).innerText().catch(() => ''))
   comprobar(fila.includes('Anexo por revisar') && fila.includes('Logística revisa la factura que anexó'), 'la fila de Adquisiciones dice lo mismo y quién lo revisa')
   await contexto.close()
 }
 {
   const { pagina, contexto } = await entrar('logistica')
-  await pagina.goto(`${BASE}/adquisiciones`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/adquisiciones?q=${encodeURIComponent(nombre(oc.B))}`, { waitUntil: 'networkidle' })
   const { ventana, error } = await anularAnexo(pagina, oc.B, FY, 'Era la factura de la otra OC del mismo proveedor', 3)
   comprobar(ventana.includes('lo más probable es que el anexo esté mal') && ventana.includes(FY) && ventana.includes('la OC se paga por su boleta') && !ventana.includes('vuelve a pagarse') && !ventana.includes('ligue'),
     'la ventana dice que lo más probable es que el anexo esté mal, que la OC se paga por su boleta, y no manda a ligar la factura')

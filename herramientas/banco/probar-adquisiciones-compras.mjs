@@ -276,7 +276,7 @@ const rechaza = async (pagina, ruta) => {
   const arriba = limpio(await pagina.locator('main').innerText())
   comprobar(/(Una guía|\d+ guías) de remisión por cargar/.test(arriba), 'arriba le dice cuántas guías tiene por cargar')
   const situaciones = (await pagina.locator('[role="group"][aria-label="En qué van"] a').allTextContents()).map(limpio)
-  comprobar(situaciones[1]?.startsWith('Guía por cargar'), `y «Guía por cargar» es su primer filtro (${situaciones.join(' | ')})`)
+  comprobar(situaciones[1]?.startsWith('Incompletas') && situaciones[2]?.startsWith('Guía por cargar'), `y «Guía por cargar» va detrás de «Incompletas» (${situaciones.join(' | ')})`)
 
   const oc2 = fila(pagina, oc[1])
   const origen = await columna(oc2, 1)
@@ -297,7 +297,7 @@ const rechaza = async (pagina, ruta) => {
   const docs4 = await columna(fila(pagina, oc[3]), 5)
   comprobar(docs4.includes('Falta la boleta, nota de venta o recibo'), `la OC con boleta dice que falta su comprobante («${docs4}»)`)
   const docsOs = await columna(fila(pagina, `QA-OS-${SUFIJO}-1`), 5)
-  comprobar(docsOs.includes(`Comprobante E001-${SUFIJO}`), `la OS lleva el comprobante que se anotó al pagar («${docsOs}»)`)
+  comprobar(docsOs.includes(`comprobante E001-${SUFIJO} (anotado al pagar)`), `la OS lleva el comprobante que se anotó al pagar («${docsOs}»)`)
   const hrefVoucherOs = await fila(pagina, `QA-OS-${SUFIJO}-1`).locator('td').nth(6).getByRole('link', { name: 'Voucher' }).getAttribute('href')
   comprobar((await abrir(contexto, hrefVoucherOs)).cabeza === '%PDF-', 'y Contabilidad abre el voucher de la OS')
 
@@ -391,6 +391,8 @@ const rechaza = async (pagina, ruta) => {
   comprobar((await tarjetas.count()) === 6, `en el teléfono, una tarjeta por orden (${await tarjetas.count()})`)
   const ancho = await pagina.evaluate(() => document.documentElement.scrollWidth)
   comprobar(ancho <= 390, `y la página no se ensancha (${ancho} px)`)
+  // De dónde sale va plegado, con el RQ y el código en su título; los documentos también, si no falta ninguno.
+  await pagina.locator(`[data-orden-telefono="${nombre(oc[1])}"] [data-origen-de-la-orden] > summary`).click()
   const t2 = limpio(await pagina.locator(`[data-orden-telefono="${nombre(oc[1])}"]`).innerText())
   comprobar(t2.includes(numeroRq) && t2.includes('Pagada en parte') && t2.includes(`Factura F001-${SUFIJO}`), `la tarjeta trae el RQ, la factura y el pago («${t2.slice(0, 160)}…»)`)
   const huecoTelefono = await hueco(pagina.locator(`[data-orden-telefono="${nombre(oc[1])}"]`).getByRole('link', { name: /Factura/ }))
@@ -431,7 +433,8 @@ const rechaza = async (pagina, ruta) => {
     `select count(*)::int as n from storage.objects o where o.bucket_id = 'documentos-compras' and o.name like $1
         and not exists (select 1 from documentos_compra_material d where d.ruta_storage = o.name)`, [`compra/${oc[2]}/%`]))[0].n
   await ir(pagina, '/compras/ordenes')
-  await pagina.locator('tbody tr', { hasText: nombre(oc[2]) }).getByRole('button', { name: 'Adjuntar' }).click()
+  // Por su fila: el precio de la vecina también nombra esta OC.
+  await pagina.locator(`tbody tr[data-compra="${nombre(oc[2])}"]`).getByRole('button', { name: 'Adjuntar' }).click()
   const ventana = pagina.getByRole('dialog')
   const adjuntar = async (tipo) => {
     await ventana.locator('select[name="tipo"]').selectOption(tipo)

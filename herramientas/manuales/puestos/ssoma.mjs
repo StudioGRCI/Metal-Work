@@ -83,7 +83,7 @@ const puesto = {
         'Entra a **EPP por persona** y abre la vista «Salidas de Almacén».',
         'En la salida, toca [[Anotar a quién]]: elige hasta cuándo dura, marca a cada persona y su cantidad.',
         'Si lo que salió no se reparte por persona, toca [[No va por persona]] y escribe por qué: deja de esperar en la lista.',
-        'En «Por renovar» sale lo vencido y lo que vence en 15 días. Si a la persona ya no le toca ese equipo, toca [[No se renueva]] y escribe por qué.',
+        'En «Por renovar» sale lo vencido y lo que vence en 15 días. Si Almacén ya sacó otro igual, [[Anotar a quién]] está en la misma fila, con la persona marcada; si no, pídeselo a Almacén. [[No se renueva]], con su motivo, es solo para quien ya no usa ese equipo.',
         'Una entrega anotada no se edita: si quedó mal, se anula con su motivo.',
       ],
       captura: { ruta: '/ssoma/epp?vista=salidas', pie: 'Salidas de Almacén: las que esperan que anotes a quién le tocó.' },

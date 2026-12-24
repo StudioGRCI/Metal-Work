@@ -499,10 +499,10 @@ const osAhora = (id) => una(`select estado, codigo_interno, detraccion_afecta, d
   await v.locator('[data-solo-cerrar]').click()
   await cerrada(pagina)
 
-  await enFila(pagina, OS.con).getByRole('button', { name: 'Código y detracción' }).click()
+  await enFila(pagina, OS.con).getByRole('button', { name: /^Corregir código/ }).click()
   await v.waitFor()
   t = limpio(await v.locator('[data-detraccion-fija]').innerText())
-  comprobar(t.includes('020 · ') && t.includes('12 %') && t.includes('Tesorería ya depositó la detracción: el tipo ya no se cambia.'), `la detracción depositada se lee y no se cambia: «${t}»`)
+  comprobar(t.includes('020 · ') && t.includes('12 %') && t.includes('Tesorería ya depositó la detracción: el tipo ya no se cambia ni se le quita el IGV.'), `la detracción depositada se lee y no se cambia: «${t}»`)
   comprobar((await v.locator('select[name="detraccion"]').count()) === 0, 'sin el desplegable')
   await retratar(pagina, 'orden-detraccion-fija-1440')
   await escribirCodigo(v.locator('input[name="codigo_interno"]'), 'PLA_SR_O4_1_26/21')
@@ -535,7 +535,7 @@ await enElTelefono('logistica', '/compras/servicios', 'orden-con-pagos', async (
   await enFila(p, OS.con).getByRole('button', { name: 'Anular', exact: true }).click()
 })
 await enElTelefono('logistica', '/compras/servicios', 'orden-detraccion-fija', async (p) => {
-  await enFila(p, OS.con).getByRole('button', { name: 'Código y detracción' }).click()
+  await enFila(p, OS.con).getByRole('button', { name: /^Corregir código/ }).click()
 })
 {
   // Una ventana abierta con S/ 500 ya pagados propone S/ 538 y «Sí»; mientras tanto se anulan los S/ 500.

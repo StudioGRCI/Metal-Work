@@ -179,6 +179,8 @@ async function registrarPermiso(pagina, persona, horas, motivo) {
   const descripcion = await texto(pagina.locator('main p', { hasText: 'Cada 3 tardanzas' }))
   comprobar(descripcion.includes('5 %'), `la pantalla dice la regla (${descripcion.slice(0, 120)})`)
 
+  // La regla va plegada: se abre para cambiarla.
+  await pagina.locator('summary', { hasText: 'Cambiar la regla' }).click()
   await pagina.locator('#regla-tolerancia').fill('5')
   await pagina.locator('#regla-veces').fill('3')
   await pagina.locator('#regla-porcentaje').fill('5')

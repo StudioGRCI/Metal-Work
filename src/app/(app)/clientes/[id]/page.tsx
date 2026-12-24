@@ -505,7 +505,7 @@ function HistoricoDelCliente({ historico }: { historico: { h: HistorialDeCliente
     <Tarjeta className="lg:col-span-3" data-historico-cliente={h.clasificacion}>
       <TarjetaCabecera
         titulo="Histórico"
-        ayuda="Unidades (OT): las órdenes de trabajo del cliente que no están anuladas, en borrador ni son de garantía, por la fecha de la OT; no son sus vehículos registrados. El primer vínculo es su primera cotización u OT; la última compra, su OT más reciente. Las cotizaciones son las que tu puesto puede ver. La clasificación la calcula el sistema; la regla la fijan Gerencia y Administración en Clientes."
+        ayuda="Unidades (OT): las órdenes de trabajo del cliente que no están anuladas, por aprobar ni son de garantía, por la fecha de la OT; no son sus vehículos registrados. El primer vínculo es su primera cotización u OT; la última compra, su OT más reciente. Las cotizaciones son las que tu puesto puede ver. La clasificación la calcula el sistema; la regla la fijan Gerencia y Administración en Clientes."
         acciones={<Insignia tono={def.tono}>{def.etiqueta}</Insignia>}
       />
       <TarjetaCuerpo className="space-y-4">

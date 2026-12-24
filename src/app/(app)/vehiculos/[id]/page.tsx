@@ -20,7 +20,9 @@ import {
 import { esCodigoDeOt } from '@/lib/dominio/codigos-internos'
 import { definirRevisionSalida } from '@/lib/dominio/ficha-vehiculo'
 import { conQueVuelveDelArenado, MOTIVO_VEHICULO } from '@/lib/dominio/requerimientos'
+import { enlaceDelCodigoPara } from '@/lib/dominio/enlace-del-codigo'
 import { comoVaLaOtDelVehiculo } from '@/lib/dominio/salida-del-vehiculo'
+import { placaConGuion } from '@/lib/dominio/unidades'
 import { fechaHora, porcentaje } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -46,7 +48,8 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
   const r = await cargarVehiculo(id)
   if (!r) notFound()
 
-  const nombre = r.placa ?? (r.chasis ? `Chasis ${r.chasis}` : (r.codigo_interno ?? 'Vehículo'))
+  const placa = r.placa ? placaConGuion(r.placa) : null
+  const nombre = placa ?? (r.chasis ? `Chasis ${r.chasis}` : (r.codigo_interno ?? 'Vehículo'))
   const motivo = MOTIVO_VEHICULO[r.motivo]
   const anulado = r.anulado_en !== null
   const registra = puede(perfil, 'vehiculos.registrar')
@@ -70,6 +73,8 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
       : Promise.resolve(null),
   ])
   const estado = estados.get(r.id)
+  // Por qué va en ese avance se ve en las etapas del código, si su puesto lo abre.
+  const enlaceDelCodigo = enlaceDelCodigoPara(perfil, r.codigo_interno, 'etapas')
   const verOt = puede(perfil, 'ordenes.ver')
   const otDeLaSalida = verOt && estado?.garantia_ot ? await idDeLaOtDeLaSalida(estado.garantia_ot) : null
 
@@ -83,7 +88,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
           ((registra && enPlanta) || (enlaza && paraEnlazar)) && (
             <AccionesDeFila>
               {enlaza && paraEnlazar && (
-                <EnlazarConSuOt id={r.id} nombre={nombre} placa={r.placa} chasis={r.chasis} codigos={paraEnlazar} />
+                <EnlazarConSuOt id={r.id} nombre={nombre} placa={placa} chasis={r.chasis} codigos={paraEnlazar} />
               )}
               {registra && enPlanta && (
               <ControlesVehiculo
@@ -114,7 +119,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
                 <Insignia tono="neutro">{r.sale_al_arenado ? 'Salió al arenado' : 'Salió'}</Insignia>
               ) : (
                 <span className="flex flex-wrap gap-2">
-                  <Insignia tono="aviso">En planta</Insignia>
+                  <Insignia>En planta</Insignia>
                   {esperaSuOt && (
                     <Insignia tono="aviso" data-ot-por-enlazar>
                       OT por enlazar
@@ -126,7 +131,15 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
             {r.placa && r.chasis && <Dato titulo="Chasis">{r.chasis}</Dato>}
             {/* El de una OT no es un código interno: lo dice el dato de su OT, debajo. */}
             {r.codigo_interno && (r.placa || r.chasis) && !esCodigoDeOt(r.codigo_interno) && (
-              <Dato titulo="Código interno">{r.codigo_interno}</Dato>
+              <Dato titulo="Código interno">
+                {enlaceDelCodigo ? (
+                  <Link href={enlaceDelCodigo} className="text-acento underline-offset-2 hover:underline">
+                    {r.codigo_interno}
+                  </Link>
+                ) : (
+                  r.codigo_interno
+                )}
+              </Dato>
             )}
             {/* La salida que da su OT y no el avance: la garantía y el mantenimiento, que Administración da por
                 terminados, la OT anulada y la de un código sin etapas que Administración dio por terminada. */}
@@ -220,6 +233,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
         <Momento
           titulo="Al entrar"
           cuando={r.ingreso_en}
+          puesto={r.ingreso_puesto}
           observacion={r.observacion_ingreso}
           fotos={alEntrar}
           sinFotos="Entró antes de que el ingreso llevara fotos."
@@ -228,6 +242,7 @@ export default async function PaginaVehiculo({ params }: PageProps<'/vehiculos/[
           <Momento
             titulo="Al salir"
             cuando={r.salida_en}
+            puesto={r.salida_puesto}
             observacion={r.observacion_salida}
             fotos={alSalir}
             sinFotos="Salió antes de que la salida llevara fotos."
@@ -270,12 +285,15 @@ function Dato({ titulo, children }: { titulo: string; children: React.ReactNode 
 function Momento({
   titulo,
   cuando,
+  puesto,
   observacion,
   fotos,
   sinFotos,
 }: {
   titulo: string
   cuando: string
+  /** El puesto de quien lo registró, nunca su nombre. */
+  puesto: string | null
   observacion: string | null
   fotos: FotoVehiculo[]
   sinFotos: string
@@ -284,7 +302,7 @@ function Momento({
     <Tarjeta>
       <TarjetaCabecera
         titulo={`${titulo}${fotos.length > 0 ? ` · ${fotos.length} ${fotos.length === 1 ? 'foto' : 'fotos'}` : ''}`}
-        descripcion={fechaHora(cuando)}
+        descripcion={`${fechaHora(cuando)}${puesto ? ` · lo registró ${puesto}` : ''}`}
       />
       <TarjetaCuerpo className="space-y-3">
         {observacion && <p className="text-sm text-texto">{observacion}</p>}

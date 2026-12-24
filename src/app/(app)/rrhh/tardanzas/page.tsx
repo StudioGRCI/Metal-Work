@@ -2,12 +2,14 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { listarPermisos, tardanzasDelMes, type TardanzaDelMes } from '@/lib/datos/rrhh'
 import { mesDeLima, mesValido, mesVecino, minutosLargos, porcentajeCorto } from '@/lib/dominio/rrhh'
 import { hoyLima, mesLargo, moneda } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
+import { cn } from '@/lib/utils'
 
 import { LlegadasDelMes, type LlegadaConPermiso } from './llegadas'
 import { FormularioRegla } from './regla'
@@ -47,6 +49,9 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
   const sinRestar = personas.filter((r) => r.del_recibo >= cada && !seLeResta.includes(r)).length
   const total = seLeResta.reduce((n, r) => n + (r.le_resta ?? 0), 0)
   const sinRemuneracion = seLeResta.filter((r) => r.le_resta === null).length
+  // Sin tardanzas y sin nada restado ni por devolver: en el teléfono van juntas, para no tapar a quien sí tiene.
+  const enCero = personas.filter((r) => r.tardanzas === 0 && r.porcentaje === 0 && nadaRestado(r))
+  const enCeroIds = new Set(enCero.map((r) => r.trabajador.id))
 
   return (
     <>
@@ -101,13 +106,14 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
           </p>
         )}
         <Tarjeta className="overflow-hidden">
-          <Tabla>
+          {/* Apilada: en columnas, el nombre quedaba en 121 px y tres renglones en el teléfono. */}
+          <Tabla apilada>
             <TablaCabecera>
               <tr>
                 <TH>Persona</TH>
-                <TH className="hidden text-right sm:table-cell">Días</TH>
+                <TH className="hidden text-right md:table-cell">Días</TH>
                 <TH className="text-right">Tardanzas</TH>
-                <TH className="hidden text-right sm:table-cell">Minutos</TH>
+                <TH className="hidden text-right md:table-cell">Minutos</TH>
                 <TH className="text-right">Descuento</TH>
               </tr>
             </TablaCabecera>
@@ -119,7 +125,11 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                   const cuentan = r.tardanzas - r.del_recibo
                   const faltan = cada - (cuentan % cada)
                   return (
-                    <TR key={r.trabajador.id} className={r.trabajador.activo ? undefined : 'opacity-60'} data-tardanzas={r.trabajador.id}>
+                    <TR
+                      key={r.trabajador.id}
+                      className={cn(!r.trabajador.activo && 'opacity-60', enCeroIds.has(r.trabajador.id) && 'hidden md:table-row')}
+                      data-tardanzas={r.trabajador.id}
+                    >
                       <TD>
                         <Link
                           href={`/rrhh/personal/${r.trabajador.id}?mes=${mes}`}
@@ -131,9 +141,13 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                           {r.trabajador.cargo ?? 'Sin cargo'}
                           {!r.trabajador.activo && ' · de baja'}
                         </p>
+                        <p className="tabular text-xs text-texto-suave md:hidden">
+                          {conIngreso(r.dias_con_ingreso)}
+                          {r.minutos > 0 && ` · ${minutosLargos(r.minutos)} tarde`}
+                        </p>
                       </TD>
-                      <TD className="tabular hidden text-right sm:table-cell">{r.dias_con_ingreso}</TD>
-                      <TD className="text-right">
+                      <TD className="tabular hidden text-right md:table-cell">{r.dias_con_ingreso}</TD>
+                      <TD className="max-md:inline-block max-md:w-1/2 max-md:align-top md:text-right" data-rotulo="Tardanzas">
                         <p className={`tabular ${r.tardanzas > 0 ? 'font-semibold text-peligro' : ''}`}>{r.tardanzas}</p>
                         {cuentan > 0 && (
                           <p className="text-xs text-texto-suave">
@@ -141,8 +155,8 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
                           </p>
                         )}
                       </TD>
-                      <TD className="tabular hidden text-right sm:table-cell">{minutosLargos(r.minutos)}</TD>
-                      <TD className="text-right">
+                      <TD className="tabular hidden text-right md:table-cell">{minutosLargos(r.minutos)}</TD>
+                      <TD className="max-md:inline-block max-md:w-1/2 max-md:align-top md:text-right" data-rotulo="Descuento">
                         {r.porcentaje > 0 ? (
                           <>
                             <p className="tabular font-semibold text-texto">{porcentajeCorto(r.porcentaje)}</p>
@@ -173,6 +187,30 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
               )}
             </tbody>
           </Tabla>
+          {enCero.length > 0 && (
+            <Pliegue
+              titulo={`${enCero.length} sin tardanzas`}
+              className={cn('px-3 md:hidden', enCero.length < personas.length && 'border-t border-borde')}
+              data-sin-tardanzas={String(enCero.length)}
+            >
+              <ul className="divide-y divide-borde border-t border-borde">
+                {enCero.map((r) => (
+                  <li key={r.trabajador.id} className={cn('py-2', !r.trabajador.activo && 'opacity-60')}>
+                    <Link
+                      href={`/rrhh/personal/${r.trabajador.id}?mes=${mes}`}
+                      className="flex min-h-11 flex-col justify-center text-sm font-medium text-acento underline-offset-2 hover:underline"
+                    >
+                      {r.trabajador.apellidos}, {r.trabajador.nombres}
+                      <span className="text-xs font-normal text-texto-suave">
+                        {r.trabajador.cargo ?? 'Sin cargo'}
+                        {!r.trabajador.activo && ' · de baja'} · {conIngreso(r.dias_con_ingreso)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Pliegue>
+          )}
         </Tarjeta>
 
         <LlegadasDelMes key={mes} llegadas={llegadas} mes={mes} justifica={ajusta} />
@@ -189,7 +227,9 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
           />
           {ajusta && (
             <TarjetaCuerpo>
-              <FormularioRegla tolerancia={regla?.tolerancia_minutos ?? 5} tardanzasPorDescuento={cada} porcentajeDescuento={pct} />
+              <Pliegue titulo="Cambiar la regla">
+                <FormularioRegla tolerancia={regla?.tolerancia_minutos ?? 5} tardanzasPorDescuento={cada} porcentajeDescuento={pct} />
+              </Pliegue>
             </TarjetaCuerpo>
           )}
         </Tarjeta>
@@ -198,11 +238,18 @@ export default async function PaginaTardanzas({ searchParams }: PageProps<'/rrhh
   )
 }
 
+const conIngreso = (dias: number) => `${dias} ${dias === 1 ? 'día' : 'días'} con ingreso`
+
+/** Nada restado del pago, ni por restar o devolver. */
+const nadaRestado = ({ restada, por_devolver }: TardanzaDelMes) =>
+  (restada?.descontado ?? 0) === 0 && (restada?.por_descontar ?? 0) === 0 && por_devolver === 0
+
 /** Lo que ya se restó del pago por las tardanzas del mes, y lo que falta restar o devolver. */
-function Restado({ r: { restada, por_devolver, trabajador } }: { r: TardanzaDelMes }) {
+function Restado({ r }: { r: TardanzaDelMes }) {
+  if (nadaRestado(r)) return null
+  const { restada, por_devolver, trabajador } = r
   const descontado = restada?.descontado ?? 0
   const falta = restada?.por_descontar ?? 0
-  if (descontado === 0 && falta === 0 && por_devolver === 0) return null
   // De baja ya no tiene próximo pago: lo que falta no se va a restar solo.
   const cuando = trabajador.activo ? ' en su próximo pago' : ': está de baja, ya no tiene próximo pago'
   return (

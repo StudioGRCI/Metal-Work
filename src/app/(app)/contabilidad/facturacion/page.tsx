@@ -501,6 +501,7 @@ export default async function PaginaFacturacion() {
                         numeroCotizacion={c.numero ?? ''}
                         codigoInterno={conOt[0]?.codigo ?? null}
                         antesDeLaOt={antesDeLaOt && sinOt > 0}
+                        principal={porFacturar(c) || facturableSinOt(c) || falta > 0.005}
                         hoy={hoy}
                         monedaCotizacion={m}
                         totalCotizacion={total}

@@ -2,6 +2,7 @@ import 'server-only'
 
 import { diasEnEspera } from '@/lib/datos/dias-en-espera'
 import type { OcQueTraba, ReglaDeAprobacion } from '@/lib/dominio/lo-que-falta'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 
 /** Desde cuándo espera una OC la aprobación de Gerencia, y cuántos días van (con la fecha de Lima). */
@@ -64,6 +65,20 @@ export async function ocsQueTrabanLasFacturas(ids: string[]): Promise<Map<string
     }
   })
   return mapa
+}
+
+/**
+ * De las facturas con saldo, las que Tesorería todavía no puede pagar: la que
+ * espera a Contabilidad (pudo pagarse fuera, migración 20261022175000) y la
+ * trabada por una OC sin aprobar. De aquí salen la cifra «Por pagar» del
+ * Dashboard y las facturas de «Te toca»: con una regla cada una, «Te toca»
+ * pedía pagar la trabada.
+ */
+export async function facturasQueNoSePagan(ids: string[]): Promise<Set<string>> {
+  const [espera, trabas] = await Promise.all([unaVez('facturas_en_espera'), ocsQueTrabanLasFacturas(ids)])
+  if (espera.error) throw new Error(`No se pudo leer qué facturas esperan a Contabilidad: ${espera.error.message}`)
+  if (trabas === 'error') throw new Error('No se pudo leer qué facturas esperan a que se apruebe su OC.')
+  return new Set([...(espera.data ?? []).flatMap((e) => (e.adquisicion_id ? [e.adquisicion_id] : [])), ...trabas.keys()])
 }
 
 /**

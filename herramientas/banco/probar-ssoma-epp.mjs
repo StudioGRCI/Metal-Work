@@ -234,7 +234,8 @@ if (!oscar || !carlos) {
   const resumen = limpio(await pagina.locator('[data-resumen-epp]').innerText())
   const nEsperan = esperan(alEmpezar).length
   comprobar(
-    resumen.includes(`${porRenovar.length} por renovar`) && resumen.includes(`${vencidas} vencido`) && resumen.includes(`${nEsperan} salida`) && atender.vencidos === vencidas,
+    // Las salidas por asignar ya las dicen el aviso y la pestaña: aquí no se repiten.
+    resumen.includes(`${porRenovar.length} por renovar`) && resumen.includes(`${vencidas} vencido`) && !/salida/.test(resumen) && atender.vencidos === vencidas,
     `${T} el encabezado lo resume: «${resumen}»`,
   )
   comprobar(

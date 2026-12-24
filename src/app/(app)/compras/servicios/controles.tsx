@@ -10,10 +10,11 @@ import { PieDeVentana, SoloCerrar } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
-import { NO_SUJETA, type DetraccionDeServicio, type TipoDetraccion } from '@/lib/dominio/detraccion'
+import { NO_SUJETA, porQueNoLlevaIgv, type DetraccionDeServicio, type TipoDetraccion } from '@/lib/dominio/detraccion'
 import { useAccion, useEnvio } from '@/lib/envio'
 
 import { avanzarOrdenServicio, corregirOrdenServicio } from './acciones'
+import { CasillaLlevaIgv } from './casilla-igv'
 import { DetraccionFija, porQueNoCambia, SelectorDetraccion } from './selector-detraccion'
 
 type Paso = 'CONFORME' | 'ANULADA'
@@ -131,44 +132,70 @@ export function AvanceServicio({
 }
 
 /**
- * Corregir el código interno (Logística, antes de la conformidad) o la
- * detracción (Logística o Contabilidad, hasta que Tesorería la deposita o paga
- * la orden). La base decide qué puede cada uno.
+ * Corrige el código interno, si la OS lleva IGV y su detracción. El IGV lo
+ * marca solo Logística (`cambiaIgv`), también en la orden ya conforme o pagada:
+ * la de caja chica se descubre al rendirla. Sin IGV no hay detracción que elegir.
+ * A la que Gerencia aprobó sin IGV no se le ofrece la casilla —la base no la
+ * deja subir de precio—: dice qué se hace si el proveedor sí lo cobra.
  */
 export function CorregirServicio({
   id,
   numero,
   codigoInterno,
   detraccion,
+  monto,
   montoSinIgvPen,
   enDolares,
   tipos,
   codigos,
   cambiaCodigo,
+  cambiaIgv,
   detraccionFija,
   pagada,
+  conPagos,
+  conforme,
 }: {
   id: string
   numero: string
   codigoInterno: string | null
   detraccion: DetraccionDeServicio
+  /** El de la orden, ya escrito en su moneda: en qué queda el total sin IGV. */
+  monto: string
   montoSinIgvPen: number | null
   enDolares: boolean
   tipos: TipoDetraccion[]
   /** Para el buscador de código interno; `null` si no se pudo leer o no se cambia el código. */
   codigos: CodigoParaElegir[] | null
   cambiaCodigo: boolean
+  cambiaIgv: boolean
   /** Ya depositada o pagada: se dice cuál es, y no se cambia. */
   detraccionFija: boolean
+  /** Pagada entera. */
   pagada: boolean
+  /** Con algo pagado, aunque sea a cuenta. */
+  conPagos: boolean
+  conforme: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
+  const [llevaIgv, setLlevaIgv] = useState(detraccion.lleva_igv)
   // Corrige lo que la OS muestra: se cierra con la OS ya al día (`corrige`).
   const envio = useEnvio(corregirOrdenServicio, () => setAbierta(false), { corrige: true })
-  // Con la detracción fija y sin nada más que corregir, la ventana solo lo explica.
-  const soloDice = detraccionFija && !cambiaCodigo && detraccion.afecta !== false
-  const inicial = detraccion.afecta === null ? '' : detraccion.afecta ? (detraccion.codigo ?? '') : NO_SUJETA
+  // La que ya se pagó entera puede dejar de llevar IGV si no se le depositó detracción; volver a llevarlo, ya no.
+  const aprobadaSinIgv = !detraccion.lleva_igv && detraccion.aprobada_con_igv === false
+  const marcaIgv = cambiaIgv && !aprobadaSinIgv && (!detraccionFija || (detraccion.lleva_igv && detraccion.monto === null))
+  const llevaIgvAhora = marcaIgv ? llevaIgv : detraccion.lleva_igv
+  const tampocoElIgv = cambiaIgv && detraccion.lleva_igv && !marcaIgv
+  // Con la detracción fija y sin nada más que corregir, la ventana solo lo explica. Sin IGV, tampoco hay detracción.
+  const soloDice = !cambiaCodigo && !marcaIgv && (!detraccion.lleva_igv || (detraccionFija && detraccion.afecta !== false))
+  const sinIgv = porQueNoLlevaIgv({ aprobadaSinIgv, conforme, conPagos, fija: detraccionFija })
+  // De la que no llevaba IGV no se propone nada: su motivo era ese.
+  const inicial = !detraccion.lleva_igv || detraccion.afecta === null ? '' : detraccion.afecta ? (detraccion.codigo ?? '') : NO_SUJETA
+  const partes = [cambiaCodigo && 'código', (marcaIgv || !detraccion.lleva_igv) && 'IGV', 'detracción'].filter(Boolean)
+  const queSeCorrige = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : 'detracción'
+  const titulo = `${queSeCorrige.charAt(0).toUpperCase()}${queSeCorrige.slice(1)}`
+  // Corto en la fila, que lleva otros cinco botones; Contabilidad, que solo tiene este, lee qué es.
+  const corrige = cambiaCodigo || marcaIgv
 
   return (
     <>
@@ -176,24 +203,28 @@ export function CorregirServicio({
         type="button"
         variante="contorno"
         tamano="sm"
+        aria-label={`${corrige ? `Corregir ${queSeCorrige}` : titulo} de la ${numero}`}
         onClick={() => {
           setVez((v) => v + 1)
+          setLlevaIgv(detraccion.lleva_igv)
           setAbierta(true)
         }}
       >
         <PencilLine aria-hidden className="size-4" />
-        {cambiaCodigo ? 'Código y detracción' : 'Detracción'}
+        {corrige ? 'Corregir' : titulo}
       </Boton>
       <Ventana
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
-        titulo={`${cambiaCodigo ? 'Código y detracción' : 'Detracción'} de la orden de servicio ${numero}`}
-        descripcion={soloDice ? porQueNoCambia(pagada) : detraccionFija ? undefined : 'Si eliges otra vez el mismo tipo, la orden conserva el porcentaje con que se emitió.'}
+        titulo={`${titulo} de la orden de servicio ${numero}`}
+        descripcion={soloDice ? (detraccion.lleva_igv ? porQueNoCambia(pagada, tampocoElIgv) : sinIgv) : undefined}
         ancho="md"
       >
         {/* La clave rehace el formulario cada vez que se abre, con lo que la orden tiene ahora. */}
         <form key={vez} onSubmit={envio.alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={id} />
+          {/* Va solo si cambió: si alguien lo cambió mientras tanto, guardar otra cosa no lo deshace. */}
+          {llevaIgvAhora !== detraccion.lleva_igv && <input type="hidden" name="lleva_igv" value={llevaIgvAhora ? 'si' : 'no'} />}
           {cambiaCodigo && (
             <Campo etiqueta="Código interno" htmlFor={`os-codigo-${id}`} requerido ayuda={AYUDA_CODIGO_INTERNO}>
               <CodigoInternoConLista
@@ -206,17 +237,38 @@ export function CorregirServicio({
               />
             </Campo>
           )}
-          {detraccionFija ? (
-            <DetraccionFija id={`os-detraccion-${id}`} detraccion={detraccion} pagada={pagada} sinPorque={soloDice} />
-          ) : (
-            <SelectorDetraccion
-              id={`os-detraccion-${id}`}
-              tipos={tipos}
-              inicial={inicial}
-              motivoInicial={detraccion.motivo ?? ''}
-              montoSinIgvPen={montoSinIgvPen}
-              enDolares={enDolares}
+          {marcaIgv && (
+            <CasillaLlevaIgv
+              id={`os-lleva-igv-${id}`}
+              marcada={llevaIgv}
+              alCambiar={setLlevaIgv}
+              sinMarca={
+                <>
+                  El total es <span className="tabular whitespace-nowrap">{monto}</span>: no se suma el 18 % ni se deposita detracción.
+                </>
+              }
             />
+          )}
+          {!marcaIgv && !detraccion.lleva_igv ? (
+            // Con la casilla a la vista, ya lo dice ella.
+            !soloDice && <p className="text-xs text-texto-suave">{sinIgv}</p>
+          ) : (
+            // Al quitar la marca se esconde y no se envía; si se vuelve a poner, sigue lo elegido.
+            <fieldset disabled={!llevaIgvAhora} className={llevaIgvAhora ? 'min-w-0' : 'hidden'}>
+              {detraccionFija ? (
+                <DetraccionFija id={`os-detraccion-${id}`} detraccion={detraccion} pagada={pagada} tampocoElIgv={tampocoElIgv} sinPorque={soloDice} />
+              ) : (
+                <SelectorDetraccion
+                  id={`os-detraccion-${id}`}
+                  tipos={tipos}
+                  inicial={inicial}
+                  motivoInicial={detraccion.lleva_igv ? (detraccion.motivo ?? '') : ''}
+                  montoSinIgvPen={montoSinIgvPen}
+                  enDolares={enDolares}
+                  nota={inicial && inicial !== NO_SUJETA ? 'Si eliges otra vez el mismo tipo, la orden conserva el porcentaje con que se emitió.' : undefined}
+                />
+              )}
+            </fieldset>
           )}
           {soloDice ? (
             <SoloCerrar alCerrar={() => setAbierta(false)} />
