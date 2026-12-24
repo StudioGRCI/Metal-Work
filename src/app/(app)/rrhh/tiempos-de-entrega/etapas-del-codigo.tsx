@@ -10,7 +10,7 @@ import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { ConfirmarAccion, Ventana } from '@/components/ui/ventana'
 import { yaEntroLaPrimeraVez, yaEntroSinVentana } from '@/lib/acciones'
 import { loQueReabreLaPrimeraEtapa } from '@/lib/dominio/tiempos-entrega'
-import { useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { deLaFila, useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 
 import { guardarEtapa, moverEtapa, quitarEtapa } from './acciones'
@@ -321,7 +321,7 @@ export function QuitarEtapaDelCodigo({ id, nombre }: { id: string; nombre: strin
     setAbierta(false)
     // El botón se va con la fila: el cursor va a lo que dice que se quitó.
     decir(`Etapa «${nombre}» quitada. Queda en el historial y al área le llegó el aviso.`, true)
-  })
+  }, deLaFila(id, `lo de quitar la etapa «${nombre}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar la etapa ${nombre}`}>

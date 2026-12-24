@@ -29,7 +29,7 @@ import {
   TIPO_CHARLA_SSOMA,
   TIPOS_CHARLA_SSOMA,
 } from '@/lib/dominio/ssoma'
-import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
+import { deLaFila, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio, usePestanaDeLaVersionAnterior } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { sumarDias } from '@/lib/format'
 
@@ -432,7 +432,7 @@ function FormularioCharla({
 /** SSOMA anula una charla mal registrada: deja de contar como asistencia y queda con su motivo. */
 export function AnularCharla({ id, tema }: { id: string; tema: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error, limpiar } = useEnvio(anularCharlaSsoma, () => setAbierta(false))
+  const { alEnviar, enviando, error, limpiar } = useEnvio(anularCharlaSsoma, () => setAbierta(false), deLaFila(id, `la anulación de la charla «${tema}»`))
   return (
     <>
       <Boton

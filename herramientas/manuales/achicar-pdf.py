@@ -10,6 +10,9 @@ escritor = PdfWriter(clone_from=origen)
 for pagina in escritor.pages:
     for imagen in pagina.images:
         img = imagen.image
+        # El logo es transparente y pesa poco: en JPEG le saldría un recuadro negro. Se queda como está.
+        if 'A' in img.getbands():
+            continue
         if img.width > ancho:
             img = img.resize((ancho, round(img.height * ancho / img.width)))
         if img.mode not in ('RGB', 'L'):
