@@ -441,6 +441,7 @@ export async function completarAdquisicion(_previo: unknown, formulario: FormDat
   const { data: borrador, error: errorLectura } = await db.from('adquisiciones')
     .select('id, registrado_por, estado, moneda').eq('id', id.data).maybeSingle()
   if (errorLectura) return { ok: false, error: mensajeDeError(errorLectura) }
+  if (borrador?.estado === 'ANULADA') return { ok: false, error: 'Este borrador ya está anulado: recarga la pantalla.' }
   if (!borrador || borrador.registrado_por !== perfil.id || borrador.estado !== 'BORRADOR') {
     return { ok: false, error: 'Solo quien creó este borrador puede completarlo.' }
   }
@@ -553,6 +554,34 @@ export async function corregirFactura(_previo: unknown, formulario: FormData): P
   revalidatePath('/tesoreria/por-pagar')
   revalidatePath('/compras/ordenes')
   return { ok: true, mensaje: 'Comprobante corregido, con su justificante.' }
+}
+
+/**
+ * Anular un comprobante de compra mal registrado, o descartar un borrador, con su
+ * motivo (decisión 12 del dueño). Mismo permiso que `anular_adquisicion`, que se
+ * niega si tiene pagos o una nota de crédito y dice quién lo destraba.
+ */
+export async function anularFactura(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+  await exigirPermiso('adquisiciones.registrar')
+  const analisis = z
+    .object({
+      id: z.guid('No se reconoció el comprobante. Vuelve a cargar la pantalla.'),
+      motivo: z.string().trim().min(10, 'Cuenta por qué se anula, en al menos 10 caracteres.').max(500, 'El motivo pasa de 500 caracteres.'),
+    })
+    .safeParse({ id: formulario.get('id'), motivo: formulario.get('motivo') })
+  if (!analisis.success) return { ok: false, error: analisis.error.issues[0]?.message ?? 'Vuelve a cargar la pantalla.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('anular_adquisicion', { p_id: analisis.data.id, p_motivo: analisis.data.motivo })
+  // Otra persona ya lo anuló: al cerrar la ventana, la lista de detrás sale con la fila tachada.
+  if (error) return { ok: false, error: mensajeDeError(error), alCerrarSePoneAlDia: /ya está anulado/.test(error.message) }
+  if (data !== analisis.data.id) return { ok: false, error: 'El comprobante no se anuló. Vuelve a cargar la pantalla.' }
+
+  revalidatePath('/adquisiciones')
+  revalidatePath('/tesoreria/por-pagar')
+  revalidatePath('/compras/ordenes')
+  // Qué se anuló y qué sigue lo dice la ventana, que lo tiene escrito.
+  return { ok: true }
 }
 
 const CONFIRMAR_PAGO = z.discriminatedUnion('pagada', [

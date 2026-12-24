@@ -234,6 +234,32 @@ export function detalleDelControl(c: ControlParaTexto, dinero: (monto: number, m
   return `${base}: ${sobra ? 'sobran' : 'faltan'} ${dinero(Math.abs(c.diferencia))}${parte === null ? '' : ` (${porcentaje(parte)})`}.${marcarParcial}`
 }
 
+type OrdenConOtras = {
+  parcial: boolean
+  total: number
+  se_paga?: number
+  facturado_otras: number
+  otras_facturas: { numero_documento: string; parcial: boolean; total: number; parte: number | null }[]
+}
+
+/**
+ * Qué le pasa a la factura que completaba una OC de la que otra cubría una parte,
+ * si esa otra se anula (`anular_adquisicion`, migración 20270122110000): queda como
+ * parcial, y la OC espera la factura de lo que falta, si ella no alcanza a lo que
+ * se paga de la OC.
+ *
+ * `segura` es falso si cubre varias OC: su parte de cada una es un reparto en
+ * proporción, y si alcanza lo dice la base con ella entera. Nulo si no queda ninguna
+ * que completara, si ya alcanza sola o si va en otra moneda, que no se compara.
+ */
+export function laQueDejaDeCompletar(o: OrdenConOtras): { factura: string; segura: boolean } | null {
+  const completa = o.parcial && o.facturado_otras > 0 ? o.otras_facturas.find((f) => !f.parcial) : undefined
+  if (!completa || completa.parte === null) return null
+  const segura = Math.abs(completa.parte - completa.total) < 0.01
+  if (segura && o.facturado_otras >= (o.se_paga ?? o.total) - 1) return null
+  return { factura: completa.numero_documento, segura }
+}
+
 /**
  * Las facturas en parte de la OC suman más de lo que sí llegó: lo que falta no es
  * otra factura, es la nota de crédito. `total`, sin lo que ya no llega.
