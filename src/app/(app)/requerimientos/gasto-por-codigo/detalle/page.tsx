@@ -78,7 +78,7 @@ export default async function PaginaGastoDeCodigo({ searchParams }: PageProps<'/
             <SinDatos
               compacto
               titulo="Este código no tiene gasto ni requerimientos"
-              descripcion="Ninguna salida del almacén, orden de compra ni requerimiento lo lleva."
+              descripcion="Ninguna salida del almacén, orden de compra de Logística ni requerimiento lo lleva."
             />
             {sugeridos.length > 0 && (
               <p className="mt-2 text-sm text-texto">
@@ -249,7 +249,7 @@ async function Compras({ codigo, abrePdf }: { codigo: string; abrePdf: boolean }
     <Tarjeta className="overflow-hidden">
       <TarjetaCabecera
         titulo="Compras con este código"
-        ayuda="Las órdenes de compra sin IGV, menos las rechazadas. No se suman al gasto: lo comprado entra al almacén y se cuenta cuando sale para este código."
+        ayuda="Las órdenes de compra sin IGV, menos las rechazadas. No se suman al gasto: lo de Logística entra al almacén y se cuenta cuando sale para este código, y lo que compra un área suma en el costo, que ve Gerencia."
       />
       <Tabla>
         <TablaCabecera>
@@ -262,7 +262,7 @@ async function Compras({ codigo, abrePdf }: { codigo: string; abrePdf: boolean }
         </TablaCabecera>
         <tbody>
           {compras.length === 0 ? (
-            <SinDatos titulo="Ninguna compra con este código" descripcion="Logística pone el código en la OC al comprar para una unidad." />
+            <SinDatos titulo="Ninguna compra de Logística con este código" descripcion="Logística pone el código en la OC al comprar para una unidad." />
           ) : (
             compras.map((oc) => {
               const situacion = situacionCompra({ ...oc, validacion: validacionDeCompra(oc.validaciones) })

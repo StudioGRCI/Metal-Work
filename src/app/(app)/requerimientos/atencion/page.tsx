@@ -144,10 +144,6 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
       : Promise.resolve([]),
   ])
   const altaDeMaterial = catalogoDeAlta && catalogoDeAlta !== 'fallo' ? catalogoDeAlta : null
-  // La administradora registra en su base (`proveedores.oficina`).
-  const paraComprar = compra
-    ? { proveedores, materiales, puedeRegistrarProveedor: puede(perfil, compraComoLogistica(perfil) ? 'proveedores.editar' : ['proveedores.editar', 'proveedores.oficina']), altaDeMaterial }
-    : null
   // Lo que cada RQ espera de otra área (reglas 15 y 17, entrega 4): desde qué
   // día se sigue sin esperar y si ya se siguió. Si no se pudo leer, la bandeja
   // sigue como antes, sin ofrecerlo; la base frena igual.
@@ -235,6 +231,27 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
   }
   const grupos = compra ? insumosPorComprar(requerimientos, compraDe, metrado, espera, esperas) : []
   const porComprar = grupos.reduce((suma, g) => suma + g.insumos.length, 0)
+  // Lo ya pedido se compra con su material aunque después haya salido de la base
+  // de oficina: sin él la orden lo traía vacío y no dejaba emitir.
+  const enLaBase = new Set(materiales.map((m) => m.id))
+  const fueraDeLaBase = new Set(grupos.flatMap((g) => g.insumos.flatMap((i) => (i.material_id && !enLaBase.has(i.material_id) ? [i.material_id] : []))))
+  const pedidosDeAntes =
+    fueraDeLaBase.size === 0
+      ? []
+      : await conSuProveedor(
+          compraConUnidadPorConfirmar()
+            .then((conUnidadPorConfirmar) => catalogoDeAlmacen({ conUnidadPorConfirmar }))
+            .then((todos) => todos.filter((m) => fueraDeLaBase.has(m.id))),
+        )
+  const paraComprar = compra
+    ? {
+        proveedores,
+        materiales: [...materiales, ...pedidosDeAntes],
+        // La administradora registra en su base (`proveedores.oficina`).
+        puedeRegistrarProveedor: puede(perfil, compraComoLogistica(perfil) ? 'proveedores.editar' : ['proveedores.editar', 'proveedores.oficina']),
+        altaDeMaterial,
+      }
+    : null
   const cuenta = { abiertos: requerimientos.length, comprar: porComprar, todos: requerimientos.length }
 
   return (

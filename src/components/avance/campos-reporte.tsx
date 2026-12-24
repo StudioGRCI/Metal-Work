@@ -1,9 +1,10 @@
 'use client'
 
 import { CalendarDays, X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { Campo, Entrada } from '@/components/ui/campos'
+import { volverALaCaja } from '@/lib/foco'
 import { fecha as formatearFecha, hoyLima } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -153,6 +154,7 @@ export function CampoTraba({
   ayuda: string
 }) {
   const [valor, setValor] = useState(actual ?? '')
+  const caja = useRef<HTMLInputElement>(null)
 
   return (
     <Campo
@@ -162,19 +164,27 @@ export function CampoTraba({
     >
       <div className="flex items-center gap-1.5">
         <Entrada
+          ref={caja}
           id={id}
           name={name}
           autoComplete="off"
           maxLength={500}
           value={valor}
           onChange={(e) => setValor(e.target.value)}
+          // El Enter que tocó «Ya se destrabó», todavía apretado, no manda el reporte.
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.repeat) e.preventDefault()
+          }}
           placeholder="Nada"
           className={cn('flex-1', valor && 'border-peligro text-peligro')}
         />
         {valor && (
           <button
             type="button"
-            onClick={() => setValor('')}
+            onClick={(e) => {
+              volverALaCaja(e, caja.current)
+              setValor('')
+            }}
             className="inline-flex h-11 shrink-0 items-center gap-1 rounded-[var(--radius-base)] border border-borde px-2.5 text-xs font-medium text-texto hover:bg-superficie-2 sm:h-9"
           >
             <X aria-hidden className="size-3.5" />

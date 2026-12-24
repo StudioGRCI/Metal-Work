@@ -1,7 +1,7 @@
 -- La lista de Códigos internos en una sola lectura (migración 20261021100000).
 -- Con la cuenta de Gerencia y `set local role authenticated`:
 -- codigos_internos_lista trae, en cada arreglo y en su mismo orden, exactamente
--- lo que devuelven las seis funciones por separado; y quien no ve los códigos
+-- lo que devuelven sus funciones por separado; y quien no ve los códigos
 -- (Recursos Humanos) tampoco los ve por aquí. El armazón lo pone el
 -- administrador. Termina en rollback.
 \set ON_ERROR_STOP on
@@ -52,8 +52,8 @@ declare
   v jsonb := public.codigos_internos_lista();
 begin
   perform test.afirmar(
-    (select array_agg(k order by k) from jsonb_object_keys(v) k) = array['avance', 'costo', 'diseno', 'mano_obra_subcontratada', 'resumen', 'servicios', 'subcontratos'],
-    'Gerencia recibe los siete arreglos de la pantalla');
+    (select array_agg(k order by k) from jsonb_object_keys(v) k) = array['avance', 'compras_area', 'costo', 'diseno', 'mano_obra_subcontratada', 'resumen', 'servicios', 'subcontratos'],
+    'Gerencia recibe los ocho arreglos de la pantalla');
   perform test.afirmar(v -> 'resumen' = (select coalesce(jsonb_agg(to_jsonb(r) order by r.ultima_actividad desc nulls last, r.codigo), '[]')
                                            from public.codigos_internos_resumen() r),
     'el resumen es el de codigos_internos_resumen, en su orden');
@@ -64,6 +64,8 @@ begin
   perform test.afirmar(v -> 'mano_obra_subcontratada' = (select coalesce(jsonb_agg(to_jsonb(m) order by m.codigo), '[]')
                                                            from public.codigos_internos_mano_obra_subcontratada() m),
     'la mano de obra subcontratada es la de codigos_internos_mano_obra_subcontratada (migración 20261210610000)');
+  perform test.afirmar(v -> 'compras_area' = (select coalesce(jsonb_agg(to_jsonb(a) order by a.codigo), '[]') from public.codigos_internos_compras_area() a),
+    'lo que compró un área es lo de codigos_internos_compras_area (migración 20270123100000)');
   perform test.afirmar(v -> 'costo' = (select coalesce(jsonb_agg(to_jsonb(k) order by k.codigo), '[]') from public.codigos_internos_costo() k),
     'el costo es el de codigos_internos_costo, con el precio que Gerencia ve');
   perform test.afirmar(v -> 'avance' = (select coalesce(jsonb_agg(to_jsonb(a) order by a.codigo), '[]') from public.codigos_internos_avance() a),

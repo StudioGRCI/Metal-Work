@@ -463,7 +463,13 @@ async function VistaPlanos({ codigo }: { codigo: string }) {
               acciones={(p) =>
                 p.anulado_en ? null : (
                   <>
-                    <CambiarPeso plano={p.id} numero={p.numero} peso={p.peso} libre={libre} />
+                    <CambiarPeso
+                      plano={p.id}
+                      numero={p.numero}
+                      peso={p.peso}
+                      libre={libre}
+                      porCronograma={areas.find((a) => a.id === p.area_id && a.por_cronograma)?.nombre}
+                    />
                     <SubirRevision plano={p.id} numero={p.numero} solicitudId={crypto.randomUUID()} />
                     <AnularPlano plano={p.id} numero={p.numero} />
                   </>

@@ -99,7 +99,7 @@ export default async function PaginaGastoOperativo({ searchParams }: PageProps<'
         titulo={todas ? 'Gasto operativo' : `Gasto operativo de ${suArea}`}
         ayuda={
           todas
-            ? 'Lo que cada área gastó para trabajar y no se cargó a ninguna carrocería: lo cargado a PLANTA. Entra lo que salió del almacén para un RQ del área (al costo del kardex, el día que salió), las órdenes de servicio y los subcontratos de cada área, la caja y las horas del reporte diario con PLANTA. Lo comprado no se cuenta al comprarlo: entra al almacén y cuenta cuando sale, como en el costo de cada unidad; de la compra solo entran el día de su documento la nota de crédito que la rebaja y el IGV de una boleta, que no se recupera. Lo que no tiene área (una salida a PLANTA sin RQ del área, la caja) va en «Planta, sin área».'
+            ? 'Lo que cada área gastó para trabajar y no se cargó a ninguna carrocería: lo cargado a PLANTA. Entra lo que salió del almacén para un RQ del área (al costo del kardex, el día que salió), las órdenes de servicio y los subcontratos de cada área, lo que Administración, Recursos Humanos o Contabilidad compró directo (desde que Gerencia lo aprueba, porque no pasa por el almacén), la caja y las horas del reporte diario con PLANTA. Lo que compra Logística no se cuenta al comprarlo: entra al almacén y cuenta cuando sale, como en el costo de cada unidad; de esa compra solo entran el día de su documento la nota de crédito que la rebaja y el IGV de una boleta, que no se recupera. Lo que no tiene área (una salida a PLANTA sin RQ del área, la caja) va en «Planta, sin área».'
             : `Lo que ${suArea} gastó para trabajar y no se cargó a ninguna carrocería: lo que salió del almacén para sus RQ del área (al costo del kardex, el día que salió), y sus órdenes de servicio con PLANTA. Lo comprado cuenta cuando sale del almacén. Las horas de la gente y los subcontratos los ven Gerencia y Administración.`
         }
       />
@@ -248,7 +248,7 @@ export default async function PaginaGastoOperativo({ searchParams }: PageProps<'
                   titulo={deArea ? `${deArea} no tuvo gasto operativo en ${nombreDelMes}` : `Sin gasto operativo en ${nombreDelMes}`}
                   descripcion={
                     todas
-                      ? 'Aparece aquí lo que sale del almacén para un RQ del área, y las OS, los subcontratos y la caja que llevan PLANTA.'
+                      ? 'Aparece aquí lo que sale del almacén para un RQ del área, y las OS, los subcontratos, las compras directas de un área y la caja que llevan PLANTA.'
                       : `Aparece aquí lo que sale del almacén para un RQ de ${suArea}: en Requerimientos, «Nuevo requerimiento» y «Para ${nombreMio ?? 'tu área'} (gasto operativo)».`
                   }
                   accion={
