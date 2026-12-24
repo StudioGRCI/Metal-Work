@@ -48,6 +48,8 @@ const cobroDeLaUnidad = (c: CotizacionAprobada, u: CotizacionAprobada['unidades'
   otraMoneda: u.facturadoOtraMoneda > 0 ? { facturado: u.facturadoOtraMoneda, cobrado: u.cobradoOtraMoneda } : null,
 })
 
+const etiquetaDelCobro = (f: FacturaVenta, b: CobroFactura) => `el cobro del ${fecha(b.fecha)} por ${moneda(Number(b.monto), codigo(f.moneda))}`
+
 /** «S/ 600.00 del 12/12/2026»: el cobro que dejó cobrada la factura contando este, que se anula antes. */
 function cobroPrimero(f: FacturaVenta, b: CobroFactura): string | undefined {
   const c = elQueCerroContandoEste(f.cobros, b)
@@ -201,7 +203,7 @@ export default async function PaginaPorCobrar() {
                       />
                     ) : null
                   }
-                  accionCobro={cobra ? (b) => <AnularCobro cobroId={b.id} primero={cobroPrimero(f, b)} /> : undefined}
+                  accionCobro={cobra ? (b) => <AnularCobro cobroId={b.id} etiqueta={etiquetaDelCobro(f, b)} primero={cobroPrimero(f, b)} /> : undefined}
                   cajas={cajas}
                 />
               )}
@@ -221,7 +223,7 @@ export default async function PaginaPorCobrar() {
                 key={f.id}
                 factura={f}
                 conCotizacion
-                accionCobro={cobra ? (b) => <AnularCobro cobroId={b.id} primero={cobroPrimero(f, b)} /> : undefined}
+                accionCobro={cobra ? (b) => <AnularCobro cobroId={b.id} etiqueta={etiquetaDelCobro(f, b)} primero={cobroPrimero(f, b)} /> : undefined}
                 cajas={cajas}
               />
             ))}

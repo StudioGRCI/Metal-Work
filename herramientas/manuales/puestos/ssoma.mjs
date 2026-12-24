@@ -1,4 +1,5 @@
-// SSOMA (SSOMA). Sin cambios de pantalla desde el 28/11.
+// SSOMA (SSOMA). Desde el 28/11 lo único que cambió son las fotos, que se abren en el visor (PR 427). Al 23/12/2026: se completa
+// lo del EPP que no va por persona o ya no se renueva, y la lista de verificación de las inspecciones.
 const puesto = {
   archivo: 'Manual-de-SSOMA',
   cuenta: 'ssoma',
@@ -25,12 +26,15 @@ const puesto = {
       'A quién se le entregó cada salida de **EPP** de Almacén, y hasta cuándo le dura.',
     ],
     noTeToca: [
-      'Cerrar la acción: la cierra su responsable, con evidencia. Tú la revisas y, si no basta, la reabres.',
+      'Cerrar la acción de otro: la cierra su responsable, con evidencia. Si él no puede, también la puedes cerrar tú; si la evidencia no basta, la reabres.',
       'Diagnósticos médicos: no se guardan. Solo si hubo atención médica y los días perdidos.',
       'Borrar: un reporte, una charla o una inspección mal registrados se anulan con su motivo.',
       'Registrar la salida del EPP: la registra Almacén.',
     ],
   },
+  nuevo: [
+    'Las **fotos de un reporte, de una charla y del cierre de una acción se abren ahí mismo**, encima de la pantalla: acercas para ver el detalle, giras y pasas de una a otra con «Siguiente».',
+  ],
   tareas: [
     {
       titulo: 'Clasificar un reporte y encargar su corrección',
@@ -48,7 +52,7 @@ const puesto = {
       cuando: 'Todos los días.',
       pasos: [
         'Arriba de **Reportes de seguridad** mira las tres cifras: días sin accidentes, reportes abiertos y acciones vencidas. Cada una lleva a su pestaña.',
-        'Las vencidas van arriba, con cuántos días llevan vencidas. Cada fila dice qué se corrige, de dónde viene, quién la tiene y hasta cuándo.',
+        'En la pestaña **Acciones correctivas**, las vencidas van arriba, con cuántos días llevan vencidas. Cada fila dice qué se corrige, de dónde viene, quién la tiene y hasta cuándo.',
         'Abre la que quieras para reasignarla, cambiar su fecha o reabrirla.',
       ],
     },
@@ -59,7 +63,9 @@ const puesto = {
         'Entra a **Inspecciones de seguridad** y toca [[Nueva inspección]].',
         'Elige el área, la fecha y si fue planeada. Marca cada punto: Conforme, No conforme o No aplica.',
         'En cada no conforme escribe qué encontraste, qué se tiene que hacer, el responsable y la fecha: nace su acción correctiva.',
+        'Lo que se revisa lo pones tú: en la pestaña **Lista de verificación** toca [[Agregar punto]], para todas las áreas o para una sola, o «Retirar» el que ya no se usa. Si un área no tiene ningún punto, ni suyo ni de «todas las áreas», no se puede inspeccionar.',
       ],
+      captura: { ruta: '/ssoma/inspecciones?vista=lista', pie: 'La lista de verificación: los puntos que se revisan en cada área.' },
     },
     {
       titulo: 'Registrar una charla o una inducción',
@@ -74,10 +80,13 @@ const puesto = {
       titulo: 'Anotar a quién se le entregó el EPP',
       cuando: 'Cuando Almacén registra una salida de equipo de protección.',
       pasos: [
-        'Entra a **EPP por persona** y abre la vista de salidas de Almacén.',
-        'En la salida, anota a quién: elige hasta cuándo dura, marca a cada persona y su cantidad.',
-        'En «Por renovar» sale lo vencido y lo que vence en 15 días. Si Almacén ya sacó otro igual, **Anotar a quién** está en la misma fila, con la persona marcada; si no, pídeselo a Almacén. **No se renueva** es solo para quien ya no usa ese equipo. Una entrega anotada no se edita: si quedó mal, se anula con su motivo.',
+        'Entra a **EPP por persona** y abre la vista «Salidas de Almacén».',
+        'En la salida, toca [[Anotar a quién]]: elige hasta cuándo dura, marca a cada persona y su cantidad.',
+        'Si lo que salió no se reparte por persona, toca [[No va por persona]] y escribe por qué: deja de esperar en la lista.',
+        'En «Por renovar» sale lo vencido y lo que vence en 15 días. Si Almacén ya sacó otro igual, [[Anotar a quién]] está en la misma fila, con la persona marcada; si no, pídeselo a Almacén. [[No se renueva]], con su motivo, es solo para quien ya no usa ese equipo.',
+        'Una entrega anotada no se edita: si quedó mal, se anula con su motivo.',
       ],
+      captura: { ruta: '/ssoma/epp?vista=salidas', pie: 'Salidas de Almacén: las que esperan que anotes a quién le tocó.' },
     },
   ],
   secciones: [
@@ -86,8 +95,8 @@ const puesto = {
       alFinal: true,
       tabla: [
         ['Dice', 'Quién lo tiene y qué sigue'],
-        ['En SSOMA', 'SSOMA: clasificarlo, anotar la causa y encargar las acciones.'],
-        ['En corrección', 'Los responsables de sus acciones: cierran cada acción con evidencia.'],
+        ['Por clasificar', 'Tú: clasificarlo, anotar la causa y encargar las acciones. A los demás les dice «En SSOMA».'],
+        ['En corrección', 'Los responsables de sus acciones: cierran cada acción con evidencia. Si dice «sin acción encargada», te toca a ti encargarla.'],
         ['Corregido', 'Nadie: se cerró solo al cerrarse todas sus acciones.'],
         ['Anulado', 'Nadie: queda como evidencia, con su motivo. Con acciones vigentes no se anula.'],
       ],

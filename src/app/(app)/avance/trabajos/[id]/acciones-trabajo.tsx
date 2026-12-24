@@ -8,7 +8,7 @@ import { EstadoDelEnvio, SelectorFotos, fotosParaEnviar, haySubiendo, useFotosDe
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 
 import { cambiarEstadoFlota, reportarFlota } from '../../acciones-flota'
@@ -51,7 +51,7 @@ export function AccionesTrabajo({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {puedeReportar && !cerrado && areas.length > 0 && (
-        <Reportar flotaId={trabajo.id} areas={areas} areaPropia={areaPropia} traba={trabajo.traba} />
+        <Reportar flotaId={trabajo.id} nombre={trabajo.nombre} areas={areas} areaPropia={areaPropia} traba={trabajo.traba} />
       )}
       {puedeArmar && trabajo.estado === 'EN_TALLER' && (
         <CambiarEstado id={trabajo.id} estado="LISTA" icono={CheckCircle2} texto="Marcar terminado" />
@@ -89,11 +89,13 @@ export function EstadoDelReporte({ flotaId }: { flotaId: string }) {
 
 function Reportar({
   flotaId,
+  nombre,
   areas,
   areaPropia,
   traba,
 }: {
   flotaId: string
+  nombre: string
   areas: { id: string; codigo: string; nombre: string }[]
   areaPropia: string | null
   traba: string | null
@@ -113,7 +115,7 @@ function Reportar({
   const { alEnviar, enviando, error, limpiar } = useEnvio(envio.conFotos(reportarFlota), (r) => {
     if (!envio.seCerroAlEnviar()) setAbierto(false)
     setAviso(r.mensaje ?? 'Reporte registrado.')
-  })
+  }, deLaFila(flotaId, `el reporte de ${nombre}`))
 
   function cerrar() {
     envio.cerrar()

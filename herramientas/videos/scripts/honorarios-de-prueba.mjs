@@ -74,13 +74,19 @@ export async function reciboDeContratista({ pagina, ir }, subcontratoId, { numer
 
 // ------------------------------------------------------------------ recibo por honorarios del personal
 
-/** Una persona activa, con cuenta para el pago y sin ficha de recibo por honorarios. */
+/**
+ * Una persona activa, con cuenta para el pago y sin ficha de recibo por honorarios. Que tampoco
+ * cobre días en una planilla diaria: desde el PR 448 el recibo no paga los mismos días.
+ */
 export function personaSinRxh(excepto = []) {
   const fuera = excepto.length ? `and t.id not in (${excepto.map((i) => `'${i}'`).join(',')})` : ''
   const fila = enLaBaseDelBanco(
     `select t.id || '|' || trim(t.nombres || ' ' || t.apellidos) from trabajadores t
       where t.activo and exists (select 1 from trabajador_cuentas c where c.trabajador_id = t.id)
-        and not exists (select 1 from trabajador_rxh x where x.trabajador_id = t.id) ${fuera}
+        and not exists (select 1 from trabajador_rxh x where x.trabajador_id = t.id)
+        and not exists (select 1 from planilla_diaria_detalle d join planilla_diaria_personas pp on pp.id = d.persona_id
+                          join planillas_diarias p on p.id = pp.planilla_id
+                         where d.trabajador_id = t.id and p.anulado_en is null) ${fuera}
       order by t.apellidos limit 1`,
   )
   if (!fila) throw new Error('No queda una persona activa con cuenta y sin ficha de recibo por honorarios: rehacer el banco.')

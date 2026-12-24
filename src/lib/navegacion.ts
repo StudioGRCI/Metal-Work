@@ -63,6 +63,7 @@ import {
   Repeat,
   ReceiptText,
   Route,
+  Scale,
   ScanSearch,
   ScrollText,
   SearchCheck,
@@ -131,7 +132,8 @@ export type ItemNavegacion = {
   /**
    * Solo con el permiso, también para el administrador: lo que es de una
    * persona y no de un puesto («Mi informe mensual», del jefe de cada área).
-   * Al administrador que no es jefe de ningún área le saldría una pantalla vacía.
+   * Al administrador que no es jefe de ningún área le saldría una pantalla vacía,
+   * y en «Mis órdenes de compra» la base no lo deja entrar: no tiene área.
    */
   soloConElPermiso?: boolean
 }
@@ -521,6 +523,7 @@ export const NAVEGACION = [
         ruta: '/compras/mi-area',
         icono: ShoppingBag,
         permiso: 'compras.directa_area',
+        soloConElPermiso: true,
         descripcion: 'Lo que tu área compra para su oficina: Gerencia la aprueba, Tesorería la paga y tú la recibes',
         disponible: true,
       },
@@ -896,6 +899,9 @@ export const NAVEGACION = [
       { titulo: 'Tiempos de entrega', ruta: '/rrhh/tiempos-de-entrega', icono: Timer, permiso: 'rrhh.tiempos_entrega', descripcion: 'Cada código interno sin entregar, con sus etapas, sus fechas y su semáforo', disponible: true },
       { titulo: 'Horas extras', ruta: '/rrhh/horas-extras', icono: ClockAlert, permiso: ['planilla_diaria.preparar', 'planilla_diaria.ver'], descripcion: 'Lo que pasa de 8 horas al día: pagarlo o reservarlo', disponible: true },
       { titulo: 'Planilla diaria', ruta: '/planilla-diaria', icono: Banknote, permiso: ['planilla_diaria.preparar', 'planilla_diaria.ver'], descripcion: 'Las horas validadas que se pagan, enviadas a Tesorería', disponible: true },
+      // Lo que confirma el contador (el domingo trabajado, quien faltó, quien entra a mitad de mes): lo cambia
+      // RR. HH. con su fecha (StudioGRCI, 2026-12-23; migración 20270126100000); Gerencia lo consulta.
+      { titulo: 'Reglas de la planilla', ruta: '/rrhh/reglas-de-la-planilla', icono: Scale, permiso: ['planilla_diaria.reglas', 'planilla_diaria.ver'], descripcion: 'Cómo se paga el domingo trabajado, el de quien faltó y el mes de quien entra a mitad de mes', disponible: true },
       { titulo: 'Costeo por código', ruta: '/rrhh/costeo', icono: Calculator, permiso: 'rrhh.personal', descripcion: 'Horas de cada persona por código interno y lo que cuestan', disponible: true },
       { titulo: 'Pagos de la oficina', ruta: '/rrhh/pagos-oficina', icono: Wallet, permiso: 'rrhh.personal', descripcion: 'Lo que se le paga a cada persona de la oficina, semana, quincena o mes', disponible: true },
       // Quien cobra con recibo por honorarios y monto fijo (pedido 14 de Administración,
@@ -1321,6 +1327,7 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
           '/rrhh/permisos',
           '/rrhh/horas-extras',
           '/planilla-diaria',
+          '/rrhh/reglas-de-la-planilla',
           // Los recibos por honorarios del personal: los aprueba (pedido 14); su globo también sale en «Por decidir».
           '/rrhh/recibos-por-honorarios',
           '/rrhh/observaciones',
@@ -1562,7 +1569,16 @@ const MENU_POR_PUESTO: Record<string, MenuDePuesto> = {
       {
         titulo: 'Planillas, costeo e informes',
         pliegue: 'plegado',
-        rutas: ['/rrhh', '/rrhh/costeo', '/rrhh/pagos-oficina', '/rrhh/recibos-por-honorarios', '/rrhh/informes', '/rrhh/objetivos', '/rrhh/tiempos-de-entrega'],
+        rutas: [
+          '/rrhh',
+          '/rrhh/reglas-de-la-planilla',
+          '/rrhh/costeo',
+          '/rrhh/pagos-oficina',
+          '/rrhh/recibos-por-honorarios',
+          '/rrhh/informes',
+          '/rrhh/objetivos',
+          '/rrhh/tiempos-de-entrega',
+        ],
       },
       // Lo que RR. HH. compra para su oficina (migración 20261204420000). Plegado: con un grupo más abierto, el menú no entra a 760 px.
       { titulo: 'Compras de tu área', pliegue: 'plegado', rutas: ['/compras/mi-area'] },
@@ -1944,6 +1960,7 @@ export const PESTANAS_TELEFONO: { ruta: RutaDeModulo; corto: string }[] = [
   { ruta: '/seguimiento', corto: 'Seguimiento' },
   { ruta: '/seguimiento?vista=materiales', corto: 'Materiales' },
   { ruta: '/planilla-diaria', corto: 'Planilla' },
+  { ruta: '/rrhh/reglas-de-la-planilla', corto: 'Reglas' },
   { ruta: '/rrhh/horas-extras', corto: 'Extras' },
   { ruta: '/rrhh/tiempos-de-entrega', corto: 'Entregas' },
   { ruta: '/tesoreria/tipo-de-cambio', corto: 'Cambio' },

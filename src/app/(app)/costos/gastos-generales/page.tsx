@@ -261,7 +261,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                   {puedeRegistrar && (
                     <TD className="md:text-right">
                       {!anulado && (
-                        <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'}
+                        <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'} monto={moneda(g.monto, monedaGasto)}
                           caja={g.concepto.startsWith('DEPRECIACION_') ? '' : laCajaAlAnular(cajas?.get(g.id))} />
                       )}
                     </TD>

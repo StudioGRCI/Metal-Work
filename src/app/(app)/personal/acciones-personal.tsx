@@ -10,7 +10,7 @@ import { Insignia } from '@/components/ui/etiqueta-estado'
 import { TD, TR } from '@/components/ui/tabla'
 import { Ventana } from '@/components/ui/ventana'
 import type { PersonaEnLista } from '@/lib/datos/personal'
-import { navegarSiEsDeLaPestana, useEnvio } from '@/lib/envio'
+import { deLaFila, navegarSiEsDeLaPestana, useEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 
 import { cambiarClave, cambiarEstado, darDeAltaPersona, guardarPersona } from './acciones'
@@ -242,7 +242,7 @@ export function FilaDePersona({
   const edicion = useEnvio(guardarPersona, undefined, { corrige: true })
   // El administrador que cambia la suya sale también de aquí: ponerse al día lo
   // llevaba al ingreso antes de que alcanzara a leer que se cambió.
-  const clave = useEnvio(cambiarClave, undefined, { refrescar: !propia })
+  const clave = useEnvio(cambiarClave, undefined, { refrescar: !propia, ...deLaFila(persona.id, `la contraseña nueva de ${persona.nombres} ${persona.apellidos}`) })
   // Dada de baja, la fila se va de «Activos» y con ella el botón para
   // deshacerlo: se lleva a la lista donde quedó, con el botón a la vista.
   const estado = useEnvio(

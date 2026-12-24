@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 
 /**
  * Un estado que comparten los componentes montados con la misma `clave`. La
@@ -27,6 +27,16 @@ const valores = new Map<string, unknown>()
 const montados = new Map<string, number>()
 const oyentes = new Map<string, Set<() => void>>()
 
+function oir(llave: string, avisar: () => void) {
+  const suyos = oyentes.get(llave) ?? new Set()
+  oyentes.set(llave, suyos)
+  suyos.add(avisar)
+  return () => {
+    suyos.delete(avisar)
+    if (suyos.size === 0) oyentes.delete(llave)
+  }
+}
+
 export function useEstadoCompartido<T>(
   clave: string | null | undefined,
   inicial: T,
@@ -35,15 +45,7 @@ export function useEstadoCompartido<T>(
   const propia = useId()
   const llave = clave ?? `propio${propia}`
   const valor = useSyncExternalStore(
-    (avisar) => {
-      const suyos = oyentes.get(llave) ?? new Set()
-      oyentes.set(llave, suyos)
-      suyos.add(avisar)
-      return () => {
-        suyos.delete(avisar)
-        if (suyos.size === 0) oyentes.delete(llave)
-      }
-    },
+    (avisar) => oir(llave, avisar),
     () => (valores.has(llave) ? (valores.get(llave) as T) : inicial),
     () => inicial,
   )
@@ -71,4 +73,71 @@ export function useEstadoCompartido<T>(
     [llave, guardar],
   )
   return [valor, poner]
+}
+
+/**
+ * De estas claves, las que tienen algo que decir. El encabezado de Pago de
+ * tributos mira todas las órdenes que no tienen su botón en la pestaña que se
+ * ve y pinta solo las que hacen falta: una región por orden, vacía, era un
+ * renglón invisible por cada una.
+ */
+export function useClavesConAlgo(claves: readonly string[]): string[] {
+  const juntas = claves.join('\n')
+  const conAlgo = useSyncExternalStore(
+    useCallback(
+      (avisar: () => void) => {
+        const dejar = juntas.split('\n').map((clave) => oir(clave, avisar))
+        return () => dejar.forEach((d) => d())
+      },
+      [juntas],
+    ),
+    () => juntas.split('\n').filter((clave) => valores.get(clave)).join('\n'),
+    () => '',
+  )
+  return useMemo(() => (conAlgo ? conAlgo.split('\n') : []), [conAlgo])
+}
+
+/** Olvida lo de una clave con `guardar`: ya se leyó, o dejó de ser cierto. */
+export function olvidarLoGuardado(clave: string) {
+  if (!valores.delete(clave)) return
+  for (const avisar of oyentes.get(clave) ?? []) avisar()
+}
+
+// Lo que alguna ventana de la pantalla que se ve ya dice de su envío, por su clave, y cuántos lo dicen.
+const seDicen = new Map<string, number>()
+const alCambiarLoQueSeDice = new Set<() => void>()
+
+function contarQuienLoDice(clave: string, cuantos: 1 | -1) {
+  const quedan = (seDicen.get(clave) ?? 0) + cuantos
+  if (quedan > 0) seDicen.set(clave, quedan)
+  else seDicen.delete(clave)
+  for (const avisar of alCambiarLoQueSeDice) avisar()
+}
+
+/**
+ * Mientras `dice`, la pantalla ya dice cómo terminó el envío de `clave`: junto al
+ * botón de su ventana, o en el encabezado. La línea de arriba (`IdaQueNoSalio`)
+ * calla por él. Antes de pintar: al volver, la línea asomaba un instante.
+ */
+export function useDecirEnLaPantalla(clave: string, dice: boolean) {
+  useLayoutEffect(() => {
+    if (!dice) return
+    contarQuienLoDice(clave, 1)
+    return () => contarQuienLoDice(clave, -1)
+  }, [clave, dice])
+}
+
+/** Lo mismo ahora, para un efecto: el que corre al cambiar de pantalla se pintó con lo que decía la que ya se desmontó. */
+export const seDiceEnLaPantalla = (clave: string) => seDicen.has(clave)
+
+/** Si la pantalla que se ve ya dice lo de `clave` (`useDecirEnLaPantalla`). */
+export function useSeDiceEnLaPantalla(clave: string | undefined): boolean {
+  return useSyncExternalStore(
+    (avisar) => {
+      alCambiarLoQueSeDice.add(avisar)
+      return () => void alCambiarLoQueSeDice.delete(avisar)
+    },
+    () => clave !== undefined && seDicen.has(clave),
+    () => false,
+  )
 }

@@ -290,7 +290,7 @@ function Servicio({
                     Voucher
                   </a>
                 )}
-                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} primero={pagoPrimero(s, p)} />}
+                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} etiqueta={`el pago del ${fecha(p.fecha_pago)} por ${moneda(p.monto, codigoMoneda(p.moneda))}`} primero={pagoPrimero(s, p)} />}
               </span>
             </li>
           ))}

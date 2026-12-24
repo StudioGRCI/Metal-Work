@@ -188,7 +188,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
     <>
       <EncabezadoPagina
         migas={[
-          { titulo: 'Órdenes de trabajo', ruta: '/ordenes' },
+          { titulo: 'Órdenes de trabajo', ...(puede(perfil, 'ordenes.listar') && { ruta: '/ordenes' }) },
           { titulo: orden.numero, ruta: `/ordenes/${orden.id}` },
           { titulo: 'Expediente' },
         ]}

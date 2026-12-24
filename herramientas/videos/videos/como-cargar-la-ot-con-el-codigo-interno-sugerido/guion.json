@@ -7,11 +7,11 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Administración, cotización, código interno, OT, Gerencia, Volver al sugerido, letra O, correlativo, semirremolque, Guardar código y OT.",
+  "pista_whisper": "Metal Work. Administración, cotización, código interno, OT, Gerencia, Subir el PDF de la OT, Crear la OT, Volver al sugerido, letra O, correlativo, semirremolque, Guardar código y OT.",
   "escenas": [
     {
       "tipo": "gancho",
-      "titular": "El código interno **ya viene armado**: solo confírmalo",
+      "titular": "El código interno **ya viene armado:** solo confírmalo",
       "frases": [
         "El código interno ya viene armado: solo confírmalo y carga la OT."
       ]
@@ -62,7 +62,7 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Toca «Dar código y cargar la OT»",
+      "rotulo": "Toca «Subir el PDF de la OT»",
       "tomas": [
         {
           "captura": "02-tarjeta",
@@ -72,11 +72,17 @@
           "captura": "02-tarjeta",
           "resalte": "cargar",
           "desdeFrase": 1
+        },
+        {
+          "captura": "02-tarjeta",
+          "resalte": "crear",
+          "desdeFrase": 2
         }
       ],
       "frases": [
         "Busca la cotización aprobada.",
-        "Toca Dar código y cargar la OT."
+        "Si ya tienes la orden en PDF, toca Subir el PDF de la OT.",
+        "Si todavía no la tienes, Crear la OT la arma en el sistema, con el código ya puesto."
       ]
     },
     {
@@ -176,13 +182,13 @@
       "tipo": "cierre",
       "titulo": "En resumen",
       "puntos": [
-        "Abre «Dar código y cargar la OT»",
+        "Toca «Subir el PDF de la OT»",
         "Revisa el código sugerido",
         "Sube la OT y guarda"
       ],
       "frases": [
         "En resumen.",
-        "Uno: en la cotización aprobada, toca Dar código y cargar la OT.",
+        "Uno: en la cotización aprobada, toca Subir el PDF de la OT.",
         "Dos: revisa el código sugerido y atiende los avisos.",
         "Tres: sube el PDF de la OT y guarda."
       ]

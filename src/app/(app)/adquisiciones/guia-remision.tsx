@@ -9,7 +9,7 @@ import { ElegirArchivo } from '@/components/ui/elegir-archivo'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import { BUCKET_GUIAS_REMISION, MAXIMO_MB_GUIA, NUMERO_GUIA, normalizarNumeroGuia, rutaGuiaRemision } from '@/lib/dominio/logistica'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import { cantidad } from '@/lib/format'
 import { subirArchivoPrivado } from '@/lib/subida-privada'
 
@@ -128,7 +128,7 @@ export function CargarGuia({
 /** Anular una guía mal emitida, con su motivo. Queda como evidencia. */
 export function AnularGuia({ id, numero, dejada = false }: { id: string; numero: string; dejada?: boolean }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(anularGuiaRemision, () => setAbierta(false))
+  const { alEnviar, enviando, error } = useEnvio(anularGuiaRemision, () => setAbierta(false), deLaFila(id, `la anulación de la guía ${numero}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)}>

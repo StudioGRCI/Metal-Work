@@ -13,7 +13,7 @@ import { Ventana } from '@/components/ui/ventana'
 import { CODIGO_FIJO_PLANTA } from '@/lib/dominio/codigos-internos'
 import { yaEntroLaPrimeraVez } from '@/lib/acciones'
 import { HORAS_DEL_MES } from '@/lib/dominio/rrhh'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda } from '@/lib/format'
 
 import { anularTareo, registrarTareo } from './acciones'
@@ -213,7 +213,7 @@ function FormularioHoras({
 /** Anular unas horas mal cargadas: quedan tachadas, con su motivo. */
 export function AnularTareo({ id, descripcion }: { id: string; descripcion: string }) {
   const [abierta, setAbierta] = useState(false)
-  const envio = useEnvio(anularTareo, () => setAbierta(false))
+  const envio = useEnvio(anularTareo, () => setAbierta(false), deLaFila(id, `la anulación de ${descripcion}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" aria-label={`Anular ${descripcion}`} onClick={() => setAbierta(true)}>

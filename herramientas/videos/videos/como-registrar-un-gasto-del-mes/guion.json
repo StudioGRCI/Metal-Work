@@ -7,7 +7,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Tesorería, Gastos del mes, Registrar gasto, Electricidad, Día del pago, Mes del gasto, comprobante, voucher, Hoy, Esta semana, Reporte en Excel o PDF, Bajar en PDF.",
+  "pista_whisper": "Metal Work. Tesorería, Gastos del mes, Registrar gasto, Electricidad, Día del pago, Mes del gasto, comprobante, voucher, Hoy, Esta semana, Reporte en Excel o PDF, Bajar en PDF, cuenta, egreso, Caja diaria.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -26,8 +26,8 @@
         "La luz de noviembre caía en diciembre"
       ],
       "ahora": {
-        "captura": "04-noviembre",
-        "resalte": "fila",
+        "captura": "02-formulario",
+        "resalte": ["concepto", "fechas"],
         "puntos": [
           "Lo registra quien paga, con su voucher",
           "Cada gasto, en el mes de su consumo"
@@ -65,7 +65,7 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Concepto, fechas, detalle, importe y voucher",
+      "rotulo": "Concepto, fechas, importe, cuenta y voucher",
       "tomas": [
         {
           "captura": "02-formulario",
@@ -88,15 +88,27 @@
         },
         {
           "captura": "02-formulario",
-          "resalte": "registrar",
+          "resalte": "cuenta",
           "desdeFrase": 4
+        },
+        {
+          "captura": "02-formulario",
+          "resalte": "voucher",
+          "desdeFrase": 5
+        },
+        {
+          "captura": "02-formulario",
+          "resalte": "registrar",
+          "desdeFrase": 6
         }
       ],
       "frases": [
         "Elige el concepto, por ejemplo, electricidad.",
         "El día del pago es hoy; el mes del gasto es noviembre, el mes del consumo.",
         "Escribe el detalle del recibo.",
-        "Pon el importe pagado y sube el voucher: sin comprobante no se registra.",
+        "Pon el importe pagado.",
+        "Y elige de qué cuenta salió.",
+        "Sube el voucher: sin comprobante no se registra.",
         "Toca Registrar gasto."
       ]
     },
@@ -111,6 +123,20 @@
       ],
       "frases": [
         "El pago se suma al instante en Hoy y en Esta semana, por el día en que pagaste."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El egreso sale solo en la caja",
+      "tomas": [
+        {
+          "captura": "07-caja",
+          "resalte": "egreso"
+        }
+      ],
+      "frases": [
+        "Y el egreso ya está en la Caja diaria, en esa cuenta.",
+        "No lo anotes otra vez."
       ]
     },
     {
@@ -170,13 +196,13 @@
       "titulo": "En resumen",
       "puntos": [
         "Regístralo al pagarlo",
-        "Pon el mes del consumo y el voucher",
+        "Pon el mes, la cuenta y el voucher",
         "Mira lo gastado y baja el reporte"
       ],
       "frases": [
         "En resumen.",
         "Uno: registra el gasto al pagarlo.",
-        "Dos: pon el mes del consumo y sube el voucher.",
+        "Dos: pon el mes del consumo, la cuenta y el voucher.",
         "Tres: mira cuánto va gastado y baja el reporte."
       ]
     }

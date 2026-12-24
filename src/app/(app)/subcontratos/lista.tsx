@@ -439,6 +439,12 @@ function FilaSubcontrato({
   const c = cuentasDeSubcontrato(s.monto, s.recibos)
   const def = ESTADO_SUBCONTRATO[estadoDeSubcontrato(s.estado)]
   const anulado = s.estado === 'ANULADO'
+  const recibido = (
+    <>
+      <span className="whitespace-nowrap">Recibido {moneda(c.recibido, s.moneda)}</span> ·{' '}
+      <span className="whitespace-nowrap">{c.recibos} {c.recibos === 1 ? 'recibo' : 'recibos'}</span>
+    </>
+  )
   return (
     <TR data-subcontrato={s.numero}>
       <TD>
@@ -480,9 +486,16 @@ function FilaSubcontrato({
         <p className="tabular mt-1 text-xs font-medium text-texto md:hidden" data-codigo>
           {s.codigo_interno} · <Area codigo={s.area_codigo} />
         </p>
+        {/* La columna «Recibido» aparece desde 1280 px: a 1024 la tabla se salía y cortaba «Por pagar». */}
+        <p className="tabular mt-1 hidden text-xs text-texto-suave sm:block xl:hidden" data-recibido>
+          {recibido}
+        </p>
         {/* En el teléfono, lo pactado y en qué va van aquí: la tabla no cabe con sus columnas. */}
         <div className="mt-2 space-y-1 sm:hidden">
           <p className="tabular text-sm font-semibold text-texto">{moneda(s.monto, s.moneda)} pactado</p>
+          <p className="tabular text-xs text-texto-suave" data-recibido>
+            {recibido}
+          </p>
           <PagadoYSaldo cuentas={c} monedaSc={s.moneda} anulado={anulado} enLinea />
           <EnQueVa tono={def.tono} etiqueta={def.etiqueta} cuentas={c} monedaSc={s.moneda} costo={anulado ? null : s.costo_estado} />
         </div>
@@ -493,11 +506,7 @@ function FilaSubcontrato({
           <Area codigo={s.area_codigo} />
         </p>
       </TD>
-      <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">
-        {moneda(s.monto, s.moneda)}
-        {/* A 1024 px la tabla se salía de costado con las seis columnas: «Recibido» espera a 1280 y aquí va debajo. */}
-        {c.recibos > 0 && <p className="text-xs text-texto-suave xl:hidden">Recibido {moneda(c.recibido, s.moneda)}</p>}
-      </TD>
+      <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">{moneda(s.monto, s.moneda)}</TD>
       <TD className="tabular hidden text-right whitespace-nowrap xl:table-cell">
         {moneda(c.recibido, s.moneda)}
         <p className="text-xs text-texto-suave">

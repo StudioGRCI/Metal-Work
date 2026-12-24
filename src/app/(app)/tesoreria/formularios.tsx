@@ -27,7 +27,7 @@ import {
   TIPOS_COMPROBANTE_PAGO,
 } from '@/lib/dominio/finanzas'
 import { CAMPO_MOTIVO_PARA_SEGUIR, limpiarMotivo, problemaDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
-import { laCompilacionDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, laCompilacionDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda, type CodigoMoneda } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -223,13 +223,13 @@ export function CobrarFactura({
  * faltaría cobrar. El que dejó cobrada la factura contó los de antes, así que se
  * anula primero (migración 20270104100000): en los otros, la ventana lo dice.
  */
-export function AnularCobro({ cobroId, primero }: { cobroId: string; /** «S/ 600.00 del 12/12/2026»: el que hay que anular antes. */ primero?: string }) {
+export function AnularCobro({ cobroId, etiqueta, primero }: { cobroId: string; /** «el cobro del 12/12/2026 por S/ 600.00» */ etiqueta: string; /** «S/ 600.00 del 12/12/2026»: el que hay que anular antes. */ primero?: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(anularCobroFactura, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(cobroId, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-cobro={cobroId}>
@@ -530,13 +530,13 @@ export function PagarServicio({
 }
 
 /** Anular con su motivo un pago de servicio mal registrado: la orden vuelve a quedar por pagar. */
-export function AnularPagoServicio({ pagoId, primero }: { pagoId: string; /** «S/ 142.00 del 12/12/2026»: el que hay que anular antes. */ primero?: string }) {
+export function AnularPagoServicio({ pagoId, etiqueta, primero }: { pagoId: string; /** «el pago del 12/12/2026 por S/ 142.00» */ etiqueta: string; /** «S/ 142.00 del 12/12/2026»: el que hay que anular antes. */ primero?: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(anularPagoServicio, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-pago-servicio={pagoId}>
@@ -632,7 +632,7 @@ export function PagarFactura({
       pago.otro()
       avisar(r.mensaje ?? null)
     },
-    { alYaEntrar: pago.otro },
+    { alYaEntrar: pago.otro, ...deLaFila(adquisicionId, `el pago de la factura ${numero} de ${proveedor}`) },
   )
   const campo = (nombre: string) => `${nombre}-${adquisicionId}`
   // Lo que cobra y no llegó no se propone; si no se sabe cuánto es, el importe se escribe a mano.
@@ -715,13 +715,13 @@ export function PagarFactura({
 }
 
 /** Anular con su motivo un pago de factura mal registrado: la factura vuelve a su saldo. */
-export function AnularPagoFactura({ pagoId }: { pagoId: string }) {
+export function AnularPagoFactura({ pagoId, etiqueta }: { pagoId: string; /** «el pago del 12/12/2026 por S/ 142.00» */ etiqueta: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(anularPagoFactura, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-pago-factura={pagoId}>
@@ -1022,7 +1022,7 @@ export function AnularPagoCompra({
   const { alEnviar, enviando, error } = useEnvio(anularPagoCompra, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación de ${etiqueta}`))
   const opciones = aCuenta
     ? []
     : [

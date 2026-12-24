@@ -13,6 +13,7 @@ import {
   trimestreDeFecha,
   trimestreDeLaUrl,
 } from '@/lib/dominio/documentacion-unidad'
+import { PERMISOS_TRAMITES } from '@/lib/dominio/tramites'
 import { fecha, hoyLima } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 
@@ -47,6 +48,8 @@ function paraElegir(h: HojaDeUnidad): UnidadDelTrimestre {
 export default async function PaginaProduce({ searchParams }: PageProps<'/tramites/produce'>) {
   const perfil = await exigirSesion()
   if (!puede(perfil, [...PERMISOS_DOCUMENTACION])) redirect('/sin-permiso')
+  // Contabilidad entra a la documentación y no a los trámites: su ruta no lleva a «Trámites», que la dejaba en «sin permiso».
+  const tramites = { titulo: 'Trámites', ...(puede(perfil, [...PERMISOS_TRAMITES]) && { ruta: '/tramites' }) }
   const params = await searchParams
   const hoy = hoyLima()
   const t = trimestreDeLaUrl(params.anio, params.trimestre, hoy)
@@ -62,7 +65,7 @@ export default async function PaginaProduce({ searchParams }: PageProps<'/tramit
         titulo="Reporte trimestral PRODUCE"
         descripcion={`${t.etiqueta}: ${fabricacion.length} ${fabricacion.length === 1 ? 'fabricado' : 'fabricados'} y ${modificados.length} ${modificados.length === 1 ? 'modificado' : 'modificados'}.`}
         ayuda="El reporte que Metal Work presenta a PRODUCE cada trimestre (enero a marzo, abril a junio, julio a septiembre y octubre a diciembre), con las dos tablas del formato: «I. Fabricación» y «II. Información de los vehículos modificados», que lleva los montajes y las modificaciones. Sale de la hoja de documentación de cada unidad: su fecha de fabricación o de montaje decide el trimestre. Todas las unidades del trimestre van marcadas; quita la que no corresponda y descarga en Excel o PDF."
-        migas={[{ titulo: 'Trámites', ruta: '/tramites' }, { titulo: 'Documentación de unidades', ruta: '/tramites/documentacion' }, { titulo: 'Reporte PRODUCE' }]}
+        migas={[tramites, { titulo: 'Documentación de unidades', ruta: '/tramites/documentacion' }, { titulo: 'Reporte PRODUCE' }]}
       />
       <div className="space-y-5">
         <div className="space-y-3">

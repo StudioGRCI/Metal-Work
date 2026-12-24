@@ -305,7 +305,7 @@ export default async function PaginaCotizacionesPdf({ searchParams }: PageProps<
           )
         }
       />
-      <IrALaTarjetaDelAviso siNoEsta="La cotización del aviso no está en lo que se ve aquí: cambió de estado o se archivó. Búscala por su número o su cliente." />
+      <IrALaTarjetaDelAviso siNoEsta="La cotización que buscas no está en lo que se ve aquí: cambió de estado o se archivó. Búscala por su número o su cliente." />
 
       {params.descarga === 'fallo' && (
         <AvisoEnfocado rol="alert" className="mb-5">

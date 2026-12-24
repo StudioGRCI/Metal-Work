@@ -11,7 +11,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { PersonaParaMarcar, SalidaDeEpp } from '@/lib/datos/ssoma'
 import { DIAS_MAXIMOS_DE_EPP, MESES_DE_DURACION_EPP, nombreDeSalidaEpp, sumarMeses } from '@/lib/dominio/ssoma'
-import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { cantidad, fecha, sumarDias } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -113,7 +113,7 @@ export function AsignarEpp({ salida, personal, renueva }: {
       setAbierta(false)
       setEntro(`${r.mensaje ?? 'Entrega anotada.'} ${nombreDeSalidaEpp(salida)}.`)
     },
-    { alYaEntrar: id.otro },
+    { alYaEntrar: id.otro, ...deLaFila(salida.movimiento_id, `a quién se le entregó ${salida.material}`) },
   )
   usePonerAlDia(error)
   return (
@@ -544,7 +544,7 @@ export function AnularEntrega({ entrega }: { entrega: DeQuien }) {
             : ''
       }`,
     )
-  })
+  }, deLaFila(entrega.id, `la anulación de la entrega de ${entrega.material} a ${entrega.persona}`))
   return (
     <>
       <Boton
@@ -601,7 +601,7 @@ export function NoSeRenueva({ entrega, variante = 'contorno' }: {
   const { alEnviar, enviando, error, limpiar } = useEnvio(eppNoSeRenueva, () => {
     setAbierta(false)
     setEntro(`Listo: ${entrega.material}, de ${entrega.persona}, ya no sale en «Por renovar».`)
-  })
+  }, deLaFila(entrega.id, `el «No se renueva» de ${entrega.material}, de ${entrega.persona},`))
   return (
     <>
       <Boton
@@ -660,7 +660,7 @@ export function NoVaPorPersona({ salida }: { salida: DeSalida }) {
   const { alEnviar, enviando, error, limpiar } = useEnvio(eppSalidaSinReparto, () => {
     setAbierta(false)
     setEntro(`Listo: lo que queda de ${salida.material} (${nombreDeSalidaEpp(salida)}) ya no espera reparto.`)
-  })
+  }, deLaFila(salida.movimiento_id, `el «No va por persona» de ${salida.material} (${nombreDeSalidaEpp(salida)})`))
   usePonerAlDia(error)
   const queda = `${cantidad(salida.por_asignar)} ${salida.unidad ?? ''}`.trim()
   return (

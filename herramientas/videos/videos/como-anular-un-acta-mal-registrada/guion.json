@@ -1,0 +1,124 @@
+{
+  "id": "como-anular-un-acta-mal-registrada",
+  "tarea": "Cómo anular un acta mal registrada",
+  "puesto": "Administración",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Acta de conformidad, Administración, Órdenes de trabajo, pestaña Entrega, Anular el acta, Terminada, Gerencia, Registrar entrega, garantía, doce meses, facturada.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿Registraste mal un acta? **Anúlala y registra la correcta**",
+      "frases": ["¿Registraste mal un acta? Anúlala y registra la correcta."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El acta mala no tenía arreglo", "La garantía vencía en otra fecha"],
+      "ahora": { "captura": "04-anulada", "resalte": ["titulo", "mala"], "puntos": ["La anulas tú, con su motivo", "Y registras la correcta"] },
+      "frases": [
+        "Antes, el acta mala no tenía arreglo, y la garantía vencía en otra fecha.",
+        "Ahora la anulas tú, con su motivo, y registras la correcta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la orden y ve a «Entrega»",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "orden" },
+        { "captura": "02-entrega", "resalte": "pestana", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En Órdenes de trabajo, abre la orden de esa acta.",
+        "Toca la pestaña Entrega."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Anular el acta»",
+      "tomas": [
+        { "captura": "02-entrega", "resalte": ["acta", "anular"] },
+        { "captura": "02-entrega", "resalte": "anular", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Esta acta se registró con un mes de garantía, y son doce.",
+        "Toca Anular el acta. Se puede solo mientras la orden no esté facturada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe el motivo y anula",
+      "tomas": [
+        { "captura": "03-ventana", "resalte": "queda" },
+        { "captura": "03-ventana", "resalte": ["etiqueta", "motivo", "aviso"], "desdeFrase": 2 },
+        { "captura": "03-ventana", "resalte": "anular", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "La ventana dice cómo queda la orden. Aquí vuelve a Terminada, porque la unidad sigue en la planta.",
+        "Si no sabe dónde está la unidad, te lo pregunta.",
+        "Escribe el motivo. A Gerencia le llega en su aviso.",
+        "Y toca Anular el acta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La mala conserva su número",
+      "tomas": [
+        { "captura": "04-anulada", "resalte": "mensaje" },
+        { "captura": "04-anulada", "resalte": ["titulo", "mala"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Listo. El acta quedó anulada.",
+        "Abajo conserva su número, con el motivo a la vista. No se borra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Registra el acta correcta",
+      "tomas": [
+        { "captura": "05-boton", "resalte": "registrar" },
+        { "captura": "06-correcta", "resalte": ["etiqueta", "garantia"], "desdeFrase": 1 },
+        { "captura": "06-correcta", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Ahora toca Registrar entrega, arriba a la derecha.",
+        "Llena el acta de nuevo, esta vez con doce meses.",
+        "Y guárdala."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda entregada, con otro número",
+      "tomas": [
+        { "captura": "07-entregada", "resalte": ["orden", "estado"] },
+        { "captura": "07-entregada", "resalte": "facturada", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La orden queda entregada, y el acta correcta lleva otro número.",
+        "Sin ella, la orden no se puede marcar como facturada."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["La garantía vence en la fecha correcta", "Cada número de acta queda explicado"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque la garantía del cliente vence en la fecha correcta.",
+        "Y cada número de acta queda explicado, también el de la anulada.",
+        "El sistema te dice qué paso sigue; tú lo das."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Anula el acta, con su motivo", "Registra la correcta", "Hazlo antes de facturar"],
+      "frases": [
+        "En resumen.",
+        "Uno: anula el acta mala, con su motivo.",
+        "Dos: registra la correcta.",
+        "Tres: hazlo antes de marcar la orden como facturada."
+      ]
+    }
+  ]
+}

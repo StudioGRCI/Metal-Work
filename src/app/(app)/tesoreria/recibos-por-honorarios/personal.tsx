@@ -176,7 +176,7 @@ function Fila({
             }}
           />
         )}
-        {paga && pago && <AnularPagoRxhPersonal pagoId={pago.id} trabajadorId={r.trabajador_id} numero={r.numero} />}
+        {paga && pago && <AnularPagoRxhPersonal pagoId={pago.id} trabajadorId={r.trabajador_id} numero={r.numero} persona={nombre} />}
       </div>
       {r.pagos
         .filter((p) => p.anulado_en)

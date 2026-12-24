@@ -7,7 +7,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Garantías, reclamo de garantía, OT de garantía, Administración, Ventas, Gerencia, No procede, Registrar orden, unidad, PDF.",
+  "pista_whisper": "Metal Work. Garantías, reclamo de garantía, OT de garantía, Administración, Ventas, Gerencia, No procede, Crearla en el sistema, Registrar la OT, unidad, PDF.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -26,7 +26,7 @@
         "La garantía se trabajaba sin orden"
       ],
       "ahora": {
-        "captura": "06-enlazada",
+        "captura": "07-enlazada",
         "resalte": "ot",
         "puntos": [
           "Cada reclamo con su OT",
@@ -103,30 +103,18 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "El trabajo, el número y el PDF",
+      "rotulo": "El trabajo, y la OT en el sistema",
       "tomas": [
-        {
-          "captura": "04-trabajo",
-          "resalte": "descripcion"
-        },
-        {
-          "captura": "05-pdf",
-          "resalte": [
-            "numero",
-            "pdf"
-          ],
-          "desdeFrase": 1
-        },
-        {
-          "captura": "05-pdf",
-          "resalte": "registrar",
-          "desdeFrase": 2
-        }
+        { "captura": "04-trabajo", "resalte": "descripcion" },
+        { "captura": "05-sistema", "resalte": "sistema", "desdeFrase": 1 },
+        { "captura": "05-sistema", "resalte": "papel", "desdeFrase": 2 },
+        { "captura": "06-registrar", "resalte": "registrar", "desdeFrase": 3}
       ],
       "frases": [
         "Describe el trabajo de la garantía.",
-        "Pon el número de la orden, y adjunta su PDF.",
-        "Toca Registrar orden."
+        "Deja marcado Crearla en el sistema: el número sale solo, y el sistema arma el documento.",
+        "Si ya la tienes en papel, elige la otra opción y sube su PDF.",
+        "Abajo, toca Registrar la OT."
       ]
     },
     {
@@ -134,11 +122,11 @@
       "rotulo": "El reclamo queda con su OT",
       "tomas": [
         {
-          "captura": "06-enlazada",
+          "captura": "07-enlazada",
           "resalte": "ot"
         },
         {
-          "captura": "06-enlazada",
+          "captura": "07-enlazada",
           "resalte": "sigue",
           "desdeFrase": 1
         }
