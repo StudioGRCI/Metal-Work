@@ -281,7 +281,7 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
             área por área. En el detalle de cada código, la pestaña Avance muestra cómo sale el suyo.
           </p>
           <p>
-            <strong className="text-texto">El costo</strong> suma, en soles, la mano de obra con el recargo de sus horas extras, los
+            <strong className="text-texto">El costo</strong> suma, en soles, la mano de obra con los recargos que pagó la planilla diaria, los
             materiales que salieron del almacén con la merma que Diseño evaluó en la OT, la mano de obra subcontratada (lo pactado con
             cada soldador u oficio que lleva Recursos Humanos, o lo facturado si se pasó o ya terminó), las órdenes de servicio aprobadas, los recibos por
             honorarios de los demás subcontratos, los gastos del mes, los gastos que Administración aprobó en la OT y los egresos de caja con el

@@ -99,6 +99,7 @@ const RUTAS = [
   ['rrhh-pagos-oficina', '/rrhh/pagos-oficina'],
   ['rrhh-observaciones', '/rrhh/observaciones'],
   ['rrhh-horas-extras', '/rrhh/horas-extras'],
+  ['rrhh-reglas-de-la-planilla', '/rrhh/reglas-de-la-planilla'],
   ['rrhh-tiempos-de-entrega', '/rrhh/tiempos-de-entrega'],
   ['planilla-diaria', '/planilla-diaria'],
   ['equipos', '/equipos'],

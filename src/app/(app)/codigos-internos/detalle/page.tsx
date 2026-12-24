@@ -446,7 +446,7 @@ function ComoVa({
             delCosto(manoObra),
             `${horasCortas(c.horas)} de personal`,
             c.horas_sin_costo > 0 && `${horasCortas(c.horas_sin_costo)} sin costo`,
-            c.recargo_extras > 0 && `${moneda(c.recargo_extras)} de recargo de extras`,
+            c.recargo_extras > 0 && `${moneda(c.recargo_extras)} de recargos`,
             ajuste !== 0 && `${moneda(ajuste)} de ajuste de la planilla de taller`,
           ]
             .filter(Boolean)
@@ -1342,7 +1342,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="Mano de obra propia"
-          ayuda="Las horas del reporte diario y las que carga Recursos Humanos, a lo que cuesta la hora de cada persona; el recargo que la planilla diaria pagó por las horas extras, repartido entre los códigos que esa persona trabajó ese día; y, cuando Recursos Humanos cierra la planilla de taller del mes, el ajuste: la diferencia entre el costo real de cada persona y lo que entró por sus horas, repartida por esas mismas horas. Las horas de quien todavía no tiene costo se muestran sin sumar hasta que RR. HH. se lo ponga."
+          ayuda="Las horas del reporte diario y las que carga Recursos Humanos, a lo que cuesta la hora de cada persona; el recargo que la planilla diaria pagó por las horas extras y las trabajadas en domingo o feriado, repartido entre los códigos que esa persona trabajó ese día; y, cuando Recursos Humanos cierra la planilla de taller del mes, el ajuste: la diferencia entre el costo real de cada persona y lo que entró por sus horas, repartida por esas mismas horas. Las horas de quien todavía no tiene costo se muestran sin sumar hasta que RR. HH. se lo ponga."
         />
         <Tabla>
           <TablaCabecera>
@@ -1367,7 +1367,7 @@ async function VistaCosteo({ codigo, perfil }: { codigo: string; perfil: PerfilS
                         {l.detalle}
                         {l.cantidad > 0 && ` · ${l.cantidad} ${l.cantidad === 1 ? 'persona' : 'personas'}`}
                         {/* Sus horas ya están en las del reporte: aquí solo se dicen, no se suman. */}
-                        {l.fuente === 'RECARGO_EXTRAS' && ` · por ${horasCortas(l.horas ?? 0)} extras`}
+                        {l.fuente === 'RECARGO_EXTRAS' && ` · ${horasCortas(l.horas ?? 0)} con recargo`}
                       </p>
                     </TD>
                     <TD className="tabular text-right align-top whitespace-nowrap">

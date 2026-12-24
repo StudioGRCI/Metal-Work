@@ -82,8 +82,8 @@ export function parecidos(codigos: string[]): Map<string, string[]> {
 }
 
 /**
- * Lo que lleva costado un código, en soles: mano de obra con el recargo de sus
- * horas extras, materiales salidos del almacén, órdenes de servicio aprobadas
+ * Lo que lleva costado un código, en soles: mano de obra con los recargos de sus
+ * horas extras y de sus domingos y feriados, materiales salidos del almacén, órdenes de servicio aprobadas
  * sin IGV, recibos por honorarios por su bruto, gastos del mes, egresos de
  * caja con el código, gastos aprobados en la OT y su merma (migración
  * 20261017300000), y lo que compró un área, que no pasa por el almacén
