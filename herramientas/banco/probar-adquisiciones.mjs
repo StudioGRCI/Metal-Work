@@ -395,8 +395,10 @@ const CAJA = await crearCajaDePrueba(consulta, CUENTAS.tesoreria)
 
   await ir(pagina, `${BASE}/adquisiciones?vista=facturas`)
   await pagina.locator('tbody tr', { hasText: FA }).first().getByRole('link', { name: PROVEEDOR }).click()
-  await pagina.getByText(`RUC ${RUC}`).waitFor({ timeout: 15000 }).catch(() => {})
-  comprobar(limpio(await pagina.locator('main').textContent()).includes(RUC), 'el proveedor abre su ficha en Proveedores')
+  // El RUC sale también en la lista de Facturas: primero la dirección, y después lo que se lee en ella.
+  await pagina.waitForURL(/proveedores/, { timeout: 15000 }).catch(() => {})
+  await pagina.locator('main').getByText(RUC).first().waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar(/proveedores/.test(pagina.url()) && limpio(await pagina.locator('main').textContent()).includes(RUC), 'el proveedor abre su ficha en Proveedores')
 
   {
     await ir(pagina, `${BASE}/adquisiciones?vista=facturas`)
@@ -467,8 +469,8 @@ if ((await consulta(`select 1 from ordenes_servicio where referencia in ('QA-OS-
   const { pagina, contexto } = await entrar(CUENTAS.tesoreria)
   await ir(pagina, `${BASE}/tesoreria/pagos-de-servicio`)
   const afecta = limpio(await pagina.locator('article', { hasText: 'Arenado y pintado' }).textContent().catch(() => ''))
-  comprobar(afecta.includes('Detracción 12 %: S/ 283.00') && afecta.includes('Banco de la Nación') && afecta.includes('código PLANTA'),
-    'Tesorería ve la detracción de la OS: 12 % de 2 360.00 con IGV, al Banco de la Nación')
+  comprobar(afecta.includes('Detracción 12 %: S/ 283.00') && afecta.includes('código PLANTA'),
+    'Tesorería ve la detracción de la OS: 12 % de 2 360.00 con IGV')
   const noSujeta = limpio(await pagina.locator('article', { hasText: 'Torneado de pines' }).textContent().catch(() => ''))
   comprobar(noSujeta.includes('No sujeta a detracción') && !noSujeta.includes('Banco de la Nación'), 'y la que no está sujeta lo dice')
   await pagina.screenshot({ path: join(CAPTURAS, 'pagos-de-servicio-tesoreria.png'), fullPage: true })

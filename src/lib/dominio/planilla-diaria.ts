@@ -4,16 +4,123 @@
  * las exige la base (migración 20261014202000).
  */
 
+import { fecha } from '@/lib/format'
+
 /** La jornada ordinaria: lo que pasa de estas horas en un día son horas extras. */
 export const JORNADA_HORAS = 8
 
+/** Cómo se paga el domingo o feriado de quien faltó algún día de esa semana. */
+export type DescansoConFaltas = 'ENTERO' | 'PROPORCIONAL'
+/** Cómo se cuenta el mes de quien entró a mitad de mes. */
+export type MesIncompleto = 'CALENDARIO' | 'TREINTA'
+
 /**
- * Lo que falta decidir del domingo o feriado trabajado: se paga, además del
- * descanso, a la hora ordinaria. El recargo lo confirma el contador de la
- * empresa (decisión 15 de la supervisión del 23/12/2026).
+ * Las tres reglas de la planilla diaria que Recursos Humanos cambia en su
+ * pantalla, con lo que diga el contador (`planilla_diaria_reglas`). Manda la
+ * última guardada, desde su fecha en adelante.
  */
-export const RECARGO_DEL_DESCANSO_PENDIENTE =
-  'Esas horas van a la hora ordinaria, sin recargo: falta que el contador confirme cuánto se le suma.'
+export type ReglasDeLaPlanilla = {
+  /** Desde qué día rigen (`YYYY-MM-DD`). */
+  rige_desde: string
+  /** Lo que se suma, en %, a las horas trabajadas en domingo o feriado. */
+  recargo_descanso: number
+  descanso_con_faltas: DescansoConFaltas
+  mes_incompleto: MesIncompleto
+}
+
+/** Con qué paga la planilla mientras no se guarde ninguna. Las mismas que da `reglas_de_la_planilla` en la base. */
+export const REGLAS_DE_SIEMPRE: Omit<ReglasDeLaPlanilla, 'rige_desde'> = {
+  recargo_descanso: 0,
+  descanso_con_faltas: 'ENTERO',
+  mes_incompleto: 'CALENDARIO',
+}
+
+/** Las dos maneras de cada regla, con lo que hacen en una línea. */
+export const DESCANSO_CON_FALTAS: Record<DescansoConFaltas, { etiqueta: string; ejemplo: string }> = {
+  ENTERO: { etiqueta: 'Entero', ejemplo: 'Con un solo día que fue esa semana, cobra sus 8 horas.' },
+  PROPORCIONAL: { etiqueta: 'Según los días que fue', ejemplo: 'Fue 3 de los 6 días de la semana: cobra 4 horas.' },
+}
+export const MES_INCOMPLETO: Record<MesIncompleto, { etiqueta: string; ejemplo: string }> = {
+  CALENDARIO: { etiqueta: 'Los días del calendario', ejemplo: 'Entró el 16: cobra 16 días si el mes trae 31, y 13 si trae 28.' },
+  TREINTA: { etiqueta: 'Como un mes de 30 días', ejemplo: 'Entró el 16: cobra 15 días, traiga el mes 28, 30 o 31.' },
+}
+
+/** Lo que hay que saber para elegir cada regla: lo mismo en la tarjeta y en el formulario. */
+export const AYUDA_DE_LAS_REGLAS = {
+  recargo_descanso:
+    'Se suma al valor de esas horas, además de su domingo o feriado de 8 horas, que se paga igual. La ley (D. Leg. 713) pide 100 % cuando no se le da otro día de descanso a cambio. Las horas que pasan de 8 ese día llevan el recargo mayor: este o el de las horas extras. Vale para todo día que el calendario del taller marca sin trabajo.',
+  descanso_con_faltas:
+    'Quien no fue ningún día de la semana no lo cobra con ninguna de las dos. La ley (D. Leg. 713) lo calcula según los días trabajados; el 1 de mayo va siempre entero. Un permiso de todo el día cuenta como falta, salvo que se pague con sus horas extras. Según los días que fue, el domingo se paga cuando termina la semana.',
+  mes_incompleto:
+    'Quien estuvo todo el mes cobra siempre 30 días, tenga el mes 28 o 31, menos sus faltas. Esto es solo para quien entró cuando ya había empezado. Como un mes de 30 días, lo que trabajó no se le quita: quien entra después del último domingo de un mes de 31 cobra un día más que esa cuenta.',
+} as const
+
+/**
+ * Por qué van sin recargo las horas de un domingo o feriado al que no llega
+ * ninguna regla guardada, y qué se puede hacer: termina donde sigue el enlace a
+ * las reglas. Una regla nueva no alcanza un día que las planillas ya pagaron.
+ */
+export function avisoSinRegla({ dias, reglasDesde, ultimoPagado }: { dias: string[]; reglasDesde: string | null; ultimoPagado: string | null }): string {
+  if (ultimoPagado !== null && dias.every((d) => d <= ultimoPagado)) {
+    return `Esas horas van sin recargo: las planillas enviadas ya pagan hasta el ${fecha(ultimoPagado)} y una regla nueva rige después. Si les toca, primero hay que anular esas planillas (las que tienen pagos, cuando Tesorería los anule) y después cambiar las`
+  }
+  return reglasDesde === null
+    ? 'Esas horas van sin recargo hasta que pongas el que confirme el contador, en'
+    : `Esas horas van sin recargo: las reglas que guardaste rigen recién desde el ${fecha(reglasDesde)}. Si les toca, guárdalas desde antes en`
+}
+
+/**
+ * A cuáles dejan sin ningún día unas reglas que rijan desde `desde`: a las de
+ * ese día o después, también la que rige hoy. `guardadas`, las fechas de las
+ * que todavía rigen algún día. `null` si a ninguna.
+ */
+export function avisoDeReemplazo(desde: string, guardadas: string[], hoy: string): string | null {
+  const reemplaza = guardadas.filter((g) => desde !== '' && g >= desde).sort()
+  if (reemplaza.length === 0) return null
+  const cuales = reemplaza.map((g) => `las que ${g > hoy ? 'iban a regir' : 'rigen'} desde el ${fecha(g)}`)
+  const lista = cuales.length === 1 ? cuales[0] : `${cuales.slice(0, -1).join(', a ')} y a ${cuales[cuales.length - 1]}`
+  return `Reemplazan a ${lista}.${desde <= hoy ? ` Lo que falta enviar desde el ${fecha(desde)} se paga con estas.` : ''}`
+}
+
+/** Hasta cuántos días adelante se pueden guardar: el mismo tope de `planilla_diaria_guardar_reglas`. */
+export const DIAS_ADELANTE_DE_LAS_REGLAS = 62
+
+/** Una de las reglas guardadas y entre qué días rige. */
+export type VigenciaDeReglas<T> = T & {
+  /** El último día que rige, o `null` si sigue. */
+  hasta: string | null
+  /** Otra guardada después manda desde su misma fecha o antes: esta no rige ningún día. */
+  reemplazada: boolean
+}
+
+/**
+ * Entre qué días rige cada una, de la última guardada a la primera: cada una
+ * manda desde su fecha y hasta el día antes de la que se guardó después. Es la
+ * regla de `reglas_de_la_planilla`: la última guardada cuya fecha ya llegó.
+ */
+export function vigenciaDeLasReglas<T extends { rige_desde: string }>(guardadas: T[]): VigenciaDeReglas<T>[] {
+  let corte: string | null = null
+  return guardadas.map((g) => {
+    const reemplazada = corte !== null && corte <= g.rige_desde
+    const hasta = corte === null || reemplazada ? null : diaAnterior(corte)
+    if (corte === null || g.rige_desde < corte) corte = g.rige_desde
+    return { ...g, hasta, reemplazada }
+  })
+}
+
+function diaAnterior(dia: string): string {
+  return new Date(Date.parse(`${dia}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+}
+
+/**
+ * Desde qué día propone regir la pantalla: el 1 del mes en curso, o el día
+ * siguiente al último que ya pagó una planilla, si va después.
+ */
+export function desdeCuandoRigen(hoy: string, ultimoPagado: string | null): string {
+  const primero = `${hoy.slice(0, 7)}-01`
+  if (ultimoPagado === null || ultimoPagado < primero) return primero
+  return new Date(Date.parse(`${ultimoPagado}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+}
 
 /** Por qué un día no hubo taller. «día sin taller»: la empresa no abre ese día de la semana, y no es domingo ni feriado. */
 export type SinTaller = 'domingo' | 'feriado' | 'día sin taller'
@@ -32,11 +139,14 @@ function loQueCompletaFebrero(dia: string): number {
 }
 
 /**
- * Por qué se pagan las horas del renglón DESCANSO: 8 por el domingo o el feriado.
+ * Por qué se pagan las horas del renglón DESCANSO: 8 por el domingo o el feriado,
+ * o la parte que le toca a quien faltó, si la regla es por los días que fue.
  * El último día de febrero lleva además lo que falta para los 30 días del mes,
  * aunque ese día haya taller: «16 h por feriado» a secas parecía un error.
  */
 export function porElDescanso(dia: string, horas: number, clase: SinTaller | null): string {
+  // Menos de 8: faltó algún día y la regla se lo paga en parte.
+  if (horas < JORNADA_HORAS) return `por ${clase ?? 'descanso'}, según los días que fue`
   const completa = loQueCompletaFebrero(dia)
   // Sin clase, el día se cambió a uno de taller después de pagarlo.
   if (completa === 0) return `por ${clase ?? 'descanso'}`
@@ -161,14 +271,26 @@ export function valorHora(remuneracionMensual: number) {
 
 const redondear = (n: number) => Math.round(n * 100) / 100
 
+/**
+ * Los recargos de las extras de un día: los de la regla o, si fue domingo o
+ * feriado, el de ese día cuando es mayor. No se suman uno sobre otro.
+ */
+export function recargosDelDia(regla: ReglaHorasExtras, recargoDelDescanso: number): ReglaHorasExtras {
+  return {
+    ...regla,
+    recargo_tramo1: Math.max(regla.recargo_tramo1, recargoDelDescanso),
+    recargo_tramo2: Math.max(regla.recargo_tramo2, recargoDelDescanso),
+  }
+}
+
 /** Lo que se paga por unas horas extras con su recargo, igual que `enviar_planilla_diaria`. */
 export function montoExtras(hora: number, tramo1: number, tramo2: number, regla: ReglaHorasExtras) {
   return redondear(hora * (tramo1 * (1 + regla.recargo_tramo1 / 100) + tramo2 * (1 + regla.recargo_tramo2 / 100)))
 }
 
-/** Lo que se paga por unas horas ordinarias. */
-export function montoOrdinarias(hora: number, horas: number) {
-  return redondear(horas * hora)
+/** Lo que se paga por unas horas ordinarias, con el recargo del domingo o feriado si fue uno. */
+export function montoOrdinarias(hora: number, horas: number, recargo = 0) {
+  return redondear(horas * hora * (1 + recargo / 100))
 }
 
 /**

@@ -310,7 +310,7 @@ let registroId = null
   registroId = reg?.id ?? null
   comprobar(reg && Number(reg.ingreso) === 2 && reg.achicadas, `en la base: un ingreso de ${placaGuardada} con 2 fotos JPEG achicadas`)
 
-  const filaV = pagina.locator('tbody tr', { hasText: placaGuardada })
+  const filaV = pagina.locator('tbody tr', { hasText: placa })
   await filaV.first().waitFor({ timeout: 20000 }).catch(() => {})
   comprobar(limpio(await filaV.innerText()).includes('2 al entrar'), 'la fila dice «2 al entrar»')
 

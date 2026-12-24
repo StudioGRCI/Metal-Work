@@ -4,7 +4,7 @@
   "puesto": "Supervisor de área",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Supervisor de Acabados, Planos y etapas, ficha técnica de la unidad, medidas generales, vistas, código, etapa, Arenado y pintura, logos, Diseño, Producción, Maestranza, pestaña.",
+  "pista_whisper": "Metal Work. Supervisor de Acabados, Planos y etapas, ficha técnica de la unidad, medidas generales, vistas, código, etapa, Arenado y pintura, logos, Diseño, Producción, Maestranza, Descargar, Abrir aparte, pestaña, Cerrar.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["La ficha técnica se pedía a Diseño", "Para pintar un logo había que esperar"],
-      "ahora": { "captura": "03-ficha", "resalte": "ficha", "puntos": ["Está con cada código", "En «Planos y etapas»"] },
+      "ahora": { "captura": "03-ficha", "resalte": ["cabecera", "rotulos", "medidas", "vistas"], "puntos": ["Está con cada código", "En «Planos y etapas»"] },
       "frases": [
         "Antes, para pintar un logo había que pedirle la ficha técnica a Diseño, y esperar.",
         "Ahora está con cada código, en Planos y etapas."
@@ -28,10 +28,7 @@
         { "captura": "01-planos", "resalte": "entrada" },
         { "captura": "01-planos", "resalte": "codigo", "desdeFrase": 1 }
       ],
-      "frases": [
-        "Entra a Planos y etapas.",
-        "Y busca el código de la unidad."
-      ]
+      "frases": ["Entra a Planos y etapas.", "Y busca el código de la unidad."]
     },
     {
       "tipo": "paso",
@@ -43,9 +40,9 @@
       "tipo": "paso",
       "rotulo": "Debajo, la ficha técnica de la unidad",
       "tomas": [
-        { "captura": "03-ficha", "resalte": "ficha" },
-        { "captura": "04-partes", "resalte": "medidas", "desdeFrase": 1 },
-        { "captura": "04-partes", "resalte": "vistas", "desdeFrase": 2 }
+        { "captura": "03-ficha", "resalte": ["cabecera", "rotulos", "medidas", "vistas"] },
+        { "captura": "03-ficha", "resalte": "medidas", "desdeFrase": 1 },
+        { "captura": "03-ficha", "resalte": "vistas", "desdeFrase": 2 }
       ],
       "frases": [
         "Debajo está la Ficha técnica de la unidad.",
@@ -55,21 +52,35 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Toca el archivo para abrirlo",
+      "rotulo": "Toca el archivo: se abre encima de la pantalla",
       "tomas": [
-        { "captura": "05-abrir", "resalte": "archivo" },
-        { "captura": "05-abrir", "resalte": "ficha", "desdeFrase": 1 }
+        { "captura": "03-ficha", "resalte": "vistas" },
+        { "captura": "04-visor", "resalte": "dibujo", "desdeFrase": 1 }
+      ],
+      "frases": ["Toca el nombre del archivo que quieres ver.", "Se abre encima de la pantalla: aquí, las cuatro vistas de la unidad."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Acércalo, descárgalo y ciérralo",
+      "tomas": [
+        { "captura": "04-visor", "resalte": "mandos" },
+        { "captura": "04-visor", "resalte": ["descargar", "aparte"], "desdeFrase": 1 },
+        { "captura": "04-visor", "resalte": "cerrar", "desdeFrase": 2 }
       ],
       "frases": [
-        "Toca el archivo, y se abre en otra pestaña.",
-        "Tú solo la consultas. Si falta una parte, ahí dice que Diseño todavía no la adjunta."
+        "Abajo puedes acercarlo, alejarlo o girarlo.",
+        "Arriba puedes descargarlo, o abrirlo aparte en otra pestaña.",
+        "Al terminar, toca Cerrar, y sigues donde estabas."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "También Producción y Maestranza",
-      "tomas": [{ "captura": "03-ficha", "resalte": "ficha" }],
-      "frases": ["Lo mismo ven los supervisores de Producción y de Maestranza, cada uno con sus códigos."]
+      "tomas": [{ "captura": "03-ficha", "resalte": ["cabecera", "rotulos", "medidas", "vistas"] }],
+      "frases": [
+        "Tú solo la consultas: si falta una parte, ahí dice que Diseño todavía no la adjunta.",
+        "Lo mismo ven los supervisores de Producción y de Maestranza, cada uno con sus códigos."
+      ]
     },
     {
       "tipo": "porque",

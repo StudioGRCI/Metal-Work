@@ -138,7 +138,7 @@ function DiasSinCambio({ dias, elegido }: { dias: DiaSinCambio[]; elegido: strin
             ? '1 día con documentos en dólares.'
             : `${dias.length} días con documentos en dólares. Empieza por el primero: cada cambio vale también para los nueve días siguientes.`
         }
-        ayuda="Sin el cambio de su día, la factura en dólares no entra a Resultados y la unidad no muestra su margen ni cierra su costeo. En los gastos van también los recibos por honorarios y los egresos de caja. Al guardar un día salen de la lista ese día y los que caigan en los nueve siguientes."
+        ayuda="Sin el cambio de su día, la factura en dólares no entra a Resultados y la unidad no muestra su margen ni cierra su costeo. En los gastos van también los recibos por honorarios, lo que compra un área y los egresos de caja. Al guardar un día salen de la lista ese día y los que caigan en los nueve siguientes."
       />
       <Tabla>
         <TablaCabecera>

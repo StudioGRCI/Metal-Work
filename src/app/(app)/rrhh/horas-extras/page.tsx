@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { ListaQueSeDecide, MientrasHuboFilas } from '@/components/ui/lista-que-se-decide'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
@@ -22,6 +23,7 @@ import {
   llaveDeLaJornada,
   montoExtras,
   pedidoDeExtras,
+  recargosDelDia,
   valorHora,
   type ReglaHorasExtras,
 } from '@/lib/dominio/planilla-diaria'
@@ -39,8 +41,10 @@ type YaDecididas = Awaited<ReturnType<typeof extrasYaDecididas>>
  * Las celdas de una jornada con horas extras por decidir: quién, cuántas, lo que valen y, con
  * `pedido` (cuál de los de esa jornada es), sus botones.
  */
-function CeldasDeExtras({ e, regla, pedido }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; pedido?: string }) {
+function CeldasDeExtras({ e, regla: deSiempre, pedido }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; pedido?: string }) {
   const decide = pedido !== undefined
+  // En domingo o feriado, el recargo de ese día si es mayor, como lo paga la planilla; el recibo no lo lleva.
+  const regla = e.cobra_con_recibo ? deSiempre : recargosDelDia(deSiempre, e.recargo_del_dia)
   const pago = e.remuneracion === null ? null : montoExtras(valorHora(e.remuneracion), e.tramo1, e.tramo2, regla)
   // El recargo solo: lo que se paga de más que la hora normal.
   const recargo = e.remuneracion === null || pago === null ? null : Math.round((pago - valorHora(e.remuneracion) * (e.tramo1 + e.tramo2)) * 100) / 100
@@ -53,7 +57,7 @@ function CeldasDeExtras({ e, regla, pedido }: { e: ExtrasPorDecidir; regla: Regl
           {e.cargo && ` · ${e.cargo}`}
         </p>
       </TD>
-      <TD className="text-right">
+      <TD className="md:text-right" data-rotulo="Extras">
         <p className="tabular font-semibold text-acento">{horasCortas(e.por_decidir)}</p>
         <p className="text-xs text-texto-suave">
           {[
@@ -72,7 +76,7 @@ function CeldasDeExtras({ e, regla, pedido }: { e: ExtrasPorDecidir; regla: Regl
         )}
       </TD>
       {decide && (
-        <TD className="text-right">
+        <TD className="md:text-right">
           <DecidirExtras
             // Otro pedido, otros botones: con los de antes, la que volvía a esperar seguía
             // diciendo «ya quedó registrada», sin «Pagar» ni «Reservar».
@@ -107,12 +111,13 @@ function TablaDeExtras({
   vacia: React.ReactNode
 }) {
   return (
-    <Tabla className="table-fixed">
+    // Apilada: en columnas, el nombre quedaba en 112 px y tres renglones en el teléfono.
+    <Tabla apilada className="md:table-fixed">
       <TablaCabecera>
         <tr>
           <TH>Persona y día</TH>
-          <TH className={yaDecididas ? 'w-24 text-right sm:w-72' : 'w-40 text-right sm:w-72'}>Extras</TH>
-          {yaDecididas && <TH className="w-32 text-right sm:w-60">Acción</TH>}
+          <TH className="text-right md:w-72">Extras</TH>
+          {yaDecididas && <TH className="text-right md:w-60">Acción</TH>}
         </tr>
       </TablaCabecera>
       <tbody>
@@ -189,7 +194,7 @@ export default async function PaginaHorasExtras() {
                 ? `${horasCortas(horasPorDecidir)} en ${porDecidir.length} ${porDecidir.length === 1 ? 'jornada' : 'jornadas'}`
                 : 'Nada por decidir.'
             }
-            ayuda={`Las ${horasCortas(regla.horas_tramo1)} primeras de cada día van con ${porcentajeCorto(regla.recargo_tramo1)} y las siguientes con ${porcentajeCorto(regla.recargo_tramo2)}.`}
+            ayuda={`Las ${horasCortas(regla.horas_tramo1)} primeras de cada día van con ${porcentajeCorto(regla.recargo_tramo1)} y las siguientes con ${porcentajeCorto(regla.recargo_tramo2)}. Las de un domingo o feriado, con el recargo de ese día si es mayor.`}
           />
           <TablaDeExtras
             extras={porDecidir}
@@ -230,12 +235,12 @@ export default async function PaginaHorasExtras() {
             titulo="Saldo de horas reservadas"
             ayuda="Las horas extras que se reservaron, menos las que la persona ya usó en un permiso o un descanso."
           />
-          <Tabla>
+          <Tabla apilada>
             <TablaCabecera>
               <tr>
                 <TH>Persona</TH>
-                <TH className="hidden text-right sm:table-cell">Reservadas</TH>
-                <TH className="hidden text-right sm:table-cell">Usadas</TH>
+                <TH className="hidden text-right md:table-cell">Reservadas</TH>
+                <TH className="hidden text-right md:table-cell">Usadas</TH>
                 <TH className="text-right">Saldo</TH>
                 {decide && <TH className="text-right">Acción</TH>}
               </tr>
@@ -250,11 +255,17 @@ export default async function PaginaHorasExtras() {
                       <p className="font-medium text-texto">{s.nombre}</p>
                       <p className="text-xs text-texto-suave">{s.cargo ?? 'Sin cargo'}</p>
                     </TD>
-                    <TD className="tabular hidden text-right sm:table-cell">{horasCortas(s.reservadas)}</TD>
-                    <TD className="tabular hidden text-right sm:table-cell">{horasCortas(s.usadas)}</TD>
-                    <TD className="tabular text-right font-semibold text-texto">{horasCortas(s.saldo)}</TD>
+                    <TD className="tabular hidden text-right md:table-cell">{horasCortas(s.reservadas)}</TD>
+                    <TD className="tabular hidden text-right md:table-cell">{horasCortas(s.usadas)}</TD>
+                    <TD className="tabular font-semibold text-texto md:text-right" data-rotulo="Saldo">
+                      {horasCortas(s.saldo)}
+                      <span className="text-xs font-normal text-texto-suave md:hidden">
+                        {' '}
+                        · {horasCortas(s.reservadas)} reservadas, {horasCortas(s.usadas)} usadas
+                      </span>
+                    </TD>
                     {decide && (
-                      <TD className="text-right">
+                      <TD className="md:text-right">
                         {s.saldo > 0 && <UsarSaldo trabajadorId={s.trabajador_id} nombre={s.nombre} saldo={s.saldo} hoy={hoy} />}
                       </TD>
                     )}
@@ -323,7 +334,8 @@ export default async function PaginaHorasExtras() {
                         <AnularExtras
                           tipo="decision"
                           id={d.id}
-                          detalle={`${d.nombre}, ${fecha(d.fecha)}: ${horasCortas(d.horas)} ${d.decision === 'PAGAR' ? 'para pagar' : 'reservadas'}. Vuelven a esperar tu decisión.`}
+                          cuales={`${d.nombre}, ${fecha(d.fecha)}: ${horasCortas(d.horas)} ${d.decision === 'PAGAR' ? 'para pagar' : 'reservadas'}`}
+                          detalle="Vuelven a esperar tu decisión."
                         />
                       )}
                     </div>
@@ -347,7 +359,7 @@ export default async function PaginaHorasExtras() {
                     <p className="text-xs text-texto-suave">{u.anulado_en ? `Anulado: ${u.motivo_anulacion}` : u.motivo}</p>
                   </div>
                   {decide && !u.anulado_en && (
-                    <AnularExtras tipo="uso" id={u.id} detalle={`${u.nombre}, ${fecha(u.fecha)}: ${horasCortas(u.horas)}. Vuelven a su saldo.`} />
+                    <AnularExtras tipo="uso" id={u.id} cuales={`${u.nombre}, ${fecha(u.fecha)}: ${horasCortas(u.horas)}`} detalle="Vuelven a su saldo." />
                   )}
                 </li>
               ))}
@@ -363,7 +375,9 @@ export default async function PaginaHorasExtras() {
           />
           {decide && (
             <TarjetaCuerpo>
-              <FormularioReglaExtras horasTramo1={regla.horas_tramo1} recargoTramo1={regla.recargo_tramo1} recargoTramo2={regla.recargo_tramo2} />
+              <Pliegue titulo="Cambiar la regla">
+                <FormularioReglaExtras horasTramo1={regla.horas_tramo1} recargoTramo1={regla.recargo_tramo1} recargoTramo2={regla.recargo_tramo2} />
+              </Pliegue>
             </TarjetaCuerpo>
           )}
         </Tarjeta>

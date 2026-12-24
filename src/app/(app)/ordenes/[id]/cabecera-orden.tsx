@@ -198,10 +198,13 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
       orden.fecha_entrega_comprometida < hoyLima(),
   )
 
+  // Ventas abre la OT desde sus garantías y no la lista: para Ventas la ruta no es un enlace, que la dejaba en «sin permiso».
+  const lista = { titulo: 'Órdenes de trabajo', ...(puede(perfil, 'ordenes.listar') && { ruta: '/ordenes' }) }
+
   return (
     <>
       <EncabezadoPagina
-        migas={[{ titulo: 'Órdenes de trabajo', ruta: '/ordenes' }, { titulo: orden.numero }]}
+        migas={[lista, { titulo: orden.numero }]}
         titulo={
           <span className="flex flex-wrap items-center gap-3">
             {orden.numero}
@@ -451,7 +454,7 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
                   etapas que marca Diseño y lo que reporta Supervisión por código
                   (migración 20261026160000). La orden sin cotización sigue con
                   el de sus etapas. */}
-              {esResumen&&<p className="mt-2 text-xs text-texto-suave">{orden.avance_del_codigo?<>El del código <span className="font-mono">{orden.avance_del_codigo}</span>: etapas por área y reportes de Supervisión</>:'Según lo que reportan las áreas'} · {tipoCarroceria?.nombre??definir(TIPO_TRABAJO,orden.tipo_trabajo).etiqueta} · <Link href={`/ordenes/${orden.id}/expediente`} className="font-medium text-acento hover:underline">Ver expediente</Link></p>}
+              {esResumen&&<div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-texto-suave"><p className="min-w-0">{orden.avance_del_codigo?<>El del código <span className="font-mono">{orden.avance_del_codigo}</span>: etapas por área y reportes de Supervisión</>:'Según lo que reportan las áreas'} · {tipoCarroceria?.nombre??definir(TIPO_TRABAJO,orden.tipo_trabajo).etiqueta}</p><Link href={`/ordenes/${orden.id}/expediente`} className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0 sm:pointer-coarse:min-h-11">Ver expediente</Link></div>}
               {/* La OT para llevar, en PDF, Word o Excel (pedido 6 de Administración):
                   con lo que quien la baja ve en esta pantalla. */}
               {esResumen&&<DescargarOt className="mt-3" ordenId={orden.id} numero={orden.numero}/>}

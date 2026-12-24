@@ -5,23 +5,23 @@
  *   BANCO_RELOJ=/tmp/mw-reloj BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-atender-un-reclamo-y-abrir-su-ot/capturar.mjs horizontal
  *
  * Sobre un banco recién preparado: la demostración trae el reclamo RG-0001-2026, que registró Ventas
- * y espera su OT. En cámara, Administración le abre de verdad su OT de garantía: el número y el PDF
- * de la orden son inventados aquí (`pdfConTexto`). El teléfono de contacto del reclamo sale borroso.
+ * y espera su OT. En cámara, Administración le abre de verdad su OT de garantía, creada en el sistema
+ * (PR 392): el número es el que sigue en la serie y no se adjunta nada. El teléfono de contacto del reclamo sale borroso.
  * El reloj del banco se pone a media mañana y vuelve a la hora real al terminar. Deja el reclamo con
  * su OT en borrador: de ahí parte «Cómo anotar la causa de un reclamo», que se captura después.
  */
-import { abrir, cenido, cerrar, formatoPedido, pdfConTexto, relojDelBanco } from '../../scripts/captura.mjs'
+import { abrir, cenido, cerrar, formatoPedido, relojDelBanco } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
 const RECLAMO = 'RG-0001-2026' // de los datos de demostración del banco
-const NUMERO = '9301' // inventado: una OT que la demostración no usa
 const TRABAJO = 'Garantía: cambiar el pestillo de la baranda derecha y reforzar su soporte.'
 
 const { pagina, ir, tomar } = await abrir({
   video: import.meta.url,
   formato,
   cuenta: 'administracion',
-  tapar: (p) => p.getByText(/^\(?0\d\)?[ \d-]{6,}$/),
+  // El teléfono de contacto, y no el número de la OT que da la serie (0007-2026), que empieza igual.
+  tapar: (p) => p.getByText(/^(?!\d{4}-20\d\d$)\(?0\d\)?[ \d-]{6,}$/),
 })
 const menu = pagina.locator('nav[aria-label="Menú principal"]')
 const principal = pagina.locator('main')
@@ -70,30 +70,32 @@ try {
   await pagina.evaluate(() => document.activeElement?.blur())
   await tomar('04-trabajo', { descripcion, tipo: cenido(principal.getByText('Garantía', { exact: true }).first()) }, { arriba: principal.locator('#sede_id') })
 
-  // 5. El número de la OT, su PDF, y registrar.
-  const numero = principal.locator('#numero')
-  await numero.fill(NUMERO)
-  await principal.locator('#pdf_orden').setInputFiles({
-    name: `OT ${NUMERO}-2026.pdf`,
-    mimeType: 'application/pdf',
-    buffer: pdfConTexto([`ORDEN DE TRABAJO N ${NUMERO}-2026 (documento de prueba)`, `Garantía del reclamo ${RECLAMO}`, 'Banco local de Metal Work: no es una orden real.']),
-  })
-  const pdf = principal.getByText(`OT ${NUMERO}-2026.pdf`).first()
-  await pdf.waitFor()
-  await pagina.evaluate(() => document.activeElement?.blur())
-  const registrar = principal.getByRole('button', { name: 'Registrar orden' })
+  // 5. La OT en el sistema: viene marcado, con el número que sigue. La otra opción es la del papel.
+  const opcion = (valor) => principal.locator(`input[name="modo"][value="${valor}"]`)
+  if (!(await opcion('sistema').isChecked())) throw new Error('«Crearla en el sistema» ya no viene marcado: el guion dice que sí.')
+  const numero = principal.locator('[data-numero-de-la-ot]')
+  await numero.filter({ hasText: /\d+-\d{4}/ }).waitFor({ timeout: 20000 })
+  const ot = (await numero.textContent()).trim()
+  const etiqueta = (valor) => opcion(valor).locator('xpath=ancestor::label[1]')
+  await tomar(
+    '05-sistema',
+    { sistema: etiqueta('sistema'), papel: etiqueta('papel'), numero: cenido(numero) },
+    { arriba: principal.getByText('El documento de la OT', { exact: true }).first() },
+  )
+  const registrar = principal.locator('[data-registrar-orden]')
+  await registrar.filter({ hasText: `Registrar la OT ${ot}` }).waitFor()
   await registrar.scrollIntoViewIfNeeded()
-  await tomar('05-pdf', { registrar, numero, pdf: cenido(pdf) })
+  await tomar('06-registrar', { registrar })
   await registrar.click()
 
   // 6. De vuelta en el reclamo: su OT enlazada, y ahora lo tiene el taller.
   await pagina.waitForURL(/garantias\/[0-9a-f-]{36}/, { timeout: 60000 })
-  const ot = principal.locator('[data-ot-del-reclamo]')
-  await ot.waitFor({ timeout: 20000 })
-  await tomar('06-enlazada', { ot, sigue: principal.locator('[data-que-sigue]') }, { arriba: principal.locator('h1') })
+  const enlazada = principal.locator('[data-ot-del-reclamo]')
+  await enlazada.waitFor({ timeout: 20000 })
+  await tomar('07-enlazada', { ot: cenido(enlazada), sigue: cenido(principal.locator('[data-que-sigue]'), { margenVertical: 4 }) }, { arriba: principal.locator('h1') })
 } finally {
   await relojDelBanco()
 }
 
 await cerrar()
-console.log(`Capturas de ${formato} listas. El reclamo ${RECLAMO} quedó con la OT ${NUMERO}-2026.`)
+console.log(`Capturas de ${formato} listas. El reclamo ${RECLAMO} quedó con su OT.`)

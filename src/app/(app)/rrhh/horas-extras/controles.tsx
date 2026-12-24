@@ -14,7 +14,7 @@ import { useLoDecidido } from '@/components/ui/lista-que-se-decide'
 import { Ventana } from '@/components/ui/ventana'
 import { pudoHaberEntrado, yaEntroLaPrimeraVez } from '@/lib/acciones'
 import { DECISION_EXTRAS } from '@/lib/dominio/planilla-diaria'
-import { useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { cn } from '@/lib/utils'
 
 import { anularDecisionHorasExtras, anularUsoSaldo, decidirHorasExtras, guardarReglaHorasExtras, usarSaldoHoras } from './acciones'
@@ -84,21 +84,21 @@ export function DecidirExtras({
   }
   if (dice)
     return (
-      <div className="flex justify-end" data-decidida={dice.estado ?? ''}>
+      <div className="flex md:justify-end" data-decidida={dice.estado ?? ''}>
         <AvisoEnfocado
           soloSiQuedoSuelto
           sinQuitarloAOtroAviso={dice.texto === null}
           sinMoverLaPagina
-          className={cn('text-right text-xs sm:text-sm', (dice.texto === null || dice.cambio) && 'text-texto')}
+          className={cn('text-xs sm:text-sm md:text-right', (dice.texto === null || dice.cambio) && 'text-texto')}
         >
           {comoQuedaron(dice)}
         </AvisoEnfocado>
       </div>
     )
-  if (error && yaEntro) return <AvisoYaQuedo error={error} alVer={() => router.refresh()} className="flex flex-col items-end text-left" />
+  if (error && yaEntro) return <AvisoYaQuedo error={error} alVer={() => router.refresh()} className="flex flex-col items-start text-left md:items-end" />
   return (
     <div className="space-y-1">
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap gap-2 md:justify-end">
         {!conRecibo && (
           <Boton type="button" tamano="sm" cargando={enviando && elegida === 'PAGAR'} disabled={enviando} onClick={() => decidir('PAGAR')} data-decidir="PAGAR">
             <Banknote aria-hidden className="size-4" />
@@ -119,14 +119,14 @@ export function DecidirExtras({
         </Boton>
       </div>
       {antes && (
-        <p className="text-right text-xs text-aviso" data-vuelven-a-esperar>
+        <p className="text-xs text-aviso md:text-right" data-vuelven-a-esperar>
           Vuelven a esperar tu decisión: mira las horas de ahora.
         </p>
       )}
       {error && (
-        // Corto: en el teléfono la columna es angosta y el aviso entero bajaba las filas 100 px.
+        // Corto: el aviso entero hacía crecer la fila y bajaba las de abajo.
         // Tocar otra vez manda el mismo id: si había entrado, no decide dos veces.
-        <p role="alert" className="text-right text-xs text-peligro">
+        <p role="alert" className="text-xs text-peligro md:text-right">
           {pudoHaberEntrado(error) ? 'No llegó la respuesta. Toca otra vez.' : error}
         </p>
       )}
@@ -241,9 +241,9 @@ function FormularioUsarSaldo({
 }
 
 /** Anular una decisión de horas extras o un uso del saldo, con su motivo. */
-export function AnularExtras({ tipo, id, detalle }: { tipo: 'decision' | 'uso'; id: string; detalle: string }) {
+export function AnularExtras({ tipo, id, cuales, detalle }: { tipo: 'decision' | 'uso'; id: string; /** «JUAN PÉREZ, 12/12/2026: 2 h» */ cuales: string; /** Qué pasa con ellas al anular. */ detalle: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(tipo === 'decision' ? anularDecisionHorasExtras : anularUsoSaldo, () => setAbierta(false))
+  const { alEnviar, enviando, error } = useEnvio(tipo === 'decision' ? anularDecisionHorasExtras : anularUsoSaldo, () => setAbierta(false), deLaFila(id, `la anulación ${tipo === 'decision' ? 'de la decisión' : 'del uso del saldo'} de «${cuales}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-extras={id}>
@@ -254,7 +254,7 @@ export function AnularExtras({ tipo, id, detalle }: { tipo: 'decision' | 'uso'; 
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={tipo === 'decision' ? 'Anular la decisión' : 'Anular el uso del saldo'}
-        descripcion={detalle}
+        descripcion={`${cuales}. ${detalle}`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

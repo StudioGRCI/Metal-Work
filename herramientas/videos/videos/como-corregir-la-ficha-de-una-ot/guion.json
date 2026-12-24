@@ -1,0 +1,165 @@
+{
+  "id": "como-corregir-la-ficha-de-una-ot",
+  "tarea": "Cómo corregir la ficha de una OT",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, OT, Órdenes de trabajo, Resumen, ficha técnica, Corregir la ficha, motivo de la corrección, accesorios, Incluye, Guardar la versión 2, Historia de la ficha, PDF, Diseño, Producción, Gerencia.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Corrige la ficha de la OT, **y el PDF sale de nuevo solo**",
+      "frases": [
+        "Corrige la ficha de la OT, y el PDF sale de nuevo, solo."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Se rehacía el papel de la OT",
+        "Después se volvía a subir"
+      ],
+      "ahora": {
+        "captura": "07-version",
+        "resalte": "version",
+        "puntos": [
+          "Cambias solo lo que cambió",
+          "Queda cada versión con su motivo"
+        ]
+      },
+      "frases": [
+        "Antes, para un cambio había que rehacer el papel de la OT y volver a subirlo.",
+        "Ahora corriges solo lo que cambió, y cada versión queda guardada con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la OT en Órdenes de trabajo",
+      "tomas": [
+        {
+          "captura": "01-lista",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-lista",
+          "resalte": "numero",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Entra a Órdenes de trabajo.",
+        "Abre la OT que vas a corregir."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En la ficha, toca «Corregir la ficha»",
+      "tomas": [
+        {
+          "captura": "02-ficha",
+          "resalte": "titulo"
+        },
+        {
+          "captura": "02-ficha",
+          "resalte": "corregir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el Resumen, baja hasta la ficha técnica. Se corrige mientras el taller no empiece.",
+        "Toca Corregir la ficha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe el motivo",
+      "tomas": [
+        {
+          "captura": "03-motivo",
+          "resalte": "motivo"
+        }
+      ],
+      "frases": [
+        "Primero escribe el motivo. Queda en la OT y también en el PDF nuevo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cambia la línea y el accesorio",
+      "tomas": [
+        {
+          "captura": "04-linea",
+          "resalte": "linea"
+        },
+        {
+          "captura": "05-accesorio",
+          "resalte": "accesorio",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-accesorio",
+          "resalte": "guardar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Abre la sección que cambia y corrige la línea. Aquí, el color pasa de blanco a azul.",
+        "En Accesorios, marca Incluye en el que el cliente ahora sí quiere.",
+        "Toca Guardar la versión dos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La OT queda en su versión 2",
+      "tomas": [
+        {
+          "captura": "06-guardada",
+          "resalte": "aviso"
+        },
+        {
+          "captura": "08-historia",
+          "resalte": "historia",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La OT ya tiene su PDF nuevo. Diseño, Producción y Gerencia reciben el aviso.",
+        "En la Historia de la ficha ves cada versión, con su fecha y su motivo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El taller fabrica lo correcto",
+        "Se sabe qué cambió y por qué"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque es mejor corregir antes de cortar el acero.",
+        "Cuando el taller empieza, la ficha ya no se corrige. Por eso, corrige apenas te avisen del cambio."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Toca «Corregir la ficha»",
+        "Escribe el motivo y cambia",
+        "Guarda la versión nueva"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: en la OT, toca Corregir la ficha.",
+        "Dos: escribe el motivo y cambia lo que haga falta.",
+        "Tres: guarda la versión nueva."
+      ]
+    }
+  ]
+}

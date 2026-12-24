@@ -171,6 +171,18 @@ En `src/components/ui/`:
   códigos y quedó en 4 450 (2026-12-23). El `data-codigo` va en el `<article>`,
   no en el enlace, que lo cubre con su `::after`: para tocarlo en una prueba se
   busca `[data-codigo="…"] a`.
+- `FiltrosPlegables` para los filtros que se tocan poco (fechas, área, pago, el
+  reporte por periodo): en el teléfono van bajo un botón que dice qué hay
+  dentro y cuántos están puestos («Pago, fechas y reporte (1)»), y desde 768 px
+  se ven siempre. La búsqueda y las vistas de todos los días quedan fuera. Con
+  uno puesto sale abierto; con un aviso adentro, `abierto` (2026-12-23).
+- **Lo que una cifra o una pastilla cuenta es lo que se ve al tocarla.** Un
+  filtro nuevo manda también en la línea «N órdenes: …», en el reporte por
+  periodo y en el enlace de la cifra del Dashboard; y dos filtros juntos se
+  cuentan uno dentro del otro (los estados de Equipos, dentro de la categoría).
+  Si la búsqueda no encuentra nada por el filtro puesto, se dice y se ofrece
+  «Verla»: «Ninguna orden con ese filtro» decía que la orden no existía
+  (auditoría del 2026-12-23; `probar-lo-que-cuenta-es-lo-que-se-ve.mjs`).
 
 Estructura: `EncabezadoPagina` (migas, título, descripción, ayuda, acciones) arriba
 de toda pantalla; las secciones de un documento (la OT, el código interno) van
@@ -640,7 +652,39 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   lo nombra. Lo que pudo entrar (sin respuesta, o el servidor caído a medio
   envío: un 502 de la pasarela) no se dice «no se guardó» sino «No se sabe
   si … se guardó»: decía lo contrario de lo que pasó, y su enlace llevaba a
-  registrarlo dos veces (H1 de funcionalidad de la cuadragésima segunda). Y
+  registrarlo dos veces (H1 de funcionalidad de la cuadragésima segunda). Lo
+  enviado **desde una ventana** se dice igual, y se nombra con el título de la
+  ventana («Lo que enviaste en «Pagar la orden OPT-0012» no se guardó…»): con
+  «Atrás» la ventana se va con su rechazo adentro, y «Armar la etapa» o el
+  subcontrato sin respuesta no lo decían en ningún lado (auditoría del PR
+  439). La ventana que se pinta **una vez por fila con el mismo título**
+  («Anular el pago») lleva `...deLaFila(id, 'la anulación del pago del … por
+  …')` en sus opciones: con el título solo no se sabía cuál de los diez, y
+  anular la fila B se llevaba la línea de la A, que seguía vigente. Igual si la
+  ventana es una sola para toda la lista (la tardanza, el accesorio por quitar),
+  con el de la fila elegida. Lo que va
+  entre «» sale cortado a cien letras: la función de un área, de hasta 500,
+  dejaba «no se guardó» en el noveno renglón del teléfono. Y el motivo de la
+  base se lee ahora lejos de su ventana: el que daba un consejo a otra persona
+  («Si el pago salió mal, anúlalo…») se cambia antes de decirlo
+  (`siYaLaPagoOtro`). Un aviso que nace arriba con la página bajada sube lo
+  justo para verse (`useSubirLoJusto`). Lo que se
+  guarda para decirlo en su pantalla (`useFotosDelEnvio` con clave,
+  `useEnvioDeLaVentana`, `alVolver`) también va arriba mientras la persona esté
+  en otra, y la línea se va cuando la pantalla que se ve lo está diciendo de
+  verdad (`seDiceAlla`, la clave; `useDecirEnLaPantalla` lo anota), no por
+  estar en su dirección: con la OT que otra persona cargó mientras tanto el
+  botón ya no está, y en el Resumen de la orden no está el renglón del
+  cronograma. `useEnvioDeLaVentana` pide por eso `que`, cómo se llama arriba, y
+  `ancla`, su tarjeta. Ahí lo dice su botón o, si la fila perdió el botón —la
+  orden de tributos que otra persona anuló, pagó o volvió a emitir mientras
+  iba— o no está en la pestaña que se ve, el encabezado (`EnviosSinBoton`),
+  hasta que se quita. Lo guardado no pide «Recarga la pantalla»: recargarla se
+  lleva el aviso, que era el único rastro (`sinPedirRecargar`). Lo que se
+  registra por partes (el conteo inicial, la planilla del kardex) dice arriba
+  cuánto entró y cuánto no (`loQueQuedoDelArchivo`), del archivo entero y no de
+  la última vuelta. Lo que se lee sin el
+  formulario delante no pide «copia lo escrito» (`sinNadaQueCopiar`). Y
   lo que ya había quedado la primera vez se dice igual arriba, con el enlace
   a lo que quedó (`siSeVa.yaEntro`, H3), en azul de información y no en el
   verde de lo que entró (H2 de diseño de la cuadragésima tercera). Sin adónde

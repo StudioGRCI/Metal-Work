@@ -101,7 +101,7 @@ export default async function PaginaCajaDiaria({ searchParams }: PageProps<'/tes
                 {pendientes.map((c) => (
                   <li key={c.id}>
                     {c.nombre} tiene movimientos sin cerrar desde el{' '}
-                    <Link href={enlaceDia(c.primer_dia_sin_cerrar!, hoy, c.id)} className="font-medium text-acento hover:underline">
+                    <Link href={enlaceDia(c.primer_dia_sin_cerrar!, hoy, c.id)} className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0">
                       {fecha(c.primer_dia_sin_cerrar)}
                     </Link>
                     .
@@ -349,7 +349,7 @@ function FilaDeSaldo({ cuenta: c, dia, hoy }: { cuenta: CuentaDelDia; dia: strin
     <TR>
       <TD>
         {empezada ? (
-          <a href={`#cuenta-${c.id}`} className="font-medium text-texto hover:text-acento hover:underline">
+          <a href={`#cuenta-${c.id}`} className="inline-flex min-h-11 items-center font-medium text-texto hover:text-acento hover:underline sm:min-h-0">
             {c.nombre}
           </a>
         ) : (
@@ -525,7 +525,7 @@ function BloqueDeCuenta({ cuenta: c, dia, hoy, movimientos, reabiertos, abiertas
           ) : dentroDeOtroCierre ? (
             <p className="text-texto-suave">
               Este día quedó dentro del cierre del{' '}
-              <Link href={enlaceDia(c.ultimo_cierre!, hoy, c.id)} className="text-acento hover:underline">
+              <Link href={enlaceDia(c.ultimo_cierre!, hoy, c.id)} className="inline-flex min-h-11 items-center text-acento hover:underline sm:min-h-0">
                 {fecha(c.ultimo_cierre)}
               </Link>
               : ya no cambia.
@@ -533,7 +533,7 @@ function BloqueDeCuenta({ cuenta: c, dia, hoy, movimientos, reabiertos, abiertas
           ) : diaSinCerrarAntes ? (
             <p className="text-aviso">
               {lleva ? 'Para cerrar este día, primero cierra el' : 'Antes de cerrar este día falta cerrar el'}{' '}
-              <Link href={enlaceDia(diaSinCerrarAntes, hoy, c.id)} className="font-medium text-acento hover:underline">
+              <Link href={enlaceDia(diaSinCerrarAntes, hoy, c.id)} className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0">
                 {fecha(diaSinCerrarAntes)}
               </Link>
               .
@@ -595,7 +595,7 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
                   {lleva ? 'Se anula en:' : 'Viene de:'}&nbsp;
                   <Link
                     href={mov.pantalla.ruta}
-                    className="text-acento underline underline-offset-2"
+                    className="flex min-h-11 items-center text-acento underline underline-offset-2 md:inline md:min-h-0"
                   >
                     {mov.pantalla.nombre}
                   </Link>
@@ -611,7 +611,7 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
             {d.pantalla && (
               <span className="flex min-h-11 flex-wrap items-center md:block md:min-h-0">
                 {lleva && !anulado && abierta ? `Para anularlo aquí, anula antes ${loDelDocumento(d.origen, mov.tipo)} en:` : 'Está en:'}&nbsp;
-                <Link href={d.pantalla.ruta} className="text-acento underline underline-offset-2">
+                <Link href={d.pantalla.ruta} className="flex min-h-11 items-center text-acento underline underline-offset-2 md:inline md:min-h-0">
                   {d.pantalla.nombre}
                 </Link>
               </span>
@@ -645,7 +645,7 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
       <TD className="hidden text-xs text-texto-suave md:table-cell">{mov.registrado_por ?? '—'}</TD>
       {abierta && (
         <TD className="w-12 text-right">
-          {anulable && <AnularMovimiento id={mov.id} descripcion={mov.descripcion} cuenta={cuenta} otraCuenta={transferencia ? mov.otra_cuenta : null} />}
+          {anulable && <AnularMovimiento id={mov.id} descripcion={mov.descripcion} monto={moneda(mov.monto, m)} cuenta={cuenta} otraCuenta={transferencia ? mov.otra_cuenta : null} />}
         </TD>
       )}
     </TR>

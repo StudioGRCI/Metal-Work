@@ -17,7 +17,7 @@
  * inventado y se declara abajo con las mismas constantes con que se escribe:
  * la revisión automática deja pasar solo ese.
  */
-import { abrir, cenido, cerrar, entrar, formatoPedido, pdfConTexto } from '../../scripts/captura.mjs'
+import { abrir, cenido, cerrar, entrar, formatoPedido, IMPORTES, pdfConTexto, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
 const NUMERO = '9001-2026'
@@ -26,10 +26,12 @@ const UNIDADES = 3
 const MONEDA = 'USD'
 const TOTAL = 135000 // inventado: 45 000 por unidad
 const dinero = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// El código empieza como dice el catálogo para la cama baja (CB_SR_) y sigue el correlativo de la
+// demostración (el último es /45): con otro, la ventana avisa en ámbar que se saltan números.
 const ORDENES = [
-  { numero: '9101-2026', codigo: 'CMB_SR_O3_4_26/901', entrega: '10 de febrero de 2027' },
-  { numero: '9102-2026', codigo: 'CMB_SR_O3_4_26/902', entrega: '24 de febrero de 2027' },
-  { numero: '9103-2026', codigo: 'CMB_SR_O3_4_26/903', entrega: '10 de marzo de 2027' },
+  { numero: '9101-2026', codigo: 'CB_SR_O3_4_26/46', entrega: '10 de febrero de 2027' },
+  { numero: '9102-2026', codigo: 'CB_SR_O3_4_26/47', entrega: '24 de febrero de 2027' },
+  { numero: '9103-2026', codigo: 'CB_SR_O3_4_26/48', entrega: '10 de marzo de 2027' },
 ]
 
 // Los documentos se arman aquí y se le dan al navegador en memoria: no hay archivo que guardar.
@@ -84,7 +86,7 @@ const archivoOrden = (orden) =>
   await gerencia.contexto.close()
 }
 
-const { pagina, ir, tomar } = await abrir({
+const { pagina, ir, tomar: tomarEntera } = await abrir({
   video: import.meta.url,
   formato,
   cuenta: 'administracion',
@@ -93,7 +95,10 @@ const { pagina, ir, tomar } = await abrir({
     { moneda: MONEDA, valor: TOTAL },
     { moneda: MONEDA, valor: TOTAL / UNIDADES },
   ],
+  tapar: (p) => p.locator('[data-tapar]'),
 })
+// Los importes de las demás cotizaciones de la lista salen borrosos; el código interno es de la tarea y se lee.
+const tomar = tapando(pagina, tomarEntera, { patron: `${IMPORTES}|\\b\\d{7,}\\b`, dejar: [TOTAL, TOTAL / UNIDADES] })
 const tarjeta = pagina.locator('li[id]', { hasText: NUMERO }).first()
 const ventana = pagina.getByRole('dialog')
 const codigo = ventana.locator('input[name="codigo_interno"]')
@@ -127,6 +132,8 @@ await tomar(
   '01-aprobada',
   {
     boton: botonDeLa(1),
+    // El otro camino, al lado: el sistema crea la OT sin tenerla antes en papel.
+    crear: tarjeta.getByRole('link', { name: `Crear la OT 1 de ${UNIDADES}` }).or(tarjeta.getByRole('button', { name: `Crear la OT 1 de ${UNIDADES}` })),
     unidades: cenido(tarjeta.getByText(`${UNIDADES} unidades`).first().locator('xpath=..')),
     // En el monitor, el menú; en el teléfono, la pestaña de abajo.
     entrada:
@@ -140,7 +147,7 @@ await tomar(
 // 2. La ventana dice qué unidad se está cargando.
 await botonDeLa(1).click()
 await ventana.waitFor()
-await tomar('02-ventana', { titulo: cenido(ventana.locator('h2').first()) })
+await tomar('02-ventana', { titulo: cenido(ventana.locator('h2').first().locator('xpath=..')) })
 
 // 3. El código interno de esta unidad.
 await codigo.fill(ORDENES[0].codigo)
@@ -162,17 +169,18 @@ await guardarYEsperar()
 // 6. La tarjeta ya tiene la primera y ofrece la segunda.
 await ir('/cotizaciones/pdf')
 await ordenes.waitFor({ timeout: 20000 })
-await tomar('07-primera', { ordenes: cenido(ordenes), boton: botonDeLa(2) }, { arriba: formato === 'horizontal' ? undefined : tarjeta })
+// La lista entera, no solo su texto: ceñido, el recuadro cortaba «desde hoy», la marca del recorrido.
+await tomar('07-primera', { ordenes, boton: botonDeLa(2) }, { arriba: formato === 'horizontal' ? undefined : tarjeta })
 
 // 7. La segunda: la ventana recuerda el código de la primera, y uno repetido no entra.
 await botonDeLa(2).click()
 await ventana.waitFor()
 await codigo.fill(ORDENES[0].codigo)
 await elegirPdf(ORDENES[1])
-await tomar('08-otras', { otras: cenido(ventana.getByText('Ya tienen código:')) })
+await tomar('08-otras', { otras: cenido(ventana.getByText('Ya tienen código:')), sugerido: cenido(ventana.locator('[data-codigo-sugerido]')) })
 await guardar.click()
 await ventana.getByText(/cada unidad lleva su propio código/).waitFor({ timeout: 30000 })
-await tomar('09-repetido', { codigo, error: cenido(ventana.getByText(/cada unidad lleva su propio código/)) })
+await tomar('09-repetido', { codigo, error: cenido(ventana.getByText(/cada unidad lleva su propio código/), { margenVertical: 0 }) })
 await codigo.fill(ORDENES[1].codigo)
 await guardarYEsperar()
 

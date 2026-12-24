@@ -188,7 +188,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
     <>
       <EncabezadoPagina
         migas={[
-          { titulo: 'Órdenes de trabajo', ruta: '/ordenes' },
+          { titulo: 'Órdenes de trabajo', ...(puede(perfil, 'ordenes.listar') && { ruta: '/ordenes' }) },
           { titulo: orden.numero, ruta: `/ordenes/${orden.id}` },
           { titulo: 'Expediente' },
         ]}
@@ -558,7 +558,7 @@ export default async function PaginaExpediente({ params }: PageProps<'/ordenes/[
           <Tarjeta id="costo" className="scroll-mt-2" data-costo-del-codigo>
             <TarjetaCabecera
               titulo="Costo de la unidad"
-              ayuda={`La unidad se costea por su código interno, ${delCodigo.codigo}: la mano de obra del reporte diario, las salidas del almacén con su merma, las OS, los subcontratos, los gastos del mes, los gastos aprobados en esta OT y la caja. Es el mismo costo que ve Gerencia en Códigos internos.`}
+              ayuda={`La unidad se costea por su código interno, ${delCodigo.codigo}: la mano de obra del reporte diario, las salidas del almacén con su merma, lo que un área compró para ella, las OS, los subcontratos, los gastos del mes, los gastos aprobados en esta OT y la caja. Es el mismo costo que ve Gerencia en Códigos internos.`}
             />
             <TarjetaCuerpo className="space-y-5">
               <CostoDelCodigo costo={delCodigo} verMargen={verMargen} />

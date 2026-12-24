@@ -10,10 +10,10 @@ import { Progreso } from '@/components/ui/progreso'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import { ConfirmarAccion } from '@/components/ui/ventana'
-import { SinDatos } from '@/components/ui/tabla'
+import { DetalleEnTelefono, SinDatos } from '@/components/ui/tabla'
 import type { ResultadoAccion } from '@/lib/acciones'
 import type { AccesorioOT, PasoVerificacion, RepuestoOT } from '@/lib/datos/ficha-ot'
-import { useAccion, useEnvio } from '@/lib/envio'
+import { deLaFila, useAccion, useEnvio } from '@/lib/envio'
 import { cantidad as formatearCantidad, etiquetasDePuesto, fecha, puesto } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -342,6 +342,7 @@ export function Verificacion({
   const { alEnviar, enviando, error: errorCrear } = useEnvio(agregarVerificacion)
 
   const hechos = pasos.filter((p) => p.avance_1 && p.avance_2).length
+  const suya = VISTOS.find((v) => v.rol === rolVerificacion)
   const avance = pasos.length ? Math.round((hechos / pasos.length) * 100) : 0
 
   return (
@@ -350,7 +351,9 @@ export function Verificacion({
         titulo="Verificación y funcionamiento"
         descripcion={
           pasos.length
-            ? `${hechos} de ${pasos.length} pasos con ambos vistos buenos.`
+            ? suya
+              ? `${pasos.filter((p) => vistoDe(p, suya.avance).marcado).length} de ${pasos.length} con tu V°B° · ${hechos} con ambos vistos buenos.`
+              : `${hechos} de ${pasos.length} pasos con ambos vistos buenos.`
             : 'Administración crea los pasos de verificación de esta orden.'
         }
       />
@@ -385,18 +388,21 @@ export function Verificacion({
                   <th className="px-3 py-2 text-left text-xs font-semibold text-texto-suave uppercase">
                     Descripción
                   </th>
-                  {/* En el teléfono, «Supervisión de …» en mayúsculas no cabe en
-                      la columna y la tabla se salía de su tarjeta. */}
-                  <th className="w-20 px-1 py-2 text-center text-xs font-semibold text-texto-suave sm:px-2 sm:uppercase">
-                    <span className="sm:hidden">V°B°<br />Producción</span>
-                    <span className="hidden sm:inline">Supervisión de Producción</span>
-                  </th>
-                  {/* En el teléfono, «Supervisión de …» en mayúsculas no cabe en
-                      la columna y la tabla se salía de su tarjeta. */}
-                  <th className="w-20 px-1 py-2 text-center text-xs font-semibold text-texto-suave sm:px-2 sm:uppercase">
-                    <span className="sm:hidden">V°B°<br />Maestranza</span>
-                    <span className="hidden sm:inline">Supervisión de Maestranza</span>
-                  </th>
+                  {/* En el teléfono va solo la columna que marca quien mira: con las
+                      dos, a la descripción le quedaban 124 px y la primera casilla
+                      que encontraba Maestranza era la de Producción. */}
+                  {VISTOS.map((v) => (
+                    <th
+                      key={v.avance}
+                      className={cn(
+                        'w-20 px-1 py-2 text-center text-xs font-semibold text-texto-suave sm:w-40 sm:px-2 sm:uppercase',
+                        rolVerificacion !== v.rol && 'hidden sm:table-cell',
+                      )}
+                    >
+                      <span className="sm:hidden">Tu V°B°</span>
+                      <span className="hidden sm:inline">Supervisión de {v.area}</span>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -411,6 +417,15 @@ export function Verificacion({
                       {paso.observaciones && (
                         <p className="mt-0.5 text-xs text-aviso">{paso.observaciones}</p>
                       )}
+                      <DetalleEnTelefono className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 space-y-0 text-xs text-texto-suave">
+                        {/* El propio también baja cuando ya está dado: quién y cuándo, bajo la
+                            casilla, eran cuatro renglones de 80 px. */}
+                        {VISTOS.filter((v) => v.rol !== rolVerificacion || vistoDe(paso, v.avance).marcado).map((v) => (
+                          <p key={v.avance}>
+                            {v.area}: <EstadoDelVisto paso={paso} avance={v.avance} />
+                          </p>
+                        ))}
+                      </DetalleEnTelefono>
                       {puedeEditar &&
                         (anotando === paso.id ? (
                           // Cierra solo su propia nota: con la página poniéndose
@@ -434,26 +449,9 @@ export function Verificacion({
                           </button>
                         ))}
                     </td>
-                    <Casilla
-                      ordenId={ordenId}
-                      pasoId={paso.id}
-                      avance="1"
-                      marcado={paso.avance_1}
-                      cuando={paso.avance_1_en}
-                      actor={paso.jefe_produccion}
-                      puedeEditar={rolVerificacion === 'PRD' && (!paso.avance_1 || !!paso.avance_1_por)}
-                      etiqueta={`Visto bueno de Supervisión de Producción, paso ${paso.numero}`}
-                    />
-                    <Casilla
-                      ordenId={ordenId}
-                      pasoId={paso.id}
-                      avance="2"
-                      marcado={paso.avance_2}
-                      cuando={paso.avance_2_en}
-                      actor={paso.jefe_taller}
-                      puedeEditar={rolVerificacion === 'MTZ' && (!paso.avance_2 || !!paso.avance_2_por)}
-                      etiqueta={`Visto bueno de Supervisión de Maestranza, paso ${paso.numero}`}
-                    />
+                    {VISTOS.map((v) => (
+                      <Casilla key={v.avance} ordenId={ordenId} paso={paso} visto={v} suya={rolVerificacion === v.rol} />
+                    ))}
                   </tr>
                 ))}
               </tbody>
@@ -522,50 +520,79 @@ function NotaPaso({
   )
 }
 
+/** Los dos vistos buenos de cada paso, en el orden del formato. */
+const VISTOS = [
+  { avance: '1', rol: 'PRD', area: 'Producción' },
+  { avance: '2', rol: 'MTZ', area: 'Maestranza' },
+] as const
+
+/** Lo que la base guarda del visto de un área en un paso. */
+const vistoDe = (paso: PasoVerificacion, avance: '1' | '2') =>
+  avance === '1'
+    ? { marcado: paso.avance_1, cuando: paso.avance_1_en, por: paso.avance_1_por, actor: paso.jefe_produccion }
+    : { marcado: paso.avance_2, cuando: paso.avance_2_en, por: paso.avance_2_por, actor: paso.jefe_taller }
+
+/** Quién dio el visto y cuándo, o «falta»: para quien lo consulta y no lo marca. */
+function EstadoDelVisto({ paso, avance, enCelda = false }: { paso: PasoVerificacion; avance: '1' | '2'; enCelda?: boolean }) {
+  const { marcado, cuando, actor } = vistoDe(paso, avance)
+  if (!marcado) return <span className="text-texto-suave">{enCelda ? 'Falta' : 'falta'}</span>
+  return (
+    <span className="text-exito">
+      <Check aria-hidden className="mr-0.5 inline size-3.5 align-text-bottom" />
+      {quienYCuando(actor, cuando)}
+    </span>
+  )
+}
+
+const quienYCuando = (actor: { puesto: string | null } | null, cuando: string | null) =>
+  `${actor ? puesto(actor) : 'Registro anterior · autor sin identificar'}${cuando ? ` · ${fecha(cuando)}` : ''}`
+
+/**
+ * El visto de un área en un paso. La casilla sale solo a quien la marca; a los
+ * demás, el texto: treinta y seis botones apagados se leían como algo por tocar.
+ */
 function Casilla({
   ordenId,
-  pasoId,
-  avance,
-  marcado,
-  cuando,
-  actor,
-  puedeEditar,
-  etiqueta,
+  paso,
+  visto,
+  suya,
 }: {
   ordenId: string
-  pasoId: string
-  avance: '1' | '2'
-  marcado: boolean
-  cuando: string | null
-  actor: { puesto: string | null } | null
-  puedeEditar: boolean
-  etiqueta: string
+  paso: PasoVerificacion
+  visto: (typeof VISTOS)[number]
+  /** Es la columna del área de quien mira. */
+  suya: boolean
 }) {
+  const { marcado, cuando, por, actor } = vistoDe(paso, visto.avance)
+  // El visto que quedó sin su autor no se desmarca.
+  const marca = suya && (!marcado || !!por)
   return (
-    <td className="px-1 py-2 text-center sm:px-2">
-      <Visto
-        marcado={marcado}
-        puedeEditar={puedeEditar}
-        etiqueta={etiqueta}
-        className="mx-auto"
-        accion={marcarVerificacion}
-        documento={`${pasoId}:${avance}`}
-        datos={(marcar) => {
-          const datos = new FormData()
-          datos.set('id', pasoId)
-          datos.set('orden_id', ordenId)
-          datos.set('avance', avance)
-          datos.set('valor', marcar ? 'si' : 'no')
-          return datos
-        }}
-      />
-      {marcado && (
-        <p className="mt-0.5 text-xs text-texto-tenue">
-          {actor ? puesto(actor) : 'Registro anterior · autor sin identificar'}
-          {cuando ? ` · ${fecha(cuando)}` : ''}
+    <td className={cn('px-1 py-2 text-center sm:px-2', !suya && 'hidden sm:table-cell')}>
+      {marca ? (
+        <>
+          <Visto
+            marcado={marcado}
+            puedeEditar
+            etiqueta={`Visto bueno de Supervisión de ${visto.area}, paso ${paso.numero}`}
+            className="mx-auto"
+            accion={marcarVerificacion}
+            documento={`${paso.id}:${visto.avance}`}
+            datos={(marcar) => {
+              const datos = new FormData()
+              datos.set('id', paso.id)
+              datos.set('orden_id', ordenId)
+              datos.set('avance', visto.avance)
+              datos.set('valor', marcar ? 'si' : 'no')
+              return datos
+            }}
+          />
+          {marcado && <p className="mt-0.5 hidden text-xs text-texto-tenue sm:block">{quienYCuando(actor, cuando)}</p>}
+        </>
+      ) : (
+        <p className="text-xs">
+          <EstadoDelVisto paso={paso} avance={visto.avance} enCelda />
         </p>
       )}
-      {!marcado && <p className="mt-0.5 text-xs text-texto-tenue">Pendiente</p>}
     </td>
   )
 }
@@ -659,7 +686,7 @@ function Accesorios({
   // La confirmación se queda abierta hasta el ok: si la base dice que no, lo
   // dice dentro. Cerrándola al confirmar, el aviso se iba con ella.
   const [porQuitar, setPorQuitar] = useState<AccesorioOT | null>(null)
-  const quitar = useAccion(quitarAccesorioOT, () => setPorQuitar(null))
+  const quitar = useAccion(quitarAccesorioOT, () => setPorQuitar(null), porQuitar ? deLaFila(porQuitar.id, `lo de quitar el accesorio «${porQuitar.descripcion}»`) : {})
 
   const puestos = accesorios.filter((a) => a.verificado).length
   const porRevisar = accesorios.filter((a) => !a.verificado && a.vuelve_a_revisarse_desde).length
@@ -862,7 +889,7 @@ function Repuestos({
   const [abierto, setAbierto] = useState(false)
   const { alEnviar, enviando, resultado } = useEnvio(agregarRepuesto)
   const [porQuitar, setPorQuitar] = useState<RepuestoOT | null>(null)
-  const quitar = useAccion(quitarRepuesto, () => setPorQuitar(null))
+  const quitar = useAccion(quitarRepuesto, () => setPorQuitar(null), porQuitar ? deLaFila(porQuitar.id, `lo de quitar el repuesto «${porQuitar.descripcion}»`) : {})
 
   // Mismo caso que los accesorios: el borrado es definitivo y el icono es un
   // blanco grande. Se pregunta nombrando el repuesto que se va.

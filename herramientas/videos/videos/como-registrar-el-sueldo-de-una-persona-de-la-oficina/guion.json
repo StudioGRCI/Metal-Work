@@ -1,0 +1,190 @@
+{
+  "id": "como-registrar-el-sueldo-de-una-persona-de-la-oficina",
+  "tarea": "Cómo registrar el sueldo de una persona de la oficina",
+  "puesto": "RR. HH.",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Recursos Humanos, Pagos de la oficina, Registrar pago, quincena, sueldo, descuentos, tardanzas, permisos, aportes, Tesorería, Por pagar en Tesorería, depósito.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Registra el sueldo, **y Tesorería recibe el aviso**",
+      "frases": [
+        "Registra el sueldo, y Tesorería recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Tenías que avisarle tú a Tesorería",
+        "No sabías si ya se había depositado"
+      ],
+      "ahora": {
+        "captura": "05-deposito",
+        "resalte": "deposito",
+        "puntos": [
+          "A Tesorería le llega el aviso",
+          "Ves el día en que se depositó"
+        ]
+      },
+      "frases": [
+        "Antes, le avisabas tú a Tesorería, y no sabías si ya se había depositado.",
+        "Ahora le llega el aviso, y tú ves qué día lo depositó."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Pagos de la oficina»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En tu menú, entra a Pagos de la oficina.",
+        "Toca Registrar pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige a la persona y sus días",
+      "tomas": [
+        {
+          "captura": "02-persona",
+          "resalte": "persona"
+        },
+        {
+          "captura": "03-dias",
+          "resalte": "dias",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige a la persona.",
+        "Di cada cuánto se le paga, y desde qué día. El último día se llena solo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe su sueldo de esos días",
+      "tomas": [
+        {
+          "captura": "04-sueldo",
+          "resalte": "sueldo"
+        },
+        {
+          "captura": "04-sueldo",
+          "resalte": "sueldo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-sueldo",
+          "resalte": "aportes",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Escribe su sueldo de esos días, antes de descuentos.",
+        "Las tardanzas y los permisos se restan solos.",
+        "Pon también los aportes de la empresa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "¿Ya se depositó?",
+      "tomas": [
+        {
+          "captura": "05-deposito",
+          "resalte": "deposito"
+        },
+        {
+          "captura": "05-deposito",
+          "resalte": "deposito",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "05-deposito",
+          "resalte": "guardar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Si esos días ya pasaron, te pregunta si ya se depositó.",
+        "Si falta, elige que lo paga Tesorería.",
+        "Y toca Registrar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda por pagar en Tesorería",
+      "tomas": [
+        {
+          "captura": "06-por-pagar",
+          "resalte": "fila"
+        },
+        {
+          "captura": "06-por-pagar",
+          "resalte": "anular",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En su fila dice Por pagar en Tesorería.",
+        "Si te equivocaste, lo anulas aquí mismo, antes de que lo paguen."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira qué día se depositó",
+      "tomas": [
+        {
+          "captura": "07-pagado",
+          "resalte": "deposito"
+        }
+      ],
+      "frases": [
+        "Cuando Tesorería lo paga, te llega el aviso, y aquí ves el día y el monto."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El sueldo se paga a tiempo",
+        "El costeo de cada unidad sale completo"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el sueldo se paga a tiempo,",
+        "y el costeo de cada unidad sale completo."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Elige a la persona y sus días",
+        "Escribe su sueldo",
+        "Di si falta depositarlo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: elige a la persona y sus días.",
+        "Dos: escribe su sueldo.",
+        "Tres: di si falta depositarlo."
+      ]
+    }
+  ]
+}

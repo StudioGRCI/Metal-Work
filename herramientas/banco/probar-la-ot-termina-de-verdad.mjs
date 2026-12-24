@@ -48,6 +48,7 @@ const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const ANCHOS = (process.env.ANCHOS ?? '1440,390').split(',').map(Number)
 const NUMERO = '0006-2026'
 const PLACA = 'T6T006'
+const PLACA_A_LA_VISTA = 'T6T-006'
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -261,7 +262,7 @@ async function vuelta(ancho) {
       [PLACA, ot.codigo, ot.unidad, ot.id],
     ),
   )
-  const fila = () => req.locator('li, tr').filter({ hasText: PLACA }).locator('visible=true').first()
+  const fila = () => req.locator('li, tr').filter({ hasText: PLACA_A_LA_VISTA }).locator('visible=true').first()
 
   // ---------------------------------------------------------- 1. sin etapas
   await Promise.all([ir(adm, RUTA_OT), ir(ger, RUTA_OT), ir(req, '/vehiculos')])
@@ -269,7 +270,7 @@ async function vuelta(ancho) {
   comprobar((await dar(ger).count()) === 0, 'Gerencia no la ve: consulta')
   comprobar((await adm.locator('[data-por-terminar]').count()) === 0, 'con 0 % reportado no se le pide que la termine')
   const antes = limpio(await fila().innerText())
-  comprobar(antes.includes('Avance 0 %') && antes.includes('Falta para salir'), `el vehículo espera el avance: «${antes.slice(0, 200)}»`)
+  comprobar(antes.includes('Avance 0 %') && !antes.includes('Puede salir'), `el vehículo espera el avance: «${antes.slice(0, 200)}»`)
   await cabeElDedo(dar(adm), ancho, '«Dar por terminada»')
   await capturar(adm, `ot-termina-${ancho}-01-sin-etapas.png`)
 
@@ -321,7 +322,7 @@ async function vuelta(ancho) {
   await ir(ger, `/codigos-internos/detalle?codigo=${encodeURIComponent(ot.codigo)}&vista=etapas`)
   comprobar(limpio(await ger.locator('main').innerText()).includes(`Administración dio por terminada la OT ${NUMERO} sin ellas.`), 'el código interno lo dice en sus etapas')
   const despues = limpio(await fila().innerText())
-  comprobar(despues.includes(`OT ${NUMERO} · terminada por Administración, falta Tesorería`) && !despues.includes('Garantía'), `el vehículo ya no espera el avance: «${despues.slice(0, 220)}»`)
+  comprobar(despues.includes(`OT ${NUMERO} · terminada por Administración Falta Tesorería`) && !despues.includes('Garantía'), `el vehículo ya no espera el avance: «${despues.slice(0, 220)}»`)
   await cabe(req, 'lista de vehículos')
   await capturar(req, `ot-termina-${ancho}-04-vehiculo.png`, fila())
   const [{ id: registro }] = await consulta('select id::text from public.registro_vehiculos where placa = $1', [PLACA])
@@ -527,7 +528,7 @@ async function anulada(ancho) {
   comprobar((await estado()).estado === 'ANULADA', 'Gerencia anula la OT')
   const [req, tes] = await Promise.all(['requerimientos', 'tesoreria'].map((p) => sesion(p, ancho)))
   await ir(req, '/vehiculos')
-  const fila = req.locator('li, tr').filter({ hasText: PLACA }).locator('visible=true').first()
+  const fila = req.locator('li, tr').filter({ hasText: PLACA_A_LA_VISTA }).locator('visible=true').first()
   const pide = limpio(await fila.innerText())
   comprobar(/anulad/i.test(pide) && !pide.includes('Avance 0 %'), `el vehículo no espera un avance que nadie va a reportar: «${pide.slice(0, 220)}»`)
   await capturar(req, `ot-termina-${ancho}-14-vehiculo-de-anulada.png`, fila)

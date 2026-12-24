@@ -1,6 +1,7 @@
 import { Camera, ChevronLeft, ChevronRight, PencilLine, Plus } from 'lucide-react'
 import Link from 'next/link'
 
+import { IrALaConsulta } from '@/app/(app)/almacen/kardex/ir-a-la-consulta'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
@@ -13,7 +14,13 @@ import { SinDatos } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import { diasEnEspera } from '@/lib/datos/dias-en-espera'
 import { recorridoDeReportesDiarios, type Recorridos } from '@/lib/datos/recorrido'
-import { listarReportesDiarios, reportesObservadosPorCorregir, type ReporteListado, type ReporteObservado } from '@/lib/datos/reportes-diarios'
+import {
+  listarReportesDiarios,
+  reportesObservadosPorCorregir,
+  reportesQueEsperanVisto,
+  type ReporteListado,
+  type ReporteObservado,
+} from '@/lib/datos/reportes-diarios'
 import { tareosDelMes } from '@/lib/datos/rrhh'
 import { describirRecorridoDelReporte } from '@/lib/dominio/recorrido'
 import {
@@ -23,10 +30,12 @@ import {
   faltaParaValidar,
   horasPorPersona,
   type EstadoReporte,
+  type LadoValidacion,
 } from '@/lib/dominio/reporte-diario'
 import { horasCortas, mesDeLima, mesValido, mesVecino } from '@/lib/dominio/rrhh'
 import { fechaLarga, hoyLima, mesLargo, moneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
+import { cn } from '@/lib/utils'
 
 export const metadata = { title: 'Reporte diario' }
 
@@ -54,25 +63,35 @@ export default async function PaginaReportesDiarios({ searchParams }: PageProps<
     typeof params.estado === 'string' && (params.estado in FILTRO_ESTADO || (daVistoGerencia && params.estado === FALTA_GERENCIA))
       ? params.estado
       : null
+  // El visto que da quien mira, según su puesto: el administrador solo consulta.
+  const suVisto: LadoValidacion | null = perfil.permisos.includes('reporte_diario.validar_gerencia')
+    ? 'GERENCIA'
+    : perfil.permisos.includes('reporte_diario.validar_rrhh')
+      ? 'RRHH'
+      : null
 
   // RR. HH. ve lo que cuestan esas horas: el costeo por código ya las tiene con su costo.
   const veCosto = puede(perfil, 'rrhh.personal')
   // Lo observado que espera su corrección va arriba, de cualquier mes: es lo único que le toca hacer al supervisor.
   const delMes = listarReportesDiarios(mes)
   const porCorregir = sube ? reportesObservadosPorCorregir(perfil.id) : Promise.resolve([])
+  // Lo que espera el visto de quien mira va arriba, también de cualquier mes. Con
+  // un estado elegido se ve solo esa lista, entera: ahí la bandeja la repetiría.
+  const porVisto = suVisto && !filtro ? reportesQueEsperanVisto(suVisto) : Promise.resolve({ total: 0, reportes: [] })
   // Quién tiene cada reporte y hace cuántos días (migración 20261126331000), en
   // cuanto llegan los reportes, sin esperar el tareo. Si la base no contesta,
   // la lista sale igual y cada tarjeta dice que no se pudo leer.
-  const deCadaUno = Promise.all([delMes, porCorregir])
-    .then(([t, o]) => recorridoDeReportesDiarios([...t.map((r) => r.id), ...o.map((r) => r.id)]))
+  const deCadaUno = Promise.all([delMes, porCorregir, porVisto])
+    .then(([t, o, v]) => recorridoDeReportesDiarios([...new Set([...t, ...o, ...v.reportes].map((r) => r.id))]))
     .catch((e: unknown) => {
       console.error('Reporte diario: no se pudo leer el recorrido.', e)
       return null
     })
-  const [todos, tareos, observados, recorridos] = await Promise.all([
+  const [todos, tareos, observados, esperan, recorridos] = await Promise.all([
     delMes,
     veCosto ? tareosDelMes(mes) : Promise.resolve([]),
     porCorregir,
+    porVisto,
     deCadaUno,
   ])
   const areas = [...new Set(todos.map((r) => r.area ?? 'Sin área'))].sort()
@@ -82,14 +101,17 @@ export default async function PaginaReportesDiarios({ searchParams }: PageProps<
     : filtro === FALTA_GERENCIA
       ? deLaArea.filter(faltaGerencia)
       : deLaArea.filter((r) => estadoDeReporte(r) === FILTRO_ESTADO[filtro])
+  // Lo que ya está arriba no se repite en la lista; las cuentas del mes sí lo suman.
+  const enLaBandeja = new Set(esperan.reportes.map((r) => r.id))
+  const enLaLista = reportes.filter((r) => !enLaBandeja.has(r.id))
+  const deEsteMesArriba = reportes.length - enLaLista.length
   const vigentes = reportes.filter((r) => !r.anulado_en)
   const horas = vigentes.reduce((n, r) => n + r.personal.reduce((m, p) => m + p.horas, 0), 0)
   const idsVigentes = new Set(vigentes.map((r) => r.id))
   const costoHoras = tareos.filter((t) => !t.anulado_en && t.reporte && idsVigentes.has(t.reporte.id)).reduce((n, t) => n + t.costo, 0)
-  // Cuánto lleva cada uno esperando el visto de RR. HH. (plan 13, entrega 13.2): desde
-  // que el supervisor lo subió, o lo subió corregido, que es otro reporte. Los días
-  // los cuenta la base con la fecha de Lima; si no contesta, la lista sale sin ellos.
-  const esperanRrhh = reportes.filter(esperaVistoRrhh)
+  // Quién tiene cada uno y hace cuánto lo dice su recorrido. Solo si no se pudo leer
+  // se cuentan aparte los días que lleva esperando el visto de RR. HH. (entrega 13.2).
+  const esperanRrhh = recorridos ? [] : [...new Map([...esperan.reportes, ...reportes].map((r) => [r.id, r])).values()].filter(esperaVistoRrhh)
   const diasRrhh = new Map<string, number | null>()
   const contados = await diasEnEspera(esperanRrhh.map((r) => r.creado_en)).catch((e: unknown) => {
     console.error('Reporte diario: no se pudieron contar los días en espera del visto de RR. HH.', e)
@@ -126,9 +148,34 @@ export default async function PaginaReportesDiarios({ searchParams }: PageProps<
 
       {observados.length > 0 && <ObservadosPorCorregir reportes={observados} recorridos={recorridos} />}
 
+      {esperan.reportes.length > 0 && (
+        <Tarjeta className="mb-5 overflow-hidden border-aviso" data-esperan-tu-visto={esperan.total}>
+          <TarjetaCabecera
+            titulo={`Esperan tu visto (${esperan.total})`}
+            descripcion={
+              esperan.total > esperan.reportes.length
+                ? `Los ${esperan.reportes.length} más antiguos: al darles el visto, salen los que siguen.`
+                : undefined
+            }
+            ayuda="De cualquier mes, el más antiguo primero. Ábrelo para ver los trabajos, la gente con sus horas y las fotos; ahí das el visto bueno o lo observas para que el supervisor lo corrija."
+          />
+          <ul className="divide-y divide-borde">
+            {esperan.reportes.map((r) => (
+              <li key={r.id}>
+                <FilaReporte reporte={r} conArea={veTodos} recorridos={recorridos} diasRrhh={diasRrhh.get(r.id)} enBandeja />
+              </li>
+            ))}
+          </ul>
+        </Tarjeta>
+      )}
+      {/* Con la bandeja arriba, cambiar de mes o de área baja a la lista. */}
+      {esperan.reportes.length > 0 && (
+        <IrALaConsulta filtro={[mes === mesActual ? '' : mes, area ?? ''].filter(Boolean).join('|')} pagina={1} />
+      )}
+
       {/* 20 px entre los filtros y la lista, 12 entre el mes y sus filtros (la
           escala de la skill diseno; entrega 5). */}
-      <div className="space-y-5">
+      <div id="consulta" className="scroll-mt-20 space-y-5">
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1">
@@ -159,6 +206,7 @@ export default async function PaginaReportesDiarios({ searchParams }: PageProps<
                   · <span className="tabular whitespace-nowrap">{moneda(costoHoras)}</span>
                 </>
               )}
+              {deEsteMesArriba > 0 && ` · ${deEsteMesArriba} arriba, esperando tu visto`}
             </p>
           </div>
 
@@ -191,17 +239,19 @@ export default async function PaginaReportesDiarios({ searchParams }: PageProps<
           )}
         </div>
 
-        {reportes.length === 0 ? (
+        {enLaLista.length === 0 ? (
           <Tarjeta>
             <SinDatos
               enTabla={false}
-              titulo={filtro ? 'Ningún reporte en este estado' : 'Sin reportes este mes'}
+              titulo={filtro ? 'Ningún reporte en este estado' : deEsteMesArriba > 0 ? 'Ninguno más este mes' : 'Sin reportes este mes'}
               descripcion={
                 filtro
                   ? 'Quita el filtro de estado con «Todos» para ver el resto.'
-                  : sube
-                    ? 'Sube el del día con «Nuevo reporte»: un reporte por cada código interno en que trabajaste.'
-                    : 'Aparecen aquí cuando los supervisores suben su reporte del día.'
+                  : esperan.reportes.length > 0
+                    ? 'Los que esperan tu visto, de cualquier mes, están arriba.'
+                    : sube
+                      ? 'Sube el del día con «Nuevo reporte»: un reporte por cada código interno en que trabajaste.'
+                      : 'Aparecen aquí cuando los supervisores suben su reporte del día.'
               }
             />
           </Tarjeta>
@@ -213,7 +263,7 @@ export default async function PaginaReportesDiarios({ searchParams }: PageProps<
             </p>
           )}
           <ul className="space-y-3">
-            {reportes.map((r) => (
+            {enLaLista.map((r) => (
               <li key={r.id}>
                 <FilaReporte reporte={r} conArea={veTodos} recorridos={recorridos} diasRrhh={diasRrhh.get(r.id)} />
               </li>
@@ -283,53 +333,55 @@ function FilaReporte({
   conArea,
   recorridos,
   diasRrhh,
+  enBandeja = false,
 }: {
   reporte: ReporteListado
   conArea: boolean
   recorridos: Recorridos | null
-  /** Los días que lleva esperando el visto de RR. HH.; `undefined` si no lo espera. */
+  /** Los días que lleva esperando el visto de RR. HH., si su recorrido no se leyó; `undefined` si no lo espera. */
   diasRrhh?: number | null
+  /** Dentro de «Esperan tu visto», que ya es una tarjeta: va sin la suya. */
+  enBandeja?: boolean
 }) {
   const horasPorConfirmar = r.por_confirmar.reduce((n, p) => n + p.horas, 0)
   const personas = horasPorPersona(r.personal).size + new Set(r.por_confirmar.map((p) => p.persona_id)).size
   const horas = r.personal.reduce((n, p) => n + p.horas, 0) + horasPorConfirmar
   const anulado = r.anulado_en !== null
   const estado = estadoDeReporte(r)
-  const falta = faltaParaValidar(r)
+  const pasos = recorridos?.get(r.id) ?? []
+  // Quién lo tiene lo dice su recorrido, abajo; sin él, este renglón es lo único que lo dice.
+  const falta = pasos.length === 0 ? faltaParaValidar(r) : null
   return (
     <div
-      className="overflow-hidden rounded-[var(--radius-base)] border border-borde bg-superficie has-[>a:hover]:border-acento"
+      className={cn(
+        'overflow-hidden bg-superficie',
+        enBandeja ? 'has-[>a:hover]:bg-superficie-2' : 'rounded-[var(--radius-base)] border border-borde has-[>a:hover]:border-acento',
+      )}
       data-reporte={r.id}
       data-fila-de={r.id}
     >
-      <Link href={`/reportes-diarios/${r.id}`} className={`block p-4 ${anulado ? 'opacity-60' : ''}`}>
-        <div className="flex flex-wrap items-start justify-between gap-2">
+      <Link href={`/reportes-diarios/${r.id}`} className={cn('block p-4', enBandeja && 'pb-1', anulado && 'opacity-60')}>
+        <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-xs text-texto-suave first-letter:uppercase">
               {fechaLarga(r.fecha)}
               {conArea && ` · ${r.area ?? 'Sin área'}`}
             </p>
-            <p className={`font-semibold text-texto ${anulado ? 'line-through' : ''}`}>{r.asunto}</p>
-            <p className="font-mono text-xs text-texto">{r.codigo_interno}</p>
+            <p className={`font-semibold break-words text-texto ${anulado ? 'line-through' : ''}`}>{r.asunto}</p>
+            <p className="font-mono text-xs break-words text-texto">{r.codigo_interno}</p>
           </div>
-          <div className="text-right">
-            <Insignia tono={ESTADO_REPORTE[estado].tono}>{ESTADO_REPORTE[estado].etiqueta}</Insignia>
-            {/* Lo que falta y desde cuándo, en un solo renglón: quién lo tiene ya lo dice
-                «Falta…»; si faltan los dos, la insignia no nombra a nadie. */}
-            {falta && (
-              <p className="mt-1 flex flex-wrap items-center justify-end gap-2 text-xs text-texto-suave">
-                <span>{falta}</span>
-                {diasRrhh !== undefined && (
-                  <DiasEnEspera
-                    dias={diasRrhh}
-                    desde={r.creado_en}
-                    quien={r.visto_gerencia_en ? 'Recursos Humanos' : null}
-                  />
-                )}
-              </p>
-            )}
-          </div>
+          <Insignia tono={ESTADO_REPORTE[estado].tono} className="shrink-0">
+            {ESTADO_REPORTE[estado].etiqueta}
+          </Insignia>
         </div>
+        {falta && (
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-texto-suave">
+            <span>{falta}</span>
+            {diasRrhh !== undefined && (
+              <DiasEnEspera dias={diasRrhh} desde={r.creado_en} quien={r.visto_gerencia_en ? 'Recursos Humanos' : null} />
+            )}
+          </p>
+        )}
         {estado === 'OBSERVADO' && r.observacion && <p className="mt-1 text-xs text-texto">Observación: {r.observacion}</p>}
         <ul className="mt-2 space-y-1">
           {r.trabajos.map((t) => (
@@ -361,8 +413,8 @@ function FilaReporte({
       </Link>
       {/* Quién lo tiene y hace cuánto, sin abrirlo; abierto, cada paso con su puesto y su hora. */}
       <Recorrido
-        pasos={recorridos ? describirRecorridoDelReporte(recorridos.get(r.id) ?? []) : null}
-        className={`border-t border-borde ${anulado ? 'opacity-60' : ''}`}
+        pasos={recorridos ? describirRecorridoDelReporte(pasos) : null}
+        className={cn(!enBandeja && 'border-t border-borde', anulado && 'opacity-60')}
       />
     </div>
   )

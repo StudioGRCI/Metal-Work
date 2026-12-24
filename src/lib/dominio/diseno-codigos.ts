@@ -210,3 +210,9 @@ export function textoEnLugarDe(m: { disenado: number | null; comprado: number; s
   if (soloVaPorOtro(m)) return `En lugar de ${otros}. Lo que Diseño puso de este todavía no se compra.`
   return compradoParaSi(m) === 0 ? `En lugar de ${otros}.` : `${cantidad(m.cantidad_en_lugar_de)}${m.unidad ? ` ${m.unidad}` : ''} van en lugar de ${otros}.`
 }
+
+/**
+ * Si la unidad ya salió del trabajo de Diseño: su OT terminó. La que está en
+ * borrador o no tiene OT sigue en curso: a veces los planos van primero.
+ */
+export const otYaTermino = (ot: { estado: string } | null) => ot !== null && ['TERMINADA', 'ENTREGADA', 'FACTURADA'].includes(ot.estado)

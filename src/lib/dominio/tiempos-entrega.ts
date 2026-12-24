@@ -158,6 +158,27 @@ export function esperaEtapas(c: Parameters<typeof yaNoEsperaEtapas>[0]): boolean
   return c.etapas === 0 && !yaNoEsperaEtapas(c)
 }
 
+type CodigoDelTablero = Parameters<typeof yaNoEsperaEtapas>[0] & { semaforo: Semaforo }
+
+/**
+ * El color con que el código se cuenta y se filtra. El que espera sus etapas no
+ * va «A tiempo» aunque su entrega esté lejos: nadie lo planificó todavía.
+ */
+export function esDelColor(c: CodigoDelTablero, color: Semaforo): boolean {
+  return c.semaforo === color && !(color === 'VERDE' && esperaEtapas(c))
+}
+
+/** Lo que dice la fila: su color y, si faltan, «Sin etapas», que reemplaza al verde y acompaña a los demás. */
+export function insigniasDelCodigo(c: CodigoDelTablero): Def[] {
+  const color = esDelColor(c, c.semaforo) ? [SEMAFORO_DE_CODIGO[c.semaforo]] : []
+  return esperaEtapas(c) ? [...color, { etiqueta: 'Sin etapas', tono: 'aviso' }] : color
+}
+
+/** El orden del tablero: vencidos, por vencer, los que esperan sus etapas y el resto. */
+export function pesoEnElTablero(c: CodigoDelTablero): number {
+  return esperaEtapas(c) ? Math.min(PESO[c.semaforo], PESO.AMBAR + 0.5) : PESO[c.semaforo]
+}
+
 /** Los números de OT por código interno normalizado. */
 export type OtsPorCodigo = Readonly<Record<string, readonly string[]>>
 

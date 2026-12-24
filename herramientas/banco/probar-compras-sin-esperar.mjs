@@ -218,9 +218,20 @@ async function recibir(ancho, oc) {
   const boton = alm.locator(`[data-recibir-sin-entrega="${oc.numero}"]`)
   comprobar((await boton.count()) >= 1, `«Recibir» aparece en la ${oc.numero}`)
   const nota = alm.locator('[data-espera-entrega]').first()
-  comprobar((await nota.count()) >= 1 && /Logística no marcó la entrega/.test(await nota.innerText()), 'la fila dice que Logística no marcó la entrega')
+  comprobar((await nota.count()) >= 1 && /El conductor todavía no la trajo/.test(await nota.innerText()), 'la fila dice que el conductor todavía no la trajo')
   await capturar(alm, `compras-sin-esperar-${ancho}-01-almacen-lista.png`, boton.first())
   await sinDesborde(alm, 'Control de compras')
+  // Que es local se anota antes de recibir: la guía de la recepción entra igual.
+  await alm.getByRole('button', { name: `Anotar lo recibido de ${oc.numero}` }).click()
+  const anotar = alm.locator('[role="dialog"]:not([data-nextjs-dialog])')
+  await anotar.locator('select[name="llegada"]').selectOption('LOCAL')
+  await anotar.getByRole('button', { name: 'Guardar' }).click()
+  await anotar.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  const soloLocal = limpio(await alm.locator(`tbody tr[data-compra="${oc.numero}"]`).textContent())
+  comprobar(
+    soloLocal.includes('Falta anotar la factura y la guía.') && !soloLocal.includes('Nada todavía')
+      && await alm.getByRole('button', { name: `Anotar la factura recibida de ${oc.numero}` }).count() === 1,
+    'con solo «Local» anotado, la fila y su botón dicen que falta la factura')
   await boton.first().click()
   const ventana = alm.locator(`form#recibir-${oc.id}`)
   await ventana.waitFor({ timeout: 10000 })
@@ -247,8 +258,8 @@ async function recibir(ancho, oc) {
     comprobar(/recibido 1 material/.test(verde), `y dice lo que entró: «${verde}»`)
     const celda = limpio(await alm.locator(`tr[data-compra="${oc.numero}"]`).first().innerText())
     comprobar(
-      !/Nada todavía/.test(celda) && new RegExp(`Guía GR-PRUEBA-${ancho}`, 'i').test(celda) && /Falta la factura/.test(celda) && !/Falta anotar la factura y la guía/.test(celda),
-      `«Almacén recibió» anota la guía con que llegó y pide solo la factura: «${celda.slice(0, 200)}»`,
+      !/Nada todavía/.test(celda) && new RegExp(`Guía GR-PRUEBA-${ancho}`, 'i').test(celda) && /Falta la factura/.test(celda) && /Producto local/.test(celda) && !/Falta anotar la factura y la guía/.test(celda),
+      `«Almacén recibió» anota la guía con que llegó, aunque ya decía que es local, y pide solo la factura: «${celda.slice(0, 200)}»`,
     )
     await capturar(alm, `compras-sin-esperar-${ancho}-02b-almacen-en-partes.png`, resto)
     await resto.click()
@@ -273,6 +284,7 @@ async function recibir(ancho, oc) {
   comprobar((await alm.locator(`[data-recibir-sin-entrega="${oc.numero}"]`).count()) === 0, '«Recibir» ya no se ofrece en esa OC')
   const alFinal = limpio(await alm.locator(`[data-recibido-sin-entrega="${oc.numero}"]`).first().innerText().catch(() => ''))
   comprobar(/recibido/.test(alFinal), `recibida entera, el verde se queda en la fila: «${alFinal}»`)
+  if (enPartes) comprobar(alFinal.includes(`sigue la guía GR-PRUEBA-${ancho}; la GR-RESTO-${ancho} quedó en el kardex`), 'y dice que la segunda guía quedó en el kardex')
   if (enPartes) {
     const [{ n }] = await consulta(`select count(*)::int as n from public.pendientes_entre_areas
                                     where regla_codigo = 'ENTREGA_MARCADA_PARA_RECIBIR_LA_COMPRA' and documento_id = $1`, [oc.id])
@@ -404,7 +416,7 @@ async function pagarLasFacturasDelRuc(oc) {
         id,
       ])
       await base.query('set local role authenticated')
-      await base.query(`select public.registrar_pago_factura(gen_random_uuid(), $1, current_date, $2, 'OP-BANCO', $3, $4, null)`, [f.id, f.saldo, ruta, caja.id])
+      await base.query(`select public.registrar_pago_factura(gen_random_uuid(), $1, (now() at time zone 'America/Lima')::date, $2, 'OP-BANCO', $3, $4, null)`, [f.id, f.saldo, ruta, caja.id])
       await base.query('commit')
     } catch (e) {
       await base.query('rollback')
@@ -452,7 +464,8 @@ async function pagarACuenta(ancho, oc) {
   const campoMotivo = dialogo.locator('input[name="motivo_para_seguir"]')
   await hasta(async () => campoMotivo.getAttribute('aria-invalid'), (v) => v === 'true', 10000)
   comprobar((await campoMotivo.getAttribute('aria-invalid')) === 'true', 'el motivo vacío se dice en su campo')
-  comprobar(await campoMotivo.evaluate((e) => e === document.activeElement), 'y el cursor va a él')
+  // El cursor llega un instante después del aviso, cuando el formulario se destraba.
+  comprobar(await hasta(() => campoMotivo.evaluate((e) => e === document.activeElement), Boolean, 5000), 'y el cursor va a él')
   const subidosDespues = Number((await consulta(`select count(*)::int as n from storage.objects where bucket_id = 'pagos-compras' and name like $1`, [`${oc.id}/%`]))[0].n)
   comprobar(subidosDespues === subidosAntes, 'sin subir el voucher')
   await campoMotivo.fill('El proveedor no despacha sin el adelanto')
@@ -495,13 +508,19 @@ async function pagarACuenta(ancho, oc) {
   comprobar(sigue?.estado === 'ABIERTO', `el pendiente sigue abierto hasta la factura del resto (${sigue?.estado})`)
   if (await conParcial.count()) await capturar(tes, `compras-sin-esperar-${ancho}-06b-tesoreria-factura-parcial.png`, conParcial)
   // Lo que la factura parcial cubre se paga por ella: a cuenta, solo lo que falta facturar (el pago doble que vieron los auditores).
+  // Lo que falta es lo que queda por facturar menos lo que sigue a cuenta: lo que tomaron facturas de otras OC del proveedor
+  // no lo trae la factura de esta OC, y ya se cuenta en la fila de la factura que lo tomó (entrega 24B: salía en dos filas).
+  // El tope del pago a cuenta sigue siendo el total menos lo pagado a cuenta.
   const [cuenta] = await consulta(
-    `select round(public.total_orden_compra($1) - 40 - (100 - 40), 2)::numeric as tope`,
+    `select round(public.total_orden_compra($1) - 40 - (100 - 40), 2)::numeric as tope,
+            round(public.total_orden_compra($1) - 40
+                  - (select coalesce(sum(greatest(l.para_repartir - l.tomado_solo, 0)), 0) from public.libre_de_los_pagos_de_compra($1) l), 2)::numeric as falta`,
     [oc.id],
   )
-  const tope = `S/ ${Number(cuenta.tope).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const soles = (n) => `S/ ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const tope = soles(cuenta.tope)
   const cabecera = (await conParcial.count()) ? limpio(await conParcial.innerText()) : ''
-  comprobar(cabecera.includes(`Falta pagar ${tope}`), `la fila dice lo que le falta pagar a la OC (${tope})`)
+  comprobar(cabecera.includes(`Falta pagar ${soles(cuenta.falta)}`), `la fila dice lo que le falta pagar a la OC (${soles(cuenta.falta)})`)
   await conParcial.locator(`[data-pagar-compra="${oc.numero}"]`).click()
   const ventana = tes.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
   await ventana.waitFor({ timeout: 10000 })
@@ -528,7 +547,11 @@ async function pagarACuenta(ancho, oc) {
     (si) => si === true,
   )
   comprobar(anulado === true, 'el pago a cuenta queda anulado en la base')
-  const aviso = limpio(await tes.locator('[role="status"]').allInnerTexts().then((x) => x.join(' ')))
+  // La base lo tiene antes que la pantalla: se espera a que lo diga.
+  const aviso = await hasta(
+    async () => limpio((await tes.locator('[role="status"]').allInnerTexts()).join(' ')),
+    (texto) => /Pago a cuenta anulado/.test(texto),
+  )
   comprobar(/Pago a cuenta anulado/.test(aviso), `y la pantalla lo dice: «${aviso.slice(0, 200)}»`)
   // Sin ese pago, la parcial vuelve a esperar sus S/ 40 de la OC, y la fila lo dice con la cifra.
   await ir(tes, '/tesoreria/por-pagar')

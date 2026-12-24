@@ -10,6 +10,7 @@ import { listarTrabajadores, recargoExtrasDelMes, tareosDelMes, type RecargoExtr
 import { HORAS_DEL_MES, fechaValida, horasCortas, mesDeLima, mesValido, mesVecino } from '@/lib/dominio/rrhh'
 import { fecha, fechaLarga, hoyLima, mesLargo, moneda, parteDe, porcentaje } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
+import { cn } from '@/lib/utils'
 
 import { AnularTareo, CargarHoras } from './formulario'
 
@@ -59,7 +60,10 @@ function recargoPorCodigo(recargo: RecargoExtras[]) {
     c.lineas.push(r)
     codigos.set(r.codigo, c)
   }
-  return [...codigos.values()].sort((a, b) => b.monto - a.monto || a.codigo.localeCompare(b.codigo))
+  // Un mismo día puede traer dos: el de las extras y el del domingo o feriado.
+  return [...codigos.values()]
+    .map((c) => ({ ...c, dias: new Set(c.lineas.map((l) => l.fecha)).size }))
+    .sort((a, b) => b.monto - a.monto || a.codigo.localeCompare(b.codigo))
 }
 
 export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/costeo'>) {
@@ -157,7 +161,7 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
           {totalRecargo > 0 && (
             <>
               {' '}
-              · con el recargo de las extras <span className="tabular whitespace-nowrap">{moneda(costo + totalRecargo)}</span>
+              · con los recargos <span className="tabular whitespace-nowrap">{moneda(costo + totalRecargo)}</span>
             </>
           )}
         </p>
@@ -222,7 +226,7 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                     </span>
                   </summary>
                   <div className="border-t border-borde">
-                    <Tabla>
+                    <Tabla apilada>
                       <TablaCabecera>
                         <tr>
                           <TH>Persona</TH>
@@ -242,11 +246,13 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                                   {p.labores.size > 0 && ` · ${[...p.labores].join(', ')}`}
                                 </p>
                               </TD>
-                              <TD className="tabular text-right">{horasCortas(p.horas)}</TD>
-                              <TD className="tabular text-right">
+                              <TD className="tabular max-md:inline-block max-md:w-1/3 max-md:align-top md:text-right" data-rotulo="Horas">
+                                {horasCortas(p.horas)}
+                              </TD>
+                              <TD className="tabular max-md:inline-block max-md:w-2/3 max-md:align-top md:text-right" data-rotulo="Costo">
                                 <Link
                                   href={enlaceImporte(g.codigo, p.id)}
-                                  className="inline-flex min-h-11 items-center justify-end font-medium whitespace-nowrap text-acento hover:underline sm:min-h-0"
+                                  className="inline-flex min-h-11 items-center font-medium whitespace-nowrap text-acento hover:underline max-sm:-my-3 sm:min-h-0 md:justify-end"
                                   aria-label={`De dónde salen los ${moneda(p.costo)} de ${p.nombre} en ${g.codigo}`}
                                   data-importe-persona={p.id}
                                 >
@@ -271,7 +277,9 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                         className="inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0"
                         data-importe-codigo={g.codigo}
                       >
-                        Ver las {g.cargas} {g.cargas === 1 ? 'carga' : 'cargas'} que suman <span className="tabular whitespace-nowrap">{moneda(g.costo)}</span>
+                        <span>
+                          Ver las {g.cargas} {g.cargas === 1 ? 'carga' : 'cargas'} que suman <span className="tabular whitespace-nowrap">{moneda(g.costo)}</span>
+                        </span>
                       </Link>
                     </div>
                   </div>
@@ -283,13 +291,13 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
 
         <Tarjeta data-recargo-extras>
           <TarjetaCabecera
-            titulo="Recargo de las horas extras"
+            titulo="Recargos de la planilla diaria"
             descripcion={recargos.length > 0 ? `${moneda(totalRecargo)} en ${recargos.length} ${recargos.length === 1 ? 'código' : 'códigos'}` : undefined}
-            ayuda="Lo que la planilla diaria pagó de más por cada hora extra (el recargo de la regla sobre la hora de la persona), repartido entre los códigos que esa persona trabajó ese día por sus horas validadas. Las horas de arriba van a su costo; el recargo se suma aparte a la mano de obra de cada código. Las extras que se reservan no llevan recargo hasta que se pagan."
+            ayuda="Lo que la planilla diaria pagó de más por las horas extras y por las trabajadas en domingo o feriado (el recargo de la regla sobre la hora de la persona), repartido entre los códigos que esa persona trabajó ese día por sus horas validadas. Las horas de arriba van a su costo; el recargo se suma aparte a la mano de obra de cada código. Las extras que se reservan no llevan recargo hasta que se pagan."
           />
           <TarjetaCuerpo className="space-y-2">
             {recargos.length === 0 ? (
-              <SinDatos compacto titulo="Ninguna planilla diaria pagó horas extras este mes" />
+              <SinDatos compacto titulo="Ninguna planilla diaria pagó recargos este mes" />
             ) : (
               recargos.map((r) => (
                 <details key={r.codigo} className="rounded-lg border border-borde" data-recargo={r.codigo}>
@@ -298,8 +306,7 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                       <span className="min-w-0 flex-1">
                         <strong className="block font-mono text-sm">{r.codigo}</strong>
                         <span className="text-xs text-texto-suave">
-                          <span className="tabular">{horasCortas(r.horas)}</span> extras en {r.lineas.length}{' '}
-                          {r.lineas.length === 1 ? 'día' : 'días'}
+                          <span className="tabular">{horasCortas(r.horas)}</span> con recargo en {r.dias} {r.dias === 1 ? 'día' : 'días'}
                         </span>
                       </span>
                       <span className="shrink-0 text-right">
@@ -313,8 +320,8 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                     </span>
                   </summary>
                   <ul className="divide-y divide-borde border-t border-borde text-sm">
-                    {r.lineas.map((l) => (
-                      <li key={`${l.fecha}-${l.documento}`} className="flex flex-wrap justify-between gap-2 px-4 py-2">
+                    {r.lineas.map((l, i) => (
+                      <li key={`${l.fecha}-${l.documento}-${i}`} className="flex flex-wrap justify-between gap-2 px-4 py-2">
                         <span className="text-texto">
                           <span className="tabular">{fecha(l.fecha)}</span> ·{' '}
                           {l.planilla_id ? (
@@ -388,7 +395,8 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
               ))}
             </nav>
           )}
-          <Tabla>
+          {/* Apilada: en columnas, la persona quedaba en 132 px y el código se partía en el teléfono. */}
+          <Tabla apilada>
             <TablaCabecera>
               <tr>
                 <TH>Persona</TH>
@@ -416,7 +424,7 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                         <p className="font-mono text-xs text-texto-suave md:hidden">{t.codigo_interno}</p>
                         {t.labor && <p className="text-xs text-texto-suave">{t.labor}</p>}
                         {t.reporte ? (
-                          <Link href={`/reportes-diarios/${t.reporte.id}`} className="text-xs text-acento hover:underline" data-reporte-de-la-carga={t.reporte.id}>
+                          <Link href={`/reportes-diarios/${t.reporte.id}`} className="flex min-h-11 items-center text-xs text-acento hover:underline sm:inline sm:min-h-0" data-reporte-de-la-carga={t.reporte.id}>
                             Del reporte diario{t.reporte.area ? ` de ${t.reporte.area}` : ''}: {t.reporte.asunto}
                           </Link>
                         ) : (
@@ -425,13 +433,15 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                         {anulado && <p className="text-xs text-texto-suave">Anulado: {t.motivo_anulacion}</p>}
                       </TD>
                       <TD className="hidden align-top font-mono text-xs md:table-cell">{t.codigo_interno}</TD>
-                      <TD className={`tabular text-right align-top ${anulado ? 'line-through' : ''}`}>{horasCortas(t.horas)}</TD>
-                      <TD className={`tabular text-right align-top ${anulado ? 'line-through' : ''}`}>
+                      <TD className={cn('tabular align-top max-md:inline-block max-md:w-1/4 md:text-right', anulado && 'line-through')} data-rotulo="Horas">
+                        {horasCortas(t.horas)}
+                      </TD>
+                      <TD className={cn('tabular align-top max-md:inline-block max-md:w-1/2 md:text-right', anulado && 'line-through')} data-rotulo="Costo">
                         {/* El nowrap solo en los montos: en toda la línea corría la tabla de costado en el teléfono. */}
                         <span className="whitespace-nowrap">{moneda(t.costo)}</span>
                         <p className="text-xs text-texto-suave"><span className="whitespace-nowrap">{moneda(t.costo_hora)}</span> la hora</p>
                       </TD>
-                      <TD className="text-right align-top">
+                      <TD className="text-right align-top max-md:inline-block max-md:w-1/4">
                         {edita && !anulado && (
                           <AnularTareo id={t.id} descripcion={`${horasCortas(t.horas)} de ${nombre} en ${t.codigo_interno} el ${fecha(t.fecha)}`} />
                         )}

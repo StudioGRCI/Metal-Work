@@ -21,6 +21,7 @@ import { imagenesDeCodigos } from '@/lib/datos/imagenes-de-codigo'
 import { loQueDebeDiseno } from '@/lib/datos/lo-que-debe-diseno'
 import { planoMasUrgente, type LoQueDebeDiseno } from '@/lib/dominio/lo-que-debe-diseno'
 import {
+  CODIGO_TODOS_LOS_ACTIVOS,
   costoDelCodigo,
   dondeAparece,
   enlaceCodigo,
@@ -35,6 +36,7 @@ import {
   parecidos,
 } from '@/lib/dominio/codigos-internos'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
+import { dondeVanLasCompras } from '@/lib/dominio/compras-del-codigo'
 import { margenDelCodigo } from '@/lib/dominio/margen-del-cierre'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { cantidad, fecha, moneda, parteDe, porcentaje } from '@/lib/format'
@@ -279,12 +281,13 @@ export default async function PaginaCodigosInternos({ searchParams }: PageProps<
             área por área. En el detalle de cada código, la pestaña Avance muestra cómo sale el suyo.
           </p>
           <p>
-            <strong className="text-texto">El costo</strong> suma, en soles, la mano de obra con el recargo de sus horas extras, los
+            <strong className="text-texto">El costo</strong> suma, en soles, la mano de obra con los recargos que pagó la planilla diaria, los
             materiales que salieron del almacén con la merma que Diseño evaluó en la OT, la mano de obra subcontratada (lo pactado con
             cada soldador u oficio que lleva Recursos Humanos, o lo facturado si se pasó o ya terminó), las órdenes de servicio aprobadas, los recibos por
             honorarios de los demás subcontratos, los gastos del mes, los gastos que Administración aprobó en la OT y los egresos de caja con el
-            código. La orden de servicio en dólares pesa el monto en soles que guarda, el mismo de Compras y de Tesorería; lo demás que está en dólares pasa a soles con el tipo de cambio que Contabilidad registró para el día de cada línea. Las compras se
-            muestran aparte y no se suman: lo comprado se cuenta cuando sale del almacén.
+            código. La orden de servicio en dólares pesa el monto en soles que guarda, el mismo de Compras y de Tesorería; lo demás que está en dólares pasa a soles con el tipo de cambio que Contabilidad registró para el día de cada línea. Las compras de
+            Logística se muestran aparte y no se suman: lo comprado se cuenta cuando sale del almacén. Lo que un área compra para el código sí se
+            suma, desde que Gerencia lo aprueba, porque no pasa por el almacén.
           </p>
           <p>
             <strong className="text-texto">El margen</strong> es la cotización aprobada sin IGV menos ese costo.
@@ -357,15 +360,15 @@ function FilaCodigo({
     {
       clave: 'gastos',
       etiqueta: 'Gastos y caja',
-      pen: c.gastos_mes_pen + c.gastos_ot_pen + c.caja_pen,
-      usd: c.gastos_mes_usd + c.gastos_ot_usd + c.caja_usd,
+      pen: c.gastos_mes_pen + c.gastos_ot_pen + c.caja_pen + c.compras_area.pen,
+      usd: c.gastos_mes_usd + c.gastos_ot_usd + c.caja_usd + c.compras_area.usd,
       texto: null,
-      extra: null,
+      extra: c.compras_area.pen + c.compras_area.usd <= 0 ? null : c.compras_area.compras === 1 ? 'con lo que compró un área' : 'con lo que compraron las áreas',
     },
   ].filter((p) => p.pen > 0 || p.usd > 0 || p.texto !== null)
 
   const avisos =
-    c.horas_sin_costo + c.materiales_sin_precio + c.servicios_por_aprobar + c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar + c.compras_sin_precio + c.lineas_sin_cambio > 0
+    c.horas_sin_costo + c.materiales_sin_precio + c.servicios_por_aprobar + c.compras_area.por_aprobar + c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar + c.compras_sin_precio + c.lineas_sin_cambio > 0
   const conCompras = c.compras_pen > 0 || c.compras_usd > 0
   const conPartes = partes.length > 0 || conCompras || c.usd_al_cambio > 0
   // En el teléfono lo de Diseño espera a «Más», salvo cuando algo se está pasando o no se pudo leer.
@@ -510,7 +513,16 @@ function FilaCodigo({
                 {conCompras && (
                   <span>
                     Compras <span className="tabular">{moneda(c.compras_pen)}</span>
-                    {c.compras_usd > 0 && <span className="tabular"> + {moneda(c.compras_usd, 'USD')}</span>} sin IGV, aparte
+                    {c.compras_usd > 0 && <span className="tabular"> + {moneda(c.compras_usd, 'USD')}</span>} sin IGV,{' '}
+                    {/* Lo que compró un área y Gerencia aprobó ya está en «Gastos y caja»; lo demás, cuando sale del almacén o se apruebe. */}
+                    <span className="tabular" data-donde-van-las-compras>
+                      {dondeVanLasCompras({
+                        compras: c.compras,
+                        importe: { pen: c.compras_pen, usd: c.compras_usd },
+                        area: { ...c.compras_area, monto: montoMixto(c.compras_area.pen, c.compras_area.usd) },
+                        seReparte: c.codigo === CODIGO_TODOS_LOS_ACTIVOS,
+                      })}
+                    </span>
                   </span>
                 )}
               </p>
@@ -526,6 +538,11 @@ function FilaCodigo({
                 {c.servicios_por_aprobar > 0 && (
                   <Insignia tono="aviso">
                     {c.servicios_por_aprobar} OS por aprobar
+                  </Insignia>
+                )}
+                {c.compras_area.por_aprobar > 0 && (
+                  <Insignia tono="aviso">
+                    {c.compras_area.por_aprobar} OC de {c.compras_area.por_aprobar === 1 ? 'un área' : 'áreas'} por aprobar
                   </Insignia>
                 )}
                 {c.subcontratos_por_pagar + c.mano_obra_subcontratada.por_pagar > 0 && (

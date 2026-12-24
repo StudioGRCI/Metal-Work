@@ -1,10 +1,11 @@
-import { BadgeCheck, FilePenLine, FileUser, Hammer, HardHat, Lock, NotebookPen, Percent, Stamp, Wallet } from 'lucide-react'
+import { BadgeCheck, FilePenLine, FileSpreadsheet, FileUser, Hammer, HardHat, Lock, NotebookPen, Percent, Stamp, Wallet } from 'lucide-react'
 import Link from 'next/link'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Indicador, tramos } from '@/components/ui/indicador'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import { porDecidir, type ClaveGrupo, type GrupoPorDecidir } from '@/lib/datos/por-decidir'
@@ -17,6 +18,7 @@ export const metadata = { title: 'Por decidir' }
 
 const ICONOS: Record<ClaveGrupo, typeof FilePenLine> = {
   cotizaciones: FilePenLine,
+  ordenes: FileSpreadsheet,
   compras: BadgeCheck,
   pagos: Wallet,
   reportes: NotebookPen,
@@ -27,6 +29,9 @@ const ICONOS: Record<ClaveGrupo, typeof FilePenLine> = {
   rxh: FileUser,
   tributos: Percent,
 }
+
+const ENLACE_DE_GRUPO =
+  'inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-base)] border border-borde-fuerte bg-superficie px-3 text-sm text-texto'
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
@@ -51,6 +56,7 @@ export default async function PaginaPorDecidir() {
   const detenidas = grupos.filter((g) => g.aparte).reduce((n, g) => n + g.filas.length, 0)
   const sinLeer = grupos.filter((g) => g.sinLeer)
   const conAlgo = grupos.filter((g) => g.filas.length > 0 || g.sinLeer || g.nota)
+  const alDia = grupos.filter((g) => !conAlgo.includes(g))
   const antiguas = decisiones.map(masAntigua).filter((d): d is number => d !== null)
   const mayor = antiguas.length ? Math.max(...antiguas) : null
 
@@ -72,27 +78,41 @@ export default async function PaginaPorDecidir() {
             Decisiones tomadas
           </EnlaceBoton>
         }
-        ayuda="Lo que espera tu decisión en cotizaciones, compras y servicios, pagos, reportes diarios, trabajos sin orden, cierre de códigos, anulación de trámites, costos de subcontratos, recibos del personal y tributos, lo más antiguo primero (los tributos, por su vencimiento). Aquí no se aprueba: cada fila abre su pantalla, donde se decide con su regla de siempre."
+        ayuda="Lo que espera tu decisión en cotizaciones, órdenes de trabajo, compras y servicios, pagos, reportes diarios, trabajos sin orden, cierre de códigos, anulación de trámites, costos de subcontratos, recibos del personal y tributos, lo más antiguo primero (los tributos, por su vencimiento). Aquí no se aprueba: cada fila abre su pantalla, donde se decide con su regla de siempre."
       />
 
       <div className="space-y-5">
-        {/* Con un solo grupo, las cifras repetirían su tarjeta. En el teléfono, una fila de enlaces cortos:
-            seis tarjetas de cifras dejaban la primera fila fuera de la pantalla. */}
+        {/* Con un solo grupo, las cifras repetirían su tarjeta. En el teléfono, un enlace corto por grupo con
+            algo, y los que están al día en un pliegue: diez enlaces, siete en cero, bajaban la primera decisión. */}
         {grupos.length > 1 && (
           <>
-            <nav aria-label="Grupos por decidir" className="flex flex-wrap gap-2 md:hidden">
-              {grupos.map((g) => (
-                <Link
-                  key={g.clave}
-                  href={g.filas.length > 0 || g.sinLeer || g.nota ? `#${g.clave}` : g.pantalla.ruta}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-base)] border border-borde-fuerte bg-superficie px-3 text-sm text-texto"
+            <nav aria-label="Grupos por decidir" className="space-y-1 md:hidden">
+              {conAlgo.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {conAlgo.map((g) => (
+                    <Link key={g.clave} href={`#${g.clave}`} className={ENLACE_DE_GRUPO}>
+                      {g.corto}
+                      <span className={g.filas.length > 0 ? 'tabular font-semibold text-acento' : 'tabular text-texto-suave'}>
+                        {g.sinLeer ? '—' : g.filas.length}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              {alDia.length > 0 && (
+                <Pliegue
+                  titulo={alDia.length === 1 ? `Al día en ${alDia[0].corto}` : `Al día en los ${conAlgo.length > 0 ? 'otros ' : ''}${alDia.length}`}
+                  data-al-dia={String(alDia.length)}
                 >
-                  {g.corto}
-                  <span className={g.filas.length > 0 ? 'tabular font-semibold text-acento' : 'tabular text-texto-suave'}>
-                    {g.sinLeer ? '—' : g.filas.length}
-                  </span>
-                </Link>
-              ))}
+                  <div className="flex flex-wrap gap-2">
+                    {alDia.map((g) => (
+                      <Link key={g.clave} href={g.pantalla.ruta} className={ENLACE_DE_GRUPO}>
+                        {g.corto}
+                      </Link>
+                    ))}
+                  </div>
+                </Pliegue>
+              )}
             </nav>
             {/* Con siete grupos, en el monitor ancho van cuatro por fila: de a tres, el último quedaba solo. */}
             <nav aria-label="Grupos por decidir" className={`hidden grid-cols-3 gap-3 md:grid ${grupos.length > 6 ? 'xl:grid-cols-4' : ''}`}>
@@ -105,7 +125,7 @@ export default async function PaginaPorDecidir() {
                     icono={ICONOS[g.clave]}
                     valor={g.sinLeer ? '—' : g.filas.length}
                     tono={g.sinLeer ? 'aviso' : g.filas.length > 0 ? 'acento' : 'neutro'}
-                    pie={g.sinLeer ? 'No se pudo leer' : g.filas.length === 0 ? 'Al día' : dias !== null ? `el más antiguo, ${haceDias(dias)}` : undefined}
+                    pie={g.sinLeer ? 'No se pudo leer' : g.filas.length === 0 ? 'Al día' : dias !== null ? desdeHace(dias) : undefined}
                     href={g.filas.length > 0 || g.sinLeer || g.nota ? `#${g.clave}` : g.pantalla.ruta}
                   />
                 )
@@ -136,6 +156,9 @@ export default async function PaginaPorDecidir() {
   )
 }
 
+/** Desde cuándo espera el que más lleva: sirve igual para «el pago» que para «la orden». */
+const desdeHace = (dias: number) => (dias <= 0 ? 'desde hoy' : `desde ${haceDias(dias)}`)
+
 function Grupo({ g }: { g: GrupoPorDecidir }) {
   const dias = masAntigua(g)
   return (
@@ -146,7 +169,7 @@ function Grupo({ g }: { g: GrupoPorDecidir }) {
           descripcion={
             g.sinLeer
               ? undefined
-              : `${g.filas.length} ${g.filas.length === 1 ? g.cuenta.uno : g.cuenta.varios}${dias !== null ? ` · el más antiguo, ${haceDias(dias)}` : ''}`
+              : `${g.filas.length} ${g.filas.length === 1 ? g.cuenta.uno : g.cuenta.varios}${dias !== null ? ` · ${desdeHace(dias)}` : ''}`
           }
           acciones={
             <EnlaceBoton href={g.pantalla.ruta} variante="contorno" tamano="sm" aria-label={`Abrir ${g.pantalla.titulo}`}>

@@ -210,7 +210,7 @@ function Fila({
           </p>
           {sc && (
             <p className="text-xs text-texto-suave">
-              <Link href={`${rutaDelSubcontratoParaQuien(tipoDeSubcontrato(sc.tipo), false)}/${sc.id}`} className="tabular text-acento hover:underline">
+              <Link href={`${rutaDelSubcontratoParaQuien(tipoDeSubcontrato(sc.tipo), false)}/${sc.id}`} className="tabular inline-flex min-h-11 items-center text-acento hover:underline sm:min-h-0">
                 {sc.numero}
               </Link>{' '}
               · <span className="tabular font-medium text-texto" data-codigo>{sc.codigo_interno}</span>
@@ -222,7 +222,13 @@ function Fila({
                   </Insignia>
                 </>
               )}
-              {r.concepto && ` · ${r.concepto}`}
+              {/* En el teléfono, en su renglón: junto al enlace de 44 px, la frase se partía en renglones altos. */}
+              {r.concepto && (
+                <span className="block sm:inline">
+                  <span className="hidden sm:inline"> · </span>
+                  {r.concepto}
+                </span>
+              )}
             </p>
           )}
           <p className="mt-1 text-xs text-texto" data-cuenta>
@@ -303,7 +309,7 @@ function Fila({
             }}
           />
         )}
-        {paga && pago && sc && <AnularPago pagoId={pago.id} subcontratoId={sc.id} numero={r.numero} />}
+        {paga && pago && sc && <AnularPago pagoId={pago.id} subcontratoId={sc.id} numero={r.numero} subcontratista={sub?.nombre ?? 'el subcontratista'} />}
       </div>
       {r.pagos
         .filter((p) => p.anulado_en)

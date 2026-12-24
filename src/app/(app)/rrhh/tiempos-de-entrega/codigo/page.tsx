@@ -31,7 +31,7 @@ import {
 import { datosDelCronograma, type PlanoDeActividad } from '@/lib/datos/diseno-codigos'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { fueraDelPlazo } from '@/lib/dominio/cronograma'
-import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, pasaLaEntregaEnPalabras, plazoEnPalabras, yaNoEsperaEtapas } from '@/lib/dominio/tiempos-entrega'
+import { RUTA_TIEMPOS, SEMAFORO_DE_CODIGO, comoTermino, insigniasDelCodigo, pasaLaEntregaEnPalabras, plazoEnPalabras, yaNoEsperaEtapas } from '@/lib/dominio/tiempos-entrega'
 import { fecha, fechaHora, hoyLima } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
@@ -159,7 +159,14 @@ export default async function PaginaTiemposDelCodigo({ searchParams }: PageProps
             : 'Ya no está entre los códigos por entregar'
         }
         migas={[{ titulo: 'Recursos Humanos' }, { titulo: 'Tiempos de entrega', ruta: RUTA_TIEMPOS }, { titulo: codigo }]}
-        acciones={resumen && <Insignia tono={SEMAFORO_DE_CODIGO[resumen.semaforo].tono}>{SEMAFORO_DE_CODIGO[resumen.semaforo].etiqueta}</Insignia>}
+        acciones={
+          resumen &&
+          insigniasDelCodigo(resumen).map((i) => (
+            <Insignia key={i.etiqueta} tono={i.tono}>
+              {i.etiqueta}
+            </Insignia>
+          ))
+        }
       />
       <IrALaTarjetaDelAviso />
 

@@ -34,7 +34,8 @@ await ir('/rrhh/tiempos-de-entrega')
 const menu = pagina.locator('nav[aria-label="Menú principal"]').getByRole('link', { name: /Tiempos de entrega/ })
 const fila = main.locator(`a[data-codigo="${CODIGO}"]`)
 await fila.waitFor()
-await tomar('01-tablero', { menu, fila }, { arriba: main.locator('h1') })
+await fila.scrollIntoViewIfNeeded() // con más códigos en la demostración, la fila quedaba al pie, cortada
+await tomar('01-tablero', { menu, fila })
 
 // 2. El código sin etapas: el formulario para repartir, lleno con la primera.
 await fila.click()

@@ -11,7 +11,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
 import type { PersonaParaMarcar, SalidaDeEpp } from '@/lib/datos/ssoma'
 import { DIAS_MAXIMOS_DE_EPP, MESES_DE_DURACION_EPP, nombreDeSalidaEpp, sumarMeses } from '@/lib/dominio/ssoma'
-import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { cantidad, fecha, sumarDias } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -91,10 +91,12 @@ const duracion = (meses: number) => (meses % 12 === 0 ? `${meses / 12} ${meses =
  * kardex no cambia. El id vive aquí (`useIdDelEnvio`, por salida): tras «No
  * llegó la respuesta», volver a abrir pregunta si la anterior entró.
  */
-export function AsignarEpp({ salida, personal }: {
+export function AsignarEpp({ salida, personal, renueva }: {
   salida: SalidaDeEpp
   /** El personal de RR. HH. (el activo y quien se fue en los últimos 180 días): solo nombre, cargo y área. */
   personal: PersonaParaMarcar[]
+  /** Desde «Por renovar»: a quién se le renueva. La ventana abre con esa persona ya marcada. */
+  renueva?: { trabajador_id: string; persona: string }
 }) {
   const [abierta, setAbierta] = useState(false)
   const [vez, setVez] = useState(0)
@@ -111,16 +113,17 @@ export function AsignarEpp({ salida, personal }: {
       setAbierta(false)
       setEntro(`${r.mensaje ?? 'Entrega anotada.'} ${nombreDeSalidaEpp(salida)}.`)
     },
-    { alYaEntrar: id.otro },
+    { alYaEntrar: id.otro, ...deLaFila(salida.movimiento_id, `a quién se le entregó ${salida.material}`) },
   )
   usePonerAlDia(error)
   return (
     <>
       <Boton
         type="button"
+        variante={renueva ? 'contorno' : 'primario'}
         tamano="sm"
         data-asignar-epp={salida.movimiento_id}
-        aria-label={`Anotar a quién se le entregó: ${salida.material}, ${nombreDeSalidaEpp(salida)}`}
+        aria-label={`Anotar a quién se le entregó: ${salida.material}, ${nombreDeSalidaEpp(salida)}${renueva ? `. Para renovar el de ${renueva.persona}` : ''}`}
         onClick={() => {
           limpiar()
           setEntro(null)
@@ -136,7 +139,11 @@ export function AsignarEpp({ salida, personal }: {
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo="A quién se le entregó"
-        descripcion="Marca a las personas que recibieron este equipo y hasta cuándo les dura. La salida de Almacén no cambia."
+        descripcion={
+          renueva
+            ? `Ya viene marcada la persona a la que se le renueva: ${renueva.persona}. Si otras recibieron de esta salida, márcalas también. La salida de Almacén no cambia.`
+            : 'Marca a las personas que recibieron este equipo y hasta cuándo les dura. La salida de Almacén no cambia.'
+        }
         ancho="lg"
       >
         <EnvioAnterior texto={id.anterior} />
@@ -146,6 +153,7 @@ export function AsignarEpp({ salida, personal }: {
             id={id.id}
             salida={salida}
             personal={personal}
+            marcada={renueva?.trabajador_id}
             alEnviar={alEnviar}
             enviando={enviando}
             error={error}
@@ -166,6 +174,7 @@ function FormularioEpp({
   id,
   salida,
   personal,
+  marcada,
   alEnviar,
   enviando,
   error,
@@ -175,6 +184,8 @@ function FormularioEpp({
   id: string
   salida: SalidaDeEpp
   personal: PersonaParaMarcar[]
+  /** Quien abre ya marcado. */
+  marcada?: string
   alEnviar: (evento: FormEvent<HTMLFormElement>, preparar?: (datos: FormData) => void) => void
   enviando: boolean
   error: string | null
@@ -187,7 +198,7 @@ function FormularioEpp({
   const porPersona = queda < 1 ? queda : 1
   const [renovar, setRenovar] = useState(salida.dias_sugeridos ? sumarDias(salida.fecha, salida.dias_sugeridos) : '')
   // A quién, y cuánto a cada uno (como texto, tal como se escribe).
-  const [marcados, setMarcados] = useState<Record<string, string>>({})
+  const [marcados, setMarcados] = useState<Record<string, string>>(() => (marcada ? { [marcada]: String(porPersona) } : {}))
   const [busqueda, setBusqueda] = useState('')
   const unidad = salida.unidad ?? ''
   // Quien no estaba en la planta el día de la salida no se ofrece: la base lo rechazaría.
@@ -533,7 +544,7 @@ export function AnularEntrega({ entrega }: { entrega: DeQuien }) {
             : ''
       }`,
     )
-  })
+  }, deLaFila(entrega.id, `la anulación de la entrega de ${entrega.material} a ${entrega.persona}`))
   return (
     <>
       <Boton
@@ -580,18 +591,22 @@ export function AnularEntrega({ entrega }: { entrega: DeQuien }) {
 }
 
 /** SSOMA saca una entrega vigente de «Por renovar»: ese equipo ya no se le va a reponer a la persona. */
-export function NoSeRenueva({ entrega }: { entrega: DeQuien }) {
+export function NoSeRenueva({ entrega, variante = 'contorno' }: {
+  entrega: DeQuien
+  /** En «Por renovar», `fantasma`: saca a la persona de la lista sin darle el equipo, y casi nunca es lo que toca. */
+  variante?: 'contorno' | 'fantasma'
+}) {
   const [abierta, setAbierta] = useState(false)
   const [, setEntro] = useEstadoCompartido<string | null>(`${CLAVE}:aviso`, null)
   const { alEnviar, enviando, error, limpiar } = useEnvio(eppNoSeRenueva, () => {
     setAbierta(false)
     setEntro(`Listo: ${entrega.material}, de ${entrega.persona}, ya no sale en «Por renovar».`)
-  })
+  }, deLaFila(entrega.id, `el «No se renueva» de ${entrega.material}, de ${entrega.persona},`))
   return (
     <>
       <Boton
         type="button"
-        variante="contorno"
+        variante={variante}
         tamano="sm"
         data-no-se-renueva={entrega.id}
         aria-label={`No se renueva: ${entrega.material} de ${entrega.persona}`}
@@ -645,7 +660,7 @@ export function NoVaPorPersona({ salida }: { salida: DeSalida }) {
   const { alEnviar, enviando, error, limpiar } = useEnvio(eppSalidaSinReparto, () => {
     setAbierta(false)
     setEntro(`Listo: lo que queda de ${salida.material} (${nombreDeSalidaEpp(salida)}) ya no espera reparto.`)
-  })
+  }, deLaFila(salida.movimiento_id, `el «No va por persona» de ${salida.material} (${nombreDeSalidaEpp(salida)})`))
   usePonerAlDia(error)
   const queda = `${cantidad(salida.por_asignar)} ${salida.unidad ?? ''}`.trim()
   return (

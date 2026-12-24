@@ -31,7 +31,7 @@ export const metadata = { title: 'Pagos de servicio' }
  * Los trabajos de terceros —arenado, torno, pintura— que Logística encargó con
  * su orden de servicio y Gerencia aprobó (migración 20261015120000). Tesorería
  * los paga contra la factura del proveedor, con el voucher; primero los que ya
- * volvieron conformes. Lo que se debe es el total con IGV; si la OS lleva
+ * volvieron conformes. Lo que se debe es el total, con IGV si la OS lo lleva; si lleva
  * detracción, esa parte se deposita en el Banco de la Nación y al proveedor se le
  * paga el resto (20261015141000). Cuánto falta de cada parte lo da la base
  * (`saldos_de_servicios`, migración 20261026100000).
@@ -72,7 +72,7 @@ export default async function PaginaPagosDeServicio() {
       <IrALaTarjetaDelAviso siNoEsta="El servicio del aviso ya no está en esta lista: se anuló o dejó de esperar pago." />
 
       <Tarjeta>
-        <TarjetaCabecera titulo="Por pagar" ayuda="Una orden a cuenta sigue aquí hasta que registres el pago que la cancela." />
+        <TarjetaCabecera titulo="Por pagar" ayuda="Una orden a cuenta sigue aquí hasta que registres el pago que la cancela. La detracción se deposita en la cuenta del proveedor en el Banco de la Nación, no en las otras." />
         <TarjetaCuerpo className="space-y-3">
           {porPagar.length === 0 ? (
             <div className="flex flex-col items-center py-8 text-center">
@@ -173,12 +173,12 @@ function Servicio({
             {s.conformidad_en && ` · conforme el ${fecha(s.conformidad_en)}`}
             {s.codigo_interno && ` · código ${s.codigo_interno}`}
           </p>
+          {!s.detraccion.lleva_igv && detraccion.detalle && <p className="text-xs text-texto-suave">{detraccion.detalle}</p>}
           {conDetraccion && !s.cancelada && (
             <p className="text-xs text-texto-suave">
               {/* El detalle ya dice cuánto va al proveedor y qué parte es, en soles; en dólares se repite en su moneda, que es la del voucher. */}
               Detracción {detraccion.detalle}.
               {m !== 'PEN' && saldo.alProveedor > 0 && ` Al proveedor se le pagan ${moneda(saldo.alProveedor, m)}.`}
-              {' '}La detracción va a la cuenta del proveedor en el Banco de la Nación.
             </p>
           )}
         </div>
@@ -204,7 +204,8 @@ function Servicio({
             </p>
           )}
           <p className="text-xs text-texto-suave">
-            Total <span className="tabular">{moneda(saldo.total, m)}</span> con IGV
+            Total <span className="tabular">{moneda(saldo.total, m)}</span>
+            {s.detraccion.lleva_igv ? ' con IGV' : ', no lleva IGV'}
           </p>
           {saldo.pagadoProveedor > 0 && (
             <p className="tabular text-xs text-texto-suave">
@@ -228,6 +229,7 @@ function Servicio({
           falta={queLeFaltaAlServicio({
             cancelada: Boolean(s.cancelada),
             conComprobante: comprobante,
+            llevaIgv: s.detraccion.lleva_igv,
             conforme: s.estado === 'CONFORME',
             todoPagado,
             saldoProveedor: saldo.saldoProveedor,
@@ -247,11 +249,14 @@ function Servicio({
           <div className="flex flex-wrap items-center gap-2">
             {paga && !todoPagado && !sinTipoDeCambio && (
               <PagarServicio
+                // Lleno solo en la conforme, que es la que le toca: con las cinco llenas no se veía cuál.
+                principal={s.estado === 'CONFORME'}
                 ordenServicioId={s.id}
                 numero={s.numero ?? 'orden de servicio'}
                 proveedor={s.proveedor ?? 'Proveedor'}
                 hoy={hoy}
                 saldo={saldo}
+                llevaIgv={s.detraccion.lleva_igv}
                 codigoMoneda={m}
                 cuentas={cuentasCaja}
                 paraPagar={<ParaPagar documentos={documentos} cuentas={cuentasDelPago} monedaDocumento={m} sinCuentas={sinCuentas} />}
@@ -289,7 +294,7 @@ function Servicio({
                     Voucher
                   </a>
                 )}
-                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} primero={pagoPrimero(s, p)} />}
+                {paga && !p.anulado_en && <AnularPagoServicio pagoId={p.id} etiqueta={`el pago del ${fecha(p.fecha_pago)} por ${moneda(p.monto, codigoMoneda(p.moneda))}`} primero={pagoPrimero(s, p)} />}
               </span>
             </li>
           ))}

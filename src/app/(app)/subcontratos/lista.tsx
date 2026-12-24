@@ -6,6 +6,7 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Insignia, type Tono } from '@/components/ui/etiqueta-estado'
+import { FiltrosPlegables } from '@/components/ui/filtros-plegables'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
@@ -98,24 +99,33 @@ export async function ListaDeSubcontratos({
   const titulo = tipo === 'MANO_OBRA' ? 'Subcontratos de mano de obra' : 'Subcontratos'
   const migas = tipo === 'MANO_OBRA' ? [{ titulo: 'Recursos Humanos' }] : [{ titulo: 'Administración' }]
 
+  // En el teléfono va plegado: sus tres pastillas ocupaban dos renglones antes de la lista. El botón dice cuál está puesto, así que no lo cuenta.
   const pestanaTipo = !tipoFijo && veTodos && (
-    <div>
-      <p className="mb-1 text-xs font-medium text-texto-suave" aria-hidden>
-        Tipo de subcontrato
-      </p>
-    <PastillaFiltro
-      ruta={ruta}
-      clave="tipo"
-      etiqueta="Tipo de subcontrato"
-      opciones={[
-        { valor: 'OTRO', etiqueta: 'Otros terceros (Administración)' },
-        { valor: 'MANO_OBRA', etiqueta: 'Mano de obra (RR. HH.)' },
-        { valor: 'todos', etiqueta: 'Todos' },
-      ]}
-      params={params}
-      activo={tipo}
-      className="mb-4"
-    />
+    <div className="mb-2 md:mb-0">
+      <FiltrosPlegables
+        activos={0}
+        etiqueta={`Tipo: ${tipo === 'OTRO' ? 'otros terceros' : tipo === 'MANO_OBRA' ? 'mano de obra' : 'todos'}`}
+        data-tipo-de-subcontrato
+      >
+        <div>
+          <p className="mb-1 text-xs font-medium text-texto-suave" aria-hidden>
+            Tipo de subcontrato
+          </p>
+          <PastillaFiltro
+            ruta={ruta}
+            clave="tipo"
+            etiqueta="Tipo de subcontrato"
+            opciones={[
+              { valor: 'OTRO', etiqueta: 'Otros terceros (Administración)' },
+              { valor: 'MANO_OBRA', etiqueta: 'Mano de obra (RR. HH.)' },
+              { valor: 'todos', etiqueta: 'Todos' },
+            ]}
+            params={params}
+            activo={tipo}
+            className="mb-4"
+          />
+        </div>
+      </FiltrosPlegables>
     </div>
   )
 
@@ -357,7 +367,7 @@ export async function ListaDeSubcontratos({
               <TH>Subcontrato</TH>
               <TH className="hidden md:table-cell">Código y área</TH>
               <TH className="hidden text-right sm:table-cell">Pactado</TH>
-              <TH className="hidden text-right lg:table-cell">Recibido</TH>
+              <TH className="hidden text-right xl:table-cell">Recibido</TH>
               <TH className="hidden text-right sm:table-cell">Pagado y saldo</TH>
               <TH className="hidden sm:table-cell">En qué va</TH>
             </tr>
@@ -429,10 +439,16 @@ function FilaSubcontrato({
   const c = cuentasDeSubcontrato(s.monto, s.recibos)
   const def = ESTADO_SUBCONTRATO[estadoDeSubcontrato(s.estado)]
   const anulado = s.estado === 'ANULADO'
+  const recibido = (
+    <>
+      <span className="whitespace-nowrap">Recibido {moneda(c.recibido, s.moneda)}</span> ·{' '}
+      <span className="whitespace-nowrap">{c.recibos} {c.recibos === 1 ? 'recibo' : 'recibos'}</span>
+    </>
+  )
   return (
     <TR data-subcontrato={s.numero}>
       <TD>
-        <Link href={`${rutaDelSubcontratoParaQuien(tipoDeSubcontrato(s.tipo), llevaManoObra)}/${s.id}`} className={`tabular font-semibold text-acento hover:underline ${anulado ? 'line-through' : ''}`}>
+        <Link href={`${rutaDelSubcontratoParaQuien(tipoDeSubcontrato(s.tipo), llevaManoObra)}/${s.id}`} className={`tabular inline-flex min-h-11 items-center font-semibold text-acento hover:underline sm:min-h-0 ${anulado ? 'line-through' : ''}`}>
           {s.numero}
         </Link>
         {mostrarTipo && (
@@ -470,9 +486,16 @@ function FilaSubcontrato({
         <p className="tabular mt-1 text-xs font-medium text-texto md:hidden" data-codigo>
           {s.codigo_interno} · <Area codigo={s.area_codigo} />
         </p>
+        {/* La columna «Recibido» aparece desde 1280 px: a 1024 la tabla se salía y cortaba «Por pagar». */}
+        <p className="tabular mt-1 hidden text-xs text-texto-suave sm:block xl:hidden" data-recibido>
+          {recibido}
+        </p>
         {/* En el teléfono, lo pactado y en qué va van aquí: la tabla no cabe con sus columnas. */}
         <div className="mt-2 space-y-1 sm:hidden">
           <p className="tabular text-sm font-semibold text-texto">{moneda(s.monto, s.moneda)} pactado</p>
+          <p className="tabular text-xs text-texto-suave" data-recibido>
+            {recibido}
+          </p>
           <PagadoYSaldo cuentas={c} monedaSc={s.moneda} anulado={anulado} enLinea />
           <EnQueVa tono={def.tono} etiqueta={def.etiqueta} cuentas={c} monedaSc={s.moneda} costo={anulado ? null : s.costo_estado} />
         </div>
@@ -484,7 +507,7 @@ function FilaSubcontrato({
         </p>
       </TD>
       <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">{moneda(s.monto, s.moneda)}</TD>
-      <TD className="tabular hidden text-right whitespace-nowrap lg:table-cell">
+      <TD className="tabular hidden text-right whitespace-nowrap xl:table-cell">
         {moneda(c.recibido, s.moneda)}
         <p className="text-xs text-texto-suave">
           {c.recibos} {c.recibos === 1 ? 'recibo' : 'recibos'}

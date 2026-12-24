@@ -1,0 +1,125 @@
+{
+  "id": "como-recibir-lo-que-falta-de-una-compra",
+  "tarea": "Cómo recibir lo que falta de una compra",
+  "puesto": "Almacén",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Almacén, Kardex, Ingresos por validar, Control de compras, Pendientes, Recibir lo que falta, guía de remisión, OC, proveedor, galones, observación.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿La compra llegó incompleta? **Recibe el resto sin otra orden**",
+      "frases": ["¿La compra llegó incompleta? Recibe el resto en la misma orden."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Lo que faltaba no tenía dónde anotarse", "El kardex se quedaba corto"],
+      "ahora": { "captura": "06-llego", "resalte": ["material", "verde"], "puntos": ["El resto entra a la misma orden", "La compra queda completa"] },
+      "frases": [
+        "Antes, si el conductor traía una compra incompleta, el resto no tenía dónde anotarse.",
+        "Ahora lo recibes después, en la misma orden, y la compra queda completa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira los ingresos por validar",
+      "tomas": [
+        { "captura": "01-por-validar", "resalte": "entrada" },
+        { "captura": "01-por-validar", "resalte": "oc", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra al Kardex.",
+        "Arriba están las compras que dejó el conductor. Busca la que llegó incompleta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anota lo que llegó y qué faltó",
+      "tomas": [
+        { "captura": "02-llego-menos", "resalte": "llego" },
+        { "captura": "02-llego-menos", "resalte": "falto", "desdeFrase": 1 },
+        { "captura": "02-llego-menos", "resalte": ["guia", "validar"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Baja la cantidad a lo que contaste: aquí llegaron siete galones de diez.",
+        "Escribe qué faltó. Logística lo lee.",
+        "Pon la guía de remisión y toca Validar con observación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El aviso te dice dónde recibir el resto",
+      "tomas": [
+        { "captura": "03-aviso", "resalte": "aviso" },
+        { "captura": "03-aviso", "resalte": "enlace", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Lo que llegó ya entró al Kardex.",
+        "Cuando llegue el resto, abre el Control de compras. El aviso te lleva."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Recibir lo que falta»",
+      "tomas": [
+        { "captura": "04-control", "resalte": "pendientes" },
+        { "captura": "04-control", "resalte": "parte", "desdeFrase": 1 },
+        { "captura": "04-control", "resalte": "recibir", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "La compra sigue en Pendientes.",
+        "Dice que llegó una parte.",
+        "Toca Recibir lo que falta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe cuánto llegó y con qué guía",
+      "tomas": [
+        { "captura": "05-ventana", "resalte": ["falta", "cantidad"] },
+        { "captura": "05-ventana", "resalte": "documento", "desdeFrase": 2 },
+        { "captura": "05-ventana", "resalte": "enviar", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "La cantidad que falta ya viene puesta.",
+        "Si llega menos, corrígela: puedes recibir en varios viajes.",
+        "Escribe la guía con que llegó.",
+        "Toca Recibir. No te pide ningún motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La compra ya dice «Llegó»",
+      "tomas": [
+        { "captura": "06-llego", "resalte": ["material", "verde"] },
+        { "captura": "07-kardex", "resalte": ["segundo", "primero"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "El material ya llegó completo. Solo falta la factura.",
+        "En el Kardex están los dos ingresos, cada uno con su guía."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El stock dice lo que de verdad hay", "Nadie compra otra vez lo que ya viene"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el stock dice lo que de verdad hay,",
+        "y nadie compra otra vez lo que todavía está por llegar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Valida lo que llegó", "Abre el Control de compras", "Recibe lo que falta con su guía"],
+      "frases": [
+        "En resumen.",
+        "Uno: valida lo que llegó y escribe qué faltó.",
+        "Dos: cuando llegue el resto, abre el Control de compras.",
+        "Tres: recibe lo que falta con su guía."
+      ]
+    }
+  ]
+}
