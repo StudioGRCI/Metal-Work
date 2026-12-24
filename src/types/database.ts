@@ -7638,9 +7638,11 @@ export type Database = {
           detraccion_porcentaje: number | null
           detraccion_minimo: number | null
           detraccion_motivo: string | null
-          total_con_igv_pen: number | null
           detraccion_monto: number | null
           fecha_cambio: string | null
+          lleva_igv: boolean
+          aprobada_con_igv: boolean | null
+          total_con_igv_pen: number | null
         }
         Insert: {
           id?: string
@@ -7682,6 +7684,8 @@ export type Database = {
           detraccion_minimo?: number | null
           detraccion_motivo?: string | null
           fecha_cambio?: string | null
+          lleva_igv?: boolean
+          aprobada_con_igv?: boolean | null
         }
         Update: {
           id?: string
@@ -7723,6 +7727,8 @@ export type Database = {
           detraccion_minimo?: number | null
           detraccion_motivo?: string | null
           fecha_cambio?: string | null
+          lleva_igv?: boolean
+          aprobada_con_igv?: boolean | null
         }
         Relationships: [
           {
@@ -22066,6 +22072,7 @@ export type Database = {
           p_codigo_interno: string | null
           p_detraccion: string | null
           p_motivo_detraccion: string | null
+          p_lleva_igv: boolean | null
         }
         Returns: string
       }
@@ -23150,6 +23157,7 @@ export type Database = {
           p_dias: number | null
           p_detraccion: string | null
           p_motivo_detraccion: string | null
+          p_lleva_igv: boolean | null
         }
         Returns: string
       }
@@ -29109,6 +29117,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      servicio_pagado: {
+        Args: {
+          p_orden_servicio: string | null
+        }
+        Returns: boolean
+      }
       servicios_pendientes_de_pago: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -30507,6 +30521,13 @@ export type Database = {
           p_ruta?: string | null
         }
         Returns: string
+      }
+      total_del_servicio: {
+        Args: {
+          p_monto: number | null
+          p_lleva_igv: boolean | null
+        }
+        Returns: number
       }
       total_orden_compra: {
         Args: {

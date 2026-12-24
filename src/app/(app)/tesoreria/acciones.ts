@@ -894,6 +894,7 @@ async function loQueFaltaDelServicio(supabase: Awaited<ReturnType<typeof createC
     alProveedor,
     deDetraccion,
     moneda: s?.moneda === 'USD' ? ('USD' as const) : ('PEN' as const),
+    pagada: s?.cancelada ?? false,
     porPagar: vigente && s !== undefined && !s.cancelada && (alProveedor > 0 || deDetraccion > 0),
   }
 }
@@ -981,7 +982,9 @@ export async function registrarPagoServicio(_previo: unknown, formulario: FormDa
   revalidatePath('/tesoreria/pagos-de-servicio')
   revalidatePath('/compras/servicios')
   revalidatePath('/tesoreria/caja-diaria')
-  const pagado = d.cancela === 'si' ? 'Pago registrado: la orden de servicio queda cancelada.' : 'Pago a cuenta registrado.'
+  // La que no lleva IGV queda pagada en cuanto se completa su monto, aunque se diga que es a cuenta.
+  const pagada = d.cancela === 'si' || (await loQueFaltaDelServicio(supabase, d.orden_servicio_id)).pagada
+  const pagado = pagada ? 'Pago registrado: la orden de servicio queda cancelada.' : 'Pago a cuenta registrado.'
   return { ok: true, mensaje: `${pagado} ${caja}`.trim() }
 }
 
