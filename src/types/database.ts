@@ -26451,6 +26451,19 @@ export type Database = {
           otro_en: string | null
         }[]
       }
+      prestado_de_la_linea_de_compra: {
+        Args: {
+          p_detalle: string | null
+          p_hasta: string | null
+        }
+        Returns: {
+          linea_id: string | null
+          fuera: number | null
+          fuera_antes: number | null
+          ya_repuesto: number | null
+          fuera_seguro: number | null
+        }[]
+      }
       prestamo_cerrar_con_su_rq: {
         Args: {
           p_rq: string | null
