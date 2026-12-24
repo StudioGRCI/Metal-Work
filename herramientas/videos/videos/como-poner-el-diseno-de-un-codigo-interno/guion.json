@@ -1,0 +1,196 @@
+{
+  "id": "como-poner-el-diseno-de-un-codigo-interno",
+  "tarea": "Cómo poner el diseño de un código interno",
+  "puesto": "Tramitador",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Diseños por código, Sin diseño, Poner el diseño, plano general, PDF, Guardar el diseño, Cambiar el diseño, Quitar el diseño, Planos y etapas, código interno, supervisor.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Pon el diseño de cada código, **y todos reconocen la unidad**",
+      "frases": [
+        "Pon el diseño de cada código, y todos reconocen la unidad."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El código interno salía solo",
+        "Había que leerlo para saber qué unidad era"
+      ],
+      "ahora": {
+        "captura": "08-taller",
+        "resalte": "codigo",
+        "puntos": [
+          "Cada código lleva su diseño al lado",
+          "La unidad se reconoce de un vistazo"
+        ]
+      },
+      "frases": [
+        "Antes, el código interno salía solo: había que leerlo para saber qué unidad era.",
+        "Ahora lleva su diseño al lado, y la unidad se reconoce de un vistazo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Diseños por código",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "sin",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Diseños por código.",
+        "Toca Sin diseño: ahí están los códigos que faltan."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Poner el diseño»",
+      "tomas": [
+        {
+          "captura": "02-sin-diseno",
+          "resalte": "cuadro"
+        },
+        {
+          "captura": "03-ventana",
+          "resalte": [
+            "consejo",
+            "elegir"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Busca el código y toca Poner el diseño.",
+        "Elige el plano general en PDF, o una imagen con la unidad completa."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Míralo y guárdalo",
+      "tomas": [
+        {
+          "captura": "04-elegido",
+          "resalte": [
+            "hoja",
+            "archivo"
+          ]
+        },
+        {
+          "captura": "04-elegido",
+          "resalte": "guardar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Mira que sea el de esa unidad. Del PDF se muestra la primera hoja.",
+        "Toca Guardar el diseño."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El código ya tiene su diseño",
+      "tomas": [
+        {
+          "captura": "05-con-diseno",
+          "resalte": "tarjeta"
+        }
+      ],
+      "frases": [
+        "Listo. El código queda con su diseño, la fecha y quién lo puso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Para cambiarlo, tócalo",
+      "tomas": [
+        {
+          "captura": "06-en-grande",
+          "resalte": "diseno"
+        },
+        {
+          "captura": "06-en-grande",
+          "resalte": "cambiar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-en-grande",
+          "resalte": "quitar",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "07-quitar",
+          "resalte": "pregunta",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Tócalo para verlo en grande.",
+        "Si Diseño entrega otro plano, usa Cambiar el diseño.",
+        "Si pusiste uno que no era, usa Quitar el diseño.",
+        "El anterior no se pierde: queda guardado como registro."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Así lo ve el taller",
+      "tomas": [
+        {
+          "captura": "08-taller",
+          "resalte": "codigo"
+        },
+        {
+          "captura": "09-taller-en-grande",
+          "resalte": "nota",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El supervisor lo ve en Planos y etapas, al lado del código.",
+        "Lo toca y sale en grande, solo la primera hoja."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El código solo no dice cómo es la unidad",
+        "Con el dibujo es más difícil confundirla"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el código solo no dice cómo es la unidad.",
+        "Con el dibujo al lado, es más difícil confundirla."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre «Sin diseño» y mira cuáles faltan",
+        "Pon el plano general o una imagen",
+        "Si cambia, cámbialo ahí mismo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Sin diseño, y mira cuáles faltan.",
+        "Dos: pon el plano general, o una imagen.",
+        "Tres: si el plano cambia, cámbialo ahí mismo."
+      ]
+    }
+  ]
+}

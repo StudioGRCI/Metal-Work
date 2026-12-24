@@ -41,8 +41,8 @@ await tomar('01-entrada', {
 // 2. La fila: la cuenta del proveedor y el resumen de documentos.
 await pagina.mouse.move(0, 0)
 await tomar('02-fila', {
-  numero: cenido(fila.getByText(OS, { exact: true }).first()),
-  cuenta: cenido(fila.getByText(/SCOTIABANK/).first()),
+  numero: cenido(fila.getByText(OS, { exact: true }).first(), { margenVertical: -4 }),
+  cuenta: cenido(fila.getByText(/SCOTIABANK/).first(), { margenVertical: -4 }),
   resumen: control.locator('summary'),
 }, { arriba: fila })
 

@@ -1,0 +1,248 @@
+{
+  "id": "como-renovar-un-documento-que-ya-vencio",
+  "tarea": "Cómo renovar un documento que ya venció",
+  "puesto": "Tramitador",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Trámites, Por renovar, Renovar ahora, Abrir la renovación, Actualizar, En trámite, fecha límite, Guardar, Cerrar con el documento final, Registrar trámite, SOAT.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Renueva lo que ya venció, **sin perderle el rastro**",
+      "frases": [
+        "Renueva un documento que ya venció, sin perderle el rastro."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "No dejaba tramitar lo ya vencido",
+        "Se perdía entre los concluidos"
+      ],
+      "ahora": {
+        "captura": "03-ficha",
+        "resalte": "queSigue",
+        "puntos": [
+          "Tiene su lista: «Por renovar»",
+          "Se renueva con un botón"
+        ]
+      },
+      "frases": [
+        "Antes, el sistema no dejaba tramitar un documento ya vencido, y se perdía entre los concluidos.",
+        "Ahora tiene su propia lista, y se renueva con un botón."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Trámites › «Por renovar»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "vista",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-por-renovar",
+          "resalte": "vencio",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "02-por-renovar",
+          "resalte": "numero",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Trámites.",
+        "Toca Por renovar.",
+        "Aquí están los documentos que ya vencieron y nadie renovó.",
+        "Toca el número del trámite."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Renovar ahora»",
+      "tomas": [
+        {
+          "captura": "03-ficha",
+          "resalte": "queSigue"
+        },
+        {
+          "captura": "03-ficha",
+          "resalte": "renovar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-renovar",
+          "resalte": "titulo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "04-renovar",
+          "resalte": "abrir",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "La ficha te lo dice: su documento ya venció.",
+        "Toca Renovar ahora.",
+        "Se abre otro trámite, enlazado a este, con el día en que venció.",
+        "Toca Abrir la renovación."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a la renovación",
+      "tomas": [
+        {
+          "captura": "05-enlazado",
+          "resalte": "renovacion"
+        },
+        {
+          "captura": "06-renovacion",
+          "resalte": "estado",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La renovación tiene su propio número. Tócalo.",
+        "Sale por iniciar, y vencida. Es normal: así nadie la olvida."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuando la presentes, «Actualizar»",
+      "tomas": [
+        {
+          "captura": "06-renovacion",
+          "resalte": "actualizar"
+        },
+        {
+          "captura": "07-actualizar",
+          "resalte": [
+            "enTramite",
+            "presento"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-actualizar",
+          "resalte": "limite",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "08-guardar",
+          "resalte": "guardar",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Cuando la presentes ante la entidad, toca Actualizar.",
+        "Márcala en trámite, con el día en que la presentaste.",
+        "La fecha límite no la cambies: es el día en que venció el documento.",
+        "Toca Guardar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ciérrala con el documento nuevo",
+      "tomas": [
+        {
+          "captura": "09-en-tramite",
+          "resalte": "cerrar"
+        },
+        {
+          "captura": "10-cerrar",
+          "resalte": [
+            "vigente",
+            "archivo"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "10-cerrar",
+          "resalte": "cerrar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando te entreguen el documento, toca Cerrar con el documento final.",
+        "Pon hasta cuándo vale, y sube el archivo.",
+        "Toca Cerrar el trámite."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ya no sale vencida",
+      "tomas": [
+        {
+          "captura": "11-concluido",
+          "resalte": [
+            "estado",
+            "vigente"
+          ]
+        }
+      ],
+      "frases": [
+        "Queda concluida, y dice hasta cuándo vale el documento nuevo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "¿No sale en la lista? Regístralo",
+      "tomas": [
+        {
+          "captura": "12-al-dia",
+          "resalte": "registrar"
+        },
+        {
+          "captura": "13-registrar",
+          "resalte": "limite",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Si el documento no está en el sistema, toca Registrar trámite.",
+        "En la fecha límite, pon el día en que venció."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Con el SOAT vencido, el camión no debe circular",
+        "Cada renovación queda unida a la anterior"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque, con el SOAT vencido, el camión no debe circular.",
+        "Y cada renovación queda unida a la anterior."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Búscalo en «Por renovar»",
+        "Abre su renovación y preséntala",
+        "Ciérrala con el documento nuevo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: búscalo en Por renovar.",
+        "Dos: abre su renovación, y preséntala.",
+        "Tres: ciérrala con el documento nuevo."
+      ]
+    }
+  ]
+}

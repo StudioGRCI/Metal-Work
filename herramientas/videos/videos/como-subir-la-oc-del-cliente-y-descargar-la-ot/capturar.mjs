@@ -7,7 +7,8 @@
  * Entrega 2 de Administración (PR 373). Va DESPUÉS de `como-cargar-la-ot-con-el-codigo-interno-sugerido`,
  * sobre el mismo banco: usa la OT 9702-2026 que ese video cargó (se detiene si no está o si ya tiene
  * su OC). Sube la OC del cliente (un PDF inventado, sin RUC), baja la OT en PDF y la muestra en un
- * visor (`scripts/visor-pdf.mjs`), y abre la pestaña «Documentos». El RUC y el teléfono del cliente de
+ * visor (`scripts/visor-pdf.mjs`), y abre la pestaña «Documentos». Desde el PR 427 el documento se ve al
+ * lado de la lista y «Ampliar» lo pone encima de la pantalla, donde se pasa de uno a otro. El RUC y el teléfono del cliente de
  * demostración salen borrosos; el monto es el de la cotización inventada.
  */
 import { abrir, cenido, cerrar, entrar, enLaBaseDelBanco, formatoPedido, pdfConTexto, tapando } from '../../scripts/captura.mjs'
@@ -40,17 +41,19 @@ const menu = pagina.locator('nav[aria-label="Menú principal"]')
 await ir('/ordenes')
 const fila = pagina.locator('main :is(tr, li)', { hasText: OT }).filter({ visible: true }).first()
 await fila.waitFor()
-await tomar('01-entrada', { entrada: menu.getByRole('link', { name: /^Órdenes de trabajo/ }), ot: cenido(fila.getByText(OT).first()) })
+await tomar('01-entrada', { entrada: menu.getByRole('link', { name: /^Órdenes de trabajo/ }), ot: cenido(fila.locator('td').first(), { margenVertical: 2 }) })
 
 // 2. La cabecera: la venta y «Subir OC».
 await ir(`/ordenes/${id}`)
 const subirOc = pagina.locator('[data-oc-en-la-cabecera="falta"]')
 await subirOc.waitFor()
-await tomar('02-cabecera', { monto: pagina.locator('[data-monto-de-la-ot]'), subir: cenido(subirOc.getByText('Subir OC').first()) }, { arriba: pagina.locator('main h1') })
+await tomar('02-cabecera', { monto: cenido(pagina.locator('[data-monto-de-la-ot]').locator('xpath=..')), subir: cenido(subirOc.getByText('Subir OC').first()) }, { arriba: pagina.locator('main') })
 
 // 3. La tarjeta «OC del cliente».
 const tarjeta = pagina.locator('[data-oc-del-cliente]')
-await tomar('03-tarjeta', { tarjeta }, { arriba: tarjeta })
+// Se sube la tarjeta de encima: con la suya arriba, las pestañas de la OT le tapaban el título.
+const anterior = tarjeta.locator('xpath=preceding-sibling::*[1]')
+await tomar('03-tarjeta', { tarjeta }, { arriba: anterior })
 await tarjeta.locator('input[type="file"]').setInputFiles({
   name: `${OC_CLIENTE}.pdf`,
   mimeType: 'application/pdf',
@@ -65,14 +68,15 @@ await tarjeta.locator('input[type="file"]').setInputFiles({
 })
 await pagina.waitForFunction(() => document.querySelector('[data-oc-del-cliente]')?.getAttribute('data-oc-del-cliente') === '1', null, { timeout: 30000 })
 await pagina.waitForTimeout(800)
-await tomar('04-subida', { archivo: cenido(tarjeta.getByText(`${OC_CLIENTE}.pdf`).first().locator('xpath=..')) })
+await pagina.evaluate(() => document.activeElement?.blur())
+await tomar('04-subida', { archivo: cenido(tarjeta.getByText(`${OC_CLIENTE}.pdf`).first().locator('xpath=../..')) }, { arriba: anterior })
 
 // 4. La cabecera pasa a «Abrir OC».
 await pagina.reload({ waitUntil: 'networkidle' })
 const abrirOc = pagina.locator('[data-oc-en-la-cabecera="si"]')
 await abrirOc.waitFor()
 const descargar = pagina.locator('[data-descargar-ot]')
-await tomar('05-abrir-oc', { oc: abrirOc, descargar }, { arriba: pagina.locator('main h1') })
+await tomar('05-abrir-oc', { oc: abrirOc, descargar: cenido(descargar) }, { arriba: pagina.locator('main') })
 
 // 5. La OT en PDF, Word o Excel: se baja el PDF y se muestra.
 const pdf = await bajar(pagina, descargar.getByRole('button', { name: /PDF/ }).or(descargar.getByRole('link', { name: /PDF/ })).first())
@@ -82,7 +86,7 @@ await tomarEntera('06-pdf', { nombre: hoja.nombre, titulo: await hoja.zona('titu
 const comercial = hoja.renglones.find((r) => /COMERCIAL/.test(r))
 if (comercial) await tomarEntera('07-comercial', { comercial: await hoja.zona('comercial', (t) => /COMERCIAL|Monto de la venta|OC del cliente|OC 4512/.test(t)) }, { arriba: hoja.linea(comercial) })
 
-// 6. «Documentos»: la OT, su PDF, la OC del cliente y la cotización juntos.
+// 6. «Documentos»: la OT, su PDF, la OC del cliente y la cotización juntos, y el elegido al lado.
 await ir(`/ordenes/${id}?vista=documentos`)
 const oc = pagina.locator('[data-documento-del-visor="oc"]')
 await oc.waitFor()
@@ -90,8 +94,49 @@ await oc.click()
 await pagina.locator('[data-visor-de-documentos] canvas').waitFor({ state: 'visible', timeout: 60000 })
 await pagina.waitForTimeout(1200)
 await pagina.mouse.move(0, 0)
-await tomar('08-documentos', { pestana: pagina.getByRole('link', { name: 'Documentos', exact: true }).or(pagina.getByRole('tab', { name: 'Documentos' })).first(), lista: pagina.locator('[data-documento-del-visor]').first().locator('xpath=../..'), oc }, { arriba: pagina.locator('main h1') })
-await tomar('09-vista', { aparte: pagina.locator('[data-abrir-aparte]'), titulo: cenido(pagina.locator('[data-visor-de-documentos]').getByText(`${OC_CLIENTE}.pdf`).first()) }, { arriba: pagina.locator('[data-visor-de-documentos]') })
+const visorAlLado = pagina.locator('[data-visor-de-documentos]')
+const grupos = visorAlLado.locator('nav > div')
+const pestana = pagina.getByRole('link', { name: 'Documentos', exact: true }).or(pagina.getByRole('tab', { name: 'Documentos' })).first()
+await pagina.evaluate(() => window.scrollTo(0, 0))
+await tomar(
+  '08-documentos',
+  {
+    pestana,
+    primero: grupos.first(),
+    ultimo: grupos.last(),
+    // El grupo «OC del cliente», con su nombre y su archivo.
+    grupoOc: oc.locator('xpath=ancestor::ul[1]/..'),
+  },
+  // Las pestañas arriba: con el número de la orden arriba, la barra cortaba el renglón de la ruta.
+  { arriba: pestana.locator('xpath=ancestor::nav[1]') },
+)
+// La lista y, al lado, lo que está escrito en el documento: el PDF es un dibujo, así que su lugar sale de la hoja.
+const alLado = {
+  first: () => ({
+    async boundingBox() {
+      const lista = await grupos.first().boundingBox()
+      const ampliar = await visorAlLado.locator('[data-ampliar]').boundingBox()
+      const hoja = await visorAlLado.locator('[data-vista-previa] canvas').boundingBox()
+      return { x: lista.x, y: lista.y, width: ampliar.x - 46 - lista.x, height: hoja.y + hoja.width * 0.285 - lista.y }
+    },
+  }),
+}
+await tomar('09-vista', { alLado, ampliar: visorAlLado.locator('[data-ampliar]') }, { arriba: visorAlLado })
+
+// 7. «Ampliar» lo pone encima de la pantalla (el visor del PR 427): ahí se pasa de uno a otro.
+await visorAlLado.locator('[data-ampliar]').click()
+const enGrande = pagina.locator('[data-visor-de-archivos]')
+await enGrande.locator('[data-hoja][data-estado="lista"]').first().waitFor({ timeout: 60000 })
+const siguiente = enGrande.locator('[data-visor-siguiente]')
+if ((await siguiente.getAttribute('aria-disabled')) === 'true') throw new Error('«Siguiente» está apagado: la OC del cliente no puede ser el último documento.')
+await pagina.mouse.move(0, 0)
+await tomar('10-en-grande', { anterior: cenido(enGrande.locator('[data-visor-anterior]')), siguiente: cenido(siguiente) })
+// Se comprueba lo que dice la voz: pasa al otro documento y, al cerrar, sigue en la orden.
+await siguiente.click()
+await enGrande.locator('h2', { hasText: `Cotización ${OT}` }).waitFor({ timeout: 30000 })
+await enGrande.locator('[data-visor-cerrar]').click()
+await enGrande.waitFor({ state: 'detached' })
+if (!pagina.url().includes(`/ordenes/${id}?vista=documentos`)) throw new Error('Al cerrar el documento, la pantalla no quedó en la orden.')
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Administración subió la OC del cliente a la OT ${OT} y bajó ${pdf.nombre}.`)
