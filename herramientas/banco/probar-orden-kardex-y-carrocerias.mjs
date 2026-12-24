@@ -22,6 +22,8 @@
  *      solo ahí, el tipo de unidad va bajo el nombre y la tabla no se desliza.
  *   9. En los anchos del medio (640 a 1366), activas y desactivadas: la tabla
  *      no se desliza y ningún botón queda fuera de ella.
+ *  10. Cada pastilla trae las que dice su cuenta (Ventas, solo «En uso» y
+ *      «Desactivadas»), y Diseño encuentra por el nombre de una ficha técnica.
  *
  * En ninguna hay desborde ni errores de consola. No escribe en la base.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_CHROMIUM.
@@ -199,6 +201,37 @@ for (const [puesto, esperados] of [['diseno', ['Editar', 'Medidas', 'Desactivar'
     }
     comprobar(malos.length === 0, `${ruta.includes('inactivas') ? 'con las desactivadas' : 'las activas'}: no se desliza, no deja botones fuera y van en un renglón`, malos.join(' · '))
   }
+  await contexto.close()
+}
+
+// ---------------------------------------------------------------- El buscador de Carrocerías y sus pastillas
+for (const [puesto, pastillas] of [['diseno', ['En uso', 'Sin ficha técnica', 'Sin medidas', 'Desactivadas']], ['ventas', ['En uso', 'Desactivadas']]]) {
+  console.log(`\nBuscar en Carrocerías como ${puesto}, 390 px`)
+  const { pagina, contexto, errores } = await entrar(puesto, TELEFONO)
+  await pagina.goto(`${BASE}/carrocerias`, { waitUntil: 'networkidle' })
+  const grupo = pagina.getByRole('group', { name: 'Qué carrocerías mostrar' })
+  const filas = pagina.locator('main tbody [data-codigo-carroceria]')
+  const dicen = (await grupo.getByRole('link').allInnerTexts()).map((t) => t.replace(/\s*\(\d+\)$/, ''))
+  comprobar(JSON.stringify(dicen) === JSON.stringify(pastillas), `sus pastillas: ${pastillas.join(', ')}`, dicen.join(', '))
+  for (const nombre of dicen) {
+    const pastilla = grupo.getByRole('link', { name: new RegExp(`^${nombre} `) })
+    await pastilla.click()
+    await pagina.locator('[aria-label="Qué carrocerías mostrar"] [aria-current="page"]', { hasText: nombre }).waitFor({ timeout: 15000 }).catch(() => {})
+    const cuenta = Number((await pastilla.innerText()).match(/\((\d+)\)$/)?.[1])
+    comprobar((await filas.count()) === cuenta, `«${nombre}» trae las ${cuenta} que dice`, String(await filas.count()))
+  }
+  // Por el nombre de una ficha técnica, que Ventas no lee.
+  const ficha = puesto === 'diseno' ? 'tolva granelera' : 'bombona'
+  await pagina.goto(`${BASE}/carrocerias`, { waitUntil: 'networkidle' })
+  const todas = await filas.count()
+  await pagina.getByRole('searchbox', { name: 'Buscar carrocería' }).fill(ficha)
+  await pagina.waitForURL((u) => u.searchParams.get('q') === ficha, { timeout: 15000 }).catch(() => {})
+  await pagina.waitForLoadState('networkidle')
+  await pagina.waitForTimeout(500)
+  const halladas = await filas.count()
+  comprobar(halladas > 0 && halladas < todas, `«${ficha}» deja ${halladas} de ${todas}`)
+  comprobar((await desborde(pagina)) <= 0, 'sin desborde')
+  comprobar(errores.length === 0, 'sin errores de consola', errores.join(' | '))
   await contexto.close()
 }
 

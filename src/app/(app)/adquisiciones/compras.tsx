@@ -1,4 +1,4 @@
-import { FileUp } from 'lucide-react'
+import { FileUp, Receipt } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
@@ -9,6 +9,9 @@ import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { ConRotulo } from '@/components/ui/con-rotulo'
 import { DiasEnEspera } from '@/components/ui/dias-en-espera'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { EnlaceBoton } from '@/components/ui/enlace-boton'
+import { FiltrosPlegables } from '@/components/ui/filtros-plegables'
+import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import {
@@ -29,14 +32,18 @@ import {
   TIPO_DOCUMENTO_SERVICIO,
   anexoPorRevisarAlAnular,
   bloqueoDelAnexo,
+  documentosAlDia,
   documentosQueFaltan,
+  enLaVista,
   enSituacion,
   guiaPorCargar,
   textoDelDocumento,
+  vistaDeCompras,
   type DocumentoDeLaCompra,
+  type Situacion,
   FILTROS_QUE_VUELVEN,
 } from '@/lib/dominio/adquisiciones'
-import { controlDeFacturas, type ControlDeFactura, type OrdenDeFactura } from '@/lib/datos/adquisiciones'
+import { anticiposSinDescontar, controlDeFacturas, type ControlDeFactura, type OrdenDeFactura } from '@/lib/datos/adquisiciones'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { TIPO_COMPROBANTE, definir } from '@/lib/dominio/estados'
 import { BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, cobraLoQueNoLlego, hayQueRevisarLoQueNoLlego } from '@/lib/dominio/finanzas'
@@ -50,7 +57,7 @@ import { AnularAnexo } from './anular-anexo'
 import { ExcelDelMes } from './excel-del-mes'
 import { AnularGuia, CargarGuia } from './guia-remision'
 
-const POR_PAGINA = 50
+const POR_PAGINA = 20
 const RUTA = '/adquisiciones'
 const enlace = 'font-medium text-acento hover:underline'
 // Con el dedo cada enlace mide 44 px de alto, como las pastillas: son los
@@ -147,7 +154,18 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
   const situaciones = acceso.cargaGuia
     ? [...SITUACIONES.filter((s) => s.valor === 'incompletas' || s.valor === 'guia'), ...SITUACIONES.filter((s) => s.valor !== 'incompletas' && s.valor !== 'guia')]
     : SITUACIONES.filter((s) => s.valor !== 'guia')
-  const situacion = situaciones.find((s) => s.valor === params.situacion)?.valor ?? null
+  // Cada puesto abre en lo que le toca hacer; «Todas» queda a un toque, con su valor en la dirección.
+  // El administrador del sistema tiene los dos permisos y ningún trabajo de estos: abre en todas.
+  const propia: Situacion | null = acceso.esAdmin
+    ? null
+    : puede(perfil, 'adquisiciones.registrar')
+      ? 'por-facturar'
+      : acceso.porPagar === 'pagar'
+        ? 'por-pagar'
+        : null
+  const busca = palabras.length > 0
+  const vista = vistaDeCompras({ pedida: texto(params.situacion) || null, busca, propia }, situaciones)
+  const situacion = vista === 'todas' || vista === 'sin-excepcion' ? null : vista
 
   // Qué documento falta en cada una (Plan 10). Si no se puede leer, la tabla sale
   // igual y arriba se dice: «Incompletas» contaría cero sin que nadie lo supiera.
@@ -165,8 +183,9 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
   const guiasPorCargar = acceso.cargaGuia ? todas.filter(guiaPorCargar).length : 0
   const buscadas = todas.filter((f) => coincide(palabras, camposDeBusqueda(f)))
   const delTipo = buscadas.filter((f) => !tipo || f.tipo === tipo)
-  const enSuSituacion = buscadas.filter((f) => !situacion || enSituacion(f, situacion))
-  const filas = delTipo.filter((f) => !situacion || enSituacion(f, situacion))
+  const enSuSituacion = buscadas.filter((f) => enLaVista(f, vista))
+  const filas = delTipo.filter((f) => enLaVista(f, vista))
+  const sinFactura = propia === 'por-facturar' ? todas.filter((f) => enSituacion(f, 'por-facturar')).length : 0
 
   const paginas = Math.max(1, Math.ceil(filas.length / POR_PAGINA))
   const pagina = Math.min(Math.max(1, Number.parseInt(texto(params.pagina), 10) || 1), paginas)
@@ -175,21 +194,53 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
   const devoluciones = await devolucionesDeCompras(deLaPagina.flatMap((f) => (f.tipo === 'OC' && f.con_factura === false ? [f.id] : [])))
   const visibles: Fila[] = deLaPagina.map((f) => ({ ...f, devoluciones: devoluciones.filter((d) => d.orden_compra_id === f.id) }))
   const mes = acceso.hoy.slice(0, 7)
-  const { urls, sinFirmar } = await enlacesDeCompras(visibles, devoluciones)
   // Las OC de cada factura registrada de la página: una factura puede llevar
   // varias OC (decisión 16), y el aviso de que pasa su OC se mide contra todas.
-  const control = await controlDeFacturas([...new Set(visibles.flatMap((f) => f.facturas.filter((x) => x.estado === 'REGISTRADA').map((x) => x.id)))])
+  // Lo pagado a cuenta que ninguna factura tomó todavía (regla 24, entrega 24B): el pendiente de Contabilidad,
+  // con lo que va a descontar la factura que registre. Sin leerse no se afirma nada. Las tres, a la vez.
+  const [{ urls, sinFirmar }, control, anticipos] = await Promise.all([
+    enlacesDeCompras(visibles, devoluciones),
+    controlDeFacturas([...new Set(visibles.flatMap((f) => f.facturas.filter((x) => x.estado === 'REGISTRADA').map((x) => x.id)))]),
+    visibles.some((f) => f.tipo === 'OC' && f.con_factura && f.pagos.length > 0) ? anticiposSinDescontar() : Promise.resolve([]),
+  ])
+  // Sin leerse, cada OC con factura pagada a cuenta lo dice (`null`), en vez de callar como si no quedara nada.
+  const sinDescontar = anticipos === null ? null : new Map(anticipos.map((a) => [a.orden_compra_id, a.monto]))
+  // El nombre de cada OC, para decir de cuál salió lo pagado a cuenta que tomó una factura (`compra` del pago).
+  const nombresDeOc = new Map(todas.map((f) => [f.id, nombreDe(f)]))
   const ocFacturadaDe = (f: Fila) => f.facturas.flatMap((x) => (control.get(x.id)?.ordenes ?? []).filter((o) => o.id === f.id))[0]
   const hayFiltros = Boolean(busqueda || tipo || situacion)
   // El aviso del Excel (`?excel=`) es de una sola vuelta: los filtros y la paginación no lo arrastran.
   const { excel: avisoDelExcel, ...filtrosDeLaLista } = params
-  const filtrosDelExcel = Object.fromEntries(FILTROS_QUE_VUELVEN.flatMap((clave) => (texto(params[clave]) ? [[clave, texto(params[clave])]] : [])))
-  const vacio =
+  // Si el Excel no sale, se vuelve a lo que se estaba viendo: la situación con que abrió el puesto también.
+  const filtrosDelExcel = {
+    ...Object.fromEntries(FILTROS_QUE_VUELVEN.flatMap((clave) => (texto(params[clave]) ? [[clave, texto(params[clave])]] : []))),
+    ...(vista === 'sin-excepcion' ? {} : { situacion: vista }),
+  }
+  const todasEnPie = busca ? `Todas (${delTipo.length})` : `Todas las vigentes (${delTipo.filter((f) => enLaVista(f, 'todas')).length})`
+  // Lo buscado existe, pero no en lo que está puesto arriba (se llega con «Esperan su factura» desde «Te toca»):
+  // decir solo que no hay ninguna era decir que la orden no existe.
+  const fueraDelFiltro = busca && filas.length === 0 ? buscadas.length : 0
+  const vacio: { titulo: string; descripcion: string; accion?: ReactNode } =
     todas.length === 0
       ? {
           titulo: 'Todavía no hay órdenes de compra ni de servicio',
           descripcion: 'Cuando Logística emita la primera, sale aquí con su RQ, su aprobación, su factura y su pago.',
         }
+      : fueraDelFiltro > 0
+        ? {
+            titulo: `Nada de lo que buscas está en ${[
+              situaciones.find((s) => s.valor === situacion)?.etiqueta,
+              tipo ? (tipo === 'OC' ? 'Órdenes de compra' : 'Órdenes de servicio') : null,
+            ]
+              .flatMap((e) => (e ? [`«${e}»`] : []))
+              .join(' y ')}`,
+            descripcion: fueraDelFiltro === 1 ? 'Hay una orden con esa búsqueda fuera de ese filtro.' : `Hay ${cantidad(fueraDelFiltro)} órdenes con esa búsqueda fuera de ese filtro.`,
+            accion: (
+              <EnlaceBoton href={`${RUTA}?${new URLSearchParams({ q: busqueda })}`} variante="contorno" tamano="sm" data-ver-fuera-del-filtro>
+                {fueraDelFiltro === 1 ? 'Verla' : 'Verlas'}
+              </EnlaceBoton>
+            ),
+          }
       : situacion === 'incompletas' && !busqueda && !tipo
         ? {
             titulo: 'Ninguna orden incompleta',
@@ -200,7 +251,11 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
             titulo: 'No hay guías de remisión por cargar',
             descripcion: 'Cuando Logística ponga una OC en la lista del conductor, sale aquí con su peso para que cargues su guía.',
           }
-        : { titulo: 'Ninguna orden con ese filtro', descripcion: 'Borra la búsqueda o elige «Todas».' }
+        : situacion === 'por-facturar' && !busqueda && !tipo
+          ? { titulo: 'Ninguna orden espera su factura', descripcion: 'Las demás están en «Todas las vigentes».' }
+          : situacion === 'por-pagar' && !busqueda && !tipo
+            ? { titulo: 'Ninguna orden por pagar', descripcion: 'Las demás están en «Todas las vigentes».' }
+            : { titulo: 'Ninguna orden con ese filtro', descripcion: 'Borra la búsqueda o elige «Todas».' }
 
   return (
     <>
@@ -216,12 +271,20 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
             No se pudieron preparar los enlaces de algunos documentos: salen sin enlace. Recarga la página para volver a intentar.
           </p>
         )}
-        {guiasPorCargar > 0 && situacion !== 'guia' && (
-          <p className="text-sm text-aviso">
-            <Link href={`${RUTA}?situacion=guia`} className={`${toque} gap-1.5 font-medium hover:underline`}>
-              <FileUp aria-hidden className="size-4" />
-              {guiasPorCargar === 1 ? 'Una guía de remisión por cargar' : `${cantidad(guiasPorCargar)} guías de remisión por cargar`}
-            </Link>
+        {((guiasPorCargar > 0 && situacion !== 'guia') || (sinFactura > 0 && situacion !== 'por-facturar')) && (
+          <p className="flex flex-wrap gap-x-4 text-sm text-aviso">
+            {guiasPorCargar > 0 && situacion !== 'guia' && (
+              <Link href={`${RUTA}?situacion=guia`} className={`${toque} gap-1.5 font-medium hover:underline`}>
+                <FileUp aria-hidden className="size-4" />
+                {guiasPorCargar === 1 ? 'Una guía de remisión por cargar' : `${cantidad(guiasPorCargar)} guías de remisión por cargar`}
+              </Link>
+            )}
+            {sinFactura > 0 && situacion !== 'por-facturar' && (
+              <Link href={`${RUTA}?situacion=por-facturar`} className={`${toque} gap-1.5 font-medium hover:underline`}>
+                <Receipt aria-hidden className="size-4" />
+                {sinFactura === 1 ? 'Una orden espera su factura' : `${cantidad(sinFactura)} órdenes esperan su factura`}
+              </Link>
+            )}
           </p>
         )}
         <BuscadorSimple ruta={RUTA} etiqueta="Buscar orden" marcador="OC, OS, RQ, código, proveedor o factura" />
@@ -232,7 +295,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
           activo={texto(params.tipo) || null}
           etiqueta="Qué órdenes mostrar"
           opciones={[
-            { valor: null, etiqueta: `Todas las órdenes (${enSuSituacion.length})` },
+            { valor: null, etiqueta: `Compra y servicio (${enSuSituacion.length})` },
             { valor: 'oc', etiqueta: `Órdenes de compra (${enSuSituacion.filter((f) => f.tipo === 'OC').length})` },
             { valor: 'os', etiqueta: `Órdenes de servicio (${enSuSituacion.filter((f) => f.tipo === 'OS').length})` },
           ]}
@@ -241,19 +304,21 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
           ruta={RUTA}
           clave="situacion"
           params={filtrosDeLaLista}
-          activo={situacion}
+          activo={situacion ?? (propia ? 'todas' : null)}
           etiqueta="En qué van"
           opciones={[
-            { valor: null, etiqueta: `Todas (${delTipo.length})` },
+            { valor: propia ? 'todas' : null, etiqueta: todasEnPie },
             ...situaciones.map((s) => ({ valor: s.valor, etiqueta: `${s.etiqueta} (${delTipo.filter((f) => enSituacion(f, s.valor)).length})` })),
           ]}
         />
-        <ExcelDelMes
-          key={texto(avisoDelExcel) || 'sin-aviso'}
-          mes={mes}
-          aviso={avisoDelExcel === 'mes' ? 'mes' : avisoDelExcel === 'fallo' ? 'fallo' : null}
-          filtros={filtrosDelExcel}
-        />
+        {/* Se baja una vez al mes: en el teléfono va plegado, que empujaba la primera orden. Con su aviso, abierto. */}
+        <FiltrosPlegables key={texto(avisoDelExcel) || 'sin-aviso'} activos={0} abierto={Boolean(avisoDelExcel)} etiqueta="Descargar el Excel del mes" data-excel-del-mes>
+          <ExcelDelMes
+            mes={mes}
+            aviso={avisoDelExcel === 'mes' ? 'mes' : avisoDelExcel === 'fallo' ? 'fallo' : null}
+            filtros={filtrosDelExcel}
+          />
+        </FiltrosPlegables>
       </div>
 
       {/* Hasta 1280 px, una ficha por orden con cada parte bajo su rótulo (entrega
@@ -263,7 +328,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
       <div className="xl:hidden">
         {visibles.length === 0 ? (
           <Tarjeta>
-            <SinDatos enTabla={false} titulo={vacio.titulo} descripcion={vacio.descripcion} />
+            <SinDatos enTabla={false} titulo={vacio.titulo} descripcion={vacio.descripcion} accion={vacio.accion} />
           </Tarjeta>
         ) : (
           <Tarjeta className="overflow-hidden">
@@ -283,22 +348,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
                     </div>
                     <Total f={f} />
                   </div>
-                  {/* Dos columnas desde 640 px: lo que dice de dónde sale y en qué va,
-                      y debajo los papeles y el pago. */}
-                  <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <ConRotulo rotulo="De dónde sale">
-                      <Origen f={f} acceso={acceso} />
-                    </ConRotulo>
-                    <ConRotulo rotulo="En qué va">
-                      <EnQueVa f={f} />
-                    </ConRotulo>
-                    <ConRotulo rotulo="Documentos">
-                      <Documentos f={f} urls={urls} acceso={acceso} ocFacturada={ocFacturadaDe(f)} />
-                    </ConRotulo>
-                    <ConRotulo rotulo="Pago">
-                      <Pago f={f} urls={urls} acceso={acceso} control={control} />
-                    </ConRotulo>
-                  </dl>
+                  <FichaDeLaOrden f={f} urls={urls} acceso={acceso} control={control} sinDescontar={sinDescontar ? (sinDescontar.get(f.id) ?? 0) : null} nombresDeOc={nombresDeOc} ocFacturada={ocFacturadaDe(f)} sePudoLeer={papeles !== null} />
                 </li>
               ))}
             </ul>
@@ -323,7 +373,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
           </TablaCabecera>
           <tbody>
             {visibles.length === 0 ? (
-              <SinDatos colSpan={7} titulo={vacio.titulo} descripcion={vacio.descripcion} />
+              <SinDatos colSpan={7} titulo={vacio.titulo} descripcion={vacio.descripcion} accion={vacio.accion} />
             ) : (
               visibles.map((f) => (
                 <TR key={f.id} data-orden={nombreDe(f)} data-fila-de={f.id}>
@@ -352,7 +402,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
                     <Documentos f={f} urls={urls} acceso={acceso} ocFacturada={ocFacturadaDe(f)} />
                   </TD>
                   <TD className="min-w-40 align-top">
-                    <Pago f={f} urls={urls} acceso={acceso} control={control} />
+                    <Pago f={f} urls={urls} acceso={acceso} control={control} sinDescontar={sinDescontar ? (sinDescontar.get(f.id) ?? 0) : null} nombresDeOc={nombresDeOc} />
                   </TD>
                 </TR>
               ))
@@ -371,6 +421,24 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
       )}
     </>
   )
+}
+
+/**
+ * Lo pagado a cuenta que tomó una factura, por la OC de la que salió: la del pago (`compra`), y si no
+ * está entre las que se leyeron, la que nombra su referencia («Pago a cuenta de la OC-… del …»).
+ */
+function anticiposPorOc(
+  pagos: { monto: number; referencia: string | null; compra: string | null }[],
+  nombres: Map<string, string>,
+): { clave: string; compra: string | null; oc: string | null; monto: number }[] {
+  const porOc = new Map<string, { clave: string; compra: string | null; oc: string | null; monto: number }>()
+  for (const p of pagos) {
+    const oc = (p.compra && nombres.get(p.compra)) || (/^Pago a cuenta de la (.+?) del \d/.exec(p.referencia ?? '')?.[1] ?? null)
+    const clave = p.compra ?? oc ?? ''
+    const antes = porOc.get(clave)
+    porOc.set(clave, { clave, compra: p.compra, oc, monto: Math.round(((antes?.monto ?? 0) + p.monto) * 100) / 100 })
+  }
+  return [...porOc.values()]
 }
 
 /**
@@ -406,17 +474,75 @@ function NumeroDeOrden({ f, acceso }: { f: CompraTrazada; acceso: Acceso }) {
   )
 }
 
+/**
+ * Las partes de la orden en su ficha. A la vista va lo que se trabaja: en qué va,
+ * el pago y los documentos mientras falte alguno. Su origen, y los documentos ya
+ * completos, van plegados: abiertos, cada ficha medía más de media pantalla del
+ * teléfono y lo pendiente no se distinguía.
+ */
+function FichaDeLaOrden({ f, urls, acceso, control, sinDescontar, nombresDeOc, ocFacturada, sePudoLeer }: {
+  f: Fila; urls: Map<string, string>; acceso: Acceso; control: Map<string, ControlDeFactura>; sinDescontar: number | null; nombresDeOc: Map<string, string>
+  ocFacturada: OrdenDeFactura | undefined; sePudoLeer: boolean
+}) {
+  const vigentes = f.documentos.filter((d) => !d.anulado_en)
+  const alDia = documentosAlDia(
+    { ...f, comprobantes: f.facturas.length + vigentes.filter((d) => d.tipo === 'FACTURA' || d.tipo === 'COMPROBANTE').length },
+    sePudoLeer,
+  )
+  const documentos = (
+    <ConRotulo rotulo="Documentos">
+      <Documentos f={f} urls={urls} acceso={acceso} ocFacturada={ocFacturada} />
+    </ConRotulo>
+  )
+  return (
+    <>
+      <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ConRotulo rotulo="En qué va">
+          <EnQueVa f={f} />
+        </ConRotulo>
+        {!alDia && documentos}
+        <ConRotulo rotulo="Pago">
+          <Pago f={f} urls={urls} acceso={acceso} control={control} sinDescontar={sinDescontar} nombresDeOc={nombresDeOc} />
+        </ConRotulo>
+      </dl>
+      <Pliegue
+        data-origen-de-la-orden={f.id}
+        titulo={
+          <>
+            {alDia ? 'De dónde sale y documentos' : 'De dónde sale'}
+            <span className="block text-xs font-normal [overflow-wrap:anywhere] text-texto-suave">{origenEnTexto(f)}</span>
+          </>
+        }
+      >
+        <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+          <ConRotulo rotulo="De dónde sale">
+            <Origen f={f} acceso={acceso} />
+          </ConRotulo>
+          {alDia && documentos}
+        </dl>
+      </Pliegue>
+    </>
+  )
+}
+
+/** De dónde sale la orden que no atiende ningún RQ. */
+function sinRequerimiento(f: CompraTrazada) {
+  if (f.tipo === 'OS') return 'Sin RQ: servicio'
+  if (f.origen !== 'REQUERIMIENTO') return 'Compra directa'
+  // Las compras de antes de los RQ no siempre tienen código: no se promete uno que no está.
+  return f.codigos.length > 0 ? 'Requerimiento del código interno' : 'Solicitud de antes de los RQ'
+}
+
+/** Lo mismo que `Origen`, en una línea: se lee sin abrir el pliegue. */
+function origenEnTexto(f: CompraTrazada) {
+  const primero = (textos: string[]) => (textos.length > 1 ? `${textos[0]} y ${textos.length - 1} más` : textos[0])
+  return [f.requerimientos.length > 0 ? primero(f.requerimientos.map((r) => r.numero)) : sinRequerimiento(f), primero(f.codigos), primero(f.areas)]
+    .filter(Boolean)
+    .join('\u00a0· ')
+}
+
 /** De dónde sale: los RQ que atiende, el código interno y el área. */
 function Origen({ f, acceso }: { f: CompraTrazada; acceso: Acceso }) {
-  const sinRq =
-    f.tipo === 'OS'
-      ? 'Sin RQ: servicio'
-      : f.origen !== 'REQUERIMIENTO'
-        ? 'Compra directa'
-        : // Las compras de antes de los RQ no siempre tienen código: no se promete uno que no está.
-          f.codigos.length > 0
-          ? 'Requerimiento del código interno'
-          : 'Solicitud de antes de los RQ'
   return (
     <div className="space-y-0.5 text-xs">
       {f.requerimientos.length > 0 ? (
@@ -434,7 +560,7 @@ function Origen({ f, acceso }: { f: CompraTrazada; acceso: Acceso }) {
           )}
         </p>
       ) : (
-        <p className="text-texto-suave">{sinRq}</p>
+        <p className="text-texto-suave">{sinRequerimiento(f)}</p>
       )}
       {f.codigos.length > 0 && (
         <p className="flex flex-wrap gap-x-2">
@@ -783,12 +909,29 @@ function AnulaElAnexo({ f, d, acceso }: { f: Fila; d: Documento; acceso: Acceso 
 }
 
 /** Si ya se pagó: el estado, lo que falta y cada voucher; Tesorería salta a pagarla. */
-function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>; acceso: Acceso; control: Map<string, ControlDeFactura> }) {
+function Pago({
+  f,
+  urls,
+  acceso,
+  control,
+  sinDescontar,
+  nombresDeOc,
+}: {
+  f: Fila
+  urls: Map<string, string>
+  acceso: Acceso
+  control: Map<string, ControlDeFactura>
+  /** Lo pagado a cuenta de esta OC con factura que ninguna factura tomó todavía (`anticipos_sin_descontar`); null si no se pudo leer. */
+  sinDescontar: number | null
+  nombresDeOc: Map<string, string>
+}) {
   const estado = definir(ESTADO_PAGO, f.pago)
   const enPartes = f.documentos.some((d) => d.monto_de_la_parte !== null && !d.anulado_en)
   const registradas = f.facturas.filter((x) => x.estado === 'REGISTRADA')
   // La OC con boleta puede tener vouchers de su boleta y de su factura: cada uno dice de cuál es.
   const conBoleta = f.tipo === 'OC' && f.con_factura === false
+  // La OC con factura pagada a cuenta (regla 24): lo que tomaron sus facturas, o las de otra OC del proveedor, es su anticipo.
+  const aCuenta = f.tipo === 'OC' && f.con_factura === true
   const mOc = codigo(f.moneda)
   // Lo pagado de más de la boleta que el proveedor descontó de otra factura suya, por factura.
   const descontado = new Map<string, number>()
@@ -799,7 +942,7 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
     <div className="space-y-1.5 text-xs">
       <Insignia tono={estado.tono} title={ESTADO_PAGO[f.pago]?.descripcion}>
         {estado.etiqueta}
-      </Insignia>
+      </Insignia>{' '}
       {registradas.map((x) => {
         const m = codigo(x.moneda)
         // Lo que la factura tomó sola del pago por la boleta: su voucher ya sale abajo, como el de la boleta.
@@ -849,11 +992,30 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
                 </p>
               )
             })()}
-            {tomado > 0 && (
+            {tomado > 0 && !aCuenta && (
               <p className="tabular text-texto-suave">
                 Tomó <span className="whitespace-nowrap">{moneda(tomado, m)}</span> del pago por la boleta
               </p>
             )}
+            {/* Lo pagado a cuenta que tomó, con la OC de la que salió cada anticipo (regla 24: puede ser otra OC del proveedor). */}
+            {tomado > 0 &&
+              aCuenta &&
+              anticiposPorOc(
+                x.pagos.filter((p) => p.boleta && !p.a_mano),
+                nombresDeOc,
+              ).map(({ clave, compra, oc, monto }) => (
+                <p key={clave} className="tabular text-texto-suave" data-tomo-anticipo-de={oc ?? ''}>
+                  Tomó <span className="whitespace-nowrap">{moneda(monto, m)}</span> de lo pagado a cuenta
+                  {compra === f.id || (!compra && oc === nombreDe(f)) ? (
+                    ' de esta OC'
+                  ) : oc ? (
+                    <>
+                      {' '}
+                      de la <span className="whitespace-nowrap">{oc}</span>, otra OC del proveedor
+                    </>
+                  ) : null}
+                </p>
+              ))}
             {enSuMoneda > 0 && (
               <p className="tabular text-texto-suave">
                 Tomó al cambio <span className="whitespace-nowrap">{moneda(enSuMoneda, m)}</span> (
@@ -891,11 +1053,24 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
       {/* La OS y, desde la migración 20261020210000, la OC con boleta: Tesorería las paga sin factura registrada. */}
       <Vouchers f={f} pagos={f.pagos} bucket={(p) => bucketDelPago(f, p)} urls={urls} rotulo={conBoleta ? 'Voucher de la boleta' : 'Voucher'} />
       {[...descontado].map(([numero, monto]) => (
-        <p key={numero} className="tabular text-texto-suave">
-          <span className="whitespace-nowrap">{moneda(monto, mOc)}</span> de lo pagado de más se descontaron de la factura{' '}
-          <span className="whitespace-nowrap">{numero}</span>.
+        <p key={numero} className="tabular text-texto-suave" data-descontado-de={numero}>
+          <span className="whitespace-nowrap">{moneda(monto, mOc)}</span> de lo {aCuenta ? 'pagado a cuenta' : 'pagado de más'} se descontaron de la
+          factura <span className="whitespace-nowrap">{numero}</span>
+          {aCuenta && ', que no es de esta OC'}.
         </p>
       ))}
+      {/* El pendiente de Contabilidad (regla 24): Tesorería pagó a cuenta sin esperar la factura y queda algo sin descontar. */}
+      {aCuenta && sinDescontar === null && f.pagos.length > 0 && (
+        <p className="text-texto-suave" data-sin-descontar="sin-leer">
+          No se pudo leer cuánto de lo pagado a cuenta sigue sin descontar: vuelve a cargar la pantalla en un momento.
+        </p>
+      )}
+      {aCuenta && sinDescontar !== null && sinDescontar > 0.005 && (
+        <p className="text-texto" data-sin-descontar>
+          Tesorería pagó a cuenta sin esperar la factura: <span className="tabular whitespace-nowrap font-medium">{moneda(sinDescontar, mOc)}</span>{' '}
+          siguen sin descontar. Los descuenta sola la próxima factura de este proveedor que registre Contabilidad.
+        </p>
+      )}
       {/* Lo que el proveedor devolvió, con su constancia; la anulada, tachada. */}
       {f.devoluciones.length > 0 && (
         <ul className="space-y-0.5">

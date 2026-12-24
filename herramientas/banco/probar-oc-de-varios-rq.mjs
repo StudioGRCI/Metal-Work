@@ -484,7 +484,7 @@ if (!ocId) throw new Error('No salió la OC: no se puede seguir.')
 // ------------------------------------------------ 4. Tesorería
 {
   const { pagina, contexto, errores } = await entrar('tesoreria')
-  await ir(pagina, `${BASE}/adquisiciones`)
+  await ir(pagina, `${BASE}/adquisiciones?q=${encodeURIComponent(ocNumero)}`)
   // Desde el PR #130 Adquisiciones es una fila por OC: sus facturas van en la
   // columna de documentos, y la de borrador lleva «En borrador».
   const docs = limpio((await pagina.locator(`tr[data-orden="${ocNumero}"]`).textContent().catch(() => '')) ?? '')

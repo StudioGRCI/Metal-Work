@@ -63,10 +63,20 @@ export function validacionDeCompra(estados: string[]): ValidacionIngreso {
   return 'VALIDADO'
 }
 
+/**
+ * Almacén la observó y sigue sin resolverse: falta que llegue algo, o llegó
+ * entera y con una nota. `completa` es que a su plazo ya no le falta nada
+ * (`completa_en`). Con esta regla se cuentan «Te toca», la pastilla
+ * «Observadas por Almacén» y la Gestión de compras.
+ */
+export function sigueObservada(c: { recojo: string | null; validacion: string | null; observada_entera: boolean }, completa: boolean): boolean {
+  return c.recojo === 'DEJADO' && c.validacion === 'OBSERVADO' && (!completa || c.observada_entera)
+}
+
 /** Lo que hizo Almacén con lo que dejó el conductor, una vez dejado. */
 export const VALIDACION_INGRESO: Record<string, Def> = {
   PENDIENTE: { etiqueta: 'Por validar en almacén', tono: 'aviso', descripcion: 'El conductor la dejó; Almacén tiene que validar el ingreso en su kardex.' },
-  OBSERVADO: { etiqueta: 'Observada por Almacén', tono: 'peligro', descripcion: 'Almacén no la recibió completa: lee su observación en el kardex.' },
+  OBSERVADO: { etiqueta: 'Observada por Almacén', tono: 'peligro', descripcion: 'Almacén no la recibió completa: lo que anotó está en su fila de Órdenes de compra.' },
   NO_LLEGO: { etiqueta: 'No llegó: ya no viene', tono: 'neutro', descripcion: 'No llegó nada y Logística dijo que ya no viene.' },
   CERRADO: { etiqueta: 'Llegó una parte: el resto ya no viene', tono: 'neutro', descripcion: 'Logística dijo que lo que falta no va a llegar.' },
   COMPLETADO: { etiqueta: 'Llegó completa', tono: 'exito', descripcion: 'Llegó incompleta y después llegó lo que faltaba.' },
@@ -309,6 +319,46 @@ export function pasosDelDia(
     if (intento && diaDe(intento) === dia) pasos.push({ compra: c.id, nombre: c.nombre, proveedor: c.proveedor, paso: 'NO_LOGRADO', en: intento })
   }
   return pasos.sort((a, b) => new Date(a.en).getTime() - new Date(b.en).getTime())
+}
+
+/** Una compra en lo de hoy: lo último que pasó con ella y a qué hora se recogió y se dejó. */
+export type CompraDelDia = { compra: string; nombre: string; proveedor: string; paso: PasoDelDia['paso']; recogido_en: string | null; dejado_en: string | null; en: string }
+
+/**
+ * Los pasos del día, una fila por compra: la recogida y la entrega salían en dos
+ * filas y el día del conductor parecía el doble. El «No se pudo recoger» va
+ * aparte, porque después de él la compra pudo volver a la lista y recogerse.
+ */
+export function comprasDelDia(pasos: readonly PasoDelDia[]): CompraDelDia[] {
+  const filas: CompraDelDia[] = []
+  for (const p of pasos) {
+    const suya = p.paso === 'DEJADO' ? filas.find((f) => f.compra === p.compra && f.paso === 'RECOGIDO') : undefined
+    if (suya) {
+      suya.paso = 'DEJADO'
+      suya.dejado_en = p.en
+      continue
+    }
+    filas.push({
+      compra: p.compra,
+      nombre: p.nombre,
+      proveedor: p.proveedor,
+      paso: p.paso,
+      recogido_en: p.paso === 'RECOGIDO' ? p.en : null,
+      dejado_en: p.paso === 'DEJADO' ? p.en : null,
+      en: p.en,
+    })
+  }
+  return filas
+}
+
+/**
+ * El código al que se carga lo que compra un área, si no es para su propia
+ * oficina: lo suma desde que Gerencia la aprueba (migración 20270123100000).
+ * `null` en la de oficina y en la que no compró un área. OFICINA es
+ * `CODIGO_FIJO_OFICINA`, escrito aquí para que este archivo se pruebe solo.
+ */
+export function codigoQueCargaElArea(c: { area_que_compra?: string | null; codigo_interno: string | null }): string | null {
+  return c.area_que_compra && c.codigo_interno && c.codigo_interno !== 'OFICINA' ? c.codigo_interno : null
 }
 
 /**

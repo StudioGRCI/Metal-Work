@@ -581,6 +581,9 @@ export type Database = {
           lectura_ordenes: string[] | null
           lectura_en: string | null
           ruc_proveedor: string | null
+          anulada_en: string | null
+          anulada_por: string | null
+          motivo_anulacion: string | null
         }
         Insert: {
           id?: string
@@ -609,6 +612,9 @@ export type Database = {
           lectura_ordenes?: string[] | null
           lectura_en?: string | null
           ruc_proveedor?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
         }
         Update: {
           id?: string
@@ -637,8 +643,18 @@ export type Database = {
           lectura_ordenes?: string[] | null
           lectura_en?: string | null
           ruc_proveedor?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "adquisiciones_anulada_por_fkey"
+            columns: ["anulada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "adquisiciones_documento_compra_id_fkey"
             columns: ["documento_compra_id"]
@@ -7622,9 +7638,11 @@ export type Database = {
           detraccion_porcentaje: number | null
           detraccion_minimo: number | null
           detraccion_motivo: string | null
-          total_con_igv_pen: number | null
           detraccion_monto: number | null
           fecha_cambio: string | null
+          lleva_igv: boolean
+          aprobada_con_igv: boolean | null
+          total_con_igv_pen: number | null
         }
         Insert: {
           id?: string
@@ -7666,6 +7684,8 @@ export type Database = {
           detraccion_minimo?: number | null
           detraccion_motivo?: string | null
           fecha_cambio?: string | null
+          lleva_igv?: boolean
+          aprobada_con_igv?: boolean | null
         }
         Update: {
           id?: string
@@ -7707,6 +7727,8 @@ export type Database = {
           detraccion_minimo?: number | null
           detraccion_motivo?: string | null
           fecha_cambio?: string | null
+          lleva_igv?: boolean
+          aprobada_con_igv?: boolean | null
         }
         Relationships: [
           {
@@ -18875,6 +18897,17 @@ export type Database = {
           compras: string | null
         }[]
       }
+      anticipos_sin_descontar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          orden_compra_id: string | null
+          oc: string | null
+          ruc: string | null
+          moneda: string | null
+          monto: number | null
+          ultimo_pago: string | null
+        }[]
+      }
       anular_acta_de_conformidad: {
         Args: {
           p_entrega: string | null
@@ -18883,6 +18916,13 @@ export type Database = {
           p_constancia_tambien_mal?: boolean | null
         }
         Returns: Json
+      }
+      anular_adquisicion: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
       }
       anular_asistencia: {
         Args: {
@@ -20733,6 +20773,27 @@ export type Database = {
           referencia_id: string | null
         }[]
       }
+      codigo_interno_lineas_compra_area: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          codigo: string | null
+          fuente: string | null
+          fecha: string | null
+          concepto: string | null
+          detalle: string | null
+          cantidad: number | null
+          unidad: string | null
+          horas: number | null
+          precio_unitario: number | null
+          moneda: string | null
+          monto: number | null
+          sin_precio: number | null
+          documento: string | null
+          referencia_id: string | null
+        }[]
+      }
       codigo_interno_lineas_gastos_ot: {
         Args: {
           p_codigo: string | null
@@ -21114,6 +21175,20 @@ export type Database = {
           trabajos: number | null
           trabajos_terminados: number | null
           ultimo_reporte: string | null
+        }[]
+      }
+      codigos_internos_compras_area: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          codigo: string | null
+          compras: number | null
+          pen: number | null
+          usd: number | null
+          ajustes: number | null
+          en_dolares: number | null
+          por_aprobar: number | null
+          por_aprobar_pen: number | null
+          por_aprobar_usd: number | null
         }[]
       }
       codigos_internos_con_imagen: {
@@ -22008,6 +22083,7 @@ export type Database = {
           p_codigo_interno: string | null
           p_detraccion: string | null
           p_motivo_detraccion: string | null
+          p_lleva_igv: boolean | null
         }
         Returns: string
       }
@@ -23092,6 +23168,7 @@ export type Database = {
           p_dias: number | null
           p_detraccion: string | null
           p_motivo_detraccion: string | null
+          p_lleva_igv: boolean | null
         }
         Returns: string
       }
@@ -23712,6 +23789,18 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           adquisicion_id: string | null
+        }[]
+      }
+      facturas_que_toman_el_pago_a_cuenta: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: {
+          adquisicion_id: string | null
+          numero: string | null
+          ordenes: string | null
+          saldo: number | null
+          de_su_oc: boolean | null
         }[]
       }
       facturas_venta_toman_su_codigo: {
@@ -24768,6 +24857,15 @@ export type Database = {
           p_material: string | null
         }
         Returns: number
+      }
+      lo_que_falta_pagar_de_las_compras: {
+        Args: {
+          p_compras: string[] | null
+        }
+        Returns: {
+          orden_compra_id: string | null
+          falta: number | null
+        }[]
       }
       lo_que_lleva_el_codigo: {
         Args: {
@@ -26391,6 +26489,19 @@ export type Database = {
           otro_oc: string | null
           otro_proveedor: string | null
           otro_en: string | null
+        }[]
+      }
+      prestado_de_la_linea_de_compra: {
+        Args: {
+          p_detalle: string | null
+          p_hasta: string | null
+        }
+        Returns: {
+          linea_id: string | null
+          fuera: number | null
+          fuera_antes: number | null
+          ya_repuesto: number | null
+          fuera_seguro: number | null
         }[]
       }
       prestamo_cerrar_con_su_rq: {
@@ -29038,6 +29149,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      servicio_pagado: {
+        Args: {
+          p_orden_servicio: string | null
+        }
+        Returns: boolean
+      }
       servicios_pendientes_de_pago: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -30436,6 +30553,13 @@ export type Database = {
           p_ruta?: string | null
         }
         Returns: string
+      }
+      total_del_servicio: {
+        Args: {
+          p_monto: number | null
+          p_lleva_igv: boolean | null
+        }
+        Returns: number
       }
       total_orden_compra: {
         Args: {

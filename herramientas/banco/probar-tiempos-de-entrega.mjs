@@ -188,8 +188,8 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
   console.log(`     lista: ${codigos.join(' | ')}`)
   const tde = codigos.filter((c) => c.startsWith('TDE_'))
   comprobar(
-    tde.join(',') === 'TDE_VENCIDO:ROJO,TDE_YA_PASO:ROJO,TDE_ENTREGA:AMBAR,TDE_A_TIEMPO:VERDE,TDE_SIN_FECHA:SIN_FECHA',
-    'los cinco códigos salen en orden: los vencidos, por vencer, a tiempo y sin fechas',
+    tde.join(',') === 'TDE_VENCIDO:ROJO,TDE_YA_PASO:ROJO,TDE_ENTREGA:AMBAR,TDE_SIN_FECHA:SIN_FECHA,TDE_A_TIEMPO:VERDE',
+    'los cinco códigos salen en orden: los vencidos, por vencer, el que espera sus etapas y el que va a tiempo',
   )
   comprobar(codigos[0].endsWith(':ROJO'), 'lo vencido va primero en la lista')
 
@@ -205,8 +205,7 @@ const detalle = (codigo) => `${BASE}${RUTA}/codigo?${new URLSearchParams({ codig
   comprobar(/Vencido La entrega venció hace \d+ días? hábil/.test(yaPaso), 'el que tiene las etapas a tiempo y la entrega pasada dice que lo vencido es la entrega')
   const entregaHoy = await texto(fila(pagina, 'TDE_ENTREGA'))
   console.log(`     TDE_ENTREGA: ${entregaHoy}`)
-  comprobar(/Por vencer/.test(entregaHoy) && /La entrega vence hoy/.test(entregaHoy) && /Sin etapas: Recursos Humanos las reparte al abrir el código/.test(entregaHoy),
-    'el que se entrega hoy sale por vencer, «La entrega vence hoy», y dice que sus etapas las reparte Recursos Humanos')
+  comprobar(/Por vencer/.test(entregaHoy) && /La entrega vence hoy/.test(entregaHoy) && /Sin etapas/.test(entregaHoy) && /Te toca repartir sus etapas/.test(entregaHoy), 'el que se entrega hoy sale por vencer, «La entrega vence hoy», y a Recursos Humanos le toca repartir sus etapas')
   const sinFecha = await texto(fila(pagina, 'TDE_SIN_FECHA'))
   comprobar(/Sin fechas/.test(sinFecha) && /Sin fecha de entrega al cliente/.test(sinFecha), 'el que no tiene nada dice «Sin fechas» y «Sin fecha de entrega al cliente»')
 

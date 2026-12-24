@@ -11,9 +11,9 @@
  *   2. Sin nada recogido, «Recogido y dejado hoy» dice que todavía no hay.
  *   3. Recoge una y la deja en almacén, y recoge otra. «Ya la recogí» abre su
  *      ventana (las fotos son opcionales, migración 20261125500000) y nada queda
- *      marcado hasta «Sí, ya la recogí». La sección de hoy las lista en el orden
- *      en que pasaron, cada una con su hora de Lima, y la base tiene esas mismas
- *      horas.
+ *      marcado hasta «Sí, ya la recogí». La sección de hoy lleva una fila por
+ *      compra, en el orden en que pasaron, con sus horas de Lima, y la base
+ *      tiene esas mismas horas. La dejada queda en su pliegue.
  *   4. Recogida o dejada, los botones grandes dejan su lugar a los enlaces del
  *      texto, como estaban antes: la dirección abre el mapa y cada número llama.
  *   5. Logística abre la misma pantalla, ve lo de hoy y no tiene los botones
@@ -197,10 +197,10 @@ const seLee = (loc) =>
     return copia.textContent.replace(/\s+/g, ' ').trim()
   })
 /** La tarjeta de una compra: el bloque que lleva su número en el título. */
-const tarjeta = (pagina, oc) => pagina.locator('main section > div').filter({ has: pagina.getByRole('heading', { name: new RegExp(oc.replace(/[-]/g, '\\-')) }) })
+const tarjeta = (pagina, oc) => pagina.locator('main [data-fila-de]').filter({ has: pagina.getByRole('heading', { name: new RegExp(oc.replace(/[-]/g, '\\-')) }) })
 const deHoy = (pagina) => pagina.locator('section[aria-labelledby="recojos-de-hoy"]')
 const horaLima = (instante) =>
-  new Date(instante).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hour12: false })
+  new Date(instante).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' }).replace(/\s+/g, ' ')
 async function sinDesborde(pagina, donde) {
   const [ancho, ventana] = await pagina.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
   comprobar(ancho <= ventana, `${donde}: la página no se desborda a lo ancho (${ancho} de ${ventana})`)
@@ -304,23 +304,24 @@ try {
 
     const filas = await deHoy(pagina).locator('li').evaluateAll((l) => l.map((x) => x.innerText.replace(/\s+/g, ' ')))
     const mias = filas.filter((f) => f.includes(ocA) || f.includes(ocB))
-    comprobar(mias.length === 3, `${donde}: lo de hoy tiene los tres pasos de la prueba (${mias.length})`)
+    // Una fila por compra, con sus dos horas: la recogida y la entrega salían en dos filas.
+    comprobar(mias.length === 2, `${donde}: lo de hoy tiene una fila por cada compra de la prueba (${mias.length})`)
     comprobar(
-      mias[0]?.startsWith(horaLima(fa.recogido_en)) && mias[0].includes(ocA) && mias[0].includes('Recogida'),
-      `${donde}: primero ${ocA} recogida, con la hora de Lima que guardó la base: «${mias[0]}»`,
+      mias[0]?.startsWith(ocA) && mias[0].includes('En almacén') && mias[0].includes(`Recogida ${horaLima(fa.recogido_en)} · Dejada ${horaLima(fa.dejado_en)}`),
+      `${donde}: primero ${ocA}, con las dos horas de Lima que guardó la base: «${mias[0]}»`,
     )
     comprobar(
-      mias.some((f) => f.startsWith(horaLima(fa.dejado_en)) && f.includes(ocA) && f.includes('En almacén')),
-      `${donde}: ${ocA} dejada en almacén a las ${horaLima(fa.dejado_en)}`,
+      mias.some((f) => f.startsWith(ocB) && f.includes(`Recogida ${horaLima(fb.recogido_en)}`) && !f.includes('Dejada')),
+      `${donde}: ${ocB} recogida a las ${horaLima(fb.recogido_en)}, sin hora de entrega`,
     )
-    comprobar(
-      mias.some((f) => f.startsWith(horaLima(fb.recogido_en)) && f.includes(ocB) && f.includes('Recogida')),
-      `${donde}: ${ocB} recogida a las ${horaLima(fb.recogido_en)}`,
-    )
-    comprobar(filas.length === antes + 3, `${donde}: lo de hoy suma los tres pasos (${antes} → ${filas.length})`)
-    comprobar(mias.every((f) => f.includes(`ACEROS DE RUTA ${SUFIJO}`)), `${donde}: cada paso dice de qué proveedor es`)
+    comprobar(filas.length === antes + 2, `${donde}: lo de hoy suma las dos compras (${antes} → ${filas.length})`)
+    comprobar(mias.every((f) => f.includes(`ACEROS DE RUTA ${SUFIJO}`)), `${donde}: cada fila dice de qué proveedor es`)
 
-    // La dejada baja a «Dejadas en almacén esta semana»: conserva sus datos y sus enlaces, sin botones grandes.
+    // La dejada baja a «Dejadas en almacén esta semana», plegada con su cuenta: conserva sus datos y sus enlaces, sin botones grandes.
+    const pliegue = pagina.locator('details#dejadas')
+    comprobar(!(await tarjeta(pagina, ocA).isVisible()), `${donde}: ya dejada, ${ocA} sale de la vista y queda en el pliegue`)
+    comprobar(/^Dejadas en almacén esta semana \(\d+\)/.test(await texto(pliegue.locator('summary'))), `${donde}: el pliegue dice cuántas son`)
+    await pliegue.locator('summary').click()
     const dejada = tarjeta(pagina, ocA)
     await dejada.getByText('En almacén').first().waitFor({ timeout: 15000 })
     comprobar((await dejada.getByRole('link', { name: /^Llamar |^Abrir en el mapa/ }).count()) === 0, `${donde}: ya dejada, ${ocA} no tiene los botones de la ruta`)
@@ -347,7 +348,7 @@ try {
     const { pagina, contexto, errores } = await entrar(CUENTAS.logistica, 390, 2)
     await ir(pagina, `${BASE}/recojos`)
     await deHoy(pagina).locator('li').filter({ hasText: ocB }).waitFor({ timeout: 15000 })
-    comprobar((await deHoy(pagina).locator('li').filter({ hasText: ocA }).count()) === 2, `Logística ve lo que el conductor recogió y dejó hoy de ${ocA}`)
+    comprobar((await deHoy(pagina).locator('li').filter({ hasText: ocA }).filter({ hasText: 'Dejada' }).count()) === 1, `Logística ve, en una fila, lo que el conductor recogió y dejó hoy de ${ocA}`)
     comprobar((await pagina.getByRole('button', { name: /Salgo a recoger|Ya la recogí|La dejé en almacén/ }).count()) === 0, 'Logística no tiene los botones del conductor')
     const d = tarjeta(pagina, ocD)
     comprobar(

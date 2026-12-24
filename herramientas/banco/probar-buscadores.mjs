@@ -266,7 +266,7 @@ const CASOS = [
   ['admin', '/personal', 'Buscar personal', 'q', 'ventas.bus@banco.test', 'ventas.bus@banco.test'],
   ['gerencia', '/codigos-internos', 'Buscar código interno', 'q', `qa bus ${sello}`, CODIGO],
   ['requerimientos', '/requerimientos/gasto-por-codigo', 'Buscar código interno', 'q', `qa_bus_${sello}`, CODIGO],
-  ['logistica', '/compras/servicios', 'Buscar por código interno', 'codigo', CODIGO.toLowerCase(), SERVICIO],
+  ['logistica', '/compras/servicios', 'Buscar una orden de servicio', 'q', CODIGO.toLowerCase(), SERVICIO],
   // Desde #380 la caja busca el subcontrato o el contratista (nombre, RUC, código o SC-), y va en «q».
   ['gerencia', '/subcontratos', 'Buscar subcontrato o contratista', 'q', CODIGO.toLowerCase(), SUBCONTRATO],
   ['gerencia', '/subcontratos', 'Buscar subcontrato o contratista', 'q', `ibanez soldaduras ${sello}`, SUBCONTRATO],

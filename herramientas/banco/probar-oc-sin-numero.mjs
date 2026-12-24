@@ -302,6 +302,8 @@ writeFileSync(
   const h1 = limpio(await pagina.locator('h1').first().textContent().catch(() => ''))
   const filas = await pagina.locator('tbody tr').count()
   comprobar(pagina.url().endsWith('/adquisiciones') && h1 === 'Adquisiciones' && filas > 0, `la pantalla abre con su tabla: «${h1}», ${filas} filas`)
+  // La lista va de 20 en 20: se busca por su referencia.
+  await pagina.goto(`${BASE}/adquisiciones?q=${encodeURIComponent(REFERENCIA)}`, { waitUntil: 'networkidle' })
   const fila = limpio(await pagina.locator('tbody tr', { hasText: REFERENCIA }).first().textContent().catch(() => ''))
   comprobar(fila.includes('OC sin número') && fila.includes(`Ref. del proveedor: ${REFERENCIA}`), 'la OC sin número sale «OC sin número», con su referencia aparte')
   await pagina.screenshot({ path: join(CAPTURAS, 'oc-sin-numero-gerencia.png'), fullPage: true, caret: 'initial' })
@@ -312,7 +314,7 @@ writeFileSync(
   comprobar(anulables.includes(NOMBRE) && !anulables.includes(REFERENCIA) && !anulables.includes(`OC ${REFERENCIA}`) &&
     filaAnulable.startsWith('OC sin número ·') && filaAnulable.includes(`Ref. del proveedor: ${REFERENCIA}`),
     `en «Aprobadas que se pueden anular» la base la nombra «${NOMBRE}» y la fila dice «OC sin número» con su referencia aparte («${filaAnulable.slice(0, 80)}»)`)
-  const decididas = pagina.locator('section', { has: pagina.getByRole('heading', { name: 'Decididas en los últimos 30 días' }) })
+  const decididas = pagina.locator('details', { hasText: /^Decididas en los últimos 30 días \(\d+\)/ })
   const decidida = limpio(await decididas.locator('tbody tr', { hasText: REFERENCIA }).first().textContent().catch(() => ''))
   comprobar(decidida.startsWith('OC sin número ·') && decidida.includes(`Ref. del proveedor: ${REFERENCIA}`),
     `entre las decididas también sale «OC sin número», con su referencia aparte («${decidida.slice(0, 80)}»)`)

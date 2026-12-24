@@ -86,9 +86,9 @@ export function parecidos(codigos: string[]): Map<string, string[]> {
  * horas extras y de sus domingos y feriados, materiales salidos del almacén, órdenes de servicio aprobadas
  * sin IGV, recibos por honorarios por su bruto, gastos del mes, egresos de
  * caja con el código, gastos aprobados en la OT y su merma (migración
- * 20261017300000). Las compras NO entran: lo
- * comprado se cuenta cuando sale del almacén para el código. Los dólares van a
- * soles al cambio que registra Contabilidad; los de una línea sin cambio cargado quedan
+ * 20261017300000), y lo que compró un área, que no pasa por el almacén
+ * (20270123100000). Las demás compras NO entran: lo comprado se cuenta cuando
+ * sale del almacén para el código. Los dólares van a soles al cambio que registra Contabilidad; los de una línea sin cambio cargado quedan
  * aparte (`usd`) y no suman, porque sin cambio no se adivinan.
  */
 export function costoDelCodigo(c: { costo_pen: number; usd_sin_cambio: number }) {

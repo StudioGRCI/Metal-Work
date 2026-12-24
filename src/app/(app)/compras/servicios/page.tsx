@@ -20,10 +20,21 @@ import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { plazosDeServicios } from '@/lib/datos/plazos-compras'
 import { recorridoDeOrdenesServicio } from '@/lib/datos/recorrido'
 import { proveedoresParaCompra } from '@/lib/datos/proveedores'
+import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { llaveParecido, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import { resumenDetraccion, type TipoDetraccion } from '@/lib/dominio/detraccion'
+import {
+  cerradasAlFinal,
+  estaCerrada,
+  filtroDeOrdenes,
+  opcionesDeOrdenes,
+  pasaElFiltro,
+  unidadSinSuCodigo,
+  type FiltroDeOrdenes,
+  type OrdenParaFiltrar,
+} from '@/lib/dominio/filtros-de-ordenes'
 import { ESTADO_SERVICIO, servicioSinPapel } from '@/lib/dominio/logistica'
-import { FILTRO_ATRASADAS, type PlazoDeServicio } from '@/lib/dominio/plazos'
+import type { PlazoDeServicio } from '@/lib/dominio/plazos'
 import { correccionDeLaFecha, describirRecorridoDeLaOrdenDeServicio, type PasoDelRecorrido } from '@/lib/dominio/recorrido'
 import { APROBACION_COMPRA, condicionDePago } from '@/lib/dominio/proveedores'
 import { fecha, moneda } from '@/lib/format'
@@ -49,7 +60,9 @@ export default async function PaginaOrdenesServicio({ searchParams }: { searchPa
   // La factura y el contrato de la OS los adjunta quien pasa `puede_adjuntar_documento_servicio`.
   const adjunta = emite || puede(perfil, 'tesoreria.pagar_servicios')
   const params = await searchParams
+  // `codigo` es el enlace que llega de Códigos internos y del Gasto operativo: solo las de ese código.
   const buscado = (typeof params.codigo === 'string' ? params.codigo : '').trim()
+  const texto = (typeof params.q === 'string' ? params.q : '').trim().slice(0, 100)
   const [servicios, tipos, proveedores, areas, codigos] = await Promise.all([
     cargarOrdenesServicio(),
     cargarTiposDetraccion(),
@@ -60,7 +73,12 @@ export default async function PaginaOrdenesServicio({ searchParams }: { searchPa
   ])
   // El código se compara como en «Códigos internos»: sin mayúsculas, espacios ni signos, y O igual a 0.
   const llave = llaveParecido(buscado)
-  const delCodigo = buscado ? servicios.filter((s) => s.codigo_interno && llaveParecido(s.codigo_interno).includes(llave)) : servicios
+  const palabras = palabrasDeBusqueda(texto)
+  const delCodigo = servicios.filter(
+    (s) =>
+      (!buscado || (s.codigo_interno !== null && llaveParecido(s.codigo_interno).includes(llave))) &&
+      coincide(palabras, [s.numero, s.referencia, s.proveedor, s.proveedor_documento, s.descripcion, s.codigo_interno, s.unidad, s.area]),
+  )
   // Cada OS contra la fecha en que el trabajo debía volver. Sin respuesta de la
   // base, la lista sale con la marca «Atrasada» que ya trae el listado.
   const [plazos, recorridos] = await Promise.all([
@@ -74,21 +92,28 @@ export default async function PaginaOrdenesServicio({ searchParams }: { searchPa
       return null
     }),
   ])
-  const soloAtrasadas = params.ver === FILTRO_ATRASADAS
-  const esAtrasada = (s: OrdenServicioListada) => plazos?.get(s.id)?.atrasada ?? s.atrasada
-  const atrasadas = delCodigo.filter(esAtrasada).length
-  // Las atrasadas, de la que más días lleva a la que menos.
-  const visibles = soloAtrasadas
-    ? delCodigo
-        .filter(esAtrasada)
-        .sort((a, b) => (plazos?.get(b.id)?.dias_atraso ?? 0) - (plazos?.get(a.id)?.dias_atraso ?? 0))
-    : delCodigo
+  // Quién tiene cada orden y qué le falta, con las mismas pastillas que Órdenes de compra.
+  const paraFiltrar = (s: OrdenServicioListada): OrdenParaFiltrar => ({
+    aprobacion: s.aprobacion,
+    anulada: s.estado === 'ANULADA',
+    espera: recorridos?.get(s.id)?.find((p) => p.situacion === 'AHORA')?.espera ?? null,
+    atrasada: plazos?.get(s.id)?.atrasada ?? s.atrasada,
+  })
+  const sinDatos: FiltroDeOrdenes[] = recorridos ? [] : ['logistica']
+  const ver = filtroDeOrdenes(params.ver, sinDatos)
+  const porEstado = opcionesDeOrdenes(delCodigo.map(paraFiltrar), ver, sinDatos)
+  // Las atrasadas, de la que más días lleva a la que menos; en «Todas», las que ya no siguen, al final.
+  const elegidas = delCodigo.filter((s) => pasaElFiltro(paraFiltrar(s), ver))
+  const visibles =
+    ver === 'atrasadas'
+      ? elegidas.sort((a, b) => (plazos?.get(b.id)?.dias_atraso ?? 0) - (plazos?.get(a.id)?.dias_atraso ?? 0))
+      : cerradasAlFinal(elegidas, (s) => estaCerrada(paraFiltrar(s)))
 
   return (
     <>
       <EncabezadoPagina
         titulo="Órdenes de servicio"
-        ayuda="Los trabajos que hace un tercero —torno, pintura, doblez—, con su número OS-…-MW, el código interno de la unidad y su detracción. Gerencia las aprueba; Logística marca cuándo empiezan y cuándo vuelven conformes."
+        ayuda="Los trabajos que hace un tercero —torno, pintura, doblez—, con su número OS-…-MW, el código interno de la unidad y su detracción. Gerencia las aprueba; Logística marca cuándo empiezan y cuándo vuelven conformes. Las rechazadas y las anuladas van al final. La búsqueda mira el número, la referencia, el proveedor, su RUC, el trabajo, el código interno, la unidad y el área."
         migas={[{ titulo: emite ? 'Compras' : 'Contabilidad' }, { titulo: 'Órdenes de servicio' }]}
         acciones={
           emite && (
@@ -102,29 +127,34 @@ export default async function PaginaOrdenesServicio({ searchParams }: { searchPa
           )
         }
       />
-      <IrALaTarjetaDelAviso siNoEsta="El servicio del aviso no está en lo que se ve aquí: búscalo por su código interno o quita el filtro." />
+      <IrALaTarjetaDelAviso siNoEsta="El servicio del aviso no está en lo que se ve aquí: búscalo por su número o su código interno, o quita el filtro." />
 
       {/* 20 px entre el buscador y la lista, como entre bloques (la escala de la skill diseno). */}
       <div className="space-y-5">
-      <BuscadorSimple ruta="/compras/servicios" clave="codigo" etiqueta="Buscar por código interno" marcador="Código interno, por ejemplo SR_04" />
+      <div className="space-y-3" data-buscador-os>
+        <BuscadorSimple ruta="/compras/servicios" etiqueta="Buscar una orden de servicio" marcador="N.º, proveedor, trabajo o código" />
+        {porEstado.length > 1 && (
+          <PastillaFiltro ruta="/compras/servicios" clave="ver" params={params} activo={ver} etiqueta="Quién la tiene o qué le falta" opciones={porEstado} />
+        )}
+        {buscado && (
+          <p className="text-sm text-texto-suave" data-solo-del-codigo>
+            Solo las del código interno <span className="tabular font-medium text-texto">{buscado}</span>.{' '}
+            <Link href="/compras/servicios" className="inline-flex min-h-11 items-center font-medium text-acento hover:underline sm:min-h-0">
+              Ver todas
+            </Link>
+          </p>
+        )}
+      </div>
 
       {plazos === null && (
         <p role="status" className="text-sm text-aviso">
           No se pudo leer el plazo de las órdenes de servicio: la lista sale sin los días de atraso. Recarga la página; si continúa, avisa al administrador.
         </p>
       )}
-      {delCodigo.length > 0 && (
-        <PastillaFiltro
-          ruta="/compras/servicios"
-          clave="ver"
-          params={params}
-          activo={soloAtrasadas ? FILTRO_ATRASADAS : null}
-          etiqueta="Todas o solo las atrasadas"
-          opciones={[
-            { valor: null, etiqueta: `Todas (${delCodigo.length})` },
-            { valor: FILTRO_ATRASADAS, etiqueta: `Atrasadas (${atrasadas})` },
-          ]}
-        />
+      {recorridos === null && params.ver === 'logistica' && (
+        <p role="status" className="text-sm text-aviso">
+          No se pudo leer quién tiene cada orden: el filtro «Las tiene Logística» no está disponible y se ven todas. Recarga la página.
+        </p>
       )}
 
       {/* Lo que dijo la ventana del motivo o de la fecha va arriba: con «Atrasadas», corregir la fecha saca la fila de la lista. */}
@@ -151,17 +181,23 @@ export default async function PaginaOrdenesServicio({ searchParams }: { searchPa
             </tr>
           </TablaCabecera>
           <tbody>
-            {soloAtrasadas && delCodigo.length > 0 && visibles.length === 0 ? (
+            {ver && delCodigo.length > 0 && visibles.length === 0 ? (
               <SinDatos
-                titulo="Ninguna orden de servicio está atrasada"
-                descripcion="Ninguna abierta pasó la fecha en que el trabajo debía volver."
+                titulo={SIN_NINGUNA[ver].titulo}
+                descripcion={SIN_NINGUNA[ver].descripcion}
                 accion={<VerTodas ruta="/compras/servicios" params={params} />}
               />
             ) : visibles.length === 0 ? (
               <SinDatos
-                titulo={buscado ? `Ninguna orden de servicio lleva el código ${buscado}` : 'Todavía no hay órdenes de servicio'}
+                titulo={
+                  texto
+                    ? 'Ninguna orden de servicio con esa búsqueda'
+                    : buscado
+                      ? `Ninguna orden de servicio lleva el código ${buscado}`
+                      : 'Todavía no hay órdenes de servicio'
+                }
                 descripcion={
-                  buscado
+                  texto || buscado
                     ? 'Revisa cómo está escrito o borra la búsqueda para ver todas.'
                     : emite
                       ? 'Emite la primera con «Nueva orden de servicio».'
@@ -180,6 +216,16 @@ export default async function PaginaOrdenesServicio({ searchParams }: { searchPa
       </div>
     </>
   )
+}
+
+/** Lo que dice la lista cuando el filtro no deja ninguna. En la OS no hay «observadas» ni «sin comprobante». */
+const SIN_NINGUNA: Record<FiltroDeOrdenes, { titulo: string; descripcion: string }> = {
+  logistica: { titulo: 'Logística no tiene ninguna orden de servicio pendiente', descripcion: 'Las demás esperan a Gerencia o están con el proveedor.' },
+  observadas: { titulo: 'Ninguna orden de servicio en este filtro', descripcion: 'Almacén observa las compras, no los servicios.' },
+  atrasadas: { titulo: 'Ninguna orden de servicio está atrasada', descripcion: 'Ninguna abierta pasó la fecha en que el trabajo debía volver.' },
+  gerencia: { titulo: 'Ninguna orden de servicio espera a Gerencia', descripcion: 'Todas las vigentes ya se decidieron.' },
+  'sin-comprobante': { titulo: 'Ninguna orden de servicio en este filtro', descripcion: 'Los documentos de cada servicio están en su fila.' },
+  cerradas: { titulo: 'Ninguna orden de servicio rechazada ni anulada', descripcion: 'Aparecen aquí con su motivo.' },
 }
 
 function FilaServicio({
@@ -202,7 +248,8 @@ function FilaServicio({
   tipos: TipoDetraccion[]
   codigos: CodigoParaElegir[] | null
 }) {
-  const para = [s.unidad, s.area].filter(Boolean).join(' · ')
+  // El código interno va delante en la misma celda: la unidad no lo repite.
+  const para = [unidadSinSuCodigo(s.unidad, s.codigo_interno), s.area].filter(Boolean).join(' · ')
   const abierta = s.estado === 'EMITIDA' || s.estado === 'EN_EJECUCION'
   const vigente = s.estado !== 'ANULADA' && s.aprobacion !== 'RECHAZADA'
   return (
@@ -248,17 +295,23 @@ function FilaServicio({
         </p>
         {/* Por debajo de 768 px cada OS es una ficha (`apilada`): el monto y en qué va van aquí. */}
         <div className="mt-2 space-y-1 md:hidden">
-          <p className="tabular text-sm font-semibold text-texto">{moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')} sin IGV</p>
-          <EnQueVa servicio={s} plazo={plazo} recorrido={recorrido} />
+          <p className="tabular text-sm font-semibold text-texto">
+            {`${moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')}${s.detraccion.lleva_igv ? ' sin IGV' : ', no lleva IGV'}`}
+          </p>
+          <EnQueVa servicio={s} vigente={vigente} plazo={plazo} recorrido={recorrido} />
         </div>
       </TD>
       <TD className="hidden xl:table-cell">
         <p className={s.codigo_interno ? 'tabular font-medium text-texto' : 'text-aviso'}>{s.codigo_interno ?? 'Sin código interno'}</p>
         {para && <p className="text-xs text-texto-suave">{para}</p>}
       </TD>
-      <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">{moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')}</TD>
+      <TD className="tabular hidden text-right whitespace-nowrap md:table-cell">
+        {moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')}
+        {/* La columna dice «sin IGV»: de esta, ese es el total. */}
+        {!s.detraccion.lleva_igv && <span className="block text-xs text-texto-suave">Es el total</span>}
+      </TD>
       <TD className="hidden md:table-cell">
-        <EnQueVa servicio={s} plazo={plazo} recorrido={recorrido} />
+        <EnQueVa servicio={s} vigente={vigente} plazo={plazo} recorrido={recorrido} />
       </TD>
       <TD>
         {/* Un renglón: el PDF primero, como en las órdenes de compra; después lo
@@ -299,13 +352,17 @@ function FilaServicio({
               numero={s.numero}
               codigoInterno={s.codigo_interno}
               detraccion={s.detraccion}
+              monto={moneda(s.monto, s.moneda === 'USD' ? 'USD' : 'PEN')}
               montoSinIgvPen={s.monto_pen}
               enDolares={s.moneda === 'USD'}
               tipos={tipos}
               codigos={codigos}
               cambiaCodigo={emite && abierta}
+              cambiaIgv={emite}
               detraccionFija={s.detraccion_fija}
               pagada={s.pagada === 'TODA'}
+              conPagos={s.pagada !== 'NADA'}
+              conforme={s.estado === 'CONFORME'}
             />
           )}
           {emite && s.aprobacion !== 'RECHAZADA' && abierta && (
@@ -320,10 +377,12 @@ function FilaServicio({
 /** En qué va la OS y su detracción. */
 function EnQueVa({
   servicio: s,
+  vigente,
   plazo,
   recorrido,
 }: {
   servicio: OrdenServicioListada
+  vigente: boolean
   plazo: PlazoDeServicio | undefined
   recorrido: PasoDelRecorrido[] | null
 }) {
@@ -348,12 +407,15 @@ function EnQueVa({
         className="mt-1"
       />
       <UltimoMotivo pasos={recorrido} className="mt-1" />
-      <div className="mt-1" data-detraccion>
-        {/* Puede partirse: «Detracción 12 %: falta el tipo de cambio» de un solo
-            renglón corría la tabla de costado en el teléfono. */}
-        <Insignia tono={detraccion.tono} className="whitespace-normal">{detraccion.texto}</Insignia>
-        {detraccion.detalle && <p className="mt-0.5 max-w-64 text-xs text-texto-suave">{detraccion.detalle}</p>}
-      </div>
+      {/* A la anulada y la rechazada no se les detrae nada: no se pagan. */}
+      {vigente && (
+        <div className="mt-1" data-detraccion>
+          {/* Puede partirse: «Detracción 12 %: falta el tipo de cambio» de un solo
+              renglón corría la tabla de costado en el teléfono. */}
+          <Insignia tono={detraccion.tono} className="whitespace-normal">{detraccion.texto}</Insignia>
+          {detraccion.detalle && <p className="mt-0.5 max-w-64 text-xs text-texto-suave">{detraccion.detalle}</p>}
+        </div>
+      )}
       {/* Quién la tiene ahora y hace cuántos días; abierto, cada paso y lo que anotó Logística. Igual que en la OC. */}
       <Recorrido
         pasos={recorrido ? describirRecorridoDeLaOrdenDeServicio(recorrido) : null}

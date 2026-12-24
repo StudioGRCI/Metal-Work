@@ -50,7 +50,7 @@ export default async function PaginaComprasDeMiArea() {
       <EncabezadoPagina
         titulo="Mis órdenes de compra"
         descripcion={area ? `Las de ${area}` : undefined}
-        ayuda="Lo que tu área compra para su oficina, sin requerimiento. El número OC-…-MW lo pone el sistema; Gerencia la aprueba, Tesorería la paga y, cuando llega, tú la marcas «Recibido». No pasa por el almacén ni por el conductor."
+        ayuda="Lo que tu área compra directo, sin requerimiento: para su oficina o para una unidad, con su código interno. El número OC-…-MW lo pone el sistema; Gerencia la aprueba, Tesorería la paga y, cuando llega, tú la marcas «Recibido». No pasa por el almacén ni por el conductor: suma al costo de su código desde que Gerencia la aprueba."
         migas={[{ titulo: 'Compras' }, { titulo: 'Mis órdenes de compra' }]}
         acciones={
           <NuevaCompraDirecta

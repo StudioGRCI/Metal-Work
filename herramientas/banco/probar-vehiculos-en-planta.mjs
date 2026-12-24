@@ -83,8 +83,9 @@ async function como(puesto, sql, valores = []) {
 
 // ------------------------------------------------ 1. La siembra, con el rol de Requerimientos
 const sufijo = randomUUID().slice(0, 4).toUpperCase()
-// Sin guion: la base guarda la placa normalizada.
+// Sin guion: la base guarda la placa normalizada. La lista la escribe con él.
 const placa = { cochera: `C${sufijo}6`, hoy: `H${sufijo}0`, salio: `S${sufijo}9`, fabrica: `F${sufijo}3`, listo: `M${sufijo}2` }
+const aLaVista = (p) => p.replace(/^([A-Z][A-Z0-9]{2})(\d{3})$/, '$1-$2')
 const ids = { cochera: randomUUID(), hoy: randomUUID(), salio: randomUUID(), fabrica: randomUUID(), listo: randomUUID() }
 
 const [{ id: requerimientos }] = await consulta('select id from public.usuarios where correo = $1', [correoDe('requerimientos')])
@@ -257,14 +258,18 @@ try {
     const { pagina, contexto } = await entrar(puesto)
     await ir(pagina, '/vehiculos')
     const todas = await filas(pagina)
-    const de = (clave) => todas.find((f) => f.placa === placa[clave])
+    const de = (clave) => todas.find((f) => f.placa === aLaVista(placa[clave]))
     comprobar(de('cochera')?.textoDias === '6 días en planta', `${puesto}: ${placa.cochera} dice «6 días en planta» (${de('cochera')?.textoDias})`)
     comprobar(de('hoy')?.textoDias === 'Entró hoy', `${puesto}: ${placa.hoy} dice «Entró hoy» (${de('hoy')?.textoDias})`)
     comprobar(de('fabrica')?.textoDias === '3 días en planta', `${puesto}: ${placa.fabrica} dice «3 días en planta» (${de('fabrica')?.textoDias})`)
     comprobar(!de('cochera')?.puedeSalir && !de('hoy')?.puedeSalir, `${puesto}: los de cochera y «otro» no dicen «Puede salir»: la base no les exige nada`)
-    comprobar(!de('fabrica')?.puedeSalir && de('fabrica')?.faltaParaSalir && /va en 0 %/.test(de('fabrica')?.falta ?? ''),
-      `${puesto}: el de fabricación dice «Falta para salir» y qué le falta («${de('fabrica')?.falta}»), no «Puede salir»`)
-    comprobar(!de('cochera')?.faltaParaSalir, `${puesto}: el de cochera no dice «Falta para salir»`)
+    // A medio trabajo no lleva el aviso ámbar: así está toda fabricación en planta.
+    comprobar(!de('fabrica')?.puedeSalir && !de('fabrica')?.faltaParaSalir && /Avance 0 %/.test(de('fabrica')?.texto ?? ''),
+      `${puesto}: el de fabricación dice su avance, sin aviso ámbar ni «Puede salir»`)
+    // Lo que falta se lo dice a quien registra: es el porqué de su «Marcar salida» apagado.
+    comprobar(puesto === 'requerimientos' ? /va en 0 %/.test(de('fabrica')?.falta ?? '') : de('fabrica')?.falta === null,
+      `${puesto}: ${puesto === 'requerimientos' ? 'lee' : 'no lee'} la frase de lo que falta («${de('fabrica')?.falta}»)`)
+    comprobar(!de('cochera')?.faltaParaSalir, `${puesto}: el de cochera no lleva aviso`)
     comprobar(de('listo')?.puedeSalir && !de('listo')?.faltaParaSalir, `${puesto}: el mantenimiento terminado, con Tesorería atendida, dice «Puede salir»`)
     comprobar((de('fabrica')?.texto ?? '').includes(`Código S${sufijo}`), `${puesto}: el de fabricación rotula su código interno («Código S${sufijo}»)`)
     if (puesto === 'requerimientos') {
@@ -281,7 +286,7 @@ try {
     if (puesto === 'requerimientos') await capturar(pagina, 'vehiculos-en-planta-1440.png')
 
     await ir(pagina, '/vehiculos?vista=historial')
-    const salio = (await filas(pagina)).find((f) => f.placa === placa.salio)
+    const salio = (await filas(pagina)).find((f) => f.placa === aLaVista(placa.salio))
     comprobar(salio?.salida === 'La registró Requerimientos', `${puesto}: en el historial, la salida dice «La registró Requerimientos» (${salio?.salida})`)
     comprobar(/Estuvo 7 días/.test(salio?.texto ?? ''), `${puesto}: y «Estuvo 7 días»`)
     if (puesto === 'requerimientos') await capturar(pagina, 'vehiculos-historial-1440.png')
@@ -301,14 +306,17 @@ try {
     const { pagina, contexto } = await entrar('requerimientos', 390)
     await ir(pagina, '/vehiculos')
     const todas = await filas(pagina)
-    const cochera = todas.find((f) => f.placa === placa.cochera)
+    const cochera = todas.find((f) => f.placa === aLaVista(placa.cochera))
     comprobar(cochera?.textoDias === '6 días en planta' && !cochera?.puedeSalir, 'a 390, la fila dice sus días, sin «Puede salir»')
-    comprobar(/lo registró Requerimientos/.test(cochera?.texto ?? ''), 'a 390, la fila dice quién registró el ingreso')
+    comprobar(!/lo registró/.test(cochera?.texto ?? ''), 'a 390, la fila no dice quién registró el ingreso')
+    await ir(pagina, `/vehiculos/${ids.cochera}`)
+    comprobar(/lo registró Requerimientos/.test(await pagina.locator('main').innerText()), 'a 390, lo dice la ficha del vehículo')
+    await ir(pagina, '/vehiculos')
     await sinDesborde(pagina, '«En planta» a 390')
     await capturar(pagina, 'vehiculos-en-planta-390.png')
     await ir(pagina, '/vehiculos?vista=historial')
-    const salio = (await filas(pagina)).find((f) => f.placa === placa.salio)
-    comprobar(/Su salida la registró Requerimientos/.test(salio?.texto ?? '') && /Estuvo 7 días/.test(salio?.texto ?? ''), 'a 390, el que salió dice quién registró la salida y cuánto estuvo')
+    const salio = (await filas(pagina)).find((f) => f.placa === aLaVista(placa.salio))
+    comprobar(/Estuvo 7 días/.test(salio?.texto ?? ''), 'a 390, el que salió dice cuánto estuvo')
     await sinDesborde(pagina, '«Historial» a 390')
     await capturar(pagina, 'vehiculos-historial-390.png')
     await contexto.close()

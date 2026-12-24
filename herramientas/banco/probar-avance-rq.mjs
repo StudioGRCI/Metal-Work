@@ -74,8 +74,8 @@ async function entrar(correo) {
 }
 
 const texto = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ')
-/** La tarjeta de la OC en Recojos (una por compra). «Recogido y dejado hoy», que también la nombra, es una lista sin `data-fila-de`. */
-const tarjetaDe = (pagina) => pagina.locator('main div[data-fila-de]', { hasText: oc })
+/** La tarjeta de la OC en Recojos: una por compra. */
+const tarjetaDe = (pagina) => pagina.locator('main [data-fila-de]', { hasText: oc })
 /**
  * El RQ en la pantalla: en Requerimientos, su tarjeta (rehecha el 2026-10-20,
  * con «Avance N %» en texto); en Atención, su fila con la barra de avance.

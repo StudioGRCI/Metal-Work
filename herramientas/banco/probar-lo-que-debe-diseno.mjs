@@ -4,7 +4,8 @@
  *
  *   1. Diseño, en sus listas (Planos, Gestión de materiales, Control de etapas
  *      y Archivos DXF), ve en cada código los cuatro puntos con hecho o
- *      pendiente y, del plano, solo lo vencido o por vencer; en el código, los
+ *      pendiente —«Planos» no va hecho si a un área le falta el suyo— y, del
+ *      plano, solo lo vencido o por vencer; en el código, los
  *      puntos junto a la OT, arriba, y al final la tarjeta, con el plano de cada
  *      área contra el día en que lo necesita. Lo esperado sale de las tablas, no
  *      de la función.
@@ -187,6 +188,11 @@ async function esperadoDeLasTablas() {
   }
   return por
 }
+/** Los puntos como los pinta la pantalla: con un plano cargado, «Planos» no va hecho si a un área le falta el suyo (al supervisor, si es la suya). */
+function puntosEsperados(c, areas = ['MTZ', 'PRD']) {
+  const espera = areas.some((a) => ['VENCIDO', 'PENDIENTE'].includes(c.areas[a]?.situacion))
+  return { ...c.puntos, planos: c.puntos.planos && !espera }
+}
 /** De las áreas dadas, la más urgente, como la pinta la lista: VENCIDO antes que lo por vencer. */
 function urgenteEsperado(c, areas = ['MTZ', 'PRD']) {
   const urg = areas.filter((a) => c.areas[a]?.urgente).sort((a, b) => (c.areas[a].situacion === 'VENCIDO' ? 0 : 1) - (c.areas[b].situacion === 'VENCIDO' ? 0 : 1))
@@ -209,7 +215,7 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
     for (const codigo of CODIGOS) {
       const fila = enPantalla.find((l) => l.codigo === codigo)
       const t = tablas.get(codigo)
-      comprobar(fila && igual(fila.puntos, t.puntos) && igual(fila.compromisos, urgenteEsperado(t)),
+      comprobar(fila && igual(fila.puntos, puntosEsperados(t)) && igual(fila.compromisos, urgenteEsperado(t)),
         `/diseno/${vista}: ${codigo} con los cuatro puntos y solo el plano urgente, como dicen las tablas (${JSON.stringify(fila?.puntos)} ${JSON.stringify(fila?.compromisos)})`)
     }
     // La línea va fuera del enlace: el nombre del enlace no la lleva.
@@ -219,10 +225,11 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
   }
   await ir(pagina, '/diseno/codigo?codigo=SR-101')
   const [tarjeta] = await listas(pagina, '[data-tarjeta-lo-que-debe]')
+  const enSr101 = Object.values(puntosEsperados(tablas.get('SR-101'))).filter(Boolean).length
   comprobar(
-    tarjeta && /4 de 4/.test(tarjeta.texto) && igual(tarjeta.compromisos, todas(tablas.get('SR-101'))) &&
+    tarjeta && tarjeta.texto.includes(`${enSr101} de 4`) && igual(tarjeta.compromisos, todas(tablas.get('SR-101'))) &&
       /Plano de Maestranza: lo necesita el .*, cuando empieza Habilitado: Chasis y piso; se subió el .*Subido 3 días tarde/.test(tarjeta.texto),
-    `el código SR-101 en Diseño dice «4 de 4», las dos áreas y el plano de Maestranza 3 días tarde («${tarjeta?.texto.slice(0, 200)}»)`)
+    `el código SR-101 en Diseño dice «${enSr101} de 4», las dos áreas y el plano de Maestranza 3 días tarde («${tarjeta?.texto.slice(0, 200)}»)`)
   // Las pestañas arriba, lo que falta junto a la OT, la sección y, al final, la tarjeta (2026-12-23).
   const orden = await pagina.evaluate(() => {
     const partes = ['nav[aria-label^="Secciones del código"]', '[data-la-unidad]', '[data-seccion]', '#ficha-tecnica', '[data-tarjeta-lo-que-debe]'].map((s) => document.querySelector(s))
@@ -254,7 +261,7 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
   const enPantalla = await listas(pagina)
   for (const codigo of CODIGOS) {
     const fila = enPantalla.find((l) => l.codigo === codigo)
-    comprobar(fila && igual(fila.puntos, tablas.get(codigo).puntos), `Códigos internos: ${codigo} con sus cuatro puntos (Administración)`)
+    comprobar(fila && igual(fila.puntos, puntosEsperados(tablas.get(codigo))), `Códigos internos: ${codigo} con sus cuatro puntos (Administración)`)
   }
   comprobar(!enPantalla.some((l) => ['OFICINA', 'PLANTA', 'TODOS LOS ACTIVOS'].includes(l.codigo)), 'ni la oficina ni la planta llevan la lista')
   comprobar((await pagina.getByText('Diseño todavía no cargó planos ni etapas').count()) === 0,
@@ -276,7 +283,7 @@ comprobar(tablas.get('SR-101')?.areas.MTZ.situacion === 'TARDE' && tablas.get('S
   for (const codigo of ['SR-101', 'SR-102']) {
     const fila = enPantalla.find((l) => l.codigo === codigo)
     const t = tablas.get(codigo)
-    comprobar(fila && igual(fila.puntos, t.puntos) && igual(fila.compromisos, urgenteEsperado(t, ['MTZ'])),
+    comprobar(fila && igual(fila.puntos, puntosEsperados(t, ['MTZ'])) && igual(fila.compromisos, urgenteEsperado(t, ['MTZ'])),
       `Planos y etapas: el supervisor de Maestranza ve los cuatro puntos de ${codigo} y, del plano, solo lo urgente de su área (${JSON.stringify(fila?.compromisos)})`)
   }
   comprobar(enPantalla.length > 0 && enPantalla.every((l) => l.codigo), 'cada tarjeta de código lleva su lista')

@@ -58,7 +58,8 @@ const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const ANCHOS = (process.env.ANCHOS ?? '1440,390').split(',').map(Number)
 const NUMERO = '0004-2026' // la OT de la demostración que se entrega
-const PLACA = 'G9K284' // su vehículo
+const PLACA = 'G9K284' // su vehículo, como lo guarda la base
+const PLACA_A_LA_VISTA = 'G9K-284' // y como lo escribe la pantalla
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -683,7 +684,7 @@ async function elCaminoNuevo(ancho) {
   // Requerimientos pide la revisión de la salida.
   const req = await sesion('requerimientos', ancho)
   await ir(req, '/vehiculos')
-  await req.getByRole('link', { name: PLACA }).locator('visible=true').first().click()
+  await req.getByRole('link', { name: PLACA_A_LA_VISTA }).locator('visible=true').first().click()
   await req.waitForURL(/vehiculos\/[0-9a-f-]{36}/, { timeout: 30000 })
   await conReact(req)
   const PEDIDO = 'Sale la plataforma entregada: revisar que la factura esté cobrada.'
@@ -734,7 +735,7 @@ async function elCaminoNuevo(ancho) {
 
   // Requerimientos marca la salida, con su foto.
   await ir(req, '/vehiculos')
-  const fila = req.locator('tr', { hasText: PLACA })
+  const fila = req.locator('tr', { hasText: PLACA_A_LA_VISTA })
   await fila.waitFor({ timeout: 30000 })
   comprobar((await fila.getByText('Puede salir', { exact: true }).locator('visible=true').count()) >= 1, 'el vehículo figura «Puede salir»')
   await fila.getByRole('button', { name: 'Marcar salida' }).locator('visible=true').click()

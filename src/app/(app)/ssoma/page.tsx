@@ -686,7 +686,7 @@ function FilaAccion({
         <Link
           href={href}
           className={cn(
-            'inline-flex min-h-11 items-center text-sm font-medium text-texto hover:text-acento hover:underline sm:min-h-0',
+            'inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0',
             a.estado === 'ANULADA' && 'text-texto-suave line-through',
           )}
         >

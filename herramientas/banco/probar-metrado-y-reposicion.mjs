@@ -96,7 +96,13 @@ await consulta(
    values (gen_random_uuid(), 'INGRESO', $1, 30, 'INGRESO_GENERAL', $2, $3)`,
   [plancha.id, `GR ${SUFIJO}`, ids[CUENTAS.almacen]],
 )
-// El disco, bajo un mínimo de 20, sin compra por mayor.
+// El disco, con 5 en el kardex y bajo un mínimo de 20, sin compra por mayor.
+// Sin ningún movimiento saldría en «Sin contar todavía», no en «Por reponer».
+await consulta(
+  `insert into movimientos_materiales (id, tipo, material_id, cantidad, origen, documento_referencia, registrado_por)
+   values (gen_random_uuid(), 'INGRESO', $1, 5, 'INGRESO_GENERAL', $2, $3)`,
+  [disco.id, `GR ${SUFIJO}`, ids[CUENTAS.almacen]],
+)
 await consulta(`update materiales set stock_minimo = 20, compra_por_mayor = null where id = $1`, [disco.id])
 
 await como('diseno')
@@ -323,7 +329,8 @@ try {
   await abrir(alm.pagina, `${BASE}/almacen/reposicion`)
   const deDisco = () => alm.pagina.locator(`tr[data-material]`, { hasText: disco.descripcion }).first()
   let texto = limpio(await deDisco().innerText().catch(() => ''))
-  comprobar(texto.includes('Bajo el mínimo') && texto.includes('Sin mínimo') === false, `el disco sale por reponer: «${texto.slice(0, 200)}»`)
+  // En «Por reponer» todas están bajo su mínimo: la fila no lo repite.
+  comprobar(texto !== '' && !/Sin mínimo|Sin contar|Bajo el mínimo/.test(texto), `el disco sale por reponer, sin insignia: «${texto.slice(0, 200)}»`)
   const cambiar = deDisco().getByRole('button', { name: `Cambiar el mínimo de ${disco.descripcion}` })
   await hidratado(cambiar)
   await cambiar.click()

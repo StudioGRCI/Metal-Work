@@ -110,8 +110,9 @@ const puesto = {
       pasos: [
         'En **Órdenes de servicio**, toca [[Nueva orden de servicio]].',
         'Elige el proveedor, escribe qué se hace, el código interno, el monto y la detracción.',
+        'Si el proveedor no cobra IGV (caja chica sin comprobante, boleta del RUS o recibo por honorarios), quita la marca de [[Lleva IGV]]: el total es el monto y no hay detracción.',
         'Gerencia la aprueba. Márcala [[En ejecución]] cuando empieza y [[Conforme]] cuando vuelve bien: con la conformidad, Tesorería puede pagarla.',
-        'Si te equivocaste, corrígelo con [[Código y detracción]]: el código, antes de la conformidad; la detracción, hasta que Tesorería la deposite o pague la orden.',
+        'Si te equivocaste, corrígelo con [[Corregir]], en la fila de la orden: el código, antes de la conformidad; la detracción, hasta que Tesorería la deposite o pague la orden; la marca de IGV, también después de pagada si no se depositó detracción.',
       ],
     },
     {

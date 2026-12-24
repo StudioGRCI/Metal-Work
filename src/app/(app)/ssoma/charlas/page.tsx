@@ -227,7 +227,7 @@ function FilaCharla({ charla: c }: { charla: CharlaSsoma }) {
         <Link
           href={`/ssoma/charlas/${c.id}`}
           className={cn(
-            'mt-1 inline-flex min-h-11 items-center text-sm font-medium text-texto hover:text-acento hover:underline sm:min-h-0',
+            'mt-1 inline-flex min-h-11 items-center text-sm font-medium text-acento hover:underline sm:min-h-0',
             anulada && 'text-texto-suave line-through',
           )}
         >

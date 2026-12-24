@@ -24,7 +24,7 @@ function llegada(grupo: DxfDeCodigo[]) {
  * Los DXF de un código para el corte (migración 20261106100000): qué traen, cada
  * pieza dibujada —al tocarla se ve en grande (`VisorDeArchivos`)—, su descarga
  * con su nombre y cuándo se subió. Los que Diseño
- * subió juntos van bajo una sola descripción. Diseño pone en `acciones` el
+ * subió juntos van bajo una sola descripción y, si son muchos, plegados. Diseño pone en `acciones` el
  * botón para quitarlo; Maestranza solo los descarga. Diseño
  * pasa `lecturas`: quién subió cada envío y si cada área leyó su aviso.
  */
@@ -68,13 +68,16 @@ export function ListaDxf({
               </div>
             </div>
           )}
-          {/* Se pasa de una pieza a otra sin salir del visor, también a las que están plegadas. */}
+          {/* Se pasa de una pieza a otra sin salir del visor. */}
           <div className="mt-2" data-visor-grupo={grupo[0].descripcion}>
-            <Piezas archivos={grupo.slice(0, A_LA_VISTA)} acciones={acciones} />
-            {grupo.length > A_LA_VISTA && (
-              <Pliegue titulo={`Ver ${grupo.length - A_LA_VISTA === 1 ? 'el que falta' : `los ${grupo.length - A_LA_VISTA} que faltan`}`}>
-                <Piezas archivos={grupo.slice(A_LA_VISTA)} acciones={acciones} />
+            {grupo.length > A_LA_VISTA ? (
+              // Sin caja: el marco le quitaba 26 px al nombre, que en el teléfono ya va en dos renglones.
+              // El lector oye de qué envío es: con varios, los pliegues decían lo mismo.
+              <Pliegue titulo={<>Ver los {grupo.length} archivos<span className="sr-only"> de {grupo[0].descripcion}</span></>}>
+                <Piezas archivos={grupo} acciones={acciones} />
               </Pliegue>
+            ) : (
+              <Piezas archivos={grupo} acciones={acciones} />
             )}
           </div>
         </li>
@@ -84,8 +87,12 @@ export function ListaDxf({
   )
 }
 
-/** Cuántas piezas de un envío se ven sin abrir el pliegue: con 48, la página de Maestranza medía 6 000 px en el teléfono. */
-const A_LA_VISTA = 6
+/**
+ * Hasta cuántas piezas de un envío van a la vista; con más, el envío va plegado:
+ * los 48 de un código llenaban media página de Planos y las etapas del siguiente
+ * quedaban al fondo. Qué es, cuántos trae y quién lo leyó se ven sin abrirlo.
+ */
+const A_LA_VISTA = 5
 
 function Piezas({ archivos, acciones }: { archivos: DxfDeCodigo[]; acciones?: (d: DxfDeCodigo) => ReactNode }) {
   return (

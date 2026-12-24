@@ -2,8 +2,8 @@
  * Clic real sobre «Por decidir» (plan 12, entrega 12.1): lo que espera a
  * Gerencia, reunido. Con la cuenta de cada puesto, nunca ADMIN:
  *
- *   1. Gerencia ve los seis grupos —cotizaciones, compras y servicios, pagos
- *      detenidos, reportes diarios, trabajos sin orden y cierre de códigos—,
+ *   1. Gerencia ve sus grupos —cotizaciones, órdenes de trabajo por aprobar,
+ *      compras y servicios, pagos detenidos, reportes diarios, trabajos sin orden y cierre de códigos—,
  *      cada uno con las filas que da la base con su sesión, lo más antiguo
  *      primero y con sus días. No hay ningún botón que apruebe: cada fila es un
  *      enlace a su pantalla, y el de la compra cae en su tarjeta.
@@ -188,6 +188,7 @@ let unidadPrestada = null
 // ------------------------------------------------ lo que da la base con la sesión de Gerencia
 const esperados = {
   cotizaciones: (await comoCuenta('gerencia', `select numero from public.v_cotizaciones_pdf where estado = 'POR_REVISAR'`)).length,
+  ordenes: (await comoCuenta('gerencia', `select 1 from public.ordenes_trabajo where estado = 'BORRADOR' and not abierta_en_taller`)).length,
   compras: (await comoCuenta('gerencia', `select 1 from public.documentos_por_aprobar() where aprobacion = 'POR_APROBAR'`)).length,
   reportes: (await comoCuenta('gerencia', `select 1 from public.reportes_diarios where anulado_en is null and observado_en is null and visto_gerencia_en is null`)).length,
   trabajos: (await comoCuenta('gerencia', `select 1 from public.v_flota_avance_diario where revision = 'PENDIENTE'`)).length,
@@ -294,7 +295,7 @@ try {
   comprobar(new RegExp(`${total} decisiones te esperan`).test(descripcion ?? ''), `Gerencia: arriba dice ${total} decisiones, sin contar la factura detenida`)
   comprobar(/1 factura espera una de esas compras/.test(descripcion ?? ''), 'Gerencia: la factura detenida se dice aparte')
   const listaReportes = await pagina.locator('[data-grupo-por-decidir="reportes"] a', { hasText: 'Ver la lista' }).getAttribute('href')
-  comprobar(/estado=falta-gerencia/.test(listaReportes ?? '') && /mes=\d{4}-\d{2}/.test(listaReportes ?? ''), `Gerencia: la lista de reportes abre lo que falta de Gerencia en el mes del más antiguo (${listaReportes})`)
+  comprobar(listaReportes === '/reportes-diarios', `Gerencia: la lista de reportes abre los que esperan su visto, de cualquier mes (${listaReportes})`)
   // El menú: primera en «Por aprobar».
   const primera = await pagina.locator('nav a[href="/por-decidir"]').first()
   comprobar((await primera.count()) === 1, 'Gerencia: «Por decidir» está en su menú')

@@ -120,7 +120,7 @@ const leerFilas = (pagina) =>
         ? mandos.reduce((suma, m) => suma + m.getBoundingClientRect().width, 0) + 8 * (mandos.length - 1) <= acciones.getBoundingClientRect().width
         : true
       const montos = [...tr.querySelectorAll('td, td *')].filter(
-        (el) => visible(el) && el.children.length === 0 && /(sin IGV|total)$/.test(el.textContent.trim()),
+        (el) => visible(el) && el.children.length === 0 && /(sin IGV|no lleva IGV|total)$/.test(el.textContent.trim()),
       ).length
       const textoMandos = mandos.map((m) => m.textContent.replace(/\s+/g, ' ').trim())
       const ultimo = mandos.at(-1)
@@ -166,7 +166,7 @@ const CASOS = [
   // «Documentos» (su visor); con seis mandos no caben en dos sin quitarle la columna a la orden.
   { puesto: 'logistica', ruta: '/compras/ordenes', nombre: 'Órdenes de compra', monto: true, maxRenglones: 3 },
   // La OS emitida lleva seis: «En ejecución», «Conforme», «Adjuntar documento»,
-  // «Código y detracción», «PDF» y «Anular». Antes, uno por renglón.
+  // «Corregir», «PDF» y «Anular». Antes, uno por renglón.
   { puesto: 'logistica', ruta: '/compras/servicios', nombre: 'Órdenes de servicio', monto: true, maxRenglones: 3, anular: true },
   // Dos: desde #376 el de Logística lleva «Sumar a Administración», y desde #388 baja de renglón en vez de cortarse.
   { puesto: 'logistica', ruta: '/proveedores', nombre: 'Proveedores', monto: false, maxRenglones: 2 },
@@ -177,7 +177,8 @@ const CASOS = [
   { puesto: 'almacen', ruta: '/requerimientos/atencion', nombre: 'Atención (Almacén)', monto: false, maxRenglones: 2 },
   { puesto: 'logistica', ruta: '/requerimientos/atencion', nombre: 'Atención (Logística)', monto: false, maxRenglones: 2, unPrimario: true },
   // Reposición lleva un solo botón por fila («Cambiar»): se mira que sea ficha.
-  { puesto: 'almacen', ruta: '/almacen/reposicion', nombre: 'Reposición', monto: false, maxRenglones: 1, sinRenglon: true },
+  // En «Todos»: «Por reponer» puede salir vacía si nada con kardex falta.
+  { puesto: 'almacen', ruta: '/almacen/reposicion?vista=todos', nombre: 'Reposición', monto: false, maxRenglones: 1, sinRenglon: true },
   { puesto: 'mantenimiento', ruta: '/equipos', nombre: 'Equipos (Mantenimiento)', monto: false, maxRenglones: 1 },
   { puesto: 'almacen', ruta: '/equipos', nombre: 'Equipos (Almacén)', monto: false, maxRenglones: 1 },
 ]
@@ -230,7 +231,7 @@ try {
         // Antes, entre 768 y 1279, un botón por renglón (revisión de diseño).
         const apilados = conMandos.filter((f) => f.mandos.length >= 3 && f.renglones >= f.mandos.length)
         comprobar(apilados.length === 0, `${caso.nombre} 1024: ninguna fila de tres o más botones con uno por renglón (${apilados.map((f) => `${f.texto}: ${f.renglones}`).join(' | ')})`)
-        await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\//g, '_')}-${caso.puesto}-1024.png`) })
+        await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\W/g, '_')}-${caso.puesto}-1024.png`) })
       }
       if (caso.unPrimario) {
         // «Generar OC» y «Lo estoy comprando» juntos: uno solo es primario.
@@ -266,7 +267,7 @@ try {
         // «Entregar con faltante» suman más que los 356 px de la ficha.
         const apilados = conMandos.filter((f) => f.mandos.length >= 2 && f.renglones >= f.mandos.length && f.cabrian)
         comprobar(apilados.length === 0, `${caso.nombre} 390: ninguna fila con sus botones uno debajo del otro (${apilados.map((f) => f.texto).join(' | ')})`)
-        await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\//g, '_')}-390.png`), fullPage: true })
+        await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\W/g, '_')}-390.png`), fullPage: true })
       }
       // En el monitor el monto va en su columna, bajo «Monto total» (OC) o «Monto
       // sin IGV» (OS); en la ficha, con su «total» o su «sin IGV» al lado.
@@ -280,7 +281,7 @@ try {
         comprobar(conAnular.every((f) => f.ultimoEsAnular && f.anularSinBorde), `${caso.nombre} ${w}: «Anular» va al final y sin borde`)
       }
       comprobar(errores.length === 0, `${caso.nombre} ${w}: sin errores en la consola${errores.length ? ` (${errores[0]})` : ''}`)
-      if (w === 1440) await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\//g, '_')}-1440.png`) })
+      if (w === 1440) await pagina.screenshot({ path: join(CAPTURAS, `orden-logistica-${caso.ruta.replace(/\W/g, '_')}-1440.png`) })
       await contexto.close()
     }
   }

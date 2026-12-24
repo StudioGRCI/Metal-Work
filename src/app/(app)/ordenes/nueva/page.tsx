@@ -34,7 +34,7 @@ export default async function PaginaNuevaOrden({ searchParams }: PageProps<'/ord
       <EncabezadoPagina
         migas={[{ titulo: 'Órdenes de trabajo', ruta: '/ordenes' }, { titulo: 'Sin cotización' }]}
         titulo="Orden sin cotización"
-        ayuda="Para una reparación, una garantía o un trabajo que no salió de una cotización. Se hace aquí mismo: el número sale de la serie y el sistema arma su PDF con la ficha, sin precios; si pasa algo, se puede subir el PDF de su papel con su número. La de una cotización se crea desde «Cotización». Nace en borrador y Gerencia la aprueba; recién ahí se generan sus etapas."
+        ayuda="Para una reparación, una garantía o un trabajo que no salió de una cotización. Se hace aquí mismo: el número sale de la serie y el sistema arma su PDF con la ficha, sin precios; si pasa algo, se puede subir el PDF de su papel con su número. La de una cotización se crea desde «Cotización». Nace por aprobar: Gerencia la aprueba, y recién ahí se generan sus etapas."
       />
       {/* El aviso del reclamo sin efecto lo pinta el formulario: al registrarse la
           OT la página se repinta, y no debe decir «nace sin él» junto a «quedó registrada». */}
