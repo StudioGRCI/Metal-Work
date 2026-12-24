@@ -74,11 +74,11 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "La regla veinticuatro sigue frenando",
+      "rotulo": "La regla veinticuatro ya avisa",
       "tomas": [{ "captura": "06-regla-24", "resalte": "regla" }],
       "frases": [
-        "Una sola sigue frenando hasta su propia entrega: la veinticuatro, de Tesorería y Contabilidad.",
-        "La pantalla lo dice debajo de la regla."
+        "La veinticuatro, de Tesorería y Contabilidad, ya no frena.",
+        "Tesorería paga a cuenta sin esperar la factura, y la factura del proveedor lo descuenta sola."
       ]
     },
     {

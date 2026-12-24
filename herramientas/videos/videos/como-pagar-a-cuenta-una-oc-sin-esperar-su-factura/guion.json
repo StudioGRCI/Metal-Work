@@ -1,0 +1,118 @@
+{
+  "id": "como-pagar-a-cuenta-una-oc-sin-esperar-su-factura",
+  "tarea": "Cómo pagar a cuenta una OC sin esperar su factura",
+  "puesto": "Tesorería",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, Contabilidad, Cuentas por pagar, Pagar a cuenta, OC, voucher, anticipo, Facturas por pagar.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga al proveedor **sin esperar la factura**",
+      "frases": ["Paga al proveedor que pide adelanto, sin esperar a que Contabilidad registre su factura."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La OC con factura esperaba a Contabilidad", "Sin factura registrada, no se pagaba"],
+      "ahora": { "captura": "04-reparto", "resalte": ["queda"], "puntos": ["Pagas a cuenta, con voucher", "Ves antes adónde va el pago"] },
+      "frases": [
+        "Antes, la OC con factura esperaba a que Contabilidad la registrara.",
+        "Ahora la pagas a cuenta, y antes de pagar ves adónde va ese dinero."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Cuentas por pagar",
+      "tomas": [{ "captura": "01-entrada", "resalte": ["entrada", "seccion"] }],
+      "frases": [
+        "Entra a Cuentas por pagar.",
+        "Abajo están las OC con factura que Contabilidad todavía no registra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Pagar a cuenta»",
+      "tomas": [
+        { "captura": "02-oc", "resalte": "oc" },
+        { "captura": "02-oc", "resalte": "pagar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cada una es de contado y ya está aprobada.",
+        "En la que tienes que pagar, toca Pagar a cuenta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira qué factura lo toma",
+      "tomas": [{ "captura": "03-ventana", "resalte": "toman" }],
+      "frases": [
+        "Si el proveedor ya tiene una factura con saldo, la ventana te lo dice antes.",
+        "Lo que pagues se descuenta primero de ella."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe el importe",
+      "tomas": [
+        { "captura": "04-reparto", "resalte": "reparto" },
+        { "captura": "04-reparto", "resalte": "queda", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Al escribir el importe, ves cuánto toma esa factura.",
+        "Y cuánto queda a cuenta, para la próxima factura del proveedor."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Voucher, motivo y registrar",
+      "tomas": [
+        { "captura": "05-datos", "resalte": "motivo" },
+        { "captura": "05-datos", "resalte": "registrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pon la operación, la cuenta, el voucher y por qué no esperas la factura.",
+        "Toca Registrar. El egreso sale solo en la caja diaria."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La OC dice adónde fue",
+      "tomas": [{ "captura": "06-adonde", "resalte": "adonde" }],
+      "frases": [
+        "La OC dice de qué factura se descontó, y cuánto sigue a cuenta.",
+        "Contabilidad recibe el aviso para registrar su factura."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La factura dice de qué OC salió",
+      "tomas": [{ "captura": "07-factura", "resalte": ["factura", "anticipo"] }],
+      "frases": [
+        "Y la factura que lo tomó dice Anticipo descontado, con la OC que lo pagó."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El proveedor despacha a tiempo", "Nada se paga dos veces"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el proveedor despacha a tiempo, sin esperar a otra área.",
+        "Y nada se paga dos veces: la factura que lo toma ya lo trae descontado.",
+        "El sistema te muestra adónde va cada pago; tú decides cuánto pagar."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Pagar a cuenta en la OC", "Mira qué factura lo toma", "Voucher y motivo"],
+      "frases": [
+        "En resumen.",
+        "Uno: en Cuentas por pagar, toca Pagar a cuenta en la OC.",
+        "Dos: mira qué factura lo toma y cuánto queda a cuenta.",
+        "Tres: registra con el voucher y el motivo."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "id": "como-registrar-la-factura-de-una-oc-pagada-a-cuenta",
+  "tarea": "Cómo registrar la factura de una OC pagada a cuenta",
+  "puesto": "Contabilidad",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, Tesorería, Adquisiciones, OC, a cuenta, anticipo, Registrar comprobante, Anticipo descontado.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "La factura **descuenta sola** lo pagado a cuenta",
+      "frases": ["Registra la factura de una OC pagada a cuenta, sin restar nada a mano."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Tesorería esperaba tu factura para pagar", "El proveedor no cobraba sin ella"],
+      "ahora": { "captura": "03-total", "resalte": ["aviso"], "puntos": ["Tesorería paga a cuenta", "Tu factura lo descuenta sola"] },
+      "frases": [
+        "Antes, Tesorería esperaba tu factura para pagarle al proveedor.",
+        "Ahora puede pagar a cuenta, y tu factura descuenta ese dinero sola al registrarla."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira la OC en Adquisiciones",
+      "tomas": [{ "captura": "01-entrada", "resalte": ["entrada", "sin"] }],
+      "frases": [
+        "Entra a Adquisiciones.",
+        "La OC dice cuánto de lo pagado a cuenta sigue sin descontar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Marca la OC de la factura",
+      "tomas": [
+        { "captura": "02-oc", "resalte": "orden" },
+        { "captura": "02-oc", "resalte": "aviso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En el comprobante nuevo, marca la OC de la factura.",
+        "El aviso amarillo te dice cuánto le pagaron a cuenta y de qué OC salió."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe el número y el total",
+      "tomas": [
+        { "captura": "03-total", "resalte": ["numero", "total"] },
+        { "captura": "03-total", "resalte": "aviso", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Escribe el número, la fecha y el total con IGV, como siempre.",
+        "Antes de registrar, ves cuánto descuenta y cuánto le queda por pagar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Adjunta el PDF y registra",
+      "tomas": [
+        { "captura": "04-registrar", "resalte": "archivo" },
+        { "captura": "04-registrar", "resalte": "registrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Adjunta el PDF de la factura.",
+        "Toca Registrar comprobante."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La factura dice de qué OC salió",
+      "tomas": [{ "captura": "05-registrada", "resalte": ["factura", "anticipo"] }],
+      "frases": [
+        "La factura sale con su saldo ya descontado.",
+        "Y dice Anticipo descontado, con la OC que lo pagó y su voucher."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Tesorería no te espera", "Nada se paga dos veces"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque Tesorería ya no espera tu factura para pagarle al proveedor.",
+        "Y nada se paga dos veces: lo pagado a cuenta se descuenta solo, con su voucher a la vista.",
+        "El sistema te muestra cuánto descuenta; tú revisas que la factura calce."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Marca la OC de la factura", "Lee el aviso amarillo", "Registra como siempre"],
+      "frases": [
+        "En resumen.",
+        "Uno: marca la OC de la factura.",
+        "Dos: lee el aviso amarillo, que dice cuánto descuenta.",
+        "Tres: registra la factura como siempre."
+      ]
+    }
+  ]
+}

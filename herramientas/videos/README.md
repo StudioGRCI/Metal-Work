@@ -588,6 +588,29 @@ por puesto, en este orden sobre un banco recién preparado:
   precio, no faltaría nada. El `finally` quita la salida y la valorización, pero el alta de la
   valorización queda en `audit_log` del banco, como cualquier prueba; se va al preparar el banco.
 
+### Los de la regla 24: pagar a cuenta sin esperar la factura (entrega 24C)
+
+La regla 24 (PR 434 y 472) dejó que Tesorería pague a cuenta la OC de contado con factura que
+Contabilidad todavía no registra: es un anticipo del proveedor, y lo toma la primera factura suya con
+saldo, de esa OC o de otra. Un video por puesto, en este orden y sobre un mismo banco recién preparado:
+
+| Video (puesto) | Banco |
+| --- | --- |
+| `como-pagar-a-cuenta-una-oc-sin-esperar-su-factura` (Tesorería) | recién preparado; deja la OC con dinero a cuenta y su `caso.json` |
+| `como-registrar-la-factura-de-una-oc-pagada-a-cuenta` (Contabilidad) | detrás del anterior; lee su `caso.json` y deja la factura registrada |
+
+- La OC y las facturas se buscan en la base, con la sesión de Tesorería: un proveedor con dos facturas
+  con saldo y una OC con factura sin pagar. Ningún número va escrito, porque la serie de la
+  demostración es la de producción.
+- Fuera de cámara, Tesorería paga entera con su sesión la factura más nueva del proveedor, para que la
+  otra tome solo parte de los 600 que se pagan a cuenta y el resto quede para la factura que registra
+  Contabilidad. Se declaran los 600, lo que toma la factura y lo que queda; en el de Contabilidad, el
+  total de la OC, lo que queda a cuenta y lo que falta pagar.
+- La factura de Contabilidad es inventada (número corto y PDF de `pdfConTexto`); en el banco el lector
+  no corre y el formulario dice «No se pudo leer la factura», así que se escribe a mano. De contado,
+  el vencimiento es el mismo día de la emisión.
+- `como-consultar-las-reglas-entre-areas` se rehízo con esta entrega: la regla 24 ya avisa.
+
 ### Los de la orden de pago de tributos
 
 La orden de pago de tributos (PR 413) pasa por tres puestos: Contabilidad la emite, Gerencia la aprueba
