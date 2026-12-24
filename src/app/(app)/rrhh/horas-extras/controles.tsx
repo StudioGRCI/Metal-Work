@@ -84,12 +84,13 @@ export function DecidirExtras({
   }
   if (dice)
     return (
-      <div className="flex md:justify-end" data-decidida={dice.estado ?? ''}>
+      // En el teléfono llena el sitio de los botones: el segundo toque cae en el aviso y no le quita el cursor.
+      <div className="flex min-h-11 md:min-h-0 md:justify-end" data-decidida={dice.estado ?? ''}>
         <AvisoEnfocado
           soloSiQuedoSuelto
           sinQuitarloAOtroAviso={dice.texto === null}
           sinMoverLaPagina
-          className={cn('text-xs sm:text-sm md:text-right', (dice.texto === null || dice.cambio) && 'text-texto')}
+          className={cn('flex w-full items-center text-xs sm:text-sm md:block md:w-auto md:text-right', (dice.texto === null || dice.cambio) && 'text-texto')}
         >
           {comoQuedaron(dice)}
         </AvisoEnfocado>
