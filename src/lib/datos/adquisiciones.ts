@@ -26,6 +26,19 @@ const esquemaOrdenes = z.array(
     referencia: z.string(),
     moneda: z.string(),
     total: z.coerce.number(),
+    /** El total sin lo que Logística dijo que ya no llega: contra eso se mira si la factura calza (migración 20270122100500). */
+    se_paga: z.coerce.number().optional(),
+    /** De esta OC no llegó todo, y sus facturas y boletas pasan o pueden pasar de lo que sí llegó. */
+    no_llego_todo: z.boolean().optional(),
+    cobra_de_mas: z.boolean().optional(),
+    /** De la que no llegó todo: lo que falta facturar de lo que sí llegó, y si lo facturado ya pasa de eso. */
+    falta_facturar: z.coerce.number().nullish(),
+    facturado_pasa: z.boolean().optional(),
+    /** Algo suyo se le devolvió al proveedor sin reposición, y la factura tiene una nota de crédito que no es por lo que no llegó. */
+    con_devuelto: z.boolean().optional(),
+    con_otra_nota: z.boolean().optional(),
+    /** La factura ya tiene su nota de crédito por lo que no llegó. */
+    con_su_nota: z.boolean().optional(),
     sin_precio: z.boolean(),
     con_factura: z.boolean(),
     numero_ot: z.string().nullable(),
@@ -74,8 +87,10 @@ export type CompraSinFactura = {
   orden_id: string | null
   creado_en: string
   en_borrador: boolean
-  /** Lo que ya está facturado de ella en facturas que la cubren en parte (migración 20261016701000). */
+  /** Lo que ya está facturado de ella en facturas que la cubren en parte (migración 20261016701000), sin `notas`. */
   facturado: number
+  /** Las notas de crédito de esas facturas por lo que no llegó: eso ya no está facturado (migración 20270122100500). */
+  notas: number
   /** Las facturas registradas que ya la cubren en parte. */
   facturas: string[]
   /** El RUC de su proveedor en el padrón: la factura se liga solo a las OC de su RUC (migración 20261022170000). */
@@ -115,7 +130,7 @@ export async function comprasSinFactura(): Promise<CompraSinFactura[]> {
   const facturadoDe = new Map(
     (facturadas.data ?? []).flatMap((f) =>
       f.orden_compra_id
-        ? [[f.orden_compra_id, { facturado: Number(f.facturado ?? 0), facturas: esquemaFacturadas.catch([]).parse(f.facturas).map((x) => x.numero_documento) }] as const]
+        ? [[f.orden_compra_id, { facturado: Math.round((Number(f.facturado ?? 0) - Number(f.notas ?? 0)) * 100) / 100, notas: Number(f.notas ?? 0), facturas: esquemaFacturadas.catch([]).parse(f.facturas).map((x) => x.numero_documento) }] as const]
         : [],
     ),
   )
@@ -135,6 +150,7 @@ export async function comprasSinFactura(): Promise<CompraSinFactura[]> {
           creado_en: c.creado_en ?? '',
           en_borrador: Boolean(c.en_borrador),
           facturado: facturadoDe.get(c.orden_compra_id)?.facturado ?? 0,
+          notas: facturadoDe.get(c.orden_compra_id)?.notas ?? 0,
           facturas: facturadoDe.get(c.orden_compra_id)?.facturas ?? [],
           ruc: rucDe.get(c.orden_compra_id) ?? null,
         }]

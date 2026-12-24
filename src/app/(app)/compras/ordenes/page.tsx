@@ -17,6 +17,7 @@ import { HistorialDeCorrecciones } from '@/components/correcciones/historial'
 import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { catalogoDePlanta } from '@/lib/datos/atencion-materiales'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
+import { comprasIncompletas, loQueNoLlego, type NoLlego } from '@/lib/datos/compras-incompletas'
 import { devolucionesPorReponer } from '@/lib/datos/kardex'
 import { cargarOrdenesCompra, preciosAnterioresDeCompras, type OrdenCompraListada, type PrecioAnterior } from '@/lib/datos/logistica'
 import { plazosDeCompras } from '@/lib/datos/plazos-compras'
@@ -25,7 +26,7 @@ import { compraConUnidadPorConfirmar } from '@/lib/datos/reglas-entre-areas'
 import { proveedoresParaCompra } from '@/lib/datos/proveedores'
 import { conSuProveedor } from '@/lib/datos/proveedores-de-materiales'
 import { ocParaDetector } from '@/lib/dominio/adquisiciones'
-import { ORIGEN_COMPRA, puedeIrARecojo, situacionCompra } from '@/lib/dominio/logistica'
+import { cierreDeLaCompra, ORIGEN_COMPRA, puedeIrARecojo, situacionCompra, validacionDeHoy, type Cierre } from '@/lib/dominio/logistica'
 import { FILTRO_ATRASADAS, type PlazoDeCompra } from '@/lib/dominio/plazos'
 import { correccionDeLaFecha, describirRecorridoDeLaOrdenDeCompra, type PasoDelRecorrido } from '@/lib/dominio/recorrido'
 import { comprobantePedido, compraConPdf, condicionDePago } from '@/lib/dominio/proveedores'
@@ -41,10 +42,12 @@ import { EsperanReposicion } from '../../almacen/kardex/devolucion-proveedor'
 import { InsigniaDelPlazo, PlazoDeLaCompra, UltimoMotivo } from '../plazo'
 import { SeguimientoDeLaCompra } from '../seguimiento'
 import { VerTodas } from '../ver-todas'
+import { YaNoLlegan } from '../ya-no-llega'
 
 import { AccionesCompra } from './acciones-compra'
 import { InsigniaDePrecios, PreciosDeAntes } from './precios-de-antes'
 import { NuevaCompraDirecta } from './formulario-directa'
+import { LoQueFalta } from './lo-que-falta'
 import { RecibidaSinEntrega } from './recibida-sin-entrega'
 import { AvisoDelMaterialNuevo, NuevoMaterialDeCompra } from './nuevo-material'
 import { catalogosDeMateriales } from '@/lib/datos/materiales'
@@ -63,7 +66,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
   const emite = compraComoLogistica(perfil)
   const llevaSuRqa = !emite && puede(perfil, 'compras.crear')
   const verAdquisiciones = puede(perfil, 'adquisiciones.ver')
-  const [compras, proveedores, materiales, codigos, catalogoDeAlta, porReponer] = await Promise.all([
+  const [compras, proveedores, materiales, codigos, catalogoDeAlta, porReponer, incompletas] = await Promise.all([
     cargarOrdenesCompra(),
     // Logística elige de su padrón (decisión D6); ADMIN, de todos.
     emite ? proveedoresParaCompra(perfil.rol.codigo === 'ADMIN' ? undefined : 'logistica') : Promise.resolve([]),
@@ -79,11 +82,13 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
       : Promise.resolve(null),
     // Lo que Almacén devolvió al proveedor y espera reposición: Logística dice si ya no viene.
     puede(perfil, ['compras.crear', 'almacen.ver']) ? devolucionesPorReponer() : Promise.resolve([]),
+    // Lo que falta de las que llegaron incompletas: Logística dice lo que ya no viene.
+    emite ? comprasIncompletas() : Promise.resolve([]),
   ])
   // Sin categorías ni unidades no hay alta: se dice, en vez de que el botón desaparezca.
   const altaDeMaterial = catalogoDeAlta && catalogoDeAlta !== 'fallo' ? catalogoDeAlta : null
   const monedaDe = new Map(compras.map((c) => [c.id, c.moneda]))
-  const [correcciones, plazos, recorridos, params, sinEntrega] = await Promise.all([
+  const [correcciones, plazos, recorridos, params, sinEntrega, noLlegan] = await Promise.all([
     correccionesDe('ORDEN_COMPRA', compras.map((c) => c.id), (id) => monedaDe.get(id) ?? null),
     // Cada OC contra la fecha que prometió el proveedor. Si la base no contesta,
     // la lista sale igual, sin plazos, y lo dice arriba.
@@ -100,6 +105,11 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
     searchParams,
     // Lo que Almacén recibió sin la entrega marcada y Logística no revisó (regla 18).
     pasosSinEsperar(REGLAS_DE_COMPRAS.recibirSinEntrega),
+    // Lo que Logística ya cerró. Sin respuesta, la lista sale igual y lo dice arriba.
+    loQueNoLlego(compras.map((c) => c.id)).catch((e: unknown) => {
+      console.error(e)
+      return null
+    }),
   ])
   const esperan = new Set(porReponer.map((d) => d.orden_compra_id))
   // De oficina o de planta, la búsqueda, crédito o contado y las fechas (pedidos 22 y 26 de
@@ -121,6 +131,12 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
         .filter((c) => plazos?.get(c.id)?.atrasada)
         .sort((a, b) => (plazos?.get(b.id)?.dias_atraso ?? 0) - (plazos?.get(a.id)?.dias_atraso ?? 0))
     : filtradas
+  // Con una búsqueda, un apartado o «Atrasadas», solo las que están en esa lista.
+  const recorta = buscando || Boolean(filtros.de) || soloAtrasadas
+  const seVe = new Set(visibles.map((c) => c.id))
+  const porCerrar = (incompletas ?? []).filter((f) => !recorta || seVe.has(f.compraId))
+  const esperanElResto = new Set(porCerrar.map((f) => f.compraId))
+  const cierreDe = (c: OrdenCompraListada) => cierreDeLaCompra(noLlegan?.get(c.id) ?? [], c.lineas)
   // Cada insumo de lo que se ve contra su última compra (pedido 28). Sin respuesta,
   // la lista sale igual y cada fila lo dice bajo su número.
   const precios = await preciosAnterioresDeCompras(visibles.map((c) => c.id)).catch((e: unknown) => {
@@ -134,7 +150,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
   const enPalabras = filtrosEnPalabras({ ...filtros, de: null })
   // Lo que se cuenta arriba es del apartado que se mira: en «De oficina» decía las
   // doce de planta sin comprobante con la lista vacía (auditoría de diseño).
-  const sinComprobante = delApartado.filter((c) => !c.tiene_factura && c.aprobacion !== 'RECHAZADA' && c.aprobacion !== 'ANULADA').length
+  const sinComprobante = delApartado.filter((c) => !c.tiene_factura && c.aprobacion !== 'RECHAZADA' && c.aprobacion !== 'ANULADA' && cierreDe(c) !== 'TODO').length
 
   return (
     <>
@@ -184,6 +200,35 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
             ? 'orden sigue sin su comprobante adjunto (factura, o boleta si es sin factura).'
             : 'órdenes siguen sin su comprobante adjunto (factura, o boleta si es sin factura).'}
         </p>
+      )}
+
+      {incompletas === null && (
+        <p role="status" className="mb-5 text-sm text-aviso">
+          No se pudo leer lo que falta de las compras que llegaron incompletas: recarga la pantalla.
+        </p>
+      )}
+
+      {noLlegan === null && (
+        <p role="status" className="mb-5 text-sm text-aviso">
+          No se pudo leer lo que ya no llega de las compras: las que Logística cerró pueden salir como observadas. Recarga la pantalla.
+        </p>
+      )}
+
+      {/* El aviso va fuera de la tarjeta: cerrado el último material, la tarjeta se va y el aviso se queda. */}
+      {emite && (
+        <ConAvisos>
+          {porCerrar.length > 0 && (
+            <Tarjeta id="incompletas" className="mb-5 scroll-mt-20">
+              <TarjetaCabecera
+                titulo={`Llegaron incompletas · ${esperanElResto.size === 1 ? '1 espera el resto' : `${esperanElResto.size} esperan el resto`}`}
+                ayuda="Cuando llegue, Almacén lo recibe en su Control de compras contra la misma OC. Si el proveedor ya no lo trae, dilo aquí: la OC deja de esperarlo y le llega el aviso a quien lo pidió."
+              />
+              <TarjetaCuerpo>
+                <LoQueFalta faltantes={porCerrar} puedeDejar={emite} />
+              </TarjetaCuerpo>
+            </Tarjeta>
+          )}
+        </ConAvisos>
       )}
 
       {porReponer.length > 0 && (
@@ -369,7 +414,7 @@ export default async function PaginaOrdenesCompra({ searchParams }: { searchPara
               />
             ) : (
               // La OC de un área la recibe el área: el plazo y su seguimiento son de Logística, no le van.
-              visibles.map((c) => <FilaCompra key={c.id} compra={c} precios={precios ? (precios.get(c.id) ?? []) : null} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} recibidaSinEntrega={sinEntrega?.get(c.id)} revisa={emite} />)
+              visibles.map((c) => <FilaCompra key={c.id} compra={c} precios={precios ? (precios.get(c.id) ?? []) : null} plazo={c.area ? undefined : plazos?.get(c.id)} recorrido={recorridos ? (recorridos.get(c.id) ?? []) : null} emite={emite || (llevaSuRqa && esDeUnRqa(c))} verAdquisiciones={verAdquisiciones} correcciones={correcciones.get(c.id)} esperaReposicion={esperan.has(c.id)} recibidaSinEntrega={sinEntrega?.get(c.id)} revisa={emite} noLlego={noLlegan ? noLlegan.get(c.id) : null} cierre={cierreDe(c)} esperaElResto={esperanElResto.has(c.id)} />)
             )}
           </tbody>
         </Tabla>
@@ -395,6 +440,9 @@ function FilaCompra({
   esperaReposicion,
   recibidaSinEntrega,
   revisa,
+  noLlego = [],
+  cierre,
+  esperaElResto,
 }: {
   compra: OrdenCompraListada
   /** `null`: no se pudo comparar con las compras de antes. */
@@ -410,6 +458,12 @@ function FilaCompra({
   recibidaSinEntrega?: PasoSinEsperar
   /** Logística: da por revisada la recepción. */
   revisa: boolean
+  /** Lo que Logística dijo que el proveedor ya no trae de esta OC; `null`: no se pudo leer. */
+  noLlego?: NoLlego[] | null
+  /** Si con eso la OC se cerró con una parte, o sin que llegara nada. */
+  cierre: Cierre
+  /** Le falta una parte: sale en la tarjeta «Llegaron incompletas». */
+  esperaElResto: boolean
 }) {
   // Validada en el almacén, pero Almacén devolvió parte y el proveedor la repone: la tarjeta de arriba dice cuánto.
   const reposicion = esperaReposicion && (
@@ -417,8 +471,17 @@ function FilaCompra({
       <Insignia tono="aviso">Espera reposición</Insignia>
     </a>
   )
+  const resto = esperaElResto && (
+    <a href="#incompletas" className="rounded focus-visible:outline-2 focus-visible:outline-acento">
+      <Insignia tono="aviso">Espera el resto</Insignia>
+    </a>
+  )
   const origen = ORIGEN_COMPRA[c.origen === 'DIRECTA' && c.requerimientos.length > 0 ? 'RQ' : c.origen]
-  const situacion = situacionCompra({ ...c, completa: Boolean(plazo?.completa_en) && !c.observada_entera })
+  // Sin saber qué cerró Logística, la observada se queda observada: no se dice que llegó completa.
+  const validacion = noLlego === null ? c.validacion : validacionDeHoy(c, Boolean(plazo?.completa_en), cierre)
+  const situacion = situacionCompra({ ...c, validacion })
+  // El día que dejó de esperar: lo último que llegó o lo último que se dijo que ya no llega, lo que haya sido después.
+  const cerradaEn = cierre && noLlego ? noLlego.reduce((u, n) => (new Date(n.en) > new Date(u) ? n.en : u), plazo?.completa_en ?? noLlego[0]?.en ?? '') || null : null
   const corregida = correccionDeLaFecha(recorrido)
   // Quién la tiene ahora y hace cuántos días; abierto, cada paso y lo que anotó Logística.
   const historia = (
@@ -458,7 +521,8 @@ function FilaCompra({
           <span className="tabular text-sm font-semibold text-texto">{moneda(c.total, divisa(c.moneda))}</span>
           <span className="text-xs text-texto-suave">total</span>
           <Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>
-          <InsigniaDelPlazo plazo={plazo} />
+          <InsigniaDelPlazo plazo={plazo} cerrada={cierre !== null} />
+          {resto}
           {reposicion}
           <InsigniaDePrecios precios={precios ?? undefined} />
         </div>
@@ -470,7 +534,7 @@ function FilaCompra({
           ) : sinCurso ? (
             <span className="text-xs text-texto-suave">No se paga</span>
           ) : (
-            <span className="text-xs text-texto-suave">{comprobantePendiente(c)}</span>
+            <span className="text-xs text-texto-suave">{comprobantePendiente(c, cierre)}</span>
           )}
           {/* En la ficha, lo que la columna «Comprobante» dice debajo: qué se pidió y qué facturas tiene. */}
           {!sinCurso && <span className="text-xs text-texto-suave">· {comprobante.etiqueta.toLowerCase()}</span>}
@@ -496,15 +560,16 @@ function FilaCompra({
           </p>
         )}
         {/* Lo observado se resuelve leyendo qué anotó Almacén: antes había que buscarlo en el kardex. */}
-        {situacion.tono === 'peligro' && c.validacion === 'OBSERVADO' && c.observaciones.length > 0 && (
+        {(validacion === 'OBSERVADO' || cierre) && c.observaciones.length > 0 && (
           <p className="mt-1 text-xs text-texto-suave" data-observado-por-almacen>
             <span className="font-medium text-texto">Almacén anotó:</span> {c.observaciones.join(' · ')}
           </p>
         )}
+        <YaNoLlegan noLlego={noLlego ?? undefined} className="mt-1" />
         <p className="text-xs text-texto-suave xl:hidden">Para {para || '—'}</p>
         {recibidaSinEntrega && <RecibidaSinEntrega compraId={c.id} nombre={c.nombre} paso={recibidaSinEntrega} revisa={revisa} />}
         {/* En el teléfono el plazo va aquí, con el resto de la fila. */}
-        <PlazoDeLaCompra plazo={plazo} corregida={corregida} className="mt-1 md:hidden" />
+        <PlazoDeLaCompra plazo={plazo} corregida={corregida} cerrada={cerradaEn} className="mt-1 md:hidden" />
         <UltimoMotivo pasos={recorrido} className="mt-1 md:hidden" />
         <HistorialDeCorrecciones correcciones={correcciones} />
         <PreciosDeAntes precios={precios} className="mt-1" />
@@ -516,11 +581,12 @@ function FilaCompra({
       <TD className="hidden md:table-cell">
         <div className="flex flex-wrap gap-1">
           <Insignia tono={situacion.tono}>{situacion.etiqueta}</Insignia>
-          <InsigniaDelPlazo plazo={plazo} />
+          <InsigniaDelPlazo plazo={plazo} cerrada={cierre !== null} />
+          {resto}
           {reposicion}
           <InsigniaDePrecios precios={precios ?? undefined} />
         </div>
-        <PlazoDeLaCompra plazo={plazo} corregida={corregida} className="mt-1" />
+        <PlazoDeLaCompra plazo={plazo} corregida={corregida} cerrada={cerradaEn} className="mt-1" />
         <UltimoMotivo pasos={recorrido} className="mt-1" />
         {historia}
       </TD>
@@ -530,7 +596,7 @@ function FilaCompra({
         ) : sinCurso ? (
           <span className="text-xs text-texto-suave">No se paga</span>
         ) : (
-          <span className="text-xs text-texto-suave">{comprobantePendiente(c)}</span>
+          <span className="text-xs text-texto-suave">{comprobantePendiente(c, cierre)}</span>
         )}
         {!sinCurso && <p className="text-xs text-texto-suave">{comprobante.etiqueta}</p>}
         {c.facturas.length > 0 && (
@@ -605,8 +671,9 @@ function FilaCompra({
  * Adquisiciones no está «pendiente», solo le falta el PDF en la OC (en
  * Adquisiciones la OC salía pagada y aquí «Factura pendiente», 27/10/2026).
  */
-function comprobantePendiente(c: { con_factura: boolean | null; registradas: string[] }) {
+function comprobantePendiente(c: { con_factura: boolean | null; registradas: string[] }, cierre: Cierre) {
   if (c.registradas.length > 1) return `Facturas ${c.registradas.join(', ')} registradas por Contabilidad · falta anexarlas a la OC`
   if (c.registradas.length === 1) return `Factura ${c.registradas[0]} registrada por Contabilidad · falta anexarla a la OC`
+  if (cierre === 'TODO') return 'No llegó nada: no se espera comprobante'
   return c.con_factura ? 'Factura pendiente' : 'Comprobante pendiente'
 }
