@@ -12,18 +12,18 @@ import { fecha, moneda } from '@/lib/format'
 
 import { confirmarPagoDeBoleta } from './acciones'
 
-const Avisar = createContext<((mensaje: string) => void) | null>(null)
+const Avisar = createContext<((mensaje: string, enDuda?: boolean) => void) | null>(null)
 
 /**
  * Lo anotado, arriba de la lista: en «Pago por confirmar» la fila se va al
  * anotarlo, y con ella el botón que se tocó y lo que dijera a su lado.
  */
 export function ConAvisosDeLoAnotado({ children }: { children: React.ReactNode }) {
-  const [aviso, setAviso] = useState<{ mensaje: string; n: number } | null>(null)
+  const [aviso, setAviso] = useState<{ mensaje: string; enDuda: boolean; n: number } | null>(null)
   return (
-    <Avisar.Provider value={(mensaje) => setAviso((previo) => ({ mensaje, n: (previo?.n ?? 0) + 1 }))}>
+    <Avisar.Provider value={(mensaje, enDuda = false) => setAviso((previo) => ({ mensaje, enDuda, n: (previo?.n ?? 0) + 1 }))}>
       {aviso && (
-        <AvisoEnfocado key={aviso.n} className="mb-3 rounded-[var(--radius-base)] border border-borde bg-superficie px-3 py-2">
+        <AvisoEnfocado key={aviso.n} aviso={aviso.enDuda} className="mb-3 rounded-[var(--radius-base)] border border-borde bg-superficie px-3 py-2">
           {aviso.mensaje}
         </AvisoEnfocado>
       )}
