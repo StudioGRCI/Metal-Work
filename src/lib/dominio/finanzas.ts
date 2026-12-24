@@ -5,6 +5,7 @@
  */
 
 import { mensajeDeError, pudoHaberEntrado, SIN_RESPUESTA_DE_LA_BASE, yaEntroLaPrimeraVez } from '@/lib/acciones'
+import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { moneda, parteDe, porcentaje } from '@/lib/format'
 
 type Tono = 'neutro' | 'exito' | 'aviso' | 'peligro' | 'info' | 'acento'
@@ -129,14 +130,80 @@ export const CONTROL_FACTURA_COMPRA: Record<string, { etiqueta: string; tono: To
   SIN_PRECIO: { etiqueta: 'OC sin precio', tono: 'aviso' },
   // Cubre solo una parte de sus OC: las demás partes van en otras facturas (migración 20261016701000).
   PARCIAL: { etiqueta: 'Factura parcial', tono: 'info' },
+  // De sus OC no llegó todo (migración 20270122100500): la cobra, o puede cobrarlo y hay que mirarla.
+  COBRA_NO_LLEGO: { etiqueta: 'Cobra lo que no llegó', tono: 'aviso' },
+  REVISA_NO_LLEGO: { etiqueta: 'Revisa: no llegó todo', tono: 'aviso' },
 }
 
 /** Lo que trae `adquisiciones_control` de una factura, lo justo para explicarlo. */
-type ControlParaTexto = {
-  control: string
-  total_oc: number | null
-  diferencia: number | null
-  ordenes: { parcial: boolean; facturado_otras: number; otras_facturas: { numero_documento: string }[] }[]
+type OrdenParaTexto = {
+  numero?: string | null
+  referencia?: string | null
+  moneda?: string
+  con_factura?: boolean
+  sin_precio?: boolean
+  total: number
+  /** Lo que se paga de la OC: su total sin lo que Logística dijo que ya no llega. */
+  se_paga?: number
+  no_llego_todo?: boolean
+  /** Sus facturas y boletas pasan, o pueden pasar, de lo que sí llegó. */
+  cobra_de_mas?: boolean
+  con_devuelto?: boolean
+  con_otra_nota?: boolean
+  /** Contabilidad ya registró en esta factura una nota por lo que no llegó. */
+  con_su_nota?: boolean
+  parcial: boolean
+  facturado_otras: number
+  otras_facturas: { numero_documento: string }[]
+}
+type ControlParaTexto = { control: string; total_oc: number | null; diferencia: number | null; ordenes: OrdenParaTexto[] }
+
+/**
+ * Lo que la factura cobra y no llegó. La base lo dice solo cuando no hay duda
+ * (`COBRA_NO_LLEGO`, migración 20270122100500); si la hay, pide revisarla
+ * (`ocsQueRevisar`) y aquí va cero. Baja a cero con su nota de crédito.
+ */
+export function cobraLoQueNoLlego(c: Pick<ControlParaTexto, 'control' | 'diferencia'> | null | undefined): number {
+  return c?.control === 'COBRA_NO_LLEGO' ? Math.max(c.diferencia ?? 0, 0) : 0
+}
+
+/**
+ * Las OC de una factura de las que no llegó todo y no se sabe si la factura lo
+ * cobra: va en otras facturas o boletas, por otro monto, en otra moneda o sin
+ * precio. Se dice lo que sí llegó y se pide mirarla antes de pagarla. En otra
+ * moneda o sin precio no hay cuenta que hacer: se pide hasta que Contabilidad
+ * registra su nota de crédito.
+ */
+function ocsQueRevisar<O extends OrdenParaTexto>(c: { control: string; ordenes: O[] } | null | undefined): O[] {
+  if (!c) return []
+  if (c.control === 'REVISA_NO_LLEGO') return c.ordenes.filter((o) => o.cobra_de_mas)
+  return c.control === 'OTRA_MONEDA' || c.control === 'SIN_PRECIO' ? c.ordenes.filter((o) => o.no_llego_todo && !o.con_su_nota) : []
+}
+
+/** Si hay que mirar la factura antes de pagarla, porque puede cobrar lo que no llegó. */
+export const hayQueRevisarLoQueNoLlego = (c: { control: string; ordenes: OrdenParaTexto[] } | null | undefined) => ocsQueRevisar(c).length > 0
+
+/** Si la línea del control pide mirar algo: va en ámbar. */
+export const elControlAvisa = (c: { control: string; ordenes: OrdenParaTexto[] }) =>
+  c.control === 'NO_CALZA' || c.control === 'COBRA_NO_LLEGO' || hayQueRevisarLoQueNoLlego(c)
+
+/** «De la OC-0012-MW no llegó todo: lo que sí llegó vale S/ 472.00 y también va en la F001-9. Revisa…» */
+function textoDeLaRevision(c: ControlParaTexto, dinero: (monto: number, moneda?: string) => string): string | null {
+  const ocs = ocsQueRevisar(c)
+  if (ocs.length === 0) return null
+  const cuales = ocs.map((o) => {
+    const otras = [...new Set(o.otras_facturas.map((f) => f.numero_documento))]
+    const vale = o.sin_precio || o.se_paga === undefined ? null : `lo que sí llegó vale ${dinero(o.se_paga, o.moneda)}${o.con_factura === false ? ' sin IGV' : ''}`
+    const van = otras.length > 0 ? `también va en ${otras.join(', ')}` : null
+    const porque = [vale, van].filter(Boolean).join(' y ')
+    return `De la ${nombreDeOc({ numero: o.numero ?? null, referencia: o.referencia })} no llegó todo${porque ? `: ${porque}` : ''}.`
+  })
+  // Con otra nota de crédito o algo devuelto no se sabe cuánto queda cobrado de más: se dice qué mirar.
+  const otraNota = c.ordenes.some((o) => o.con_otra_nota)
+    ? ' Ya tiene otra nota de crédito: si es por eso, Contabilidad la anula y la registra como «Lo que se compró y no llegó».'
+    : ''
+  const devuelto = c.ordenes.some((o) => o.con_devuelto) ? ' Lo que se devolvió al proveedor lo baja su propia nota.' : ''
+  return `${cuales.join(' ')} Revisa que esta factura no cobre lo que no llegó: si lo cobra, falta la nota de crédito del proveedor.${otraNota}${devuelto}`
 }
 
 /**
@@ -144,8 +211,12 @@ type ControlParaTexto = {
  * facturar de sus OC. Una OC puede ir en varias facturas: lo que ya cubren las
  * otras no se le cuenta a esta. Nulo si no hay nada que explicar.
  */
-export function detalleDelControl(c: ControlParaTexto, dinero: (monto: number) => string): string | null {
+export function detalleDelControl(c: ControlParaTexto, dinero: (monto: number, moneda?: string) => string): string | null {
+  const revision = textoDeLaRevision(c, dinero)
+  if (revision) return revision
   if (c.total_oc === null || c.diferencia === null) return null
+  const noLlego = cobraLoQueNoLlego(c)
+  if (noLlego > 0) return `Cobra ${dinero(noLlego)} de lo que no llegó: espera la nota de crédito del proveedor.`
   const otras = [...new Set(c.ordenes.flatMap((o) => o.otras_facturas.map((f) => f.numero_documento)))]
   const yaFacturado = c.ordenes.some((o) => o.facturado_otras > 0)
   if (c.control === 'PARCIAL') {
@@ -156,12 +227,18 @@ export function detalleDelControl(c: ControlParaTexto, dinero: (monto: number) =
   const sobra = c.diferencia > 0
   const base = yaFacturado
     ? `De sus OC faltaba facturar ${dinero(c.total_oc)}${otras.length > 0 ? ` (ya van en ${otras.join(', ')})` : ''}`
-    : `Sus OC suman ${dinero(c.total_oc)}`
+    : `${c.ordenes.some((o) => o.no_llego_todo) ? 'Lo que sí llegó de sus OC suma' : 'Sus OC suman'} ${dinero(c.total_oc)}`
   const marcarParcial = !sobra && !c.ordenes.some((o) => o.parcial) ? ' Si cubre solo una parte, corrígela y márcala como parcial.' : ''
   // La diferencia también como parte de lo que faltaba (DKS, 27/10/2026: porcentaje y costo).
   const parte = parteDe(Math.abs(c.diferencia), c.total_oc)
   return `${base}: ${sobra ? 'sobran' : 'faltan'} ${dinero(Math.abs(c.diferencia))}${parte === null ? '' : ` (${porcentaje(parte)})`}.${marcarParcial}`
 }
+
+/**
+ * Las facturas en parte de la OC suman más de lo que sí llegó: lo que falta no es
+ * otra factura, es la nota de crédito. `total`, sin lo que ya no llega.
+ */
+export const loFacturadoPasaDeLoQueLlego = (c: { total: number; facturado: number }) => c.facturado > c.total + 1
 
 /**
  * E001-00000626 → E001-626, como lo guarda la base (`normalizar_numero_factura`).

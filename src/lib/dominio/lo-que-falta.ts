@@ -51,6 +51,10 @@ export function faltaDeLaFactura(f: {
   esperaLaBoleta: boolean
   /** El puesto que aprueba las compras, según la regla. */
   aprueba?: string
+  /** De ese saldo, lo que cobra y no llegó: no se paga, lo baja la nota de crédito (`cobraLoQueNoLlego`). */
+  noLlego?: number
+  /** Puede cobrar lo que no llegó y la base no lo sabe: se mira antes de pagarla (`hayQueRevisarLoQueNoLlego`). */
+  revisar?: boolean
 }): LoQueFalta[] {
   if (f.saldo <= 0) return []
   if (f.enEspera) return [{ que: 'que diga si la OC con boleta ya se pagó fuera del sistema', quien: 'Contabilidad', traba: true }]
@@ -64,7 +68,15 @@ export function faltaDeLaFactura(f: {
   }
   if (t) return [{ que: `la aprobación de la ${t.nombre}`, quien: f.aprueba ?? 'Gerencia', traba: true, desde: t.desde ?? null, dias: t.dias ?? null }]
   if (f.esperaLaBoleta) return [{ que: 'pasar a esta factura lo pagado por la boleta, al cambio', quien: 'Tesorería', traba: true }]
-  return [{ que: 'el pago, con su voucher', quien: 'Tesorería', traba: false }]
+  const pago: LoQueFalta = {
+    que: f.revisar ? 'revisar que no cobre lo que no llegó, y el pago con su voucher' : 'el pago, con su voucher',
+    quien: 'Tesorería',
+    traba: false,
+  }
+  const noLlego = f.noLlego ?? 0
+  if (noLlego <= 0) return [pago]
+  const nota: LoQueFalta = { que: 'la nota de crédito del proveedor por lo que no llegó', quien: 'Contabilidad', traba: false }
+  return f.saldo - noLlego <= 0.005 ? [nota] : [pago, nota]
 }
 
 /** La OC con boleta, que Tesorería paga directo («OC con boleta por pagar»). */
@@ -87,7 +99,14 @@ export function faltaDeLaBoleta(b: {
 }): LoQueFalta[] {
   const falta: LoQueFalta[] = []
   const quienLaEmitio = b.anexa ?? 'Logística'
-  if (b.deMas > 0) falta.push({ que: 'registrar la devolución de lo pagado de más, o descontarlo de otra factura', quien: 'Tesorería', traba: false })
+  if (b.deMas > 0) {
+    // Sin factura, lo pagado de más es lo que no llegó: el proveedor lo devuelve.
+    falta.push({
+      que: b.conFactura ? 'registrar la devolución de lo pagado de más, o descontarlo de otra factura' : 'registrar la devolución de lo que se pagó y no llegó',
+      quien: 'Tesorería',
+      traba: false,
+    })
+  }
   if (b.otraMoneda) falta.push({ que: 'pasar lo pagado a su factura en otra moneda, al cambio', quien: 'Tesorería', traba: false })
   if (b.cancelada || b.devuelta) return falta
   if (b.anexoPorRevisar) return [...falta, { que: 'revisar la factura anexada a esta OC: es de otras OC y no alcanza para esta; si es por error, anular el anexo', quien: 'Logística', traba: true }]
@@ -100,8 +119,10 @@ export function faltaDeLaBoleta(b: {
 }
 
 /** La boleta de una parte de la OC que llega en partes. */
-export function faltaDeLaParte(x: { saldo: number }): LoQueFalta[] {
-  return x.saldo > 0 ? [{ que: 'el pago, con su voucher', quien: 'Tesorería', traba: false }] : []
+export function faltaDeLaParte(x: { saldo: number; revisar?: boolean }): LoQueFalta[] {
+  return x.saldo > 0
+    ? [{ que: x.revisar ? 'revisar que no cobre lo que no llegó, y el pago con su voucher' : 'el pago, con su voucher', quien: 'Tesorería', traba: false }]
+    : []
 }
 
 /**

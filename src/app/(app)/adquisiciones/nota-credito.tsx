@@ -27,6 +27,14 @@ const conPunto = (texto: string) => (texto.endsWith('.') ? texto : `${texto}.`)
 /** Lo que Almacén devolvió sin reposición de una OC de esta factura y espera su nota. */
 export type DevolucionParaLaNota = { id: string; texto: string; importe: number }
 
+/** Por qué es la nota. */
+type PorQueEsLaNota = 'DEVOLUCION' | 'NO_LLEGO' | 'DESCUENTO'
+const POR_QUE_ES: Record<PorQueEsLaNota, string> = {
+  DEVOLUCION: 'Lo que se devolvió al proveedor',
+  NO_LLEGO: 'Lo que se compró y no llegó',
+  DESCUENTO: 'Un descuento o un cobro de más',
+}
+
 /** Lo anotado, arriba de la lista si la hay (la fila puede irse de la vista); si no, a su lado. */
 function useAvisar() {
   const arriba = useAvisoDeLoAnotado()
@@ -66,7 +74,7 @@ export function RegistrarNotaCredito({
   const m = factura.moneda === 'USD' ? 'USD' : 'PEN'
   const nota = useIdDelEnvio('nota_credito', undefined, factura.id)
   const [abierta, setAbierta] = useState(false)
-  const [tipo, setTipo] = useState<'DEVOLUCION' | 'DESCUENTO'>('DEVOLUCION')
+  const [tipo, setTipo] = useState<PorQueEsLaNota>('DEVOLUCION')
   const [devolucion, setDevolucion] = useState('')
   const { avisar, aviso } = useAvisar()
 
@@ -134,13 +142,16 @@ export function RegistrarNotaCredito({
               required
               value={tipo}
               onChange={(e) => {
-                const t = e.target.value === 'DESCUENTO' ? 'DESCUENTO' : 'DEVOLUCION'
+                const t = (Object.keys(POR_QUE_ES) as PorQueEsLaNota[]).find((k) => k === e.target.value) ?? 'DEVOLUCION'
                 setTipo(t)
-                if (t === 'DESCUENTO') setDevolucion('')
+                if (t !== 'DEVOLUCION') setDevolucion('')
               }}
             >
-              <option value="DEVOLUCION">Lo que se devolvió al proveedor</option>
-              <option value="DESCUENTO">Un descuento o un cobro de más</option>
+              {Object.entries(POR_QUE_ES).map(([valor, texto]) => (
+                <option key={valor} value={valor}>
+                  {texto}
+                </option>
+              ))}
             </Seleccion>
           </Campo>
           {tipo === 'DEVOLUCION' && (
@@ -162,7 +173,7 @@ export function RegistrarNotaCredito({
               )}
             </Campo>
           )}
-          {tipo === 'DESCUENTO' && <input type="hidden" name="devolucion" value="" />}
+          {tipo !== 'DEVOLUCION' && <input type="hidden" name="devolucion" value="" />}
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo etiqueta="Número de la nota" htmlFor={campo('numero')} requerido ayuda="Como viene en ella: la serie de cuatro y el número, por ejemplo FC01-123.">
               <Entrada id={campo('numero')} name="numero" required maxLength={20} autoComplete="off" className="tabular uppercase" placeholder="FC01-123" />
@@ -174,7 +185,7 @@ export function RegistrarNotaCredito({
               <Entrada id={campo('monto')} name="monto" type="number" inputMode="decimal" min="0.01" step="0.01" required className="tabular" />
             </Campo>
           </div>
-          <Campo etiqueta="Qué corrige" htmlFor={campo('motivo')} requerido ayuda="Lo que dice la nota: qué se devolvió o por qué se descuenta.">
+          <Campo etiqueta="Qué corrige" htmlFor={campo('motivo')} requerido ayuda="Lo que dice la nota: qué se devolvió, qué no llegó o por qué se descuenta.">
             <AreaTexto id={campo('motivo')} name="motivo" required minLength={10} maxLength={500} />
           </Campo>
           <Campo etiqueta="La nota de crédito" htmlFor={campo('archivo')} requerido ayuda="El PDF que envió el proveedor, o una foto legible.">

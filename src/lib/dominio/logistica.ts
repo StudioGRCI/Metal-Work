@@ -45,16 +45,21 @@ export function servicioSinPapel(aprobacion: string, estado: string): string | n
   return 'espera la aprobación de Gerencia antes de entregarse al contratista.'
 }
 
-export type ValidacionIngreso = 'PENDIENTE' | 'OBSERVADO' | 'VALIDADO' | null
+export type ValidacionIngreso = 'PENDIENTE' | 'OBSERVADO' | 'NO_LLEGO' | 'CERRADO' | 'COMPLETADO' | 'VALIDADO' | null
 
 /**
  * Una compra deja una fila por línea en el almacén: PENDIENTE si alguna espera
  * a Almacén; si no, OBSERVADO si alguna se observó; VALIDADO si todas entraron.
+ * Lo observado que ya se resolvió llega como NO_LLEGO o CERRADO (Logística dijo que
+ * no llega nada, o el resto) o COMPLETADO (`como_quedo_lo_observado`, migración 20270122100500).
  */
 export function validacionDeCompra(estados: string[]): ValidacionIngreso {
   if (estados.length === 0) return null
   if (estados.includes('PENDIENTE')) return 'PENDIENTE'
   if (estados.includes('OBSERVADO')) return 'OBSERVADO'
+  if (estados.every((e) => e === 'NO_LLEGO')) return 'NO_LLEGO'
+  if (estados.includes('CERRADO') || estados.includes('NO_LLEGO')) return 'CERRADO'
+  if (estados.includes('COMPLETADO')) return 'COMPLETADO'
   return 'VALIDADO'
 }
 
@@ -62,7 +67,35 @@ export function validacionDeCompra(estados: string[]): ValidacionIngreso {
 export const VALIDACION_INGRESO: Record<string, Def> = {
   PENDIENTE: { etiqueta: 'Por validar en almacén', tono: 'aviso', descripcion: 'El conductor la dejó; Almacén tiene que validar el ingreso en su kardex.' },
   OBSERVADO: { etiqueta: 'Observada por Almacén', tono: 'peligro', descripcion: 'Almacén no la recibió completa: lee su observación en el kardex.' },
+  NO_LLEGO: { etiqueta: 'No llegó: ya no viene', tono: 'neutro', descripcion: 'No llegó nada y Logística dijo que ya no viene.' },
+  CERRADO: { etiqueta: 'Llegó una parte: el resto ya no viene', tono: 'neutro', descripcion: 'Logística dijo que lo que falta no va a llegar.' },
+  COMPLETADO: { etiqueta: 'Llegó completa', tono: 'exito', descripcion: 'Llegó incompleta y después llegó lo que faltaba.' },
   VALIDADO: { etiqueta: 'Validada por Almacén', tono: 'exito', descripcion: 'Entró al kardex y ya se puede despachar.' },
+}
+
+/** Cuánto de una OC dijo Logística que ya no llega: `TODO` es que no llegó nada de ningún material. */
+export type Cierre = null | 'PARTE' | 'TODO'
+
+export function cierreDeLaCompra(noLlego: readonly { comprado: number; cantidad: number }[], lineas: number): Cierre {
+  if (noLlego.length === 0) return null
+  return noLlego.length >= lineas && noLlego.every((n) => n.cantidad >= n.comprado) ? 'TODO' : 'PARTE'
+}
+
+/**
+ * Lo mismo que `como_se_cerro_la_compra` y `como_quedo_lo_observado` para Órdenes
+ * de compra, que ya tiene el plazo a mano: lo observado se termina cuando a la OC
+ * no le falta llegar nada. La que llegó entera y con una nota sigue observada: eso
+ * lo resuelve Logística. La cerrada lo dice también si Almacén la recibió sin el
+ * conductor, que no tiene validación.
+ */
+export function validacionDeHoy(
+  c: { validacion: ValidacionIngreso; observada_entera: boolean },
+  completa: boolean,
+  cierre: Cierre,
+): ValidacionIngreso {
+  if (!completa || c.validacion === 'PENDIENTE' || c.observada_entera) return c.validacion
+  if (cierre) return cierre === 'TODO' ? 'NO_LLEGO' : 'CERRADO'
+  return c.validacion === 'OBSERVADO' ? 'COMPLETADO' : c.validacion
 }
 
 /** Qué le toca hacer ahora a quien mira una compra, en una frase. */
@@ -70,20 +103,18 @@ export function situacionCompra(c: {
   aprobacion: string
   recojo: string | null
   entregado_almacen_en: string | null
-  /** Solo cuando se sabe: PENDIENTE, OBSERVADO o VALIDADO. */
+  /** Solo cuando se sabe: `ValidacionIngreso`. */
   validacion?: string | null
   /** La OC de un área administrativa (migración 20261204420000): la recibe el área, no el almacén. */
   area?: string | null
   recibida_en?: string | null
-  /** Lo que Almacén observó fue que faltaba, y ya no le falta llegar nada (`completa_en` de su plazo). La que llegó entera y con una nota sigue observada: eso lo resuelve Logística. */
-  completa?: boolean
 }): { etiqueta: string; tono: Tono } {
   if (c.aprobacion === 'POR_APROBAR') return { etiqueta: 'Espera a Gerencia', tono: 'aviso' }
   if (c.aprobacion === 'RECHAZADA') return { etiqueta: 'Rechazada', tono: 'peligro' }
   if (c.aprobacion === 'ANULADA') return { etiqueta: 'Anulada', tono: 'peligro' }
   if (c.area) return c.recibida_en ? { etiqueta: `Recibida por ${c.area}`, tono: 'exito' } : { etiqueta: `La recibe ${c.area}`, tono: 'neutro' }
-  if (c.recojo === 'DEJADO' && c.validacion === 'OBSERVADO' && c.completa) return { etiqueta: 'Llegó completa', tono: 'exito' }
-  if (c.recojo === 'DEJADO' && c.validacion && VALIDACION_INGRESO[c.validacion]) {
+  const cerrada = c.validacion === 'CERRADO' || c.validacion === 'NO_LLEGO'
+  if ((c.recojo === 'DEJADO' || cerrada) && c.validacion && VALIDACION_INGRESO[c.validacion]) {
     const v = VALIDACION_INGRESO[c.validacion]
     return { etiqueta: v.etiqueta, tono: v.tono }
   }
