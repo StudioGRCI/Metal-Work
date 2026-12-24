@@ -1065,12 +1065,19 @@ roles reales en la base local (check 472) y con clic real en el banco
 (`herramientas/banco/probar-control-de-compras.mjs`). Reemplaza el Excel
 «CONTROL DE FACTURAS» de Almacén: cada OC y OS no rechazada ni anulada sale sola
 el día de su emisión, con lo que se compró, el proveedor, el destino, el peso y
-el monto con IGV. Almacén anota la factura y la guía que trae el proveedor.
+el monto con IGV. Almacén anota lo que trae el proveedor: las facturas (hasta
+diez por orden), la guía y si el producto es local o enviado por agencia; o que
+la compra es de caja chica y no lleva comprobante, y entonces no espera factura
+en este control (migración `20270128100000`, check 740). Queda quién la marcó y
+cuándo. Es solo de esta pantalla: el control documental de Logística y el aviso
+de la OC sin factura siguen pidiendo el comprobante. Con varias facturas, el
+control dice cuáles de las que anotó Almacén no están todavía en el sistema
+(`facturas_sin_registrar`), y el Excel, «1 DE 2».
 
 | Qué | Permiso | Quién lo tiene |
 | --- | --- | --- |
 | Ver el control y descargarlo en Excel (`control_de_compras_almacen`, `/almacen/compras`) | `almacen.ver`, `adquisiciones.ver` o `tesoreria.ver_documentos` | Almacén, Contabilidad, Tesorería y Gerencia, en su menú; también lo abren Logística, Costos, Costos y Materiales y Supervisión general, que ya leen las OC |
-| Anotar o corregir la factura, la guía y la observación (`anotar_documentos_recibidos`) | `almacen.recibir`, el mismo que exige la acción | Almacén |
+| Anotar o corregir las facturas, la guía, «Producto local o enviado», la compra de caja chica sin comprobante y la observación (`anotar_documentos_recibidos`) | `almacen.recibir`, el mismo que exige la acción | Almacén |
 | Recibir lo que falta de una compra que llegó incompleta, «Recibir lo que falta» (`lineas_por_recibir_sin_entrega`, `registrar_recepcion_material`) | `almacen.recibir`, el mismo que exige la acción | Almacén. Desde la migración `20270105100000` también la que dejó el conductor (check 650): lo observado en «Ingresos por validar» no cierra la compra, y lo que llega después entra contra la misma OC, sin motivo y aunque la regla 18 esté en «Frena». Lo que espera validarse o reponerse no sale aquí |
 | Leer `recepcion_documentos_compra` | los mismos tres que leen el control (política `ver_recepcion_documentos_compra`) | Los mismos puestos que leen el control |
 
@@ -1081,7 +1088,12 @@ el monto con IGV. Almacén anota la factura y la guía que trae el proveedor.
 - Una pantalla vieja no pisa lo que anotó otra: la pantalla manda cuándo
   cambió la fila que mostró (`p_mostrado`) y, si cambió después, la base lo
   rechaza con «Lo recibido de … cambió después de que lo abriste…»; la ventana
-  ofrece «Ver lo de ahora» sin perder lo escrito. El mismo envío repetido no falla.
+  ofrece «Ver lo de ahora», que junta en los campos lo que anotó cada una y dice
+  qué se quita al guardar. El mismo envío repetido no falla.
+- La ventana de una pestaña de antes de la `20270128100000` manda una sola
+  factura: la firma de antes de `anotar_documentos_recibidos` conserva lo que esa
+  ventana no enseña y, si la orden tiene varias y le cambian la que muestra, pide
+  volver a cargar la pantalla.
 - El material se cuenta por línea con `cuenta_de_la_linea_de_compra` (el
   ingreso verificado y la recepción directa, menos lo devuelto; lo devuelto con
   nota de crédito, sin reposición, ya no se espera): «Llegó» solo con todo,
