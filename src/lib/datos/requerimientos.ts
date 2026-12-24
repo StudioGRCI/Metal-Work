@@ -24,8 +24,12 @@ export type LineaRequerimiento = {
   material_nombre: string | null
   /** Se pidió como material nuevo, porque no estaba en el catálogo. */
   material_nuevo: boolean
-  /** Salió de otro insumo: el proveedor no repuso lo devuelto y se compra otra vez (migración 20261022185000). */
-  recompra: boolean
+  /**
+   * Salió de otro insumo y se compra otra vez: el proveedor no repuso lo devuelto
+   * (migración 20261022185000) o ya no trae lo que faltaba (20270122100500). De esto
+   * último, la OC y el motivo de Logística, para quien lee las compras.
+   */
+  recompra: { por: 'DEVUELTO' } | { por: 'NO_LLEGO'; compra: string | null; motivo: string | null } | null
   /** La unidad del material es provisional: Almacén la confirma con la de este insumo al revisarlo. */
   material_unidad_pendiente: boolean
   /**
@@ -135,7 +139,7 @@ function sinComodines(texto: string) {
 }
 
 const SELECT_RQ =
-  'id, numero, tipo, area_id, creado_por, codigo_interno, para_el_area, justificacion, fecha_requerida, estado, motivo_anulacion, nota_almacen, nota_logistica, nota_entrega, faltante_al_entregar, motivo_del_faltante, validado_en, nota_validacion, revision_stock_en, en_atencion_en, listo_en_almacen_en, entregado_en, creado_en, area:areas(nombre), lineas:requerimiento_lineas(id, item, descripcion, cantidad, cantidad_en_stock, sin_salida_al_entregar, material_id, material_nuevo, recompra_de, material:materiales(codigo, descripcion, unidad_pendiente), unidad:unidades_medida(codigo), categoria:categorias_material(nombre), orden_compra:ordenes_compra_materiales(id, numero, referencia, aprobacion, fecha_estimada))'
+  'id, numero, tipo, area_id, creado_por, codigo_interno, para_el_area, justificacion, fecha_requerida, estado, motivo_anulacion, nota_almacen, nota_logistica, nota_entrega, faltante_al_entregar, motivo_del_faltante, validado_en, nota_validacion, revision_stock_en, en_atencion_en, listo_en_almacen_en, entregado_en, creado_en, area:areas(nombre), lineas:requerimiento_lineas(id, item, descripcion, cantidad, cantidad_en_stock, sin_salida_al_entregar, material_id, material_nuevo, recompra_de, recompra_por, no_llego_con, material:materiales(codigo, descripcion, unidad_pendiente), unidad:unidades_medida(codigo), categoria:categorias_material(nombre), orden_compra:ordenes_compra_materiales(id, numero, referencia, aprobacion, fecha_estimada))'
 
 /**
  * Cuántos RQ en camino (por entregar) se necesitan entre esas fechas, con los
@@ -233,17 +237,43 @@ export async function cargarRequerimientos(
   const entregados = new Map<string, { entregado: number; llegado: number | null }>()
   // Si Logística corrigió la fecha de la OC, vale la corregida (quien no lee la OC no la recibe).
   let corregidas: Awaited<ReturnType<typeof fechasCorregidas>> = new Map()
+  // De qué OC es lo que ya no llega y por qué lo dijo Logística, por el insumo del que salió.
+  let noLlego = new Map<string, { compra: string | null; motivo: string | null }>()
+  // Lo mismo del que volvió entero, que sigue en su línea: por la línea de la OC con la que no llegó.
+  let noLlegoEntero: typeof noLlego = new Map()
   if (data && data.length > 0) {
     const ids = data.map((r) => r.id)
     const idsOc = data.flatMap((r) => r.lineas.flatMap((l) => (l.orden_compra?.id ? [l.orden_compra.id] : [])))
-    const [avance, entregado, fechas] = await Promise.all([
+    const vueltos = data.flatMap((r) => r.lineas.flatMap((l) => (l.recompra_de && !l.recompra_por ? [l.recompra_de] : [])))
+    const enteros = data.flatMap((r) => r.lineas.flatMap((l) => (l.no_llego_con && !l.orden_compra ? [l.no_llego_con] : [])))
+    const [avance, entregado, fechas, cerradas, cerradasEnteras] = await Promise.all([
       supabase.rpc('avance_de_requerimientos', { p_ids: ids }),
       // Una fila por insumo: con 300 RQ pasa de mil, y Supabase corta en mil sin avisar.
       opciones.conEntregado
         ? todasLasFilas(() => supabase.rpc('entregado_de_requerimientos', { p_ids: ids }), ['requerimiento_id', 'item'])
         : null,
       fechasCorregidas(supabase, { oc: idsOc }),
+      vueltos.length > 0
+        ? supabase
+            .from('requerimiento_lineas')
+            .select('id, compra:orden_compra_material_detalles(no_llega_motivo, orden:ordenes_compra_materiales(numero, referencia))')
+            .in('id', vueltos)
+        : null,
+      enteros.length > 0
+        ? supabase
+            .from('orden_compra_material_detalles')
+            .select('id, no_llega_motivo, orden:ordenes_compra_materiales(numero, referencia)')
+            .in('id', enteros)
+        : null,
     ])
+    // Sin respuesta, el insumo dice igual que se compra otra vez: solo le falta el porqué.
+    for (const r of [cerradas, cerradasEnteras]) if (r?.error) console.error(`No se pudo leer por qué ya no llega lo que se compra otra vez: ${r.error.message}`)
+    noLlegoEntero = new Map(
+      (cerradasEnteras?.data ?? []).map((l) => [l.id, { compra: l.orden ? nombreDeOc(l.orden) : null, motivo: l.no_llega_motivo }]),
+    )
+    noLlego = new Map(
+      (cerradas?.data ?? []).map((l) => [l.id, { compra: l.compra?.orden ? nombreDeOc(l.compra.orden) : null, motivo: l.compra?.no_llega_motivo ?? null }]),
+    )
     if (avance.error) throw new Error(`No se pudo calcular el avance de los requerimientos: ${avance.error.message}`)
     corregidas = fechas
     if (entregado?.error) throw new Error(`No se pudo leer lo entregado de los requerimientos: ${entregado.error.message}`)
@@ -298,7 +328,14 @@ export async function cargarRequerimientos(
             material_codigo: l.material?.codigo ?? null,
             material_nombre: l.material?.descripcion ?? null,
             material_nuevo: l.material_nuevo,
-            recompra: l.recompra_de != null,
+            recompra:
+              l.recompra_de == null
+                ? l.no_llego_con != null && !l.orden_compra
+                  ? { por: 'NO_LLEGO' as const, ...(noLlegoEntero.get(l.no_llego_con) ?? { compra: null, motivo: null }) }
+                  : null
+                : l.recompra_por != null
+                  ? { por: 'DEVUELTO' as const }
+                  : { por: 'NO_LLEGO' as const, ...(noLlego.get(l.recompra_de) ?? { compra: null, motivo: null }) },
             material_unidad_pendiente: l.material?.unidad_pendiente ?? false,
             orden_compra: deLinea?.orden_compra ?? (l.orden_compra ? nombreDeOc(l.orden_compra) : null),
             compra_rechazada: deLinea ? deLinea.rechazada : ['RECHAZADA', 'ANULADA'].includes(l.orden_compra?.aprobacion ?? ''),

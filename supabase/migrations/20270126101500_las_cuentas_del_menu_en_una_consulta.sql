@@ -490,9 +490,12 @@ begin
          where ultimo.estado = 'OBSERVADA';
 
       -- La que espera a Contabilidad pudo pagarse fuera (migración 20261022175000): no se le pide a Tesorería.
+      -- Ni la que solo cobra lo que no llegó (migración 20270122100500): espera la nota de crédito.
       when 'facturas_por_pagar' then
         with esperan as materialized (
           select e.adquisicion_id from public.facturas_en_espera() e
+          union
+          select n.adquisicion_id from public.facturas_que_solo_cobran_lo_que_no_llego() n
         )
         select jsonb_build_object(
                  'vencidas', count(*) filter (where c.fecha_vencimiento < v_hoy),

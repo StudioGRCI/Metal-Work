@@ -34,6 +34,8 @@ export type FacturaParaCorregir = {
   observacion: string
   /** Lo que Tesorería ya pagó: el total no baja de aquí y, con pagos, la moneda no cambia. */
   pagado: number
+  /** Sus notas de crédito por lo que no llegó: el total de la factura las trae, y lo que falta facturar de sus OC no. */
+  noLlego: number
 }
 
 /**
@@ -163,8 +165,9 @@ function Formulario({
       numeroDeLaCasa: o.numero,
       referencia: o.referencia,
       proveedor: null,
-      total: o.sin_precio ? null : o.total,
-      pendiente: o.sin_precio ? null : Math.max(o.total - o.facturado_otras, 0),
+      // Sin lo que ya no llega, igual que las que esperan su factura (migración 20270122100500).
+      total: o.sin_precio ? null : (o.se_paga ?? o.total),
+      pendiente: o.sin_precio ? null : Math.max((o.se_paga ?? o.total) - o.facturado_otras, 0),
       moneda: o.moneda,
       condicion: null,
     })),
@@ -400,9 +403,10 @@ function Formulario({
             </ul>
           )}
           {suma !== null && elegidas.length > 0 && Number(total) > 0 && (
-            <p className={`text-xs ${Math.abs(Number(total) - suma) <= 1 ? 'text-exito' : 'text-aviso'}`}>
+            <p className={`text-xs ${Math.abs(Number(total) - f.noLlego - suma) <= 1 ? 'text-exito' : 'text-aviso'}`}>
               {enOtras ? 'De las OC marcadas falta facturar' : 'Las OC marcadas suman'} {dinero(suma, codigo(monedaFactura))} y la factura dice{' '}
-              {dinero(Number(total), codigo(monedaFactura))}.
+              {dinero(Number(total), codigo(monedaFactura))}
+              {f.noLlego > 0 && `, menos ${dinero(f.noLlego, codigo(monedaFactura))} de su nota de crédito por lo que no llegó`}.
             </p>
           )}
         </fieldset>
