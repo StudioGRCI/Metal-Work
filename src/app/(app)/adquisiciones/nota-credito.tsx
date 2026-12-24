@@ -13,7 +13,7 @@ import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { BUCKET_NOTAS_CREDITO, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
 
 import { anularNotaCredito, registrarNotaCredito } from './acciones-nota-credito'
@@ -36,12 +36,13 @@ const POR_QUE_ES: Record<PorQueEsLaNota, string> = {
 }
 
 /** Lo anotado, arriba de la lista si la hay (la fila puede irse de la vista); si no, a su lado. */
-function useAvisar() {
+export function useAvisar() {
   const arriba = useAvisoDeLoAnotado()
-  const [aqui, setAqui] = useState<{ mensaje: string; n: number } | null>(null)
-  const avisar = (mensaje: string) => (arriba ? arriba(mensaje) : setAqui((p) => ({ mensaje, n: (p?.n ?? 0) + 1 })))
+  const [aqui, setAqui] = useState<{ mensaje: string; enDuda: boolean; n: number } | null>(null)
+  // `enDuda`: no es un éxito, no se sabe cómo quedó.
+  const avisar = (mensaje: string, enDuda = false) => (arriba ? arriba(mensaje, enDuda) : setAqui((p) => ({ mensaje, enDuda, n: (p?.n ?? 0) + 1 })))
   const aviso = aqui ? (
-    <AvisoEnfocado key={aqui.n} className="mt-1 max-w-72 text-xs">
+    <AvisoEnfocado key={aqui.n} aviso={aqui.enDuda} className="mt-1 max-w-72 text-xs">
       {aqui.mensaje}
     </AvisoEnfocado>
   ) : null
@@ -96,7 +97,7 @@ export function RegistrarNotaCredito({
       nota.otro()
       if (r.mensaje) avisar(r.mensaje)
     },
-    { alYaEntrar: nota.otro },
+    { alYaEntrar: nota.otro, ...deLaFila(factura.id, `la nota de crédito de la factura ${factura.numero} de ${factura.proveedor}`) },
   )
 
   function abrir() {
@@ -205,7 +206,7 @@ export function AnularNotaCredito({ nota }: { nota: { id: string; numero: string
   const { alEnviar, enviando, error, limpiar } = useEnvio(anularNotaCredito, (r) => {
     setAbierta(false)
     if (r.mensaje) avisar(r.mensaje)
-  })
+  }, deLaFila(nota.id, `la anulación de la nota de crédito ${nota.numero} del ${fecha(nota.fecha)}`))
   return (
     <>
       {aviso}
@@ -221,7 +222,7 @@ export function AnularNotaCredito({ nota }: { nota: { id: string; numero: string
         aria-label={`Anular la nota de crédito ${nota.numero}`}
       >
         <Ban aria-hidden className="size-4" />
-        Anular
+        Anular nota
       </Boton>
       <Ventana
         abierta={abierta}

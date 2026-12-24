@@ -59,7 +59,10 @@ function recargoPorCodigo(recargo: RecargoExtras[]) {
     c.lineas.push(r)
     codigos.set(r.codigo, c)
   }
-  return [...codigos.values()].sort((a, b) => b.monto - a.monto || a.codigo.localeCompare(b.codigo))
+  // Un mismo día puede traer dos: el de las extras y el del domingo o feriado.
+  return [...codigos.values()]
+    .map((c) => ({ ...c, dias: new Set(c.lineas.map((l) => l.fecha)).size }))
+    .sort((a, b) => b.monto - a.monto || a.codigo.localeCompare(b.codigo))
 }
 
 export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/costeo'>) {
@@ -157,7 +160,7 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
           {totalRecargo > 0 && (
             <>
               {' '}
-              · con el recargo de las extras <span className="tabular whitespace-nowrap">{moneda(costo + totalRecargo)}</span>
+              · con los recargos <span className="tabular whitespace-nowrap">{moneda(costo + totalRecargo)}</span>
             </>
           )}
         </p>
@@ -283,13 +286,13 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
 
         <Tarjeta data-recargo-extras>
           <TarjetaCabecera
-            titulo="Recargo de las horas extras"
+            titulo="Recargos de la planilla diaria"
             descripcion={recargos.length > 0 ? `${moneda(totalRecargo)} en ${recargos.length} ${recargos.length === 1 ? 'código' : 'códigos'}` : undefined}
-            ayuda="Lo que la planilla diaria pagó de más por cada hora extra (el recargo de la regla sobre la hora de la persona), repartido entre los códigos que esa persona trabajó ese día por sus horas validadas. Las horas de arriba van a su costo; el recargo se suma aparte a la mano de obra de cada código. Las extras que se reservan no llevan recargo hasta que se pagan."
+            ayuda="Lo que la planilla diaria pagó de más por las horas extras y por las trabajadas en domingo o feriado (el recargo de la regla sobre la hora de la persona), repartido entre los códigos que esa persona trabajó ese día por sus horas validadas. Las horas de arriba van a su costo; el recargo se suma aparte a la mano de obra de cada código. Las extras que se reservan no llevan recargo hasta que se pagan."
           />
           <TarjetaCuerpo className="space-y-2">
             {recargos.length === 0 ? (
-              <SinDatos compacto titulo="Ninguna planilla diaria pagó horas extras este mes" />
+              <SinDatos compacto titulo="Ninguna planilla diaria pagó recargos este mes" />
             ) : (
               recargos.map((r) => (
                 <details key={r.codigo} className="rounded-lg border border-borde" data-recargo={r.codigo}>
@@ -298,8 +301,7 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                       <span className="min-w-0 flex-1">
                         <strong className="block font-mono text-sm">{r.codigo}</strong>
                         <span className="text-xs text-texto-suave">
-                          <span className="tabular">{horasCortas(r.horas)}</span> extras en {r.lineas.length}{' '}
-                          {r.lineas.length === 1 ? 'día' : 'días'}
+                          <span className="tabular">{horasCortas(r.horas)}</span> con recargo en {r.dias} {r.dias === 1 ? 'día' : 'días'}
                         </span>
                       </span>
                       <span className="shrink-0 text-right">
@@ -313,8 +315,8 @@ export default async function PaginaCosteo({ searchParams }: PageProps<'/rrhh/co
                     </span>
                   </summary>
                   <ul className="divide-y divide-borde border-t border-borde text-sm">
-                    {r.lineas.map((l) => (
-                      <li key={`${l.fecha}-${l.documento}`} className="flex flex-wrap justify-between gap-2 px-4 py-2">
+                    {r.lineas.map((l, i) => (
+                      <li key={`${l.fecha}-${l.documento}-${i}`} className="flex flex-wrap justify-between gap-2 px-4 py-2">
                         <span className="text-texto">
                           <span className="tabular">{fecha(l.fecha)}</span> ·{' '}
                           {l.planilla_id ? (

@@ -13,7 +13,7 @@ import { ConfirmarAccion } from '@/components/ui/ventana'
 import { SinDatos } from '@/components/ui/tabla'
 import type { ResultadoAccion } from '@/lib/acciones'
 import type { AccesorioOT, PasoVerificacion, RepuestoOT } from '@/lib/datos/ficha-ot'
-import { useAccion, useEnvio } from '@/lib/envio'
+import { deLaFila, useAccion, useEnvio } from '@/lib/envio'
 import { cantidad as formatearCantidad, etiquetasDePuesto, fecha, puesto } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -659,7 +659,7 @@ function Accesorios({
   // La confirmación se queda abierta hasta el ok: si la base dice que no, lo
   // dice dentro. Cerrándola al confirmar, el aviso se iba con ella.
   const [porQuitar, setPorQuitar] = useState<AccesorioOT | null>(null)
-  const quitar = useAccion(quitarAccesorioOT, () => setPorQuitar(null))
+  const quitar = useAccion(quitarAccesorioOT, () => setPorQuitar(null), porQuitar ? deLaFila(porQuitar.id, `lo de quitar el accesorio «${porQuitar.descripcion}»`) : {})
 
   const puestos = accesorios.filter((a) => a.verificado).length
   const porRevisar = accesorios.filter((a) => !a.verificado && a.vuelve_a_revisarse_desde).length
@@ -862,7 +862,7 @@ function Repuestos({
   const [abierto, setAbierto] = useState(false)
   const { alEnviar, enviando, resultado } = useEnvio(agregarRepuesto)
   const [porQuitar, setPorQuitar] = useState<RepuestoOT | null>(null)
-  const quitar = useAccion(quitarRepuesto, () => setPorQuitar(null))
+  const quitar = useAccion(quitarRepuesto, () => setPorQuitar(null), porQuitar ? deLaFila(porQuitar.id, `lo de quitar el repuesto «${porQuitar.descripcion}»`) : {})
 
   // Mismo caso que los accesorios: el borrado es definitivo y el icono es un
   // blanco grande. Se pregunta nombrando el repuesto que se va.

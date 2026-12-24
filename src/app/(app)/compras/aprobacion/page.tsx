@@ -16,8 +16,9 @@ import {
   type CompraParaAprobar,
 } from '@/lib/datos/aprobacion-compras'
 import { diasEnEspera } from '@/lib/datos/dias-en-espera'
+import { CODIGO_TODOS_LOS_ACTIVOS } from '@/lib/dominio/codigos-internos'
 import { resumenDetraccion } from '@/lib/dominio/detraccion'
-import { ORIGEN_COMPRA, destinoDeCompra, situacionCompra } from '@/lib/dominio/logistica'
+import { ORIGEN_COMPRA, codigoQueCargaElArea, destinoDeCompra, situacionCompra } from '@/lib/dominio/logistica'
 import { APROBACION_COMPRA, condicionDePago } from '@/lib/dominio/proveedores'
 import { cantidad, fecha, fechaHora, moneda, precioUnitario } from '@/lib/format'
 import { comprasSinRevisionDeStock, dejaSeguir, reglasDeCompras, type CompraSinRevision } from '@/lib/datos/reglas-entre-areas'
@@ -336,6 +337,7 @@ function CompraPorAprobar({
 }) {
   const enDolares = c.moneda === 'USD'
   const deRq = c.requerimientos.length > 0
+  const deUnArea = codigoQueCargaElArea(c)
   const origen = ORIGEN_COMPRA[c.origen === 'DIRECTA' && deRq ? 'RQ' : c.origen]
   const fila = `${c.tipo}-${c.id}`
   return (
@@ -382,14 +384,16 @@ function CompraPorAprobar({
         )}
         <dl className="grid gap-3 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs text-texto-suave">Monto sin IGV</dt>
+            <dt className="text-xs text-texto-suave">{c.tipo === 'OS' && !c.lleva_igv ? 'Monto' : 'Monto sin IGV'}</dt>
             <dd className="tabular text-lg font-semibold text-texto">{moneda(c.monto, divisa(c.moneda))}</dd>
             {enDolares && c.monto_pen !== null && <dd className="tabular text-xs text-texto-suave">≈ {moneda(c.monto_pen)}</dd>}
             {/* Lo que va a salir de la caja: el IGV del 18 % y el total, como en el PDF, que no lo suma a la compra con boleta (DKS, 27/10/2026: porcentaje y costo). */}
             <dd className="tabular text-xs text-texto-suave">
-              {c.con_factura
+              {c.lleva_igv
                 ? `IGV ${moneda(c.igv, divisa(c.moneda))} · total ${moneda(c.total, divisa(c.moneda))}`
-                : 'Con boleta: sin IGV, el total es el mismo'}
+                : c.tipo === 'OS'
+                  ? 'No lleva IGV: el total es el mismo'
+                  : 'Con boleta: sin IGV, el total es el mismo'}
             </dd>
           </div>
           <div>
@@ -407,7 +411,21 @@ function CompraPorAprobar({
           </div>
           <div>
             <dt className="text-xs text-texto-suave">Para</dt>
-            <dd className="break-words text-texto">{destinoDeCompra(c)}</dd>
+            <dd className="break-words text-texto">
+              {destinoDeCompra(c)}
+              {deUnArea && c.aprobacion === 'POR_APROBAR' && (
+                <span className="block text-xs text-texto-suave" data-suma-al-aprobarla>
+                  {deUnArea === CODIGO_TODOS_LOS_ACTIVOS
+                    ? 'Al aprobarla se resta en Resultados: no se reparte entre las unidades.'
+                    : 'Al aprobarla suma al costo de este código.'}
+                </span>
+              )}
+              {c.costeo_cerrado && c.aprobacion === 'POR_APROBAR' && (
+                <span className="block text-xs text-aviso" data-costeo-cerrado>
+                  Su costeo ya está cerrado: lo congelado no cambia mientras Gerencia no lo reabra.
+                </span>
+              )}
+            </dd>
           </div>
         </dl>
         {c.detraccion && <LineaDetraccion detraccion={c.detraccion} />}
@@ -437,7 +455,7 @@ function CompraPorAprobar({
             <TablaCabecera>
               <tr>
                 <TH>Insumo</TH>
-                <TH className="hidden sm:table-cell">OT</TH>
+                <TH className="hidden sm:table-cell">{deUnArea ? 'Código' : 'OT'}</TH>
                 {/* En el teléfono la cantidad baja a la primera celda: con un precio de diez decimales la tabla se salía de costado. */}
                 <TH className="hidden text-right sm:table-cell">Cantidad</TH>
                 <TH className="hidden text-right sm:table-cell">P. unitario</TH>
@@ -454,7 +472,7 @@ function CompraPorAprobar({
                     <p className="text-texto">{l.material}</p>
                     <p className="text-xs text-texto-suave">
                       {l.material_codigo}
-                      <span className="sm:hidden"> · {l.orden ? `OT ${l.orden}` : deRq ? 'De RQ' : c.area_que_compra ? `Oficina de ${c.area_que_compra}` : 'Almacén'}</span>
+                      <span className="sm:hidden"> · {l.orden ? `OT ${l.orden}` : deRq ? 'De RQ' : (deUnArea ?? (c.area_que_compra ? `Oficina de ${c.area_que_compra}` : 'Almacén'))}</span>
                     </p>
                     {/* El precio unitario no salía en el teléfono: su columna aparece desde 640 px. */}
                     <p className="tabular text-xs text-texto-suave sm:hidden" data-precio-en-telefono>
@@ -494,7 +512,7 @@ function CompraPorAprobar({
                     )}
                   </TD>
                   <TD className="hidden text-texto-suave sm:table-cell">
-                    {l.orden ?? (deRq ? '—' : c.area_que_compra ? `Oficina de ${c.area_que_compra}` : 'Almacén')}
+                    {l.orden ?? (deRq ? '—' : (deUnArea ?? (c.area_que_compra ? `Oficina de ${c.area_que_compra}` : 'Almacén')))}
                     {l.area && <p className="text-xs">{NOMBRE_AREA[l.area] ?? l.area}</p>}
                   </TD>
                   <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">

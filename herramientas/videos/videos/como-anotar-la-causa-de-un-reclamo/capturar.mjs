@@ -16,7 +16,7 @@ import { abrir, cenido, cerrar, entrar, formatoPedido, pdfConTexto, relojDelBanc
 
 const formato = formatoPedido()
 const RECLAMO = 'RG-0001-2026' // de los datos de demostración del banco
-const NUMERO = '9301' // la OT de garantía, inventada: la misma de «Cómo atender un reclamo y abrir su OT»
+const NUMERO = '9301' // la OT de garantía, inventada: solo si no la dejó ya «Cómo atender un reclamo y abrir su OT»
 const TRABAJO = 'Garantía: cambiar el pestillo de la baranda derecha y reforzar su soporte.'
 const NOTA_DEL_TALLER = 'Se cambió el pestillo y se reforzó su soporte. Avisó el taller.'
 const DETALLE = 'El pestillo se soldó con un solo punto y se abrió con la vibración. Se cambió y se reforzó el soporte.'
@@ -34,6 +34,9 @@ async function dejarLaGarantiaTerminada() {
     await p.locator('[data-abrir-ot]').click()
     await p.waitForURL(/ordenes\/nueva\?reclamo=/)
     await p.locator('#descripcion').fill(TRABAJO)
+    // Con el número del papel, inventado: la serie de las OT del banco no se gasta para un video. Desde
+    // el PR 392 viene marcado «Crearla en el sistema», que no pide ni el número ni el PDF.
+    await p.locator('input[name="modo"][value="papel"]').check()
     await p.locator('#numero').fill(NUMERO)
     await p.locator('#pdf_orden').setInputFiles({
       name: `OT ${NUMERO}-2026.pdf`,
@@ -92,7 +95,7 @@ try {
     video: import.meta.url,
     formato,
     cuenta: 'calidad',
-    tapar: (p) => p.getByText(/^\(?0\d\)?[ \d-]{6,}$/),
+    tapar: (p) => p.getByText(/^(?!\d{4}-20\d\d$)\(?0\d\)?[ \d-]{6,}$/),
   })
   const menu = pagina.locator('nav[aria-label="Menú principal"]')
   const principal = pagina.locator('main')

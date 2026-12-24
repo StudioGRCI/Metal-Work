@@ -137,7 +137,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
     <AvisoDeLaCaja>
       <EncabezadoPagina
         titulo="Gastos del mes"
-        ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante, y salen solos de la cuenta en Caja diaria (la depreciación no: no es un pago); Administración y Gerencia los consultan. Cada gasto entra al mes de su consumo (la luz de noviembre pagada en diciembre es de noviembre) y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
+        ayuda="Servicios del local y gastos de operación. Los registra Tesorería al pagarlos, cada uno con su comprobante, y salen solos de la cuenta en Caja diaria (la depreciación no: no es un pago); Administración y Gerencia los consultan. Lo que un área compró con su orden de compra no va aquí: ya suma a su código desde que Gerencia lo aprueba. Cada gasto entra al mes de su consumo (la luz de noviembre pagada en diciembre es de noviembre) y se reparte por horas entre las unidades que trabajaron ese mes: cada una carga la parte de sus horas en el reporte diario o en el tareo de RR. HH. El sueldo de la oficina entra igual, solo, con lo que RR. HH. registra como pagado a cada persona de la oficina, menos las horas que esa persona ya cargó a algún código."
         acciones={puedeRegistrar && (
           <NuevoGastoDelMes hoy={hoy} mes={mes} cuentas={cuentas}
             conceptos={conceptos.map((c) => ({ codigo: c.codigo, nombre: c.nombre, grupo: c.grupo }))} />
@@ -261,7 +261,7 @@ export default async function PaginaGastosGenerales({ searchParams }: PageProps<
                   {puedeRegistrar && (
                     <TD className="md:text-right">
                       {!anulado && (
-                        <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'}
+                        <AnularGastoDelMes id={g.id} nombre={concepto?.nombre ?? 'el gasto'} monto={moneda(g.monto, monedaGasto)}
                           caja={g.concepto.startsWith('DEPRECIACION_') ? '' : laCajaAlAnular(cajas?.get(g.id))} />
                       )}
                     </TD>

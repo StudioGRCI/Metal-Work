@@ -46,7 +46,10 @@ const esquemaOrdenes = z.array(
     parcial: z.boolean().default(false),
     /** Lo que ya está facturado de la OC en otras facturas registradas. */
     facturado_otras: z.coerce.number().default(0),
-    otras_facturas: z.array(z.object({ numero_documento: z.string(), parcial: z.boolean() })).default([]),
+    /** `parte`: lo que cada una cubre de esta OC, de su `total`; null si va en otra moneda. */
+    otras_facturas: z
+      .array(z.object({ numero_documento: z.string(), parcial: z.boolean(), total: z.coerce.number(), parte: z.coerce.number().nullable() }))
+      .default([]),
     /** La aprobación de Gerencia: la factura de una OC por aprobar no se paga (migración 20261027100000). */
     aprobacion: z.string().nullable().default(null),
   }),
@@ -350,6 +353,8 @@ export type FacturaEnTabla = {
   saldo: number | null
   pagos: PagoDeFactura[]
   enEspera: EsperaDeLaFactura | null
+  /** Contabilidad la anuló (migración 20270122110000): cuándo, quién, por qué y de qué OC era. */
+  anulada: { en: string; por: string | null; motivo: string; ordenes: { id: string; numero: string | null; nombre: string }[] } | null
 }
 
 /** Lo que muestra la tabla: cada factura con sus OC, y las OC que todavía esperan la suya. */
@@ -428,21 +433,26 @@ async function conVouchers(
 export async function tablaDeAdquisiciones(sinFactura: CompraSinFactura[]): Promise<TablaDeAdquisiciones> {
   const supabase = await createClient()
   const columnas =
-    'id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago, estado, registrado_por, observacion, ruta_storage, documento_compra_id, lectura_fuente, lectura_total, lectura_moneda, lectura_numero, lectura_ordenes'
+    'id, tipo, proveedor, ruc_proveedor, numero_documento, fecha_emision, fecha_vencimiento, moneda, total, condicion_pago, estado, registrado_por, observacion, ruta_storage, documento_compra_id, lectura_fuente, lectura_total, lectura_moneda, lectura_numero, lectura_ordenes, creado_en, anulada_en, motivo_anulacion, anulo:usuarios!adquisiciones_anulada_por_fkey(area:areas!usuarios_area_id_fkey(nombre), rol:roles(nombre))'
   // Las que esperan a Contabilidad salen aunque queden detrás de las cien más
   // nuevas: solo ella las saca de la espera, y Tesorería no las paga mientras tanto.
-  const [{ data, error }, espera] = await Promise.all([
-    supabase.from('adquisiciones').select(columnas).order('creado_en', { ascending: false }).limit(100),
+  // Las anuladas van aparte, las últimas: contadas entre las cien, sacaban de la vista a las que se pagan.
+  const [{ data, error }, ultimasAnuladas, espera] = await Promise.all([
+    supabase.from('adquisiciones').select(columnas).neq('estado', 'ANULADA').order('creado_en', { ascending: false }).limit(100),
+    supabase.from('adquisiciones').select(columnas).eq('estado', 'ANULADA').order('anulada_en', { ascending: false }).limit(50),
     facturasEnEspera(supabase, null),
   ])
-  if (error) throw new Error(`No se pudieron leer adquisiciones: ${error.message}`)
+  const falla = error ?? ultimasAnuladas.error
+  if (falla) throw new Error(`No se pudieron leer adquisiciones: ${falla.message}`)
   const faltan = [...espera.keys()].filter((id) => !(data ?? []).some((a) => a.id === id))
   const atrasadas = faltan.length ? await supabase.from('adquisiciones').select(columnas).in('id', faltan) : { data: [], error: null }
   if (atrasadas.error) throw new Error(`No se pudieron leer las facturas que esperan a Contabilidad: ${atrasadas.error.message}`)
-  const filas = [...(data ?? []), ...(atrasadas.data ?? [])]
+  const filas = [...(data ?? []), ...(ultimasAnuladas.data ?? []), ...(atrasadas.data ?? [])].sort((a, b) => (a.creado_en < b.creado_en ? 1 : -1))
   const ids = filas.map((a) => a.id)
-  const [controles, urls, saldos, pagos] = await Promise.all([
-    controlDeFacturas(ids),
+  // La anulada ya no se controla contra ninguna OC: solo se dice de cuáles era.
+  const anuladas = filas.filter((a) => a.estado === 'ANULADA')
+  const [controles, urls, saldos, pagos, quitadas] = await Promise.all([
+    controlDeFacturas(filas.filter((a) => a.estado !== 'ANULADA').map((a) => a.id)),
     enlacesDeComprobantes(filas),
     ids.length ? supabase.from('v_cuentas_pagar').select('id, pagado, saldo').in('id', ids) : Promise.resolve({ data: [], error: null }),
     ids.length
@@ -453,7 +463,14 @@ export async function tablaDeAdquisiciones(sinFactura: CompraSinFactura[]): Prom
           .is('anulado_en', null)
           .order('fecha')
       : Promise.resolve({ data: [], error: null }),
+    anuladas.length
+      ? supabase
+          .from('adquisiciones_ordenes_compra')
+          .select('adquisicion_id, quitada_en, orden:ordenes_compra_materiales(id, numero, referencia)')
+          .in('adquisicion_id', anuladas.map((a) => a.id))
+      : Promise.resolve({ data: [], error: null }),
   ])
+  if (quitadas.error) throw new Error(`No se pudo leer de qué OC eran los comprobantes anulados: ${quitadas.error.message}`)
   if (saldos.error) throw new Error(`No se pudo leer lo pagado de cada factura: ${saldos.error.message}`)
   if (pagos.error) throw new Error(`No se pudieron leer los pagos de las facturas: ${pagos.error.message}`)
   const saldoDe = new Map((saldos.data ?? []).map((s) => [s.id, s]))
@@ -505,6 +522,17 @@ export async function tablaDeAdquisiciones(sinFactura: CompraSinFactura[]): Prom
         saldo: cuenta?.saldo == null ? null : Number(cuenta.saldo),
         pagos: pagosConVoucher.filter((p) => p.adquisicion_id === a.id),
         enEspera: espera.get(a.id) ?? null,
+        anulada: a.anulada_en
+          ? {
+              en: a.anulada_en,
+              por: a.anulo?.area?.nombre ?? a.anulo?.rol?.nombre ?? null,
+              motivo: a.motivo_anulacion ?? '',
+              // Las que soltó al anularse; las que una corrección quitó antes ya no eran suyas.
+              ordenes: (quitadas.data ?? [])
+                .flatMap((q) => (q.adquisicion_id === a.id && q.quitada_en === a.anulada_en && q.orden ? [{ id: q.orden.id, numero: q.orden.numero, nombre: nombreDeOc(q.orden) }] : []))
+                .sort((x, y) => x.nombre.localeCompare(y.nombre)),
+            }
+          : null,
       },
       ordenes: (control?.ordenes ?? []).map(oc),
     }

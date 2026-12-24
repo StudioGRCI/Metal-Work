@@ -85,13 +85,16 @@ test('la boleta de una parte: solo el pago', () => {
   assert.match(faltaDeLaParte({ saldo: 10, revisar: true })[0].que, /^revisar que no cobre lo que no llegó/)
 })
 
-const servicio = (mas = {}) => ({ cancelada: false, conComprobante: true, conforme: true, todoPagado: false, saldoProveedor: 100, saldoDetraccion: 0, ...mas })
+const servicio = (mas = {}) => ({ cancelada: false, conComprobante: true, llevaIgv: true, conforme: true, todoPagado: false, saldoProveedor: 100, saldoDetraccion: 0, ...mas })
 
 test('la orden de servicio: Logística da la factura y la conformidad; Tesorería paga y deposita', () => {
   assert.deepEqual(quien(faltaDelServicio(servicio())), ['Tesorería'])
   // Sin conformidad, el pago todavía no le toca a Tesorería.
   assert.deepEqual(quien(faltaDelServicio(servicio({ conComprobante: false, conforme: false }))), ['Logística', 'Logística'])
   assert.deepEqual(quien(faltaDelServicio(servicio({ conComprobante: false }))), ['Logística', 'Tesorería'])
+  // Sin IGV el proveedor no da factura, y en la caja chica puede no dar nada: no se pide.
+  assert.equal(faltaDelServicio(servicio({ conComprobante: false }))[0].que, 'la factura o el recibo del proveedor, adjunto a la OS')
+  assert.deepEqual(quien(faltaDelServicio(servicio({ conComprobante: false, llevaIgv: false }))), ['Tesorería'])
   assert.deepEqual(
     faltaDelServicio(servicio({ saldoDetraccion: 30 })).map((f) => f.que),
     ['depositar la detracción en el Banco de la Nación, con su constancia', 'el pago al proveedor, con su voucher'],

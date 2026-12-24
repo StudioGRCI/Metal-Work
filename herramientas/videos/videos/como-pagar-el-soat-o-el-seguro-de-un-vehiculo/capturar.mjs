@@ -61,6 +61,7 @@ await tomar('03-pago', {
   destino: ventana.locator('[data-destino-del-pago]').locator('xpath=..'),
   importe: ventana.locator('input[name="monto"]').locator('xpath=ancestor::div[contains(@class,"grid")][1]'),
   cancela: ventana.locator('input[name="cancela"]').locator('xpath=ancestor::label[1]'),
+  cuenta: ventana.locator('select[name="caja_id"]').locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " space-y-1.5 ")][1]'),
   comprobante: ventana.locator('input[type="file"]').locator('xpath=ancestor::*[.//label][1]'),
   registrar: ventana.getByRole('button', { name: 'Registrar pago' }),
 })
@@ -78,6 +79,15 @@ const filaPoliza = pagina.locator(`[data-poliza="${poliza}"]`)
 await filaPoliza.waitFor()
 const pagos = pagina.getByRole('heading', { name: 'Pagos y cobros' }).locator('xpath=ancestor::*[contains(@class,"rounded")][1]')
 await tomar('05-ficha', { poliza: filaPoliza, pagos }, { arriba: filaPoliza })
+
+// 6. El egreso salió solo de la cuenta, en la caja diaria.
+await ir('/tesoreria/caja-diaria')
+const egreso = pagina.locator('main tr').filter({ hasText: V.placa }).first()
+await egreso.waitFor({ timeout: 20000 })
+await tomar('06-caja', {
+  entrada: pagina.locator('nav[aria-label="Menú principal"]').getByRole('link', { name: /Caja diaria/ }),
+  egreso,
+}, { arriba: egreso.locator('xpath=ancestor::*[starts-with(@id,"cuenta-")][1]') })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Tesorería pagó el SOAT de ${V.placa}.`)

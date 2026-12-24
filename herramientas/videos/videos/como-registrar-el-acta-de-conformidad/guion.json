@@ -4,7 +4,7 @@
   "puesto": "Administración",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. OT, orden de trabajo, acta de conformidad, Administración, Tesorería, portería, Registrar entrega, garantía.",
+  "pista_whisper": "Metal Work. OT, orden de trabajo, acta de conformidad, Administración, Tesorería, portería, Registrar entrega, garantía, Maestranza, Producción, Acabados, Dar por terminada.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["El acta era de un puesto sin cuenta", "La OT se quedaba sin entregar"],
-      "ahora": { "captura": "06-entregada", "resalte": ["estado"], "puntos": ["Administración registra el acta", "La OT queda entregada sola"] },
+      "ahora": { "captura": "06-entregada", "resalte": ["tarjeta"], "puntos": ["Administración registra el acta", "La OT queda entregada sola"] },
       "frases": [
         "Antes, el acta la registraba un puesto que no tenía cuenta, y la orden se quedaba sin entregar.",
         "Ahora la registras tú, desde Administración, y la orden queda entregada sola."
@@ -24,10 +24,13 @@
     {
       "tipo": "paso",
       "rotulo": "Abre la orden terminada",
-      "tomas": [{ "captura": "01-lista", "resalte": ["entrada", "terminada"] }],
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": ["orden", "terminada"], "desdeFrase": 1 }
+      ],
       "frases": [
         "Entra a Órdenes de trabajo y abre la orden terminada.",
-        "Nadie la pasó a mano: terminó sola cuando el taller completó el avance."
+        "Terminó sola cuando Maestranza, Producción y Acabados cerraron su etapa."
       ]
     },
     {
@@ -36,13 +39,16 @@
       "tomas": [{ "captura": "02-cabecera", "resalte": "estado" }],
       "frases": [
         "Debajo del cliente, la cabecera dice desde cuándo está terminada, y por qué.",
-        "Así sabes que el estado sale de lo que el taller registró."
+        "Si nadie le puso etapas al código, la terminas tú, con el botón Dar por terminada."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "Ve a la pestaña Entrega",
-      "tomas": [{ "captura": "03-entrega", "resalte": ["pestana", "siguiente"] }],
+      "tomas": [
+        { "captura": "03-entrega", "resalte": "pestana" },
+        { "captura": "03-entrega", "resalte": "siguiente", "desdeFrase": 1 }
+      ],
       "frases": [
         "En la pestaña Entrega ves la salida de la unidad.",
         "La salida ya está liberada, y el siguiente paso es tuyo: el acta."
@@ -53,7 +59,7 @@
       "rotulo": "Toca «Registrar entrega» y llena el acta",
       "tomas": [
         { "captura": "04-boton", "resalte": "registrar" },
-        { "captura": "05-ventana", "resalte": ["recibe", "garantia"], "desdeFrase": 1 }
+        { "captura": "05-ventana", "resalte": ["recibe", "observaciones"], "desdeFrase": 1 }
       ],
       "frases": [
         "Toca Registrar entrega, arriba a la derecha.",
@@ -69,15 +75,18 @@
       ],
       "frases": [
         "Toca Registrar entrega en la ventana.",
-        "La orden pasa a entregada, y la cabecera dice que fue por el acta."
+        "La orden queda entregada, y la cabecera dice que fue por el acta."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "Sigue con el aviso a portería",
-      "tomas": [{ "captura": "07-sigue", "resalte": ["acta", "pasos"] }],
+      "tomas": [
+        { "captura": "07-sigue", "resalte": ["acta", "anular"] },
+        { "captura": "07-sigue", "resalte": ["aviso", "avisar"], "desdeFrase": 1 }
+      ],
       "frases": [
-        "El acta queda con su número, y no se borra.",
+        "El acta queda con su número, y no se borra. Si quedó mal, la anulas con su motivo.",
         "Lo que sigue es avisar a portería que la unidad puede salir."
       ]
     },

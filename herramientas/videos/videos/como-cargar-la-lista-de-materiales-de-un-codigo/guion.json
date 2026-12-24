@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["La lista iba en una hoja aparte", "Nadie la comparaba con lo comprado"],
-      "ahora": { "captura": "04-lista", "resalte": "lista", "puntos": ["Agregas, corriges y quitas líneas", "Se compara con lo comprado y lo salido"] },
+      "ahora": { "captura": "02-buscar", "resalte": ["buscar", "opcion"], "puntos": ["Agregas, corriges y quitas líneas", "Se compara con lo comprado y lo salido"] },
       "frases": [
         "Antes, la lista de materiales iba en una hoja aparte, y nadie la comparaba con lo que se compraba.",
         "Ahora la cargas en el sistema, y se compara sola con lo comprado y lo salido."

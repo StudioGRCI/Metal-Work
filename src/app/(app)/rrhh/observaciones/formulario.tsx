@@ -12,7 +12,7 @@ import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { Ventana } from '@/components/ui/ventana'
 import type { CodigoParaElegir } from '@/lib/dominio/codigos-internos'
 import { MOTIVO_OBSERVACION, TIPO_OBSERVACION } from '@/lib/dominio/rrhh'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
 import { anularObservacion, registrarObservacion } from './acciones'
 
@@ -188,7 +188,7 @@ function FormularioObservacion({
 /** Anular una observación equivocada: queda tachada, con su motivo. */
 export function AnularObservacion({ id, descripcion }: { id: string; descripcion: string }) {
   const [abierta, setAbierta] = useState(false)
-  const envio = useEnvio(anularObservacion, () => setAbierta(false))
+  const envio = useEnvio(anularObservacion, () => setAbierta(false), deLaFila(id, `la anulación de «${descripcion}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" aria-label={`Anular ${descripcion}`} onClick={() => setAbierta(true)}>
