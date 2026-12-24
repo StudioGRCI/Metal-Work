@@ -651,7 +651,7 @@ select test.debe_fallar($$ select public.emitir_compra_de_requerimientos(pg_temp
       'insumos', (select jsonb_agg(l.id) from public.requerimiento_lineas l where l.requerimiento_id = pg_temp.id('rq_m')))),
     pg_temp.id('proveedor'), null, null, 'CONTADO', 0, 'PEN', false) $$,
   '6. ni con un motivo se compra lo que se pasa del metrado', 'del metrado');
-select test.debe_fallar($$ select public.emitir_compra_del_requerimiento(pg_temp.id('oc_m'), pg_temp.id('rq_m'), array[1]::smallint[],
+select test.debe_fallar($$ select test.compra_de_un_rq(pg_temp.id('oc_m'), pg_temp.id('rq_m'), array[1]::smallint[],
     pg_temp.id('proveedor'), null,
     jsonb_build_array(jsonb_build_object('item', 1, 'material_id', current_setting('prueba.mat_far'), 'cantidad', 2, 'precio', 40)),
     null, 'CONTADO', 0, 'PEN', false) $$,
@@ -814,7 +814,7 @@ select pg_temp.como('log');
 set local role authenticated;
 select public.entre_areas_seguir('STOCK_REVISADO_PARA_COMPRAR', 'REQUERIMIENTO', pg_temp.id('rq_n'),
   'Logística intenta comprar el faro recién corregido');
-select test.debe_fallar($$ select public.emitir_compra_del_requerimiento(gen_random_uuid(), pg_temp.id('rq_n'), array[1]::smallint[],
+select test.debe_fallar($$ select test.compra_de_un_rq(gen_random_uuid(), pg_temp.id('rq_n'), array[1]::smallint[],
     pg_temp.id('proveedor'), null,
     jsonb_build_array(jsonb_build_object('item', 1, 'material_id', current_setting('prueba.mat_far'), 'cantidad', 1, 'precio', 40)),
     null, 'CONTADO', 0, 'PEN', false) $$,

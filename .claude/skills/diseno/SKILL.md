@@ -259,7 +259,11 @@ gente sepa dónde mirar sin aprender cada pantalla:
 1. **La cabecera de la OT, idéntica en todas**: `CabeceraDeOrden`
    (`ordenes/[id]/cabecera-orden.tsx`) con número, estado, cliente, acciones,
    avisos y franja de avance. Una ruta aparte (como `/planos`) la usa igual; no
-   se arma otra.
+   se arma otra. En el teléfono, fuera del Resumen, va corta: el avance y la
+   entrega en un renglón, y la OC, la cotización y qué la mueve después se leen en
+   el Resumen (qué la entrega, también en Entrega). Con todo en cada pestaña, la
+   sección empezaba casi al final de la pantalla y cambiar de pestaña parecía no
+   hacer nada (2026-12-23). Lo que está vencido o pasa la entrega se queda.
 2. **Dónde está y qué falta**: el siguiente paso, lo observado que le toca a
    quien mira y las cifras de la pestaña.
 3. **El trabajo de la pestaña**: la acción principal y la lista con la que se
@@ -267,6 +271,13 @@ gente sepa dónde mirar sin aprender cada pantalla:
 4. **Para consultar**: datos de referencia, configuración que se toca poco
    («Personas que elaboran los planos», la merma), historial
    y notas. Siempre al final.
+
+Lo que la OT ya no guarda porque se lleva por el código interno (materiales,
+planos, taller) no sale en ceros ni con «todavía no hay»: va `EnSuCodigo`, que
+dice dónde está y quién lo carga, con el enlace a la pantalla del código que ese
+puesto sí abre (`enlaceDelCodigoPara`: Diseño, Códigos internos o Seguimiento;
+sin ninguna, el texto solo). Lo que la OT trae de antes sigue debajo, cerrado y
+sin «Vencida» ni «Toca ahora», que nadie va a atender ahí (2026-12-23).
 
 Una sola columna de lectura. Dos columnas solo para bloques del mismo nivel
 (Cliente | Datos del trabajo), nunca para mezclar niveles: la rejilla de dos
@@ -943,6 +954,37 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
 - Marcar de a uno (un check, un V°B°) es un `<form>` mínimo por casilla con
   campos ocultos — sin modal, sin recargar el formulario entero (ver
   `ficha-taller.tsx`).
+- **Donde se decide con un toque sobre una lista, lo decidido se queda en su
+  sitio y lo dice ahí** (`ListaQueSeDecide` y `useLoDecidido`,
+  `src/components/ui/lista-que-se-decide.tsx`). En Aprobación de compras la
+  tarjeta aprobada se iba al ponerse la pantalla al día, la siguiente subía con
+  su «Aprobar» debajo del dedo y un segundo toque aprobaba otra orden, sin que
+  nada dijera qué había pasado (2026-12-23). La fila decidida conserva su lugar
+  y su alto, y cambia sus botones por lo que quedó, con el cursor ahí si se
+  quedó sin lugar. Manda el orden que ya está a la vista, no el que trae el
+  servidor: la que vuelve (la aprobada a la que le subieron el precio) vuelve a
+  su sitio con sus botones; puesta al final, como la traía la base, arrastraba a
+  las decididas, la lista saltaba y dos toques volvían a aprobar dos órdenes. Por
+  lo mismo **ninguna fila que estuvo a la vista se va**, tampoco la que nadie
+  decidió: la orden de servicio que Logística anulaba desaparecía, y la de abajo
+  subía. El estado que da la base (`comoQuedaron`) manda sobre lo que se dijo:
+  aprobada y anulada en la misma pantalla, la tarjeta seguía diciendo «ya puede
+  enviarla al proveedor». Y cada fila lleva cuál de sus pedidos es (`pedido`, la
+  hora en que se pidió): que llegue otra vez no dice si volvió a esperar o si la
+  lista se leyó antes de decidirla, y la que subía de precio con otra aprobación
+  en camino se quedaba «Aprobada», con el monto nuevo y sin botones. Lleva también
+  lo que muestra (`muestra`): si cambió y otra persona la aprobó sin que dejara de
+  esperar, el `pedido` es el mismo, y la tarjeta daba por aprobado en verde un
+  monto que nadie aprobó. Lo que dice solo la base no le quita el cursor al aviso
+  de la que se acaba de decidir. Quien mira sin decidir (Logística) lee lo mismo
+  donde irían los botones. Y lo decidido no se quita solo, ni al volver tras un
+  rato en otra aplicación: se probó, y la lista saltaba igual, con otra compra
+  donde estaba el dedo y una que nadie había mirado arriba, fuera de la vista. Se
+  va al salir de la pantalla. La que se decidió aquí y vuelve a esperar lo dice
+  sobre sus botones (`antes`): callada, parecía que el toque no había entrado. Lo
+  que pide hacer algo «antes de aprobarla» va en `MientrasEspera`. Se prueba con el
+  dedo, por coordenadas y con el segundo toque apenas se repinta, a 360, 390 y
+  1440 px: `probar-toque-de-mas.mjs`.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.
   Los estados marcables llevan `aria-pressed`.
 
@@ -1219,6 +1261,30 @@ en un check con `set local role authenticated`.
   cajón «Más» y con el dedo (`pointer-coarse:`). Un ícono no se repite en el menú de un puesto: con
   treinta entradas, dos iguales hacen dudar (Gerencia tenía cuatro pares).
 
+- **Lo que el marco cuenta no se espera, y mientras tanto dice «contando»**
+  (supervisión del 2026-12-23). El layout esperaba hasta treinta cuentas antes
+  de pintar algo; ahora las empieza y las pasa como promesa (`useLoQueLlega`).
+  Una lectura nueva en `src/app/(app)/layout.tsx` va igual, nunca con `await`,
+  salvo la sesión y las cookies. El globo que se cuenta dice «···» y su entrada
+  «contando lo pendiente»: vacío se leía «nada te espera». Guarda el ancho de
+  una cifra también sin nada (`SitioDelGlobo`): sin él, un nombre largo iba en
+  dos renglones mientras contaba y en uno después, y el menú de abajo saltaba.
+  Lo que no se pudo contar lleva «!», y qué es eso se dice una vez, en la
+  cabecera del menú: dicho en cada entrada, el menú bajaba 180 px con la
+  pantalla ya a la vista. Y si la señal se corta a media carga, React no avisa:
+  a los 30 s `useLoQueLlega` lo da por no leído, en vez de «contar» sin fin. Lo
+  mismo con una pantalla que manda sus partes en un `Suspense`: va dentro de
+  `SiNoLlega`, con `<Llego />` al final de lo de adentro, o el esqueleto se
+  queda para siempre (el Dashboard; en Órdenes de trabajo falta).
+  No va en un `Suspense`: el menú se quitaría y se volvería a poner, con el
+  cursor y lo bajado de la lista. Ni en el valor de un contexto que envuelva la
+  pantalla: si cambia mientras algo de abajo todavía se carga, React tira lo que
+  mandó el servidor y lo arma otra vez en el navegador; `PendientesDelMenu`
+  guarda las cuentas aparte y cada lista se suscribe. Una lectura que piden a la vez el menú y la
+  pantalla va con `unaVez` (`src/lib/datos/una-vez.ts`), que la hace una sola
+  vez por carga. Lo mira `probar-menu-cuenta-aparte.mjs`; una prueba que lee
+  globos espera antes a `nav[data-cuentas="contado"]`.
+
 - **Una lista de «lo que puede escribir» no sirve para decidir «lo que ve».**
   El 2026-09-14 la pestaña Actividades pasó a recibir solo las áreas cuya hoja
   la persona puede *armar*, y el mismo arreglo decidía qué tablas se pintaban:
@@ -1245,6 +1311,13 @@ en un check con `set local role authenticated`.
   `flex`, un `absolute` o una celda necesita su ancho o su `grid-cols-*`: ya no
   toma el de su contenido. Un `whitespace-nowrap` largo dentro de una rejilla
   ahora se sale de su columna en vez de ensanchar la página: va con `truncate`.
+
+- **Una vista de tablero no sirve para la ficha de un documento cerrado.** Las
+  etapas de la OT salían de `ot_tablero_etapas`, que esconde las órdenes
+  entregadas, facturadas y anuladas: la OT cerrada decía «Diseño aún no definió
+  las etapas» con todas hechas, y sus tareas, «Etapa: Sin nombre». La ficha lee
+  la tabla (`listarEtapas`, de `ot_etapas`); la vista queda para el tablero
+  (2026-12-23).
 
 - **Una columna nueva no aparece sola.** Aunque esté en la base y en los tipos,
   la pantalla la ignora hasta que se agrega al `select` explícito de

@@ -7,13 +7,15 @@ import { createClient } from '@/lib/supabase/server'
 /**
  * Cómo va el material de una OC, contado por línea: POR_APROBAR (Gerencia no la
  * aprueba: no salió al proveedor), EN_CAMINO, POR_VALIDAR, OBSERVADO, PARCIAL
- * (entró una parte) y LLEGO (todo, menos lo devuelto). La OS no trae material.
+ * (entró una parte) y LLEGO (todo, menos lo devuelto). Lo que Logística dijo que
+ * ya no llega cierra la OC: CERRADA si entró una parte, NO_LLEGO si no entró nada.
+ * La OS no trae material.
  */
-export type MaterialDeLaCompra = 'POR_APROBAR' | 'EN_CAMINO' | 'POR_VALIDAR' | 'OBSERVADO' | 'PARCIAL' | 'LLEGO' | 'NO_APLICA'
+export type MaterialDeLaCompra = 'POR_APROBAR' | 'EN_CAMINO' | 'POR_VALIDAR' | 'OBSERVADO' | 'PARCIAL' | 'CERRADA' | 'NO_LLEGO' | 'LLEGO' | 'NO_APLICA'
 
 /**
  * Una fila del CONTROL DE FACTURAS de Almacén (`control_de_compras_almacen`,
- * migraciones 20261126160000 y 20270118100000): una OC u OS del día en que se emitió, con lo que
+ * migraciones 20261126160000 y 20270128100000): una OC u OS del día en que se emitió, con lo que
  * Almacén recibió de ella y el comprobante que registró Contabilidad.
  */
 export type FilaControlDeCompras = {
@@ -58,7 +60,12 @@ export type FilaControlDeCompras = {
   facturas_sin_registrar: string[]
 }
 
-const MATERIALES: MaterialDeLaCompra[] = ['POR_APROBAR', 'EN_CAMINO', 'POR_VALIDAR', 'OBSERVADO', 'PARCIAL', 'LLEGO', 'NO_APLICA']
+const MATERIALES: MaterialDeLaCompra[] = ['POR_APROBAR', 'EN_CAMINO', 'POR_VALIDAR', 'OBSERVADO', 'PARCIAL', 'CERRADA', 'NO_LLEGO', 'LLEGO', 'NO_APLICA']
+
+/** Ya no se espera material de ella: llegó, no va a llegar o es un servicio. */
+export function yaNoEsperaMaterial(m: MaterialDeLaCompra): boolean {
+  return m === 'LLEGO' || m === 'CERRADA' || m === 'NO_LLEGO' || m === 'NO_APLICA'
+}
 
 /** Almacén todavía no anotó el comprobante, y tampoco dijo que es de caja chica, sin comprobante. */
 export function faltaElComprobante(f: FilaControlDeCompras): boolean {
@@ -68,10 +75,11 @@ export function faltaElComprobante(f: FilaControlDeCompras): boolean {
 /**
  * Lo que falta de una fila para cerrarla en el control: que llegue todo el
  * material (la OC; una parte, observado o por aprobar sigue pendiente) y que
- * Almacén reciba la factura, si la compra la lleva.
+ * Almacén reciba la factura, si la compra la lleva. De la que no llegó nada
+ * tampoco se espera factura.
  */
 export function faltaAlgo(f: FilaControlDeCompras): boolean {
-  return faltaElComprobante(f) || (f.material !== 'LLEGO' && f.material !== 'NO_APLICA')
+  return (faltaElComprobante(f) && f.material !== 'NO_LLEGO') || !yaNoEsperaMaterial(f.material)
 }
 
 /**

@@ -43,7 +43,7 @@ begin
      where p.pronamespace = 'public'::regnamespace
        and p.proname in ('control_de_compras_almacen', 'anotar_documentos_recibidos')
   loop
-    if v_f.huella not in ('5885917c4b0cd5c1c07669acc75782e9', 'f8c3428dc4d9fe64c79274d747c38c0c')
+    if v_f.huella not in ('e34ec0ba8baefea2649a5778f2893a81', 'f8c3428dc4d9fe64c79274d747c38c0c')
        and strpos(v_f.prosrc, 'sin_comprobante_en') = 0 then
       raise exception 'La función % no es la que conoce el repositorio (huella %): mira qué cambió antes de reemplazarla.', v_f.firma, v_f.huella;
     end if;
@@ -364,6 +364,9 @@ begin
          pr.peso_kg,
          c.aprobacion,
          case when c.aprobacion = 'POR_APROBAR' then 'POR_APROBAR'
+              when ln.lineas > 0 and ln.completas = ln.lineas and ln.ultimo is null then 'NO_LLEGO'
+              when ln.lineas > 0 and ln.completas = ln.lineas
+                   and exists (select 1 from public.orden_compra_material_detalles y where y.orden_compra_id = c.id and y.no_llega > 0) then 'CERRADA'
               when ln.lineas > 0 and ln.completas = ln.lineas then 'LLEGO'
               when ln.alguna then 'PARCIAL'
               when ig.pendiente then 'POR_VALIDAR'

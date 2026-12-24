@@ -55,9 +55,9 @@ const rechazar = tarjeta.getByRole('button', { name: 'Rechazar', exact: true })
 await tomar('05-botones', { aprobar, rechazar }, { arriba: tarjeta })
 
 await aprobar.click()
-await tarjeta.waitFor({ state: 'detached', timeout: 20000 })
-// 6. Aprobada: sale de la cola y queda abajo, con su fecha, esperando el recojo. El aviso dura menos
-// de un cuadro; se muestra el resultado.
+await tarjeta.locator(`[data-decidida="${OC}"]`).waitFor({ timeout: 20000 })
+// 6. Aprobada: la tarjeta lo dice en su sitio, y la orden queda abajo, con su fecha, esperando el recojo.
+// Se muestra el resultado.
 const fila = pagina.locator('main tr', { hasText: OC }).first()
 await fila.waitFor({ timeout: 20000 })
 await fila.evaluate((el) => el.setAttribute('data-objetivo', ''))

@@ -38,7 +38,7 @@ const DOCUMENTOS_RECIBIDOS = z.object({
  * directo. Vaciar un número quita su marca. Si otra pantalla anotó algo
  * después de que esta mostró la fila, la base lo rechaza en vez de pisarlo.
  *
- * La ventana de una pestaña abierta antes de la migración 20270118100000 llega a
+ * La ventana de una pestaña abierta antes de la migración 20270128100000 llega a
  * esta misma acción y manda una sola factura, sin caja chica ni «Producto local
  * o enviado»: leído aquí, eso borraba lo que esa ventana no enseña. Va por la
  * firma de antes, que lo conserva.
@@ -97,7 +97,7 @@ export async function anotarDocumentosRecibidos(_previo: unknown, formulario: Fo
 
 export type RecepcionDeAhora = {
   facturas: string[]
-  /** Todas en un texto: es lo que lee la ventana de una pestaña de antes de la migración 20270118100000. */
+  /** Todas en un texto: es lo que lee la ventana de una pestaña de antes de la migración 20270128100000. */
   factura: string | null
   sinComprobante: boolean
   guia: string | null

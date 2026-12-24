@@ -3,6 +3,7 @@ import 'server-only'
 import { BUCKET_FICHAS_VEHICULO } from '@/lib/dominio/ficha-vehiculo'
 import { BUCKET_FOTOS_VEHICULO } from '@/lib/dominio/requerimientos'
 import { FILAS_POR_CONSULTA } from '@/lib/datos/todas-las-filas'
+import { unaVez } from '@/lib/datos/una-vez'
 import { createClient } from '@/lib/supabase/server'
 import type { Json } from '@/types/database'
 
@@ -322,6 +323,29 @@ export async function idDeLaOtDeLaSalida(numero: string): Promise<string | null>
   return data?.id ?? null
 }
 
+/**
+ * El último ingreso vigente del vehículo de una OT: donde va su ficha única de
+ * ingreso y salida desde el 2026-10-15. `null` si no tiene ninguno enlazado: el
+ * vehículo pudo entrar y seguir «OT por enlazar». `'sin-leer'` si la base no
+ * contestó; la pantalla que lo pide sale igual y lo dice.
+ */
+export async function ultimoIngresoDeLaOt(ordenId: string): Promise<{ id: string; ingreso_en: string } | null | 'sin-leer'> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('registro_vehiculos')
+    .select('id, ingreso_en')
+    .eq('orden_id', ordenId)
+    .is('anulado_en', null)
+    .order('ingreso_en', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) {
+    console.error(`OT: no se pudo leer el ingreso de su vehículo: ${error.message}`)
+    return 'sin-leer'
+  }
+  return data
+}
+
 /** Una foto del ingreso o de la salida, con su enlace firmado por una hora. */
 export type FotoVehiculo = { id: string; momento: 'INGRESO' | 'SALIDA'; orden: number; enlace: string | null }
 
@@ -469,7 +493,7 @@ const faltaLaFuncion = (e: { code?: string }) => e.code === 'PGRST202' || e.code
 export async function revisionesDeSalidaPendientes(): Promise<RevisionPendiente[]> {
   const supabase = await createClient()
   const [{ data, error }, anuladas] = await Promise.all([
-    supabase.rpc('revisiones_de_salida_pendientes'),
+    unaVez('revisiones_de_salida_pendientes'),
     supabase.rpc('salidas_por_revisar_de_ot_anulada'),
   ])
   if (error) throw new Error(`No se pudieron leer las salidas por revisar: ${error.message}`)

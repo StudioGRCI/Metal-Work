@@ -37,6 +37,7 @@ import { FiltrosOrdenes } from './filtros-ordenes'
 import { PendientesDeLasOt } from './pendientes-de-las-ot'
 import { TrabajoPorOtCargando, TrabajoPorOtDeLaCuenta } from './trabajo-por-ot'
 import { paginaPedida } from '@/lib/dominio/paginas'
+import { cn } from '@/lib/utils'
 
 export const metadata = { title: 'Órdenes de trabajo' }
 
@@ -46,6 +47,18 @@ export const metadata = { title: 'Órdenes de trabajo' }
  * dirección de la consulta.
  */
 const TOPE_COSTO_POR_CERRAR = 200
+
+/**
+ * Lo que va debajo de la barra: el código del que sale el avance o, sin código,
+ * cuántas etapas lleva. Si el código ya nombra a la unidad en la misma fila, nada.
+ */
+function deDondeSaleElAvance(
+  orden: { avance_del_codigo: string | null; etapas_terminadas: number | null; etapas_total: number | null },
+  unidad: string,
+): string | null {
+  if (!orden.avance_del_codigo) return `${orden.etapas_terminadas ?? 0} de ${orden.etapas_total ?? 0} etapas`
+  return orden.avance_del_codigo === unidad ? null : orden.avance_del_codigo
+}
 
 function texto(valor: unknown) {
   return typeof valor === 'string' && valor.trim() ? valor.trim() : undefined
@@ -228,9 +241,10 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
       atraso,
       habiles,
       unidad,
+      bajoElAvance: deDondeSaleElAvance(orden, nombreDeUnidadOCodigo(unidad, orden.avance_del_codigo)),
       plazo:
         atraso > 0
-          ? { texto: `${atraso} ${atraso === 1 ? 'día' : 'días'} de atraso`, clase: 'font-medium text-peligro' }
+          ? { texto: `${atraso} ${atraso === 1 ? 'día' : 'días'} de calendario de atraso`, clase: 'font-medium text-peligro' }
           : habiles === null
             ? null
             : {
@@ -243,6 +257,10 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
               },
     }
   })
+  // La OT que llega de una cotización no lleva responsable: con todas así, la
+  // columna eran 24 rayas y el cliente, a su lado, salía cortado. Y con alguno,
+  // hasta 1700 px la tabla se salía de costado: hasta ahí va junto a la unidad.
+  const conResponsable = filas.some(({ orden }) => orden.responsable)
 
   return (
     <>
@@ -344,7 +362,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
           y 767 la tabla tampoco cabía y se deslizaba de costado. */}
       {filas.length > 0 && (
         <ul className="mt-4 space-y-3 md:hidden">
-          {filas.map(({ orden, estado, sinActa, prioridad, unidad, plazo }) => (
+          {filas.map(({ orden, estado, sinActa, prioridad, unidad, bajoElAvance, plazo }) => (
             <li key={orden.id}>
               <Link
                 href={enlaceDeOrden(orden.id)}
@@ -380,11 +398,8 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
                 <div className="mt-3 flex items-end justify-between gap-4">
                   <div className="min-w-0 flex-1">
                     <Progreso valor={orden.avance_porcentaje} mostrarValor alto="sm" />
-                    <p className="mt-1 text-xs text-texto-suave">
-                      {orden.avance_del_codigo
-                        ? `Avance del código ${orden.avance_del_codigo}`
-                        : `${orden.etapas_terminadas ?? 0} de ${orden.etapas_total ?? 0} etapas`}
-                    </p>
+                    {/* Sin la cabecera de la tabla, el código suelto no decía qué es. */}
+                    {bajoElAvance && <p className="mt-1 text-xs break-words text-texto-suave">{orden.avance_del_codigo && 'Código '}{bajoElAvance}</p>}
                   </div>
                   {/* Ancho fijo: si la columna medía lo que su texto, cada
                       tarjeta tenía la barra de avance de otro largo. */}
@@ -429,19 +444,19 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
             <tr>
               <TH>Orden</TH>
               <TH>Cliente / unidad</TH>
-              {/* «Trabajo» y «Responsable» esperan a 1400 px: a 1024 la tabla se
-                  salía 348 px de su tarjeta, a 1280 todavía 114 y a 1366 (la
-                  laptop de siempre) 28, con el responsable fuera de la vista.
+              {/* «Trabajo» espera a 1400 px y «Responsable», a 1700: a 1024 la
+                  tabla se salía 348 px de su tarjeta, a 1280 todavía 114 y a 1366
+                  (la laptop de siempre) 28, con el responsable fuera de la vista.
                   Hasta ahí van bajo el cliente. */}
               <TH className="hidden min-[1400px]:table-cell">Trabajo</TH>
               <TH>Estado</TH>
               <TH className="w-36 min-[1400px]:w-40">Avance</TH>
               <TH>Entrega</TH>
-              <TH className="hidden min-[1400px]:table-cell">Responsable</TH>
+              {conResponsable && <TH className="hidden min-[1700px]:table-cell">Responsable</TH>}
             </tr>
           </TablaCabecera>
           <tbody>
-            {filas.map(({ orden, estado, sinActa, prioridad, unidad, plazo }) => {
+            {filas.map(({ orden, estado, sinActa, prioridad, unidad, bajoElAvance, plazo }) => {
                 return (
                   <TR key={orden.id}>
                     <TD className="whitespace-nowrap">
@@ -467,12 +482,11 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
                           taller (100). Con él y sin nombre, es que quien mira
                           no tiene clientes.ver, y ahí no se dice nada. */}
                       <p
-                        className={
+                        className={cn(
+                          'max-w-44 text-texto xl:max-w-64 min-[100rem]:max-w-72',
                           // Quien lo copia a su informe lo lee entero, en los renglones que haga falta.
-                          veSuTrabajo
-                            ? 'max-w-44 text-texto min-[1400px]:max-w-52 min-[1600px]:max-w-72'
-                            : 'line-clamp-2 max-w-44 text-texto min-[1400px]:block min-[1400px]:max-w-52 min-[1400px]:truncate min-[1600px]:max-w-72'
-                        }
+                          !veSuTrabajo && 'line-clamp-2 min-[1400px]:block min-[1400px]:truncate',
+                        )}
                         title={orden.cliente ?? undefined}
                       >
                         {orden.cliente ?? (orden.cliente_id === null ? (
@@ -486,17 +500,17 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
                         <span className={nombreVaTenue(unidad, orden.avance_del_codigo) ? 'text-texto-tenue' : undefined}>
                           {nombreDeUnidadOCodigo(unidad, orden.avance_del_codigo)}
                         </span>
-                        {/* El responsable no tiene columna propia hasta 1400 px:
+                        {/* El responsable no tiene columna propia hasta 1700 px:
                             viaja aquí, pegado a la unidad. */}
                         {orden.responsable && (
-                          <span className="min-[1400px]:hidden"> · {orden.responsable}</span>
+                          <span className="min-[1700px]:hidden"> · {orden.responsable}</span>
                         )}
                       </p>
                       {/* Lo mismo que la columna «Trabajo», hasta que cabe. */}
-                      <p className="max-w-44 truncate text-xs text-texto-suave min-[1400px]:hidden" title={orden.descripcion ?? undefined} data-trabajo-en-fila>
+                      <p className="max-w-44 truncate xl:max-w-64 text-xs text-texto-suave min-[1400px]:hidden" title={orden.descripcion ?? undefined} data-trabajo-en-fila>
                         {orden.descripcion}
                       </p>
-                      <p className="max-w-44 truncate text-xs text-texto-suave min-[1400px]:hidden">
+                      <p className="max-w-44 truncate xl:max-w-64 text-xs text-texto-suave min-[1400px]:hidden">
                         {definir(TIPO_TRABAJO, orden.tipo_trabajo).etiqueta}
                         {orden.tipo_carroceria ? ` · ${orden.tipo_carroceria}` : ''}
                       </p>
@@ -521,11 +535,7 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
 
                     <TD>
                       <Progreso valor={orden.avance_porcentaje} mostrarValor alto="sm" />
-                      <p className="mt-1 text-xs text-texto-suave">
-                        {orden.avance_del_codigo
-                          ? `Avance del código ${orden.avance_del_codigo}`
-                          : `${orden.etapas_terminadas ?? 0} de ${orden.etapas_total ?? 0} etapas`}
-                      </p>
+                      {bajoElAvance && <p className="mt-1 text-xs text-texto-suave">{bajoElAvance}</p>}
                     </TD>
 
                     <TD className="whitespace-nowrap">
@@ -535,9 +545,9 @@ export default async function PaginaOrdenes({ searchParams }: PageProps<'/ordene
                       {plazo && <p className={`max-w-28 text-xs whitespace-normal min-[1400px]:max-w-36 ${plazo.clase}`}>{plazo.texto}</p>}
                     </TD>
 
-                    <TD className="hidden whitespace-nowrap text-texto-suave min-[1400px]:table-cell">
-                      {orden.responsable ?? '—'}
-                    </TD>
+                    {conResponsable && (
+                      <TD className="hidden whitespace-nowrap text-texto-suave min-[1700px]:table-cell">{orden.responsable ?? '—'}</TD>
+                    )}
                   </TR>
                 )
               })}

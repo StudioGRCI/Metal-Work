@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { evaluacionesDeLaPersona } from '@/lib/datos/evaluaciones-diseno'
 import { pagosDeLaPersona, tardanzasDeLaPersona, type PagoDeLaHoja } from '@/lib/datos/hoja-personal'
-import { listarObservaciones, listarPermisos, rangoDelMes, trabajadorPorId, type Permiso } from '@/lib/datos/rrhh'
+import { cobranConRecibo, listarObservaciones, listarPermisos, rangoDelMes, trabajadorPorId, type Permiso } from '@/lib/datos/rrhh'
 import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
 import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte, type ReportePdf } from '@/lib/documentos/reporte-tabla'
@@ -11,6 +11,7 @@ import { generarReporteWord } from '@/lib/documentos/word-reporte'
 import { ESTADO_EVALUACION_DISENO, definir } from '@/lib/dominio/estados'
 import { puntajeDiseno } from '@/lib/dominio/evaluacion-diseno'
 import { etiquetaDelPeriodo, mesesDelPeriodo, periodoDeIndicadores } from '@/lib/dominio/indicadores-rrhh'
+import { diasDe, sumaDeLosPagos } from '@/lib/dominio/pagos-oficina'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { HORAS_DEL_MES, MOTIVO_OBSERVACION, TIPO_OBSERVACION, horaCorta, horasCortas, minutosLargos, textoDeLaCuenta } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda } from '@/lib/format'
@@ -68,12 +69,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   // Administración, que las consulta, las enviadas; Gerencia, ninguna de otros (decisión del 2026-12-12).
   const desde = `${meses[0]}-01`
   const hasta = new Date(Date.parse(`${rangoDelMes(meses[meses.length - 1]).hasta}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
-  const [persona, marcas, permisos, observaciones, pagos, evaluaciones] = await Promise.all([
+  const [persona, marcas, permisos, observaciones, pagos, conRecibo, evaluaciones] = await Promise.all([
     trabajadorPorId(id, { conDni: llevaElPersonal }),
     Promise.all(meses.map((m) => tardanzasDeLaPersona(id, m))),
     vePermisos ? Promise.all(meses.map((m) => listarPermisos(m))).then((l) => l.flat().filter((x) => x.trabajador_id === id)) : Promise.resolve([] as Permiso[]),
     listarObservaciones({ trabajadorId: id }).then((l) => l.filter((o) => o.fecha.startsWith(periodo.valor))),
     llevaElPersonal ? Promise.all(meses.map((m) => pagosDeLaPersona(id, m, { diarias: veDiarias }))) : Promise.resolve([] as PagoDeLaHoja[][]),
+    llevaElPersonal ? cobranConRecibo() : Promise.resolve(null),
     evaluacionesDeLaPersona(id, { desde, hasta }),
   ])
   if (!persona) return NextResponse.json({ error: 'No se encontró a la persona, o no la puedes ver.' }, { status: 404 })
@@ -88,6 +90,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     observaciones: observaciones.filter((o) => !o.anulado_en),
     pagos: pagosUnicos.filter((x) => !x.anulado_en),
   }
+  // Lo mismo que cuenta su hoja: lo depositado, sin lo que falta pagar ni lo que va solo para el costeo.
+  const sumaPagos = sumaDeLosPagos(vigentes.pagos, (termina) => termina.startsWith(periodo.valor))
+  const nadieLoDeposita = (x: { desde: string; hasta: string }) => conRecibo !== null && !diasDe([x]).every((d) => conRecibo.cubre(id, d))
+  const nadieLosPaga = vigentes.pagos.filter((x) => x.clase === 'OFICINA' && x.solo_costeo && nadieLoDeposita(x)).length
   const faltas = vigentes.observaciones.filter((o) => o.motivo === 'FALTA_INJUSTIFICADA').length
   const amonestaciones = vigentes.observaciones.filter((o) => o.tipo !== 'OBSERVACION').length
   const nombre = `${persona.apellidos}, ${persona.nombres}`
@@ -159,7 +165,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           seccion: 'Resumen',
           fecha: null,
           dato: 'Pagos',
-          detalle: `${plural(vigentes.pagos.length, 'pago', 'pagos')} · ${moneda(vigentes.pagos.reduce((n, x) => n + (x.clase === 'OFICINA' ? x.monto : x.total), 0))}`,
+          detalle: [
+            `${plural(sumaPagos.cuantos, 'pago', 'pagos')} · ${moneda(sumaPagos.pagado)}`,
+            sumaPagos.porPagar > 0 && `${moneda(sumaPagos.porPagar)} por pagar`,
+            sumaPagos.deOtroPeriodo > 0 && `${plural(sumaPagos.deOtroPeriodo, 'pago de la oficina se cuenta', 'pagos de la oficina se cuentan')} en el ${rango.periodo === 'mes' ? 'mes' : 'año'} en que termina`,
+            sumaPagos.soloCosteo > nadieLosPaga && `${sumaPagos.soloCosteo - nadieLosPaga} solo para el costeo`,
+            nadieLosPaga > 0 && `${nadieLosPaga} sin quien lo deposite`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
         }]
       : []),
 
@@ -194,7 +208,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         dato: x.clase === 'OFICINA' ? `Pago de la oficina, del ${fecha(x.desde)} al ${fecha(x.hasta)}` : `Planilla diaria ${x.numero}`,
         detalle: [
           moneda(x.clase === 'OFICINA' ? x.monto : x.total),
-          x.clase === 'PLANILLA_DIARIA' ? (x.pagado_el ? `pagada el ${fecha(x.pagado_el)}` : 'por pagar') : null,
+          x.clase === 'PLANILLA_DIARIA'
+            ? x.pagado_el
+              ? `pagada el ${fecha(x.pagado_el)}`
+              : 'por pagar'
+            : x.solo_costeo
+              ? !x.anulado_en && nadieLoDeposita(x)
+                ? 'solo para el costeo, y hoy ningún recibo paga todos esos días'
+                : 'solo para el costeo'
+              : x.ya_depositado
+                ? 'ya estaba depositado'
+                : x.deposito &&
+                  (x.deposito.pagado_el
+                    ? `pagado el ${fecha(x.deposito.pagado_el)}${x.deposito.monto !== null && x.deposito.monto < x.monto ? `, se depositó ${moneda(x.deposito.monto)}` : ''}`
+                    : 'por pagar'),
           anulado(x.anulado_en, x.motivo_anulacion),
         ]
           .filter(Boolean)

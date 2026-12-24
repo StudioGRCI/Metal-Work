@@ -63,7 +63,7 @@ create or replace function pg_temp.id(p_clave text) returns uuid language sql as
 $$;
 -- Una OC por cada insumo del RQ, de tres planchas a S/ 120.50.
 create or replace function pg_temp.generar(p_oc text, p_item smallint, p_con_factura boolean) returns uuid language sql as $$
-  select public.emitir_compra_del_requerimiento(pg_temp.id(p_oc), pg_temp.id('rq'),
+  select test.compra_de_un_rq(pg_temp.id(p_oc), pg_temp.id('rq'),
     array[p_item], pg_temp.id('proveedor'), null,
     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
     null, 'CONTADO', 0, 'PEN', p_con_factura);
@@ -2112,7 +2112,7 @@ select public.rq_marcar_sin_stock(pg_temp.id('rq7'), 'No hay nada de esto');
 reset role;
 select pg_temp.como('comprador');
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id(x.oc), pg_temp.id('rq7'), array[x.n::smallint], pg_temp.id('proveedor'), null,
+select test.compra_de_un_rq(pg_temp.id(x.oc), pg_temp.id('rq7'), array[x.n::smallint], pg_temp.id('proveedor'), null,
          jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
          null, 'CONTADO', 0, 'PEN', x.oc in ('o72', 'o75', 'o77'))
   from unnest(array['o71', 'o72', 'o73', 'o74', 'o75', 'o76', 'o77', 'o78', 'o79', 'o7a', 'o7b']) with ordinality x(oc, n);
@@ -2393,7 +2393,7 @@ select public.rq_marcar_sin_stock(pg_temp.id('rq8'), 'No hay nada de esto');
 reset role;
 select pg_temp.como('comprador');
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id(x.oc), pg_temp.id('rq8'), array[x.n::smallint], pg_temp.id('proveedor'), null,
+select test.compra_de_un_rq(pg_temp.id(x.oc), pg_temp.id('rq8'), array[x.n::smallint], pg_temp.id('proveedor'), null,
          jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
          null, 'CONTADO', 0, 'PEN', x.oc = 'o7d')
   from unnest(array['o7c', 'o7d', 'o7e']) with ordinality x(oc, n);
@@ -2516,7 +2516,7 @@ select public.rq_marcar_sin_stock(pg_temp.id('rq9'), 'No hay nada de esto');
 reset role;
 select pg_temp.como('comprador');
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id(x.oc), pg_temp.id('rq9'), array[x.n::smallint], pg_temp.id('proveedor'), null,
+select test.compra_de_un_rq(pg_temp.id(x.oc), pg_temp.id('rq9'), array[x.n::smallint], pg_temp.id('proveedor'), null,
          jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', x.cantidad, 'precio', x.precio)),
          null, 'CONTADO', 0, 'PEN', false)
   from (values ('o7f', 1, 1, 50.00), ('o7g', 2, 3, 120.50), ('o7h', 3, 3, 120.50)) x(oc, n, cantidad, precio);
@@ -2668,7 +2668,7 @@ select public.rq_marcar_sin_stock(pg_temp.id('rq11'), 'No hay nada de esto');
 reset role;
 select pg_temp.como('comprador');
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id('o11' || x.letra), pg_temp.id('rq11'), array[x.n::smallint], pg_temp.id('proveedor'), null,
+select test.compra_de_un_rq(pg_temp.id('o11' || x.letra), pg_temp.id('rq11'), array[x.n::smallint], pg_temp.id('proveedor'), null,
          jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
          null, 'CONTADO', 0, 'PEN', false)
   from unnest(array['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']) with ordinality x(letra, n);

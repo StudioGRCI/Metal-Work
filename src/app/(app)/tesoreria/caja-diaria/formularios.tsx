@@ -113,7 +113,7 @@ export function RegistrarMovimiento({ cuentas, cuentaId, dia, codigos, compacto 
         abierta={v.abierta}
         alCerrar={v.cerrar}
         titulo={cuenta ? `Registrar en ${cuenta.nombre}` : 'Registrar un ingreso o un egreso'}
-        descripcion={`Del ${fecha(dia)}. Solo lo que no pasa por el sistema: los pagos y cobros de Tesorería —facturas, órdenes de servicio, recibos, tributos, planilla diaria, gastos del mes y lo de los activos— entran solos. Escríbelo como sale en el estado de cuenta; si es de una unidad, con su código interno.`}
+        descripcion={`Del ${fecha(dia)}. Solo lo que no pasa por el sistema: los pagos y cobros de Tesorería —facturas, órdenes de servicio, recibos, tributos, planilla diaria, sueldos de la oficina, gastos del mes y lo de los activos— entran solos. Escríbelo como sale en el estado de cuenta; si es de una unidad, con su código interno.`}
         ancho="md"
       >
         <EnvioAnterior texto={envio.anterior} />

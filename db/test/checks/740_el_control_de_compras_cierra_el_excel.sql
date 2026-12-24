@@ -1,4 +1,4 @@
--- El Control de compras cierra el Excel (migración 20270118100000).
+-- El Control de compras cierra el Excel (migración 20270128100000).
 --
 --   1. Varias facturas en una orden: se guardan todas, cada una con la forma del
 --      proveedor y sin repetir; factura_numero es la primera. Sumar otra mueve

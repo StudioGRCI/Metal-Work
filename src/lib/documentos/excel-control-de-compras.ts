@@ -108,10 +108,10 @@ function hoja(libro: ExcelJS.Workbook, nombre: string, titulo: string, filas: Fi
         f.llegada ? LLEGADA_EN_EXCEL[f.llegada] : '',
         f.peso_kg,
         f.total,
-        // Como en el Excel de Almacén: llegó el material y recibió la factura, si la lleva.
-        !faltaElComprobante(f) && (f.material === 'LLEGO' || f.material === 'NO_APLICA') ? 'SÍ' : 'NO',
+        // Como en el Excel de Almacén: llegó el material (o lo que iba a llegar) y recibió la factura, si la lleva.
+        !faltaElComprobante(f) && (f.material === 'LLEGO' || f.material === 'CERRADA' || f.material === 'NO_APLICA') ? 'SÍ' : 'NO',
         enElSistema(f),
-        [f.material === 'POR_APROBAR' && 'POR APROBAR (no suma al egreso)', f.guia_numero && `Guía ${f.guia_numero}`, f.observacion]
+        [f.material === 'POR_APROBAR' && 'POR APROBAR (no suma al egreso)', f.material === 'CERRADA' && 'LLEGÓ UNA PARTE: EL RESTO YA NO VIENE', f.material === 'NO_LLEGO' && 'NO LLEGÓ: YA NO VIENE', f.guia_numero && `Guía ${f.guia_numero}`, f.observacion]
           .filter(Boolean)
           .join(' · '),
       ])

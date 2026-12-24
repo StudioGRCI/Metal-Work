@@ -201,6 +201,9 @@ test('la OC cerrada dice en qué terminó, no la anotación del atraso (DKS, 202
   assert.equal(pasos[2].alMargen, true)
   assert.equal(pasos[1].alMargen, undefined)
   assert.equal(enQueTermino(pasos)?.titulo, 'Completa: llegó todo lo pedido')
+  // La que Logística cerró porque el resto no llega no dice que llegó todo.
+  const cerrada = describirRecorridoDeLaOrdenDeCompra([paso(1, 'EMISION', 'HECHO'), paso(2, 'COMPLETA', 'HECHO', { puesto: 'Logística', detalle: 'NO_LLEGO' })])
+  assert.equal(enQueTermino(cerrada)?.titulo, 'Cerrada: lo que faltaba ya no llega')
 })
 
 test('sin paso que cierre, el resumen salta la anotación al margen', () => {

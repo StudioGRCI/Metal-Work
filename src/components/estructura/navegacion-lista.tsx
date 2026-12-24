@@ -5,7 +5,9 @@ import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
-import { cookieDelMenu, entradasConGlobo, menuDe, rutaActiva, pendientesEnPalabras, type GrupoNavegacion } from '@/lib/navegacion'
+import { conLoQueEspera, GloboAlLado, SitioDelGlobo } from '@/components/estructura/globo'
+import { usePendientesDelMenu } from '@/components/estructura/pendientes-del-menu'
+import { cookieDelMenu, menuDe, rutaActiva, type GrupoNavegacion } from '@/lib/navegacion'
 import { cn } from '@/lib/utils'
 
 /**
@@ -66,8 +68,6 @@ export function NavegacionLista({
   rolCodigo,
   alNavegar,
   compacto = false,
-  pendientes = {},
-  sinComprobar = [],
   plegado = '{}',
 }: {
   permisos: string[]
@@ -77,10 +77,6 @@ export function NavegacionLista({
   alNavegar?: () => void
   /** Filas de 32 px, para la barra del monitor con ratón; con el dedo (tablet), el cajón y la pantalla táctil, 44. */
   compacto?: boolean
-  /** Cuántos pendientes cuelgan de cada módulo, por su ruta: el número al lado del nombre. */
-  pendientes?: Record<string, number>
-  /** Rutas con un pendiente que no se pudo contar: el globo dice «!», nunca cero. */
-  sinComprobar?: string[]
   /** La cookie del menú tal como llegó al servidor: el menú sale plegado desde el primer cuadro. */
   plegado?: string
 }) {
@@ -143,16 +139,12 @@ export function NavegacionLista({
     return () => cancelAnimationFrame(cuadro)
   }, [activa])
 
-  const base = (r: string) => r.split('?')[0]
-  // El globo de una ruta va en la primera entrada que la nombra (`entradasConGlobo`).
-  const conGlobo = entradasConGlobo(grupos.flatMap((g) => g.items))
-  const pendienteDe = (r: string) => (conGlobo.has(r) ? (pendientes[base(r)] ?? 0) : 0)
-  const fallaDe = (r: string) => conGlobo.has(r) && sinComprobar.includes(base(r))
+  const espera = usePendientesDelMenu(grupos.flatMap((g) => g.items))
 
   const abiertos = grupos.map((g) => estaAbierto(g, g.items.some((i) => i.ruta === activa)))
 
   return (
-    <nav ref={navRef} aria-label="Menú principal" className={cn('flex h-full flex-col overflow-y-auto px-3', compacto ? 'gap-1 py-1' : 'gap-4 py-5')}>
+    <nav ref={navRef} aria-label="Menú principal" data-cuentas={espera.estado} className={cn('flex h-full flex-col overflow-y-auto px-3', compacto ? 'gap-1 py-1' : 'gap-4 py-5')}>
       {grupos.map((grupo, indice) => {
         const conActiva = grupo.items.some((i) => i.ruta === activa)
         const abierto = abiertos[indice]
@@ -164,37 +156,37 @@ export function NavegacionLista({
         const id = `${prefijo}-grupo-${indice}`
         // Plegado, el grupo suma lo que esperan sus módulos: lo que le toca a
         // la persona no se esconde con el pliegue.
-        const suma = grupo.items.reduce((n, i) => n + pendienteDe(i.ruta), 0)
-        const fallaEnGrupo = grupo.items.some((i) => fallaDe(i.ruta))
+        const delGrupo = espera.deVarias(grupo.items.map((i) => i.ruta))
         return (
           // `data-grupo`: el título que leen las pruebas del banco, sea texto fijo o botón.
           <div key={grupo.titulo} data-grupo={grupo.titulo} className={pegado ? '-mt-1' : undefined}>
             {grupo.pliegue === 'fijo' ? (
-              <p className={cn('px-3 text-xs font-semibold tracking-wide text-texto-suave', compacto ? 'pb-1' : 'pb-2')}>{grupo.titulo}</p>
+              <p className={cn('flex px-3 text-xs font-semibold tracking-wide text-texto-suave', compacto ? 'pb-1' : 'pb-2')}>
+                <span className="flex-1">{grupo.titulo}</span>
+                {/* Qué son los puntos o el «!» de cada entrada, una vez y en un renglón que ya estaba: nada se corre al
+                    llegar. Dicho en cada entrada, el menú bajaba hasta 180 px cuando la cuenta fallaba. */}
+                {indice === 0 && (espera.primeraVez || espera.falla) && (
+                  <span data-aviso-cuentas="" title={espera.falla ? 'Vuelve a cargar la pantalla para contarlo otra vez.' : undefined} className="font-normal tracking-normal text-texto-suave">
+                    {/* Cómo se arregla, a la vista en el cajón «Más» del teléfono, que no tiene dónde pasar el puntero.
+                        Corto: a 320 px un renglón de más bajaba la lista entera. */}
+                    {!espera.falla ? 'Contando lo pendiente…' : compacto ? '«!»: no se pudo contar' : '«!»: sin contar. Vuelve a cargar.'}
+                  </span>
+                )}
+              </p>
             ) : (
               <button
                 type="button"
                 aria-expanded={abierto}
                 aria-controls={id}
                 onClick={() => cambiar(grupo, conActiva, abierto)}
-                aria-label={
-                  !abierto && fallaEnGrupo
-                    ? `${grupo.titulo}, un pendiente no se pudo comprobar`
-                    : !abierto && suma > 0
-                      ? `${grupo.titulo}, ${pendientesEnPalabras(suma)}`
-                      : undefined
-                }
+                aria-label={abierto ? undefined : conLoQueEspera(grupo.titulo, delGrupo)}
                 className={cn(
                   'flex w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-semibold tracking-wide text-texto-suave transition-colors hover:bg-superficie-2 hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
                   compacto ? 'min-h-6 pointer-coarse:min-h-11' : 'min-h-11',
                 )}
               >
                 <span className="min-w-0 flex-1">{grupo.titulo}</span>
-                {!abierto && (fallaEnGrupo || suma > 0) && (
-                  <span aria-hidden className="tabular rounded-full bg-aviso-suave px-1.5 font-semibold text-aviso">
-                    {fallaEnGrupo ? '!' : suma > 99 ? '99+' : suma}
-                  </span>
-                )}
+                {!abierto && <GloboAlLado cuenta={delGrupo} />}
                 <ChevronDown aria-hidden className={cn('size-3.5 shrink-0 transition-transform', !abierto && '-rotate-90')} />
               </button>
             )}
@@ -220,16 +212,14 @@ export function NavegacionLista({
                   )
                 }
 
-                // Los pendientes van por la ruta base, sin `?…`, como se cuentan.
-                const n = pendienteDe(item.ruta)
-                const falla = fallaDe(item.ruta)
+                const cuenta = espera.de(item.ruta)
                 return (
                   <li key={item.ruta}>
                     <Link
                       href={item.ruta}
                       onClick={alNavegar}
                       aria-current={activo ? 'page' : undefined}
-                      aria-label={falla ? `${item.titulo}, un pendiente no se pudo comprobar` : n > 0 ? `${item.titulo}, ${pendientesEnPalabras(n)}` : undefined}
+                      aria-label={conLoQueEspera(item.titulo, cuenta)}
                       className={cn(
                         'flex items-center rounded-xl border text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
                         compacto ? 'min-h-8 gap-2.5 px-3 py-1 pointer-coarse:min-h-11' : 'min-h-11 gap-3 px-3 py-2.5',
@@ -239,20 +229,12 @@ export function NavegacionLista({
                       )}
                     >
                       <Icono aria-hidden className="size-4 shrink-0" />
-                      <span className="min-w-0 flex-1">
-                        {item.titulo}
-                        {/* El «!» solo no explica nada a quien mira: una línea dice qué pasó, con el color
-                            del enlace: el suave de siempre no se lee sobre el módulo en que se está. */}
-                        {falla && <span className="block text-xs font-normal">No se pudo contar; vuelve a cargar</span>}
-                      </span>
+                      <span className="min-w-0 flex-1">{item.titulo}</span>
                       {activo && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />}
+                      <SitioDelGlobo cuenta={cuenta} />
                       {/* Lo que le toca a este puesto en ese módulo, a la vista
                           sin entrar: el mismo globo de la campana. */}
-                      {(falla || n > 0) && (
-                        <span className="tabular ml-auto rounded-full bg-aviso-suave px-1.5 text-xs font-semibold text-aviso">
-                          {falla ? '!' : n > 99 ? '99+' : n}
-                        </span>
-                      )}
+                      <GloboAlLado cuenta={cuenta} className="ml-auto" />
                     </Link>
                   </li>
                 )

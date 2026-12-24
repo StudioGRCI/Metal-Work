@@ -1,6 +1,6 @@
 /**
  * Recorre con clic real el «Control de compras» de Almacén (migración
- * 20261126160000 y 20270118100000), con la cuenta de cada puesto (nunca ADMIN):
+ * 20261126160000 y 20270128100000), con la cuenta de cada puesto (nunca ADMIN):
  *
  *   1. Almacén lo tiene en su menú y ve las OC y OS del día con su destino y
  *      su monto; la tabla trae las mismas filas que la base.

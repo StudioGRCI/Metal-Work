@@ -13,6 +13,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { fichaRxh, porSumarAlRecibo, recibosRxh, type FichaRxh, type ReciboRxh } from '@/lib/datos/rxh-personal'
 import { pagosDeLaPersona, tardanzasDeLaPersona, type PagoDeLaHoja, type TardanzaDeLaHoja } from '@/lib/datos/hoja-personal'
 import { listarObservaciones, listarPermisos, reglaTardanza, resumenTardanzas, tardanzasRestadas, trabajadorPorId, type Observacion, type Permiso } from '@/lib/datos/rrhh'
+import { cubreTodo, sumaDeLosPagos } from '@/lib/dominio/pagos-oficina'
 import {
   DESCUENTOS_DESDE,
   HORAS_DEL_MES,
@@ -121,13 +122,13 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
   const horasPermiso = vigentes.permisos.reduce((n, p) => n + p.horas, 0)
   const porJustificar = vigentes.permisos.reduce((n, p) => n + p.por_justificar, 0)
   const amonestaciones = vigentes.observaciones.filter((o) => o.tipo !== 'OBSERVACION').length
-  // Pagado es lo que ya salió: la planilla diaria cuando Tesorería la pagó; el pago de la oficina, en el mes
-  // en que termina su tramo (si pasa de un mes a otro, no se cuenta dos veces).
-  const yaPagados = vigentes.pagos.filter((p) => (p.clase === 'OFICINA' ? p.hasta.slice(0, 7) === mes : p.pagado_el !== null))
-  const pagado = yaPagados.reduce((n, p) => n + (p.clase === 'OFICINA' ? p.monto : p.total), 0)
-  const porPagar = vigentes.pagos.reduce((n, p) => n + (p.clase === 'PLANILLA_DIARIA' && p.pagado_el === null ? p.total : 0), 0)
-  // El pago de la oficina cuyo tramo termina en otro mes se ve aquí, pero se cuenta allá: se dice en el pie.
-  const deOtroMes = vigentes.pagos.filter((p) => p.clase === 'OFICINA' && p.hasta.slice(0, 7) !== mes).length
+  // Pagado es lo que ya salió. El pago de la oficina cuyo tramo termina en otro mes se ve aquí, pero se cuenta allá: se dice en el pie.
+  const { pagado, cuantos: yaPagados, porPagar, deOtroPeriodo: deOtroMes } = sumaDeLosPagos(vigentes.pagos, (termina) => termina.slice(0, 7) === mes)
+  // El que iba solo para el costeo, y hoy ningún recibo paga todos esos días: nadie lo deposita.
+  const recibosVigentes = recibosDeRxh.filter((r) => !r.anulado_en).map((r) => ({ desde: r.periodo_desde, hasta: r.periodo_hasta }))
+  const sinQuienLoPague = (p: PagoDeLaHoja) => p.clase === 'OFICINA' && p.solo_costeo && veRxh && !rxh?.activo && !cubreTodo(p.desde, p.hasta, recibosVigentes)
+  const nadieLosPaga = vigentes.pagos.filter(sinQuienLoPague).length
+  const paraElCosteo = vigentes.pagos.filter((p) => p.clase === 'OFICINA' && p.solo_costeo).length - nadieLosPaga
 
   const enlace = (cambios: { mes?: string; ver?: Parte | null }) => {
     const m = cambios.mes ?? mes
@@ -234,9 +235,11 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
                 vigentes.pagos.length === 0
                   ? 'Sin pagos este mes'
                   : [
-                      yaPagados.length === 0 ? 'Nada pagado aún' : `${yaPagados.length} ${yaPagados.length === 1 ? 'pago' : 'pagos'}`,
+                      yaPagados === 0 ? 'Nada pagado aún' : `${yaPagados} ${yaPagados === 1 ? 'pago' : 'pagos'}`,
                       porPagar > 0 ? `${moneda(porPagar)} por pagar` : null,
                       deOtroMes > 0 ? `${deOtroMes} ${deOtroMes === 1 ? 'pago de la oficina se cuenta' : 'pagos de la oficina se cuentan'} en el mes en que termina` : null,
+                      paraElCosteo > 0 ? `${paraElCosteo} solo para el costeo: ${paraElCosteo === 1 ? 'lo' : 'los'} paga su recibo por honorarios` : null,
+                      nadieLosPaga > 0 ? `${nadieLosPaga} sin quien lo deposite` : null,
                     ]
                       .filter(Boolean)
                       .join(' · ')
@@ -284,7 +287,7 @@ export default async function PaginaHojaDeLaPersona({ params, searchParams }: Pa
                   <h3 className="tabular text-xs font-semibold tracking-wide text-texto-suave uppercase">{diaConSemana(dia)}</h3>
                   <ul className="mt-2 space-y-3">
                     {del.map((s) => (
-                      <Renglon key={`${s.parte}-${'tardanza' in s ? s.tardanza.id : 'permiso' in s ? s.permiso.id : 'observacion' in s ? s.observacion.id : s.pago.id}`} suceso={s} mes={mes} id={id} veSueldo={veSueldo} />
+                      <Renglon key={`${s.parte}-${'tardanza' in s ? s.tardanza.id : 'permiso' in s ? s.permiso.id : 'observacion' in s ? s.observacion.id : s.pago.id}`} suceso={s} mes={mes} id={id} veSueldo={veSueldo} nadieLoPaga={s.parte === 'pagos' && sinQuienLoPague(s.pago)} />
                     ))}
                   </ul>
                 </li>
@@ -383,7 +386,7 @@ function diaConSemana(dia: string) {
 }
 
 /** Un renglón: su insignia, lo que pasó y, a la derecha, el enlace a la pantalla que lo lleva. */
-function Renglon({ suceso: s, mes, id, veSueldo }: { suceso: Suceso; mes: string; id: string; veSueldo: boolean }) {
+function Renglon({ suceso: s, mes, id, veSueldo, nadieLoPaga }: { suceso: Suceso; mes: string; id: string; veSueldo: boolean; nadieLoPaga: boolean }) {
   switch (s.parte) {
     case 'tardanzas': {
       const t = s.tardanza
@@ -484,15 +487,24 @@ function Renglon({ suceso: s, mes, id, veSueldo }: { suceso: Suceso; mes: string
           motivoAnulacion={p.motivo_anulacion}
           insignia={<Insignia tono="exito">Pago de la oficina</Insignia>}
           estado={
-            p.hasta.slice(0, 7) !== mes ? (
+            p.solo_costeo ? (
+              <Insignia tono={nadieLoPaga ? 'aviso' : 'neutro'}>{nadieLoPaga ? 'Nadie lo deposita' : 'Solo para el costeo'}</Insignia>
+            ) : p.hasta.slice(0, 7) !== mes ? (
               <Insignia tono="neutro">Se cuenta en {mesLargo(`${p.hasta.slice(0, 7)}-01`)}</Insignia>
-            ) : undefined
+            ) : p.ya_depositado ? (
+              <Insignia tono="neutro">Ya estaba depositado</Insignia>
+            ) : !p.deposito ? undefined : p.deposito.pagado_el ? (
+              <Insignia tono="exito">Pagado el {fecha(p.deposito.pagado_el)}</Insignia>
+            ) : (
+              <Insignia tono="neutro">Por pagar en Tesorería</Insignia>
+            )
           }
           href={`/rrhh/pagos-oficina?mes=${mes}`}
           irA="Ver en Pagos de la oficina"
           parte="pagos"
           cuando={diaConSemana(s.fecha)}
           detalle={[
+            p.deposito && p.deposito.monto !== null && p.deposito.monto < p.monto && `se depositó ${moneda(p.deposito.monto)}`,
             `aportes ${moneda(p.aportes)}`,
             p.descuentos !== 0 && (p.descuentos > 0 ? `se restó ${moneda(p.descuentos)}` : `se devolvió ${moneda(-p.descuentos)}`),
             p.nota,

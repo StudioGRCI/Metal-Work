@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { cache } from 'react'
+
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { pesoDeSemaforo, semaforoValido, type AreaDeLaUnidad, type OtsPorCodigo, type Semaforo } from '@/lib/dominio/tiempos-entrega'
@@ -52,7 +54,7 @@ export async function codigoConTiempos(codigo: string): Promise<CodigoConTiempos
 
 /** El tablero: lo vencido primero y, dentro de cada color, lo que vence antes. */
 export async function codigosConTiempos(): Promise<CodigoConTiempos[]> {
-  const filas = await leerCodigos(null)
+  const filas = [...(await leerCodigos(null))]
   // La fecha que manda en la fila: la más próxima entre sus etapas y su entrega.
   const antes = (c: CodigoConTiempos) => [c.proxima_fecha, c.fecha_entrega].filter(Boolean).sort()[0] ?? '9999-12-31'
   return filas.sort(
@@ -60,7 +62,8 @@ export async function codigosConTiempos(): Promise<CodigoConTiempos[]> {
   )
 }
 
-async function leerCodigos(codigo: string | null): Promise<CodigoConTiempos[]> {
+// Una vez por carga: el tablero y los globos de RR. HH. salen de la misma lista.
+const leerCodigos = cache(async (codigo: string | null): Promise<CodigoConTiempos[]> => {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(
     () => supabase.rpc('tiempos_de_entrega_codigos_con_termino', codigo ? { p_codigo: codigo } : {}),
@@ -95,7 +98,7 @@ async function leerCodigos(codigo: string | null): Promise<CodigoConTiempos[]> {
         ]
       : [],
   )
-}
+})
 
 /** Una etapa del código con su semáforo. */
 export type EtapaConTiempos = {
