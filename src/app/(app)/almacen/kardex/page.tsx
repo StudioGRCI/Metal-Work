@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react'
 import Link from 'next/link'
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 
 import { SeparadoPara } from '@/components/almacen/separado-para'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
@@ -10,6 +10,7 @@ import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { TituloConAyuda } from '@/components/estructura/titulo-con-ayuda'
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
+import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -20,10 +21,12 @@ import { CONTEOS_POR_PAGINA, conteosFisicos, type ConteoFisico } from '@/lib/dat
 import { ingresosPorValidar } from '@/lib/datos/ingresos-por-validar'
 import { catalogosDeMateriales } from '@/lib/datos/materiales'
 import { materialesPorRevisar } from '@/lib/datos/materiales-por-revisar'
-import { cargarKardex, devolucionesPorReponer, FILAS_POR_PAGINA, filtrosDeKardex, ingresosParaDevolver, lineasDeRequerimientoParaSalida, materialesDelKardex, minimosDeStock, requerimientosConSalidaCargada, salidasPorCerrar, unidadesParaSalida } from '@/lib/datos/kardex'
+import { cargarKardex, devolucionesPorReponer, FILAS_POR_PAGINA, filtrosDeKardex, ingresosParaDevolver, lineasDeRequerimientoParaSalida, materialesDelKardex, requerimientosConSalidaCargada, salidasPorCerrar, unidadesParaSalida } from '@/lib/datos/kardex'
+import { reposicionDeStock } from '@/lib/datos/reposicion'
 import { separadoEnAlmacen, stockEnAlmacen } from '@/lib/datos/stock-almacen'
 import { ALMACENES, MOVIMIENTO_KARDEX, ORDEN_ALMACENES, ORIGEN_KARDEX, almacenEnFrase, exigeFormato, topeDeCantidad } from '@/lib/dominio/almacen'
 import { normalizarCodigo, vehiculosDeLaPlaca } from '@/lib/dominio/codigos-internos'
+import { casoDeReposicion, decirReposicion, repartirReposicion } from '@/lib/dominio/reposicion'
 import { cantidad, fecha, fechaHora } from '@/lib/format'
 import { seccionesDeOrden } from '@/lib/dominio/acceso-orden'
 import { exigirPermiso, puede } from '@/lib/sesion'
@@ -88,13 +91,14 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
   // Los movimientos y los saldos son la pantalla: sin ellos no hay kardex. Lo
   // demás no puede tumbarla: antes, una sola lista que fallaba dejaba a Almacén
   // sin nada. Lo que no se lee llega `null` y se dice donde iba, nunca vacío.
-  const [kardex, materiales, unidadesLeidas, catalogo, minimosLeidos, unidadesMedida, porValidarLeido, porCerrarLeidas, lineasRqLeidas, codigos, stock, paraDevolver, porReponerLeidas, conteos, porRevisar, catalogoDeRevision] = await Promise.all([
+  const [kardex, materiales, unidadesLeidas, catalogo, reposicion, unidadesMedida, porValidarLeido, porCerrarLeidas, lineasRqLeidas, codigos, stock, paraDevolver, porReponerLeidas, conteos, porRevisar, catalogoDeRevision] = await Promise.all([
     cargarKardex(filtros),
     materialesDelKardex(),
     puedeSalida ? siSePuede('las unidades para la salida', unidadesParaSalida()) : Promise.resolve([]),
     // También lo que tiene la unidad por confirmar: Almacén la confirma al ingresarlo o al contarlo.
     puedeIngreso ? siSePuede('el catálogo de materiales', catalogoDeAlmacen({ conUnidadPorConfirmar: true })) : Promise.resolve([]),
-    siSePuede('el stock mínimo', minimosDeStock()),
+    // El mínimo de cada material y lo que ya viene, con la cuenta de «Reposición de stock».
+    siSePuede('el stock mínimo', reposicionDeStock()),
     // Un material escrito a mano entra con la unidad que se elija.
     puedeIngreso
       ? db.from('unidades_medida').select('id,codigo,nombre').eq('activo', true).order('nombre').then((r) => {
@@ -129,7 +133,6 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
   ])
   const unidades = unidadesLeidas ?? []
   const lineasRq = lineasRqLeidas ?? []
-  const minimos = minimosLeidos ?? new Map<string, number>()
   const porCerrar = porCerrarLeidas ?? []
   const porReponer = porReponerLeidas ?? []
   const porValidar = porValidarLeido?.entregas ?? []
@@ -164,7 +167,8 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
   const saldoPorMaterial = new Map(materiales.map((m) => [m.material_id, m.existencia]))
   const catalogoConSaldo = (catalogo ?? []).map((m) => ({ ...m, saldo: saldoPorMaterial.get(m.id) ?? 0 }))
   const elegido = filtros.material ? materiales.find((m) => m.material_id === filtros.material) : undefined
-  const minimoElegido = elegido ? minimos.get(elegido.material_id) ?? null : null
+  const reposicionDelElegido = elegido ? reposicion?.find((m) => m.material_id === elegido.material_id) : undefined
+  const minimoElegido = reposicionDelElegido?.stock_minimo ?? null
   const stockLeido = stock !== null
   const stockPorMaterial = new Map((stock ?? []).map((s) => [s.material_id, s]))
   // El elegido, si tiene algo separado o apartado; si no viene, todo lo que hay está libre.
@@ -177,18 +181,20 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
         stockElegido.reservado_ot > 0 && 'Lo de pedidos de OT sale con su despacho.',
       ].filter(Boolean).join(' ')
     : ''
-  // Los que están por debajo de su mínimo, el más corto primero (en proporción).
-  const bajoMinimo = materiales
-    .filter((m) => minimos.has(m.material_id) && m.existencia < (minimos.get(m.material_id) ?? 0))
-    .sort((a, b) => a.existencia / (minimos.get(a.material_id) || 1) - b.existencia / (minimos.get(b.material_id) || 1))
-  // El tablero: cuántos materiales con saldo, bajo mínimo y salidas abiertas tiene cada almacén.
+  // Frente al mínimo, como en Reposición y en el Dashboard: primero lo que hay que comprar y, en cada grupo, el más corto (en proporción).
+  const masCorto = <T extends { existencia: number; stock_minimo: number | null }>(lista: T[]) =>
+    [...lista].sort((a, b) => a.existencia / (a.stock_minimo || 1) - b.existencia / (b.stock_minimo || 1))
+  const { porReponer: bajoYSinPedir, yaVienen, sinContar } = repartirReposicion(reposicion ?? [])
+  const bajoElMinimo = [...masCorto(bajoYSinPedir), ...masCorto(yaVienen)]
+  // El tablero: cuántos materiales con saldo, por reponer y salidas abiertas tiene cada almacén.
   // Las salidas abiertas del almacén elegido (o de todos): el título y la lista salen de aquí.
   const porCerrarDelAlmacen = porCerrar.filter((s): s is typeof s & { id: string } => Boolean(s.id) && (!filtros.almacen || s.almacen === filtros.almacen))
   const tablero = ORDEN_ALMACENES.map((a) => ({
     almacen: a,
     def: ALMACENES[a],
     conSaldo: materiales.filter((m) => m.almacen === a && m.existencia > 0).length,
-    bajoMinimo: bajoMinimo.filter((m) => m.almacen === a).length,
+    porReponer: bajoYSinPedir.filter((m) => m.almacen === a).length,
+    yaVienen: yaVienen.filter((m) => m.almacen === a).length,
     porCerrar: porCerrar.filter((s) => s.almacen === a).length,
   }))
   const porClasificar = materiales.filter((m) => !m.almacen && m.existencia > 0).length
@@ -254,7 +260,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
           {puedeIngreso && catalogo && unidadesMedida && (
             <RegistrarConteo key={contarInicial} unidades={unidadesMedida} materiales={catalogoConSaldo} inicial={contarInicial} />
           )}
-          {puedeIngreso && <ConteoInicial />}
+          {puedeIngreso && <ConteoInicial abierto={params.conteo === 'inicial'} />}
           {/* En la esquina, aparte del trabajo diario: se usa solo cuando se cae la señal. */}
           <div className="ml-auto">
             <SinInternet />
@@ -321,7 +327,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
           <TarjetaCabecera
             titulo={porReponer.length === 0 ? 'Esperan reposición' : `Esperan reposición · ${porReponer.length === 1 ? '1 devolución' : `${porReponer.length} devoluciones`}`}
             ayuda="Lo devuelto al proveedor que dijo que lo repone. Cuando llegue, recíbelo aquí; si ya no viene, lo que falta vuelve a la lista de Logística."
-            acciones={porReponer.length > 0 ? <Insignia tono="aviso">Por reponer</Insignia> : undefined}
+            acciones={porReponer.length > 0 ? <Insignia tono="aviso">Falta que llegue</Insignia> : undefined}
           />
           <TarjetaCuerpo>
             {!porReponerLeidas && <SinLeer>No se pudo leer lo que espera reposición.</SinLeer>}
@@ -334,7 +340,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
       )}
 
       {!elegido && (porCerrar.length > 0 || puedeSalida || !porCerrarLeidas) && (
-        <Tarjeta id="por-cerrar" className="mb-5">
+        <Tarjeta id="por-cerrar" className="mb-5 scroll-mt-20">
           {/* El título y el cuerpo cuentan lo mismo: lo del almacén elegido (decía «2 salidas» y abajo «ninguna»). */}
           <TarjetaCabecera
             titulo={porCerrarDelAlmacen.length === 0 ? 'Salidas por cerrar' : `Salidas por cerrar · ${porCerrarDelAlmacen.length === 1 ? '1 salida' : `${porCerrarDelAlmacen.length} salidas`}`}
@@ -349,26 +355,52 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
         </Tarjeta>
       )}
 
-      {!minimosLeidos && <div className="mb-5"><SinLeer>No se pudo leer el stock mínimo: no se sabe qué está por debajo.</SinLeer></div>}
-      {!elegido && bajoMinimo.length > 0 && (
-        <Tarjeta className="mb-5">
+      {!reposicion && <div className="mb-5"><SinLeer>No se pudo leer el stock mínimo: no se sabe qué está por reponer.</SinLeer></div>}
+      {!elegido && (bajoElMinimo.length > 0 || sinContar.length > 0) && (
+        <Tarjeta className="mb-5" data-bajo-el-minimo="">
           <TarjetaCabecera
-            titulo={bajoMinimo.length === 1 ? '1 material bajo su stock mínimo' : `${bajoMinimo.length} materiales bajo su stock mínimo`}
-            ayuda="Almacén y Logística recibieron el aviso al cruzar la línea. Elige uno para ver su ficha."
-            acciones={<Insignia tono="peligro">Reponer</Insignia>}
+            titulo={[
+              bajoYSinPedir.length > 0 && decirReposicion('reponer', bajoYSinPedir.length),
+              yaVienen.length > 0 && decirReposicion('ya-viene', yaVienen.length),
+              bajoElMinimo.length === 0 && decirReposicion('sin-contar', sinContar.length),
+            ].filter(Boolean).join(' · ')}
+            ayuda="La misma cuenta que «Reposición de stock». Almacén y Logística recibieron el aviso al cruzar el mínimo. Elige un material para ver su ficha."
+            acciones={
+              <EnlaceBoton href={bajoYSinPedir.length > 0 ? '/almacen/reposicion' : `/almacen/reposicion?vista=${yaVienen.length > 0 ? 'ya-vienen' : 'sin-contar'}`} variante="contorno" tamano="sm">
+                Ver en Reposición
+              </EnlaceBoton>
+            }
           />
-          <TarjetaCuerpo>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {bajoMinimo.slice(0, 30).map((m) => (
-                <li key={m.material_id} className="rounded-[var(--radius-base)] border border-borde px-3 py-2">
-                  <Link href={`/almacen/kardex?material=${m.material_id}`} className="line-clamp-1 text-sm font-medium text-acento hover:underline">{m.descripcion}</Link>
-                  <p className="tabular text-xs text-texto-suave">
-                    <span className="font-mono">{m.codigo}</span> · quedan <span className="font-semibold text-peligro">{cantidad(m.existencia)}</span> de un mínimo de {cantidad(minimos.get(m.material_id))} {m.unidad ?? ''}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            {bajoMinimo.length > 30 && <p className="mt-2 text-xs text-texto-suave">Y {bajoMinimo.length - 30} más.</p>}
+          <TarjetaCuerpo className="space-y-3">
+            {bajoElMinimo.length > 0 && (
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {bajoElMinimo.slice(0, 30).map((m) => {
+                  const viene = casoDeReposicion(m) === 'ya-viene'
+                  return (
+                    <li key={m.material_id} className="rounded-[var(--radius-base)] border border-borde px-3 py-2">
+                      <Link href={`/almacen/kardex?material=${m.material_id}`} className="flex min-h-11 items-center break-words text-sm font-medium text-acento hover:underline sm:block sm:min-h-0">{m.descripcion}</Link>
+                      <p className="tabular text-xs text-texto-suave">
+                        <span className="font-mono">{m.codigo}</span> · quedan <span className={cn('font-semibold', viene ? 'text-texto' : 'text-peligro')}>{cantidad(m.existencia)}</span> de un mínimo de {cantidad(m.stock_minimo)} {m.unidad ?? ''}
+                        {viene && ` · ya viene en ${[m.en_camino_ocs, m.por_aprobar_ocs].filter(Boolean).join(', ') || 'una OC'}`}
+                      </p>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {bajoElMinimo.length > 30 && <p className="text-xs text-texto-suave">Y {bajoElMinimo.length - 30} más.</p>}
+            {sinContar.length > 0 && (
+              <p className="text-xs text-texto-suave" data-sin-contar="">
+                {bajoElMinimo.length > 0 && (
+                  <>
+                    <Link href="/almacen/reposicion?vista=sin-contar" className="flex min-h-11 items-center font-medium text-acento hover:underline sm:inline sm:min-h-0">{decirReposicion('sin-contar', sinContar.length)}</Link>:{' '}
+                  </>
+                )}
+                {sinContar.length === 1
+                  ? `${bajoElMinimo.length > 0 ? 'tiene' : 'Tiene'} mínimo y nunca entró al kardex, así que no se sabe cuánto hay.`
+                  : `${bajoElMinimo.length > 0 ? 'tienen' : 'Tienen'} mínimo y nunca entraron al kardex, así que no se sabe cuánto hay.`}
+              </p>
+            )}
           </TarjetaCuerpo>
         </Tarjeta>
       )}
@@ -411,10 +443,12 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
                     <p id={`almacen-${t.almacen}`} className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                       <Insignia tono={t.def.tono}>{t.conSaldo === 1 ? '1 material' : `${t.conSaldo} materiales`}</Insignia>
                       <span>
-                        {t.bajoMinimo > 0 && <span className="font-medium text-peligro">{t.bajoMinimo} bajo mínimo</span>}
-                        {t.bajoMinimo > 0 && t.porCerrar > 0 && <span className="text-texto-tenue"> · </span>}
-                        {t.porCerrar > 0 && <span className="font-medium text-aviso">{t.porCerrar === 1 ? '1 salida por cerrar' : `${t.porCerrar} salidas por cerrar`}</span>}
-                        {t.bajoMinimo === 0 && t.porCerrar === 0 && minimosLeidos && porCerrarLeidas && <span className="text-texto-tenue">Sin pendientes</span>}
+                        {conPuntos([
+                          t.porReponer > 0 && <span className="font-medium text-peligro">{decirReposicion('reponer', t.porReponer)}</span>,
+                          t.yaVienen > 0 && <span className="text-texto-suave">{decirReposicion('ya-viene', t.yaVienen)}</span>,
+                          t.porCerrar > 0 && <span className="font-medium text-aviso">{t.porCerrar === 1 ? '1 salida por cerrar' : `${t.porCerrar} salidas por cerrar`}</span>,
+                        ])}
+                        {t.porReponer + t.yaVienen + t.porCerrar === 0 && reposicion && porCerrarLeidas && <span className="text-texto-tenue">Sin pendientes</span>}
                       </span>
                     </p>
                   }
@@ -435,6 +469,34 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
             </p>
           )}
         </section>
+      )}
+
+      {/* Quien abre un material viene por su saldo: va antes de los filtros, que en el teléfono lo bajaban a la
+          segunda pantalla. Dentro de «consulta», para que al filtrar se vea también lo del periodo. */}
+      {elegido && (
+        <>
+          <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Cifra etiqueta={`Saldo en almacén (${elegido.unidad ?? 's/u'})`} valor={cantidad(elegido.existencia)}
+              alerta={minimoElegido !== null && elegido.existencia < minimoElegido ? `Bajo el mínimo de ${cantidad(minimoElegido)}${reposicionDelElegido && casoDeReposicion(reposicionDelElegido) === 'ya-viene' ? ', ya viene' : ''}` : undefined} />
+            {/* Lo libre con la misma cuenta que «Stock en almacén»: lo que no es de ningún código. */}
+            {stockLeido
+              ? <Cifra etiqueta="Libre, sin código" valor={cantidad(stockElegido ? stockElegido.libre : elegido.disponible)} acento />
+              : <Cifra etiqueta="Libre para salidas" valor={cantidad(elegido.disponible)} acento />}
+            <Cifra etiqueta={total > filas.length ? 'Entradas en lo mostrado' : 'Entradas del periodo'} valor={cantidad(entradas)} />
+            <Cifra etiqueta={total > filas.length ? 'Egresos en lo mostrado' : 'Egresos del periodo'} valor={cantidad(salidas)} />
+          </dl>
+          {/* De quién es lo que no está libre, igual que en «Stock en almacén». */}
+          {stockElegido && (stockElegido.separado > 0 || stockElegido.reservado_ot > 0) && (
+            <div className="-mt-1 mb-4 rounded-[var(--radius-base)] border border-borde px-3 py-2" data-ya-tiene-dueno>
+              <p className="mb-1 text-xs font-medium text-texto">Ya tiene dueño</p>
+              <SeparadoPara material={stockElegido} className="text-sm" />
+              {notaDeDueno && <p className="mt-1 text-xs text-texto-suave">{notaDeDueno}</p>}
+            </div>
+          )}
+          {!stockLeido && (
+            <p className="-mt-1 mb-4 text-xs text-aviso">No se pudo leer lo separado para cada código: «Libre para salidas» incluye lo que ya es de algún RQ.</p>
+          )}
+        </>
       )}
 
       <Tarjeta className="mb-5">
@@ -483,29 +545,8 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
 
       {elegido && (
         <>
-          <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Cifra etiqueta={`Saldo en almacén (${elegido.unidad ?? 's/u'})`} valor={cantidad(elegido.existencia)}
-              alerta={minimoElegido !== null && elegido.existencia < minimoElegido ? `Bajo el mínimo de ${cantidad(minimoElegido)}` : undefined} />
-            {/* Lo libre con la misma cuenta que «Stock en almacén»: lo que no es de ningún código. */}
-            {stockLeido
-              ? <Cifra etiqueta="Libre, sin código" valor={cantidad(stockElegido ? stockElegido.libre : elegido.disponible)} acento />
-              : <Cifra etiqueta="Libre para salidas" valor={cantidad(elegido.disponible)} acento />}
-            <Cifra etiqueta={total > filas.length ? 'Entradas en lo mostrado' : 'Entradas del periodo'} valor={cantidad(entradas)} />
-            <Cifra etiqueta={total > filas.length ? 'Egresos en lo mostrado' : 'Egresos del periodo'} valor={cantidad(salidas)} />
-          </dl>
-          {/* De quién es lo que no está libre, igual que en «Stock en almacén». */}
-          {stockElegido && (stockElegido.separado > 0 || stockElegido.reservado_ot > 0) && (
-            <div className="-mt-1 mb-4 rounded-[var(--radius-base)] border border-borde px-3 py-2" data-ya-tiene-dueno>
-              <p className="mb-1 text-xs font-medium text-texto">Ya tiene dueño</p>
-              <SeparadoPara material={stockElegido} className="text-sm" />
-              {notaDeDueno && <p className="mt-1 text-xs text-texto-suave">{notaDeDueno}</p>}
-            </div>
-          )}
-          {!stockLeido && (
-            <p className="-mt-1 mb-4 text-xs text-aviso">No se pudo leer lo separado para cada código: «Libre para salidas» incluye lo que ya es de algún RQ.</p>
-          )}
           {/* Sin leer el mínimo no se ofrece cambiarlo: el campo saldría vacío y guardarlo lo borraría. */}
-          {!minimosLeidos ? null : puedeIngreso ? (
+          {!reposicion ? null : puedeIngreso ? (
             <div className="mb-4">
               <FijarStockMinimo key={`${elegido.material_id}-${minimoElegido}`} materialId={elegido.material_id} minimo={minimoElegido} unidad={elegido.unidad} />
             </div>
@@ -543,38 +584,38 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
             </a>
           }
         />
-        <Tabla>
+        <Tabla apilada>
           <TablaCabecera>
             <tr>
-              {/* En el teléfono quedan la fecha y las tres cifras: el material, el
-                  movimiento y la unidad bajan a la celda de la fecha. Con sus
-                  columnas la tabla medía el doble de la pantalla. */}
               <TH>Fecha</TH>
-              {!elegido && <TH className="hidden sm:table-cell">Material</TH>}
-              <TH className="hidden sm:table-cell">Movimiento</TH>
+              {!elegido && <TH>Material</TH>}
+              <TH>Movimiento</TH>
               {/* Desde 1280 px: a 1024 (una laptop con el zoom de Windows) la tabla
                   medía 841 px en 718 y se deslizaba de costado. Hasta ahí, el
                   documento y quién lo registró bajan a la celda del movimiento. */}
               <TH className="hidden xl:table-cell">Documento o motivo</TH>
-              <TH className="hidden sm:table-cell">Código interno</TH>
-              <TH className="px-2 text-right sm:px-3">Entrada</TH>
-              <TH className="px-2 text-right sm:px-3">Salida</TH>
-              <TH className="px-2 text-right sm:px-3">Saldo</TH>
+              <TH>Código interno</TH>
+              <TH className="text-right">Entrada</TH>
+              <TH className="text-right">Salida</TH>
+              <TH className="text-right">Saldo</TH>
             </tr>
           </TablaCabecera>
           <tbody>
             {saldoAnterior !== null && (
               // Celda por celda, como las demás filas: un colSpan fijo contaba
-              // columnas que en el teléfono están escondidas y corría el saldo.
+              // columnas que hasta 1280 px están escondidas y corría el saldo.
               <TR>
-                <TD className="text-xs text-texto-suave">Saldo anterior</TD>
-                {!elegido && <TD className="hidden sm:table-cell" />}
-                <TD className="hidden sm:table-cell" />
+                <TD className="text-xs text-texto-suave max-md:flex max-md:items-baseline max-md:justify-between">
+                  Saldo anterior
+                  <span className="tabular text-sm font-semibold text-texto md:hidden">{cantidad(saldoAnterior)}</span>
+                </TD>
+                {!elegido && <TD className="hidden md:table-cell" />}
+                <TD className="hidden md:table-cell" />
                 <TD className="hidden xl:table-cell" />
-                <TD className="hidden sm:table-cell" />
-                <TD />
-                <TD />
-                <TD className="tabular px-2 text-right sm:px-3 font-semibold">{cantidad(saldoAnterior)}</TD>
+                <TD className="hidden md:table-cell" />
+                <TD className="hidden md:table-cell" />
+                <TD className="hidden md:table-cell" />
+                <TD className="tabular hidden text-right font-semibold md:table-cell">{cantidad(saldoAnterior)}</TD>
               </TR>
             )}
             {filas.length === 0 ? (
@@ -590,104 +631,117 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
             ) : filas.map((f) => {
               const def = MOVIMIENTO_KARDEX[f.movimiento ?? ''] ?? { etiqueta: f.movimiento ?? 'Movimiento', tono: 'neutro' as const }
               const origen = ORIGEN_KARDEX[f.origen ?? ''] ?? f.origen
-              const material = (
-                <>
-                  <Link href={`/almacen/kardex?material=${f.material_id}`} className="line-clamp-2 text-sm text-acento hover:underline">{f.material ?? 'Material'}</Link>
-                  <span className="block font-mono text-xs text-texto-tenue">{f.material_codigo}</span>
-                </>
-              )
-              const unidadYOt = (
-                <>
-                  {/* La columna dice «Código interno»: el código, y si la salida no lo tiene, el nombre de la unidad. */}
-                  {f.codigo_interno
-                    ? <span className="block font-mono text-sm font-medium [overflow-wrap:anywhere]">{f.codigo_interno}</span>
-                    : f.codigo_unidad
-                      ? <span className="block text-sm break-words">{f.codigo_unidad}</span>
-                      : <span className="text-xs text-texto-tenue">—</span>}
-                  {f.orden_id && f.orden_numero && (abreOt
-                    ? <Link href={`/ordenes/${f.orden_id}?vista=materiales`} className="text-xs text-acento hover:underline">OT {f.orden_numero}</Link>
-                    : <span className="block text-xs text-texto-suave">OT {f.orden_numero}</span>)}
-                  {f.requerimiento_numero && (
-                    <span className="block text-xs text-texto-suave">{f.requerimiento_numero}</span>
-                  )}
-                  {/* Enlaces de 12 px de alto no se tocan con el guante: 24 px, como pide WCAG 2.5.8 (auditoría del 27/10/2026). */}
-                  {f.con_foto && (
-                    <a href={`/almacen/movimientos/${f.id}/evidencia`} target="_blank" rel="noopener" data-visor-nombre={`Foto: ${f.material ?? 'movimiento'}`} className="ml-2 inline-flex min-h-6 items-center text-xs text-acento hover:underline">Ver foto</a>
-                  )}
-                  {f.formato_pendiente && (
-                    <Link href={`/almacen/movimientos/${f.id}/formato`} target="_blank" className="ml-2 inline-flex min-h-6 items-center text-xs font-medium text-aviso hover:underline">Formato pendiente</Link>
-                  )}
-                  {f.con_formato && exigeFormato(f.almacen) && (
-                    <a href={`/almacen/movimientos/${f.id}/formato-firmado`} target="_blank" rel="noopener" data-visor-nombre={`Formato firmado: ${f.material ?? 'movimiento'}`} className="ml-2 text-xs text-acento hover:underline">Ver formato</a>
-                  )}
-                </>
-              )
+              const papeles = [
+                f.con_foto && (
+                  <a key="foto" href={`/almacen/movimientos/${f.id}/evidencia`} target="_blank" rel="noopener" data-visor-nombre={`Foto: ${f.material ?? 'movimiento'}`} className="inline-flex min-h-6 items-center text-xs text-acento hover:underline">Ver foto</a>
+                ),
+                f.formato_pendiente && (
+                  <Link key="pendiente" href={`/almacen/movimientos/${f.id}/formato`} target="_blank" className="inline-flex min-h-6 items-center text-xs font-medium text-aviso hover:underline">Formato pendiente</Link>
+                ),
+                f.con_formato && exigeFormato(f.almacen) && (
+                  <a key="firmado" href={`/almacen/movimientos/${f.id}/formato-firmado`} target="_blank" rel="noopener" data-visor-nombre={`Formato firmado: ${f.material ?? 'movimiento'}`} className="inline-flex min-h-6 items-center text-xs text-acento hover:underline">Ver formato</a>
+                ),
+              ].filter(Boolean)
+              const ot = f.orden_id && f.orden_numero && (abreOt
+                ? <Link href={`/ordenes/${f.orden_id}?vista=materiales`} className="text-xs text-acento hover:underline">OT {f.orden_numero}</Link>
+                : <span className="text-xs text-texto-suave">OT {f.orden_numero}</span>)
+              const quien = [
+                f.recibido_por_nombre && `Recibió ${f.recibido_por_nombre}`,
+                f.registrado_por_nombre && `Registró ${f.registrado_por_nombre}`,
+              ].filter(Boolean).join(' · ')
+              const planilla = f.desde_planilla ? `Desde planilla · cargado el ${fechaHora(f.cargado_en)}` : null
+              const paraQuien = [
+                f.requerimiento_numero && <span className="whitespace-nowrap">{f.requerimiento_numero}</span>,
+                f.codigo_interno
+                  ? <span className="font-mono font-medium text-texto"><CodigoPartible codigo={f.codigo_interno} /></span>
+                  : f.codigo_unidad && <span className="text-texto">{f.codigo_unidad}</span>,
+                ot,
+              ].filter(Boolean)
+              const entro = Number(f.entrada) > 0
+              const salio = Number(f.salida) > 0
+              const unidad = !elegido && f.unidad_medida ? f.unidad_medida : null
               return (
                 <TR key={f.id}>
                   <TD className="text-xs text-texto-suave">
-                    {/* En el teléfono, la fecha sobre la hora: en una línea ensanchaba la tabla 14 px (auditoría del 27/10/2026). */}
+                    {/* En el teléfono la fila es una ficha: el material entero, qué pasó
+                        y para quién, con qué papel, y la cantidad con su saldo. */}
+                    <div className="space-y-1 md:hidden" data-ficha="">
+                      {!elegido && (
+                        <Link href={`/almacen/kardex?material=${f.material_id}`} className="block text-sm font-medium break-words text-acento hover:underline">{f.material ?? 'Material'}</Link>
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-x-3">
+                        <p>
+                          {!elegido && <><span className="font-mono">{f.material_codigo}</span> · </>}
+                          <span className="whitespace-nowrap">{fechaHora(f.fecha)}</span>
+                        </p>
+                        {papeles.length > 0 && <div className="flex flex-wrap gap-x-3">{papeles}</div>}
+                      </div>
+                      <p className="leading-5 break-words">
+                        <Insignia tono={def.tono} className="mr-1 align-middle">{def.etiqueta}</Insignia>{' '}
+                        {paraQuien.length > 0 ? conPuntos(paraQuien) : origen}
+                      </p>
+                      <p className="break-words">
+                        {conPuntos([paraQuien.length > 0 && origen, f.documento, quien, planilla && <span className="text-acento">{planilla}</span>])}
+                      </p>
+                      <p className="flex items-baseline justify-between gap-3">
+                        <span>
+                          {entro ? 'Entrada ' : salio ? 'Salida ' : 'Sin cambio'}
+                          {(entro || salio) && (
+                            <span className={cn('tabular text-sm font-medium', entro ? 'text-exito' : 'text-peligro')}>{cantidad(entro ? f.entrada : f.salida)} {unidad}</span>
+                          )}
+                        </span>
+                        <span>Saldo <span className="tabular text-sm font-semibold text-texto">{cantidad(f.saldo)} {unidad}</span></span>
+                      </p>
+                    </div>
                     {/* El espacio entre la fecha y la hora va fuera de las partes que no
                         se parten: dentro, la fecha con su hora era un solo bloque
                         de 126 px y a 1024 la tabla se salía de su tarjeta. */}
-                    {fechaHora(f.fecha).split(', ').map((parte, i, partes) => (
-                      <Fragment key={i}>
-                        <span className="block whitespace-nowrap sm:inline">
-                          {parte}
-                          {i < partes.length - 1 && <span className="hidden sm:inline">,</span>}
-                        </span>
-                        {i < partes.length - 1 && ' '}
-                      </Fragment>
-                    ))}
-                    <div className="mt-1 min-w-32 space-y-1 text-texto sm:hidden">
-                      {!elegido && <div>{material}</div>}
-                      <div className="flex flex-wrap items-center gap-1">
-                        <Insignia tono={def.tono}>{def.etiqueta}</Insignia>
-                        <span className="text-xs text-texto-suave">{origen}</span>
-                      </div>
-                      {f.documento && <span className="block text-xs text-texto-suave">{f.documento}</span>}
-                      <div>{unidadYOt}</div>
-                    </div>
+                    <span className="hidden md:inline">
+                      {fechaHora(f.fecha).split(', ').map((parte, i, partes) => (
+                        <Fragment key={i}>
+                          <span className="whitespace-nowrap">{parte}{i < partes.length - 1 && ','}</span>
+                          {i < partes.length - 1 && ' '}
+                        </Fragment>
+                      ))}
+                    </span>
                   </TD>
                   {!elegido && (
-                    <TD className="hidden max-w-56 sm:table-cell">
-                      {material}
+                    <TD className="hidden max-w-56 md:table-cell">
+                      <Link href={`/almacen/kardex?material=${f.material_id}`} title={f.material ?? undefined} className="line-clamp-2 text-sm text-acento hover:underline">{f.material ?? 'Material'}</Link>
+                      <span className="block font-mono text-xs text-texto-tenue">{f.material_codigo}</span>
                     </TD>
                   )}
-                  <TD className="hidden sm:table-cell">
+                  <TD className="hidden md:table-cell">
                     <Insignia tono={def.tono}>{def.etiqueta}</Insignia>
                     <span className="block text-xs text-texto-suave">{origen}</span>
                     <span className="block text-xs text-texto-suave xl:hidden">
                       {f.documento}
-                      {(f.recibido_por_nombre || f.registrado_por_nombre) && (
-                        <span className="block">
-                          {f.recibido_por_nombre ? `Recibió ${f.recibido_por_nombre}` : null}
-                          {f.recibido_por_nombre && f.registrado_por_nombre ? ' · ' : null}
-                          {f.registrado_por_nombre ? `Registró ${f.registrado_por_nombre}` : null}
-                        </span>
-                      )}
-                      {f.desde_planilla && <span className="block text-acento">Desde planilla · cargado el {fechaHora(f.cargado_en)}</span>}
+                      {quien && <span className="block">{quien}</span>}
+                      {planilla && <span className="block text-acento">{planilla}</span>}
                     </span>
                   </TD>
                   <TD className="hidden max-w-60 xl:table-cell">
                     {/* El nombre de una OC sin número es largo: entero al pasar el puntero. */}
                     <span className="line-clamp-2 text-sm" title={f.documento ?? undefined}>{f.documento ?? '—'}</span>
-                    {(f.recibido_por_nombre || f.registrado_por_nombre) && (
-                      <span className="block text-xs text-texto-suave">
-                        {f.recibido_por_nombre ? `Recibió ${f.recibido_por_nombre}` : null}
-                        {f.recibido_por_nombre && f.registrado_por_nombre ? ' · ' : null}
-                        {f.registrado_por_nombre ? `Registró ${f.registrado_por_nombre}` : null}
-                      </span>
-                    )}
-                    {f.desde_planilla && (
-                      <span className="block text-xs text-acento">Desde planilla · cargado el {fechaHora(f.cargado_en)}</span>
-                    )}
+                    {quien && <span className="block text-xs text-texto-suave">{quien}</span>}
+                    {planilla && <span className="block text-xs text-acento">{planilla}</span>}
                   </TD>
-                  <TD className="hidden max-w-52 sm:table-cell">{unidadYOt}</TD>
-                  <TD className="tabular px-2 text-right sm:px-3 text-exito">{Number(f.entrada) > 0 ? cantidad(f.entrada) : ''}</TD>
-                  <TD className="tabular px-2 text-right sm:px-3 text-peligro">{Number(f.salida) > 0 ? cantidad(f.salida) : ''}</TD>
-                  <TD className="tabular px-2 text-right sm:px-3 font-semibold">
+                  <TD className="hidden max-w-52 md:table-cell">
+                    {/* La columna dice «Código interno»: el código, y si la salida no lo tiene, el nombre de la unidad. */}
+                    {f.codigo_interno
+                      ? <span className="block font-mono text-xs font-medium"><CodigoPartible codigo={f.codigo_interno} /></span>
+                      : f.codigo_unidad
+                        ? <span className="block text-sm break-words">{f.codigo_unidad}</span>
+                        : <span className="text-xs text-texto-tenue">—</span>}
+                    {ot && <span className="block">{ot}</span>}
+                    {f.requerimiento_numero && <span className="block text-xs text-texto-suave">{f.requerimiento_numero}</span>}
+                    {papeles.length > 0 && <div className="flex flex-wrap gap-x-3">{papeles}</div>}
+                  </TD>
+                  <TD className="tabular hidden text-right text-exito md:table-cell">{entro ? cantidad(f.entrada) : ''}</TD>
+                  <TD className="tabular hidden text-right text-peligro md:table-cell">{salio ? cantidad(f.salida) : ''}</TD>
+                  <TD className="tabular hidden text-right font-semibold md:table-cell">
                     {cantidad(f.saldo)}
-                    {!elegido && f.unidad_medida && <span className="block text-xs font-normal text-texto-tenue sm:ml-1 sm:inline">{f.unidad_medida}</span>}
+                    {unidad && <span className="ml-1 text-xs font-normal text-texto-tenue">{unidad}</span>}
                   </TD>
                 </TR>
               )
@@ -698,6 +752,16 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
       <Paginacion ruta="/almacen/kardex" pagina={pagina} paginas={paginas} total={total} porPagina={FILAS_POR_PAGINA} params={params} />
     </>
   )
+}
+
+/** Las partes que hay, separadas por « · ». */
+function conPuntos(partes: ReactNode[]) {
+  return partes.filter(Boolean).map((parte, i) => <Fragment key={i}>{i > 0 && ' · '}{parte}</Fragment>)
+}
+
+/** El código se parte solo después de «/»: con `anywhere`, «…_26/43» quedaba «…_26/4» y «3». */
+function CodigoPartible({ codigo }: { codigo: string }) {
+  return codigo.split(/(?<=\/)/).map((parte, i) => <Fragment key={i}>{i > 0 && <wbr />}{parte}</Fragment>)
 }
 
 /** Lo que dice la sección plegada de los conteos: cuántos, el último y de qué almacén. */

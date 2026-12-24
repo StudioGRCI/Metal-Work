@@ -18,7 +18,7 @@ export type ServicioPdf = {
   condicion: string
   dias: number
   divisa: 'PEN' | 'USD'
-  /** Sin IGV, en la moneda de la orden. */
+  /** Sin IGV, en la moneda de la orden. Si no lo lleva (`detraccion.lleva_igv`), es lo que se paga. */
   monto: number
   /** Qué se hace, a qué pieza o unidad: el alcance del servicio. */
   descripcion: string
@@ -153,18 +153,22 @@ function lineasDetraccion(d: DetraccionDeServicio): { titulo: string; detalle: s
  * orden de compra (`compra-materiales.tsx`): sus datos, condiciones de pago y
  * plazo, a quién facturar y adónde mandar la factura, para qué unidad es, el
  * alcance del servicio con el monto sin IGV, el IGV y el total, la detracción, y
- * quién la emitió y que la aprobó Gerencia. La anulada después de aprobada sale con la marca
+ * quién la emitió y que la aprobó Gerencia. La que no lleva IGV sale con su monto
+ * como total y pide boleta o recibo, como la OC sin factura. La anulada después de aprobada sale con la marca
  * ANULADA, su motivo, quién y cuándo. `logo` es la imagen ya leída; sin ella va
  * el nombre en texto.
  */
 export function DocumentoOrdenServicio({ servicio: o, logo }: { servicio: ServicioPdf; logo: Buffer | null }) {
-  const igv = igvCompra(o.monto)
+  const llevaIgv = o.detraccion.lleva_igv
+  const igv = llevaIgv ? igvCompra(o.monto) : 0
   const pago = o.condicion === 'CREDITO' ? `CRÉDITO A ${o.dias} ${o.dias === 1 ? 'DÍA' : 'DÍAS'}` : 'CONTADO'
   const contacto = [o.proveedor.telefono, o.proveedor.contacto].filter(Boolean).join(' · ')
   const detraccion = lineasDetraccion(o.detraccion)
   const observaciones = [
     o.referenciaProveedor ? `Según su cotización ${o.referenciaProveedor}.` : null,
-    `Emitir la factura a nombre de ${EMPRESA.razonSocial} y enviarla a los correos indicados, con el número ${o.numero}.`,
+    llevaIgv
+      ? `Emitir la factura a nombre de ${EMPRESA.razonSocial} y enviarla a los correos indicados, con el número ${o.numero}.`
+      : `Servicio sin IGV: entregar boleta o recibo a nombre de ${EMPRESA.razonSocial}, con el número ${o.numero}.`,
   ].filter(Boolean)
 
   return (
@@ -221,12 +225,16 @@ export function DocumentoOrdenServicio({ servicio: o, logo }: { servicio: Servic
             <Dato titulo="Dirección:" valor={EMPRESA.direccion} />
             <Dato titulo="Números de contacto:" valor={EMPRESA.telefonos} />
           </Caja>
-          <Caja titulo="Enviar factura a" flex={2}>
-            {EMPRESA.correosFactura.map((correo) => (
-              <Text key={correo} style={s.texto}>
-                {correo}
-              </Text>
-            ))}
+          <Caja titulo={llevaIgv ? 'Enviar factura a' : 'Comprobante'} flex={2}>
+            {llevaIgv ? (
+              EMPRESA.correosFactura.map((correo) => (
+                <Text key={correo} style={s.texto}>
+                  {correo}
+                </Text>
+              ))
+            ) : (
+              <Text style={s.texto}>Sin factura: boleta o recibo.</Text>
+            )}
           </Caja>
         </View>
 
@@ -243,7 +251,10 @@ export function DocumentoOrdenServicio({ servicio: o, logo }: { servicio: Servic
         <View style={s.tabla}>
           <View style={s.tablaTitulo} wrap={false}>
             <Text style={s.tablaTituloTexto}>DETALLE DEL SERVICIO</Text>
-            <Text style={s.tablaTituloTexto}>IMPORTES EN {nombreMoneda(o.divisa)}, SIN IGV</Text>
+            <Text style={s.tablaTituloTexto}>
+              IMPORTES EN {nombreMoneda(o.divisa)}
+              {llevaIgv ? ', SIN IGV' : ''}
+            </Text>
           </View>
           <View style={s.filaCab} wrap={false}>
             <Text style={[s.cab, s.cItem]}>ITEM N°</Text>
@@ -261,16 +272,20 @@ export function DocumentoOrdenServicio({ servicio: o, logo }: { servicio: Servic
         </View>
 
         <View style={s.totales} wrap={false}>
-          <View style={s.totalFila}>
-            <Text style={s.totalRotulo}>SUBTOTAL</Text>
-            <Text style={s.totalValor}>{moneda(o.monto, o.divisa)}</Text>
-          </View>
-          <View style={s.totalFila}>
-            <Text style={s.totalRotulo}>IGV 18%</Text>
-            <Text style={s.totalValor}>{moneda(igv, o.divisa)}</Text>
-          </View>
-          <View style={s.totalFinal}>
-            <Text style={s.totalRotulo}>TOTAL INCL IGV</Text>
+          {llevaIgv ? (
+            <>
+              <View style={s.totalFila}>
+                <Text style={s.totalRotulo}>SUBTOTAL</Text>
+                <Text style={s.totalValor}>{moneda(o.monto, o.divisa)}</Text>
+              </View>
+              <View style={s.totalFila}>
+                <Text style={s.totalRotulo}>IGV 18%</Text>
+                <Text style={s.totalValor}>{moneda(igv, o.divisa)}</Text>
+              </View>
+            </>
+          ) : null}
+          <View style={llevaIgv ? s.totalFinal : [s.totalFinal, { borderTopWidth: 0 }]}>
+            <Text style={s.totalRotulo}>{llevaIgv ? 'TOTAL INCL IGV' : 'TOTAL'}</Text>
             <Text style={s.totalValorFinal}>{moneda(o.monto + igv, o.divisa)}</Text>
           </View>
         </View>

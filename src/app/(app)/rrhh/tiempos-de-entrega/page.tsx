@@ -15,22 +15,24 @@ import { llaveParecido } from '@/lib/dominio/codigos-internos'
 import {
   FILTROS_DE_TIEMPOS,
   RUTA_TIEMPOS,
-  SEMAFORO_DE_CODIGO,
   enlaceDeTiempos,
+  esDelColor,
   esperaEtapas,
+  insigniasDelCodigo,
   terminaDespuesEnPalabras,
   plazoEnPalabras,
   yaNoEsperaEtapas,
+  type Semaforo,
 } from '@/lib/dominio/tiempos-entrega'
 import { fecha, fechaHora, hoyLima, sumarDias } from '@/lib/format'
-import { exigirPermiso } from '@/lib/sesion'
+import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
 
 export const metadata = { title: 'Tiempos de entrega' }
 
 const POR_PAGINA = 50
 
 const AYUDA =
-  'Cada código interno que todavía no se entrega, con la fecha de entrega al cliente de su OT, la etapa en que va y su semáforo: rojo si una etapa o la entrega ya venció, ámbar si vence hoy o en 3 días hábiles o menos, o si el código termina después de la entrega al cliente, verde si va a tiempo. Las etapas de cada código las reparte Recursos Humanos, una por área con su fecha comprometida, desde el código; el supervisor del área arma dentro su cronograma de actividades y marca cuándo empezó y terminó. Cada día laborable a las 7:00 a. m. el sistema avisa en la campana a Recursos Humanos y al supervisor del área cuando una etapa pasa a ámbar y cuando vence, y la recuerda cada 2 días hábiles mientras siga vencida; a Gerencia, cuando vence y con un resumen los lunes. La fecha de entrega al cliente avisa igual a Recursos Humanos, y a Gerencia cuando vence. El término del código es la fecha más tardía de sus etapas: la comprometida o, si la etapa ya terminó, el día en que terminó; si Recursos Humanos amplía un área, se corre con ella. Cuando pasa la entrega al cliente, a Administración y a Gerencia les llega el aviso; la entrega no se mueve sola, la cambia Administración en la OT. El código cuya única OT se anuló sale del tablero.'
+  'Cada código interno que todavía no se entrega, con la fecha de entrega al cliente de su OT, la etapa en que va y su semáforo: rojo si una etapa o la entrega ya venció, ámbar si vence hoy o en 3 días hábiles o menos, o si el código termina después de la entrega al cliente, verde si va a tiempo. El que todavía no tiene etapas lo dice con «Sin etapas», va detrás de lo vencido y lo por vencer, y no cuenta en «A tiempo». Las etapas de cada código las reparte Recursos Humanos, una por área con su fecha comprometida, desde el código; el supervisor del área arma dentro su cronograma de actividades y marca cuándo empezó y terminó. Cada día laborable a las 7:00 a. m. el sistema avisa en la campana a Recursos Humanos y al supervisor del área cuando una etapa pasa a ámbar y cuando vence, y la recuerda cada 2 días hábiles mientras siga vencida; a Gerencia, cuando vence y con un resumen los lunes. La fecha de entrega al cliente avisa igual a Recursos Humanos, y a Gerencia cuando vence. El término del código es la fecha más tardía de sus etapas: la comprometida o, si la etapa ya terminó, el día en que terminó; si Recursos Humanos amplía un área, se corre con ella. Cuando pasa la entrega al cliente, a Administración y a Gerencia les llega el aviso; la entrega no se mueve sola, la cambia Administración en la OT. El código cuya única OT se anuló sale del tablero.'
 
 /**
  * El tablero de tiempos de entrega que lleva Recursos Humanos (DKS,
@@ -39,7 +41,9 @@ const AYUDA =
  * 20261201300000); el semáforo lo decide la base con días hábiles.
  */
 export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps<'/rrhh/tiempos-de-entrega'>) {
-  await exigirPermiso('rrhh.tiempos_entrega')
+  const perfil = await exigirPermiso('rrhh.tiempos_entrega')
+  // Las etapas las reparte solo Recursos Humanos; los demás consultan.
+  const asigna = editaComoRrhh(perfil, 'rrhh.tiempos_entrega_asignar')
   const params = await searchParams
   const q = typeof params.q === 'string' ? params.q.trim() : ''
   const filtro = FILTROS_DE_TIEMPOS.find((f) => f.valor === params.ver) ?? null
@@ -73,8 +77,8 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
     ? delArea.filter(esperaEtapas)
     : soloPasan
       ? delArea.filter((c) => c.dias_pasa_entrega !== null)
-      : filtro ? delArea.filter((c) => c.semaforo === filtro.semaforo) : delArea
-  const cuantos = (semaforo: string) => delArea.filter((c) => c.semaforo === semaforo).length
+      : filtro ? delArea.filter((c) => esDelColor(c, filtro.semaforo)) : delArea
+  const cuantos = (color: Semaforo) => delArea.filter((c) => esDelColor(c, color)).length
   const paginas = Math.max(1, Math.ceil(codigos.length / POR_PAGINA))
   const pagina = Math.min(Math.max(1, Math.trunc(Number(params.pagina)) || 1), paginas)
   const enPagina = codigos.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
@@ -183,7 +187,7 @@ export default async function PaginaTiemposDeEntrega({ searchParams }: PageProps
                 data-codigo={c.codigo}
                 data-semaforo={c.semaforo}
               >
-                <Fila c={c} hoy={hoy} />
+                <Fila c={c} hoy={hoy} asigna={asigna} />
               </Link>
             </li>
           ))}
@@ -224,8 +228,7 @@ function otrasOt(c: CodigoConTiempos): string {
   return c.ots_abiertas > 1 ? ` y ${c.ots_abiertas - 1} OT más` : ''
 }
 
-function Fila({ c, hoy }: { c: CodigoConTiempos; hoy: string }) {
-  const semaforo = SEMAFORO_DE_CODIGO[c.semaforo]
+function Fila({ c, hoy, asigna }: { c: CodigoConTiempos; hoy: string; asigna: boolean }) {
   const detalle = motivo(c, hoy)
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -235,7 +238,9 @@ function Fila({ c, hoy }: { c: CodigoConTiempos; hoy: string }) {
           {[c.ot_numero ? `OT ${c.ot_numero}${otrasOt(c)}` : 'Sin OT abierta', c.cliente, c.unidad].filter(Boolean).join(' · ')}
         </p>
         <p className="text-xs text-texto">
-          {c.etapas === 0 ? (
+          {asigna && esperaEtapas(c) ? (
+            <span className="font-medium">Te toca repartir sus etapas</span>
+          ) : c.etapas === 0 ? (
             <span className="text-texto-suave">
               {yaNoEsperaEtapas(c) ? 'Sin etapas: su OT ya está terminada' : 'Sin etapas: Recursos Humanos las reparte al abrir el código'}
             </span>
@@ -258,7 +263,11 @@ function Fila({ c, hoy }: { c: CodigoConTiempos; hoy: string }) {
       </div>
       <div className="flex shrink-0 flex-col gap-1 text-xs sm:items-end sm:text-right">
         <span className="flex flex-wrap items-center gap-2">
-          <Insignia tono={semaforo.tono}>{semaforo.etiqueta}</Insignia>
+          {insigniasDelCodigo(c).map((i) => (
+            <Insignia key={i.etiqueta} tono={i.tono}>
+              {i.etiqueta}
+            </Insignia>
+          ))}
           {detalle && <span className="text-texto">{detalle}</span>}
         </span>
         <span className="text-texto-suave">

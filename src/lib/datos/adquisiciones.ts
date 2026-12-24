@@ -98,6 +98,12 @@ export type CompraSinFactura = {
   facturas: string[]
   /** El RUC de su proveedor en el padrón: la factura se liga solo a las OC de su RUC (migración 20261022170000). */
   ruc: string | null
+  /**
+   * Tesorería le registró un pago que sigue vigente, aunque ya lo haya descontado otra factura: con él, una
+   * factura parcial de varias OC no se registra (`factura_que_no_toma_lo_pagado_a_cuenta`, regla 24), y el
+   * formulario lo dice antes (entrega 24B).
+   */
+  con_pago_vigente: boolean
 }
 
 /** El RUC del proveedor de cada OC, si está en el padrón y es un RUC (como `public.ruc_de_la_compra`). */
@@ -129,7 +135,14 @@ export async function comprasSinFactura(): Promise<CompraSinFactura[]> {
   const ids = (data ?? []).flatMap((c) => (c.orden_compra_id ? [c.orden_compra_id] : []))
   const facturadas = ids.length ? await supabase.rpc('facturado_de_compras', { p_ids: ids }) : { data: [], error: null }
   if (facturadas.error) throw new Error(`No se pudo leer lo facturado de cada OC: ${facturadas.error.message}`)
-  const rucDe = await rucsDeCompras(supabase, ids)
+  const [rucDe, vigentes] = await Promise.all([
+    rucsDeCompras(supabase, ids),
+    ids.length
+      ? supabase.from('pagos_orden_compra').select('orden_compra_id').in('orden_compra_id', ids).is('anulado_en', null)
+      : Promise.resolve({ data: [] as { orden_compra_id: string }[], error: null }),
+  ])
+  if (vigentes.error) throw new Error(`No se pudo leer lo que Tesorería pagó de cada OC: ${vigentes.error.message}`)
+  const conPago = new Set((vigentes.data ?? []).map((p) => p.orden_compra_id))
   const facturadoDe = new Map(
     (facturadas.data ?? []).flatMap((f) =>
       f.orden_compra_id
@@ -156,6 +169,7 @@ export async function comprasSinFactura(): Promise<CompraSinFactura[]> {
           notas: facturadoDe.get(c.orden_compra_id)?.notas ?? 0,
           facturas: facturadoDe.get(c.orden_compra_id)?.facturas ?? [],
           ruc: rucDe.get(c.orden_compra_id) ?? null,
+          con_pago_vigente: conPago.has(c.orden_compra_id),
         }]
       : [],
   )
@@ -916,10 +930,28 @@ export async function comprasConBoletaPorPagar(verCuentas: boolean): Promise<Com
 }
 
 type CompraConFacturaFila = Funciones<'compras_con_factura_sin_registrar'>['Returns'][number]
+/** Una factura que tomó parte de un pago a cuenta: cuál, de qué OC y cuánto, en la moneda del pago. */
+export type TomaDelPagoACuenta = { factura_id: string; numero: string; ordenes: string; monto: number; de_su_oc: boolean }
+/** Una factura del proveedor que tomaría hoy un pago a cuenta de la OC, en el orden del reparto. */
+export type FacturaQueToma = { id: string; numero: string; ordenes: string; saldo: number; de_su_oc: boolean }
 export type CompraConFacturaACuenta = CompraConFacturaFila & {
-  /** Lo pagado a cuenta, vigente o anulado, con su voucher. */
-  pagos: (PagoCompraFila & { url: string | null })[]
+  /**
+   * Lo pagado a cuenta, vigente o anulado, con su voucher y las facturas que lo tomaron. `tomas` en `null`: quien
+   * mira no lee lo que tomaron las facturas (`adquisiciones.ver`), y la pantalla no lo afirma.
+   */
+  pagos: (PagoCompraFila & { url: string | null; tomas: TomaDelPagoACuenta[] | null })[]
   cuentasProveedor: CuentaDelProveedor[]
+  /**
+   * Las facturas registradas con saldo que tomarían hoy un pago a cuenta de esta
+   * OC (`facturas_que_toman_el_pago_a_cuenta`, entrega 24B): la ventana las nombra
+   * antes de pagar. `null` si no se pudo leer: la ventana lo dice, no las calla.
+   */
+  tomarian: FacturaQueToma[] | null
+  /**
+   * Lo que falta pagar de la OC, por su factura o a cuenta, sin el tope del pago a cuenta
+   * (`lo_que_falta_pagar_de_las_compras`, entrega 24B). `null` si no se pudo leer: la fila usa `por_pagar`.
+   */
+  falta: number | null
 }
 
 /**
@@ -927,8 +959,15 @@ export type CompraConFacturaACuenta = CompraConFacturaFila & {
  * entrega 3 del plan de áreas conectadas pero independientes): Tesorería las
  * paga a cuenta con su voucher, y al registrarse la factura lo pagado ya
  * figura descontado. Con lo pagado y cada voucher, y las cuentas del proveedor.
+ *
+ * `verTomas`: quien mira lee las facturas y lo que tomaron (`adquisiciones.ver`, la política de
+ * `pagos_adquisicion`); sin él la lectura vuelve vacía sin error, y la pantalla diría que todo sigue a
+ * cuenta (Costos, auditoría de la 24B). `paga`: solo para quien paga se pregunta qué facturas tomarían el pago.
  */
-export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Promise<CompraConFacturaACuenta[]> {
+export async function comprasConFacturaPorPagarACuenta(
+  verCuentas: boolean,
+  { verTomas, paga }: { verTomas: boolean; paga: boolean },
+): Promise<CompraConFacturaACuenta[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('compras_con_factura_sin_registrar')
   // Sin la función todavía en la base (la pantalla salió antes que la migración
@@ -937,7 +976,38 @@ export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Pro
   if (error) throw new Error(`No se pudieron leer las OC con factura por registrar: ${error.message}`)
   const filas = data ?? []
   const ids = filas.flatMap((f) => (f.id ? [f.id] : []))
-  const [pagos, cuentas] = await Promise.all([
+  // Qué facturas tomarían hoy un pago a cuenta de la OC que todavía se puede pagar (entrega 24B): depende solo de
+  // la lista, así que va junto con los pagos y no después.
+  const leerTomarian = Promise.all(
+    filas.map(async (f) => {
+      type Par = [string | null, FacturaQueToma[] | null]
+      if (!f.id || f.cancelada || !paga) return [f.id, []] as Par
+      const r = await supabase.rpc('facturas_que_toman_el_pago_a_cuenta', { p_compra: f.id })
+      if (r.error) {
+        console.error('No se pudieron leer las facturas que toman el pago a cuenta', r.error)
+        return [f.id, null] as Par
+      }
+      return [
+        f.id,
+        (r.data ?? []).flatMap((x) =>
+          x.adquisicion_id
+            ? [{ id: x.adquisicion_id, numero: x.numero ?? 'sin número', ordenes: x.ordenes ?? '', saldo: Number(x.saldo ?? 0), de_su_oc: Boolean(x.de_su_oc) }]
+            : [],
+        ),
+      ] as Par
+    }),
+  ).then((pares) => new Map<string | null, FacturaQueToma[] | null>(pares))
+  // Lo que falta pagar de cada una sin el tope del pago a cuenta (entrega 24B).
+  const leerFalta = ids.length === 0
+    ? Promise.resolve(new Map<string, number>())
+    : supabase.rpc('lo_que_falta_pagar_de_las_compras', { p_compras: ids }).then((r) => {
+        // Sin la función (la base todavía sin la migración) la fila sigue con `por_pagar`, como en la 24A; otro error
+        // se dice, como el de los pagos: con la cifra vieja la fila volvía a decir lo que la auditoría dio por malo.
+        if (r.error?.code === 'PGRST202' || r.error?.code === '42883') return null
+        if (r.error) throw new Error(`No se pudo leer lo que falta pagar de las OC a cuenta: ${r.error.message}`)
+        return new Map((r.data ?? []).flatMap((x) => (x.orden_compra_id ? [[x.orden_compra_id, Number(x.falta ?? 0)] as const] : [])))
+      })
+  const [pagos, cuentas, tomarian, falta] = await Promise.all([
     enTandas(ids, async (tanda) => {
       const r = await supabase
         .from('pagos_orden_compra')
@@ -949,13 +1019,99 @@ export async function comprasConFacturaPorPagarACuenta(verCuentas: boolean): Pro
       return r.data ?? []
     }),
     cuentasDeProveedores(filas.flatMap((f) => (f.proveedor_id ? [f.proveedor_id] : [])), verCuentas),
+    leerTomarian,
+    leerFalta,
   ])
-  const vouchers = await enlaces(BUCKET_PAGOS_COMPRAS, pagos.map((p) => p.archivo_ruta))
+  // Adónde fue cada pago: la factura que lo tomó y su OC.
+  const [vouchers, tomas] = await Promise.all([
+    enlaces(BUCKET_PAGOS_COMPRAS, pagos.map((p) => p.archivo_ruta)),
+    verTomas
+      ? tomasDeLosPagosACuenta(
+          supabase,
+          pagos.flatMap((p) => (p.anulado_en ? [] : [p.id])),
+          new Map(pagos.map((p) => [p.id, p.orden_compra_id])),
+        )
+      : null,
+  ])
   return filas.map((f) => ({
     ...f,
-    pagos: pagos.filter((p) => p.orden_compra_id === f.id).map((p) => ({ ...p, url: (p.archivo_ruta && vouchers.get(p.archivo_ruta)) || null })),
+    pagos: pagos
+      .filter((p) => p.orden_compra_id === f.id)
+      .map((p) => ({ ...p, url: (p.archivo_ruta && vouchers.get(p.archivo_ruta)) || null, tomas: tomas ? (tomas.get(p.id) ?? []) : null })),
     cuentasProveedor: (f.proveedor_id && cuentas.get(f.proveedor_id)) || [],
+    // Sin leer queda en `null` (no se pudo), no en «ninguna».
+    tomarian: tomarian.has(f.id) ? (tomarian.get(f.id) ?? null) : [],
+    falta: (f.id ? falta?.get(f.id) : undefined) ?? null,
   }))
+}
+
+/**
+ * Las facturas que tomaron cada pago a cuenta (lo que la base anotó en
+ * `pagos_adquisicion` con su `pago_orden_compra_id`), con el número de la factura
+ * y sus OC. `de_su_oc`: la factura es de la OC que pagó; si no, el anticipo se
+ * descontó de la factura de otra OC del mismo proveedor (regla 24).
+ */
+async function tomasDeLosPagosACuenta(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ids: string[],
+  ocDelPago: Map<string, string>,
+): Promise<Map<string, TomaDelPagoACuenta[]>> {
+  const mapa = new Map<string, TomaDelPagoACuenta[]>()
+  if (ids.length === 0) return mapa
+  const filas = await enTandas(ids, async (tanda) => {
+    const r = await supabase
+      .from('pagos_adquisicion')
+      .select('pago_orden_compra_id, adquisicion_id, monto, monto_de_la_boleta, factura:adquisiciones!pagos_adquisicion_adquisicion_id_fkey(numero_documento, fecha_emision, creado_en)')
+      .in('pago_orden_compra_id', tanda)
+      .is('anulado_en', null)
+      .order('creado_en')
+    if (r.error) throw new Error(`No se pudo leer qué facturas tomaron lo pagado a cuenta: ${r.error.message}`)
+    return r.data ?? []
+  })
+  const control = await controlDeFacturas([...new Set(filas.map((f) => f.adquisicion_id))])
+  // En el orden en que la base las toma (por emisión): las de un mismo pago entran con la misma hora.
+  const clave = (f: (typeof filas)[number]) => `${f.factura?.fecha_emision ?? ''}|${f.factura?.creado_en ?? ''}|${f.adquisicion_id}`
+  filas.sort((a, b) => clave(a).localeCompare(clave(b)))
+  for (const f of filas) {
+    if (!f.pago_orden_compra_id) continue
+    const ordenes = control.get(f.adquisicion_id)?.ordenes ?? []
+    const lista = mapa.get(f.pago_orden_compra_id) ?? []
+    lista.push({
+      factura_id: f.adquisicion_id,
+      numero: f.factura?.numero_documento ?? 'sin número',
+      ordenes: ordenes.map((o) => nombreDeOc(o)).join(', '),
+      // En la moneda del pago: lo pasado al cambio a una factura en otra moneda dice cuánto salió del pago.
+      monto: Number(f.monto_de_la_boleta ?? f.monto),
+      de_su_oc: ordenes.some((o) => o.id === ocDelPago.get(f.pago_orden_compra_id!)),
+    })
+    mapa.set(f.pago_orden_compra_id, lista)
+  }
+  return mapa
+}
+
+/** Lo pagado a cuenta que ninguna factura tomó todavía, por OC (`anticipos_sin_descontar`, entrega 24B). */
+export type AnticipoSinDescontar = { orden_compra_id: string; oc: string; ruc: string | null; moneda: string; monto: number; ultimo_pago: string | null }
+
+/**
+ * Lo pagado a cuenta por cada OC con factura que ninguna factura del proveedor
+ * tomó todavía: lo que la próxima factura de su RUC y moneda va a descontar.
+ * Contabilidad lo ve al registrar la factura y en la fila de la OC. `null` si no
+ * se pudo leer (o la base todavía no tiene la función): la pantalla no lo afirma.
+ */
+export async function anticiposSinDescontar(): Promise<AnticipoSinDescontar[] | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('anticipos_sin_descontar')
+  if (error) {
+    // Sin la función (la base todavía sin la migración 20270127100000) no hay nada que decir; otro error sí se dice.
+    if (error.code === 'PGRST202' || error.code === '42883') return []
+    console.error('No se pudo leer lo pagado a cuenta sin descontar', error)
+    return null
+  }
+  return (data ?? []).flatMap((a) =>
+    a.orden_compra_id
+      ? [{ orden_compra_id: a.orden_compra_id, oc: a.oc ?? 'OC', ruc: a.ruc, moneda: a.moneda ?? 'PEN', monto: Number(a.monto ?? 0), ultimo_pago: a.ultimo_pago }]
+      : [],
+  )
 }
 
 type ParteConBoletaFila = Funciones<'partes_con_boleta_por_pagar'>['Returns'][number]

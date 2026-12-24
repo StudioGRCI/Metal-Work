@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowLeftRight, Ban, HandCoins, Undo2, Wallet } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { MotivoParaSeguir } from '@/components/compras/motivo-para-seguir'
 import { useAvisoDeLaCaja } from '@/components/finanzas/aviso-de-la-caja'
@@ -280,22 +280,28 @@ export function PagarServicio({
   proveedor,
   hoy,
   saldo,
+  llevaIgv,
   codigoMoneda,
   cuentas,
   paraPagar,
   paraLaDetraccion,
+  principal = true,
 }: {
   ordenServicioId: string
   numero: string
   proveedor: string
   hoy: string
   saldo: SaldoDeServicio
+  /** Lo marca Logística: sin él, el total es el monto de la orden. */
+  llevaIgv: boolean
   codigoMoneda: CodigoMoneda
   cuentas: CuentaParaPagar[]
   /** Los documentos de la OS y las cuentas del proveedor, a la vista mientras se paga. */
   paraPagar?: ReactNode
   /** Lo mismo con su cuenta del Banco de la Nación, cuando se deposita la detracción. */
   paraLaDetraccion?: ReactNode
+  /** Lleno solo en la que ya le toca a Tesorería; la que espera a otro también se paga, con contorno. */
+  principal?: boolean
 }) {
   const conDetraccion = saldo.detraccion > 0
   // Si Contabilidad le quita la detracción con la ventana abierta, se sigue viendo qué parte se eligió: mandaba «al
@@ -375,14 +381,14 @@ export function PagarServicio({
     saldo.saldoProveedor > 0 && `${montoEntero(saldo.saldoProveedor, codigoMoneda)} al proveedor`,
     saldo.saldoDetraccion > 0 && `${montoEntero(saldo.saldoDetraccion, 'PEN')} de detracción`,
   ].filter(Boolean)
-  const descripcion = falta.length > 0
-    ? `${conPunto(proveedor)} Falta pagar ${falta.join(' y ')}, del total de ${montoEntero(saldo.total, codigoMoneda)} con IGV.`
-    : `${conPunto(proveedor)} Ya se pagó el total de ${montoEntero(saldo.total, codigoMoneda)} con IGV.`
+  const elTotal = `el total de ${montoEntero(saldo.total, codigoMoneda)}${llevaIgv ? ' con IGV' : ''}`
+  const descripcion = `${conPunto(proveedor)} ${falta.length > 0 ? `Falta pagar ${falta.join(' y ')}, d${elTotal}.` : `Ya se pagó ${elTotal}.`}${llevaIgv ? '' : ' La orden no lleva IGV.'}`
 
   return (
     <>
       <Boton
         type="button"
+        variante={principal ? 'primario' : 'contorno'}
         tamano="sm"
         onClick={() => {
           avisar(null)
@@ -419,7 +425,9 @@ export function PagarServicio({
                 ayuda={
                   conDetraccion
                     ? `Al proveedor se le paga el total con IGV menos la detracción (${montoEntero(saldo.alProveedor, codigoMoneda)}). La detracción (${montoEntero(saldo.detraccion, 'PEN')}) se deposita en soles en su cuenta del Banco de la Nación.`
-                    : 'La orden ya no lleva detracción: el total con IGV va al proveedor.'
+                    : llevaIgv
+                      ? 'La orden ya no lleva detracción: el total con IGV va al proveedor.'
+                      : 'La orden ya no lleva IGV ni detracción: el total va al proveedor.'
                 }
               >
                 <Seleccion
@@ -786,7 +794,22 @@ export function PagarCompra({
    * se espera a Contabilidad. `parciales`: las facturas parciales que ya registró;
    * lo que cubren se paga por ellas, y `saldo` es lo que queda por facturar.
    */
-  aCuenta?: { motivo: boolean; parciales?: string | null; debe?: number }
+  aCuenta?: {
+    motivo: boolean
+    parciales?: string | null
+    debe?: number
+    /**
+     * Las facturas registradas del proveedor con saldo que tomarían hoy este pago,
+     * en el orden en que la base las toma (entrega 24B): la ventana las nombra antes
+     * de pagar. `null`: no se pudo leer, y la ventana lo dice.
+     */
+    tomarian?: { id: string; numero: string; ordenes: string; saldo: number; de_su_oc: boolean }[] | null
+    /**
+     * Lo que la fila dice que falta por encima del tope: lo pagado a cuenta de esta OC que se descontaron otras
+     * facturas del proveedor, y que se paga por la factura de esta OC cuando llegue (la ayuda lo explica).
+     */
+    otras?: number
+  }
 }) {
   const pago = useIdDelEnvio('pago_compra', undefined, ordenCompraId)
   const [abierta, setAbierta] = useState(false)
@@ -857,12 +880,17 @@ export function PagarCompra({
         descripcion={
           aCuenta
             ? aCuenta.parciales
-              ? `${conPunto(proveedor)} Contabilidad registró ${aCuenta.parciales.includes(',') ? 'las facturas parciales' : 'la factura parcial'} ${aCuenta.parciales} y la del resto todavía no. ${
-                  (aCuenta.debe ?? 0) > 0
-                    ? `Lo que pagues lo ${aCuenta.parciales.includes(',') ? 'toman primero las parciales, que esperan' : 'toma primero la parcial, que espera'} ${montoEntero(aCuenta.debe ?? 0, codigoMoneda)}; lo demás queda a cuenta del proveedor.`
-                    : `${aCuenta.parciales.includes(',') ? 'Las parciales ya están cubiertas' : 'La parcial ya está cubierta'}: lo que pagues queda a cuenta del proveedor.`
+              ? `${conPunto(proveedor)} Contabilidad registró ${aCuenta.parciales.includes(',') ? 'las facturas parciales' : 'la factura parcial'} ${aCuenta.parciales} y la del resto todavía no.${
+                  // Con facturas que lo toman (o sin poder leerlas), adónde va lo dice el recuadro de abajo, no esta línea.
+                  aCuenta.tomarian === null || (aCuenta.tomarian?.length ?? 0) > 0
+                    ? ''
+                    : (aCuenta.debe ?? 0) > 0
+                      ? ` Lo que pagues lo ${aCuenta.parciales.includes(',') ? 'toman primero las parciales, que esperan' : 'toma primero la parcial, que espera'} ${montoEntero(aCuenta.debe ?? 0, codigoMoneda)}; lo demás queda a cuenta del proveedor.`
+                      : ` ${aCuenta.parciales.includes(',') ? 'Las parciales ya están cubiertas' : 'La parcial ya está cubierta'}: lo que pagues queda a cuenta del proveedor.`
                 }`
-              : `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta del proveedor.`
+              : aCuenta.tomarian !== null && (aCuenta.tomarian?.length ?? 0) === 0
+                ? `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta del proveedor.`
+                : `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra.`
             : noLlego > 0
               ? devuelto > 0
                 ? `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV. No se pagan los ${montoEntero(noLlego, codigoMoneda)} de lo que no llegó ni los ${montoEntero(devuelto, codigoMoneda)} de lo que se devolvió.`
@@ -874,6 +902,9 @@ export function PagarCompra({
         <EnvioAnterior texto={pago.anterior} />
         <form onSubmit={alEnviar} className="space-y-4">
           <SinCuentasEnLaCaja cuentas={cuentas} tipo="pago" />
+          {aCuenta && aCuenta.tomarian !== undefined && (
+            <LoQueTomanSusFacturas facturas={aCuenta.tomarian} escrito={escrito} codigoMoneda={codigoMoneda} numero={numero} tope={saldo} />
+          )}
           {paraPagar}
           <input type="hidden" name="id" value={pago.id ?? ''} />
           <input type="hidden" name="orden_compra_id" value={ordenCompraId} />
@@ -894,7 +925,12 @@ export function PagarCompra({
               etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`}
               htmlFor={campo('monto')}
               requerido
-              ayuda={aCuenta ? `A cuenta, hasta ${montoEntero(saldo, codigoMoneda)}.` : undefined}
+              // A la vista y fija: el tope es lo que la fila no dice, y detrás de la «i» no se veía (D1 de la segunda vuelta).
+              // Adónde va lo escrito lo dice el recuadro de arriba, que no corre los campos al escribir.
+              ayuda={aCuenta ? ayudaDelImporteACuenta(saldo, codigoMoneda, aCuenta.otras ?? 0) : undefined}
+              ayudaEnIcono={false}
+              // Con la segunda frase, en media columna eran seis renglones y un hueco al lado (D3 de la tercera vuelta).
+              className={aCuenta && (aCuenta.otras ?? 0) > 0.005 ? 'sm:col-span-2' : undefined}
             >
               {/* A cuenta no se propone el total: suele ser un adelanto, y el total propuesto se pagaba entero sin querer. */}
               <ImportePropuesto
@@ -970,6 +1006,143 @@ export function PagarCompra({
         </form>
       </Ventana>
     </>
+  )
+}
+
+/** «A», «A y la B», «A, la B y la C». */
+/** Los números de las facturas, cada uno en una pieza: «F001-» y «11273» quedaban en dos renglones (P3 de diseño, quinta vuelta). */
+function ListaDeNumeros({ numeros }: { numeros: string[] }) {
+  return numeros.map((n, i) => (
+    <Fragment key={n}>
+      {i > 0 && (i === numeros.length - 1 ? ' y la ' : ', la ')}
+      <span className="whitespace-nowrap">{n}</span>
+    </Fragment>
+  ))
+}
+
+/** Reparte un importe entre las facturas, en su orden, hasta el saldo de cada una. */
+function repartirEnOrden<T extends { saldo: number }>(importe: number, facturas: T[]): (T & { toma: number })[] {
+  const antes = (i: number) => facturas.slice(0, i).reduce((t, f) => t + f.saldo, 0)
+  return facturas.map((f, i) => ({ ...f, toma: Math.round(Math.max(Math.min(importe - antes(i), f.saldo), 0) * 100) / 100 }))
+}
+
+/**
+ * La ayuda del importe a cuenta, a la vista junto al campo: el tope y, si otras facturas del proveedor se
+ * descontaron parte de lo pagado, por qué la fila dice que falta más de lo que se puede pagar aquí.
+ */
+function ayudaDelImporteACuenta(tope: number, codigoMoneda: CodigoMoneda, otras: number) {
+  const partes = [`A cuenta, hasta ${montoEntero(tope, codigoMoneda)}.`]
+  if (otras > 0.005) {
+    partes.push(
+      `Los otros ${montoEntero(otras, codigoMoneda)} que faltan se pagan por la factura de esta OC cuando Contabilidad la registre: lo pagado a cuenta de esta OC se lo descontaron otras facturas del proveedor.`,
+    )
+  }
+  return partes.join(' ')
+}
+
+/**
+ * Antes de pagar a cuenta, las facturas del proveedor que ya tienen saldo y que
+ * tomarían el pago (regla 24, entrega 24B): sin esto la ventana decía «queda a
+ * cuenta» y el pago se iba entero a la factura de otra OC, y Tesorería lo sabía
+ * recién con el aviso de después. Con lo escrito, dice cuánto va a cada una y
+ * cuánto queda a cuenta; el orden es el de la base (`facturas_que_toman_el_pago_a_cuenta`).
+ */
+function LoQueTomanSusFacturas({
+  facturas,
+  escrito,
+  codigoMoneda,
+  numero,
+  tope,
+}: {
+  facturas: { id: string; numero: string; ordenes: string; saldo: number; de_su_oc: boolean }[] | null
+  escrito: string | null
+  codigoMoneda: CodigoMoneda
+  numero: string
+  /** Lo más que se puede pagar a cuenta: si no pasa de lo que les falta a las facturas, nada queda a cuenta. */
+  tope: number
+}) {
+  if (facturas === null) {
+    return (
+      <p className="rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-facturas-que-toman="sin-leer">
+        No se pudo leer si el proveedor tiene facturas registradas con saldo. Si las tiene, lo que pagues se descuenta primero de ellas y
+        no queda a cuenta: míralo en «Facturas por pagar» antes de pagar.
+      </p>
+    )
+  }
+  if (facturas.length === 0) return null
+  const una = facturas.length === 1
+  const suma = facturas.reduce((t, f) => t + f.saldo, 0)
+  const importe = Number(escrito)
+  const hayImporte = escrito !== null && escrito.trim() !== '' && Number.isFinite(importe) && importe > 0
+  // El reparto de lo escrito, en el mismo orden que la base: cada una toma lo que dejaron las de antes.
+  const reparto = repartirEnOrden(hayImporte ? importe : 0, facturas)
+  const resto = Math.round(((hayImporte ? importe : 0) - reparto.reduce((t, f) => t + f.toma, 0)) * 100) / 100
+  const de = (f: { ordenes: string; de_su_oc: boolean }) => (f.de_su_oc ? 'de esta OC' : f.ordenes ? `de la ${f.ordenes}` : 'sin OC')
+  return (
+    <div className="space-y-2 rounded-[var(--radius-base)] bg-aviso-suave px-3 py-2 text-sm text-texto" data-facturas-que-toman>
+      <p>
+        {una ? 'El proveedor ya tiene una factura registrada con saldo' : `El proveedor ya tiene ${facturas.length} facturas registradas con saldo`}:
+        lo que pagues se descuenta primero de {una ? 'ella' : 'ellas, en este orden'}.
+      </p>
+      <ul className="space-y-1">
+        {reparto.map((f) => (
+          // El renglón de «toma» está siempre, sin verse mientras no toma nada: al aparecer partía la fila y bajaba el
+          // importe con el dedo encima (D4 de la cuarta vuelta).
+          <li key={f.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3" data-factura-que-toma={f.numero}>
+            <span>
+              <span className="tabular whitespace-nowrap font-medium">{f.numero}</span> <span className="text-texto-suave">{de(f)}</span>
+            </span>
+            <span className="tabular flex flex-col items-end text-right text-texto-suave sm:flex-row sm:gap-x-2">
+              <span className="block whitespace-nowrap">
+                le falta <span className="text-texto">{montoEntero(f.saldo, codigoMoneda)}</span>
+              </span>
+              <span className={`block whitespace-nowrap font-medium text-texto ${hayImporte && f.toma > 0 ? '' : 'invisible'}`} aria-hidden={hayImporte && f.toma > 0 ? undefined : true}>
+                toma {montoEntero(hayImporte && f.toma > 0 ? f.toma : f.saldo, codigoMoneda)}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {/* Siempre montada: la región que nace con su texto no se anuncia. Las tres frases ocupan el mismo sitio y se ve
+          una: el alto es el de la más larga, y escribir el importe no corre los campos de abajo (D4 de la cuarta vuelta). */}
+      <div className="grid text-texto-suave">
+        {(() => {
+          // Con un tope que no pasa de lo que les falta a las facturas, nada puede quedar a cuenta: ni se dice ni se
+          // le guarda sitio (P3 de diseño, quinta vuelta).
+          const alcanza = tope > suma + 0.005
+          const ejemplo = hayImporte ? importe : suma + 1
+          const quedan = `De ${montoEntero(ejemplo, codigoMoneda)}, quedan a cuenta ${montoEntero(hayImporte ? resto : 1, codigoMoneda)}: los descuenta la próxima factura del proveedor que registre Contabilidad, de la ${numero} o de otra.`
+          const nada = (
+            <>
+              Con {montoEntero(ejemplo, codigoMoneda)} no queda nada a cuenta: todo se descuenta de la{' '}
+              <ListaDeNumeros numeros={(hayImporte ? reparto.filter((f) => f.toma > 0) : facturas).map((f) => f.numero)} />.
+            </>
+          )
+          const antes = alcanza
+            ? `Solo lo que pase de ${montoEntero(suma, codigoMoneda)} queda a cuenta del proveedor.`
+            : `Todo lo que pagues aquí se descuenta de ${una ? 'esa factura' : 'esas facturas'}: no queda nada a cuenta.`
+          const frases: [string, ReactNode][] = [...(alcanza ? [['quedan', quedan] as [string, ReactNode]] : []), ['nada', nada], ['antes', antes]]
+          const vale = hayImporte ? (resto > 0.005 ? 'quedan' : 'nada') : 'antes'
+          const cola = ` Si el pago es para ${una ? 'esa factura, regístralo en ella' : 'esas facturas, regístralo en ellas'} en «Facturas por pagar».`
+          return (
+            <>
+              <p className="[grid-area:1/1]" role="status" data-queda-a-cuenta>
+                {vale === 'quedan' ? quedan : vale === 'nada' ? nada : antes}
+                {cola}
+              </p>
+              {frases
+                .filter(([clave]) => clave !== vale)
+                .map(([clave, t]) => (
+                  <p key={clave} className="invisible [grid-area:1/1]" aria-hidden="true">
+                    {t}
+                    {cola}
+                  </p>
+                ))}
+            </>
+          )
+        })()}
+      </div>
+    </div>
   )
 }
 

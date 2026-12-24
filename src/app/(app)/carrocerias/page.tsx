@@ -1,6 +1,8 @@
 import Link from 'next/link'
 
+import { BuscadorSimple } from '@/components/estructura/buscador-simple'
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
+import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, DetalleEnTelefono, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
@@ -8,7 +10,8 @@ import { AccionesCatalogo } from '@/app/(app)/catalogos/acciones-catalogo'
 import { EditarMedidas } from '@/app/(app)/configuracion/medidas-carroceria'
 import { EditarCarroceria } from './editar-carroceria'
 import { NuevaCarroceria } from '@/components/comercial/nueva-carroceria'
-import { carroceriasConFicha } from '@/lib/datos/carrocerias'
+import { carroceriasConFicha, type CarroceriaConFicha } from '@/lib/datos/carrocerias'
+import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { resumenMedidas } from '@/lib/dominio/medidas-carroceria'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { cn } from '@/lib/utils'
@@ -19,6 +22,12 @@ const TIPO_UNIDAD: Record<string, string> = {
   SEMIRREMOLQUE: 'Semirremolque',
   CARROCERIA_MONTADA: 'Carrocería montada',
 }
+
+/** Lo que le falta a una carrocería: solo para quien lleva sus fichas técnicas. */
+const POR_COMPLETAR = [
+  { valor: 'sin-ficha', etiqueta: 'Sin ficha técnica', cumple: (c: CarroceriaConFicha) => c.plantillas.length === 0 },
+  { valor: 'sin-medidas', etiqueta: 'Sin medidas', cumple: (c: CarroceriaConFicha) => resumenMedidas(c) === null },
+]
 
 /**
  * La base de datos de carrocerías, para Diseño e Ingeniería.
@@ -42,9 +51,12 @@ const TIPO_UNIDAD: Record<string, string> = {
 export default async function PaginaCarrocerias({ searchParams }: PageProps<'/carrocerias'>) {
   const perfil = await exigirPermiso(['diseno.planos', 'configuracion.ver', 'cotizaciones.crear'])
   const params = await searchParams
-  const incluirInactivas = params.estado === 'inactivas'
+  const verDesactivadas = params.estado === 'inactivas'
   const verDetalleTecnico = puede(perfil, ['diseno.planos', 'configuracion.ver'])
-  const carrocerias = await carroceriasConFicha(incluirInactivas, verDetalleTecnico)
+  // Con las desactivadas adentro: así la pastilla dice cuántas son y la búsqueda
+  // que no encontró nada en uso sabe si la que se pide está desactivada.
+  const catalogo = await carroceriasConFicha(true, verDetalleTecnico)
+  const enUso = catalogo.filter((c) => c.activo)
   const puedeEditar = puede(perfil, ['diseno.carrocerias', 'cotizaciones.crear'])
   const puedeMedidas = puede(perfil, 'diseno.carrocerias')
   const esAdmin = perfil.rol.codigo === 'ADMIN'
@@ -58,25 +70,72 @@ export default async function PaginaCarrocerias({ searchParams }: PageProps<'/ca
   const bajoElNombre = verDetalleTecnico ? 'sm:block 2xl:hidden' : 'sm:block md:hidden'
   const anchoAcciones = !puedeEditar ? undefined : esAdmin ? 'md:w-[27rem]' : puedeMedidas ? 'md:w-80' : 'md:w-56'
 
-  const conFicha = carrocerias.filter((c) => c.plantillas.length > 0).length
-  const fichas = carrocerias.reduce((n, c) => n + c.plantillas.length, 0)
+  const conFicha = enUso.filter((c) => c.plantillas.length > 0).length
+  const fichas = enUso.reduce((n, c) => n + c.plantillas.length, 0)
+
+  const q = typeof params.q === 'string' ? params.q.trim() : ''
+  const palabras = palabrasDeBusqueda(q)
+  // También por el nombre de la ficha técnica, que es lo que Diseño recuerda.
+  const buscadas = q ? catalogo.filter((c) => coincide(palabras, [c.nombre, c.codigo, ...c.plantillas.map((p) => p.nombre)])) : catalogo
+  const activas = buscadas.filter((c) => c.activo)
+  const desactivadas = buscadas.filter((c) => !c.activo)
+  const porCompletar = verDetalleTecnico ? POR_COMPLETAR : []
+  const filtro = verDesactivadas ? null : (porCompletar.find((f) => f.valor === params.ver) ?? null)
+  const carrocerias = verDesactivadas ? desactivadas : filtro ? activas.filter(filtro.cumple) : activas
+
+  const opciones = [
+    { valor: null, etiqueta: `En uso (${activas.length})` },
+    ...porCompletar.map((f) => ({ valor: f.valor, etiqueta: `${f.etiqueta} (${activas.filter(f.cumple).length})` })),
+    ...(verDesactivadas || catalogo.length > enUso.length
+      ? [{ valor: 'inactivas', clave: 'estado', etiqueta: `Desactivadas (${desactivadas.length})` }]
+      : []),
+  ]
+  const vacio = !q
+    ? filtro
+      ? { titulo: 'Ninguna por completar', texto: 'Vuelve a «En uso» para ver el catálogo.' }
+      : verDesactivadas
+        ? { titulo: 'Ninguna carrocería desactivada', texto: 'Vuelve a «En uso» para ver el catálogo.' }
+        : { titulo: 'El catálogo de carrocerías está vacío', texto: undefined }
+    : {
+        titulo: `Ninguna carrocería con «${q}»`,
+        texto:
+          !verDesactivadas && !filtro && desactivadas.length > 0
+            ? 'La que buscas está desactivada: mírala en «Desactivadas».'
+            : (filtro || verDesactivadas) && activas.length > 0
+              ? 'Está en el catálogo, pero no con este filtro: vuelve a «En uso».'
+              : `Prueba con menos palabras o con su código${puedeEditar ? '; si de verdad no está, agrégala con «Nuevo»' : ''}.`,
+      }
 
   return (
     <>
       <EncabezadoPagina
         titulo="Carrocerías"
         descripcion={verDetalleTecnico
-          ? `${carrocerias.length} carrocerías · ${conFicha} con ficha técnica · ${fichas} fichas en total.`
-          : `${carrocerias.length} tipos de carrocería disponibles para cotizar.`}
-        acciones={
-          <div className="flex items-center gap-2">
-            {puedeEditar && <NuevaCarroceria />}
-            <Link href={incluirInactivas ? '/carrocerias' : '/carrocerias?estado=inactivas'} className="inline-flex min-h-11 items-center text-sm text-acento hover:underline sm:min-h-0">
-              {incluirInactivas ? 'Ver activas' : 'Ver también desactivadas'}
-            </Link>
-          </div>
-        }
+          ? `${enUso.length} carrocerías · ${conFicha} con ficha técnica · ${fichas} fichas en total.`
+          : `${enUso.length} tipos de carrocería disponibles para cotizar.`}
+        acciones={puedeEditar && <NuevaCarroceria />}
       />
+
+      {/* 20 px entre los filtros y la lista, 12 entre el buscador y sus filtros
+          (la escala de la skill diseno). */}
+      <div className="mb-5 space-y-3">
+        <BuscadorSimple
+          ruta="/carrocerias"
+          etiqueta="Buscar carrocería"
+          marcador={verDetalleTecnico ? 'Nombre, código o ficha técnica' : 'Nombre o código de la carrocería'}
+        />
+        {/* Con una sola pastilla no hay nada que elegir. */}
+        {opciones.length > 1 && (
+          <PastillaFiltro
+            ruta="/carrocerias"
+            clave="ver"
+            params={params}
+            activo={verDesactivadas ? 'inactivas' : (filtro?.valor ?? null)}
+            etiqueta="Qué carrocerías mostrar"
+            opciones={opciones}
+          />
+        )}
+      </div>
 
       <Tarjeta>
         <Tabla apilada>
@@ -94,10 +153,11 @@ export default async function PaginaCarrocerias({ searchParams }: PageProps<'/ca
           </TablaCabecera>
           <tbody>
             {carrocerias.length === 0 ? (
-              <SinDatos titulo="El catálogo de carrocerías está vacío" colSpan={verDetalleTecnico ? 6 : 4} />
+              <SinDatos titulo={vacio.titulo} descripcion={vacio.texto} colSpan={verDetalleTecnico ? 6 : 4} />
             ) : (
               carrocerias.map((c) => {
                 // Lo que tiene columna en el monitor ancho; por debajo va bajo el nombre.
+                const medidas = verDetalleTecnico ? resumenMedidas(c) : null
                 const detalle = [
                   c.tipo_unidad ? TIPO_UNIDAD[c.tipo_unidad] ?? c.tipo_unidad : null,
                   c.capacidad ? `Capacidad ${c.capacidad}` : null,
@@ -117,11 +177,9 @@ export default async function PaginaCarrocerias({ searchParams }: PageProps<'/ca
                       {c.codigo}
                     </span>
                     {!c.activo && <Insignia className="ml-1.5">Inactivo</Insignia>}
-                    {verDetalleTecnico && (
-                      <span className="block text-xs text-texto-suave">
-                        {resumenMedidas(c) ?? 'Sin medidas técnicas'}
-                      </span>
-                    )}
+                    {/* Las que no las tienen están en «Sin medidas»: dicho en
+                        las 34 filas, no señalaba ninguna. */}
+                    {medidas && <span className="block text-xs text-texto-suave">{medidas}</span>}
                     {detalle.length > 0 && (
                       <DetalleEnTelefono data-detalle className={cn('text-xs text-texto-suave', bajoElNombre)}>
                         {detalle.join(' · ')}
@@ -132,14 +190,14 @@ export default async function PaginaCarrocerias({ searchParams }: PageProps<'/ca
                     {c.tipo_unidad ? TIPO_UNIDAD[c.tipo_unidad] ?? c.tipo_unidad : '—'}
                   </TD>
                   <TD className={cn('text-texto-suave', columna)}>{c.capacidad ?? '—'}</TD>
-                  {verDetalleTecnico && <TD data-rotulo="Fichas técnicas">
+                  {verDetalleTecnico && <TD data-rotulo={c.plantillas.length > 0 ? 'Fichas técnicas' : undefined}>
                     {c.plantillas.length === 0 ? (
                       <span className="text-xs text-texto-tenue">Sin ficha técnica registrada</span>
                     ) : (
                       <ul className="space-y-1">
                         {c.plantillas.map((p) => (
                           <li key={p.id} className="flex flex-wrap items-center gap-2">
-                            <Link href={`/carrocerias/${p.id}`} className="text-acento hover:underline">
+                            <Link href={`/carrocerias/${p.id}`} className="inline-flex min-h-11 items-center text-acento hover:underline md:min-h-0">
                               {p.nombre}
                             </Link>
                             {p.predeterminada && <Insignia tono="acento">Predeterminada</Insignia>}

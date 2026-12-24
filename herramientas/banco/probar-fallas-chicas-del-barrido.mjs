@@ -219,6 +219,8 @@ console.log('\n2. El requerimiento de oficina')
   const codigoDelMaterial = (await uno('select codigo from public.materiales where id = $1', [rqa.material])).codigo
   await ir(pagina, '/requerimientos/insumos-de-oficina')
   await pagina.locator(`tr[data-insumo-de-oficina="${codigoDelMaterial}"] [data-sacar-insumo-de-oficina]`).click()
+  // Pregunta antes, con el nombre del insumo.
+  await pagina.getByRole('dialog').getByRole('button', { name: 'Sí, sacar' }).click()
   await pagina.locator('p[role="status"]', { hasText: 'salió de tu base' }).waitFor({ timeout: 20000 })
   comprobar((await uno('select de_oficina from public.materiales where id = $1', [rqa.material])).de_oficina === false, `${rqa.nombre} salió de la base de oficina con ${rqa.numero} abierto`)
 

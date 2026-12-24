@@ -6,6 +6,7 @@ import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { Insignia, type Tono } from '@/components/ui/etiqueta-estado'
+import { FiltrosPlegables } from '@/components/ui/filtros-plegables'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
@@ -98,24 +99,33 @@ export async function ListaDeSubcontratos({
   const titulo = tipo === 'MANO_OBRA' ? 'Subcontratos de mano de obra' : 'Subcontratos'
   const migas = tipo === 'MANO_OBRA' ? [{ titulo: 'Recursos Humanos' }] : [{ titulo: 'Administración' }]
 
+  // En el teléfono va plegado: sus tres pastillas ocupaban dos renglones antes de la lista. El botón dice cuál está puesto, así que no lo cuenta.
   const pestanaTipo = !tipoFijo && veTodos && (
-    <div>
-      <p className="mb-1 text-xs font-medium text-texto-suave" aria-hidden>
-        Tipo de subcontrato
-      </p>
-    <PastillaFiltro
-      ruta={ruta}
-      clave="tipo"
-      etiqueta="Tipo de subcontrato"
-      opciones={[
-        { valor: 'OTRO', etiqueta: 'Otros terceros (Administración)' },
-        { valor: 'MANO_OBRA', etiqueta: 'Mano de obra (RR. HH.)' },
-        { valor: 'todos', etiqueta: 'Todos' },
-      ]}
-      params={params}
-      activo={tipo}
-      className="mb-4"
-    />
+    <div className="mb-2 md:mb-0">
+      <FiltrosPlegables
+        activos={0}
+        etiqueta={`Tipo: ${tipo === 'OTRO' ? 'otros terceros' : tipo === 'MANO_OBRA' ? 'mano de obra' : 'todos'}`}
+        data-tipo-de-subcontrato
+      >
+        <div>
+          <p className="mb-1 text-xs font-medium text-texto-suave" aria-hidden>
+            Tipo de subcontrato
+          </p>
+          <PastillaFiltro
+            ruta={ruta}
+            clave="tipo"
+            etiqueta="Tipo de subcontrato"
+            opciones={[
+              { valor: 'OTRO', etiqueta: 'Otros terceros (Administración)' },
+              { valor: 'MANO_OBRA', etiqueta: 'Mano de obra (RR. HH.)' },
+              { valor: 'todos', etiqueta: 'Todos' },
+            ]}
+            params={params}
+            activo={tipo}
+            className="mb-4"
+          />
+        </div>
+      </FiltrosPlegables>
     </div>
   )
 
@@ -438,7 +448,7 @@ function FilaSubcontrato({
   return (
     <TR data-subcontrato={s.numero}>
       <TD>
-        <Link href={`${rutaDelSubcontratoParaQuien(tipoDeSubcontrato(s.tipo), llevaManoObra)}/${s.id}`} className={`tabular font-semibold text-acento hover:underline ${anulado ? 'line-through' : ''}`}>
+        <Link href={`${rutaDelSubcontratoParaQuien(tipoDeSubcontrato(s.tipo), llevaManoObra)}/${s.id}`} className={`tabular inline-flex min-h-11 items-center font-semibold text-acento hover:underline sm:min-h-0 ${anulado ? 'line-through' : ''}`}>
           {s.numero}
         </Link>
         {mostrarTipo && (

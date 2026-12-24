@@ -140,7 +140,7 @@ const puesto = {
       titulo: 'Anotar la detracción de una OS',
       cuando: 'Con cada orden de servicio, antes de que Tesorería la pague.',
       pasos: [
-        'En **Órdenes de servicio**, toca [[Detracción]] en la orden y elige el tipo.',
+        'En **Órdenes de servicio**, toca [[Detracción]] en la orden y elige el tipo. La que no lleva IGV tampoco lleva detracción: eso lo marca Logística.',
         'Si el servicio no está sujeto, elígelo así y escribe por qué.',
         'Depositada la detracción o pagada la orden, el tipo ya no cambia.',
       ],

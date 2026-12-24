@@ -132,6 +132,8 @@ async function esperarSubidas(pagina) {
 
 const sello = Date.now().toString().slice(-6)
 const placaCochera = `K${sello.slice(-2)}${sello.slice(0, 3)}`
+/** La lista la escribe con su guion. */
+const cocheraALaVista = `${placaCochera.slice(0, 3)}-${placaCochera.slice(3)}`
 let registroId = null
 
 // ---------------------------------------- 1 y 2. Requerimientos, en el celular
@@ -214,7 +216,7 @@ let registroId = null
   await v.getByRole('button', { name: 'Registrar ingreso' }).click()
   await pagina.locator('[role="status"]').filter({ hasText: /\S/ }).first().waitFor({ timeout: 20000 })
   await pagina.reload({ waitUntil: 'networkidle' })
-  const filaCochera = pagina.locator('tbody tr', { hasText: placaCochera })
+  const filaCochera = pagina.locator('tbody tr', { hasText: cocheraALaVista })
   await filaCochera.first().waitFor({ timeout: 15000 }).catch(() => {})
   comprobar(!(await filaCochera.getByRole('button', { name: 'Marcar salida' }).isDisabled()), 'la cochera sale cuando sea: su botón está prendido')
   const ancho = await pagina.evaluate(() => document.documentElement.scrollWidth)

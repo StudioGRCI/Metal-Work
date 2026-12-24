@@ -9,6 +9,7 @@ import { ReportePorPeriodo } from '@/components/estructura/reporte-por-periodo'
 import { SeleccionDeFiltro } from '@/components/estructura/seleccion-de-filtro'
 import { Vistas } from '@/components/estructura/vistas'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { FiltrosPlegables } from '@/components/ui/filtros-plegables'
 import { AccionesDeFila, SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
 import { Tarjeta } from '@/components/ui/tarjeta'
 import { diasEnEspera } from '@/lib/datos/dias-en-espera'
@@ -29,15 +30,14 @@ import { diasEntre, textoEnPlanta, textoEstuvo } from '@/lib/dominio/dias-en-pla
 import { SALIDAS_VEHICULO, clienteDelIngreso, filtrosDeVehiculos, ingresoEnFiltros } from '@/lib/dominio/filtro-vehiculos'
 import { periodoDeLaUrl } from '@/lib/dominio/periodo'
 import { conQueVuelveDelArenado, MOTIVO_VEHICULO } from '@/lib/dominio/requerimientos'
-import { comoVaLaOtDelVehiculo, loQueSigueAlAvance } from '@/lib/dominio/salida-del-vehiculo'
+import { comoVaLaOtDelVehiculo, loQueDetieneLaSalida } from '@/lib/dominio/salida-del-vehiculo'
 import { REGLAS_DEL_VEHICULO_Y_LA_AVERIA } from '@/lib/dominio/seguir-sin-esperar'
-import { tipoDeVehiculo } from '@/lib/dominio/unidades'
+import { placaConGuion, tipoDeVehiculo } from '@/lib/dominio/unidades'
 import { diaLima, fechaHora, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
 import { ControlesVehiculo } from './controles'
 import { AvisoDelEnlace, EnlazarConSuOt } from './enlazar'
-import { FiltrosPlegables } from './filtros-plegables'
 import { NuevoIngresoVehiculo } from './formulario'
 
 export const metadata = { title: 'Ingreso y salida de vehículos' }
@@ -133,7 +133,7 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
     <>
       <EncabezadoPagina
         titulo="Ingreso y salida de vehículos"
-        ayuda="Cada vez que un vehículo entra a la planta —para fabricación, mantenimiento, garantía o de vuelta del arenado— y cuándo sale, con fotos de cómo entró y cómo salió: sin al menos una foto al entrar, el ingreso no se registra. La fabricación entra con su código interno; el mantenimiento y la garantía, con el N.º de su OT. En planta va primero el que lleva más días, y cada uno dice cuántos lleva, qué puesto registró su ingreso y su salida, y qué le falta para salir según las reglas de la base. Se busca por cliente, RUC o DNI, placa, chasis, código, tipo de unidad, motivo y fecha de ingreso (año, mes, semana o día), y al pie sale el reporte en Excel o PDF. Reemplaza el seguimiento de portería en Excel."
+        ayuda="Cada vez que un vehículo entra a la planta —para fabricación, mantenimiento, garantía o de vuelta del arenado— y cuándo sale, con fotos de cómo entró y cómo salió: sin al menos una foto al entrar, el ingreso no se registra. La fabricación entra con su código interno; el mantenimiento y la garantía, con el N.º de su OT. En planta va primero el que lleva más días, y cada uno dice cuántos lleva y cómo va su trabajo. El de fabricación sale con el 100 % del avance de su código y la revisión de Tesorería; el de mantenimiento y el de garantía, con su OT terminada y esa revisión. El aviso ámbar es para el que ya terminó y espera algo más, o todavía no tiene su OT. Se busca por cliente, RUC o DNI, placa, chasis, código, tipo de unidad, motivo y fecha de ingreso (año, mes, semana o día), y al pie sale el reporte en Excel o PDF. Reemplaza el seguimiento de portería en Excel."
         migas={[{ titulo: 'Vehículos' }]}
         acciones={registra && <NuevoIngresoVehiculo cuentaId={perfil.id} codigos={codigos} ots={ots} porEnlazar={entraPorEnlazar} />}
       />
@@ -177,6 +177,7 @@ export default async function PaginaVehiculos({ searchParams }: PageProps<'/vehi
         <FiltrosPlegables
           activos={[rango, filtros.motivo, filtros.salida].filter(Boolean).length}
           etiqueta={vista === 'historial' ? 'Filtrar por fecha, motivo y salida' : 'Filtrar por fecha y motivo'}
+          data-filtrar-vehiculos
         >
         <FiltroDePeriodo ruta={RUTA} etiqueta="Fecha de ingreso" hoy={hoy} />
         <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
@@ -322,17 +323,21 @@ function FilaVehiculo({
   dias: number | null
 }) {
   const motivo = MOTIVO_VEHICULO[r.motivo]
-  const nombre = r.placa ?? r.chasis ?? r.codigo_interno ?? 'vehículo'
+  const placa = r.placa ? placaConGuion(r.placa) : null
+  const nombre = placa ?? r.chasis ?? r.codigo_interno ?? 'vehículo'
   const anulado = r.anulado_en !== null
   const esperaSuOt = r.ot_por_enlazar && !r.salida_en && !anulado
+  // A quien registra, siempre: su «Marcar salida» apagado la cita. A quien consulta, solo si es una
+  // excepción: con el trabajo a medias repetía el avance en todas las filas.
+  const bloqueo = estado?.falta_para_salir && (registra || r.ot_por_enlazar || loQueDetieneLaSalida(estado)) ? estado.falta_para_salir : null
   return (
     // El id lo abre el pendiente de Administración (`rutaDelDocumento`, VEHICULO).
     <TR id={`vehiculo-${r.id}`} data-fila-de={r.id} className={`scroll-mt-24 target:bg-aviso-suave ${anulado ? 'opacity-60' : ''}`}>
       <TD className="align-top">
-        <Link href={`/vehiculos/${r.id}`} className="tabular font-semibold text-acento hover:underline">
-          {r.placa ?? (r.chasis ? `Chasis ${r.chasis}` : r.codigo_interno)}
+        <Link href={`/vehiculos/${r.id}`} className="tabular inline-flex min-h-11 items-center font-semibold text-acento hover:underline sm:min-h-0 sm:pointer-coarse:min-h-11">
+          {placa ?? (r.chasis ? `Chasis ${r.chasis}` : r.codigo_interno)}
         </Link>
-        {r.placa && r.chasis && <p className="tabular text-xs text-texto-suave">Chasis {r.chasis}</p>}
+        {r.placa && r.chasis && <p className="tabular hidden text-xs text-texto-suave sm:block">Chasis {r.chasis}</p>}
         {r.codigo_interno && (r.placa || r.chasis) && <p className="tabular text-xs text-texto-suave">{/^OT /.test(r.codigo_interno) ? r.codigo_interno : `Código ${r.codigo_interno}`}</p>}
         <p className="text-xs text-texto">
           {r.unidad}
@@ -342,7 +347,6 @@ function FilaVehiculo({
           {clienteDelIngreso(r, quien)}
           {quien?.documento && <span className="tabular text-texto-suave"> · {quien.tipo_documento ?? 'Doc.'} {quien.documento}</span>}
         </p>
-        <p className="text-xs text-texto-suave md:hidden">{motivo?.etiqueta ?? r.motivo}</p>
         {(r.fotos_ingreso > 0 || r.fotos_salida > 0) && (
           <Link href={`/vehiculos/${r.id}`} className="mt-1 inline-flex items-center gap-1 text-xs text-texto-suave hover:text-texto">
             <Camera aria-hidden className="size-3.5" />
@@ -359,16 +363,18 @@ function FilaVehiculo({
             tabla no se desliza de costado. Lo mismo que sus columnas. */}
         <div className="mt-1 space-y-1 xl:hidden">
           <p className="tabular text-xs text-texto-suave">
+            <span className="md:hidden">{motivo?.etiqueta ?? r.motivo} · </span>
             Entró {fechaHora(r.ingreso_en)}
-            {r.ingreso_puesto && ` · lo registró ${r.ingreso_puesto}`}
+            {/* En el teléfono, quién lo registró se lee en su ficha. */}
+            {r.ingreso_puesto && <span className="hidden sm:inline"> · lo registró {r.ingreso_puesto}</span>}
           </p>
           {r.observacion_ingreso && <p className="text-xs text-texto-suave">{r.observacion_ingreso}</p>}
           <Situacion registro={r} estado={estado} dias={dias} />
-          {r.salida_en && r.salida_puesto && <p className="text-xs text-texto-suave">Su salida la registró {r.salida_puesto}</p>}
+          {r.salida_en && r.salida_puesto && <p className="hidden text-xs text-texto-suave sm:block">Su salida la registró {r.salida_puesto}</p>}
           {r.salida_en && r.observacion_salida && <p className="text-xs text-texto-suave">{r.observacion_salida}</p>}
-          {estado?.falta_para_salir && (
+          {bloqueo && (
             <p className="max-w-sm text-xs text-texto-suave" data-bloqueo-salida>
-              {estado.falta_para_salir}
+              {bloqueo}
             </p>
           )}
         </div>
@@ -393,9 +399,9 @@ function FilaVehiculo({
           <>
             <Situacion registro={r} estado={estado} dias={dias} />
             {/* Lo que le falta va junto a su estado; el «Marcar salida» apagado lo cita por su id. */}
-            {estado?.falta_para_salir && (
+            {bloqueo && (
               <p id={`veh-bloqueo-${r.id}`} className="mt-1 max-w-sm text-xs text-texto-suave" data-bloqueo-salida>
-                {estado.falta_para_salir}
+                {bloqueo}
               </p>
             )}
           </>
@@ -405,7 +411,7 @@ function FilaVehiculo({
         {((registra && !r.salida_en && !anulado) || (esperaSuOt && codigosParaEnlazar)) && (
           <AccionesDeFila>
             {esperaSuOt && codigosParaEnlazar && (
-              <EnlazarConSuOt id={r.id} nombre={nombre} placa={r.placa} chasis={r.chasis} codigos={codigosParaEnlazar} />
+              <EnlazarConSuOt id={r.id} nombre={nombre} placa={placa} chasis={r.chasis} codigos={codigosParaEnlazar} />
             )}
             {registra && !r.salida_en && !anulado && (
             <ControlesVehiculo
@@ -442,48 +448,51 @@ function Situacion({ registro: r, estado, dias }: { registro: RegistroVehiculo; 
         <span className="text-xs text-texto-suave xl:hidden">{textoEstuvo(diasEntre(diaLima(r.ingreso_en), diaLima(r.salida_en)))}</span>
       </div>
     )
+  const detiene = estado?.exige && !r.ot_por_enlazar ? loQueDetieneLaSalida(estado) : ''
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      {/* Una sola insignia: «En planta» y sus días; sin los días, solo «En planta». El color
-          queda para lo que decide la salida: verde si puede salir, ámbar si le falta algo. */}
-      {dias != null ? (
-        <Insignia className="tabular" data-dias-en-planta={dias}>
-          <Clock aria-hidden className="size-3" />
-          {textoEnPlanta(dias)}
-        </Insignia>
-      ) : (
-        <Insignia>En planta</Insignia>
-      )}
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {/* Los días y cómo va, sin color: así están todos. El color queda para la excepción:
+          verde si ya puede salir, ámbar si terminó y espera algo más o no tiene su OT. */}
+      <p className="tabular text-xs text-texto-suave">
+        <Clock aria-hidden className="mr-1 inline size-3 align-[-2px]" />
+        {dias != null ? (
+          <span className="font-medium text-texto" data-dias-en-planta={dias}>
+            {textoEnPlanta(dias)}
+          </span>
+        ) : (
+          <span className="font-medium text-texto">En planta</span>
+        )}
+        {/* La salida que da su OT y no el avance: la garantía y el mantenimiento, la OT anulada
+            y la de un código sin etapas que Administración dio por terminada. */}
+        {estado?.exige && estado.garantia_ot && (
+          <span data-garantia-salida={estado.garantia_estado ?? ''}>
+            {' · '}
+            {comoVaLaOtDelVehiculo(r.motivo, estado.garantia_estado).corto} {estado.garantia_ot} ·{' '}
+            {comoVaLaOtDelVehiculo(r.motivo, estado.garantia_estado).situacion}
+          </span>
+        )}
+        {estado?.exige && !estado.garantia_ot && !r.ot_por_enlazar && (
+          <>
+            {' · '}
+            <span data-avance-salida={estado.avance ?? 0}>Avance {estado.avance ?? 0} %</span>
+          </>
+        )}
+      </p>
       {estado?.exige && !estado.falta_para_salir && (
         <Insignia tono="exito" data-puede-salir>
           Puede salir
         </Insignia>
       )}
       {/* Por enlazar, eso es lo que falta: su OT, y la da Administración (regla 14). */}
-      {r.ot_por_enlazar ? (
+      {r.ot_por_enlazar && (
         <Insignia tono="aviso" data-ot-por-enlazar>
           OT por enlazar
         </Insignia>
-      ) : (
-        estado?.falta_para_salir && (
-          <Insignia tono="aviso" data-falta-para-salir>
-            Falta para salir
-          </Insignia>
-        )
       )}
-      {/* La salida que da su OT y no el avance: la garantía y el mantenimiento, la OT anulada
-          y la de un código sin etapas que Administración dio por terminada. */}
-      {estado?.exige && estado.garantia_ot && (
-        <span className="tabular text-xs text-texto-suave" data-garantia-salida={estado.garantia_estado ?? ''}>
-          {comoVaLaOtDelVehiculo(r.motivo, estado.garantia_estado).corto} {estado.garantia_ot} ·{' '}
-          {comoVaLaOtDelVehiculo(r.motivo, estado.garantia_estado).situacion}
-          {estado.falta_para_salir && !estado.falta_para_pedir ? ', falta Tesorería' : ''}
-        </span>
-      )}
-      {estado?.exige && !estado.garantia_ot && !r.ot_por_enlazar && (
-        <span className="tabular text-xs text-texto-suave" data-avance-salida={estado.avance ?? 0}>
-          Avance {estado.avance ?? 0} %{loQueSigueAlAvance(estado) && ` · ${loQueSigueAlAvance(estado)}`}
-        </span>
+      {detiene && (
+        <Insignia tono="aviso" data-falta-para-salir>
+          {detiene.charAt(0).toUpperCase() + detiene.slice(1)}
+        </Insignia>
       )}
     </div>
   )

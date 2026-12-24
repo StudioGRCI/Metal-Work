@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
     .sort((a, b) => b.h.en_el_periodo - a.h.en_el_periodo || a.c.razon_social.localeCompare(b.c.razon_social, 'es'))
 
   const detalle = [
-    'Unidades (OT): órdenes de trabajo que no están anuladas, en borrador ni son de garantía, por la fecha de la OT; no son los vehículos registrados',
+    'Unidades (OT): órdenes de trabajo que no están anuladas, por aprobar ni son de garantía, por la fecha de la OT; no son los vehículos registrados',
     'Cotizaciones: las que el puesto de quien baja el reporte puede ver',
     '«En el periodo» cuenta las del periodo elegido; lo demás es el histórico hasta hoy',
     `Frecuente: ${textoDeLaRegla(regla.umbral, regla.meses)}; ocasional: alguna, menos que eso; potencial: con cotización y sin unidades`,

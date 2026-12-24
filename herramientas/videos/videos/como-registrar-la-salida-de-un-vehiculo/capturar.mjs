@@ -16,8 +16,8 @@
 import { abrir, cenido, cerrar, fotoDePrueba, formatoPedido, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const PLACA = 'G9K284' // de los datos de demostración del banco
-const OTRA = 'V2G841' // sigue en el taller: su fila dice qué le falta para salir
+const PLACA = 'G9K-284' // de los datos de demostración del banco, como la escribe la pantalla
+const OTRA = 'V2G-841' // sigue en el taller: su fila dice qué le falta para salir
 const OBSERVACION = 'Sale entregado a su conductor. Se toman las fotos en la puerta.'
 
 // El número de chasis de la demostración parece un RUC o un teléfono para la revisión: sale borroso.

@@ -48,14 +48,14 @@ export function SinReporteDeHoy({
 }) {
   if (sinArea) {
     return (
-      <p role="status" className="mb-4 text-sm text-aviso" data-sin-reporte="sin-area">
+      <p role="status" className="mb-5 text-sm text-aviso" data-sin-reporte="sin-area">
         Tu cuenta no tiene un área del taller: pide al administrador que te la asigne para ver aquí los códigos que esperan el reporte de hoy.
       </p>
     )
   }
   if (codigos === null) {
     return (
-      <p role="status" className="mb-4 text-sm text-aviso" data-sin-reporte="sin-leer">
+      <p role="status" className="mb-5 text-sm text-aviso" data-sin-reporte="sin-leer">
         No se pudo saber qué códigos esperan el reporte de hoy. Recarga la página; si continúa, avisa al administrador.
       </p>
     )
@@ -66,7 +66,7 @@ export function SinReporteDeHoy({
     .sort((a, b) => masUrgente(a.etapas[0], b.etapas[0]) || a.codigo.localeCompare(b.codigo))
 
   return (
-    <Tarjeta className={codigos.length > 0 ? 'mb-4 border-aviso' : 'mb-4'} data-sin-reporte={codigos.length}>
+    <Tarjeta className={codigos.length > 0 ? 'mb-5 border-aviso' : 'mb-5'} data-sin-reporte={codigos.length}>
       <TarjetaCabecera
         titulo={codigos.length > 0 ? `Sin reporte de hoy (${codigos.length})` : 'Reporte de hoy'}
         ayuda="Los códigos con una etapa de tu área en marcha, o que ya debía empezar, que todavía no tienen el reporte diario de hoy de tu área. El código cuya OT está pausada no lo pide. El plazo es el del tablero de tiempos de entrega, en días hábiles. Toca el código para ver sus etapas con la fecha planeada y la real."

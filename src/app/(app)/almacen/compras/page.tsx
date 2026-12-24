@@ -50,7 +50,8 @@ type Vista = (typeof VISTAS)[number]['valor']
 const MATERIAL: Record<MaterialDeLaCompra, { texto: string; tono: 'exito' | 'aviso' | 'peligro' | 'neutro' }> = {
   // Es de Gerencia, no de Almacén: sin el ámbar de lo que le toca.
   POR_APROBAR: { texto: 'Por aprobar', tono: 'neutro' },
-  EN_CAMINO: { texto: 'En camino', tono: 'neutro' },
+  // La vista no sabe si el conductor ya salió: «En camino» lo decía también de la que espera su recojo.
+  EN_CAMINO: { texto: 'Por llegar', tono: 'neutro' },
   POR_VALIDAR: { texto: 'Por verificar', tono: 'aviso' },
   OBSERVADO: { texto: 'Observado', tono: 'peligro' },
   PARCIAL: { texto: 'Llegó una parte', tono: 'aviso' },
@@ -182,7 +183,7 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
       <EncabezadoPagina
         titulo="Control de compras"
         descripcion={vista === 'dia' ? fechaLarga(dia) : 'Lo que falta recibir, de cualquier día'}
-        ayuda="Sale solo de cada OC y OS que emite Logística: lo que se compró, el proveedor, a qué código interno va (o «STOCK»), el peso (si Logística programó su recojo) y el monto con IGV. «Material» dice si llegó y Almacén lo verificó. En «Almacén recibió» se anotan las facturas y la guía que trae el proveedor, si el producto es local o enviado por agencia, y la compra de caja chica que no lleva comprobante; en «Comprobante en el sistema», el de la OC que registró Contabilidad o el que se adjuntó a la OS, y cuál falta si Almacén anotó varios. Las OC rechazadas o anuladas no salen."
+        ayuda="Sale solo de cada OC y OS que emite Logística: lo que se compró, el proveedor, a qué código interno va (o «STOCK»), el peso (si Logística programó su recojo) y el total, con IGV si lo lleva. «Material» dice si llegó y Almacén lo verificó. En «Almacén recibió» se anotan las facturas y la guía que trae el proveedor, si el producto es local o enviado por agencia, y la compra de caja chica que no lleva comprobante; en «Comprobante en el sistema», el de la OC que registró Contabilidad o el que se adjuntó a la OS, y cuál falta si Almacén anotó varios. Las OC rechazadas o anuladas no salen."
         migas={[{ titulo: 'Almacén' }, { titulo: 'Control de compras' }]}
         acciones={
           <a
@@ -204,7 +205,7 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
           <Indicador titulo="Sin factura recibida" valor={sinFactura} icono={FileWarning} tono={sinFactura > 0 ? 'aviso' : 'neutro'}
             pie="Almacén todavía no anotó su comprobante" />
           <Indicador titulo="Material por llegar" valor={enCamino} icono={Truck} tono={enCamino > 0 ? 'acento' : 'neutro'}
-            pie="en camino, por verificar, una parte u observado" />
+            pie="sin llegar, por verificar, una parte u observado" />
         </div>
 
         <div className="space-y-3">
@@ -464,7 +465,7 @@ function Fila({
             <p className="text-xs text-texto-suave" data-espera-entrega>
               {porRecibir.some((l) => l.yaRecibida)
                 ? 'Cuando llegue lo que falta, recíbelo aquí.'
-                : 'Logística no marcó la entrega: puedes recibirla igual.'}
+                : 'El conductor todavía no la trajo. Si ya llegó, recíbela igual.'}
             </p>
           )}
           {anota && (

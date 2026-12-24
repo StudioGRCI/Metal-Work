@@ -402,7 +402,8 @@ let pagoId
   // Va al desplegable «OC con boleta pagadas», que está cerrado: innerText no lee lo que no se ve.
   comprobar(limpio(await pagada.textContent().catch(() => '')).includes('Pagada'), 'la OC sale como pagada')
   comprobar((await pagada.locator('[data-pagar-compra]').count()) === 0, 'sin el botón de pagar')
-  await pagina.goto(`${BASE}/adquisiciones`, { waitUntil: 'networkidle' })
+  // Tesorería abre en «Por pagar»: la pagada se busca por su nombre.
+  await pagina.goto(`${BASE}/adquisiciones?q=${encodeURIComponent(nombre(oc[0]))}`, { waitUntil: 'networkidle' })
   const enAdq = limpio(await pagina.locator(`tbody tr[data-orden="${nombre(oc[0])}"]`).innerText().catch(() => ''))
   comprobar(enAdq.includes('Pagada'), `en Adquisiciones también: «${enAdq.slice(0, 160)}»`)
 
@@ -845,7 +846,7 @@ let pagoId
   const { pagina, contexto } = await entrar('tesoreria')
   await pagina.goto(`${BASE}/tesoreria/por-pagar`, { waitUntil: 'networkidle' })
   comprobar((await pagina.locator(`article#compra-${oc[2]}`).count()) === 0, `la ${nombre(oc[2])}, de antes, no está en Cuentas por pagar`)
-  await pagina.goto(`${BASE}/adquisiciones`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/adquisiciones?q=${encodeURIComponent(nombre(oc[2]))}`, { waitUntil: 'networkidle' })
   const fila = pagina.locator(`tbody tr[data-orden="${nombre(oc[2])}"]`)
   comprobar(limpio(await fila.textContent().catch(() => '')).includes('Pago fuera del sistema'), 'Adquisiciones la da por pagada fuera del sistema')
   const boton = fila.locator(`[data-pasar-compra="${oc[2]}"]`)
@@ -1085,7 +1086,7 @@ let pagoId
   const [{ n: sinLeer }] = await consulta(`select count(*)::int as n from notificaciones where usuario_id = $1 and origen_id = $2 and leida_en is null`, [ids[CUENTAS.tesoreria], oc[4]])
   comprobar(sinLeer === 0, `el aviso de lo pagado de más se da por leído (${sinLeer})`)
   comprobar((await pagoSegunAdquisiciones(oc[4])) === 'PAGADA', 'Adquisiciones la da por pagada')
-  await t.pagina.goto(`${BASE}/adquisiciones`, { waitUntil: 'networkidle' })
+  await t.pagina.goto(`${BASE}/adquisiciones?q=${encodeURIComponent(nombre(oc[4]))}`, { waitUntil: 'networkidle' })
   const filaAdq = limpio(await t.pagina.locator(`tbody tr[data-orden="${nombre(oc[4])}"]`).textContent().catch(() => ''))
   comprobar(filaAdq.includes('Devolución del') && filaAdq.includes('Constancia de la devolución'), `y su fila muestra la devolución con su constancia: «${filaAdq.slice(0, 260)}»`)
   // En la caja diaria, el ingreso dice de dónde viene y no es un extorno.
