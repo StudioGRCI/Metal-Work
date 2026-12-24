@@ -16,6 +16,7 @@ const {
   elQueCerroContandoEste,
   faltaMasQueAlAbrir,
   hayQueRevisarLoQueNoLlego,
+  laQueDejaDeCompletar,
   loFacturadoPasaDeLoQueLlego,
   rechazoConConsejo,
   VUELVE_A_CARGAR,
@@ -115,6 +116,22 @@ test('con otra nota de crédito o algo devuelto, dice qué mirar', () => {
   assert.match(revisa({ con_otra_nota: true }), /del proveedor\. Ya tiene otra nota de crédito: si es por eso, Contabilidad la anula y la registra como «Lo que se compró y no llegó»\.$/)
   assert.match(revisa({ con_devuelto: true }), /del proveedor\. Lo que se devolvió al proveedor lo baja su propia nota\.$/)
   assert.doesNotMatch(revisa({ con_devuelto: false, con_otra_nota: false }), /otra nota|se devolvió/)
+})
+
+test('anulada la parte, la que completaba queda como parcial solo si no alcanza', () => {
+  const f = (mas) => ({ numero_documento: 'F001-9', parcial: false, total: 60, parte: 60, ...mas })
+  const orden = (mas) => ({ parcial: true, total: 100, se_paga: 100, facturado_otras: 60, otras_facturas: [f()], ...mas })
+  assert.deepEqual(laQueDejaDeCompletar(orden()), { factura: 'F001-9', segura: true })
+  // De la OC solo llegó por 60, y la que queda los cobra: no espera nada.
+  assert.equal(laQueDejaDeCompletar(orden({ se_paga: 60 })), null)
+  // La base de antes no manda lo que se paga: vale el total de la OC.
+  assert.deepEqual(laQueDejaDeCompletar(orden({ se_paga: undefined })), { factura: 'F001-9', segura: true })
+  // Cubre varias OC: su parte de esta es un reparto, y no se sabe si alcanza.
+  assert.deepEqual(laQueDejaDeCompletar(orden({ facturado_otras: 99.2, otras_facturas: [f({ total: 4798, parte: 99.2 })] })), { factura: 'F001-9', segura: false })
+  // Sin otra que la complete, en otra moneda o si este comprobante la cubría entera, nada cambia de nombre.
+  assert.equal(laQueDejaDeCompletar(orden({ otras_facturas: [f({ parcial: true })] })), null)
+  assert.equal(laQueDejaDeCompletar(orden({ otras_facturas: [f({ parte: null })] })), null)
+  assert.equal(laQueDejaDeCompletar(orden({ parcial: false })), null)
 })
 
 test('la que calza, la que cobra de menos y la de una OC que llegó entera no se revisan', () => {

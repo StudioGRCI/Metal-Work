@@ -581,6 +581,9 @@ export type Database = {
           lectura_ordenes: string[] | null
           lectura_en: string | null
           ruc_proveedor: string | null
+          anulada_en: string | null
+          anulada_por: string | null
+          motivo_anulacion: string | null
         }
         Insert: {
           id?: string
@@ -609,6 +612,9 @@ export type Database = {
           lectura_ordenes?: string[] | null
           lectura_en?: string | null
           ruc_proveedor?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
         }
         Update: {
           id?: string
@@ -637,8 +643,18 @@ export type Database = {
           lectura_ordenes?: string[] | null
           lectura_en?: string | null
           ruc_proveedor?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "adquisiciones_anulada_por_fkey"
+            columns: ["anulada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "adquisiciones_documento_compra_id_fkey"
             columns: ["documento_compra_id"]
@@ -18883,6 +18899,13 @@ export type Database = {
           p_constancia_tambien_mal?: boolean | null
         }
         Returns: Json
+      }
+      anular_adquisicion: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
       }
       anular_asistencia: {
         Args: {
