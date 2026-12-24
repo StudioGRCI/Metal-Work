@@ -253,7 +253,8 @@ async function pagar(p, d, captura) {
 // C. Contabilidad: su pendiente, y de qué OC salió cada anticipo.
 for (const ancho of [ANCHO_A, ANCHO_B]) {
   const { p, ctx, errores } = await entrar(CONTABILIDAD, ancho)
-  await p.goto(`${BASE}/adquisiciones`, { waitUntil: 'networkidle', timeout: 120000 })
+  // Contabilidad entra en «Esperan su factura»: la OC que ya la tiene está en «Todas».
+  await p.goto(`${BASE}/adquisiciones?situacion=todas`, { waitUntil: 'networkidle', timeout: 120000 })
   const fila = (oc) => p.locator(`[data-orden="${oc}"]:visible, [data-orden-telefono="${oc}"]:visible`).first()
   const sin = limpio(await fila(ocB.nombre).locator('[data-sin-descontar]').innerText().catch(() => ''))
   comprobar(/S\/ 7\.00 siguen sin descontar/.test(sin), `C ${ancho} · la OC B dice su pendiente: ${sin}`)

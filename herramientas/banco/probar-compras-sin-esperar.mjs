@@ -464,7 +464,8 @@ async function pagarACuenta(ancho, oc) {
   const campoMotivo = dialogo.locator('input[name="motivo_para_seguir"]')
   await hasta(async () => campoMotivo.getAttribute('aria-invalid'), (v) => v === 'true', 10000)
   comprobar((await campoMotivo.getAttribute('aria-invalid')) === 'true', 'el motivo vacío se dice en su campo')
-  comprobar(await campoMotivo.evaluate((e) => e === document.activeElement), 'y el cursor va a él')
+  // El cursor llega un instante después del aviso, cuando el formulario se destraba.
+  comprobar(await hasta(() => campoMotivo.evaluate((e) => e === document.activeElement), Boolean, 5000), 'y el cursor va a él')
   const subidosDespues = Number((await consulta(`select count(*)::int as n from storage.objects where bucket_id = 'pagos-compras' and name like $1`, [`${oc.id}/%`]))[0].n)
   comprobar(subidosDespues === subidosAntes, 'sin subir el voucher')
   await campoMotivo.fill('El proveedor no despacha sin el adelanto')
