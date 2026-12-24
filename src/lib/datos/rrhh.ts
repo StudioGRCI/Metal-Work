@@ -361,7 +361,7 @@ export async function tareosDelMes(mes: string): Promise<Tareo[]> {
   })
 }
 
-/** El recargo de las horas extras que pagó una planilla diaria, en un código y un día. */
+/** El recargo que pagó una planilla diaria, de las horas extras o del domingo o feriado trabajado, en un código y un día. */
 export type RecargoExtras = {
   codigo: string
   fecha: string
@@ -374,13 +374,13 @@ export type RecargoExtras = {
 }
 
 /**
- * El recargo de las horas extras del mes (`YYYY-MM`) por código, lo mismo que
+ * El recargo del mes (`YYYY-MM`) por código, de las horas extras y de los domingos o feriados trabajados: lo mismo que
  * suma el costeo de cada código (`rrhh_recargo_extras_del_mes`). Exige `rrhh.personal`.
  */
 export async function recargoExtrasDelMes(mes: string): Promise<RecargoExtras[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('rrhh_recargo_extras_del_mes', { p_mes: `${mes}-01` })
-  if (error) throw new Error(`No se pudo leer el recargo de las horas extras: ${error.message}`)
+  if (error) throw new Error(`No se pudo leer el recargo de las horas trabajadas: ${error.message}`)
   return (data ?? []).flatMap((f) =>
     f.codigo && f.fecha
       ? [
@@ -414,7 +414,7 @@ export type PersonaAlCosto = {
   costo: number
   horas: number
   costo_horas: number
-  /** El recargo de sus horas extras que la planilla diaria pagó y ya entró a los códigos. */
+  /** El recargo de sus horas extras y de sus domingos o feriados trabajados que la planilla diaria pagó y ya entró a los códigos. */
   recargo: number
   ajuste: number
   /** Lo que de verdad llega a los códigos: 0 si no hay adónde (un mes sin horas en ningún código). */

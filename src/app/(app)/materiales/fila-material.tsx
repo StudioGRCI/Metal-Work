@@ -8,7 +8,7 @@ import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { AccionesDeFila, TD, TR } from '@/components/ui/tabla'
 import { Ventana } from '@/components/ui/ventana'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import type { MaterialDelCatalogo } from '@/lib/datos/materiales'
 
 import { cambiarEstadoMaterial, guardarMaterial } from './acciones'
@@ -34,7 +34,10 @@ function FormularioMaterial({
 }) {
   // Con `material` corrige la fila que el catálogo muestra: se cierra con la
   // fila ya al día (`corrige`). El alta se cierra al contestar.
-  const { alEnviar, enviando, error } = useEnvio(guardarMaterial, alCerrar, { corrige: material !== null })
+  const { alEnviar, enviando, error } = useEnvio(guardarMaterial, alCerrar, {
+    corrige: material !== null,
+    ...(material ? deLaFila(material.id, `la corrección del material «${material.descripcion}»`) : {}),
+  })
 
   return (
     <Ventana

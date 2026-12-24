@@ -470,7 +470,7 @@ export async function cargarCodigoYOt(
         if (fila.de_esta_cotizacion && !fila.le_quedan_unidades) {
           return {
             ok: false,
-            error: `Esta cotización ya tiene su OT con el código ${fila.tomado_por}: la cargaron mientras la ventana estaba abierta. Cierra la ventana.`,
+            error: `Esta cotización ya tiene su OT con el código ${fila.tomado_por}: la cargaron mientras la ventana estaba abierta.`,
           }
         }
         if (fila.de_esta_cotizacion) {

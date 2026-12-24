@@ -50,13 +50,22 @@ const { pagina, ir, tomar: tomarEntera } = await abrir({
 })
 const tomar = tapando(pagina, tomarEntera, { patron: `${IMPORTES}|\\b\\d{7,}\\b`, dejar: DECLARADOS })
 const menu = pagina.locator('nav[aria-label="Menú principal"]')
+/** La parte del costo va en un renglón apretado, con otra pegada a la derecha: el recuadro la ciñe sin pisar a las vecinas. */
+const justo = (lugar) => ({
+  first: () => ({
+    boundingBox: async () => {
+      const c = await lugar.boundingBox()
+      return c && { x: c.x, y: c.y + 6, width: c.width, height: c.height - 12 }
+    },
+  }),
+})
 
 // 1. Códigos internos: el código, con lo que se lleva cada parte del costo.
 await ir('/codigos-internos')
 const tarjeta = pagina.locator(`article[data-codigo="${CODIGO}"]`)
 await tarjeta.waitFor()
 const parte = tarjeta.locator('[data-costo-parte="mano-obra-subcontratada"]')
-await tomar('01-lista', { entrada: menu.getByRole('link', { name: /^Códigos internos/ }), codigo: cenido(tarjeta.getByText(CODIGO, { exact: true })), parte: cenido(parte) }, { arriba: tarjeta })
+await tomar('01-lista', { entrada: menu.getByRole('link', { name: /^Códigos internos/ }), codigo: cenido(tarjeta.getByText(CODIGO, { exact: true }), { margenVertical: -3 }), parte: justo(parte) }, { arriba: tarjeta })
 
 // 2. El código: la cifra de la mano de obra subcontratada, junto al costo hasta hoy.
 await ir(`/codigos-internos/detalle?codigo=${encodeURIComponent(CODIGO)}`)
@@ -74,7 +83,13 @@ const saldo = bloque.locator('[data-linea-mano-obra-subcontratada="MANO_OBRA_SUB
 const total = bloque.locator('tr').filter({ hasText: /^Total/ }).last()
 // La fila de pestañas va pegada arriba al bajar: el bloque se deja un poco más abajo que ella.
 await bloque.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 150))
-await tomar('03-costeo', { titulo: cenido(bloque.getByText('Mano de obra subcontratada', { exact: true }).first()), recibo, saldo, total })
+await tomar('03-costeo', {
+  titulo: cenido(bloque.getByText('Mano de obra subcontratada', { exact: true }).first().locator('xpath=..'), { margenVertical: 2 }),
+  // El recuadro de cada fila termina en su propia línea: no toca el texto de la de arriba ni el de la de abajo.
+  recibo: cenido(recibo, { margenVertical: -3 }),
+  saldo: cenido(saldo, { margenVertical: -3 }),
+  total: cenido(total, { margenVertical: -1 }),
+})
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Gerencia vio la mano de obra subcontratada de ${CODIGO}.`)

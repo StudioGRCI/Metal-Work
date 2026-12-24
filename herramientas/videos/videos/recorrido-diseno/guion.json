@@ -58,7 +58,7 @@
         }
       ],
       "frases": [
-        "Arriba, el Dashboard pone lo que te toca: los planos, las etapas y los informes que faltan.",
+        "Arriba, el Dashboard pone lo que te toca: los planos y los informes que faltan.",
         "Tu menú: Por código interno; Diseño e Ingeniería; Catálogos; y Consultas."
       ]
     },
@@ -88,7 +88,7 @@
         }
       ],
       "frases": [
-        "En Gestión de materiales cargas la lista de materiales de cada unidad, con su merma. Contra esa lista se compara lo que se pide, lo comprado y lo salido del almacén."
+        "En Gestión de materiales cargas la lista de cada unidad, con su merma. Contra ella se compara lo pedido, lo comprado y lo que salió del almacén."
       ]
     },
     {
@@ -97,12 +97,18 @@
       "rotulo": "Control de etapas",
       "tomas": [
         {
-          "captura": "04-ayuda",
-          "resalte": "ayuda"
+          "captura": "04-menu",
+          "resalte": "menu"
+        },
+        {
+          "captura": "18-etapas",
+          "resalte": "etapas",
+          "desdeFrase": 1
         }
       ],
       "frases": [
-        "En Control de etapas consultas las etapas que Recursos Humanos reparte por área, con su plazo, y marcas solo las de Diseño."
+        "En Control de etapas consultas las etapas que Recursos Humanos reparte por área, con su plazo.",
+        "Las marca el supervisor de cada área."
       ]
     },
     {
@@ -158,7 +164,7 @@
         }
       ],
       "frases": [
-        "En Evaluación de desempeño evalúas a tu personal y la envías a Administración. Solo la ven tú y Administración."
+        "En Evaluación de desempeño evalúas a tu personal y la envías a Recursos Humanos. La ven tú, Recursos Humanos y Administración."
       ]
     },
     {
@@ -218,7 +224,7 @@
       ],
       "frases": [
         "En Consultas ves los requerimientos y los clientes.",
-        "Y en Insumos por autorizar, lo que se pasa de tu metrado: lo autoriza Requerimientos. Si tu metrado estaba incompleto, amplíalo y ya no pide visto."
+        "Y en Insumos por autorizar, lo que se pasa de tu metrado. Lo autoriza Requerimientos. Si te faltó algo en el metrado, amplíalo y ya no pide visto."
       ]
     },
     {
@@ -247,12 +253,12 @@
       "rotulo": "Lo que no te toca",
       "tomas": [
         {
-          "captura": "04-ayuda",
-          "resalte": "ayuda"
+          "captura": "18-etapas",
+          "resalte": "etapas"
         }
       ],
       "frases": [
-        "Lo que no te toca: repartir las etapas por área. Lo hace Recursos Humanos.",
+        "Lo que no te toca: repartir ni marcar las etapas. Las reparte Recursos Humanos, y las marca cada supervisor.",
         "Autorizar lo que se pasa del metrado lo hace Requerimientos; tú lo consultas.",
         "Y los requerimientos los pide cada área."
       ]
@@ -266,7 +272,7 @@
       ],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque cada unidad tiene sus planos, sus etapas y sus DXF a tiempo,",
+        "¿Por qué importa? Porque cada unidad tiene sus planos, su lista de materiales y sus DXF a tiempo,",
         "y se compra solo lo que de verdad lleva.",
         "El sistema te guía; tú defines cómo se fabrica."
       ]

@@ -26,19 +26,22 @@
       "tipo": "paso",
       "rotulo": "Mira que diga «Puede salir»",
       "tomas": [
-        { "captura": "01-lista", "resalte": ["entrada", "estado", "marcar"] }
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": ["estado", "marcar"], "desdeFrase": 1 },
+        { "captura": "01-lista", "resalte": "falta", "desdeFrase": 2 }
       ],
       "frases": [
         "Entra a Vehículos y busca la unidad.",
         "Si dice Puede salir, el botón Marcar salida está listo.",
-        "Si no, falta el avance o la revisión de Tesorería."
+        "Si no, ahí mismo dice qué falta: que un área cierre su etapa, o la revisión de Tesorería."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "Anota la observación y sube las fotos",
       "tomas": [
-        { "captura": "02-salida", "resalte": ["observacion", "fotos"] }
+        { "captura": "02-salida", "resalte": "observacion" },
+        { "captura": "02-salida", "resalte": "fotos", "desdeFrase": 1 }
       ],
       "frases": [
         "Escribe una observación corta: a quién se entrega y cómo sale.",
@@ -49,7 +52,8 @@
       "tipo": "paso",
       "rotulo": "El vehículo deja la planta",
       "tomas": [
-        { "captura": "03-planta", "resalte": "planta" }
+        { "captura": "02-salida", "resalte": "registrar" },
+        { "captura": "03-planta", "resalte": "planta", "desdeFrase": 1 }
       ],
       "frases": [
         "Toca Registrar salida.",
@@ -60,7 +64,7 @@
       "tipo": "paso",
       "rotulo": "Búscalo en el Historial",
       "tomas": [
-        { "captura": "04-historial", "resalte": "fila" }
+        { "captura": "04-historial", "resalte": ["fila", "salida"] }
       ],
       "frases": [
         "En la pestaña Historial queda su salida, con el día, quién la registró y los días que estuvo en planta."

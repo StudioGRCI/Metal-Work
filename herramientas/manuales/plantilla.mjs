@@ -49,11 +49,15 @@ h1, h2, h3 { font-family: "Century Gothic", "URW Gothic", "Liberation Sans", Ari
 .caja h3::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--c, #13467f); }
 .caja.ves { --c: #13467f; } .caja.reg { --c: #1f7a4d; } .caja.no { --c: #8a94a3; }
 .caja ul { margin: 0; padding-left: 14px; }
-.nuevo { background: #fff8e1; border: 1px solid #f0d58a; border-radius: 6px; padding: 8px 12px; margin: 10px 0; break-inside: avoid; }
-.nuevo b.t { display: block; margin-bottom: 2px; }
+/* La lista de lo nuevo puede ser larga: se parte entre puntos, no se va entera a la página 2 dejando media portada en blanco. */
+.nuevo { background: #fff8e1; border: 1px solid #f0d58a; border-radius: 6px; padding: 8px 12px; margin: 10px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.nuevo b.t { display: block; margin-bottom: 2px; break-after: avoid; }
 .nuevo ul { margin: 0; padding-left: 16px; }
-.nota { background: #eef3fa; border-left: 3px solid #13467f; padding: 6px 10px; margin: 8px 0; }
+.nuevo li { break-inside: avoid; }
+.nota { background: #eef3fa; border-left: 3px solid #13467f; padding: 6px 10px; margin: 8px 0; break-inside: avoid; }
 h2, h3 { break-after: avoid; }
+/* El menú en palabras va con la captura del Dashboard: no se parte entre dos páginas. */
+p.menu { break-inside: avoid; break-after: avoid; }
 h2 { font-size: 17px; margin: 18px 0 6px; }
 h2.salto { break-before: page; margin-top: 0; }
 .tarea { margin: 10px 0 16px; }
@@ -93,7 +97,7 @@ export function pagina({ puesto, menu, dashboard, tareas, pantallas, averias }) 
         { titulo: 'Qué no te toca', tono: 'no', items: puesto.columnas.noTeToca },
       ]
   const columnas = cols ? `<div class="tres">${cols.map((c) => `<div class="caja ${c.tono ?? 'ves'}"><h3>${escapar(c.titulo)}</h3>${lista(c.items)}</div>`).join('')}</div>` : ''
-  const nuevo = puesto.nuevo?.length ? `<div class="nuevo"><b class="t">Lo nuevo desde el manual del 28 de noviembre</b>${lista(puesto.nuevo)}</div>` : ''
+  const nuevo = puesto.nuevo?.length ? `<div class="nuevo"><b class="t">Lo nuevo desde tu manual anterior</b>${lista(puesto.nuevo)}</div>` : ''
   const notaInicio = puesto.nota ? `<div class="nota">${texto(puesto.nota)}</div>` : ''
 
   const menuTexto = puesto.dashboard ?? `Arriba, «Te toca»: lo que espera por ti, con el enlace a cada pendiente. Tu menú: ${menuEnPalabras(menu)}.`
@@ -121,16 +125,35 @@ export function pagina({ puesto, menu, dashboard, tareas, pantallas, averias }) 
     )
     .join('')
 
+  // Casi todos tienen las dos pantallas en su grupo Reportar. Gerencia y SSOMA las llevan en otro grupo, con otro nombre.
+  const enElMenu = (ruta) => {
+    const grupo = menu.find((g) => g.pantallas.some((x) => x.ruta === ruta))
+    return grupo && { grupo: grupo.titulo, nombre: grupo.pantallas.find((x) => x.ruta === ruta).nombre }
+  }
+  const [incidentes, lasAverias] = ['/ssoma', '/averias'].map(enElMenu)
+  const enReportar = [incidentes, lasAverias].every((x) => x?.grupo === 'Reportar')
+  const dondeSeReporta = enReportar
+    ? 'Al final de tu menú, en el grupo Reportar, tienes dos pantallas que tienen todos los puestos.'
+    : `Todos los puestos pueden reportar. En tu menú, los incidentes están en **${incidentes?.nombre}** (${incidentes?.grupo}) y las averías en **${lasAverias?.nombre}** (${lasAverias?.grupo}).`
   const reportar = averias
     ? `<div class="tarea"><h2>Reportar, como todos los puestos</h2>
-      <p>Al final de tu menú, en el grupo Reportar, tienes dos pantallas que tienen todos los puestos.</p>
+      <p>${texto(dondeSeReporta)}</p>
       <ol class="pasos">
         <li><b>Reportar incidente</b>: un accidente, un casi accidente o una condición insegura. Toca [[Reportar incidente]], cuenta qué pasó, dónde y pon fotos si puedes. Le llega a SSOMA al instante con su número. Quién reportó lo ven solo SSOMA y Gerencia: tu área ve el hecho, no tu nombre.</li>
         <li><b>Reportar avería</b>: una máquina o herramienta que falla o está por fallar. Toca [[Reportar avería]], elige el equipo y cuenta qué hace. Si el equipo no sale en la lista, toca «No está en la lista», escribe qué equipo es y elige su área: Mantenimiento confirma cuál es al atenderlo. Le llega a Mantenimiento y al responsable del área del equipo; si es un riesgo para las personas, también a SSOMA.</li>
-        <li>En las dos pantallas ves abajo tus reportes y en qué va cada uno. Cuando Mantenimiento cierra tu avería, te toca decir si quedó bien o si sigue fallando.</li>
+        <li>${enReportar ? 'En las dos pantallas ves abajo tus reportes y en qué va cada uno.' : 'En las dos pantallas ves en qué va cada reporte.'} Cuando Mantenimiento cierra tu avería, te toca decir si quedó bien o si sigue fallando.</li>
       </ol>
-      <div class="nota"><b>Si eres el jefe de tu área</b>, en el mismo grupo aparece <b>Mi informe mensual</b>: cada mes anotas el resultado de cada objetivo que fijó RR. HH. (el logro sale solo), si se cumplió cada función del MOF, las dificultades, tu plan y la evidencia. Guardas el borrador y lo envías a RR. HH.; vence el día 5 del mes siguiente y «Te toca» te lo recuerda.</div>
-      <figure><img src="${averias}"><figcaption>Reportar avería: arriba el botón, abajo tus reportes y en qué van.</figcaption></figure></div>`.replace(/\[\[(.+?)\]\]/g, '<span class="boton">$1</span>')
+      ${enReportar ? '<div class="nota"><b>Si eres el jefe de tu área</b>, en el mismo grupo aparece <b>Mi informe mensual</b>: cada mes anotas el resultado de cada objetivo que fijó RR. HH. (el logro sale solo), si se cumplió cada función del MOF, las dificultades, tu plan y la evidencia. Guardas el borrador y lo envías a RR. HH.; vence el día 5 del mes siguiente y «Te toca» te lo recuerda.</div>' : ''}
+      <figure><img src="${averias}"><figcaption>${escapar(lasAverias?.nombre ?? 'Reportar avería')}: arriba el botón, abajo los reportes y en qué van.</figcaption></figure></div>`.replace(/\[\[(.+?)\]\]/g, '<span class="boton">$1</span>')
+    : ''
+
+  // Lo común a todos los puestos: la campana, los avisos en el celular y qué hacer si una pantalla no abre.
+  const avisosYFallas = dashboard
+    ? `<div class="nota"><b>La campana.</b> El aviso que te pide algo se quita solo cuando ese trabajo ya se hizo o se anuló, lo hayas hecho tú u otra persona. El que solo te cuenta algo se queda hasta que lo leas. Si un aviso se repite, queda el último. Al tocarlo, la pantalla baja a su fila y la marca con un recuadro azul; si ya no está ahí, te lo dice.<br>
+      <b>En el celular.</b> Si cierras sesión, los avisos se apagan en ese celular: al volver a entrar, toca <b>Activar</b> arriba.<br>
+      <b>Si pierdes tu celular</b>, avisa enseguida al administrador. Te cambia la contraseña y tu cuenta se cierra en todos tus aparatos, también en el perdido. Entras con la contraseña nueva y vuelves a activar los avisos.<br>
+      <b>Si al enviar sale «No se envió: tu sesión se cerró»</b>, no recargues la pantalla: perderías lo que escribiste. Abre otra pestaña, entra con tu contraseña, vuelve a la primera y envíalo otra vez.<br>
+      <b>Si sale «Esta pantalla no se pudo abrir»</b>, toca <b>Reintentar</b>. El resto del menú sigue funcionando. Si vuelve a pasar, avisa al administrador con el código que sale en la pantalla.</div>`
     : ''
 
   const seccionesHtml = (alFinal) =>
@@ -148,12 +171,13 @@ export function pagina({ puesto, menu, dashboard, tareas, pantallas, averias }) 
   ${nuevo}
   ${seccionesHtml(false)}
   ${dashboard ? `<h2>Tu Dashboard y tu menú</h2>
-  <p>${texto(menuTexto)}</p>
-  <figure><img src="${dashboard}"><figcaption>El Dashboard: «Te toca» arriba, con el enlace a cada pendiente. A la izquierda, tu menú; los globos cuentan lo que espera por ti.</figcaption></figure>` : ''}
+  <p class="menu">${texto(menuTexto)}</p>
+  <figure><img src="${dashboard}"><figcaption>El Dashboard: «Te toca» arriba, con el enlace a cada pendiente. A la izquierda, tu menú; los globos cuentan lo que espera por ti.</figcaption></figure>
+  ${avisosYFallas}` : ''}
   ${tareas.length ? `<h2>Lo que haces, paso a paso</h2>${tareasHtml}` : ''}
   ${pantallas.length ? `<h2 class="salto">${puesto.soloRutas ? 'Sus pantallas' : 'Todas tus pantallas, una por una'}</h2><p>${puesto.soloRutas ? '' : 'En el orden de tu menú. '} «Para qué sirve» es el texto que la misma pantalla muestra al tocar el ícono ⓘ junto a su título.</p>${pantallasHtml}` : ''}
   ${reportar}
   ${seccionesHtml(true)}
-  <p class="version">Versión del ${escapar(puesto.version ?? '10 de diciembre de 2026')}, con el sistema publicado ese día en metalworkperu.app. Las capturas son del banco de pruebas: sus clientes, placas y números son de demostración. Si una pantalla cambió o algo no coincide, avisa al administrador del sistema.</p>
+  <p class="version">Versión del ${escapar(puesto.version ?? '23 de diciembre de 2026')}, con el sistema publicado ese día en metalworkperu.app. Las capturas son del banco de pruebas: sus clientes, placas y números son de demostración. Si una pantalla cambió o algo no coincide, avisa al administrador del sistema.</p>
   </body></html>`
 }

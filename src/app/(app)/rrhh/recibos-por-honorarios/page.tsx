@@ -265,8 +265,8 @@ function FilaRxh({
     aprueba && enQueVa === 'POR_APROBAR' && (
       <DecidirRxh key="decidir" id={r.id} numero={r.numero} persona={nombre} bruto={r.monto_bruto} neto={r.monto_neto} fijo={r.monto_fijo} />
     ),
-    lleva && enQueVa === 'OBSERVADO' && <ResponderRxh key="responder" id={r.id} numero={r.numero} observacion={r.observacion} />,
-    lleva && enQueVa !== 'ANULADO' && enQueVa !== 'PAGADO' && <AnularRxh key="anular" id={r.id} numero={r.numero} trabajadorId={r.trabajador_id} />,
+    lleva && enQueVa === 'OBSERVADO' && <ResponderRxh key="responder" id={r.id} numero={r.numero} persona={nombre} observacion={r.observacion} />,
+    lleva && enQueVa !== 'ANULADO' && enQueVa !== 'PAGADO' && <AnularRxh key="anular" id={r.id} numero={r.numero} persona={nombre} trabajadorId={r.trabajador_id} />,
   ].filter(Boolean)
   return (
     <li id={`rxh-${r.id}`} data-fila-de={r.id} className="scroll-mt-20 space-y-2 px-4 py-3 target:bg-acento-suave" data-rxh={r.numero} data-en-que-va={enQueVa}>

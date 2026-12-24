@@ -10,7 +10,7 @@ import { Tarjeta, TarjetaCabecera } from '@/components/ui/tarjeta'
 import { Ventana } from '@/components/ui/ventana'
 import { yaEntroLaPrimeraVez } from '@/lib/acciones'
 import { ponerPrimeroLaFoto, porQueNoQueda, totalPropuesto, type MaterialComparado } from '@/lib/dominio/repetidos'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import { cantidad } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -206,7 +206,7 @@ function UnirLosDos({ par, abierta, setAbierta, alUnir }: { par: ParPorVer; abie
   const { alEnviar, enviando, error, limpiar } = useEnvio(
     unirRepetidos,
     (r) => alUnir(r.mensaje ?? `Quedó «${queda.descripcion}» (${queda.codigo}).`),
-    { corrige: true, documento: `unir:${par.clave}` },
+    { corrige: true, ...deLaFila(`unir:${par.clave}`, `lo de unir «${repetido.descripcion}» (${repetido.codigo}) con «${queda.descripcion}» (${queda.codigo})`) },
   )
 
   function elegir(material: LadoDelPar, otro: LadoDelPar) {

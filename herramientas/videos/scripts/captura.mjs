@@ -36,6 +36,11 @@ if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) {
   console.error(`BASE=${BASE} no es el banco local. Los videos se capturan solo en el banco de pruebas, nunca en producción.`)
   process.exit(2)
 }
+// La misma puerta para la base: los guiones que la preparan leen `PGHOST` y `BANCO_BASE` del entorno.
+if (!/^(\/.*|localhost|127\.0\.0\.1)$/.test(process.env.PGHOST ?? '/tmp') || !/^\w+$/.test(process.env.BANCO_BASE ?? 'mw_demo')) {
+  console.error('PGHOST o BANCO_BASE no son los del banco local. Aquí no se toca la base de producción.')
+  process.exit(2)
+}
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE: la clave local con que se preparó el banco (herramientas/banco/preparar.sh).')
   process.exit(2)

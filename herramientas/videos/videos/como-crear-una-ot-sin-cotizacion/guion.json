@@ -1,0 +1,113 @@
+{
+  "id": "como-crear-una-ot-sin-cotizacion",
+  "tarea": "Cómo crear una OT sin cotización",
+  "puesto": "Administración",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, OT, Órdenes de trabajo, Orden sin cotización, Cliente y unidad, Trabajo a realizar, Reparación, garantía, Entrega comprometida, El documento de la OT, Crearla en el sistema, ficha técnica, Registrar, borrador, Gerencia, PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿Una reparación sin cotización? **Crea su OT en el sistema**",
+      "frases": ["¿Una reparación sin cotización? Crea su OT en el sistema."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Se hacía la OT en papel", "Se buscaba el número y se subía el PDF"],
+      "ahora": {
+        "captura": "06-borrador",
+        "resalte": "quedo",
+        "puntos": ["El número sale solo", "El sistema arma el PDF"]
+      },
+      "frases": [
+        "Antes hacías la OT en papel, buscabas el número y subías el PDF.",
+        "Ahora el número sale solo, y el sistema arma el PDF."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Orden sin cotización»",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "boton", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Órdenes de trabajo.",
+        "Arriba, a la derecha, toca Orden sin cotización. Sirve para una reparación, una garantía o un trabajo suelto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el cliente y la unidad",
+      "tomas": [
+        { "captura": "02-cliente", "resalte": "cliente" },
+        { "captura": "02-cliente", "resalte": "unidad", "desdeFrase": 1 }
+      ],
+      "frases": ["Elige el cliente.", "Después elige su unidad, la que entra al taller."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Di qué trabajo se hará",
+      "tomas": [
+        { "captura": "03-trabajo", "resalte": "tipo" },
+        { "captura": "03-trabajo", "resalte": "descripcion", "desdeFrase": 1 },
+        { "captura": "03-trabajo", "resalte": "entrega", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Marca el tipo de trabajo. Aquí es una reparación.",
+        "Describe el trabajo con palabras claras.",
+        "Pon la fecha que le prometiste al cliente."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Deja «Crearla en el sistema»",
+      "tomas": [
+        { "captura": "04-documento", "resalte": "sistema" },
+        { "captura": "04-documento", "resalte": "numero", "desdeFrase": 1 },
+        { "captura": "04-documento", "resalte": "ficha", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "En El documento de la OT ya viene marcado Crearla en el sistema.",
+        "Ahí ves el número que le toca.",
+        "Si dejas la ficha técnica en blanco, lleva la descripción del trabajo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Registra la OT",
+      "tomas": [
+        { "captura": "05-registrar", "resalte": "registrar" },
+        { "captura": "06-borrador", "resalte": ["numero", "quedo"], "desdeFrase": 1 },
+        { "captura": "06-borrador", "resalte": "pdf", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Toca el botón Registrar la OT, que ya lleva su número.",
+        "La OT queda en borrador, y espera a Gerencia.",
+        "Su PDF ya está guardado."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Ningún trabajo entra sin su OT", "La numeración sigue en orden"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque ningún trabajo entra al taller sin su OT,",
+        "y la numeración sigue en orden."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Toca «Orden sin cotización»", "Llena el cliente y el trabajo", "Registra y espera a Gerencia"],
+      "frases": [
+        "En resumen.",
+        "Uno: toca Orden sin cotización.",
+        "Dos: llena el cliente, la unidad y el trabajo.",
+        "Tres: registra la OT, y espera la aprobación de Gerencia."
+      ]
+    }
+  ]
+}

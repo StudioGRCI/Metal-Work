@@ -1,0 +1,242 @@
+{
+  "id": "como-anular-un-cobro-mal-registrado",
+  "tarea": "Cómo anular un cobro mal registrado",
+  "puesto": "Tesorería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, Cuentas por cobrar, Cobradas, Anular, Anular el cobro, Motivo, Registrar cobro, No, es a cuenta, voucher, factura, caja diaria, Pagos de servicio, Control de activos.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿Registraste mal un cobro? **Corrígelo sin descuadrar la caja**",
+      "frases": [
+        "¿Registraste mal un cobro? Corrígelo sin descuadrar la caja."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Quedaba cobrada una factura que se debía",
+        "La pantalla no decía el orden"
+      ],
+      "ahora": {
+        "captura": "03-primero-no",
+        "resalte": "dice",
+        "puntos": [
+          "La ventana dice cuál anular primero",
+          "Lo anulado queda con su motivo"
+        ]
+      },
+      "frases": [
+        "Antes, si anulabas el primer cobro, la factura seguía en Cobradas, aunque todavía se debía.",
+        "Ahora la ventana te dice cuál anular primero, y todo queda con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a Cuentas por cobrar › «Cobradas»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "cobradas",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Cuentas por cobrar.",
+        "Si la factura ya figura cobrada, abre Cobradas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira sus cobros",
+      "tomas": [
+        {
+          "captura": "02-cobrada",
+          "resalte": "cobros"
+        },
+        {
+          "captura": "02-cobrada",
+          "resalte": "anularPrimero",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Esta factura tiene dos cobros, y el primero era de otra factura.",
+        "Toca Anular en el primero."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La ventana dice cuál va antes",
+      "tomas": [
+        {
+          "captura": "03-primero-no",
+          "resalte": "dice"
+        },
+        {
+          "captura": "03-primero-no",
+          "resalte": "cerrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Todavía no se puede: el segundo dejó cobrada la factura contando este. Primero se anula ese.",
+        "Toca Cerrar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Anula el que la dejó cobrada",
+      "tomas": [
+        {
+          "captura": "02-cobrada",
+          "resalte": "anularSegundo"
+        },
+        {
+          "captura": "04-anular-segundo",
+          "resalte": "motivo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-anular-segundo",
+          "resalte": "anular",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "05-por-cobrar",
+          "resalte": "saldo",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Toca Anular en el segundo cobro.",
+        "Escribe el motivo.",
+        "Y toca Anular.",
+        "La factura vuelve a Por cobrar, con lo que falta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ahora sí, el mal registrado",
+      "tomas": [
+        {
+          "captura": "05-por-cobrar",
+          "resalte": "anularPrimero"
+        },
+        {
+          "captura": "06-anular-primero",
+          "resalte": [
+            "motivo",
+            "anular"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Ahora anula el primero, el que estaba mal.",
+        "También con su motivo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Registra otra vez lo que sí entró",
+      "tomas": [
+        {
+          "captura": "07-sin-cobros",
+          "resalte": "registrar"
+        },
+        {
+          "captura": "08-registrar",
+          "resalte": "importe",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-registrar",
+          "resalte": [
+            "cancela",
+            "queda"
+          ],
+          "desdeFrase": 2
+        },
+        {
+          "captura": "09-voucher",
+          "resalte": [
+            "voucher",
+            "registrar"
+          ],
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "Toca Registrar cobro.",
+        "Pon el importe que de verdad entró.",
+        "Como todavía falta una parte, elige No, porque es un cobro a cuenta.",
+        "Adjunta el voucher y registra el cobro."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lo anulado queda en el historial",
+      "tomas": [
+        {
+          "captura": "10-corregida",
+          "resalte": "cobros"
+        },
+        {
+          "captura": "10-corregida",
+          "resalte": "saldo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "10-corregida",
+          "resalte": "servicios",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Los anulados quedan tachados, con su motivo. La caja diaria anula su ingreso sola, salvo el que anotaste a mano.",
+        "Y el saldo ya es el correcto.",
+        "En Pagos de servicio, y en Control de activos, se hace igual."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "La factura dice lo que de verdad se debe",
+        "La caja diaria cuadra con el banco"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque la factura dice lo que de verdad se debe,",
+        "y la caja diaria cuadra con el banco."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Anula primero el que la dejó cobrada",
+        "Después, el mal registrado",
+        "Registra lo que sí entró"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: anula primero el cobro que la dejó cobrada.",
+        "Dos: después, el que estaba mal.",
+        "Tres: registra otra vez el cobro, con el importe correcto."
+      ]
+    }
+  ]
+}

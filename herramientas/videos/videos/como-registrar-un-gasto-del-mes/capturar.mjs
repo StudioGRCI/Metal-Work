@@ -63,6 +63,8 @@ await tomar('02-formulario', {
   fechas: ventana.locator('#gm-periodo').locator('xpath=ancestor::div[contains(@class,"grid")][1]'),
   detalle: campo('gm-descripcion'),
   importe: ventana.locator('#gm-monto').locator('xpath=ancestor::div[contains(@class,"grid")][1]'),
+  voucher: ventana.locator('#gm-archivo').locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " space-y-1.5 ")][1]'),
+  cuenta: ventana.locator('select[name="caja_id"]').locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " space-y-1.5 ")][1]'),
   registrar: ventana.getByRole('button', { name: 'Registrar gasto' }),
 })
 
@@ -103,6 +105,15 @@ console.log(`  bajó ${pdf.nombre}`)
 const hoja = await mostrarPdf(pagina, pdf, { ancho: 1300, dejar: [MONTO] })
 const renglon = hoja.renglones.find((r) => r.includes(DETALLE)) ?? hoja.renglones.find((r) => /Electricidad/.test(r))
 await tomarEntera('06-pdf', { nombre: hoja.nombre, gasto: hoja.linea(renglon) }, { arriba: hoja.hoja })
+
+// 7. El egreso salió solo de la cuenta, en la caja diaria.
+await ir('/tesoreria/caja-diaria')
+const egreso = pagina.locator('main tr').filter({ hasText: DETALLE }).first()
+await egreso.waitFor({ timeout: 20000 })
+await tomar('07-caja', {
+  entrada: pagina.locator('nav[aria-label="Menú principal"]').getByRole('link', { name: /Caja diaria/ }),
+  egreso,
+}, { arriba: egreso.locator('xpath=ancestor::*[starts-with(@id,"cuenta-")][1]') })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Tesorería registró ${DETALLE} y bajó ${pdf.nombre}.`)

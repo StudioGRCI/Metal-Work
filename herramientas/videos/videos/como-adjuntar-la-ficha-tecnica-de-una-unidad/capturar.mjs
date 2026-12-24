@@ -4,8 +4,9 @@
  *
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-adjuntar-la-ficha-tecnica-de-una-unidad/capturar.mjs horizontal
  *
- * Es el primero de los cuatro videos de la ficha técnica, que van en este orden sobre el mismo
- * banco (los tres que siguen solo consultan, y adjuntan fuera de cámara lo que les falte):
+ * Es el primero de los cuatro videos de la ficha técnica. Los tres que siguen solo consultan, y van
+ * sobre un banco recién preparado, no detrás de este: adjuntan fuera de cámara sus dos hojas dibujadas
+ * (`scripts/ficha-tecnica-de-prueba.mjs`), porque las abren en el visor, y las de aquí son solo texto:
  *
  *   1. como-adjuntar-la-ficha-tecnica-de-una-unidad        (Diseño)
  *   2. como-ver-la-ficha-tecnica-en-un-tramite             (Tramitador)
@@ -38,10 +39,14 @@ if ((await pagina.locator('main [data-ficha]').count()) > 0) {
 const ficha = pagina.locator('#ficha-tecnica')
 const loQueEntrega = pagina.locator('[data-tarjeta-lo-que-debe]')
 const falta = ficha.getByText(/Faltan las medidas generales y las vistas/).first()
-const entrega = loQueEntrega.getByText(/Falta: ficha técnica/).first()
-await tomar('01-codigo', { entrada: menu.getByRole('link', { name: 'Planos', exact: true }), salto: pagina.getByRole('link', { name: 'Ir a la ficha técnica' }) }, { arriba: pagina.locator('main h1').first() })
-await tomar('02-partes', { falta: cenido(falta), medidas: partes.nth(0), vistas: partes.nth(1), adjuntar }, { arriba: ficha })
-await tomar('02-entrega', { entrega: cenido(entrega) }, { arriba: loQueEntrega })
+// El título de la tarjeta con su cuenta: el recuadro no corta ninguno de los dos.
+const cuenta = cenido(loQueEntrega.locator('xpath=./div[1]'), { margenVertical: 0 })
+/** Una parte de la ficha, ceñida a lo escrito: el renglón ocupa todo el ancho y los de al lado están muy cerca. */
+const parte = (n) => cenido(partes.nth(n), { margenVertical: 2 })
+await loQueEntrega.getByText(/Falta: ficha técnica/).first().waitFor()
+await tomar('01-codigo', { entrada: menu.getByRole('link', { name: 'Planos', exact: true }), salto: pagina.getByRole('link', { name: 'Ir a la ficha técnica' }) })
+await tomar('02-partes', { falta: cenido(falta, { margenVertical: 0 }), medidas: parte(0), vistas: parte(1), adjuntar }, { arriba: ficha })
+await tomar('02-entrega', { entrega: cuenta }, { arriba: loQueEntrega })
 
 // 2. La ventana: un campo para las medidas generales y otro para las vistas.
 await adjuntar.click()
@@ -62,10 +67,9 @@ await guardar.click()
 await ventana.waitFor({ state: 'detached', timeout: 30000 })
 const completa = pagina.getByText('Medidas y vistas adjuntas', { exact: true }).first()
 await completa.waitFor({ timeout: 30000 })
-await tomar('05-completa', { completa: cenido(completa), medidas: partes.nth(0), vistas: partes.nth(1) }, { arriba: ficha })
-const cuatro = loQueEntrega.getByText(/^4 de 4/).first()
-await cuatro.waitFor({ timeout: 20000 })
-await tomar('06-entrega', { entrega: cenido(cuatro) }, { arriba: loQueEntrega })
+await tomar('05-completa', { completa: cenido(completa, { margenVertical: 2 }), medidas: parte(0), vistas: parte(1) }, { arriba: ficha })
+await loQueEntrega.getByText(/^4 de 4/).first().waitFor({ timeout: 20000 })
+await tomar('06-entrega', { entrega: cuenta }, { arriba: loQueEntrega })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Diseño adjuntó la ficha técnica de ${CODIGO}: medidas generales y vistas.`)

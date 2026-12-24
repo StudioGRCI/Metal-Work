@@ -112,7 +112,7 @@ function motivoDelExcel(error: string): string {
  * mismo nombre se actualiza y lo nuevo se agrega. El Excel, si se quiere,
  * queda guardado en la orden.
  */
-export function CargarCronograma({ ordenId, areasPropias }: { ordenId: string; areasPropias: AreaDelTaller[] }) {
+export function CargarCronograma({ ordenId, numeroDeOrden, areasPropias }: { ordenId: string; numeroDeOrden: string; areasPropias: AreaDelTaller[] }) {
   const router = useRouter()
   const [abierto, setAbierto] = useState(false)
   const [archivo, setArchivo] = useState<File | null>(null)
@@ -148,7 +148,11 @@ export function CargarCronograma({ ordenId, areasPropias }: { ordenId: string; a
   }, [])
   // Cerrada mientras va: el botón que la abre gira y el desenlace se dice en
   // el renglón de la tarjeta (`EstadoDelCronograma`).
-  const fuera = useEnvioDeLaVentana(`cronograma:${ordenId}`, { idDelEstado: idDelEstado(ordenId), alEntrar: { dice: 'se cargó.' } })
+  const fuera = useEnvioDeLaVentana(`cronograma:${ordenId}`, {
+    que: `el cronograma de la orden ${numeroDeOrden}`,
+    idDelEstado: idDelEstado(ordenId),
+    alEntrar: { dice: 'se cargó.' },
+  })
   // Cerrada mientras va, o mientras la página se pone al día tras el ok: no se abre otra.
   const ocupado = fuera.sigue || (enviando && !abierto)
 
