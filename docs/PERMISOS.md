@@ -153,7 +153,33 @@ compra»:
 - En el costeo de cada código (Códigos internos de Administración, Gasto por
   código de Requerimientos), la lista de compras trae solo las OC que la cuenta
   puede ver (`codigo_interno_compras`, `compras_del_area_del_codigo`); el costo
-  del código OFICINA sigue sumándolas todas.
+  las suma todas.
+- **Suma al costo de su código desde que Gerencia la aprueba** (migración
+  `20270123100000`, pedida por StudioGRCI el 2026-12-23: «Sí, al aprobarla
+  Gerencia»): no pasa por el almacén y antes no entraba en ningún momento. Con
+  factura, sin IGV; con boleta, entera; menos lo que devuelve el proveedor; la
+  anulada deja de sumar. Es la línea `COMPRAS_AREA` del costeo
+  (`codigo_interno_lineas_compra_area`, revocada a la gente). Nadie gana ni
+  pierde un permiso: quien ve el costo del código (`codigos_internos.ver`:
+  Gerencia y Administración) ve ahora el monto y qué área compró, y el
+  proveedor, el motivo y el número solo si puede ver esa OC
+  (`puede_ver_compra_por_su_area`): Administración los ve de las suyas, no de
+  las de RR. HH. ni Contabilidad. La línea `COMPRAS`, que lista todas las OC del
+  código sin sumarlas, tapa lo mismo: de la ajena dice «Compra de Recursos
+  Humanos» y el monto. Requerimientos, en su gasto por código
+  (`codigo_interno_gasto`, `codigos_internos_gasto`), no recibe ni la línea ni
+  la cuenta de las que no puede ver. El descuento del proveedor y el IGV de la
+  boleta de una parte van con la compra del área, con la misma máscara, no en
+  «Materiales».
+- **Gerencia ve a qué código se carga antes de aprobarla** («… · Oficina de
+  Recursos Humanos: la recibe el área»), y si el área le cambia el código mientras la mira, la
+  aprobación no entra y dice de cuál a cuál pasó
+  (`que_cambio_en_la_compra`, migración `20270110130000`). Si el costeo de ese
+  código ya está cerrado, la tarjeta también lo dice.
+- **El código de la OC ya recibida no lo cambia nadie**, tampoco Gerencia ni el
+  administrador: aprobada, se anula y se emite otra; pagada, antes Tesorería
+  anula el pago; recibida, no se anula. El candado es de antes, pero desde la
+  `20270123100000` ese código mueve el costo de la unidad.
 - Queda una puerta abierta: Supervisión general (`auditoria.ver`) lee la fila
   de la OC en la auditoría, como la de cualquier tabla auditada.
 - El aviso del pago de la OC de un área le llega a quien la emitió y lo lleva
@@ -1117,10 +1143,12 @@ como gasto operativo, no como costo de una unidad). `/gasto-operativo` lee
 `public.gasto_operativo(desde, hasta)`: lo que se cargó a PLANTA con la misma
 regla de «suma» que el costeo de códigos (`codigos_internos_costo_calculado`),
 por área y por mes, sin las compras (decisión B: cuenta al salir del almacén).
+Desde la `20270123100000`, la OC directa de un área para PLANTA, que no pasa por
+el almacén, sí cuenta, en el grupo `COMPRAS_AREA` y en el área que la hizo.
 
 | Permiso | Quién lo tiene | Qué ve |
 | --- | --- | --- |
-| `gasto_operativo.ver` | Gerencia, Administración | Todas las áreas y todos los grupos: herramientas e insumos, mano de obra, órdenes de servicio, subcontratos, caja y otros. |
+| `gasto_operativo.ver` | Gerencia, Administración | Todas las áreas y todos los grupos: herramientas e insumos, mano de obra, órdenes de servicio, subcontratos, compras directas de un área, caja y otros. |
 | `gasto_operativo.area` | Supervisión de Producción, Maestranza y Acabados; Mantenimiento | Solo su área (`usuarios.area_id`) y solo herramientas e insumos (`MATERIALES`) y órdenes de servicio (`SERVICIOS`), con su monto. Sin área en la cuenta, la base lo rechaza. |
 
 Lo que tiene que saber quien cruce permisos:
