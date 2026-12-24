@@ -34,6 +34,7 @@ const puesto = {
     noTeToca: ['Registrar las facturas: Contabilidad (o el área que anexó la suya).', 'Aprobar compras: Gerencia General.', 'Armar la planilla: RR. HH.', 'Registrar el tipo de cambio: Contabilidad.'],
   },
   nuevo: [
+    '**Reglas de la planilla**: con el botón de Planilla diaria ves cómo paga el domingo trabajado, el de quien faltó y el mes de quien entra a la mitad, desde qué fecha y quién lo cambió. Las cambia Recursos Humanos; la planilla que ya recibiste no cambia.',
     '**Sueldos de la oficina**: cuando RR. HH. registra el sueldo de una persona de la oficina te llega el aviso y sale en esta pantalla, con su cuenta de banco. Registras de qué cuenta salió, qué día y cuánto se depositó, y su egreso sale solo en la **Caja diaria**, sin el nombre de la persona. No lo anotes a mano.',
     'Gerencia puede aprobar una **OS sin la cuenta bancaria del proveedor**: el pago al proveedor se rechaza hasta que Logística registre la cuenta, y lo dice al registrarlo.',
     'La OT tiene la pestaña **Cotización aprobada**: la cotización de la que salió, con su precio, su forma de pago, su PDF y la OC del cliente. Si Ventas sube una corrección, sigue la versión aprobada hasta que Gerencia apruebe la nueva. La planta la ve sin lo comercial.',
