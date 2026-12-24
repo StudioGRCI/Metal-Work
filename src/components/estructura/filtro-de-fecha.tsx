@@ -2,7 +2,7 @@
 
 import { Loader2, X } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useId, useState, useTransition } from 'react'
+import { useId, useRef, useState, useTransition } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Seleccion } from '@/components/ui/campos'
@@ -43,6 +43,7 @@ export function FiltroDeFecha({
   const params = useSearchParams()
   const [pendiente, iniciar] = useTransition()
   const id = useId()
+  const primero = useRef<HTMLSelectElement>(null)
   const enLaUrl = params.get(clave) ?? obligatorio ?? ''
   const actual = partesDeLaFecha(enLaUrl)
   const [elegido, setElegido] = useState(actual)
@@ -77,6 +78,7 @@ export function FiltroDeFecha({
           Año
         </label>
         <Seleccion
+          ref={primero}
           id={`${id}-anio`}
           className="w-auto"
           value={elegido.anio}
@@ -128,7 +130,17 @@ export function FiltroDeFecha({
           </>
         )}
         {elegido.anio && !obligatorio && (
-          <Boton type="button" variante="fantasma" tamano="sm" onClick={() => ir({ anio: '', mes: '', dia: '' })} aria-label={`Quitar el filtro de ${etiqueta.toLowerCase()}`}>
+          <Boton
+            type="button"
+            variante="fantasma"
+            tamano="sm"
+            onClick={() => {
+              // «Quitar» se va con el filtro: el foco queda en la primera lista, no en la página.
+              primero.current?.focus()
+              ir({ anio: '', mes: '', dia: '' })
+            }}
+            aria-label={`Quitar el filtro de ${etiqueta.toLowerCase()}`}
+          >
             <X className="size-4" aria-hidden />
             Quitar
           </Boton>

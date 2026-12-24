@@ -312,6 +312,16 @@ export function pasosDelDia(
 }
 
 /**
+ * El código al que se carga lo que compra un área, si no es para su propia
+ * oficina: lo suma desde que Gerencia la aprueba (migración 20270123100000).
+ * `null` en la de oficina y en la que no compró un área. OFICINA es
+ * `CODIGO_FIJO_OFICINA`, escrito aquí para que este archivo se pruebe solo.
+ */
+export function codigoQueCargaElArea(c: { area_que_compra?: string | null; codigo_interno: string | null }): string | null {
+  return c.area_que_compra && c.codigo_interno && c.codigo_interno !== 'OFICINA' ? c.codigo_interno : null
+}
+
+/**
  * Para qué es una compra por aprobar: el código y el RQ de cada insumo, la OT y
  * su unidad, o en la compra directa su código y que va al almacén. Lo dicen
  * igual Aprobación de compras y «Por decidir».

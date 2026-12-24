@@ -66,6 +66,8 @@ export async function fijarReglaAprobacion(_previo: unknown, datos: FormData): P
  * Lo que la tarjeta mostraba (`loQueSeVe`, en `src/lib/datos/aprobacion-compras.ts`).
  * La base lo compara con la orden de ese momento: si Logística la corrigió
  * mientras se miraba, no decide y dice qué cambió (migración 20270110100000).
+ * Lo que no esté escrito aquí se descarta sin aviso y la base no lo compara: un
+ * dato nuevo en `loQueSeVe` se agrega también aquí.
  */
 const VISTO = {
   OC: z.object({
@@ -75,6 +77,7 @@ const VISTO = {
     condicion: z.string(),
     dias: z.number().int(),
     codigos: z.array(z.string()),
+    // El de la orden misma. En la que compra insumos de RQ no viene.
     codigo: z.string().optional(),
     fecha: z.string().nullable(),
     // El código, la cantidad, el precio, el precio con IGV, el nombre y la unidad de cada insumo.

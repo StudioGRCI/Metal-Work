@@ -333,6 +333,21 @@ function AccionesLinea({ material, ordenId, catalogo }: { material: MaterialDeOr
   const [materialId, setMaterialId] = useState(material.material_id)
   const { alEnviar, enviando, error } = useEnvio(editarLineaMaterial, () => setEditando(false), { corrige: true, ...deLaFila(`${material.id}/editar`, `el cambio de «${material.material}»`) })
   const elegido = catalogo.materiales.find((m) => m.id === materialId)
+  // El material de la línea que ya no está para elegir (se dio de baja, o es un
+  // insumo de oficina) sigue siendo el suyo: sin él el campo salía vacío y
+  // corregir la cantidad obligaba a cambiar de material.
+  const opciones = catalogo.materiales.map((m) => ({
+    valor: m.id,
+    etiqueta: m.descripcion,
+    detalle: [m.codigo, m.unidad].filter(Boolean).join(' · '),
+  }))
+  if (!catalogo.materiales.some((m) => m.id === material.material_id)) {
+    opciones.unshift({
+      valor: material.material_id,
+      etiqueta: material.material,
+      detalle: [material.material_codigo, material.unidad, 'ya no está en el catálogo'].filter(Boolean).join(' · '),
+    })
+  }
   const quitar = useEnvio(quitarMaterial, () => setConfirmando(false), deLaFila(material.id, `lo de quitar «${material.material}»`))
 
   // Quitar pregunta antes: el icono va pegado al lápiz y con guante se toca sin
@@ -364,7 +379,13 @@ function AccionesLinea({ material, ordenId, catalogo }: { material: MaterialDeOr
         variante="fantasma"
         tamano="sm"
         aria-label={`Editar ${material.material}`}
-        onClick={() => setEditando(true)}
+        onClick={() => {
+          // Siempre desde lo guardado: el material elegido y cancelado seguía puesto,
+          // y corregir solo la cantidad cambiaba la línea de material.
+          setMaterialId(material.material_id)
+          setAreaDestino(material.area_destino)
+          setEditando(true)
+        }}
       >
         <Pencil aria-hidden className="size-4" />
       </Boton>
@@ -374,7 +395,8 @@ function AccionesLinea({ material, ordenId, catalogo }: { material: MaterialDeOr
         <form onSubmit={alEnviar} className="space-y-4">
           <input type="hidden" name="id" value={material.id} />
           <input type="hidden" name="orden_id" value={ordenId} />
-          <Campo etiqueta="Material" htmlFor={`material-${material.id}`} requerido>
+          <Campo etiqueta="Material" htmlFor={`material-${material.id}`} requerido ayudaEnIcono={false}
+            ayuda={materialId === material.material_id && !elegido ? 'Ya no está en el catálogo: puedes dejarlo o elegir otro.' : undefined}>
             <SeleccionBuscable
               id={`material-${material.id}`}
               name="material_id"
@@ -384,11 +406,7 @@ function AccionesLinea({ material, ordenId, catalogo }: { material: MaterialDeOr
               onChange={setMaterialId}
               marcador="Busca el material"
               marcadorBusqueda="Código o descripción"
-              opciones={catalogo.materiales.map((m) => ({
-                valor: m.id,
-                etiqueta: m.descripcion,
-                detalle: [m.codigo, m.unidad].filter(Boolean).join(' · '),
-              }))}
+              opciones={opciones}
             />
           </Campo>
           <Campo etiqueta="Plano" htmlFor={`plano-${material.id}`}>

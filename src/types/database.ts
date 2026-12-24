@@ -581,6 +581,9 @@ export type Database = {
           lectura_ordenes: string[] | null
           lectura_en: string | null
           ruc_proveedor: string | null
+          anulada_en: string | null
+          anulada_por: string | null
+          motivo_anulacion: string | null
         }
         Insert: {
           id?: string
@@ -609,6 +612,9 @@ export type Database = {
           lectura_ordenes?: string[] | null
           lectura_en?: string | null
           ruc_proveedor?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
         }
         Update: {
           id?: string
@@ -637,8 +643,18 @@ export type Database = {
           lectura_ordenes?: string[] | null
           lectura_en?: string | null
           ruc_proveedor?: string | null
+          anulada_en?: string | null
+          anulada_por?: string | null
+          motivo_anulacion?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "adquisiciones_anulada_por_fkey"
+            columns: ["anulada_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "adquisiciones_documento_compra_id_fkey"
             columns: ["documento_compra_id"]
@@ -18890,6 +18906,13 @@ export type Database = {
         }
         Returns: Json
       }
+      anular_adquisicion: {
+        Args: {
+          p_id: string | null
+          p_motivo: string | null
+        }
+        Returns: string
+      }
       anular_asistencia: {
         Args: {
           p_id: string | null
@@ -20739,6 +20762,27 @@ export type Database = {
           referencia_id: string | null
         }[]
       }
+      codigo_interno_lineas_compra_area: {
+        Args: {
+          p_codigo: string | null
+        }
+        Returns: {
+          codigo: string | null
+          fuente: string | null
+          fecha: string | null
+          concepto: string | null
+          detalle: string | null
+          cantidad: number | null
+          unidad: string | null
+          horas: number | null
+          precio_unitario: number | null
+          moneda: string | null
+          monto: number | null
+          sin_precio: number | null
+          documento: string | null
+          referencia_id: string | null
+        }[]
+      }
       codigo_interno_lineas_gastos_ot: {
         Args: {
           p_codigo: string | null
@@ -21120,6 +21164,20 @@ export type Database = {
           trabajos: number | null
           trabajos_terminados: number | null
           ultimo_reporte: string | null
+        }[]
+      }
+      codigos_internos_compras_area: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          codigo: string | null
+          compras: number | null
+          pen: number | null
+          usd: number | null
+          ajustes: number | null
+          en_dolares: number | null
+          por_aprobar: number | null
+          por_aprobar_pen: number | null
+          por_aprobar_usd: number | null
         }[]
       }
       codigos_internos_con_imagen: {

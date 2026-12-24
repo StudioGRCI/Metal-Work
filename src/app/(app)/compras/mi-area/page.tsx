@@ -1,4 +1,5 @@
 import { FileDown } from 'lucide-react'
+import { redirect } from 'next/navigation'
 
 import { EncabezadoPagina } from '@/components/estructura/encabezado-pagina'
 import { IrALaTarjetaDelAviso } from '@/components/estructura/ir-a-la-tarjeta-del-aviso'
@@ -29,6 +30,9 @@ export const metadata = { title: 'Mis órdenes de compra' }
  */
 export default async function PaginaComprasDeMiArea() {
   const perfil = await exigirPermiso('compras.directa_area')
+  // El administrador entra a todo sin el permiso, pero no es de ningún área y la
+  // base no le da esta lista: las de todas las áreas las lee en «Órdenes de compra».
+  if (!perfil.permisos.includes('compras.directa_area')) redirect('/compras/ordenes?de=oficina')
   const [compras, proveedores, materiales, codigos] = await Promise.all([
     comprasDeMiArea(),
     // Lo de oficina, sin lo de planta (observaciones de Administración, pedidos 24 y
@@ -46,7 +50,7 @@ export default async function PaginaComprasDeMiArea() {
       <EncabezadoPagina
         titulo="Mis órdenes de compra"
         descripcion={area ? `Las de ${area}` : undefined}
-        ayuda="Lo que tu área compra para su oficina, sin requerimiento. El número OC-…-MW lo pone el sistema; Gerencia la aprueba, Tesorería la paga y, cuando llega, tú la marcas «Recibido». No pasa por el almacén ni por el conductor."
+        ayuda="Lo que tu área compra directo, sin requerimiento: para su oficina o para una unidad, con su código interno. El número OC-…-MW lo pone el sistema; Gerencia la aprueba, Tesorería la paga y, cuando llega, tú la marcas «Recibido». No pasa por el almacén ni por el conductor: suma al costo de su código desde que Gerencia la aprueba."
         migas={[{ titulo: 'Compras' }, { titulo: 'Mis órdenes de compra' }]}
         acciones={
           <NuevaCompraDirecta

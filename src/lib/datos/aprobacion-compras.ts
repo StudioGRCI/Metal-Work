@@ -3,6 +3,7 @@ import 'server-only'
 import { cambioDeLosServicios, type CambioDelServicio, COLUMNAS_DETRACCION, cargarTiposDetraccion, controlDocumentalDeServicios, cuentaParaLaMoneda, cuentasDeProveedores, detraccionDeFila, insumosPorCompra } from '@/lib/datos/logistica'
 import { fechasCorregidas } from '@/lib/datos/plazos-compras'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { igvCompra, importeDeLinea, montosCompra } from '@/lib/dominio/compra-materiales'
 import type { DetraccionDeServicio } from '@/lib/dominio/detraccion'
 import { unaVez } from '@/lib/datos/una-vez'
@@ -71,6 +72,8 @@ export type CompraParaAprobar = {
   lineas: LineaParaAprobar[]
   /** El de la orden misma, y en la de servicio también su detracción. Vacío si compra insumos de RQ: va el de cada uno, en `codigos`. */
   codigo_interno: string | null
+  /** El código al que un área carga su OC ya tiene el costeo cerrado: lo congelado no cambia aunque se apruebe. */
+  costeo_cerrado: boolean
   /** Los RQ cuyos insumos compra la OC, y el código interno de cada uno. Vacíos si no compra de un RQ. */
   requerimientos: string[]
   codigos: string[]
@@ -171,6 +174,18 @@ export async function esAprobadorDeCompras(): Promise<boolean> {
   const { data, error } = await unaVez('es_aprobador_compras')
   if (error) throw new Error(`No se pudo saber quién aprueba las compras: ${error.message}`)
   return data === true
+}
+
+/**
+ * Cuáles de esos códigos tienen el costeo cerrado. Lo lee quien ve el margen (Gerencia); a los
+ * demás la base no les da la fila, y sin leerlo la orden se decide igual: solo no lo dice.
+ */
+async function costeosCerrados(supabase: Awaited<ReturnType<typeof createClient>>, codigos: (string | null)[]): Promise<Set<string>> {
+  const buscados = [...new Set(codigos.flatMap((c) => (c?.trim() ? [normalizarCodigo(c)] : [])))]
+  if (buscados.length === 0) return new Set()
+  const { data, error } = await supabase.from('codigo_interno_cierres').select('codigo').is('reabierto_en', null).in('codigo', buscados)
+  if (error) console.error('Aprobación de compras: no se pudo leer si el costeo del código ya está cerrado.', error.message)
+  return new Set((data ?? []).map((z) => z.codigo))
 }
 
 /**
@@ -295,7 +310,8 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
   const conFactura = new Map((comprobante.data ?? []).map((o) => [o.id, o.con_factura ?? true]))
   const codigoDeLaOc = new Map((comprobante.data ?? []).map((o) => [o.id, o.codigo_interno ?? '']))
   // La OC directa de un área administrativa (migración 20261204420000): Gerencia ve para qué oficina es.
-  const areaQueCompra = new Map((comprobante.data ?? []).flatMap((o) => (o.area?.nombre ? [[o.id, o.area.nombre] as const] : [])))
+  const areaQueCompra = new Map((comprobante.data ?? []).flatMap((o) => (o.area?.nombre ? [[o.id, { nombre: o.area.nombre, codigo: o.codigo_interno }] as const] : [])))
+  const cerrados = await costeosCerrados(supabase, [...areaQueCompra.values()].map((a) => a.codigo))
   // Sin el stock, la orden se aprueba igual: solo no dice cuánto hay.
   if (stock.error) console.error('Aprobación de compras: no se pudo leer el stock de Almacén.', stock.error.message)
   const stockDe = new Map(
@@ -374,12 +390,13 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
               },
         ),
         codigo_interno: c.tipo === 'OS' ? (porId.get(c.id ?? '')?.codigo_interno ?? null) : codigoPropio || null,
+        costeo_cerrado: cerrados.has(normalizarCodigo(areaQueCompra.get(c.id ?? '')?.codigo ?? '')),
         requerimientos: c.tipo === 'OS' ? [] : (insumos.get(c.id ?? '')?.requerimientos ?? []),
         codigos: c.tipo === 'OS' ? [] : (insumos.get(c.id ?? '')?.codigos ?? []),
         detraccion: c.tipo === 'OS' ? detraccionDeFila(porId.get(c.id ?? ''), tipos, conFacturaODeposito(cambios.get(c.id ?? ''))) : null,
         con_factura: c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true),
         lleva_igv: llevaIgv,
-        area_que_compra: c.tipo === 'OS' ? null : (areaQueCompra.get(c.id ?? '') ?? null),
+        area_que_compra: c.tipo === 'OS' ? null : (areaQueCompra.get(c.id ?? '')?.nombre ?? null),
         cuenta: c.tipo === 'OS' ? cuentaDelProveedor(c.id ?? '', c.moneda) : null,
         visto: loQueSeVe(c, montos.subtotal, conFactura.get(c.id ?? ''), porId.get(c.id ?? ''), insumos.get(c.id ?? '')?.codigos ?? [], codigoPropio),
       }

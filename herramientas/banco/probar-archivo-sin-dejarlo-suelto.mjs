@@ -1511,9 +1511,14 @@ async function quitarComprobantesDePrueba(proveedor) {
                         and name in (select ruta_storage from public.adquisiciones where proveedor like $1)`, [proveedor])
     await base.query(`delete from public.adquisiciones_ordenes_compra
                        where adquisicion_id in (select id from public.adquisiciones where proveedor like $1)`, [proveedor])
-    // Las claves foráneas, de vuelta: un comprobante de prueba que alguien pagó
-    // frena la limpieza en vez de dejar su pago huérfano.
-    await base.query('set local session_replication_role = origin')
+    // Un comprobante tampoco se borra (`trg_adquisicion_no_se_borra`), y sin
+    // disparadores no hay claves foráneas: el que alguien pagó, o al que le
+    // anotaron una nota de crédito, frena la limpieza en vez de dejarlos huérfanos.
+    const { con } = await uno(`select count(*)::int as con from public.adquisiciones a
+                                where a.proveedor like $1
+                                  and (exists (select 1 from public.pagos_adquisicion p where p.adquisicion_id = a.id)
+                                       or exists (select 1 from public.notas_credito_compra n where n.adquisicion_id = a.id))`, [proveedor])
+    if (con > 0) throw new Error(`${con} comprobantes de prueba ya tienen pagos o notas de crédito: no se borran.`)
     await base.query('delete from public.adquisiciones where proveedor like $1', [proveedor])
     await base.query('commit')
   } catch (e) {

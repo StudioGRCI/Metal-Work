@@ -34,13 +34,14 @@ const A_LA_VISTA = 3
 /**
  * Qué pasa en el costeo con el código que Tesorería le puso al anotarlo a mano,
  * según quién cuenta ese dinero desde ahora (`caja_su_documento_suma_al_costeo`):
- * el código de su documento, el de la compra al salir su material, las horas de
- * la gente, o nadie más, y entonces se queda donde estaba.
+ * el código de su documento, el de la compra al salir su material (o al aprobarla,
+ * si la compró un área), las horas de la gente, o nadie más, y entonces se queda
+ * donde estaba.
  */
 const EN_EL_COSTEO = {
   documento: (codigo: string) => `En el costeo no se cuenta dos veces: va al código de su documento; si no tiene, se queda en ${codigo}, el que anotaste.`,
   compra: (codigo: string) =>
-    `En el costeo no se cuenta dos veces: va al código de su compra cuando el material sale del almacén; si no es de ningún código o no pasa por el almacén, se queda en ${codigo}, el que anotaste.`,
+    `En el costeo no se cuenta dos veces: va al código de su compra cuando el material sale del almacén o, si la compró un área, desde que Gerencia la aprobó; si no es de ningún código, se queda en ${codigo}, el que anotaste.`,
   horas: (codigo: string) => `En el costeo deja de contar en ${codigo}, el que anotaste: se reparte entre las unidades por sus horas.`,
   personal: (codigo: string) => `En el costeo deja de contar en ${codigo}, el que anotaste: a esta persona la cuentan sus horas o el pago que registra RR. HH.`,
   aparte: (codigo: string) => `En el costeo sigue contando en ${codigo}, el que anotaste.`,

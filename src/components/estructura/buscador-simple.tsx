@@ -6,6 +6,7 @@ import { Loader2, Search, X } from 'lucide-react'
 
 import { Boton } from '@/components/ui/boton'
 import { Entrada } from '@/components/ui/campos'
+import { volverALaCaja } from '@/lib/foco'
 
 /**
  * El buscador de toda lista: busca mientras se escribe —sin botón «Buscar»—,
@@ -33,6 +34,7 @@ export function BuscadorSimple({
   const [pendiente, iniciarTransicion] = useTransition()
   const actual = params.get(clave) ?? ''
   const [busqueda, setBusqueda] = useState(actual)
+  const caja = useRef<HTMLInputElement>(null)
   // Lo que este buscador pidió y todavía no volvió en la URL, en orden. Si la
   // URL cambia a otra cosa —«Ver todos los clientes», el menú—, la caja la
   // sigue; si no, quedaba con un término que ya no filtraba y el ícono de
@@ -156,6 +158,7 @@ export function BuscadorSimple({
           />
         )}
         <Entrada
+          ref={caja}
           type="search"
           className="pl-9 [&::-webkit-search-cancel-button]:appearance-none"
           placeholder={marcador}
@@ -174,7 +177,8 @@ export function BuscadorSimple({
           type="button"
           variante="fantasma"
           className="px-3"
-          onClick={() => {
+          onClick={(e) => {
+            volverALaCaja(e, caja.current)
             setBusqueda('')
             // Quita solo el término: los filtros puestos —también uno en
             // viaje— se quedan.

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { diaLima } from '../format.ts'
-import { cierreDeLaCompra, destinoDeCompra, enlaceAlMapa, pasosDelDia, puedeIrARecojo, situacionCompra, telefonoDiceMas, telefonosParaLlamar, validacionDeCompra, validacionDeHoy } from './logistica.ts'
+import { cierreDeLaCompra, codigoQueCargaElArea, destinoDeCompra, enlaceAlMapa, pasosDelDia, puedeIrARecojo, situacionCompra, telefonoDiceMas, telefonosParaLlamar, validacionDeCompra, validacionDeHoy } from './logistica.ts'
 
 // El teléfono del padrón es texto libre. Antes se juntaban todos sus dígitos en
 // un solo tel:, y con dos números el conductor marcaba uno que no existe.
@@ -170,6 +170,13 @@ test('la OC de un área no va a recojo y dice quién la recibe', () => {
   assert.equal(validacionDeCompra(['VALIDADO', 'COMPLETADO']), 'COMPLETADO')
   const directa = { tipo: 'OC', origen: 'DIRECTA', requerimientos: [], codigos: [], codigo_interno: 'OFICINA', ordenes: [], unidades: [] }
   assert.equal(destinoDeCompra({ ...directa, area_que_compra: 'Contabilidad' }), 'OFICINA · Oficina de Contabilidad: la recibe el área')
+  // La que un área compra para una unidad suma al costo de esa unidad al aprobarla: Gerencia lee cuál es antes de decidir.
+  const paraUnaUnidad = { ...directa, area_que_compra: 'Contabilidad', codigo_interno: 'PLA_PRUEBA_1_26/28' }
+  assert.equal(destinoDeCompra(paraUnaUnidad), 'PLA_PRUEBA_1_26/28 · Oficina de Contabilidad: la recibe el área')
+  assert.equal(codigoQueCargaElArea(paraUnaUnidad), 'PLA_PRUEBA_1_26/28')
+  assert.equal(codigoQueCargaElArea({ ...paraUnaUnidad, codigo_interno: 'OFICINA' }), null)
+  assert.equal(codigoQueCargaElArea({ ...paraUnaUnidad, codigo_interno: null }), null)
+  assert.equal(codigoQueCargaElArea({ ...paraUnaUnidad, area_que_compra: null }), null)
 })
 
 // Gerencia aprueba la directa sabiendo para qué unidad es (migración 20270110130000).
