@@ -13,14 +13,17 @@
  *   3. Ventas no ve «Quitar» en su cotización rechazada, y sí en la que acaba
  *      de subir.
  *   4. Almacén imprime el formato de una salida de materia prima con su número
- *      de la serie.
+ *      de la serie. Desde la migración 20261120410000 la materia prima sale solo
+ *      con el RQ que la pide: sin él la base la rechaza, y con el pedido de
+ *      Maestranza validado por Requerimientos sale y queda numerada.
  *   5. Logística descarga la OC: dice quién la emitió, y en la aprobación,
  *      GERENCIA y no el nombre de quien aprobó (DKS, 2026-12-10, reemplaza lo
  *      del 20/10 para quien aprueba).
  *
  * Los datos de partida los pone el script en la base del banco, distintos en
  * cada corrida. Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS,
- * BANCO_ADMIN (el correo del administrador del banco).
+ * BANCO_BASE, BANCO_ADMIN (el correo del administrador del banco; por omisión,
+ * la cuenta ADMIN de la base).
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -35,13 +38,15 @@ const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const CUENTAS = {
-  admin: process.env.BANCO_ADMIN ?? 'studiogrci@gmail.com',
+  admin: process.env.BANCO_ADMIN,
   administracion: 'administracion.local@metalwork.test',
   gerencia: 'gerencia.local@metalwork.test',
   ventas: 'ventas.local@metalwork.test',
   almacen: 'almacen.local@metalwork.test',
   logistica: 'logistica.local@metalwork.test',
   rrhh: 'rrhh.local@metalwork.test',
+  requerimientos: 'requerimientos.local@metalwork.test',
+  maestranza: 'sup.mtz.local@metalwork.test',
 }
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
@@ -57,11 +62,48 @@ const base = new pg.Client({
 })
 await base.connect()
 const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
+CUENTAS.admin ??= (await consulta(
+  `select u.correo from public.usuarios u join public.roles r on r.id = u.rol_id
+    where r.codigo = 'ADMIN' and u.activo order by u.creado_en limit 1`))[0]?.correo
+
+/** Corre `sql` con la sesión de `correo`, con su rol y no como dueño de las tablas. */
+async function como(correo, sql, valores = []) {
+  await base.query('begin')
+  try {
+    const [u] = await consulta('select id::text from public.usuarios where correo = $1', [correo])
+    await base.query(
+      `select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claim.role', 'authenticated', true),
+              set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`,
+      [u.id],
+    )
+    await base.query('set local role authenticated')
+    const filas = await consulta(sql, valores)
+    await base.query('commit')
+    return filas
+  } catch (e) {
+    await base.query('rollback')
+    throw e
+  }
+}
 
 const fallas = []
 function comprobar(cond, texto) {
   console.log(`${cond ? '  ok' : 'FALLA'} · ${texto}`)
   if (!cond) fallas.push(texto)
+}
+
+/**
+ * La red quieta, sin colgarse: con Next 16 una precarga del menú puede quedar
+ * «abierta» para siempre en Playwright y `networkidle` no llega nunca.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
+async function recargar(pagina) {
+  await pagina.reload({ waitUntil: 'load' })
+  await quieta(pagina)
 }
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
@@ -73,14 +115,14 @@ async function entrar(correo) {
   pagina.on('console', (m) => {
     if (m.type() === 'error') errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
     pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}),
     pagina.click('button[type="submit"]'),
   ])
-  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo === CUENTAS.admin ? 'el administrador' : correo}`)
   return { pagina, contexto, errores }
 }
 
@@ -99,7 +141,7 @@ try {
     const dni = `4${String(Date.now()).slice(-7)}`
     {
       const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh)
-      await pagina.goto(`${BASE}/rrhh/cuentas`, { waitUntil: 'networkidle' })
+      await ir(pagina, '/rrhh/cuentas')
       const fila = pagina.locator(`tr[data-cuenta="${cuenta.correo}"]`)
       const [antes] = await consulta('select costo_hora::float as costo from public.usuario_datos_reservados where usuario_id = $1', [persona.id])
       await fila.getByRole('button', { name: /Cambiar el DNI de/ }).click()
@@ -112,7 +154,7 @@ try {
       const [r] = await consulta('select documento, costo_hora::float as costo from public.usuario_datos_reservados where usuario_id = $1', [persona.id])
       comprobar(u.documento === null && u.costo === 0, 'en usuarios, que lee toda cuenta, no quedó ni el DNI ni el costo')
       comprobar(r?.documento === dni && r?.costo === (antes?.costo ?? 0), `RR. HH. guarda el DNI en la tabla reservada y el costo queda como estaba (${JSON.stringify(r)})`)
-      await pagina.reload({ waitUntil: 'networkidle' })
+      await recargar(pagina)
       const texto = (await fila.innerText()).replace(/\s+/g, ' ')
       comprobar(texto.includes(dni), `la fila vuelve a mostrar el DNI («${texto.slice(0, 120)}»)`)
       await pagina.screenshot({ path: join(CAPTURAS, 'decisiones-cuentas-rrhh.png'), fullPage: true })
@@ -121,7 +163,7 @@ try {
     }
     {
       const { pagina, contexto, errores } = await entrar(CUENTAS.admin)
-      await pagina.goto(`${BASE}/personal`, { waitUntil: 'networkidle' })
+      await ir(pagina, '/personal')
       await pagina.getByRole('button', { name: `Editar a ${persona.nombres}` }).first().click()
       const v = pagina.locator('[role="dialog"]')
       comprobar((await v.locator('#documento, #costo_hora, input[name="costo_hora"]').count()) === 0, 'en Personal el administrador ya no tiene los campos del DNI y el costo')
@@ -129,10 +171,10 @@ try {
       comprobar(ficha.includes(dni) && !ficha.includes('costo por hora') && ficha.includes('Recursos Humanos'), 'pero ve el DNI, sin el costo por hora, y dice que lo cambia Recursos Humanos')
       await pagina.screenshot({ path: join(CAPTURAS, 'decisiones-personal.png'), fullPage: true })
       await pagina.keyboard.press('Escape')
-      await pagina.goto(`${BASE}/rrhh/cuentas`, { waitUntil: 'networkidle' })
+      await ir(pagina, '/rrhh/cuentas')
       comprobar(new URL(pagina.url()).pathname === '/rrhh/cuentas', 'el administrador abre «DNI de las cuentas»')
       comprobar((await pagina.getByRole('button', { name: /Cambiar el DNI de/ }).count()) === 0, 'solo para mirar: sin lápiz')
-      await pagina.goto(`${BASE}/personal?q=${dni}`, { waitUntil: 'networkidle' })
+      await ir(pagina, `/personal?q=${dni}`)
       comprobar(await pagina.getByRole('button', { name: `Editar a ${persona.nombres}` }).first().isVisible().catch(() => false),
         'el buscador de Personal la encuentra por su DNI')
       comprobar(errores.length === 0, `Personal sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
@@ -140,7 +182,7 @@ try {
     }
     {
       const { pagina, contexto } = await entrar(CUENTAS.administracion)
-      await pagina.goto(`${BASE}/rrhh/cuentas`, { waitUntil: 'networkidle' })
+      await ir(pagina, '/rrhh/cuentas')
       comprobar(new URL(pagina.url()).pathname === '/sin-permiso', 'Administración no abre el DNI y el costo de las cuentas')
       await contexto.close()
     }
@@ -169,7 +211,7 @@ try {
       comprobar(await pagina.getByRole('link', { name: /Trabajos sin orden/ }).first().isVisible().catch(() => false),
         `${puesto} tiene «Trabajos sin orden» en su menú`)
       if (puesto === 'administracion') {
-        await pagina.goto(`${BASE}/avance/trabajos/${unidad.id}`, { waitUntil: 'networkidle' })
+        await ir(pagina, `/avance/trabajos/${unidad.id}`)
         comprobar(await pagina.getByText(`Piso nuevo ${sufijo}`).isVisible().catch(() => false), 'Administración ve el reporte')
         await pagina.getByRole('listitem').filter({ hasText: `Piso nuevo ${sufijo}` })
           .getByRole('button', { name: 'Aprobar', exact: true }).click()
@@ -184,10 +226,10 @@ try {
         // que la tarjeta cuente alguno (el de esta prueba está pendiente).
         comprobar(await pagina.locator('a[href="/avance/trabajos"]').filter({ hasText: /orden\s*[1-9]\d*$/ }).first().isVisible().catch(() => false),
           'el pendiente de Gerencia se cuenta en «Trabajos sin orden»')
-        await pagina.goto(`${BASE}/avance/trabajos`, { waitUntil: 'networkidle' })
+        await ir(pagina, '/avance/trabajos')
         comprobar(await pagina.getByText('1 por aprobar').first().isVisible().catch(() => false), 'la tarjeta del trabajo dice «1 por aprobar»')
         await pagina.screenshot({ path: join(CAPTURAS, 'decisiones-trabajos-gerencia.png'), fullPage: true })
-        await pagina.goto(`${BASE}/avance/trabajos/${unidad.id}`, { waitUntil: 'networkidle' })
+        await ir(pagina, `/avance/trabajos/${unidad.id}`)
         await pagina.getByRole('listitem').filter({ hasText: `Pintura del piso ${sufijo}` })
           .getByRole('button', { name: 'Aprobar', exact: true }).click()
         await pagina.getByText('Aprobado.').waitFor({ timeout: 15000 }).catch(() => {})
@@ -196,7 +238,7 @@ try {
           [otro.id],
         )
         comprobar(fila.revision === 'APROBADO' && fila.correo === CUENTAS.gerencia, `la base dice que Gerencia lo aprobó (${fila.revision}, ${fila.correo})`)
-        await pagina.reload({ waitUntil: 'networkidle' })
+        await recargar(pagina)
         comprobar((await pagina.getByRole('button', { name: /Eliminar/ }).count()) === 0, 'Gerencia no ve «Eliminar» en los reportes aprobados')
         await pagina.screenshot({ path: join(CAPTURAS, 'decisiones-trabajo-gerencia.png'), fullPage: true })
       }
@@ -220,7 +262,7 @@ try {
     }
     await consulta('set session_replication_role = origin')
     const { pagina, contexto } = await entrar(CUENTAS.ventas)
-    await pagina.goto(`${BASE}/cotizaciones/pdf?buscar=${sufijo}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `/cotizaciones/pdf?buscar=${sufijo}`)
     const quitarRechazada = pagina.getByRole('listitem').filter({ hasText: `R-${sufijo}` }).getByRole('button', { name: /Quitar/ })
     const quitarNueva = pagina.getByRole('listitem').filter({ hasText: `N-${sufijo}` }).getByRole('button', { name: /Quitar/ })
     comprobar(await pagina.getByText(`R-${sufijo}`).first().isVisible().catch(() => false), 'Ventas ve su cotización rechazada')
@@ -244,18 +286,42 @@ try {
        values (gen_random_uuid(), 'INGRESO', 'SALDO_INICIAL', $1, 5, $2, $3)`,
       [mp.id, `Saldo ${sufijo}`, almacen],
     )
-    const [salida] = await consulta(
-      `insert into public.movimientos_materiales (id, tipo, origen, material_id, cantidad, documento_referencia, recibido_por_nombre, codigo_unidad, registrado_por)
-       values (gen_random_uuid(), 'SALIDA', 'SALIDA_GENERAL', $1, 1, $2, 'Julio Ramírez', 'BANCO_' || $3::text, $4) returning id, numero_salida`,
-      [mp.id, `Vale ${sufijo}`, sufijo, almacen],
-    )
+    // La foto de cada salida, como dueño de las tablas: el banco no aplica Storage.
+    const foto = async (id) => {
+      const nombre = `${almacen}/${id}.jpg`
+      await consulta(
+        `insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+         values ('evidencias-almacen', $1, $2::uuid, $2::text, '{"mimetype":"image/jpeg","size":100}')`,
+        [nombre, almacen],
+      )
+      return nombre
+    }
+    const salir = (id, ruta, codigo, linea) => como(CUENTAS.almacen,
+      `select public.registrar_salida_material($1, $2, 1, null, $3, $4, 'Soldador de prueba', $5, $6)`,
+      [id, mp.id, codigo, `Vale ${sufijo}`, ruta, linea])
+    // «Del almacén sale lo que pidió el requerimiento» (migración 20261120410000):
+    // sin RQ, la materia prima no sale.
+    const sinRq = randomUUID()
+    const rechazo = await salir(sinRq, await foto(sinRq), `BANCO_${sufijo}`, null).then(() => '', (e) => e.message)
+    comprobar(rechazo.startsWith('La materia prima sale solo con el requerimiento que la pide'), `sin RQ, la base no deja salir la materia prima («${rechazo}»)`)
+    // El camino de hoy: Maestranza la pide, Requerimientos valida, Almacén la separa y la entrega.
+    const rq = randomUUID()
+    const [maestranza] = await consulta(`select id from public.areas where codigo = 'MTZ'`)
+    await como(CUENTAS.maestranza, `select public.emitir_requerimiento($1, 'OPERACION', $2, $3, 'Materia prima para el vale del banco', null, $4::jsonb)`,
+      [rq, maestranza.id, `BANCO_${sufijo}`, JSON.stringify([{ material_id: mp.id, cantidad: 1 }])])
+    await como(CUENTAS.requerimientos, 'select public.validar_requerimiento($1, null)', [rq])
+    await como(CUENTAS.almacen, `select public.rq_revisar_stock($1, '[{"item": 1, "en_stock": 1}]'::jsonb, null)`, [rq])
+    const [linea] = await consulta('select id from public.requerimiento_lineas where requerimiento_id = $1', [rq])
+    const conRq = randomUUID()
+    await salir(conRq, await foto(conRq), null, linea.id)
+    const [salida] = await consulta('select id, numero_salida from public.movimientos_materiales where id = $1', [conRq])
     comprobar(/^SA-\d{4}-\d{4}$/.test(salida.numero_salida ?? ''), `la salida nació con su número (${salida.numero_salida})`)
     const { pagina, contexto, errores } = await entrar(CUENTAS.almacen)
-    await pagina.goto(`${BASE}/almacen/movimientos/${salida.id}/formato`, { waitUntil: 'networkidle' })
+    await ir(pagina, `/almacen/movimientos/${salida.id}/formato`)
     comprobar(await pagina.getByText(`N.º ${salida.numero_salida}`).isVisible().catch(() => false), 'el formato imprime ese número')
     await pagina.screenshot({ path: join(CAPTURAS, 'decisiones-formato-salida.png'), fullPage: true })
     comprobar(errores.length === 0, `el formato sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
-    await pagina.goto(`${BASE}/almacen/kardex`, { waitUntil: 'networkidle' })
+    await ir(pagina, '/almacen/kardex')
     comprobar(await pagina.getByText(salida.numero_salida, { exact: true }).first().isVisible().catch(() => false),
       '«Salidas por cerrar» muestra el mismo número, para casar cada hoja con su fila')
     await pagina.screenshot({ path: join(CAPTURAS, 'decisiones-por-cerrar.png'), fullPage: true })

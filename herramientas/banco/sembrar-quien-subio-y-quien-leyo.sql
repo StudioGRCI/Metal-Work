@@ -1,6 +1,7 @@
 -- Siembra del banco para la entrega 6.3 del plan 6: las versiones de los planos
 -- y los DXF de SR-101, con quién las subió y si el taller leyó su aviso. Solo
--- para el banco local, sobre mw_demo recién preparado.
+-- para el banco local, sobre mw_demo recién preparado. La aplica
+-- `probar-quien-subio-y-quien-leyo.mjs` cuando SR-101 no tiene planos; a mano:
 --
 --   psql -h /tmp -p 5433 -U postgres -d mw_demo -f herramientas/banco/sembrar-quien-subio-y-quien-leyo.sql
 --

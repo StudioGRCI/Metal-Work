@@ -17,7 +17,8 @@
  * Pone como responsables de Almacén y Logística a sus cuentas del banco (lo que
  * el administrador hace en Configuración). Lo registrado se queda: no se borra.
  *
- * Variables: BANCO_CLAVE, BANCO_CORREO, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE, BANCO_CHROMIUM.
+ * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE, BANCO_CHROMIUM y BANCO_CORREO,
+ * la cuenta del administrador; si no se pone, la toma de la base (la de rol ADMIN que entra con BANCO_CLAVE).
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,7 +30,6 @@ const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
-const ADMIN = process.env.BANCO_CORREO
 const CUENTAS = {
   rrhh: 'rrhh.local@metalwork.test',
   gerencia: 'gerencia.local@metalwork.test',
@@ -37,8 +37,8 @@ const CUENTAS = {
   logistica: 'logistica.local@metalwork.test',
   ventas: 'ventas.local@metalwork.test',
 }
-if (!CLAVE || !ADMIN) {
-  console.error('Faltan BANCO_CLAVE o BANCO_CORREO (la cuenta del administrador del banco).')
+if (!CLAVE) {
+  console.error('Falta BANCO_CLAVE.')
   process.exit(1)
 }
 mkdirSync(CAPTURAS, { recursive: true })
@@ -51,6 +51,21 @@ const base = new pg.Client({
 })
 await base.connect()
 const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
+// La cuenta del administrador que preparó el banco. Su correo no se escribe en el registro.
+const ADMIN =
+  process.env.BANCO_CORREO ??
+  (
+    await consulta(
+      `select u.correo from public.usuarios u join public.roles r on r.id = u.rol_id join auth.users a on a.id = u.id
+        where r.codigo = 'ADMIN' and u.activo and a.encrypted_password = crypt($1, a.encrypted_password)
+        order by u.creado_en limit 1`,
+      [CLAVE],
+    )
+  )[0]?.correo
+if (!ADMIN) {
+  console.error('El banco no tiene una cuenta ADMIN que entre con BANCO_CLAVE: ponla en BANCO_CORREO o corre preparar.sh.')
+  process.exit(1)
+}
 
 const fallas = []
 function comprobar(cond, texto) {
@@ -122,7 +137,7 @@ async function entrar(correo, viewport = MONITOR) {
     pagina.waitForURL((u) => !u.pathname.startsWith('/ingresar'), { timeout: 30000 }).catch(() => {}),
     pagina.click('button[type="submit"]'),
   ])
-  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
+  if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo === ADMIN ? 'el administrador' : correo}`)
   await quieta(pagina)
   return { pagina, contexto, errores, acciones }
 }

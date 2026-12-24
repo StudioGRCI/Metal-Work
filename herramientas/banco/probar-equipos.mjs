@@ -39,7 +39,7 @@ function comprobar(cond, texto) {
   if (!cond) fallas.push(texto)
 }
 
-const base = new pg.Client({ host: '/tmp', port: 5433, user: 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
+const base = new pg.Client({ host: process.env.PGHOST ?? '/tmp', port: Number(process.env.PGPORT ?? 5433), user: process.env.PGUSER ?? 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
 await base.connect()
 const una = async (sql, valores = []) => (await base.query(sql, valores)).rows[0]
 const cuenta = async (correo) => (await una('select id from public.usuarios where correo = $1', [correo])).id
@@ -86,6 +86,8 @@ const cerrada = (pagina) => ventana(pagina).waitFor({ state: 'hidden', timeout: 
   // Su menú y su dashboard.
   const menu = (await pagina.locator('nav').first().innerText()).replace(/\s+/g, ' ')
   comprobar(/Equipos/.test(menu), `el menú de Mantenimiento trae «Equipos»: ${menu.slice(0, 80)}`)
+  // Las cifras llegan después que la pantalla: se espera a la primera.
+  await pagina.locator('main').getByText('Equipos parados').first().waitFor({ timeout: 20000 }).catch(() => {})
   const inicio = (await pagina.locator('main').innerText()).replace(/\s+/g, ' ')
   comprobar(/Equipos parados/.test(inicio) && /Con observación/.test(inicio), 'su dashboard cuenta los equipos parados y con observación')
 

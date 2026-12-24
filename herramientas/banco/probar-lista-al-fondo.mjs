@@ -10,7 +10,13 @@
  *      a lo que queda y sigue dentro.
  *   3. En una página suelta (el material del filtro del kardex), el campo que
  *      sube queda debajo de la barra de arriba y no tapado por ella.
- *   4. En el monitor, donde la lista cabe, abre sin mover nada.
+ *   4. En el monitor, la lista que cabe en la caja de la ventana (el material)
+ *      abre sin mover nada; la que no cabe (el vehículo, al fondo) sube lo justo
+ *      y se ve entera dentro de la ventana.
+ *
+ * Lo visible se mide contra la caja de la ventana que rueda, y no contra la
+ * pantalla: desde el PR #431 es lo que mira `SeleccionBuscable` (`cajaQueRueda`),
+ * porque en el monitor la lista cabía en la pantalla y salía cortada por la ventana.
  *
  * Necesita más de un puñado de vehículos activos para que la lista sea larga;
  * si el banco trae menos de 30, siembra los que faltan (códigos `PRB_…`). Y
@@ -23,6 +29,8 @@ import { join } from 'node:path'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
+
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -78,7 +86,7 @@ async function entrar(viewport) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', CORREO)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -86,7 +94,7 @@ async function entrar(viewport) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${CORREO}`)
-  await pagina.goto(`${BASE}/almacen/kardex`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/almacen/kardex`)
   await pagina.getByRole('button', { name: 'Registrar salida' }).click()
   await pagina.getByRole('dialog').waitFor()
   return { pagina, contexto, errores }
@@ -100,7 +108,13 @@ const medir = (pagina, idLista) =>
     // Fuera de una ventana, la barra de las secciones del teléfono tapa el pie.
     const pie = ul.closest('[role="dialog"]') ? null : document.querySelector('[data-barra-inferior]')?.getBoundingClientRect()
     const pantalla = v ? v.offsetTop + v.height : window.innerHeight
-    const alto = pie && pie.height > 0 ? Math.min(pantalla, pie.top) : pantalla
+    // Dentro de una ventana, lo que rueda es su propia caja: lo que pasa de ella no se ve.
+    const ventana = ul.closest('[role="dialog"]')
+    let rueda = null
+    for (let e = ul.parentElement; ventana && !rueda && e && e !== ventana; e = e.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(e).overflowY)) rueda = e
+    }
+    const alto = Math.min(pantalla, pie && pie.height > 0 ? pie.top : pantalla, rueda?.getBoundingClientRect().bottom ?? pantalla)
     const caja = ul.getBoundingClientRect()
     const opciones = [...ul.querySelectorAll('[role="option"]')]
     const vistas = opciones.filter((o) => {
@@ -130,7 +144,11 @@ const medir = (pagina, idLista) =>
   m = await medir(pagina, 'sal-unidad-lista')
   await pagina.screenshot({ path: join(CAPTURAS, 'lista-al-fondo-2-con-teclado.png') })
   console.log(`     con teclado: lista de ${m.arriba} a ${m.abajo} px, lo visible llega a ${m.alto}; ${m.vistas} a la vista`)
-  comprobar(m.abajo <= m.alto, 'con el teclado abierto, la lista se acorta y sigue dentro')
+  // La lista no baja de 120 px aunque quepa menos (el mínimo de `acomodar`, en
+  // seleccion-buscable.tsx): en una pantalla de 360 quedan 118 y le sobran dos,
+  // que no tapan ninguna opción. Más que eso, o sin estar en su mínimo, es que se sale.
+  const enSuMinimo = m.abajo - m.arriba === 120
+  comprobar(m.abajo <= m.alto || (enSuMinimo && m.abajo - m.alto <= 2), `con el teclado abierto, la lista se acorta y sigue dentro (de ${m.arriba} a ${m.abajo}; se ve hasta ${m.alto})`)
   comprobar(m.vistas >= 1, 'con el teclado abierto se sigue viendo al menos un vehículo')
   comprobar(m.abajo - m.arriba < 256, 'y la lista sí se acortó')
 
@@ -190,21 +208,38 @@ const medir = (pagina, idLista) =>
   console.log('Monitor, 1280 × 900')
   const { pagina, contexto, errores } = await entrar({ width: 1280, height: 900 })
   await pagina.getByRole('button', { name: 'Vehículo registrado' }).click()
-  const antes = await pagina.getByRole('dialog').evaluate((d) => {
-    const rodable = [d, ...d.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY !== 'visible')
-    return { ventana: window.scrollY, dialogo: rodable?.scrollTop ?? 0 }
-  })
+  /** Cuánto se ha rodado la página y la caja de la ventana. */
+  const rodado = () =>
+    pagina.locator('#sal-unidad').evaluate((campo) => {
+      let caja = campo.parentElement
+      while (caja && !/auto|scroll/.test(getComputedStyle(caja).overflowY)) caja = caja.parentElement
+      return { pagina: window.scrollY, ventana: Math.round(caja?.scrollTop ?? -1) }
+    })
+  // El material va arriba en la ventana y su lista cabe debajo.
+  const alAbrir = await rodado()
+  await pagina.locator('#sal-material').click()
+  await pagina.locator('#sal-material-lista').waitFor()
+  await pagina.waitForTimeout(300)
+  let m = await medir(pagina, 'sal-material-lista')
+  await pagina.screenshot({ path: join(CAPTURAS, 'lista-al-fondo-3-monitor-material.png') })
+  comprobar(m.abajo <= m.alto && m.vistas >= 3, `la lista de materiales se ve entera (${m.vistas} a la vista; de ${m.arriba} a ${m.abajo}, la ventana llega a ${m.alto})`)
+  const conMaterial = await rodado()
+  comprobar(alAbrir.pagina === conMaterial.pagina && alAbrir.ventana === conMaterial.ventana, 'abrir una lista que cabe no mueve la ventana')
+  await pagina.keyboard.press('Escape')
+  await pagina.locator('#sal-material-lista').waitFor({ state: 'detached' })
+
+  // El vehículo va al fondo: su lista no cabe en la ventana, que sube lo que falta.
   await pagina.locator('#sal-unidad').click()
   await pagina.locator('#sal-unidad-lista').waitFor()
   await pagina.waitForTimeout(300)
-  const despues = await pagina.getByRole('dialog').evaluate((d) => {
-    const rodable = [d, ...d.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY !== 'visible')
-    return { ventana: window.scrollY, dialogo: rodable?.scrollTop ?? 0 }
-  })
-  const m = await medir(pagina, 'sal-unidad-lista')
+  m = await medir(pagina, 'sal-unidad-lista')
   await pagina.screenshot({ path: join(CAPTURAS, 'lista-al-fondo-3-monitor.png') })
-  comprobar(m.abajo <= m.alto && m.vistas >= 3, `la lista de vehículos se ve entera (${m.vistas} a la vista)`)
-  comprobar(antes.ventana === despues.ventana && antes.dialogo === despues.dialogo, 'abrir una lista que cabe no mueve la ventana')
+  comprobar(m.abajo <= m.alto && m.vistas >= 3, `la lista de vehículos se ve entera dentro de la ventana (${m.vistas} a la vista; de ${m.arriba} a ${m.abajo}, la ventana llega a ${m.alto})`)
+  const conVehiculo = await rodado()
+  comprobar(
+    conVehiculo.pagina === conMaterial.pagina && conVehiculo.ventana > conMaterial.ventana && m.abajo - m.arriba === 256,
+    `la que no cabe sube dentro de la ventana, sin acortarse ni mover la página (rodó ${conVehiculo.ventana - conMaterial.ventana} px, mide ${m.abajo - m.arriba})`,
+  )
   comprobar(errores.length === 0, `sin errores de consola${errores.length ? `: ${errores.join(' | ')}` : ''}`)
   await contexto.close()
 }

@@ -11,7 +11,9 @@
  *   5. El conductor toca «Salgo a recoger»: la tarjeta dice «En recojo» y el
  *      botón pasa a «Ya la recogí». Supervisión ve «En recojo» y el porcentaje
  *      sube; Logística lo ve por insumo en Atención.
- *   6. «Ya la recogí» y «La dejé en almacén»: el RQ sube a 70 % y a 80 %.
+ *   6. «Ya la recogí», que desde la migración 20261125500000 pregunta en una
+ *      ventana y ofrece sumar fotos, y «La dejé en almacén»: el RQ sube a 70 % y
+ *      a 80 %.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111) y los correos de cada
  * cuenta si no son las `*.local@metalwork.test` que siembra `preparar.sh`. La de
@@ -46,6 +48,13 @@ function comprobar(cond, texto) {
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
+/** La red quieta, a lo sumo diez segundos: con Next 16 una precarga abandonada la deja «abierta» para siempre. */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
+
 async function entrar(correo) {
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 900 } })
   const pagina = await contexto.newPage()
@@ -53,7 +62,7 @@ async function entrar(correo) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -102,7 +111,7 @@ let oc = ''
 /** Mira el RQ en una pantalla con una cuenta y devuelve el texto de su fila y su porcentaje. */
 async function mirarRq(cuenta, ruta, captura) {
   const { pagina, contexto, errores } = await entrar(cuenta)
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await ir(pagina, ruta)
   const fila = filaDe(pagina, ruta)
   const t = (await fila.count()) === 1 ? await texto(fila) : ''
   const pct = (await fila.count()) === 1 ? await porcentaje(fila) : NaN
@@ -116,7 +125,7 @@ async function mirarRq(cuenta, ruta, captura) {
 // ------------------------------------------------ 1. Requerimientos registra el RQ
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.requerimientos)
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos')
   await pagina.getByRole('button', { name: 'Nuevo requerimiento' }).click()
   const ventana = pagina.locator('[role="dialog"]')
   await ventana.locator('#rq-area').selectOption({ index: 1 })
@@ -150,7 +159,7 @@ async function mirarRq(cuenta, ruta, captura) {
 // ------------------------------------------------ 2. Almacén no tiene nada y la OC desde el RQ
 {
   const { pagina, contexto } = await entrar(CUENTAS.almacen)
-  await pagina.goto(`${BASE}/requerimientos/atencion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos/atencion')
   const fila = pagina.locator('tbody tr', { hasText: numeroRq })
   await fila.getByRole('button', { name: 'Revisar stock' }).click()
   const ventana = pagina.locator('[role="dialog"]')
@@ -162,7 +171,7 @@ async function mirarRq(cuenta, ruta, captura) {
 }
 {
   const { pagina, contexto } = await entrar(CUENTAS.logistica)
-  await pagina.goto(`${BASE}/requerimientos/atencion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos/atencion')
   const fila = pagina.locator('tbody tr', { hasText: numeroRq })
   comprobar((await porcentaje(fila)) === 20 && (await texto(fila)).includes('Por comprar'), 'sin stock: 20 %, por comprar')
   // Desde #128 «Generar OC» lleva a «Por comprar» con los insumos de este RQ marcados,
@@ -206,7 +215,7 @@ async function mirarRq(cuenta, ruta, captura) {
 // ------------------------------------------------ 4. Gerencia aprueba
 {
   const { pagina, contexto } = await entrar(CUENTAS.gerencia)
-  await pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/compras/aprobacion')
   const tarjeta = pagina.getByText(oc).first().locator('xpath=ancestor::*[.//button[contains(., "Rechazar")]][1]')
   comprobar((await tarjeta.count()) === 1, `Gerencia ve la ${oc} por aprobar`)
   await tarjeta.getByRole('button', { name: 'Aprobar' }).click()
@@ -226,7 +235,7 @@ async function mirarRq(cuenta, ruta, captura) {
 // con lo que Logística le pone en su lista, con su peso.
 {
   const { pagina, contexto } = await entrar(CUENTAS.logistica)
-  await pagina.goto(`${BASE}/compras/gestion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/compras/gestion')
   const tarjeta = pagina.locator('section[aria-labelledby="titulo-por-programar"] > div', { hasText: oc })
   await tarjeta.locator('input[name="peso"]').fill('85')
   await tarjeta.getByRole('button', { name: 'Poner en la lista' }).click()
@@ -238,7 +247,7 @@ async function mirarRq(cuenta, ruta, captura) {
 // ------------------------------------------------ 5. «Salgo a recoger»
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.conductor)
-  await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/recojos')
   const tarjeta = tarjetaDe(pagina)
   comprobar((await tarjeta.count()) === 1 && (await tarjeta.getByRole('button', { name: 'Salgo a recoger' }).count()) === 1,
     `el conductor ve la ${oc} con «Salgo a recoger»`)
@@ -267,13 +276,19 @@ async function mirarRq(cuenta, ruta, captura) {
 // ------------------------------------------------ 6. Recogida y dejada
 {
   const { pagina, contexto } = await entrar(CUENTAS.conductor)
-  await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/recojos')
   const tarjeta = tarjetaDe(pagina)
   await tarjeta.getByRole('button', { name: 'Ya la recogí' }).click()
-  // Abre la ventana de las fotos, que son opcionales.
-  await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Sí, ya la recogí' }).click()
+  const ventana = pagina.locator('[role="dialog"]')
+  const pregunta = await texto(ventana)
+  comprobar(pregunta.includes(`¿Ya recogiste la ${oc}?`) && pregunta.includes('Es opcional: puedes marcarla sin fotos.'),
+    '«Ya la recogí» pregunta antes, y las fotos son opcionales')
+  await ventana.getByRole('button', { name: 'Sí, ya la recogí' }).click()
+  await ventana.waitFor({ state: 'detached', timeout: 20000 })
   await tarjeta.getByRole('button', { name: 'La dejé en almacén' }).waitFor({ timeout: 20000 })
   comprobar((await texto(tarjeta)).includes('Recogida'), 'la tarjeta dice «Recogida»')
+  const deHoy = await texto(pagina.locator('section[aria-labelledby="recojos-de-hoy"]'))
+  comprobar(new RegExp(`\\d\\d:\\d\\d.*${oc} Recogida`).test(deHoy), `y queda en «Recogido y dejado hoy», con su hora (${deHoy})`)
   await contexto.close()
 }
 {
@@ -282,7 +297,7 @@ async function mirarRq(cuenta, ruta, captura) {
 }
 {
   const { pagina, contexto } = await entrar(CUENTAS.conductor)
-  await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/recojos')
   const tarjeta = tarjetaDe(pagina)
   await tarjeta.getByRole('button', { name: 'La dejé en almacén' }).click()
   await pagina.locator('[role="dialog"]').getByRole('button', { name: 'Sí, la dejé' }).click()
@@ -292,7 +307,7 @@ async function mirarRq(cuenta, ruta, captura) {
 {
   // A Almacén le llega el ingreso por validar, sin «S.A.C..» (migración 20261023150000).
   const { pagina, contexto } = await entrar(CUENTAS.almacen)
-  const avisos = await pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' }).then(() => pagina.locator('main').innerText())
+  const avisos = await ir(pagina, '/avisos').then(() => pagina.locator('main').innerText())
   comprobar(avisos.includes(`Ingreso por validar: ${oc}`) && avisos.includes('ACEROS AVANCE RQ QA S.A.C. 2 líneas dejadas en el almacén por el conductor.'),
     'a Almacén le llega «Ingreso por validar» con el proveedor bien escrito')
   await contexto.close()

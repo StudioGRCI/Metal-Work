@@ -16,10 +16,11 @@
  *
  * Solo en el banco, y con los disparadores apagados, corre la hora en que se
  * pidió la aprobación de las compras por aprobar (0, 2, 5… días atrás) para que
- * el orden se note. Usa las compras y los RQ que dejaron las demás suites
- * (`probar-oc-del-rq.mjs`, `probar-oc-de-varios-rq.mjs`). Variables:
- * BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo),
- * BANCO_CHROMIUM, CAPTURAS.
+ * el orden se note. Le bastan las compras y los RQ de la demo; con los que dejan
+ * otras suites (`probar-oc-del-rq.mjs`, `probar-oc-de-varios-rq.mjs`) mira más. El
+ * pedido que Requerimientos todavía valida no lo cuenta ninguno de los dos
+ * puestos (migración 20261201100000). Variables: BANCO_CLAVE,
+ * BASE (http://localhost:3111), BANCO_BASE (mw_demo), BANCO_CHROMIUM, CAPTURAS.
  */
 import { mkdirSync } from 'node:fs'
 
@@ -72,6 +73,12 @@ async function comoCuenta(puesto, sql, valores = []) {
   }
 }
 
+/**
+ * La red quieta, sin colgarse: con Next 16 una precarga del menú puede quedar
+ * «abierta» para siempre en Playwright y `networkidle` no llega nunca.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 const errores = []
 
@@ -90,7 +97,8 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'load' })
+  await quieta(pagina)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -98,12 +106,13 @@ async function entrar(puesto, ancho = 1440) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
   await conReact(pagina)
 }
 
@@ -270,8 +279,10 @@ for (const puesto of ['almacen', 'logistica', 'administracion']) {
               -- El recojo, solo a quien es del área que lo pidió.
               when r.espera = 'RECOJO_DEL_AREA' then
                 case when q.area_id = (select u.area_id from public.usuarios u where u.correo = $1) then $2 end
-              when r.espera in ('SUSTENTO', 'VISTO_DISENO', 'COMPRA_CORTA', 'OC_POR_APROBAR', 'PENDIENTE_RECOJO',
-                                'EN_RECOJO', 'RECOGIDO') then null
+              -- VALIDACION: el pedido del área que Requerimientos todavía valida
+              -- (migración 20261201100000) no lo tiene ni Almacén ni quien compra.
+              when r.espera in ('VALIDACION', 'SUSTENTO', 'VISTO_DISENO', 'COMPRA_CORTA', 'OC_POR_APROBAR',
+                                'PENDIENTE_RECOJO', 'EN_RECOJO', 'RECOGIDO') then null
               when q.tipo = 'ADMINISTRACION' then 'administracion'
               else 'logistica'
             end as quien
@@ -415,7 +426,8 @@ errores.length = erroresAntes
 {
   const { pagina, contexto } = await entrar('porteria')
   for (const ruta of ['/requerimientos/atencion', '/compras/aprobacion']) {
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+    await quieta(pagina)
     comprobar(pagina.url().includes('/sin-permiso'), `Portería no entra a ${ruta}`)
   }
   await contexto.close()

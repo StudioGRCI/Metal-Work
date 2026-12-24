@@ -249,7 +249,7 @@ export function TableroMateriales({
                       {!detenida && (
                         <>
                           <RecojoCompra compra={compra} />
-                          <Link href={`/compras/${compra.orden_compra_id}/pdf`} className="inline-flex min-h-11 items-center text-sm font-medium text-acento underline">Descargar compra {compra.nombre}</Link>
+                          <Link href={`/compras/${compra.orden_compra_id}/pdf`} prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-acento underline">Descargar compra {compra.nombre}</Link>
                           {lineasCompra.filter((compra) => compra.precio_unitario === null).map((compra) => (
                             <PrecioCompra key={compra.id} compra={compra} />
                           ))}

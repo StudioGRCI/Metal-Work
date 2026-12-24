@@ -36,7 +36,7 @@ begin
                                          where public.ruc_es_valido('1071234567' || d) limit 1), true);
   perform set_config('prueba.ruc_ot4', (select '1040000567' || d from generate_series(0, 9) d
                                          where public.ruc_es_valido('1040000567' || d) limit 1), true);
-  foreach v in array array['sub_mo', 'sub_ot', 'sc_mo', 'sc_viejo', 'sc_ot', 'rec1', 'rec2', 'rec3', 'rec4', 'rec5', 'pago1', 'pago2', 'pago4', 'sub_ot2', 'sc_ot2', 'sub_mo3', 'sc_mo3', 'sc_viejo3', 'rec6', 'rec7',
+  foreach v in array array['sub_mo', 'sub_ot', 'sc_mo', 'sc_viejo', 'sc_ot', 'rec1', 'rec2', 'rec4', 'rec5', 'pago1', 'pago2', 'pago4', 'sub_ot2', 'sc_ot2', 'sub_mo3', 'sc_mo3', 'sc_viejo3', 'rec6', 'rec7',
                            'sub_mo4', 'sc_mo4', 'sc_mo5', 'rec8', 'pago8', 'sub_ot4', 'sc_ot4', 'rec9', 'pago9'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
@@ -346,16 +346,6 @@ begin
     'aprobados los 4,000, Tesorería lo paga');
   reset role;
 
-  -- sc_viejo espera a Gerencia desde la sección 7: con un recibo sin pagar, su contratista no pasa a Administración.
-  perform pg_temp.como('recursos_humanos');
-  set local role authenticated;
-  v_ruta := pg_temp.subir('subcontratos', current_setting('prueba.sc_viejo'), 'application/pdf');
-  perform public.registrar_recibo_honorarios(pg_temp.id('rec3'), pg_temp.id('sc_viejo'), 'E001-3',
-    (now() at time zone 'America/Lima')::date, null, 150, false, v_ruta);
-  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRO'', ''Ahora lo lleva Administración'')', pg_temp.id('sub_mo')),
-    'lo que espera a Gerencia no se escapa pasándolo a Administración', 'espera que Gerencia apruebe su costo');
-  reset role;
-
   -- Al revés: el de Administración terminado con un recibo sin pagar pide la aprobación al pasar a mano de obra.
   perform pg_temp.como('administracion');
   set local role authenticated;
@@ -424,6 +414,14 @@ begin
     'el recibo que sube lo que espera a Gerencia queda en el historial');
   perform test.afirmar((select count(*) from public.notificaciones where usuario_id = pg_temp.id('gerente') and origen_id = pg_temp.id('sc_mo3')) = v_avisos + 1,
     'y Gerencia recibe el aviso con la cifra nueva');
+
+  -- Esperando a Gerencia y con un recibo sin pagar, tampoco pasa a Administración. Va con el contratista de
+  -- un solo subcontrato: si dos lo traban, cada uno por lo suyo, el mensaje es el del que la base lee primero.
+  perform pg_temp.como('recursos_humanos');
+  set local role authenticated;
+  perform test.debe_fallar(format('select public.pasar_subcontratista_de_tipo(%L, ''OTRO'', ''Ahora lo lleva Administración'')', pg_temp.id('sub_mo3')),
+    'lo que espera a Gerencia no se escapa pasándolo a Administración', 'espera que Gerencia apruebe su costo');
+  reset role;
 
   -- El de antes de la regla, sin estado de costo: el recibo que pasa lo pactado lo lleva a Gerencia, con todos sus recibos sin pagar.
   perform pg_temp.como('recursos_humanos');

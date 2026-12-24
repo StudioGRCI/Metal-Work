@@ -205,8 +205,11 @@ begin
     v_paso := 'Recursos Humanos arma las etapas';
     reset role; perform pg_temp.ensayo_como((k->>'RECURSOS_HUMANOS')::uuid);
     perform public.par_de_etapas_codigo(c, null);
+    -- La tabla no la lee Recursos Humanos: su pantalla recibe los id de una función.
+    reset role;
     select id into v_e1 from public.codigo_etapas where codigo_interno = c and nombre = 'Habilitado' and quitada_en is null;
     select id into v_e2 from public.codigo_etapas where codigo_interno = c and nombre = 'Ensamblaje' and quitada_en is null;
+    perform pg_temp.ensayo_como((k->>'RECURSOS_HUMANOS')::uuid);
     perform public.guardar_etapa_codigo(v_e1, null, 'Habilitado', v_mtz, v_hoy - 3, v_ayer);
     perform public.guardar_etapa_codigo(v_e2, null, 'Ensamblaje', v_prd, v_ayer, v_hoy + 5);
     v_e3 := public.guardar_etapa_codigo(null, c, 'Arenado y pintura', v_acb, v_hoy + 5, v_hoy + 10);
@@ -605,10 +608,10 @@ begin
   if g_resumen is null then raise exception 'FALLO: Gerencia no ve el código % en la lista', c; end if;
   -- El porcentaje: el plano de Maestranza vale el 25 % de la unidad y su etapa (Habilitado)
   -- terminó, así que aporta 25; el 75 % restante va por las etapas, (100 de Habilitado
-  -- + 30 de Producción + 0 + 0) / 4 = 32.5, que aportan 24.375. 49.375 → 49.
-  f := f || pg_temp.ensayo_dif('porcentaje del código', (g_avance->>'avance')::numeric, 49::numeric)
+  -- + 30 de Producción + 0 de Acabados) / 3 = 43.333…, que aportan 32.4999…. 57.4999… → 57.
+  f := f || pg_temp.ensayo_dif('porcentaje del código', (g_avance->>'avance')::numeric, 57::numeric)
          || pg_temp.ensayo_dif('de dónde sale el porcentaje', g_avance->>'fuente', 'PLANOS'::text)
-         || pg_temp.ensayo_dif('etapas', (g_avance->>'etapas')::numeric, 4::numeric)
+         || pg_temp.ensayo_dif('etapas', (g_avance->>'etapas')::numeric, 3::numeric)
          || pg_temp.ensayo_dif('etapas terminadas', (g_avance->>'etapas_terminadas')::numeric, 1::numeric)
          || pg_temp.ensayo_dif('trabajos de los reportes (área por área)', (g_avance->>'trabajos')::numeric, 4::numeric)
          || pg_temp.ensayo_dif('trabajos terminados', (g_avance->>'trabajos_terminados')::numeric, 1::numeric)
@@ -668,8 +671,7 @@ begin
   f := f || pg_temp.ensayo_dif('etapas de Gerencia', g_etapas, jsonb_build_array(
               jsonb_build_object('orden', 1, 'area', 'MTZ', 'fin_real', v_ayer, 'avance', 75, 'reportes', 1),
               jsonb_build_object('orden', 2, 'area', 'PRD', 'fin_real', null, 'avance', 30, 'reportes', 1),
-              jsonb_build_object('orden', 3, 'area', 'ACB', 'fin_real', null, 'avance', null, 'reportes', 0),
-              jsonb_build_object('orden', 4, 'area', null, 'fin_real', null, 'avance', null, 'reportes', 0)));
+              jsonb_build_object('orden', 3, 'area', 'ACB', 'fin_real', null, 'avance', null, 'reportes', 0)));
   -- Documentos.
   f := f || pg_temp.ensayo_dif('el RQ', g_docs->'REQUERIMIENTO'->0->>'numero', v_rq_numero)
          || pg_temp.ensayo_dif('el RQ entregado', g_docs->'REQUERIMIENTO'->0->>'estado', 'ENTREGADO'::text)
@@ -688,9 +690,9 @@ begin
   f := f || pg_temp.ensayo_dif('el plano', g_planos, jsonb_build_array(jsonb_build_object('numero', '001', 'area', 'MTZ', 'recibido_por', (select nombre from public.areas where id = v_mtz))))
          || pg_temp.ensayo_dif('diseñado, comprado y salido', g_comparados,
                                 jsonb_build_array(jsonb_build_object('disenado', 5, 'comprado', 5, 'salido', 5)))
-         || pg_temp.ensayo_dif('etapas en la línea de Diseño', (g_diseno->>'etapas')::numeric, 4::numeric)
+         || pg_temp.ensayo_dif('etapas en la línea de Diseño', (g_diseno->>'etapas')::numeric, 3::numeric)
          || pg_temp.ensayo_dif('terminadas en la línea de Diseño', (g_diseno->>'etapas_terminadas')::numeric, 1::numeric)
-         || pg_temp.ensayo_dif('etapa en curso', g_diseno->>'etapa_actual', 'Armado y soldadura'::text);
+         || pg_temp.ensayo_dif('etapa en curso', g_diseno->>'etapa_actual', 'Ensamblaje'::text);
   -- Factura y cobro (PR #92).
   f := f || pg_temp.ensayo_dif('facturas', jsonb_array_length(coalesce(g_facturas, '[]'))::numeric, 1::numeric)
          || pg_temp.ensayo_dif('facturado', (g_facturas->0->>'total')::numeric, 29500::numeric)

@@ -2,7 +2,8 @@
  * Recorre con clic real el circuito del RQ después de emitido, con la cuenta
  * de cada puesto (nunca ADMIN):
  *
- *   1. Requerimientos registra un RQ; su menú tiene «Requerimientos» y «Vehículos», y el gasto en «Consultas».
+ *   1. Requerimientos registra un RQ; su menú tiene «Requerimientos», «Insumos por autorizar»,
+ *      «Préstamos entre códigos» y «Vehículos», y el gasto en «Consultas».
  *   2. Almacén lo ve en «Atención de requerimiento» y revisa el stock: no tiene nada.
  *      A Requerimientos le llega «Por comprar» (DKS, 26/10/2026).
  *   3. Logística lo ve por comprar y lo marca en compra; su menú arranca por Atención.
@@ -40,6 +41,13 @@ function comprobar(cond, texto) {
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
+/** La red quieta, a lo sumo diez segundos: con Next 16 una precarga abandonada la deja «abierta» para siempre. */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
+
 async function entrar(correo) {
   const contexto = await navegador.newContext({ viewport: { width: 1280, height: 900 } })
   const pagina = await contexto.newPage()
@@ -47,7 +55,7 @@ async function entrar(correo) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -61,7 +69,7 @@ async function entrar(correo) {
 /** Los títulos de grupo del menú y, por grupo, sus entradas. */
 async function menu(pagina) {
   return pagina.locator('nav[aria-label="Menú principal"] > div').evaluateAll((divs) =>
-    divs.map((d) => ({ grupo: d.dataset.grupo, items: [...d.querySelectorAll('a')].map((a) => a.textContent?.trim().replace(/\d+$/, '')) })),
+    divs.map((d) => ({ grupo: d.dataset.grupo, items: [...d.querySelectorAll('a')].map((a) => a.textContent?.trim().replace(/(\d+\+?|···)$/, '')) })),
   )
 }
 
@@ -115,13 +123,15 @@ const codigo = `PLA_SR_O4_1_26/${sello.slice(-2)}`
   const { pagina, contexto, errores } = await entrar(CUENTAS.requerimientos)
   const m = await menu(pagina)
   const req = m.find((g) => g.grupo === 'Requerimientos')
-  comprobar(req && req.items.join(',') === 'Requerimientos,Vehículos', `menú de Requerimientos: ${JSON.stringify(req?.items)}`)
+  // «Insumos por autorizar» entró con el visto a lo que se pide de más sobre el metrado (migración
+  // 20261203400000) y «Préstamos entre códigos», con la 20261212150000 (#379).
+  comprobar(req && req.items.join(',') === 'Requerimientos,Insumos por autorizar,Préstamos entre códigos,Vehículos', `menú de Requerimientos: ${JSON.stringify(req?.items)}`)
   // El gasto por código es una consulta: va con el stock en «Consultas».
   comprobar(m.find((g) => g.grupo === 'Consultas')?.items.includes('Gasto por código interno'), 'el gasto por código está en «Consultas»')
   // Hereda el kardex de Costos (almacen.ver), pero la bandeja de atención no es suya.
   comprobar(!m.some((g) => g.items.includes('Atención de requerimiento')), 'Requerimientos no ve «Atención de requerimiento»')
 
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos')
   await pagina.getByRole('button', { name: 'Nuevo requerimiento' }).click()
   const ventana = pagina.locator('[role="dialog"]')
   await ventana.locator('#rq-area').selectOption({ label: 'Maestranza' })
@@ -152,10 +162,10 @@ const codigo = `PLA_SR_O4_1_26/${sello.slice(-2)}`
   comprobar(m.findIndex((g) => g.grupo === 'Por atender') < m.findIndex((g) => g.grupo === 'Almacén') && pendiente?.items[0] === 'Atención de requerimiento',
     `menú de Almacén arranca por Atención: ${JSON.stringify(m)}`)
   comprobar(!m.some((g) => g.grupo === 'Requerimientos'), 'Almacén no ve el grupo de Requerimientos')
-  const avisos = await pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' }).then(() => pagina.locator('body').innerText())
+  const avisos = await ir(pagina, '/avisos').then(() => pagina.locator('body').innerText())
   comprobar(avisos.includes('Requerimiento por revisar'), 'a Almacén le llegó el aviso de revisar')
 
-  await pagina.goto(`${BASE}/requerimientos/atencion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos/atencion')
   const fila = pagina.locator('tbody tr', { hasText: codigo })
   comprobar((await fila.count()) === 1, 'Almacén ve el RQ por atender')
   comprobar((await fila.getByRole('button', { name: 'Revisar stock' }).count()) === 1 && (await fila.getByRole('button', { name: 'Listo en almacén' }).count()) === 0,
@@ -172,7 +182,7 @@ const codigo = `PLA_SR_O4_1_26/${sello.slice(-2)}`
 // ------------------------------------------------ 2b. Requerimientos: le llegó «Por comprar»
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.requerimientos)
-  await pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/avisos')
   const aviso = pagina.locator('li, tr, a', { hasText: codigo }).filter({ hasText: /Por comprar: RQ-/ }).first()
   const texto = (await aviso.innerText().catch(() => '')).replace(/\s+/g, ' ')
   comprobar(texto.includes('Almacén no tiene nada; Logística compra 1 de 1 insumo'), `a Requerimientos le llegó «Por comprar» con lo que se compra: «${texto.slice(0, 200)}»`)
@@ -187,10 +197,10 @@ const codigo = `PLA_SR_O4_1_26/${sello.slice(-2)}`
   const log = m.find((g) => g.grupo === 'Logística')
   comprobar(log && log.items[0] === 'Atención de requerimiento' && log.items.includes('Órdenes de compra'), `menú de Logística: ${JSON.stringify(log?.items)}`)
   comprobar(!m.some((g) => g.grupo === 'Requerimientos'), 'Logística no ve el grupo de Requerimientos')
-  const avisos = await pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' }).then(() => pagina.locator('body').innerText())
+  const avisos = await ir(pagina, '/avisos').then(() => pagina.locator('body').innerText())
   comprobar(avisos.includes('Requerimiento por comprar'), 'a Logística le llegó el aviso de lo que hay que comprar')
 
-  await pagina.goto(`${BASE}/requerimientos/atencion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos/atencion')
   const fila = pagina.locator('tbody tr', { hasText: codigo })
   comprobar((await fila.getByRole('button', { name: 'Lo estoy comprando' }).count()) === 1, 'Logística tiene «Lo estoy comprando»')
   comprobar((await fila.getByRole('button', { name: 'Listo en almacén' }).count()) === 0, 'y no los botones de Almacén')
@@ -205,7 +215,7 @@ const codigo = `PLA_SR_O4_1_26/${sello.slice(-2)}`
 // ------------------------------------------------ 4. Almacén: recepciona y entrega
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.almacen)
-  await pagina.goto(`${BASE}/requerimientos/atencion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos/atencion')
   let fila = pagina.locator('tbody tr', { hasText: codigo })
   comprobar((await fila.getByRole('button', { name: 'Listo en almacén' }).count()) === 1, 'en compra, Almacén puede dejarlo listo')
   await paso(pagina, fila, 'Listo en almacén', 'Llegó con el conductor, 3 planchas')
@@ -225,7 +235,7 @@ const codigo = `PLA_SR_O4_1_26/${sello.slice(-2)}`
   await pagina.waitForTimeout(800)
   await pagina.locator('tbody tr', { hasText: codigo }).waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
   comprobar((await pagina.locator('tbody tr', { hasText: codigo }).count()) === 0, 'entregado, sale de «Por atender»')
-  await pagina.goto(`${BASE}/requerimientos/atencion?vista=todos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos/atencion?vista=todos')
   const hist = await pagina.locator('tbody tr', { hasText: codigo }).innerText()
   comprobar(hist.includes('Entregado') && hist.includes('Supervisor de Maestranza'), `en el historial, entregado: ${hist.replace(/\s+/g, ' ').slice(0, 160)}`)
   await pagina.screenshot({ path: `${CAPTURAS}/atencion-historial.png`, fullPage: true })
@@ -236,9 +246,9 @@ const codigo = `PLA_SR_O4_1_26/${sello.slice(-2)}`
 // ------------------------------------------------ 5. Supervisión solo mira
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.supervisor)
-  const avisos = await pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' }).then(() => pagina.locator('body').innerText())
+  const avisos = await ir(pagina, '/avisos').then(() => pagina.locator('body').innerText())
   comprobar(avisos.includes('Listo en almacén'), 'al supervisor de Maestranza le llegó «Listo en almacén»')
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos')
   const fila = pagina.locator('[data-rq]', { hasText: codigo })
   comprobar((await fila.count()) === 1, 'el supervisor ve el RQ')
   // Desde el PR #180 el supervisor registra los RQ de su área («Nuevo requerimiento»),

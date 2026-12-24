@@ -251,9 +251,9 @@ let numeroPlanilla = null
   await pagina.goto(`${BASE}/reportes-diarios/${idA}`, { waitUntil: 'networkidle' })
   comprobar((await pagina.locator('[data-validar="RRHH"], [data-observar="RRHH"]').count()) === 0, 'Gerencia no tiene los botones de Recursos Humanos')
   await pagina.locator('[data-validar="GERENCIA"]').click()
-  await pagina.locator('[data-lado="GERENCIA"]', { hasText: 'Visto bueno el' }).waitFor({ timeout: 15000 }).catch(() => {})
+  await pagina.locator('[data-lado="GERENCIA"]', { hasText: 'Visto bueno de Gerencia el' }).waitFor({ timeout: 15000 }).catch(() => {})
   const lado = limpio(await pagina.locator('[data-lado="GERENCIA"]').textContent())
-  comprobar(lado.includes('Visto bueno el') && (await pagina.locator('[data-validar="GERENCIA"]').count()) === 0, `queda el visto de Gerencia (${lado})`)
+  comprobar(lado.includes('Visto bueno de Gerencia el') && (await pagina.locator('[data-validar="GERENCIA"]').count()) === 0, `queda el visto de Gerencia (${lado})`)
   const [a] = await consulta(`select visto_gerencia_en is not null as g, visto_rrhh_en is not null as r from reportes_diarios where id = $1`, [idA])
   comprobar(a.g && !a.r, 'en la base: visto de Gerencia, falta RR. HH.')
   await pagina.screenshot({ path: join(CAPTURAS, 'pd-02-gerencia-visto.png'), fullPage: true })
@@ -321,7 +321,7 @@ let numeroPlanilla = null
     await pagina.goto(`${BASE}/reportes-diarios/${id}`, { waitUntil: 'networkidle' })
     comprobar((await pagina.locator('[data-validar="GERENCIA"]').count()) === 0, 'RR. HH. no tiene el botón de Gerencia')
     await pagina.locator('[data-validar="RRHH"]').click()
-    await pagina.locator('[data-lado="RRHH"]', { hasText: 'Visto bueno el' }).waitFor({ timeout: 15000 }).catch(() => {})
+    await pagina.locator('[data-lado="RRHH"]', { hasText: 'Visto bueno de Recursos Humanos el' }).waitFor({ timeout: 15000 }).catch(() => {})
   }
   const estadoA = limpio(await pagina.locator('main').textContent())
   comprobar(estadoA.includes('Validado'), 'con los dos vistos, el primero queda «Validado»')
@@ -333,7 +333,7 @@ let numeroPlanilla = null
   const { pagina, contexto } = await entrar(CUENTAS.gerencia)
   await pagina.goto(`${BASE}/reportes-diarios/${idB2}`, { waitUntil: 'networkidle' })
   await pagina.locator('[data-validar="GERENCIA"]').click()
-  await pagina.locator('[data-lado="GERENCIA"]', { hasText: 'Visto bueno el' }).waitFor({ timeout: 15000 }).catch(() => {})
+  await pagina.locator('[data-lado="GERENCIA"]', { hasText: 'Visto bueno de Gerencia el' }).waitFor({ timeout: 15000 }).catch(() => {})
   await contexto.close()
 }
 {
@@ -532,8 +532,8 @@ let numeroPlanilla = null
 // ------------------------------------ 9. Gerencia consulta; los demás no entran
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.gerencia)
-  // Desde el menú de Gerencia del 15/10 (decisión 17) la planilla no está en su menú: la abre por su dirección.
-  comprobar((await pagina.locator('nav a[href="/planilla-diaria"]').count()) === 0, 'el menú de Gerencia ya no trae «Planilla diaria»: la abre por su dirección')
+  // Desde el 25/11 Gerencia ve en su menú todo lo que consulta: la planilla, en el grupo de Recursos Humanos.
+  comprobar((await pagina.locator('nav [data-grupo="Recursos Humanos"] a[href="/planilla-diaria"]').count()) === 1, 'el menú de Gerencia trae «Planilla diaria» en Recursos Humanos')
   await pagina.goto(`${BASE}/planilla-diaria/${idPlanilla}`, { waitUntil: 'networkidle' })
   const texto = limpio(await pagina.locator('main').textContent())
   comprobar(texto.includes(elena) && texto.includes('S/ 105.00'), 'Gerencia ve la planilla con lo que se pagó')

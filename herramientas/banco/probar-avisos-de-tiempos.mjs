@@ -2,8 +2,10 @@
  * Los avisos de los tiempos de entrega (migración 20261126315000), mirados en
  * la campana con la cuenta de cada puesto (nunca ADMIN):
  *
- *   1. Se siembra el código AVI_UNO con una etapa por vencer y una vencida en
- *      Producción, y se corre la revisión diaria como la correría pg_cron.
+ *   1. Se corre la revisión diaria como la correría pg_cron, para que los
+ *      códigos que ya hay en la base queden avisados; se siembra AVI_UNO, con una
+ *      etapa por vencer y una vencida en Producción, y se vuelve a correr: avisa
+ *      eso, una vez cada cosa, y no repite lo demás.
  *   2. RR. HH. ve los dos avisos en la campana y el de la vencida la lleva al
  *      detalle del código (1440 y 390).
  *   3. El supervisor de Producción los ve y el aviso lo lleva a «Planos».
@@ -47,6 +49,15 @@ function sql(texto) {
 }
 
 // ------------------------------------------------------------------ La siembra y la revisión
+// Como pg_cron: sin sesión, el laborable de hoy o el siguiente.
+const revisar = () => sql(`select string_agg(tipo || '=' || avisos, ',' order by tipo) from public.revisar_tiempos_de_entrega(public.sumar_dias_habiles(current_date, 0))`)
+// La base recién preparada trae códigos que vencen estos días y nadie revisó todavía: se avisan
+// antes de sembrar, y lo que se cuenta después es solo lo de la prueba. Que no sea la primera corrida
+// de los avisos de entrega (esa junta las ya vencidas en un solo aviso, lo prueba el check 477): un
+// aviso viejo anotado.
+sql(`insert into public.tiempos_entrega_avisos (codigo, tipo, fin_plan, fecha)
+     values ('AVI_PREVIO', 'ENTREGA_POR_VENCER', date '2026-01-02', date '2026-01-02') on conflict do nothing`)
+console.log(`     lo que ya había: ${revisar()}`)
 sql(`
 do $$
 declare
@@ -56,10 +67,6 @@ begin
   if v_dis is null then raise exception 'Faltan las cuentas locales: corre preparar.sh'; end if;
   delete from public.notificaciones where titulo like '%AVI_UNO%' or titulo like '%AVI_ENT%';
   delete from public.tiempos_entrega_avisos where codigo = 'AVI_ENT';
-  -- Que no sea la primera corrida de los avisos de entrega (esa junta las ya
-  -- vencidas en un solo aviso, lo prueba el check 477): un aviso viejo anotado.
-  insert into public.tiempos_entrega_avisos (codigo, tipo, fin_plan, fecha)
-  values ('AVI_PREVIO', 'ENTREGA_POR_VENCER', date '2026-01-02', date '2026-01-02') on conflict do nothing;
   delete from public.tiempos_entrega_avisos a using public.codigo_etapas e where e.id = a.etapa_id and e.codigo_interno = 'AVI_UNO';
   update public.codigo_etapas set quitada_en = now(), quitada_por = v_dis where codigo_interno = 'AVI_UNO' and quitada_en is null;
   insert into public.codigo_etapas (codigo_interno, orden, nombre, area_id, fin_plan, inicio_real, creado_por) values
@@ -81,13 +88,19 @@ begin
     from public.unidades u where u.id = o.unidad_id and u.codigo_interno = 'AVI_ENT';
 end $$;
 `)
-// Como pg_cron: sin sesión, el laborable de hoy o el siguiente.
-const resultado = sql(`select string_agg(tipo || '=' || avisos, ',' order by tipo) from public.revisar_tiempos_de_entrega(public.sumar_dias_habiles(current_date, 0))`)
+const resultado = revisar()
 console.log(`     revisión: ${resultado}`)
-comprobar(/(^|,)POR_VENCER=1/.test(resultado) && /(^|,)VENCIDA=1/.test(resultado), 'la revisión avisa la etapa por vencer y la vencida de AVI_UNO')
-comprobar(/ENTREGA_VENCIDA=1/.test(resultado), 'la revisión avisa la entrega vencida de AVI_ENT')
+comprobar(/(^|,)POR_VENCER=1(,|$)/.test(resultado) && /(^|,)VENCIDA=1(,|$)/.test(resultado), 'la revisión avisa la etapa por vencer y la vencida de AVI_UNO')
+comprobar(/(^|,)ENTREGA_VENCIDA=1(,|$)/.test(resultado), 'la revisión avisa la entrega vencida de AVI_ENT')
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+
+/** La red quieta, a lo sumo diez segundos: con Next 16 una precarga abandonada la deja «abierta» para siempre. */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
 
 async function entrar(correo, ancho = 1440, alto = 900) {
   const contexto = await navegador.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: 2 })
@@ -97,7 +110,7 @@ async function entrar(correo, ancho = 1440, alto = 900) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(String(e).slice(0, 300)))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -120,7 +133,7 @@ const deAvi = async (panel) => (await panel.innerText()).replace(/\s+/g, ' ')
 // ------------------------------------------------------------------ 1. RR. HH., 1440
 {
   const { pagina, contexto, errores } = await entrar('rrhh.local@metalwork.test')
-  await pagina.goto(`${BASE}/rrhh/tiempos-de-entrega`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/rrhh/tiempos-de-entrega')
   const revision = pagina.locator('[data-revision-avisos]')
   comprobar(
     (await revision.getAttribute('data-revision-avisos')) !== '' && /la última revisión fue el/.test(await revision.innerText()),
@@ -142,7 +155,7 @@ const deAvi = async (panel) => (await panel.innerText()).replace(/\s+/g, ' ')
 // ------------------------------------------------------------------ 2. RR. HH., teléfono
 {
   const { pagina, contexto } = await entrar('rrhh.local@metalwork.test', 390, 844)
-  await pagina.goto(`${BASE}/rrhh/tiempos-de-entrega`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/rrhh/tiempos-de-entrega')
   const panel = await abrirCampana(pagina)
   comprobar((await deAvi(panel)).includes('Por vencer: AVI_UNO'), 'en el teléfono la campana muestra el aviso')
   const desborde = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

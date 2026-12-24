@@ -61,6 +61,11 @@ returns table (situacion text, desde timestamptz, dias integer, numeros text) la
   select d.situacion, d.desde, d.dias, d.numeros from public.documentos_de_las_compras() d
    where d.compra = pg_temp.id(p_compra) and d.documento = p_documento;
 $$;
+-- Los números de un documento, por su nombre: para comparar lo que ven dos puestos sin que
+-- importe cuál de dos operaciones del mismo día sale primero.
+create or replace function pg_temp.en_orden(p_numeros text) returns text language sql as $$
+  select string_agg(n, ', ' order by n) from unnest(string_to_array(p_numeros, ', ')) n;
+$$;
 create or replace function pg_temp.pagar(p_os text, p_pago text, p_monto numeric, p_destino text) returns uuid language plpgsql as $$
 declare v_ruta text := pg_temp.id(p_os) || '/' || gen_random_uuid() || '.pdf';
 begin
@@ -273,7 +278,8 @@ reset role;
 select pg_temp.como('contabilidad');
 set local role authenticated;
 do $$ begin
-  perform test.afirmar((select situacion = 'ESTA' and dias is null and numeros = 'OP-473-p2, OP-473-p3' from pg_temp.doc('os', 'DETRACCION')),
+  -- Las dos son de hoy y la función las ordena por su fecha: cualquiera puede salir primero.
+  perform test.afirmar((select situacion = 'ESTA' and dias is null and numeros in ('OP-473-p2, OP-473-p3', 'OP-473-p3, OP-473-p2') from pg_temp.doc('os', 'DETRACCION')),
     'depositada entera, está, con sus dos operaciones');
 end $$;
 reset role;
@@ -293,7 +299,7 @@ do $$ begin
 end $$;
 -- Lo que ve Contabilidad de estas tres órdenes, para comparar con los demás puestos.
 select set_config('prueba.visto', (
-  select string_agg(format('%s:%s:%s:%s:%s', d.compra, d.documento, d.situacion, d.dias, d.numeros), '|' order by d.compra, d.documento)
+  select string_agg(format('%s:%s:%s:%s:%s', d.compra, d.documento, d.situacion, d.dias, pg_temp.en_orden(d.numeros)), '|' order by d.compra, d.documento)
     from public.documentos_de_las_compras() d where d.compra in (pg_temp.id('oc'), pg_temp.id('os'), pg_temp.id('sin'))), true);
 reset role;
 
@@ -779,7 +785,7 @@ begin
   foreach v in array array['comprador', 'tesoreria', 'gerente'] loop
     perform pg_temp.como(v);
     set local role authenticated;
-    select string_agg(format('%s:%s:%s:%s:%s', d.compra, d.documento, d.situacion, d.dias, d.numeros), '|' order by d.compra, d.documento)
+    select string_agg(format('%s:%s:%s:%s:%s', d.compra, d.documento, d.situacion, d.dias, pg_temp.en_orden(d.numeros)), '|' order by d.compra, d.documento)
       into v_visto
       from public.documentos_de_las_compras() d where d.compra in (pg_temp.id('oc'), pg_temp.id('os'), pg_temp.id('sin'));
     reset role;

@@ -21,7 +21,7 @@ if (!ANON || !CLAVE) {
   console.error('Faltan BANCO_CLAVE y NEXT_PUBLIC_SUPABASE_ANON_KEY.')
   process.exit(1)
 }
-const base = new pg.Client({ host: '/tmp', port: 5433, user: 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
+const base = new pg.Client({ host: process.env.PGHOST ?? '/tmp', port: Number(process.env.PGPORT ?? 5433), user: process.env.PGUSER ?? 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
 await base.connect()
 const { rows: [foto] } = await base.query("select o.name from storage.objects o join registro_vehiculo_fotos f on f.ruta = o.name where o.bucket_id = 'fotos-vehiculos' limit 1")
 const { rows: [planilla] } = await base.query("select name from storage.objects where bucket_id = 'planilla-diaria' limit 1")

@@ -11,7 +11,7 @@
  *      borde rojo (decisión 6: anular, quitar, dar de baja y borrar van sin
  *      borde y al final; «Rechazar» y «No autorizar» son decisiones y lo
  *      conservan).
- *   2. Clientes con Ventas a 1024: ubicación, unidades y órdenes bajan bajo el
+ *   2. Clientes con Ventas a 1024: ubicación, vehículos y órdenes bajan bajo el
  *      nombre; desde 1280 tienen su columna.
  *   3. Atención de requerimientos con Logística: «Por comprar» a 390 es una
  *      lista con el RQ y el código bajo el insumo; entre 768 y 1279 la columna de
@@ -23,11 +23,15 @@
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), BANCO_CHROMIUM,
  * PUESTOS (separados por coma; por omisión los veintiuno del banco),
- * ANCHOS (1440,1024,390) y OSCURO (390; vacío para no mirarlo).
+ * ANCHOS (1440,1024,390), OSCURO (390; vacío para no mirarlo) y A_LA_VEZ
+ * (cuántas vueltas del punto 1 van juntas; 4 por omisión). Entero son más de
+ * mil pantallas: con cuatro a la vez, unos diez minutos en el banco.
  */
 import { existsSync } from 'node:fs'
 
 import { chromium } from 'playwright-core'
+
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -47,6 +51,8 @@ const PUESTOS = (
   .filter(Boolean)
 const ANCHOS = (process.env.ANCHOS ?? '1440,1024,390').split(',').map(Number)
 const OSCURO = (process.env.OSCURO ?? '390').split(',').filter(Boolean).map(Number)
+/** El punto 1 son ochenta y cuatro vueltas independientes: una detrás de otra no terminan en veinte minutos. */
+const A_LA_VEZ = Math.max(1, Number(process.env.A_LA_VEZ ?? 4))
 const ALTOS = { 1440: 900, 1366: 768, 1280: 800, 1024: 768, 768: 1024, 390: 844 }
 /** Botones que pueden llevar el borde rojo: son decisiones, no lo de una vez (decisión 6). */
 const ROJOS_PERMITIDOS = /^(Rechazar|No autorizar|Dejarla sin nadie)/
@@ -69,7 +75,7 @@ async function entrar(puesto, ancho, tema = 'light') {
     if (m.type() === 'error' && !/_next\/hmr|WebSocket/.test(m.text())) errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(`pageerror ${e.message.slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', `${puesto}.local@metalwork.test`)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -81,7 +87,7 @@ async function entrar(puesto, ancho, tema = 'light') {
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle', timeout: 120000 })
+  await abrir(pagina, `${BASE}${ruta}`)
   await pagina.waitForSelector('main', { timeout: 60000 })
 }
 
@@ -152,55 +158,64 @@ const medir = (pagina) =>
 try {
   // ---------------------------------------------------------------- 1. El menú de cada puesto
   console.log('\n1. El menú de cada puesto, claro y oscuro')
+  const pendientes = []
   for (const puesto of PUESTOS) {
     const rutas = await menuDe(puesto)
-    console.log(`\n${puesto}: ${rutas.length} pantallas`)
-    const vueltas = [...ANCHOS.map((a) => [a, 'light']), ...OSCURO.map((a) => [a, 'dark'])]
-    for (const [ancho, tema] of vueltas) {
-      const { pagina, contexto, errores } = await entrar(puesto, ancho, tema)
-      const malas = []
-      for (const ruta of rutas) {
-        errores.length = 0
-        const donde = `${ruta} ${ancho}${tema === 'dark' ? ' oscuro' : ''}`
-        try {
-          await ir(pagina, ruta)
-        } catch (e) {
-          malas.push(`${donde}: no abrió (${String(e.message).split('\n')[0].slice(0, 80)})`)
-          continue
-        }
-        const m = await medir(pagina)
-        const rojos = m.rojos.filter((t) => !ROJOS_PERMITIDOS.test(t))
-        const que = [
-          m.seSale > 0 && `la página se sale ${m.seSale} px`,
-          m.tablas.length && `una tabla se sale ${m.tablas.join(', ')} px`,
-          m.chicas.length && `${m.chicas.length} letras de menos de 12 px (${m.chicas.slice(0, 2).join(' ')})`,
-          m.bajos.length && `${m.bajos.length} textos con poco contraste (${m.bajos.slice(0, 2).join(' ')})`,
-          rojos.length && `${rojos.length} botones con el borde rojo (${[...new Set(rojos)].slice(0, 3).join(', ')})`,
-          errores.length && `errores de consola (${errores[0].slice(0, 100)})`,
-        ].filter(Boolean)
-        if (que.length) malas.push(`${donde}: ${que.join('; ')}`)
-      }
-      comprobar(malas.length === 0, `${puesto} a ${ancho}${tema === 'dark' ? ' en tema oscuro' : ''}: ${rutas.length} pantallas en orden${malas.length ? `; no: ${malas.join(' | ')}` : ''}`)
-      await contexto.close()
-    }
+    console.log(`${puesto}: ${rutas.length} pantallas`)
+    for (const [ancho, tema] of [...ANCHOS.map((a) => [a, 'light']), ...OSCURO.map((a) => [a, 'dark'])]) pendientes.push({ puesto, rutas, ancho, tema })
   }
+
+  /** Una vuelta: el menú entero de un puesto, en un ancho y un tema, con su propia sesión. */
+  async function vuelta({ puesto, rutas, ancho, tema }) {
+    const { pagina, contexto, errores } = await entrar(puesto, ancho, tema)
+    const malas = []
+    for (const ruta of rutas) {
+      errores.length = 0
+      const donde = `${ruta} ${ancho}${tema === 'dark' ? ' oscuro' : ''}`
+      try {
+        await ir(pagina, ruta)
+      } catch (e) {
+        malas.push(`${donde}: no abrió (${String(e.message).split('\n')[0].slice(0, 80)})`)
+        continue
+      }
+      const m = await medir(pagina)
+      const rojos = m.rojos.filter((t) => !ROJOS_PERMITIDOS.test(t))
+      const que = [
+        m.seSale > 0 && `la página se sale ${m.seSale} px`,
+        m.tablas.length && `una tabla se sale ${m.tablas.join(', ')} px`,
+        m.chicas.length && `${m.chicas.length} letras de menos de 12 px (${m.chicas.slice(0, 2).join(' ')})`,
+        m.bajos.length && `${m.bajos.length} textos con poco contraste (${m.bajos.slice(0, 2).join(' ')})`,
+        rojos.length && `${rojos.length} botones con el borde rojo (${[...new Set(rojos)].slice(0, 3).join(', ')})`,
+        errores.length && `errores de consola (${errores[0].slice(0, 100)})`,
+      ].filter(Boolean)
+      if (que.length) malas.push(`${donde}: ${que.join('; ')}`)
+    }
+    comprobar(malas.length === 0, `${puesto} a ${ancho}${tema === 'dark' ? ' en tema oscuro' : ''}: ${rutas.length} pantallas en orden${malas.length ? `; no: ${malas.join(' | ')}` : ''}`)
+    await contexto.close()
+  }
+  const hechas = pendientes.length
+  await Promise.all(Array.from({ length: A_LA_VEZ }, async () => {
+    for (let v = pendientes.shift(); v; v = pendientes.shift()) await vuelta(v)
+  }))
+  console.log(`${hechas} vueltas.`)
 
   // ---------------------------------------------------------------- 2. Clientes
   console.log('\n2. Clientes con Ventas')
   for (const ancho of [1440, 1024, 768]) {
     const { pagina, contexto } = await entrar('ventas', ancho)
     await ir(pagina, '/clientes')
+    // «Vehículos» desde #384 (el histórico de clientes, 2026-12-12); antes decía «unidades».
     const r = await pagina.evaluate(() => {
       const vis = (e) => e.getBoundingClientRect().height > 0
       const ths = [...document.querySelectorAll('main thead th')].filter(vis).map((t) => t.textContent.trim())
       const lineas = [...document.querySelectorAll('main [data-ubicacion-en-fila]')]
       const filas = document.querySelectorAll('main tbody > tr').length
-      return { ths, filas, vistas: lineas.filter(vis).length, conTexto: lineas.filter((l) => /\d\u00a0(unidad|unidades)/.test(l.textContent)).length }
+      return { ths, filas, vistas: lineas.filter(vis).length, conTexto: lineas.filter((l) => /\d\u00a0vehículos?\b/.test(l.textContent)).length }
     })
     if (ancho >= 1280) {
-      comprobar(r.ths.includes('Ubicación') && r.ths.includes('Órdenes') && r.vistas === 0, `Clientes ${ancho}: ubicación, unidades y órdenes en su columna (${r.ths.join(' | ')})`)
+      comprobar(r.ths.includes('Ubicación') && r.ths.includes('Vehículos') && r.ths.includes('Órdenes') && r.vistas === 0, `Clientes ${ancho}: ubicación, vehículos y órdenes en su columna (${r.ths.join(' | ')})`)
     } else {
-      comprobar(!r.ths.includes('Ubicación') && r.vistas === r.filas && r.conTexto === r.filas && r.filas > 0, `Clientes ${ancho}: ubicación, unidades y órdenes bajo el nombre (${r.vistas} de ${r.filas})`)
+      comprobar(!r.ths.includes('Ubicación') && r.vistas === r.filas && r.conTexto === r.filas && r.filas > 0, `Clientes ${ancho}: ubicación, vehículos y órdenes bajo el nombre (${r.vistas} de ${r.filas}, ${r.conTexto} con su cuenta)`)
     }
     await contexto.close()
   }

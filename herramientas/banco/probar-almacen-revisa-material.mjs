@@ -77,7 +77,16 @@ async function entrar(correo, viewport = { width: 1440, height: 900 }) {
   return { pagina, contexto, errores }
 }
 
+/** La red quieta, a lo sumo diez segundos: con Next 16 una precarga abandonada la deja «abierta» para siempre. */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+
 // --- 0. Logística da de alta cuatro materiales (con su pantalla, como en la vida real) --
+// En la unidad que más materiales con existencias tiene: el paso 6 une uno al que ya existía, y
+// solo se une a uno de su misma unidad. La primera de la lista (Caja) no tiene ninguno.
+const { rows: [unidadConExistencias] } = await base.query(
+  `select m.unidad_medida_id as id from public.materiales m join public.v_existencias_materiales v on v.material_id = m.id
+    where m.activo and not m.revision_almacen_pendiente group by 1 order by count(*) desc, 1 limit 1`)
+if (!unidadConExistencias) throw new Error('El banco no tiene ningún material con existencias: corre preparar.sh.')
 const log = await entrar('logistica.local@metalwork.test')
 await log.pagina.goto(`${BASE}/compras/ordenes`)
 for (const nombre of [nombreA, nombreB, nombreC, nombreD]) {
@@ -86,7 +95,7 @@ for (const nombre of [nombreA, nombreB, nombreC, nombreD]) {
   await v.waitFor()
   await v.getByLabel('Nombre').fill(nombre)
   await v.getByLabel('Categoría').selectOption({ index: 1 })
-  await v.getByLabel('Unidad').selectOption({ index: 1 })
+  await v.getByLabel('Unidad').selectOption(unidadConExistencias.id)
   await v.getByRole('button', { name: 'Dar de alta el material' }).click()
   await v.waitFor({ state: 'detached', timeout: 15000 })
 }
@@ -129,7 +138,7 @@ await alm.pagina.goto(`${BASE}/almacen/kardex#materiales-por-revisar`)
 const tarjeta = alm.pagina.locator('#materiales-por-revisar')
 await tarjeta.waitFor()
 // La captura de Playwright escribe un estilo en los campos (caret-color); si cae antes de que React termine de hidratar, lo ve como un cambio.
-await alm.pagina.waitForLoadState('networkidle')
+await quieta(alm.pagina)
 const bloque = (nombre) => tarjeta.locator('section', { has: alm.pagina.getByRole('heading', { name: nombre, exact: true }) })
 comprobar((await bloque(nombreA).count()) === 1 && (await bloque(nombreD).count()) === 1, 'Almacén ve los materiales que Logística dio de alta, cada uno en su bloque')
 comprobar((await bloque(nombreA).getByRole('textbox').count()) === 0 && (await bloque(nombreA).getByRole('button', { name: 'Confirmar tal cual' }).count()) === 1,
@@ -181,7 +190,7 @@ await bC.waitFor()
 await bC.getByRole('button', { name: 'Corregir' }).click()
 comprobar(await bC.getByRole('combobox', { name: /^Unidad/ }).isDisabled() && !(await bC.getByLabel('Nombre').isDisabled()) && !(await bC.getByRole('textbox', { name: /^Código/ }).isDisabled()),
   'con movimientos, la unidad no se toca y el nombre y el código sí')
-await alm.pagina.waitForLoadState('networkidle')
+await quieta(alm.pagina)
 await bC.screenshot({ path: join(CAPTURAS, 'almacen-material-ya-movido-1440.png') })
 await bC.getByRole('textbox', { name: /^Código/ }).fill(`MP-MOV-${sello}`)
 await bC.getByRole('button', { name: 'Guardar y confirmar' }).click()
@@ -220,7 +229,7 @@ await alm.contexto.close()
 for (const [correo, texto] of [['logistica.local@metalwork.test', 'Logística'], ['administracion.local@metalwork.test', 'Administración']]) {
   const otro = await entrar(correo)
   await otro.pagina.goto(`${BASE}/almacen/kardex`).catch(() => {})
-  await otro.pagina.waitForLoadState('networkidle')
+  await quieta(otro.pagina)
   comprobar((await otro.pagina.locator('#materiales-por-revisar').count()) === 0 && otro.pagina.url().includes('/sin-permiso'),
     `${texto} no entra al kardex ni ve «Materiales por revisar»`)
   await otro.contexto.close()
@@ -232,7 +241,7 @@ const tel = await entrar('almacen.local@metalwork.test', { width: 390, height: 8
 await tel.pagina.goto(`${BASE}/almacen/kardex#materiales-por-revisar`)
 const t = tel.pagina.locator('#materiales-por-revisar')
 await t.waitFor()
-await tel.pagina.waitForLoadState('networkidle')
+await quieta(tel.pagina)
 const cabecera = await t.getByRole('heading', { name: /Materiales por revisar/ }).boundingBox()
 comprobar(cabecera !== null && cabecera.y > 50, `al llegar por el aviso, el título de la tarjeta no queda tapado por la barra (a ${Math.round(cabecera?.y ?? 0)} px)`)
 await tel.pagina.screenshot({ path: join(CAPTURAS, 'almacen-materiales-por-revisar-390.png') })

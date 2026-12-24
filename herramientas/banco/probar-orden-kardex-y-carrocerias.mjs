@@ -30,6 +30,8 @@
  */
 import { chromium } from 'playwright-core'
 
+import { abrir } from './red-quieta.mjs'
+
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
@@ -55,7 +57,7 @@ async function entrar(puesto, tamano) {
   const errores = []
   pagina.on('console', (m) => { if (m.type() === 'error') errores.push(m.text().slice(0, 300)) })
   pagina.on('pageerror', (e) => errores.push(`pageerror ${e.message.slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', `${puesto}.local@metalwork.test`)
   await pagina.fill('input[type="password"]', CLAVE)
   await pagina.click('button[type="submit"]')
@@ -68,7 +70,7 @@ const desborde = (pagina) => pagina.evaluate(() => document.documentElement.scro
 for (const tamano of [TELEFONO, MONITOR]) {
   console.log(`\nKardex como Almacén, ${tamano.width} px`)
   const { pagina, contexto, errores } = await entrar('almacen', tamano)
-  await pagina.goto(`${BASE}/almacen/kardex`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/almacen/kardex`)
 
   const arriba = async (selector) => Math.round((await pagina.locator(selector).first().boundingBox())?.y ?? -1)
   const alturas = [
@@ -100,14 +102,30 @@ for (const tamano of [TELEFONO, MONITOR]) {
   await pagina.waitForURL(/almacen=ACCESORIOS/, { timeout: 15000 }).catch(() => {})
   comprobar(/almacen=ACCESORIOS/.test(pagina.url()), 'tocar la tarjeta filtra por ese almacén')
   await pagina.waitForTimeout(600)
-  const consulta = await pagina.evaluate(() => Math.round(document.getElementById('consulta').getBoundingClientRect().top))
-  comprobar(consulta >= 0 && consulta < 200, 'y la vista queda en el tablero y los filtros, no arriba', String(consulta))
+  // Arriba del todo, o tan arriba como deja la página: la demostración no tiene
+  // materiales en Accesorios y a 1440, filtrada, la página termina antes. Bajar
+  // hasta el fondo con el tablero a la vista es haber bajado; quedarse en cero, no.
+  const donde = () => pagina.evaluate(() => {
+    const maximo = document.documentElement.scrollHeight - window.innerHeight
+    return { consulta: Math.round(document.getElementById('consulta').getBoundingClientRect().top), bajado: Math.round(window.scrollY), alFondo: window.scrollY >= maximo - 1, alto: window.innerHeight }
+  })
+  const enSuSitio = (v) => v.bajado > 0 && v.consulta >= 0 && (v.consulta < 200 || (v.alFondo && v.consulta < v.alto / 2))
+  const vista = await donde()
+  comprobar(enSuSitio(vista), 'y la vista queda en el tablero y los filtros, no arriba', JSON.stringify(vista))
   comprobar((await tarjeta.locator('a').getAttribute('aria-current')) === 'page', 'y queda marcada como la actual')
   comprobar(await pagina.locator('h2', { hasText: /Historial de / }).isVisible(), 'el historial dice de qué almacén es')
   await tarjeta.locator('a').focus()
   await pagina.keyboard.press('Enter')
   await pagina.waitForURL((u) => !u.search.includes('almacen='), { timeout: 15000 }).catch(() => {})
   comprobar(!/almacen=/.test(pagina.url()), 'con el teclado, Enter en la marcada quita el filtro')
+
+  // Con historial de sobra (Consumibles es el almacén que más mueve) no hay fondo que valga: el tablero queda arriba.
+  await pagina.locator('[data-almacen="CONSUMIBLES"] a').click()
+  await pagina.waitForURL(/almacen=CONSUMIBLES/, { timeout: 15000 }).catch(() => {})
+  await pagina.waitForTimeout(600)
+  const conHistorial = await donde()
+  comprobar(/almacen=CONSUMIBLES/.test(pagina.url()) && conHistorial.bajado > 0 && conHistorial.consulta >= 0 && conHistorial.consulta < 200,
+    'con un almacén que sí tiene historial, el tablero queda arriba de la vista', JSON.stringify(conHistorial))
 
   await pagina.getByRole('button', { name: 'Registrar ingreso' }).click()
   comprobar(await pagina.getByRole('dialog').first().isVisible().catch(() => false), '«Registrar ingreso» abre su ventana')
@@ -122,7 +140,7 @@ for (const [puesto, esperados] of [['diseno', ['Editar', 'Medidas', 'Desactivar'
   for (const tamano of [TELEFONO, MONITOR]) {
     console.log(`\nCarrocerías como ${puesto}, ${tamano.width} px`)
     const { pagina, contexto, errores } = await entrar(puesto, tamano)
-    await pagina.goto(`${BASE}/carrocerias`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/carrocerias`)
     const fila = pagina.locator('tbody tr').first()
     const botones = await fila.locator('button').evaluateAll((bs) => bs
       .map((b) => ({ texto: b.textContent.trim(), caja: b.getBoundingClientRect() }))
@@ -164,7 +182,7 @@ for (const [puesto, esperados] of [['diseno', ['Editar', 'Medidas', 'Desactivar'
     const malos = []
     for (const ancho of [640, 768, 900, 1024, 1180, 1280, 1366]) {
       await pagina.setViewportSize({ width: ancho, height: 900 })
-      await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+      await abrir(pagina, `${BASE}${ruta}`)
       const m = await pagina.evaluate(() => {
         const caja = document.querySelector('.tabla-con-corte')
         const borde = caja.getBoundingClientRect().right

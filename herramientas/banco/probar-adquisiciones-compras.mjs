@@ -3,8 +3,8 @@
  * 20261020170000 y 20261020171000), con la cuenta de cada puesto (nunca ADMIN):
  *
  *   1. Contabilidad ve una fila por OC y por OS, cada una con su RQ, su
- *      aprobación, sus documentos y si se pagó; el buscador y los filtros
- *      cuentan bien; Gestión de compras no está en su menú y por la dirección
+ *      aprobación, sus documentos (y los que faltan) y si se pagó; el buscador y
+ *      los filtros cuentan bien; Gestión de compras no está en su menú y por la dirección
  *      la rechaza.
  *   2. Contabilidad carga la guía de remisión de la OC programada desde su fila
  *      (con clic, en la ventana) y el PDF queda en la base; la abre, la anula
@@ -197,6 +197,8 @@ const errores = []
  */
 let cortando = false
 
+/** La red quieta, a lo sumo diez segundos: con Next 16 una precarga abandonada la deja «abierta» para siempre. */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
 async function entrar(puesto, viewport = { width: 1280, height: 900 }) {
   const correo = CUENTAS[puesto]
   const contexto = await navegador.newContext({ viewport, timezoneId: 'America/Lima' })
@@ -205,7 +207,8 @@ async function entrar(puesto, viewport = { width: 1280, height: 900 }) {
     if (cortando && /net::ERR_FAILED|status of 400/.test(m.text())) return
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${puesto}: ${m.text().slice(0, 300)}`)
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'load' })
+  await quieta(pagina)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -213,11 +216,14 @@ async function entrar(puesto, viewport = { width: 1280, height: 900 }) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
-const menu = async (pagina) => (await pagina.locator('nav[aria-label="Menú principal"] a').allTextContents()).map((t) => limpio(t).replace(/\d+\+?$/, ''))
-const ir = (pagina, ruta) => pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+const menu = async (pagina) => (await pagina.locator('nav[aria-label="Menú principal"] a').allTextContents()).map((t) => limpio(t).replace(/(\d+\+?|···)$/, ''))
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
 const buscar = `q=${SUFIJO}`
 const fila = (pagina, id) => pagina.locator(`tbody tr[data-orden="${id.startsWith('QA-OS') ? id : nombre(id)}"]`)
 const columna = async (tr, n) => limpio(await tr.locator('td').nth(n).innerText())
@@ -276,7 +282,10 @@ const rechaza = async (pagina, ruta) => {
   const arriba = limpio(await pagina.locator('main').innerText())
   comprobar(/(Una guía|\d+ guías) de remisión por cargar/.test(arriba), 'arriba le dice cuántas guías tiene por cargar')
   const situaciones = (await pagina.locator('[role="group"][aria-label="En qué van"] a').allTextContents()).map(limpio)
-  comprobar(situaciones[1]?.startsWith('Incompletas') && situaciones[2]?.startsWith('Guía por cargar'), `y «Guía por cargar» va detrás de «Incompletas» (${situaciones.join(' | ')})`)
+  // Lo suyo va delante de lo demás: «Incompletas», que nació con los documentos que faltan en cada
+  // compra (migración 20261126480000, plan 10), y la guía, que es lo que espera el conductor.
+  comprobar(/^Todas/.test(situaciones[0] ?? '') && /^Incompletas/.test(situaciones[1] ?? '') && /^Guía por cargar \(1\)$/.test(situaciones[2] ?? ''),
+    `y sus filtros van primero: «Incompletas» y «Guía por cargar» (${situaciones.join(' | ')})`)
 
   const oc2 = fila(pagina, oc[1])
   const origen = await columna(oc2, 1)
@@ -297,7 +306,8 @@ const rechaza = async (pagina, ruta) => {
   const docs4 = await columna(fila(pagina, oc[3]), 5)
   comprobar(docs4.includes('Falta la boleta, nota de venta o recibo'), `la OC con boleta dice que falta su comprobante («${docs4}»)`)
   const docsOs = await columna(fila(pagina, `QA-OS-${SUFIJO}-1`), 5)
-  comprobar(docsOs.includes(`comprobante E001-${SUFIJO} (anotado al pagar)`), `la OS lleva el comprobante que se anotó al pagar («${docsOs}»)`)
+  // Desde la 20261126480000 no basta con el número que anotó Tesorería: la fila lo nombra y dice que falta su PDF.
+  comprobar(docsOs.includes(`Falta el PDF del comprobante E001-${SUFIJO} (anotado al pagar)`), `la OS dice el comprobante que se anotó al pagar, y que falta su PDF («${docsOs}»)`)
   const hrefVoucherOs = await fila(pagina, `QA-OS-${SUFIJO}-1`).locator('td').nth(6).getByRole('link', { name: 'Voucher' }).getAttribute('href')
   comprobar((await abrir(contexto, hrefVoucherOs)).cabeza === '%PDF-', 'y Contabilidad abre el voucher de la OS')
 
@@ -441,7 +451,7 @@ const rechaza = async (pagina, ruta) => {
     await ventana.locator('input[type="file"]').setInputFiles(pdf)
     await ventana.getByRole('button', { name: 'Adjuntar' }).click()
     await ventana.locator('[role="alert"], [role="status"]').first().waitFor({ timeout: 20000 })
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     return limpio((await ventana.locator('[role="alert"], [role="status"]').allTextContents()).join(' '))
   }
   const repetida = await adjuntar('COTIZACION')

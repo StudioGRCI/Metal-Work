@@ -5,9 +5,10 @@
  *
  *   1. El supervisor de Acabados abre «RQ por unidad»: ve las unidades con
  *      trabajo en su área (no la que ya terminó ni la que solo tiene
- *      Maestranza) y PLANTA. Desde la tarjeta de una unidad registra un RQ con
+ *      Maestranza) y, al final, el gasto operativo del área (PLANTA, migración
+ *      20261127180000). Desde la tarjeta de una unidad registra un RQ con
  *      el código y el área ya puestos, y la tarjeta lo cuenta.
- *   2. Corrige ese RQ con su justificante, y registra otro para PLANTA y lo
+ *   2. Corrige ese RQ con su justificante, y registra otro para el área y lo
  *      anula desde la lista: son suyos.
  *   3. El supervisor de Maestranza no ve las unidades de Acabados, y en «Todas
  *      las áreas» no tiene «Anular» en el RQ de Acabados.
@@ -79,6 +80,22 @@ for (const [p, c] of Object.entries(CUENTAS)) if (!usuarios[c]) throw new Error(
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
+/**
+ * La red quieta, sin colgarse: Chromium deja a veces una precarga del menú abierta
+ * para siempre y `networkidle` no llega nunca (ver probar-oc-de-varios-rq.mjs). Se
+ * espera la carga completa y, a lo sumo diez segundos, la red quieta.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, url) {
+  const respuesta = await pagina.goto(url, { waitUntil: 'load' })
+  await quieta(pagina)
+  return respuesta
+}
+async function recargar(pagina) {
+  await pagina.reload({ waitUntil: 'load' })
+  await quieta(pagina)
+}
+
 async function entrar(correo, ancho = 1280) {
   const contexto = await navegador.newContext({ viewport: { width: ancho, height: 900 } })
   const pagina = await contexto.newPage()
@@ -87,7 +104,7 @@ async function entrar(correo, ancho = 1280) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(String(e).slice(0, 300)))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -150,7 +167,7 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
   const { pagina, contexto, errores } = await entrar(CUENTAS.acb)
   const enMenu = await pagina.locator('a[href="/requerimientos/unidades"]').count()
   comprobar(enMenu > 0, 'el menú del supervisor trae «RQ por unidad»')
-  await pagina.goto(`${BASE}/requerimientos/unidades`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/requerimientos/unidades`)
   comprobar((await pagina.locator('h1').innerText()).includes('RQ por unidad'), 'abre «RQ por unidad»')
   const codigos = await tarjetas(pagina).locator('h2').allInnerTexts()
   console.log(`     unidades: ${codigos.join(', ')}`)
@@ -161,10 +178,24 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
   const t1 = tarjeta(pagina, 'BCO-ACB-01')
   comprobar((await t1.innerText()).includes('Pintura y acabado') && (await t1.innerText()).includes('En marcha'), 'la tarjeta dice su etapa de Acabados y que va en marcha')
   comprobar(!(await t1.innerText()).includes('Armado de estructura'), 'no pinta la etapa de Maestranza')
-  comprobar((await pagina.locator('h2', { hasText: /^PLANTA$/ }).count()) === 1, 'PLANTA va al final')
+  // Lo que el área usa sin ser de una unidad se titula «Gasto operativo del área» desde la migración 20261127180000.
+  const titulos = (await pagina.locator('main h2').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
+  comprobar(titulos.at(-1) === 'Gasto operativo del área PLANTA' && titulos.filter((t) => t.includes('PLANTA')).length === 1,
+    `el gasto operativo del área (PLANTA) va al final, una sola vez («${titulos.at(-1)}»)`)
   const otras = await pagina.locator('ul[aria-label="Las demás unidades del taller"] li').count()
-  const delPadron = Number((await consulta(`select count(distinct normalizar_codigo_interno(codigo_interno)) n from unidades where activo and codigo_interno is not null
-      and normalizar_codigo_interno(codigo_interno) not in ('BCO-ACB-01', 'BCO-ACB-02')
+  // Las del padrón que todavía no tienen nada en Acabados, según la base: ni una etapa sin terminar, ni un plano por
+  // recibir, ni un RQ en camino o entregado hace poco. La demostración ya trae una unidad con su etapa en Acabados.
+  const delPadron = Number((await consulta(`with acb as (select id from areas where codigo = 'ACB'), del_area as (
+        select e.codigo_interno as codigo from codigo_etapas e where e.area_id = (select id from acb) and e.quitada_en is null and e.fin_real is null
+        union
+        select p.codigo_interno from codigo_planos p where p.area_id = (select id from acb) and p.anulado_en is null
+           and (select r.recibido_en from codigo_plano_revisiones r where r.plano_id = p.id order by r.revision desc limit 1) is null
+        union
+        select normalizar_codigo_interno(r.codigo_interno) from requerimientos r where r.area_id = (select id from acb) and r.tipo = 'OPERACION'
+           and (r.estado in ('PEDIDO', 'POR_ATENDER', 'SIN_STOCK', 'EN_ATENCION', 'LISTO_EN_ALMACEN')
+                or r.estado = 'ENTREGADO' and (r.entregado_en at time zone 'America/Lima')::date >= (now() at time zone 'America/Lima')::date - 7))
+     select count(distinct normalizar_codigo_interno(codigo_interno)) n from unidades where activo and codigo_interno is not null
+      and normalizar_codigo_interno(codigo_interno) not in (select normalizar_codigo_interno(codigo) from del_area)
       and not exists (select 1 from codigo_interno_cierres k where k.codigo = normalizar_codigo_interno(codigo_interno) and k.reabierto_en is null)`))[0].n)
   comprobar(otras === delPadron && otras > 0, `las demás unidades del taller, para pedir aunque Diseño no cargue nada (${otras} de ${delPadron} en el padrón)`)
   const lista = pagina.locator('ul[aria-label="Las demás unidades del taller"]')
@@ -188,7 +219,7 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
   await consulta(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', json_build_object('sub', $1, 'role', 'authenticated')::text, false)`, [usuarios[CUENTAS.acb]])
   await consulta(`select public.anular_requerimiento((select id from public.requerimientos where numero = $1), 'Prueba del banco: se deja como estaba.')`, [numeroPad])
   await consulta(`select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)`)
-  await pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(pagina)
   await pagina.screenshot({ path: join(carpeta, '1-unidades-acabados.png'), fullPage: true })
 
   const antes = Number((await consulta(`select count(*) n from requerimientos where codigo_interno = 'BCO-ACB-01'`))[0].n)
@@ -219,7 +250,7 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
   await pagina.screenshot({ path: join(carpeta, '3-unidad-con-su-rq.png'), fullPage: true })
 
   // ---------------------------------------------- Lo corrige con su justificante: es suyo
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/requerimientos`)
   await pagina.getByRole('button', { name: `Corregir el requerimiento ${numero}` }).click()
   const corr = pagina.locator('[role="dialog"]')
   await corr.locator('[id^="rq-corr-cant-"]').first().fill('3')
@@ -234,14 +265,15 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
        from requerimientos r join requerimiento_lineas l on l.requerimiento_id = r.id where r.numero = $1`, [numero])
   comprobar(corregido?.n === 3 && corregido?.correcciones === 1 && corregido?.archivos === 1,
     `el supervisor corrigió su ${numero} con su justificante subido (${JSON.stringify(corregido)})`)
-  await pagina.goto(`${BASE}/requerimientos/unidades`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/requerimientos/unidades`)
 
   // ---------------------------------------------- 2. PLANTA, y lo anula porque es suyo
   await pagina.getByRole('button', { name: 'Nuevo RQ para PLANTA' }).click()
   const avisoPlanta = await registrar(pagina, `Lijas para retoques del área ${sello}`, 5)
   const numeroPlanta = (avisoPlanta.match(/RQ-\d{4}-\d{4}/) ?? [''])[0]
-  comprobar(Boolean(numeroPlanta), `PLANTA registrado: ${numeroPlanta}`)
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  const [delArea] = await consulta(`select codigo_interno, para_el_area from requerimientos where numero = $1`, [numeroPlanta])
+  comprobar(delArea?.codigo_interno === 'PLANTA' && delArea?.para_el_area === true, `PLANTA registrado, como gasto operativo del área: ${numeroPlanta} (${JSON.stringify(delArea)})`)
+  await ir(pagina, `${BASE}/requerimientos`)
   const pestanas = await pagina.locator('nav[aria-label="Requerimiento"] a').allInnerTexts()
   comprobar(pestanas[0]?.startsWith('Por unidad'), `la lista tiene la pestaña «Por unidad» primero (${pestanas.join(' | ')})`)
   const delPlanta = pagina.locator(`[data-rq="${numeroPlanta}"]`)
@@ -256,7 +288,7 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
 
   // En el teléfono, la misma pantalla.
   await pagina.setViewportSize({ width: 390, height: 844 })
-  await pagina.goto(`${BASE}/requerimientos/unidades`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/requerimientos/unidades`)
   const ancho = await pagina.evaluate(() => document.documentElement.scrollWidth)
   comprobar(ancho <= 390, `en el teléfono no se sale de lado (${ancho} px)`)
   await pagina.screenshot({ path: join(carpeta, '4-unidades-telefono.png'), fullPage: true })
@@ -267,11 +299,11 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
 // ------------------------------------------------ 3. Maestranza: lo suyo, y lo de Acabados sin anular
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.mtz)
-  await pagina.goto(`${BASE}/requerimientos/unidades`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/requerimientos/unidades`)
   const codigos = await tarjetas(pagina).locator('h2').allInnerTexts()
   comprobar(codigos.includes('BCO-MTZ-01') && !codigos.includes('BCO-ACB-01') && !codigos.includes('BCO-ACB-02'),
     `Maestranza ve su unidad y no las de Acabados (${codigos.join(', ')})`)
-  await pagina.goto(`${BASE}/requerimientos?area=todas`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/requerimientos?area=todas`)
   const deAcabados = pagina.locator(`[data-rq="${globalThis.rqAcb}"]`)
   comprobar((await deAcabados.count()) === 1, `en «Todas las áreas» ve el ${globalThis.rqAcb} de Acabados`)
   comprobar((await deAcabados.getByRole('button', { name: /Anular|Corregir/ }).count()) === 0, 'sin «Anular» ni «Corregir» en el RQ de otra área')
@@ -282,7 +314,7 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
 // ------------------------------------------------ 4. Requerimientos sigue eligiendo el área
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.requerimientos)
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/requerimientos`)
   await pagina.getByRole('button', { name: 'Nuevo requerimiento', exact: true }).click()
   const ventana = pagina.locator('[role="dialog"]')
   comprobar((await ventana.locator('select#rq-area').count()) === 1 && (await ventana.locator('input#rq-codigo').count()) === 1,
@@ -291,7 +323,7 @@ writeFileSync(justificante, pdfConTexto(['Pedido de Acabados', 'Bastan tres']))
   await pagina.keyboard.press('Escape')
   // Es un pedido por validar: Requerimientos lo rechaza (queda anulado con su motivo), no lo «anula».
   comprobar((await deAcabados.getByRole('button', { name: /^Rechazar el pedido/ }).count()) === 1, `Requerimientos puede rechazar el pedido ${globalThis.rqAcb} del supervisor`)
-  const directo = await pagina.goto(`${BASE}/requerimientos/unidades`, { waitUntil: 'networkidle' })
+  const directo = await ir(pagina, `${BASE}/requerimientos/unidades`)
   comprobar(!pagina.url().endsWith('/requerimientos/unidades') || (directo?.status() ?? 200) >= 400,
     `«RQ por unidad» no se abre sin el permiso del supervisor (${pagina.url().replace(BASE, '')})`)
   comprobar(errores.length === 0, `sin errores de consola como Requerimientos ${errores.join(' | ')}`)

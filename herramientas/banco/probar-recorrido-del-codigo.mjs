@@ -2,9 +2,8 @@
  * Recorre con clic real «De la cotización al cobro» en la cabecera del código
  * interno (plan 12, entrega 12.3), con la cuenta de cada puesto (nunca ADMIN):
  *
- *   1. Gerencia abre el código `QA-CI <sello>` que deja `probar-facturacion.mjs`
- *      (cotización aprobada, su OT, una factura por la mitad y un cobro a
- *      cuenta) y ve los cinco pasos con su situación: la cotización y la OT que
+ *   1. Gerencia abre un código `QA-CI <sello>` (cotización aprobada, su OT, una
+ *      factura por la mitad y un cobro a cuenta) y ve los cinco pasos con su situación: la cotización y la OT que
  *      da la base (`codigo_interno_recorrido`, leída aquí con la sesión de
  *      Gerencia), el costo hasta hoy, lo facturado en parte contra lo vendido
  *      con IGV y lo cobrado con lo que falta cobrar. Las cifras salen de la
@@ -14,14 +13,17 @@
  *   3. Administración, que consulta el código en lectura, ve el mismo recorrido.
  *   4. PLANTA no tiene recorrido; un código sin cotización ni OT dice qué falta.
  *   5. Gerencia de Producción, sin `codigos_internos.ver`, no entra.
- *   6. Los códigos `QA-AUD` del auditor, si están: la OT de fabricación
- *      entregada manda sobre la garantía en borrador que llegó después, y el
- *      costeo cerrado muestra lo congelado.
+ *   6. La OT de fabricación entregada manda sobre la garantía en borrador que
+ *      llegó después, y el costeo cerrado muestra lo congelado.
  *
- * Correr antes `probar-facturacion.mjs`, que siembra el código; esta sonda no
- * escribe nada. Variables: BANCO_CLAVE, BASE
- * (http://localhost:3111), BANCO_BASE (mw_demo), BANCO_CHROMIUM, CAPTURAS.
+ * Se vale solo: si la base no trae un código `QA-CI` con factura (el que deja
+ * `probar-facturacion.mjs` también sirve), o le falta el código sin OT, la
+ * garantía o el costeo cerrado, aplica `sembrar-recorrido-del-codigo.sql` con
+ * psql, una vez por base. Fuera de eso no escribe nada. Variables: BANCO_CLAVE,
+ * BASE (http://localhost:3111), BANCO_BASE (mw_demo), PGHOST, PGPORT, PGUSER,
+ * BANCO_CHROMIUM, CAPTURAS.
  */
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 
 import pg from 'pg'
@@ -59,6 +61,28 @@ function comprobar(cond, texto) {
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 
 // ------------------------------------------------------------- la siembra
+const [{ falta }] = await consulta(`
+  select not (
+    exists (select 1 from public.unidades u join public.ordenes_trabajo o on o.unidad_id = u.id and o.estado <> 'ANULADA'
+              join public.facturas_venta f on f.cotizacion_pdf_id = o.cotizacion_pdf_id and f.anulada_en is null
+             where u.codigo_interno like 'QA-CI %')
+    and exists (select 1 from public.requerimientos r
+                 where r.codigo_interno is not null and r.codigo_interno not in ('PLANTA', 'OFICINA', 'TODOS LOS ACTIVOS')
+                   and not exists (select 1 from public.unidades u where u.codigo_interno = r.codigo_interno))
+    and exists (select 1 from public.ordenes_trabajo o where o.unidad_id is not null and o.tipo_trabajo = 'GARANTIA' and o.estado <> 'ANULADA')
+    and exists (select 1 from public.codigo_interno_cierres k where k.reabierto_en is null)
+  ) and not exists (select 1 from public.unidades u where u.codigo_interno in ('QA-CI 2690', 'QA-AUD 2690')) as falta`)
+if (falta) {
+  execFileSync(
+    'psql',
+    ['-q', '-X', '-v', 'ON_ERROR_STOP=1', '-d', process.env.BANCO_BASE ?? 'mw_demo', '-f', new URL('./sembrar-recorrido-del-codigo.sql', import.meta.url).pathname],
+    {
+      env: { ...process.env, PGHOST: process.env.PGHOST ?? '/tmp', PGPORT: process.env.PGPORT ?? '5433', PGUSER: process.env.PGUSER ?? 'postgres' },
+      stdio: ['ignore', 'inherit', 'inherit'],
+    },
+  )
+  console.log('     (sembrado: sembrar-recorrido-del-codigo.sql)')
+}
 const [sembrado] = await consulta(`
   select u.codigo_interno as codigo, o.id as ot, o.numero as ot_numero, c.numero as cotizacion,
          (select f.numero from public.facturas_venta f where f.cotizacion_pdf_id = c.id and f.anulada_en is null order by f.creado_en limit 1) as factura
@@ -70,7 +94,7 @@ const [sembrado] = await consulta(`
    order by u.creado_en desc
    limit 1`)
 if (!sembrado) {
-  console.error('No hay un código QA-CI con factura: correr antes probar-facturacion.mjs.')
+  console.error('No hay un código QA-CI con factura, ni quedó sembrado con sembrar-recorrido-del-codigo.sql.')
   process.exit(1)
 }
 const { codigo } = sembrado
@@ -211,9 +235,15 @@ try {
     comprobar(await llega(pagina, `${sembrado.cotizacion}Aprobada`), `«Ver la cotización» abre la ${sembrado.cotizacion}`)
 
     // PLANTA, OFICINA y el código de una OT (mantenimiento, garantía) no se cotizan: no tienen recorrido.
-    for (const sin of ['PLANTA', 'OFICINA', 'OT 0014-2026']) {
+    const [sinCodigo] = await consulta(
+      `select 'OT ' || o.numero as codigo from public.ordenes_trabajo o left join public.unidades u on u.id = o.unidad_id
+        where u.codigo_interno is null and o.cotizacion_pdf_id is null and o.estado <> 'ANULADA' order by o.numero limit 1`,
+    )
+    if (!sinCodigo) comprobar(false, 'hay una OT sin código interno ni cotización para mirar que no tenga recorrido')
+    for (const sin of ['PLANTA', 'OFICINA', ...(sinCodigo ? [sinCodigo.codigo] : [])]) {
       await ir(pagina, detalle(sin))
-      comprobar((await recorrido(pagina).count()) === 0, `${sin} no tiene recorrido`)
+      const titulo = limpio(await pagina.locator('h1').first().innerText().catch(() => ''))
+      comprobar(titulo.includes(sin) && (await recorrido(pagina).count()) === 0, `${sin} no tiene recorrido («${titulo}»)`)
     }
     await contexto.close()
   }
@@ -280,20 +310,21 @@ try {
       comprobar(de.facturado?.texto.includes('Sin factura') && de.cobrado?.situacion === 'FALTA', 'y lo facturado y cobrado, todavía no')
       await recorrido(pagina).screenshot({ path: `${CAPTURAS}/1440-gerencia-sin-ot.png` })
     } else {
-      console.log('     (no hay un código sin unidad en el banco: se salta el caso 4)')
+      comprobar(false, 'hay un código sin unidad para probar «Sin cotización» y «Sin OT»')
     }
     await contexto.close()
   }
 
-  // ----------------------------------------------------- 6. La garantía y el costeo cerrado (códigos del auditor)
+  // ----------------------------------------------------- 6. La garantía y el costeo cerrado
   {
     const aud = await consulta(`
       select distinct u.codigo_interno as codigo from public.unidades u
-       where u.codigo_interno like 'QA-AUD %'
+       where u.codigo_interno is not null
          and (exists (select 1 from public.ordenes_trabajo o where o.unidad_id = u.id and o.tipo_trabajo = 'GARANTIA' and o.estado <> 'ANULADA')
               or exists (select 1 from public.codigo_interno_cierres k where k.codigo = u.codigo_interno and k.reabierto_en is null))
        order by 1`)
-    if (aud.length === 0) console.log('     (no están los códigos QA-AUD: se salta el caso 6)')
+    // Los tres hechos que se miran abajo tienen que haber salido: sin ellos el caso no probó nada.
+    const visto = { garantia: false, cancelada: false, cierre: false }
     const { pagina, contexto } = await entrar(CUENTAS.gerencia)
     for (const { codigo: c } of aud) {
       const r = await loQueDiceLaBase(c)
@@ -305,6 +336,7 @@ try {
         [c],
       )
       if (conGarantia.n > 0 && r.ot_tipo !== 'GARANTIA') {
+        visto.garantia ||= Boolean(r.ot_entregada_el)
         comprobar(
           de.orden?.texto.includes(`OT ${r.ot_numero}`) && de.orden.texto.includes(`y ${r.ordenes - 1} más`) && !de.orden.texto.includes('garantía'),
           `${c}: la OT ${r.ot_numero} de fabricación manda sobre la garantía, y dice que hay ${r.ordenes - 1} más`,
@@ -325,20 +357,25 @@ try {
         [c],
       )
       if (Number(cobro.saldo) === 0 && Number(cobro.cobrado) < Number(cobro.total)) {
+        visto.cancelada = true
         comprobar(
           de.cobrado?.texto.includes('dio por cancelada con menos de lo facturado') && !de.cobrado.texto.includes('todo lo facturado está cobrado'),
           `${c}: cancelada con ${dinero(cobro.cobrado)} de ${dinero(cobro.total)}, no dice «todo cobrado»`,
         )
       }
       if (cierre) {
+        visto.cierre = true
         comprobar(
           de.costo?.texto.includes(dinero(cierre.costo_pen)) && de.costo.texto.includes(`costeo cerrado el ${cierre.el}`) && !de.costo.texto.includes('del presupuesto'),
           `${c}: el costo es el congelado al cierre (${dinero(cierre.costo_pen)}), sin porcentaje del presupuesto`,
         )
-        comprobar(de.costo.situacion === 'HECHO', `${c}: con el costeo cerrado, el paso del costo va hecho`
-        )
+        comprobar(de.costo.situacion === 'HECHO', `${c}: con el costeo cerrado, el paso del costo va hecho`)
       }
     }
+    comprobar(
+      visto.garantia && visto.cancelada && visto.cierre,
+      `el caso 6 miró una garantía después de la entrega (${visto.garantia}), una factura cancelada con menos (${visto.cancelada}) y un costeo cerrado (${visto.cierre})`,
+    )
     await contexto.close()
   }
 

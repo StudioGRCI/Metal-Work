@@ -20,15 +20,19 @@
  *      el sustento del pedido de un área: lo escribe quien lo pidió. Logística y
  *      el supervisor no entran.
  *
- * Necesita lo que siembra `sembrar-insumos-por-autorizar.sql`. Variables: BANCO_CLAVE, BASE
- * (http://localhost:3111), BANCO_BASE (mw_demo), BANCO_CHROMIUM, CAPTURAS.
+ * Los requerimientos los siembra él mismo si no están: aplica
+ * `sembrar-insumos-por-autorizar.sql` a la base del banco. Variables: BANCO_CLAVE,
+ * BASE (http://localhost:3111), BANCO_BASE (mw_demo), PGHOST, PGPORT, PGUSER,
+ * BANCO_CHROMIUM, CAPTURAS.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { aplicarSiembra } from './aplicar-siembra.mjs'
 import { conReact } from './con-react.mjs'
+import { abrir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -89,7 +93,7 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -97,12 +101,12 @@ async function entrar(puesto, ancho = 1440) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${ruta}`)
   await conReact(pagina)
 }
 
@@ -133,8 +137,10 @@ const tarjetas = (pagina, seccion) =>
     })),
   )
 
-const sembrados = await consulta(`select id, numero from public.requerimientos where justificacion like '%(banco 6.2)' order by creado_en`)
-if (sembrados.length < 4) throw new Error('Falta lo sembrado: corre sembrar-insumos-por-autorizar.sql.')
+const losSembrados = () => consulta(`select id, numero from public.requerimientos where justificacion like '%(banco 6.2)' order by creado_en`)
+if ((await losSembrados()).length === 0) aplicarSiembra('sembrar-insumos-por-autorizar.sql')
+const sembrados = await losSembrados()
+if (sembrados.length < 4) throw new Error('Lo sembrado quedó a medias: rehaz la base del banco (preparar.sh) y vuelve a correrlo.')
 const ids = sembrados.map((r) => r.id)
 /** Lo que da la base, con la sesión de Requerimientos: quién pidió y quién lo tiene ahora. */
 async function recorridoEnLaBase() {

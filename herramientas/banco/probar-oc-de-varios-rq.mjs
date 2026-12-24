@@ -6,7 +6,10 @@
  *   1. Logística abre «Por comprar», marca las planchas de dos RQ de códigos
  *      distintos, emite una sola OC y le anexa la factura de la primera entrega:
  *      sin número no la deja; el detector llena el número y la fecha del PDF.
- *   1b. La administradora ve solo su RQA en «Por comprar» y emite su OC.
+ *   1b. La administradora ve solo su RQA en «Por comprar» y emite su OC con un
+ *      proveedor de su base (desde la migración 20261212100000 compra solo de lo
+ *      suyo: sus insumos de oficina y sus proveedores). El insumo que se pidió y
+ *      después salió de su base también se compra: la orden trae su material.
  *   2. Gerencia la ve con sus dos RQ y sus dos códigos, y la aprueba. La lista
  *      de OC dice los dos códigos y la factura
  *      anexada; su PDF sale. Logística le anexa la factura de la segunda entrega
@@ -151,15 +154,22 @@ const und = (await uno(`select id from public.unidades_medida where codigo = 'UN
 const cat = (await uno(`select id from public.categorias_material where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1`)).id
 const plancha = `Plancha LAF 2 mm QA ${sello}`
 const disco = `Disco de corte QA ${sello}`
-// La administradora elige de los insumos de oficina, no del catálogo de planta (pedido 24).
-const papel = `Papel bond A4 QA ${sello}`
 const mat = {}
-for (const [clave, nombre] of [['plancha', plancha], ['disco', disco], ['papel', papel]]) {
+for (const [clave, nombre] of [['plancha', plancha], ['disco', disco]]) {
   mat[clave] = (await uno(
-    `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente, activo, de_oficina)
-     values ($1, $2, $3, $4, false, true, $5) returning id`,
-    [`QA-VRQ-${sello}-${clave}`, nombre, cat, und, clave === 'papel'],
+    `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, unidad_pendiente, activo)
+     values ($1, $2, $3, $4, false, true) returning id`,
+    [`QA-VRQ-${sello}-${clave}`, nombre, cat, und],
   )).id
+}
+// Los insumos de oficina los da de alta Administración en su base (migración 20261212100000): con ellos pide su RQA.
+const resma = `Resma de papel QA ${sello}`
+const toner = `Tóner de oficina QA ${sello}`
+for (const [clave, nombre, tipo, categoria] of [['resma', resma, 'MAT', 'ADM_PAP'], ['toner', toner, 'MAT', 'ADM_IMP']]) {
+  mat[clave] = (await como('administracion',
+    `select material_id from public.registrar_insumo_de_oficina(gen_random_uuid(), $1, $2, (select id from public.categorias_material where codigo = $3), $4)`,
+    [nombre, tipo, categoria, und],
+  ))[0].material_id
 }
 // Dos RQ de dos áreas y dos códigos: los dos piden planchas; el segundo, también discos.
 const codigoA = `QA_VRQ_A_${sello}`
@@ -182,26 +192,28 @@ for (const [area, codigo, lineas] of [
 const [rqA, rqB] = await Promise.all(rqIds.map(async (id) => (await uno('select numero from public.requerimientos where id = $1', [id])).numero))
 // Y uno de Administración (RQA), que compra la administradora, no Logística.
 const rqaId = (await uno('select gen_random_uuid() as id')).id
-await como('administracion', `select public.emitir_requerimiento($1, 'ADMINISTRACION', (select id from public.areas where codigo = 'RRH'), 'PLANTA', 'Papel para la oficina del banco', null, $2::jsonb)`, [
+await como('administracion', `select public.emitir_requerimiento($1, 'ADMINISTRACION', (select id from public.areas where codigo = 'RRH'), 'PLANTA', 'Papel y tóner para la oficina del banco', null, $2::jsonb)`, [
   rqaId,
-  JSON.stringify([{ material_id: mat.papel, cantidad: 1 }]),
+  JSON.stringify([{ material_id: mat.resma, cantidad: 1 }, { material_id: mat.toner, cantidad: 2 }]),
 ])
 const rqa = (await uno('select numero from public.requerimientos where id = $1', [rqaId])).numero
 // Almacén revisa por insumo: no tiene planchas; de los discos, tiene todos.
 await como('almacen', `select public.rq_revisar_stock($1, '[{"item": 1, "en_stock": 0}]', null)`, [rqIds[0]])
 await como('almacen', `select public.rq_revisar_stock($1, '[{"item": 1, "en_stock": 0}, {"item": 2, "en_stock": 10}]', null)`, [rqIds[1]])
-await como('almacen', `select public.rq_revisar_stock($1, '[{"item": 1, "en_stock": 0}]', null)`, [rqaId])
+await como('almacen', `select public.rq_revisar_stock($1, '[{"item": 1, "en_stock": 0}, {"item": 2, "en_stock": 0}]', null)`, [rqaId])
+// El tóner sale de la base de oficina con el RQA ya pedido: «lo que ya se pidió o se compró lo sigue nombrando» (20261212100000).
+await como('administracion', 'select * from public.insumo_de_oficina($1, false)', [mat.toner])
 
 const ruc = (await uno(`select n::text as ruc from generate_series(20100038300::bigint, 20100038399::bigint) n where public.ruc_es_valido(n::text) limit 1`)).ruc
 const proveedor = `ACEROS VARIOS RQ QA ${sello}`
-// Le compran las dos: Logística elige de su padrón y la administradora, del de oficina (migración 20261212100000).
-await consulta(
-  `insert into public.proveedores (numero_documento, razon_social, direccion, telefono, de_logistica, de_administracion)
-     values ($1, $2, 'Av. Argentina 457, Lima', '999 333 447', true, true)
-   on conflict (tipo_documento, numero_documento) do update
-     set razon_social = excluded.razon_social, activo = true, de_logistica = true, de_administracion = true`,
+const { id: proveedorId } = await uno(
+  `insert into public.proveedores (numero_documento, razon_social, direccion, telefono) values ($1, $2, 'Av. Argentina 457, Lima', '999 333 447')
+   on conflict (tipo_documento, numero_documento) do update set razon_social = excluded.razon_social, activo = true
+   returning id`,
   [ruc, proveedor],
 )
+// Le vende a los dos: Logística lo tiene en su padrón y la administradora lo suma a su base (migración 20261212100000).
+await como('administracion', 'select * from public.proveedor_de_oficina($1, true)', [proveedorId])
 
 // 10 planchas a S/ 50 = 500 sin IGV; con IGV, 590. Dos entregas, dos facturas: 236 (4 planchas) y 354 (6).
 const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date())
@@ -324,18 +336,41 @@ if (!ocId) throw new Error('No salió la OC: no se puede seguir.')
   const texto = limpio(await pagina.locator('main').innerText())
   comprobar(texto.includes('Por comprar · requerimientos de Administración') && texto.includes(rqa), `la administradora ve su ${rqa} por comprar`)
   comprobar(!texto.includes('Por comprar · requerimientos de operación') && !texto.includes(rqA), 'y no los RQ de operación')
-  await pagina.getByRole('checkbox', { name: `Marcar ${papel} del ${rqa}` }).check()
-  await pagina.getByRole('button', { name: /Generar OC · 1 insumo/ }).click()
-  const ventana = pagina.locator('[role="dialog"]')
-  await ventana.waitFor()
-  await ventana.locator('#ocd-proveedor').click()
-  await pagina.keyboard.type(ruc)
-  await pagina.getByRole('option', { name: new RegExp(proveedor) }).first().click()
-  await ventana.locator('[id^="ocd-precio-"]').first().fill('55')
-  await ventana.getByRole('button', { name: 'Emitir orden de compra' }).click()
-  await ventana.waitFor({ state: 'detached', timeout: 60000 }).catch(() => {})
-  const linea = await uno('select l.orden_compra_id, c.codigo_interno from public.requerimiento_lineas l join public.ordenes_compra_materiales c on c.id = l.orden_compra_id where l.requerimiento_id = $1', [rqaId])
-  comprobar(linea?.codigo_interno === 'PLANTA', 'su OC sale con el código de su RQA')
+  /** Marca el insumo del RQA y emite su OC con el precio; devuelve qué material trajo puesto la orden. */
+  const comprarDelRqa = async (insumo, precio) => {
+    await pagina.getByRole('checkbox', { name: `Marcar ${insumo} del ${rqa}` }).check()
+    await pagina.getByRole('button', { name: /Generar OC · 1 insumo/ }).click()
+    const ventana = pagina.locator('[role="dialog"]')
+    await ventana.waitFor()
+    const material = limpio(await ventana.locator('[id^="ocd-mat-"]').first().innerText())
+    await ventana.locator('#ocd-proveedor').click()
+    await pagina.keyboard.type(ruc)
+    await pagina.getByRole('option', { name: new RegExp(proveedor) }).first().click()
+    await ventana.locator('[id^="ocd-precio-"]').first().fill(precio)
+    const emitir = ventana.getByRole('button', { name: 'Emitir orden de compra' })
+    if (await emitir.isEnabled()) {
+      await emitir.click()
+      await ventana.waitFor({ state: 'detached', timeout: 60000 }).catch(() => {})
+    }
+    return material
+  }
+  const lineaDe = (material) =>
+    uno(
+      `select c.codigo_interno, d.material_id as comprado from public.requerimiento_lineas l
+         join public.ordenes_compra_materiales c on c.id = l.orden_compra_id
+         join public.orden_compra_material_detalles d on d.id = l.orden_compra_detalle_id
+        where l.requerimiento_id = $1 and l.material_id = $2`,
+      [rqaId, material],
+    )
+  const conResma = await comprarDelRqa(resma, '55')
+  comprobar(conResma.includes(resma), `la orden trae puesto el insumo de su base (${conResma})`)
+  const deResma = await lineaDe(mat.resma)
+  comprobar(deResma?.codigo_interno === 'PLANTA' && deResma?.comprado === mat.resma, 'su OC sale con el código de su RQA')
+  // Lo ya pedido se compra aunque después haya salido de la base de oficina.
+  await ir(pagina, `${BASE}/requerimientos/atencion?vista=comprar`)
+  const conToner = await comprarDelRqa(toner, '90')
+  comprobar(conToner.includes(toner), `el insumo que ya no está en su base también viene puesto en la orden (${conToner})`)
+  comprobar((await lineaDe(mat.toner))?.comprado === mat.toner, 'y su OC sale con el material que se pidió')
   comprobar(errores.length === 0, `sin errores de consola como la administradora ${errores.join(' | ')}`)
   await contexto.close()
 }

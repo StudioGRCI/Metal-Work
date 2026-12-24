@@ -22,9 +22,10 @@
  * Deja en la base del banco el material con su foto puesta (la última) y las
  * anteriores en el registro: una foto no se borra. Solo en la base del banco.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE,
- * FAMILIA, FOTOS (carpeta con foto-1.jpg y foto-2.jpg).
+ * FAMILIA, FOTOS (carpeta con foto-1.jpg y foto-2.jpg; sin ella, las hace el recorrido).
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import pg from 'pg'
@@ -37,7 +38,7 @@ const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
 const FAMILIA = process.env.FAMILIA ?? 'PINTURAS Y QUIMICOS'
-const FOTOS = process.env.FOTOS ?? '/tmp/banco/fotos'
+const FOTOS = process.env.FOTOS ?? mkdtempSync(join(tmpdir(), 'fotos-de-material-'))
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -87,6 +88,15 @@ const sueltasDe = async () =>
   )[0].n
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+if (!process.env.FOTOS) {
+  // Dos fotos distintas, hechas aquí: nada del banco las deja en el disco.
+  const hoja = await navegador.newPage({ viewport: { width: 1200, height: 900 } })
+  for (const [archivo, color] of [['foto-1.jpg', '#b45309'], ['foto-2.jpg', '#1d4ed8']]) {
+    await hoja.setContent(`<body style="margin:0;height:100vh;background:${color};color:white;font:64px sans-serif;display:grid;place-items:center">Foto de muestra</body>`)
+    await hoja.screenshot({ path: join(FOTOS, archivo), type: 'jpeg', quality: 80 })
+  }
+  await hoja.close()
+}
 const CELULAR = { width: 390, height: 844 }
 const MONITOR = { width: 1440, height: 900 }
 

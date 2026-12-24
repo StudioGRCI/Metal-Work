@@ -5,10 +5,12 @@
  *
  *   1. Administración: el menú lleva Códigos internos arriba, ya no lleva
  *      Personal ni Configuración (y por su dirección le dicen «Sin permiso»), y
- *      Clientes va al final de Consultas.
+ *      Clientes va en Consultas, detrás de Vehículos y antes de lo que lleva
+ *      Trámites, que desde el 2026-12-12 (entrega 9, #385) cierra la sección.
  *   2. Su requerimiento se carga a todos los códigos activos: elige «Todos los
  *      códigos activos», el código no se escribe, y lo que Almacén entrega se
- *      reparte en el costeo de los códigos que trabajaron este mes.
+ *      reparte en el costeo de los códigos que trabajaron este mes. El insumo sale
+ *      de la base de oficina, que es la suya (migración 20261212110000, #376).
  *   3. Ve Códigos internos en lectura: la lista, el costeo con la parte de cada
  *      uno, y sin el botón de cerrar el costeo.
  *   4. La orden sin cotización no se registra sin su PDF ni con el número de
@@ -142,7 +144,8 @@ async function como(quien, sql, valores = []) {
 }
 
 // Un cliente, y un material con stock que este mes salió para dos unidades: esas
-// dos son las que trabajaron.
+// dos son las que trabajaron. El material es de la base de oficina: desde la
+// migración 20261212110000 el RQA solo ofrece los de esa base.
 const ruc = (await uno(`select n::text as ruc from generate_series(20990039800::bigint, 20990049999::bigint) n
                          where public.ruc_es_valido(n::text) and not exists (select 1 from public.clientes c where c.numero_documento = n::text) limit 1`)).ruc
 const cliente = `QA TRANSPORTES ADM ${sello}`
@@ -151,9 +154,9 @@ const A = `QA_ADM_A_${sello}`
 const B = `QA_ADM_B_${sello}`
 const material = `Guantes de banco ${sello}`
 const materialId = (await uno(
-  `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
+  `insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id, de_oficina)
    values ($1, $2, (select id from public.categorias_material where activo and almacen = 'CONSUMIBLES' and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1),
-           (select id from public.unidades_medida where codigo = 'UND')) returning id`,
+           (select id from public.unidades_medida where codigo = 'UND'), true) returning id`,
   [`QA-ADM-${sello}`, material],
 )).id
 await consulta(`insert into public.movimientos_materiales (id, tipo, material_id, cantidad, origen, documento_referencia, registrado_por, precio_unitario, moneda, registrado_en)
@@ -207,7 +210,11 @@ let ordenId = ''
   comprobar(!entradas.some((i) => /^(Personal|Configuración)/.test(i ?? '')), 'el menú ya no lleva Personal ni Configuración')
   comprobar(!grupos.some((g) => g.grupo === 'Administración del sistema'), 'ni la sección Administración del sistema')
   const consultas = grupos.find((g) => g.grupo === 'Consultas')
-  comprobar(consultas?.items.at(-1)?.startsWith('Clientes'), 'Clientes va al final de Consultas')
+  // Clientes cerraba la sección hasta la entrega 9 (#385): detrás van ahora lo de Trámites, en
+  // consulta, con la documentación de las unidades y el reporte PRODUCE. Nada más se mete entre medio.
+  const finDeConsultas = (consultas?.items ?? []).slice(-5).join('|')
+  comprobar(finDeConsultas === 'Vehículos|Clientes|Trámites|Documentación de unidades|Reporte PRODUCE',
+    `Clientes va en Consultas, y detrás solo lo de Trámites (${finDeConsultas.replaceAll('|', ', ')})`)
   comprobar(!grupos.find((g) => g.grupo === 'Administración')?.items.some((i) => i?.startsWith('Clientes')), 'y ya no en Administración')
   await pagina.screenshot({ path: `${CAPTURAS}/adm-menu.png`, fullPage: true })
 
@@ -232,7 +239,8 @@ let ordenId = ''
   comprobar(await v.getByText('Partes iguales entre los códigos que trabajaron ese mes.').isVisible(), 'y dice a la vista cómo se reparte')
   await v.locator('#rq-justificacion').fill('Guantes para todas las unidades en fabricación (banco)')
   await v.locator('[aria-haspopup="listbox"]').first().click()
-  await pagina.getByRole('searchbox').fill(material)
+  // El de la lista abierta: la página tiene además el suyo, «Buscar por código interno».
+  await v.getByRole('searchbox').fill(material)
   await pagina.locator('[role="option"]').first().click()
   await v.locator('input[type="number"]').first().fill('6')
   await v.screenshot({ path: `${CAPTURAS}/adm-rqa-a-todos.png` })

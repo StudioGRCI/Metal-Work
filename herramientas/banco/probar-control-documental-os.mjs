@@ -4,9 +4,11 @@
  * de cada puesto (nunca ADMIN):
  *
  *   1. Logística emite una OS a un proveedor nuevo sin cuenta bancaria.
- *   2. Gerencia la ve en Aprobación con el aviso de que no tiene cuenta y solo
- *      «Aprobar sin la cuenta», que sin su motivo no sale; la base tampoco la deja
- *      aprobar sin él.
+ *   2. Gerencia la ve en Aprobación con el aviso de que no tiene cuenta y, en
+ *      vez de «Aprobar», «Aprobar sin la cuenta» con su motivo (regla 28, que
+ *      desde la migración 20261225100000 avisa y ya no frena). Sin motivo no
+ *      sale, ni en la pantalla ni en la base. El camino con motivo entero lo
+ *      recorre `probar-compras-sin-esperar.mjs`.
  *   3. Logística le agrega la cuenta en el padrón: Gerencia ve la cuenta y la
  *      aprueba con un clic.
  *   4. Logística ve en Órdenes de servicio la cuenta bajo el proveedor y el
@@ -22,6 +24,8 @@ import { mkdirSync } from 'node:fs'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
+
+import { abrir, recargar } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -81,7 +85,7 @@ async function entrar(correo, viewport = { width: 1440, height: 900 }) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -123,23 +127,37 @@ try {
   ;[{ numero }] = await consulta('select numero from ordenes_servicio where id = $1', [OS])
   console.log(`  · ${numero} de ${PROVEEDOR}`)
 
-  // ------------------------------------------------------------------ 2. Gerencia: sin cuenta no se aprueba sin un motivo
+  // ------------------------------------------------------------------ 2. Gerencia: sin cuenta, no se aprueba sin un motivo
   const g = await entrar(CUENTAS.gerencia)
-  await g.pagina.goto(`${BASE}/compras/aprobacion`, { waitUntil: 'networkidle' })
+  await abrir(g.pagina, `${BASE}/compras/aprobacion`)
   const tarjeta = g.pagina.locator(`[id="OS-${OS}"]`)
   await tarjeta.waitFor({ timeout: 15000 })
   const aviso = tarjeta.locator('[data-sin-cuenta-proveedor]')
   comprobar((await aviso.count()) === 1, `Gerencia ve que ${numero} no tiene cuenta: «${limpio(await aviso.textContent().catch(() => ''))}»`)
+  // La regla 28 pasó de «Frena» a «Avisa» (migración 20261225100000, 2026-12-18): el botón ya no va apagado, pide el motivo.
+  const [{ modo }] = await consulta(`select modo from reglas_entre_areas where codigo = 'CUENTA_BANCARIA_PARA_APROBAR'`)
+  comprobar(modo === 'AVISA' && limpio(await aviso.textContent()).includes('puedes aprobarla igual con un motivo'),
+    `el aviso dice que se puede aprobar con un motivo (la regla 28 está en ${modo})`)
   const aprobar = tarjeta.locator('[data-aprobar]')
-  comprobar(limpio(await aprobar.innerText()) === 'Aprobar sin la cuenta', '«Aprobar» dice «sin la cuenta»')
+  comprobar((await aprobar.count()) === 1 && limpio(await aprobar.textContent()) === 'Aprobar sin la cuenta' && (await aprobar.isEnabled()),
+    `en vez de «Aprobar» va «${limpio(await aprobar.textContent())}», encendido`)
+  const motivo = tarjeta.getByLabel('Por qué la apruebas sin la cuenta')
+  comprobar(((await motivo.getAttribute('aria-describedby')) ?? '').split(/\s+/).includes(await aviso.getAttribute('id')), 'y su motivo nombra el aviso que dice por qué')
+  const sigueSinAprobar = async () => (await consulta('select aprobacion from ordenes_servicio where id = $1', [OS]))[0].aprobacion === 'POR_APROBAR'
   await aprobar.click()
-  await g.pagina.waitForTimeout(1500)
-  comprobar((await consulta('select aprobacion from ordenes_servicio where id = $1', [OS]))[0].aprobacion === 'POR_APROBAR', 'y sin su motivo no sale')
+  await g.pagina.waitForTimeout(800)
+  comprobar((await motivo.evaluate((e) => e.validity.valueMissing)) && (await sigueSinAprobar()), 'sin escribir el motivo no se envía')
+  await motivo.fill('          ')
+  await aprobar.click()
+  const pide = tarjeta.locator('[role="alert"]', { hasText: /por qué/i }).first()
+  await pide.waitFor({ timeout: 15000 }).catch(() => {})
+  comprobar((await pide.count()) === 1 && (await sigueSinAprobar()), `con el motivo en blanco, el servidor lo pide: «${limpio(await pide.textContent().catch(() => ''))}»`)
+  await motivo.fill('')
   await tarjeta.scrollIntoViewIfNeeded()
   await tarjeta.screenshot({ path: `${CAPTURAS}/os-sin-cuenta-1440.png` })
   await g.pagina.setViewportSize({ width: 390, height: 844 })
   await tarjeta.scrollIntoViewIfNeeded()
-  comprobar((await aviso.isVisible()) && (await aprobar.isVisible()), 'en el teléfono también se ven el aviso y su botón')
+  comprobar((await aviso.isVisible()) && (await motivo.isVisible()) && (await aprobar.isVisible()), 'en el teléfono también se ven el aviso, el motivo y «Aprobar sin la cuenta»')
   await tarjeta.screenshot({ path: `${CAPTURAS}/os-sin-cuenta-390.png` })
   let rechazo = ''
   try {
@@ -147,20 +165,21 @@ try {
   } catch (e) {
     rechazo = e.message
   }
-  comprobar(rechazo.includes('no tiene una cuenta bancaria'), `la base tampoco la aprueba sin él: «${rechazo}»`)
+  comprobar(rechazo.includes('no tiene una cuenta bancaria'), `la base tampoco la aprueba sin motivo: «${rechazo}»`)
 
   // ------------------------------------------------------------------ 3. Logística agrega la cuenta; Gerencia aprueba
   await comoPuesto(CUENTAS.logistica, `select public.guardar_cuentas_proveedor($1, $2::jsonb)`, [
     proveedor,
     JSON.stringify([{ banco: 'BCP', numero_cuenta: `19${sello}0417`, titular: PROVEEDOR, moneda: 'PEN' }]),
   ])
-  await g.pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(g.pagina)
   await tarjeta.waitFor({ timeout: 15000 })
   const linea = tarjeta.locator('[data-cuenta-proveedor]')
   comprobar((await tarjeta.locator('[data-sin-cuenta-proveedor]').count()) === 0, 'con la cuenta, el aviso se va')
   const textoCuenta = limpio(await linea.textContent().catch(() => ''))
   comprobar(textoCuenta.includes(`19${sello}0417`) || textoCuenta.includes('registrada'), `Gerencia ve la cuenta: «${textoCuenta}»`)
-  comprobar(await tarjeta.locator('[data-aprobar]').isEnabled(), 'y «Aprobar» es de un toque')
+  comprobar((await tarjeta.locator('[data-aprobar]').isEnabled()) && limpio(await tarjeta.locator('[data-aprobar]').textContent()) === 'Aprobar' && (await motivo.count()) === 0,
+    'y se aprueba con «Aprobar», sin pedir motivo')
   await tarjeta.locator('[data-aprobar]').click()
   await tarjeta.locator('[data-decidida]').waitFor({ timeout: 15000 }).catch(() => {})
   const [{ aprobacion }] = await consulta('select aprobacion from ordenes_servicio where id = $1', [OS])
@@ -170,7 +189,7 @@ try {
 
   // ------------------------------------------------------------------ 4. Logística: cuenta y control documental
   const l = await entrar(CUENTAS.logistica)
-  await l.pagina.goto(`${BASE}/compras/servicios`, { waitUntil: 'networkidle' })
+  await abrir(l.pagina, `${BASE}/compras/servicios`)
   const fila = l.pagina.locator(`[data-servicio="${numero}"]`).first()
   await fila.waitFor({ timeout: 15000 })
   const cuentaFila = limpio(await fila.textContent())
@@ -206,7 +225,7 @@ try {
 
   // ------------------------------------------------------------------ 5. En el teléfono
   const t = await entrar(CUENTAS.logistica, { width: 390, height: 844 })
-  await t.pagina.goto(`${BASE}/compras/servicios`, { waitUntil: 'networkidle' })
+  await abrir(t.pagina, `${BASE}/compras/servicios`)
   const filaT = t.pagina.locator(`[data-servicio="${numero}"]`).first()
   await filaT.waitFor({ timeout: 15000 })
   comprobar(limpio(await filaT.textContent()).includes(`19${sello}0417`), 'en el teléfono la fila también dice la cuenta')

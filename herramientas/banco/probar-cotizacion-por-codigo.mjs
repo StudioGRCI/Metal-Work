@@ -8,13 +8,17 @@
 //   * nadie ve precio, moneda ni forma de pago; Gerencia, en el trámite, no la ve
 //     sumada (la ve en la OT);
 //   * nada se sale de costado y no hay errores de consola.
+// La demostración no trae ninguna OT con ficha: si no hay una nacida de una
+// cotización aprobada, la siembra con `sembrar-ot-en-el-sistema.sql`.
 // Uso: BANCO_CLAVE=… [CAPTURAS=…] node herramientas/banco/probar-cotizacion-por-codigo.mjs
 import { mkdirSync } from 'node:fs'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { aplicarSiembra } from './aplicar-siembra.mjs'
 import { esperarReactAlNavegar } from './con-react.mjs'
+import { abrir } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -46,19 +50,25 @@ const TELEFONO = { width: 390, height: 844 }
 const COMERCIAL = /US\$|S\/\s?\d|forma de pago:?\s*\d|adelanto|contra entrega|precio de venta/i
 
 // Un código de unidad con cotización aprobada, ficha y accesorios (el más reciente).
-const conFicha = await uno(
+const conFichaYCotizacion = () => uno(
   `select u.codigo_interno as codigo, o.numero as ot, c.numero as cot, c.estado::text as estado
      from public.ordenes_trabajo o
      join public.unidades u on u.id = o.unidad_id
      join public.cotizaciones_pdf c on c.id = o.cotizacion_pdf_id
     where o.estado <> 'ANULADA' and c.estado <> 'ANULADA' and u.codigo_interno is not null
-      and c.numero ~ '^[0-9]+-[0-9]{4}$'
+      and (c.numero ~ '^[0-9]+-[0-9]{4}$' or c.numero like 'BANCO-SIS-%')
       and (c.estado = 'APROBADA' or exists (select 1 from public.cotizaciones_pdf_versiones v
                                              where v.cotizacion_id = c.id and v.estado_al_archivar = 'APROBADA'))
       and exists (select 1 from public.ot_ficha_tecnica f where f.orden_id = o.id)
       and exists (select 1 from public.ot_accesorios a where a.orden_id = o.id)
-    order by o.creado_en desc limit 1`,
+    order by o.creado_en desc, o.numero desc limit 1`,
 )
+let conFicha = await conFichaYCotizacion()
+const { sembradas } = await uno(`select exists (select 1 from public.unidades where codigo_interno = 'BANCO_SISTEMA_26/72') as sembradas`)
+if (!conFicha && !sembradas) {
+  aplicarSiembra('sembrar-ot-en-el-sistema.sql')
+  conFicha = await conFichaYCotizacion()
+}
 // Un trámite de una unidad cuyo código tiene cotización aprobada.
 const tramite = await uno(
   `select t.id, u.codigo_interno as codigo, c.numero as cot
@@ -82,7 +92,7 @@ async function entrar(correo, viewport) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -120,7 +130,7 @@ async function mirarLaCotizacion(pagina, quien, cot, { conFichaEnLinea }) {
 const rutaSeguimiento = `/seguimiento/codigo?${new URLSearchParams({ codigo: conFicha.codigo, vista: 'cotizacion' })}`
 for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
   const { pagina, contexto, errores } = await entrar('almacen.local@metalwork.test', viewport)
-  await pagina.goto(`${BASE}/seguimiento/codigo?${new URLSearchParams({ codigo: conFicha.codigo })}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/seguimiento/codigo?${new URLSearchParams({ codigo: conFicha.codigo })}`)
   // Llega por la pestaña, tocándola.
   await pagina.getByRole('link', { name: 'Cotización aprobada', exact: true }).click()
   await pagina.waitForURL((u) => u.searchParams.get('vista') === 'cotizacion', { timeout: 15000 })
@@ -136,7 +146,7 @@ for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
 // 2. Gerencia de Producción, la misma sección ----------------------------------
 {
   const { pagina, contexto, errores } = await entrar('gerencia.produccion.local@metalwork.test', MONITOR)
-  await pagina.goto(`${BASE}${rutaSeguimiento}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${rutaSeguimiento}`)
   await mirarLaCotizacion(pagina, 'Gerencia de Producción', conFicha.cot, { conFichaEnLinea: true })
   comprobar(errores.length === 0, `[Gerencia de Producción] sin errores de consola${errores.length ? ': ' + errores[0] : ''}`)
   await contexto.close()
@@ -145,7 +155,7 @@ for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
 // 3. Requerimientos, en Gasto por código ---------------------------------------
 for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
   const { pagina, contexto, errores } = await entrar('requerimientos.local@metalwork.test', viewport)
-  await pagina.goto(`${BASE}/requerimientos/gasto-por-codigo/detalle?${new URLSearchParams({ codigo: conFicha.codigo })}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/requerimientos/gasto-por-codigo/detalle?${new URLSearchParams({ codigo: conFicha.codigo })}`)
   comprobar((await pagina.getByRole('link', { name: 'Gasto', exact: true }).count()) === 1, `[Requerimientos ${nombre}] la pantalla abre en «Gasto»`)
   await pagina.getByRole('link', { name: 'Cotización aprobada', exact: true }).click()
   await pagina.waitForURL((u) => u.searchParams.get('vista') === 'cotizacion', { timeout: 15000 })
@@ -163,7 +173,7 @@ for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
 // 4. El Tramitador, en el trámite de la unidad ---------------------------------
 for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
   const { pagina, contexto, errores } = await entrar('tramitador.local@metalwork.test', viewport)
-  await pagina.goto(`${BASE}/tramites/${tramite.id}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/tramites/${tramite.id}`)
   await mirarLaCotizacion(pagina, `Tramitador ${nombre}`, tramite.cot, { conFichaEnLinea: false })
   comprobar((await seSaleDeCostado(pagina)) <= 1, `[Tramitador ${nombre}] nada se sale de costado`)
   // En el trámite la cotización va abajo, después de la ficha: la captura la trae a la vista.
@@ -177,7 +187,7 @@ for (const [viewport, nombre] of [[MONITOR, '1440'], [TELEFONO, '390']]) {
 // 5. Gerencia abre el mismo trámite: no se le suma (la ve en la OT) -------------
 {
   const { pagina, contexto } = await entrar('gerencia.local@metalwork.test', MONITOR)
-  await pagina.goto(`${BASE}/tramites/${tramite.id}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/tramites/${tramite.id}`)
   comprobar((await pagina.locator('main').count()) === 1 && (await pagina.locator('[data-cotizacion-del-codigo]').count()) === 0,
     '[Gerencia] en el trámite no se le suma la cotización (la ve en la OT)')
   await contexto.close()

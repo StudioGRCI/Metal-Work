@@ -34,6 +34,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 
 import { REGISTRAR_RQ } from './pedido-de-area.mjs'
+import { abrir as ir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -69,12 +70,6 @@ function comprobar(cond, texto) {
   if (!cond) fallas.push(texto)
 }
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
-// Next deja a veces un prefetch sin cerrar y «networkidle» no llega nunca: se espera un poco y se sigue.
-const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {})
-async function ir(pagina, url) {
-  await pagina.goto(url, { waitUntil: 'load' })
-  await quieta(pagina)
-}
 
 // ------------------------------------------------------------ armazón
 const usuarios = Object.fromEntries((await consulta(`select correo, id from public.usuarios where correo = any($1)`, [Object.values(CUENTAS)])).map((f) => [f.correo, f.id]))
@@ -173,7 +168,7 @@ async function entrar(correo, viewport = MONITOR) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
   pagina.on('pageerror', (e) => errores.push(String(e).slice(0, 300)))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -389,8 +384,10 @@ async function elegir(pagina, etiqueta, texto) {
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.mantenimiento, CELULAR)
   const barra = pagina.locator('nav[aria-label="Navegación rápida"], nav').last()
-  const cortos = (await barra.getByRole('link').allInnerTexts()).map(limpio)
-  comprobar(['OT', 'Reporte', 'Averías', 'Equipos'].every((c) => cortos.some((x) => x.startsWith(c))), `las pestañas del teléfono: ${cortos.join(' | ')}`)
+  // El nombre de cada pestaña es su última línea: delante, sobre el icono, va el
+  // globo con lo que tiene por atender (`barra-inferior.tsx`), que no es del nombre.
+  const cortos = (await barra.getByRole('link').evaluateAll((as) => as.map((a) => a.querySelector(':scope > span:last-child')?.textContent ?? ''))).map(limpio)
+  comprobar(JSON.stringify(cortos) === JSON.stringify(['OT', 'Reporte', 'Averías', 'Equipos']), `las pestañas del teléfono: ${cortos.join(' | ')}`)
   await ir(pagina, `${BASE}/mantenimiento`)
   comprobar(await sinDesborde(pagina), 'la lista no se desborda a 390')
   const boton = tarjeta(pagina, OT.enPlanta).getByRole('link', { name: /Reportar el día/ })

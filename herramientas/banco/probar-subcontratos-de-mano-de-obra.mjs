@@ -12,13 +12,15 @@
  *      lo trae de vuelta; en /rrhh/subcontratos no puede dar de alta.
  *   4. Un soldador del padrón de Administración se pasa a RR. HH. con su motivo,
  *      RR. HH. lo ve y lo devuelve, cada uno con su botón «Pasar a …».
- *   5. Tesorería ve el recibo por pagar con «Mano de obra» y abre el subcontrato en
- *      /subcontratos/[id].
+ *   5. El recibo espera la aprobación de Gerencia: Tesorería lo ve sin «Registrar
+ *      pago» (migración 20261214100000, regla 27). Gerencia aprueba el costo con su
+ *      botón y recién entonces queda «Por pagar» para RR. HH. y para Tesorería,
+ *      que lo ve con «Mano de obra» y abre el subcontrato en /subcontratos/[id].
  *   6. El supervisor de Producción lo ve en «Subcontratos» de su área.
  *
  * Capturas en teléfono (390) y en monitor (1440) de la pantalla de RR. HH.
  * Necesita las cuentas `*.local@metalwork.test` de RR. HH., Administración,
- * Tesorería y Supervisión de Producción. Variables: BANCO_CLAVE, BASE
+ * Tesorería, Gerencia y Supervisión de Producción. Variables: BANCO_CLAVE, BASE
  * (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -37,6 +39,7 @@ const CUENTAS = {
   rrhh: process.env.RRHH ?? 'rrhh.local@metalwork.test',
   administracion: process.env.ADMINISTRACION ?? 'administracion.local@metalwork.test',
   tesoreria: process.env.TESORERIA ?? 'tesoreria.local@metalwork.test',
+  gerencia: process.env.GERENCIA ?? 'gerencia.local@metalwork.test',
   supervisorPrd: process.env.SUPERVISOR_PRD ?? 'sup.prd.local@metalwork.test',
 }
 if (!CLAVE) {
@@ -65,6 +68,18 @@ const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--n
 const CELULAR = { width: 390, height: 844 }
 const MONITOR = { width: 1440, height: 900 }
 
+/**
+ * La red quieta, sin colgarse: Chromium deja a veces una precarga del menú abierta
+ * para siempre y `networkidle` no llega nunca (ver probar-oc-de-varios-rq.mjs). Se
+ * espera la carga completa y, a lo sumo diez segundos, la red quieta.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, url) {
+  const respuesta = await pagina.goto(url, { waitUntil: 'load' })
+  await quieta(pagina)
+  return respuesta
+}
+
 async function entrar(correo, viewport = MONITOR) {
   const contexto = await navegador.newContext({ viewport, isMobile: viewport.width < 500, hasTouch: viewport.width < 500, timezoneId: 'America/Lima' })
   const pagina = await contexto.newPage()
@@ -72,7 +87,7 @@ async function entrar(correo, viewport = MONITOR) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -129,10 +144,10 @@ let numeroSc = null
   const enPlegado = await pagina.getByText('Subcontratos de mano de obra').count()
   comprobar(enMenu > 0 || enPlegado > 0, 'RR. HH. tiene «Subcontratos de mano de obra» en su menú')
 
-  const sinAdmin = await pagina.goto(`${BASE}/subcontratos`, { waitUntil: 'networkidle' })
+  const sinAdmin = await ir(pagina, `${BASE}/subcontratos`)
   comprobar(pagina.url().includes('/rrhh/subcontratos'), `/subcontratos lleva a RR. HH. a su pantalla (${pagina.url()}, ${sinAdmin?.status()})`)
 
-  await pagina.goto(`${BASE}/rrhh/subcontratos?vista=subcontratistas`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/rrhh/subcontratos?vista=subcontratistas`)
   await pagina.locator('[data-nuevo-subcontratista]').click()
   const v = pagina.locator('[role="dialog"]')
   await v.locator('input[name="ruc"]').fill(ruc)
@@ -147,7 +162,7 @@ let numeroSc = null
   const [sub] = await consulta('select tipo from subcontratistas where ruc = $1', [ruc])
   comprobar(sub?.tipo === 'MANO_OBRA', `en la base, el subcontratista es de mano de obra (${sub?.tipo})`)
 
-  await pagina.goto(`${BASE}/rrhh/subcontratos`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/rrhh/subcontratos`)
   await pagina.locator('[data-nuevo-subcontrato]').click()
   await pagina.getByRole('combobox', { name: 'Subcontratista' }).click()
   await pagina.keyboard.type(sello)
@@ -158,7 +173,7 @@ let numeroSc = null
   await v.locator('select[name="area"]').selectOption('PRD')
   await v.getByRole('button', { name: 'Registrar subcontrato' }).click()
   await pagina.waitForURL(/\/rrhh\/subcontratos\/[0-9a-f-]{36}$/, { timeout: 30000 }).catch(() => {})
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   subcontratoId = pagina.url().match(/subcontratos\/([0-9a-f-]{36})/)?.[1] ?? null
   numeroSc = limpio(await pagina.locator('h1').textContent().catch(() => ''))
   comprobar(Boolean(subcontratoId) && /^SC-\d{4}-\d{4}$/.test(numeroSc), `registra el subcontrato y se abre en /rrhh/subcontratos (${numeroSc})`)
@@ -174,15 +189,16 @@ let numeroSc = null
   comprobar(!error, `RR. HH. sube el recibo por honorarios${error ? `: ${error}` : ''}`)
   await pagina.locator(`[data-recibo="${numeroRecibo}"]`).waitFor({ timeout: 15000 }).catch(() => {})
   const recibo = limpio(await pagina.locator(`[data-recibo="${numeroRecibo}"]`).textContent().catch(() => ''))
-  comprobar(recibo.includes('Por pagar'), `el recibo queda por pagar (${recibo.slice(0, 100)})`)
+  // El costo de la mano de obra lo aprueba Gerencia antes de que Tesorería pague (migración 20261214100000).
+  comprobar(recibo.includes('Espera la aprobación de Gerencia') && !recibo.includes('Por pagar'), `el recibo espera la aprobación de Gerencia (${recibo.slice(0, 160)})`)
   await pagina.screenshot({ path: join(CAPTURAS, 'mo-01-detalle-1440.png'), fullPage: true })
 
-  await pagina.goto(`${BASE}/rrhh/subcontratos`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/rrhh/subcontratos`)
   const fila = limpio(await pagina.locator(`[data-subcontrato="${numeroSc}"]`).textContent().catch(() => ''))
   comprobar(fila.includes('Todavía nadie reportó su avance en Producción'), `RR. HH. ve que nadie reportó todavía (${fila.slice(0, 160)})`)
   comprobar((await pagina.locator(`[data-subcontrato="${numeroSc}"] [role="progressbar"]`).count()) === 0, 'y la lista no pinta una barra de 0 % que se lea como un dato')
   await pagina.screenshot({ path: join(CAPTURAS, 'mo-02-lista-1440.png'), fullPage: true })
-  await pagina.goto(`${BASE}/rrhh/subcontratos/${subcontratoId}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/rrhh/subcontratos/${subcontratoId}`)
   const detalleAvance = limpio(await pagina.locator('[data-avance]').first().textContent().catch(() => ''))
   comprobar(detalleAvance.includes('Todavía nadie reportó su avance'), `el detalle también dice el avance (${detalleAvance})`)
   comprobar(errores.length === 0, `sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
@@ -192,11 +208,11 @@ let numeroSc = null
 // Teléfono
 {
   const { pagina, contexto } = await entrar(CUENTAS.rrhh, CELULAR)
-  await pagina.goto(`${BASE}/rrhh/subcontratos`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/rrhh/subcontratos`)
   const ancho = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   comprobar(ancho <= 0, `en el teléfono la página no se sale de costado (${ancho} px)`)
   await pagina.screenshot({ path: join(CAPTURAS, 'mo-03-lista-390.png'), fullPage: true })
-  await pagina.goto(`${BASE}/rrhh/subcontratos/${subcontratoId}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/rrhh/subcontratos/${subcontratoId}`)
   const ancho2 = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   comprobar(ancho2 <= 0, `y el detalle tampoco (${ancho2} px)`)
   await pagina.screenshot({ path: join(CAPTURAS, 'mo-04-detalle-390.png'), fullPage: true })
@@ -208,25 +224,25 @@ const ruc2 = rucDePrueba(sello.padStart(8, '5'))
 const nombre2 = `Soldador pasado ${sello}`
 {
   const { pagina, contexto } = await entrar(CUENTAS.administracion)
-  await pagina.goto(`${BASE}/subcontratos?tipo=todos`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/subcontratos?tipo=todos`)
   const hay = await pagina.locator(`[data-subcontrato="${numeroSc}"]`).count()
   comprobar(hay > 0, 'Administración lo ve en su lista, con el filtro «Todos»')
-  await pagina.goto(`${BASE}/subcontratos`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/subcontratos`)
   const sinFiltro = await pagina.locator(`[data-subcontrato="${numeroSc}"]`).count()
   comprobar(sinFiltro === 0, 'y en su lista de siempre (otros terceros) no aparece')
-  await pagina.goto(`${BASE}/subcontratos?tipo=MANO_OBRA`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/subcontratos?tipo=MANO_OBRA`)
   const enlace = await pagina.locator(`[data-subcontrato="${numeroSc}"] a`).first().getAttribute('href')
   comprobar(enlace === `/subcontratos/${subcontratoId}`, `lo abre en /subcontratos/[id] (${enlace})`)
-  await pagina.goto(`${BASE}/subcontratos/${subcontratoId}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/subcontratos/${subcontratoId}`)
   const miga = limpio(await pagina.locator('nav[aria-label*="igas"], nav[aria-label*="Ruta"], ol').first().textContent().catch(() => ''))
   comprobar(!miga.includes('Recursos Humanos'), `su miga no lo manda a Recursos Humanos (${miga})`)
   comprobar((await pagina.locator('[data-subir-recibo], [data-anular]').count()) === 0 && (await pagina.locator('h1').count()) > 0, 'y no tiene botones sobre él')
-  await pagina.goto(`${BASE}/rrhh/subcontratos`, { waitUntil: 'networkidle' }).catch(() => {})
+  await ir(pagina, `${BASE}/rrhh/subcontratos`).catch(() => {})
   const alta = await pagina.locator('[data-nuevo-subcontratista], [data-nuevo-subcontrato]').count()
   comprobar(alta === 0, 'en /rrhh/subcontratos no tiene botones para registrar ni dar de alta mano de obra')
 
   // Un soldador de su padrón pasa a RR. HH.
-  await pagina.goto(`${BASE}/subcontratos?vista=subcontratistas`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/subcontratos?vista=subcontratistas`)
   await pagina.locator('[data-nuevo-subcontratista]').click()
   const v = pagina.locator('[role="dialog"]')
   await v.locator('input[name="ruc"]').fill(ruc2)
@@ -257,7 +273,7 @@ const nombre2 = `Soldador pasado ${sello}`
 }
 {
   const { pagina, contexto } = await entrar(CUENTAS.rrhh)
-  await pagina.goto(`${BASE}/rrhh/subcontratos?vista=subcontratistas`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/rrhh/subcontratos?vista=subcontratistas`)
   const fila = pagina.locator(`[data-subcontratista="${ruc2}"]`)
   comprobar((await fila.count()) === 1, 'RR. HH. lo ve en su padrón')
   await pagina.screenshot({ path: join(CAPTURAS, 'mo-06-padron-1440.png'), fullPage: true })
@@ -278,7 +294,29 @@ const nombre2 = `Soldador pasado ${sello}`
 // ------------------------------------------------ 5. Tesorería
 {
   const { pagina, contexto } = await entrar(CUENTAS.tesoreria)
-  await pagina.goto(`${BASE}/tesoreria/recibos-por-honorarios`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/tesoreria/recibos-por-honorarios`)
+  const enEspera = pagina.locator(`[data-recibo="${numeroRecibo}"]`)
+  comprobar(
+    (await enEspera.locator('[data-espera-gerencia]').count()) === 1 && (await enEspera.locator('[data-pagar-recibo]').count()) === 0,
+    'mientras Gerencia no aprueba el costo, Tesorería ve que la espera y no tiene «Registrar pago»',
+  )
+  {
+    const ger = await entrar(CUENTAS.gerencia)
+    await ir(ger.pagina, `${BASE}/subcontratos/${subcontratoId}`)
+    await ger.pagina.locator('[data-aprobar-costo]').click()
+    await ger.pagina.locator('[role="dialog"]').getByRole('button', { name: 'Aprobar', exact: true }).click()
+    await ger.pagina.locator('[data-costo="APROBADO"]').waitFor({ timeout: 15000 }).catch(() => {})
+    const [costo] = await consulta('select costo_estado from subcontratos where id = $1', [subcontratoId])
+    comprobar(costo?.costo_estado === 'APROBADO', `Gerencia aprueba el costo con su botón (${costo?.costo_estado})`)
+    await ger.contexto.close()
+    const rh = await entrar(CUENTAS.rrhh)
+    await ir(rh.pagina, `${BASE}/rrhh/subcontratos/${subcontratoId}`)
+    const aprobado = limpio(await rh.pagina.locator(`[data-recibo="${numeroRecibo}"]`).textContent().catch(() => ''))
+    comprobar(aprobado.includes('Por pagar') && !aprobado.includes('Espera la aprobación'), `y para RR. HH. el recibo queda por pagar (${aprobado.slice(0, 160)})`)
+    await rh.contexto.close()
+  }
+  await ir(pagina, `${BASE}/tesoreria/recibos-por-honorarios`)
+  comprobar((await enEspera.locator(`[data-pagar-recibo="${numeroRecibo}"]`).count()) === 1, 'con el costo aprobado, Tesorería tiene «Registrar pago»')
   const texto = limpio(await pagina.locator(`[data-recibo="${numeroRecibo}"]`).textContent().catch(() => ''))
   comprobar(texto.includes('Mano de obra') && texto.includes(nombre), `Tesorería ve el recibo con «Mano de obra» (${texto.slice(0, 140)})`)
   const enlaceT = await pagina.locator(`[data-recibo="${numeroRecibo}"] a`).first().getAttribute('href')
@@ -290,7 +328,7 @@ const nombre2 = `Soldador pasado ${sello}`
 // ------------------------------------------------ 6. Supervisor de Producción
 {
   const { pagina, contexto } = await entrar(CUENTAS.supervisorPrd)
-  await pagina.goto(`${BASE}/subcontratos/area`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/subcontratos/area`)
   const cuerpo = limpio(await pagina.locator('main').textContent().catch(() => ''))
   comprobar(cuerpo.includes(numeroSc ?? '¿?'), 'el supervisor de Producción lo ve en «Subcontratos» de su área')
   comprobar(!cuerpo.includes('2,800'), 'y no ve el monto pactado')

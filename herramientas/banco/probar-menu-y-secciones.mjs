@@ -13,8 +13,10 @@
  *      ventana baja, la entrada activa queda a la vista sin mover la página.
  *   3. La OT, en el monitor: sus secciones van en la fila de arriba, no en la
  *      barra lateral, y la fila se queda pegada bajo la barra al bajar.
- *   4. El código interno, en el teléfono: la fila se ve al entrar, y al
- *      cambiar de sección queda pegada arriba con la sección a la vista.
+ *   4. El código interno, en el teléfono: la fila se ve al entrar. Al cambiar
+ *      a una sección con las cifras plegadas, nada se mueve y la sección ya
+ *      está a la vista; a una con las cifras enteras, baja hasta ella y la
+ *      fila queda pegada arriba.
  *
  * Necesita una OT y una unidad con código interno: si el banco no trae
  * unidad con código, le pone uno de prueba (`PRB_SECCIONES`) a la primera y
@@ -235,21 +237,36 @@ console.log(`4. El código interno ${unidad.codigo_interno}, en el teléfono`)
   comprobar((await fila.count()) === 1, 'el código lleva la misma fila de secciones que la OT')
   const alEntrar = await fila.boundingBox()
   comprobar(alEntrar && alEntrar.y + alEntrar.height < 700, `la fila se ve al entrar, sin deslizar (${Math.round(alEntrar?.y ?? -1)} px)`)
-  const otra = fila.locator('a:not([aria-current])').last()
-  const nombre = (await otra.textContent()).trim()
-  await otra.click()
-  await pagina.waitForURL(/vista=/)
-  await pagina.waitForTimeout(800)
-  const caja = await fila.boundingBox()
-  const seccion = await pagina.locator('#seccion-elegida').boundingBox()
-  const desliza = await pagina.evaluate(() => window.scrollY)
-  comprobar(caja && caja.y >= 0 && caja.y < 140, `al tocar «${nombre}» la fila queda arriba, a la vista (${Math.round(caja?.y ?? -1)} px)`)
+  // Toca una sección y dice dónde quedaron la fila, la sección y la pestaña elegida.
+  const tocar = async (enlace) => {
+    const nombre = (await enlace.textContent()).trim()
+    const destino = new URL(await enlace.getAttribute('href'), BASE)
+    await enlace.click()
+    await pagina.waitForURL((u) => u.search === destino.search)
+    await pagina.waitForTimeout(800)
+    const caja = await fila.boundingBox()
+    const seccion = await pagina.locator('#seccion-elegida').boundingBox()
+    const desliza = await pagina.evaluate(() => window.scrollY)
+    comprobar(
+      seccion && caja && seccion.y >= caja.y + caja.height - 1 && seccion.y < 700,
+      `al tocar «${nombre}» la sección queda a la vista bajo la fila, sin taparse (${Math.round(seccion?.y ?? -1)} px, la página bajó ${desliza} px)`,
+    )
+    const elegida = await fila.locator('a[aria-current="page"]').boundingBox()
+    comprobar(elegida && elegida.x >= 0 && elegida.x + elegida.width <= 390, `y la pestaña «${nombre}» se ve entera, sin deslizar a mano`)
+    return { nombre, caja, seccion }
+  }
+  // Con las cifras de la unidad plegadas (#453), la sección empieza a media pantalla y nada se mueve.
+  const plegada = await tocar(fila.locator('a:not([aria-current]):not([href*="#"])').last())
   comprobar(
-    seccion && seccion.y >= (caja?.y ?? 0) + (caja?.height ?? 0) - 1 && seccion.y < 700,
-    `y la sección empieza justo debajo, sin taparse (${Math.round(seccion?.y ?? -1)} px, la página bajó ${desliza} px)`,
+    Math.abs(plegada.caja.y - alEntrar.y) < 5 && plegada.seccion.y < 500,
+    `en «${plegada.nombre}», con las cifras plegadas, la fila no se mueve y la sección empieza en la primera mitad (${Math.round(plegada.seccion.y)} px)`,
   )
-  const elegida = await fila.locator('a[aria-current="page"]').boundingBox()
-  comprobar(elegida && elegida.x >= 0 && elegida.x + elegida.width <= 390, 'y la pestaña elegida se ve entera, sin deslizar a mano')
+  // Con las cifras enteras delante, baja hasta la sección y la fila queda pegada arriba.
+  const entera = await tocar(fila.locator('a[href$="#seccion-elegida"]:not([aria-current])').last())
+  comprobar(
+    entera.caja.y >= 0 && entera.caja.y < 140,
+    `en «${entera.nombre}», con las cifras enteras, la fila queda arriba, a la vista (${Math.round(entera.caja.y)} px)`,
+  )
   await pagina.screenshot({ path: join(CAPTURAS, 'menu-y-secciones-4-codigo-telefono.png') })
   comprobar(errores.length === 0, `sin errores en la consola${errores.length ? `: ${errores[0]}` : ''}`)
   await contexto.close()

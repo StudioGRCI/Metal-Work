@@ -28,6 +28,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 
 import { esperarReactAlNavegar } from './con-react.mjs'
+import { abrir, quieta, recargar } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -47,7 +48,7 @@ function comprobar(cond, texto) {
 }
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 
-const base = new pg.Client({ host: '/tmp', port: 5433, user: 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
+const base = new pg.Client({ host: process.env.PGHOST ?? '/tmp', port: Number(process.env.PGPORT ?? 5433), user: process.env.PGUSER ?? 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
 await base.connect()
 const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
 const una = async (sql, valores = []) => (await consulta(sql, valores))[0]
@@ -142,7 +143,7 @@ async function entrar(correo, telefono = false) {
   pagina.on('request', (r) => {
     if (r.method() === 'POST' && r.headers()['next-action']) acciones.n++
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -188,12 +189,12 @@ try {
   await cuentaActiva(calidad, false)
   {
     const { pagina, contexto, errores, acciones } = await entrar(correoJefe, true)
-    await pagina.goto(`${BASE}/averias`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/averias`)
     comprobar((await pagina.locator(`[data-por-confirmar] tr[data-averia="${numeroB}"]`).count()) === 1, `[Responsable MTZ 390] ve ${numeroB} en «¿Quedaron bien?»`)
     const desc = limpio(await pagina.locator('[data-por-confirmar]').innerText().catch(() => ''))
     comprobar(/ya no tiene cuenta/.test(desc), `[Responsable MTZ 390] dice por qué le toca («${desc.slice(0, 120)}…»)`)
     await pagina.screenshot({ path: join(CAPTURAS, '16.4-responsable-por-confirmar-390.png'), fullPage: true })
-    await pagina.goto(`${BASE}/averias/${idB}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/averias/${idB}`)
     const quien = limpio(await pagina.locator('[data-quien-la-tiene]').innerText().catch(() => ''))
     comprobar(/te toca a ti/.test(quien), `[Responsable MTZ 390] la ficha le dice que le toca («${quien}»)`)
     await pagina.locator('[data-confirmar-averia]').click()
@@ -211,7 +212,7 @@ try {
       (x) => x.estado === 'CONFIRMADA',
     )
     comprobar(e.estado === 'CONFIRMADA' && e.por === jefe, '[Responsable MTZ 390] queda confirmada a su nombre')
-    await pagina.reload({ waitUntil: 'networkidle' })
+    await recargar(pagina)
     const pasos = await pagina.locator('li[data-recorrido-paso]').evaluateAll((lis) => lis.map((l) => l.textContent ?? ''))
     comprobar(pasos.some((t) => /en lugar de quien la reportó/.test(t)), '[Responsable MTZ 390] el recorrido dice que confirmó en lugar de quien la reportó')
     comprobar(/en lugar de quien la reportó/.test(limpio(await pagina.locator('[data-atencion]').innerText())), '[Responsable MTZ 390] y la atención, quién la confirmó')
@@ -240,7 +241,7 @@ try {
   for (const telefono of [false, true]) {
     const etq = telefono ? '390' : '1440'
     const { pagina, contexto, errores } = await entrar('gerencia.local@metalwork.test', telefono)
-    await pagina.goto(`${BASE}/equipos`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/equipos`)
     const parado = limpio(await pagina.locator(`[data-parados-hoy] [data-parado="${EQUIPO}"]`).innerText().catch(() => ''))
     comprobar(parado.includes(numeroC), `[Gerencia ${etq}] «Parados hoy» trae ${EQUIPO} con su reporte («${parado}»)`)
     const fallan = await pagina.locator('[data-los-que-mas-fallan] [data-falla]').evaluateAll((lis) => lis.map((l) => l.getAttribute('data-falla')))
@@ -249,7 +250,7 @@ try {
     comprobar((await desborde(pagina)) <= 0, `[Gerencia ${etq}] el padrón no se desliza de costado`)
     await pagina.locator(`[data-los-que-mas-fallan] [data-falla="${EQUIPO}"] a`).click()
     await pagina.waitForURL((u) => u.pathname === `/equipos/${equipoId}`)
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     const cifras = limpio(await pagina.locator('[data-historia-cifras]').innerText())
     comprobar(
       cifras.includes(`Averías ${h.averias}`) && cifras.includes(`Repetidas ${h.repetidas}`),
@@ -272,13 +273,13 @@ try {
   // ---------------------------------------------------------------------------
   {
     const { pagina, contexto, errores } = await entrar('almacen.local@metalwork.test')
-    await pagina.goto(`${BASE}/equipos/${equipoId}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/equipos/${equipoId}`)
     const cifras = limpio(await pagina.locator('[data-historia-cifras]').innerText().catch(() => ''))
     comprobar(cifras.includes(`Averías ${h.averias}`), `[Almacén 1440] ve las mismas cifras («${cifras.slice(0, 80)}»)`)
     comprobar((await pagina.locator('tr[data-averia]').count()) === 0, '[Almacén 1440] pero no los reportes de Maestranza')
     await pagina.screenshot({ path: join(CAPTURAS, '16.4-historia-almacen-1440.png'), fullPage: true })
     // El padrón y «Parados hoy» no le muestran lo que escribió Ventas: solo el número del reporte.
-    await pagina.goto(`${BASE}/equipos`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/equipos`)
     const html = await pagina.content()
     comprobar(!html.includes(`hace un chasquido (${sello})`), '[Almacén 1440] el padrón no trae lo que escribió Ventas en su reporte, ni en la página ni en lo que va al navegador')
     comprobar(
@@ -290,22 +291,24 @@ try {
   }
   {
     const { pagina, contexto } = await entrar('ventas.local@metalwork.test', true)
-    await pagina.goto(`${BASE}/equipos/${equipoId}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/equipos/${equipoId}`)
     comprobar(!pagina.url().includes(`/equipos/${equipoId}`) || (await pagina.locator('[data-historia-cifras]').count()) === 0, `[Ventas 390] no entra a la historia (${new URL(pagina.url()).pathname})`)
-    await pagina.goto(`${BASE}/averias/${idC}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/averias/${idC}`)
     comprobar((await pagina.locator('[data-historia-del-equipo]').count()) === 0, '[Ventas 390] su reporte no la enlaza')
     await contexto.close()
   }
   {
     const { pagina, contexto, errores } = await entrar('mantenimiento.local@metalwork.test', true)
-    await pagina.goto(`${BASE}/averias`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/averias`)
     const fila = limpio(await pagina.locator(`tr[data-averia="${numeroC}"]`).innerText().catch(() => ''))
     comprobar(fila.includes(`Repite la ${numeroB}`), `[Mantenimiento 390] la bandeja dice que ${numeroC} repite ${numeroB}`)
     await pagina.screenshot({ path: join(CAPTURAS, '16.4-bandeja-repetida-390.png'), fullPage: true })
-    await pagina.goto(`${BASE}/averias/${idC}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/averias/${idC}`)
     await pagina.locator('[data-historia-del-equipo]').click()
     await pagina.waitForURL((u) => u.pathname === `/equipos/${equipoId}`)
-    comprobar(true, '[Mantenimiento 390] desde el reporte abre la historia del equipo')
+    await quieta(pagina)
+    const cifras = limpio(await pagina.locator('[data-historia-cifras]').innerText().catch(() => ''))
+    comprobar(cifras.includes(`Averías ${h.averias}`), `[Mantenimiento 390] desde el reporte abre la historia del equipo («${cifras.slice(0, 80)}»)`)
     comprobar(errores.length === 0, `[Mantenimiento 390] sin errores en la consola${errores.length ? `: ${errores[0]}` : ''}`)
     await contexto.close()
   }

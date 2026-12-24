@@ -11,6 +11,11 @@
  *   3. Administración lo ve en la mano de obra y no en «Otros terceros»;
  *      Tesorería lo descarga; el supervisor de Producción no.
  *
+ * La demo no trae mano de obra subcontratada: la siembra el recorrido, con las
+ * funciones de la base y la sesión del puesto que da cada paso. Un contratista con
+ * dos reportes de avance y dos recibos pagados (uno antes de la semana del corte y
+ * otro en ella) y otro contratista sin avance ni pagos.
+ *
  * Capturas en teléfono (390) y monitor (1440) de la lista y de la ventana.
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
@@ -30,6 +35,7 @@ const CUENTAS = {
   administracion: process.env.ADMINISTRACION ?? 'administracion.local@metalwork.test',
   tesoreria: process.env.TESORERIA ?? 'tesoreria.local@metalwork.test',
   supervisorPrd: process.env.SUPERVISOR_PRD ?? 'sup.prd.local@metalwork.test',
+  gerencia: process.env.GERENCIA ?? 'gerencia.local@metalwork.test',
 }
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
@@ -52,20 +58,96 @@ function comprobar(cond, texto) {
 }
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 
-/** Lo que la base le da a RR. HH. al corte, leído con su sesión y su rol. */
-async function loQueDaLaBase(corte) {
+/** Corre `sql` con la sesión de `correo` y el rol authenticated, no como dueño de las tablas. */
+async function como(correo, sql, valores = []) {
   await base.query('begin')
   try {
-    const { rows: [u] } = await base.query('select id from public.usuarios where correo = $1', [CUENTAS.rrhh])
-    await base.query(`select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)`, [
-      JSON.stringify({ sub: u.id, role: 'authenticated' }),
-      u.id,
-    ])
+    const { rows: [u] } = await base.query('select id::text from public.usuarios where correo = $1', [correo])
+    await base.query(
+      `select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true),
+              set_config('request.jwt.claim.role', 'authenticated', true)`,
+      [JSON.stringify({ sub: u.id, role: 'authenticated' }), u.id],
+    )
     await base.query('set local role authenticated')
-    return (await base.query('select * from public.estado_de_cuenta_contratistas($1::date)', [corte])).rows
-  } finally {
+    const { rows } = await base.query(sql, valores)
+    await base.query('commit')
+    return rows
+  } catch (e) {
     await base.query('rollback')
+    throw e
   }
+}
+/** Lo que la base le da a RR. HH. al corte, leído con su sesión y su rol. */
+const loQueDaLaBase = (corte) => como(CUENTAS.rrhh, 'select * from public.estado_de_cuenta_contratistas($1::date)', [corte])
+
+const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date())
+
+// ============================================ 0. La mano de obra subcontratada que la demo no trae
+{
+  const sello = Date.now().toString().slice(-7)
+  const hace = (d) => new Date(Date.parse(`${hoy}T12:00:00Z`) - d * 86400000).toISOString().slice(0, 10)
+  const rucDe = async (cuerpo) =>
+    (await base.query(`select r from (select $1 || d as r from generate_series(0, 9) d) x where public.ruc_es_valido(r) limit 1`, [cuerpo])).rows[0].r
+  const archivo = async (correo, subcontrato) => {
+    const { rows: [u] } = await base.query('select id::text from public.usuarios where correo = $1', [correo])
+    const ruta = `${subcontrato}/${crypto.randomUUID()}.pdf`
+    // Como dueño de las tablas: el banco no aplica Storage al sembrar.
+    await base.query(
+      `insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+       values ('subcontratos', $1, $2::uuid, $2::text, '{"mimetype":"application/pdf","size":84000}')`,
+      [ruta, u.id],
+    )
+    return ruta
+  }
+  const { rows: [{ codigo }] } = await base.query(
+    `select u.codigo_interno as codigo from public.ordenes_trabajo o join public.unidades u on u.id = o.unidad_id
+      where o.estado <> 'ANULADA' and u.codigo_interno is not null and o.tipo_trabajo::text not in ('GARANTIA', 'MANTENIMIENTO')
+      order by o.numero limit 1`,
+  )
+  // Las cuentas de la demo ya tienen esos días cerrados: Tesorería abre una para estos pagos.
+  const caja = crypto.randomUUID()
+  await como(CUENTAS.tesoreria, `select public.guardar_caja($1, $2, 'EFECTIVO', null, 'PEN', 5000, $3::date, true, null)`, [caja, `Efectivo de prueba ${sello}`, hace(20)])
+  const subcontrato = async (nombre, cuerpo, trabajo, monto) => {
+    const contratista = crypto.randomUUID()
+    const id = crypto.randomUUID()
+    await como(CUENTAS.rrhh, `select public.guardar_subcontratista_mano_obra($1, $2, $3, null, 'BCP', $4, null, true)`,
+      [contratista, await rucDe(cuerpo), `${nombre} ${sello}`, `1911${sello}012`])
+    await como(CUENTAS.rrhh, `select public.registrar_subcontrato_mano_obra($1, $2, $3, $4, 'PEN', $5, $6::date, null, 'PRD')`,
+      [id, contratista, codigo, trabajo, monto, hace(20)])
+    // El costo de la mano de obra lo aprueba Gerencia antes de que Tesorería pague.
+    await como(CUENTAS.gerencia, 'select public.subcontratos_decidir_costo($1, true, $2, null)', [id, monto])
+    return id
+  }
+  const conPagos = await subcontrato('Soldador de prueba', `10${sello}1`, 'Soldadura de la estructura', 3000)
+  await subcontrato('Pintor de prueba', `10${sello}2`, 'Pintura del bastidor', 1500)
+  for (const [dias, avance] of [[7, 30], [0, 55]]) {
+    await como(CUENTAS.supervisorPrd,
+      `select public.registrar_reporte_diario(gen_random_uuid(), $1::date, $2, 'Soldadura de la estructura', 'Avance del subcontrato de prueba.', $3::jsonb)`,
+      [hace(dias), codigo, JSON.stringify([{ subcontrato_id: conPagos, avance }])])
+  }
+  for (const [n, emitido, pagado, monto] of [[1, 12, 9, 800], [2, 3, 1, 700]]) {
+    const recibo = crypto.randomUUID()
+    await como(CUENTAS.rrhh, `select public.registrar_recibo_honorarios($1, $2, $3, $4::date, 'Avance de la soldadura', $5, false, $6)`,
+      [recibo, conPagos, `E001-${n}`, hace(emitido), monto, await archivo(CUENTAS.rrhh, conPagos)])
+    await como(CUENTAS.tesoreria, 'select public.registrar_pago_recibo_honorarios(gen_random_uuid(), $1, $2::date, $3, $4, $5, null)',
+      [recibo, hace(pagado), `OP-${sello}-${n}`, await archivo(CUENTAS.tesoreria, conPagos), caja])
+  }
+  const suya = (await loQueDaLaBase(hoy)).find((f) => f.subcontrato_id === conPagos)
+  comprobar(
+    Number(suya?.monto) === 3000 && Number(suya?.pagado_antes) === 800 && Number(suya?.pagado_semana) === 700 &&
+      Number(suya?.avance_antes) === 30 && Number(suya?.avance_corte) === 55,
+    `la base da el subcontrato sembrado con su avance y sus pagos: pasado ${suya?.avance_antes} %, al corte ${suya?.avance_corte} %, pagado antes ${suya?.pagado_antes}, en la semana ${suya?.pagado_semana}`,
+  )
+}
+
+/**
+ * La red quieta, sin colgarse: con Next 16 una precarga del menú puede quedar
+ * «abierta» para siempre en Playwright y `networkidle` no llega nunca.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
 }
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
@@ -85,7 +167,7 @@ async function entrar(correo, viewport = MONITOR) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -96,12 +178,10 @@ async function entrar(correo, viewport = MONITOR) {
   return { pagina, contexto, errores }
 }
 
-const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date())
-
 // ============================================ 1. RR. HH. descarga
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh)
-  await pagina.goto(`${BASE}/rrhh/subcontratos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/rrhh/subcontratos')
   const boton = pagina.locator('[data-estado-de-cuenta]')
   comprobar((await boton.count()) === 1, 'RR. HH. tiene «Estado de cuenta» en su lista')
   await boton.click()
@@ -138,7 +218,8 @@ const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).forma
     await pagina.evaluate(() => document.activeElement?.id === 'estado-de-cuenta-corte' && document.querySelector('[data-semana-del-corte]')?.textContent === 'Preparando el Excel…'),
     'mientras prepara, el cursor sigue en la fecha y se dice «Preparando el Excel…»',
   )
-  await pagina.unroute('**/subcontratos/estado-de-cuenta?**')
+  // Esperando a que termine la que está en curso: si no, a veces la contesta dos veces.
+  await pagina.unrouteAll({ behavior: 'wait' })
   const aviso = ventana.locator('[data-error-estado-de-cuenta]')
   await aviso.waitFor({ timeout: 15000 }).catch(() => {})
   comprobar(
@@ -197,12 +278,13 @@ const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).forma
       Number(r.getCell('L').value) === Number(f.pagado_antes) &&
       Number(r.getCell('M').value) === Number(f.pagado_semana) &&
       (f.avance_corte === null ? r.getCell('H').value === null : Math.abs(Number(r.getCell('H').value) - Number(f.avance_corte) / 100) < 1e-9) &&
+      (f.avance_antes === null ? r.getCell('G').value === null : Math.abs(Number(r.getCell('G').value) - Number(f.avance_antes) / 100) < 1e-9) &&
       String(r.getCell('E').value).includes(f.descripcion.trim().toUpperCase()) &&
       String(r.getCell('E').value).includes(f.codigo_interno.toUpperCase())
     if (ok) cuadran++
     else console.log('   no cuadra:', f.numero, r.values)
   }
-  comprobar(cuadran === filas.length, `monto, pagos, avance y trabajo cuadran con la base en ${cuadran} de ${filas.length}`)
+  comprobar(filas.length >= 2 && cuadran === filas.length, `monto, pagos, avance y trabajo cuadran con la base en ${cuadran} de ${filas.length}`)
   const una = [...porNumero.values()][0]
   if (una) {
     const n = una.number
@@ -229,7 +311,7 @@ const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).forma
 // Las capturas en el teléfono: la lista y la ventana.
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh, CELULAR)
-  await pagina.goto(`${BASE}/rrhh/subcontratos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/rrhh/subcontratos')
   await pagina.screenshot({ path: join(CAPTURAS, 'estado-de-cuenta-390-lista.png') })
   const caja = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   comprobar(caja <= 0, `en el teléfono la página no se sale de costado (${caja} px)`)
@@ -241,7 +323,7 @@ const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).forma
 }
 {
   const { pagina, contexto } = await entrar(CUENTAS.rrhh)
-  await pagina.goto(`${BASE}/rrhh/subcontratos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/rrhh/subcontratos')
   await pagina.screenshot({ path: join(CAPTURAS, 'estado-de-cuenta-1440-lista.png') })
   await contexto.close()
 }
@@ -249,11 +331,11 @@ const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).forma
 // ============================================ 3. Los demás puestos
 {
   const { pagina, contexto } = await entrar(CUENTAS.administracion)
-  await pagina.goto(`${BASE}/subcontratos?tipo=MANO_OBRA`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/subcontratos?tipo=MANO_OBRA')
   comprobar((await pagina.locator('[data-estado-de-cuenta]').count()) === 1, 'Administración lo ve en la mano de obra')
-  await pagina.goto(`${BASE}/subcontratos?tipo=OTRO`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/subcontratos?tipo=OTRO')
   comprobar((await pagina.locator('[data-estado-de-cuenta]').count()) === 0, 'y no en «Otros terceros»')
-  await pagina.goto(`${BASE}/subcontratos?tipo=todos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/subcontratos?tipo=todos')
   comprobar((await pagina.locator('[data-estado-de-cuenta]').count()) === 1, 'y en «Todos», donde entran Tesorería y Gerencia')
   await contexto.close()
 }

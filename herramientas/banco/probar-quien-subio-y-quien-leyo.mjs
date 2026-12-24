@@ -16,16 +16,19 @@
  *   5. En el teléfono (390, 360 y 320) nada se sale, ni cada aviso de su fila.
  *      Capturas en 390 y 1440.
  *
- * Necesita lo que siembra `sembrar-quien-subio-y-quien-leyo.sql`. Variables:
- * BANCO_CLAVE, BASE (http://localhost:3113), BANCO_BASE (mw_demo),
- * BANCO_CHROMIUM, CAPTURAS.
+ * La primera vez siembra lo suyo con `sembrar-quien-subio-y-quien-leyo.sql`, que
+ * está al lado; la segunda usa lo que ya hay. Variables: BANCO_CLAVE, BASE
+ * (http://localhost:3113), BANCO_BASE (mw_demo), BANCO_CHROMIUM, CAPTURAS.
  */
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
 import { conReact } from './con-react.mjs'
+import { abrir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3113'
 const CLAVE = process.env.BANCO_CLAVE
@@ -37,12 +40,13 @@ if (!CLAVE) {
 }
 mkdirSync(CAPTURAS, { recursive: true })
 
-const base = new pg.Client({
+const servidor = {
   host: process.env.PGHOST ?? '/tmp',
   port: Number(process.env.PGPORT ?? 5433),
   user: process.env.PGUSER ?? 'postgres',
   database: process.env.BANCO_BASE ?? 'mw_demo',
-})
+}
+const base = new pg.Client(servidor)
 await base.connect()
 const consulta = async (sql, valores = []) => (await base.query(sql, valores)).rows
 
@@ -53,6 +57,11 @@ function comprobar(cond, texto) {
 }
 const correoDe = (puesto) => `${puesto}.local@metalwork.test`
 const CODIGO = 'SR-101'
+if ((await consulta('select 1 from public.codigo_planos where codigo_interno = $1 limit 1', [CODIGO])).length === 0) {
+  execFileSync('psql', ['-X', '-q', '-h', servidor.host, '-p', String(servidor.port), '-U', servidor.user, '-d', servidor.database,
+    '-v', 'ON_ERROR_STOP=1', '-f', fileURLToPath(new URL('./sembrar-quien-subio-y-quien-leyo.sql', import.meta.url))], { stdio: ['ignore', 'ignore', 'inherit'] })
+  console.log(`Sembrados los planos y los DXF de ${CODIGO}.`)
+}
 
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 const errores = []
@@ -74,7 +83,7 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -82,12 +91,12 @@ async function entrar(puesto, ancho = 1440) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}${ruta}`)
   await conReact(pagina)
 }
 
@@ -241,7 +250,7 @@ try {
       await ir(pagina, '/')
       await pagina.getByRole('button', { name: /^Avisos/ }).click()
       await pagina.locator('#panel-avisos').getByRole('button', { name: new RegExp(`DXF nuevos: ${CODIGO}`) }).first().click()
-      await pagina.waitForLoadState('networkidle')
+      await quieta(pagina)
       let leida = null
       for (let i = 0; i < 20 && !leida; i++) {
         ;[{ leida_en: leida }] = await consulta('select leida_en from public.notificaciones where id = $1', [aviso.id])

@@ -9,9 +9,11 @@
  *      padrón dice más que el número («anexo 205», «en caja»), eso
  *      se sigue leyendo en la tarjeta, y el anexo no se marca.
  *   2. Sin nada recogido, «Recogido y dejado hoy» dice que todavía no hay.
- *   3. Recoge una y la deja en almacén, y recoge otra: la sección de hoy lleva
- *      una fila por compra, en el orden en que pasaron, con sus horas de Lima,
- *      y la base tiene esas mismas horas. La dejada queda en su pliegue.
+ *   3. Recoge una y la deja en almacén, y recoge otra. «Ya la recogí» abre su
+ *      ventana (las fotos son opcionales, migración 20261125500000) y nada queda
+ *      marcado hasta «Sí, ya la recogí». La sección de hoy lleva una fila por
+ *      compra, en el orden en que pasaron, con sus horas de Lima, y la base
+ *      tiene esas mismas horas. La dejada queda en su pliegue.
  *   4. Recogida o dejada, los botones grandes dejan su lugar a los enlaces del
  *      texto, como estaban antes: la dirección abre el mapa y cada número llama.
  *   5. Logística abre la misma pantalla, ve lo de hoy y no tiene los botones
@@ -156,6 +158,19 @@ process.on('uncaughtException', (e) => {
 
 // ---------------------------------------------------------------- navegador
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
+
+/**
+ * La red quieta, sin colgarse: Chromium deja a veces una precarga del menú abierta
+ * para siempre y `networkidle` no llega nunca (ver probar-oc-de-varios-rq.mjs). Se
+ * espera la carga completa y, a lo sumo diez segundos, la red quieta.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, url) {
+  const respuesta = await pagina.goto(url, { waitUntil: 'load' })
+  await quieta(pagina)
+  return respuesta
+}
+
 async function entrar(correo, ancho, escala = 1) {
   const contexto = await navegador.newContext({ viewport: { width: ancho, height: ancho < 500 ? 844 : 900 }, hasTouch: ancho < 500, deviceScaleFactor: escala })
   const pagina = await contexto.newPage()
@@ -163,7 +178,7 @@ async function entrar(correo, ancho, escala = 1) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -195,7 +210,7 @@ try {
   // ------------------------------------------------ 1 y 2. Las paradas, en teléfono y en monitor
   for (const ancho of [390, 1440]) {
     const { pagina, contexto, errores } = await entrar(CUENTAS.conductor, ancho, 2)
-    await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/recojos`)
     const donde = `conductor a ${ancho}`
     const a = tarjeta(pagina, ocA)
     await a.waitFor({ timeout: 15000 })
@@ -247,18 +262,26 @@ try {
   // ------------------------------------------------ 3 y 4. Recoge, deja, y lo de hoy lo cuenta
   {
     const { pagina, contexto, errores } = await entrar(CUENTAS.conductor, 390, 2)
-    await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/recojos`)
     const donde = 'conductor a 390'
     const antes = await deHoy(pagina).locator('li').count()
 
     const a = tarjeta(pagina, ocA)
     await a.getByRole('button', { name: 'Salgo a recoger' }).click()
-    await a.getByRole('button', { name: 'Ya la recogí' }).waitFor({ timeout: 15000 })
-    await a.getByRole('button', { name: 'Ya la recogí' }).click()
-    await pagina.getByRole('button', { name: 'Sí, ya la recogí' }).click()
+    await a.getByRole('button', { name: 'Ya la recogí', exact: true }).waitFor({ timeout: 15000 })
+    await a.getByRole('button', { name: 'Ya la recogí', exact: true }).click()
+    const ventana = pagina.locator('[role="dialog"]')
+    await ventana.waitFor({ timeout: 10000 })
+    const pregunta = await texto(ventana)
+    const [enVentana] = await consulta(`select recojo, recogido_en from ordenes_compra_materiales where id = $1`, [sembradas[0]])
+    comprobar(
+      pregunta.includes(`¿Ya recogiste la ${ocA}?`) && pregunta.includes('puedes marcarla sin fotos') && enVentana.recojo === 'EN_RECOJO' && enVentana.recogido_en === null,
+      `${donde}: «Ya la recogí» pregunta por la ${ocA} con sus fotos opcionales, y todavía no la marca (${enVentana.recojo})`,
+    )
+    await ventana.getByRole('button', { name: 'Sí, ya la recogí' }).click()
     await a.getByRole('button', { name: 'La dejé en almacén' }).waitFor({ timeout: 15000 })
     await deHoy(pagina).locator('li').filter({ hasText: ocA }).filter({ hasText: 'Recogida' }).waitFor({ timeout: 15000 })
-    comprobar(true, `${donde}: al marcar «Ya la recogí», ${ocA} aparece en lo de hoy como «Recogida»`)
+    comprobar(true, `${donde}: al confirmar «Sí, ya la recogí», ${ocA} aparece en lo de hoy como «Recogida»`)
     comprobar(
       (await a.getByRole('link', { name: /^Llamar / }).count()) === 0 && (await a.locator('a[href^="tel:"]').count()) === 2,
       `${donde}: recogida, ${ocA} deja los botones grandes y sigue llamando desde el texto`,
@@ -270,9 +293,9 @@ try {
 
     const b = tarjeta(pagina, ocB)
     await b.getByRole('button', { name: 'Salgo a recoger' }).click()
-    await b.getByRole('button', { name: 'Ya la recogí' }).waitFor({ timeout: 15000 })
-    await b.getByRole('button', { name: 'Ya la recogí' }).click()
-    await pagina.getByRole('button', { name: 'Sí, ya la recogí' }).click()
+    await b.getByRole('button', { name: 'Ya la recogí', exact: true }).waitFor({ timeout: 15000 })
+    await b.getByRole('button', { name: 'Ya la recogí', exact: true }).click()
+    await ventana.getByRole('button', { name: 'Sí, ya la recogí' }).click()
     await deHoy(pagina).locator('li').filter({ hasText: ocB }).filter({ hasText: 'Recogida' }).waitFor({ timeout: 15000 })
 
     const [fa] = await consulta(`select recojo, recogido_en, dejado_en from ordenes_compra_materiales where id = $1`, [sembradas[0]])
@@ -313,7 +336,7 @@ try {
   }
   {
     const { pagina, contexto } = await entrar(CUENTAS.conductor, 1440, 2)
-    await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/recojos`)
     await deHoy(pagina).locator('li').filter({ hasText: ocB }).waitFor({ timeout: 15000 })
     await sinDesborde(pagina, 'conductor a 1440')
     await pagina.screenshot({ path: `${CAPTURAS}/recojos-conductor-1440-2-lo-de-hoy.png`, fullPage: true })
@@ -323,7 +346,7 @@ try {
   // ------------------------------------------------ 5. Logística la sigue, sin los botones del conductor
   {
     const { pagina, contexto, errores } = await entrar(CUENTAS.logistica, 390, 2)
-    await pagina.goto(`${BASE}/recojos`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/recojos`)
     await deHoy(pagina).locator('li').filter({ hasText: ocB }).waitFor({ timeout: 15000 })
     comprobar((await deHoy(pagina).locator('li').filter({ hasText: ocA }).filter({ hasText: 'Dejada' }).count()) === 1, `Logística ve, en una fila, lo que el conductor recogió y dejó hoy de ${ocA}`)
     comprobar((await pagina.getByRole('button', { name: /Salgo a recoger|Ya la recogí|La dejé en almacén/ }).count()) === 0, 'Logística no tiene los botones del conductor')

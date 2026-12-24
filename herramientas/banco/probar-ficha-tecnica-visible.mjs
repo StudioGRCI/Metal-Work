@@ -25,8 +25,9 @@
  *   7. Nadie de los que consultan cambió nada: las filas son las de Diseño.
  *
  * Necesita en la base del banco las cuentas `*.local@metalwork.test` de Diseño,
- * Tramitador, los tres supervisores, la Gerencia de Producción y Almacén, un trámite de una unidad con su OT
- * y otro código con etapas de Acabados y de Producción (los datos de demostración).
+ * Tramitador, los tres supervisores, la Gerencia de Producción y Almacén, un
+ * trámite de una unidad con su OT y otro código con etapas de Acabados y de
+ * Producción (los datos de demostración).
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -109,6 +110,16 @@ const fichas = (codigo) =>
   )
 const huella = async () => JSON.stringify([await fichas(COMPLETA), await fichas(A_MEDIAS)])
 
+/**
+ * La red quieta, sin colgarse: con Next 16 una precarga del menú puede quedar
+ * «abierta» para siempre en Playwright y `networkidle` no llega nunca.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, url) {
+  await pagina.goto(url, { waitUntil: 'load' })
+  await quieta(pagina)
+}
+
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 async function entrar(puesto, ancho = 1440, alto = 900) {
   const contexto = await navegador.newContext({ viewport: { width: ancho, height: alto }, deviceScaleFactor: 2 })
@@ -158,7 +169,7 @@ console.log('\n1) Diseño adjunta la ficha desde el código')
     const tiene = new Set((await fichas(codigo)).map((f) => f.parte))
     const faltan = Object.keys(porParte).filter((p) => !tiene.has(p))
     if (faltan.length === 0) return console.log(`     ${codigo}: ya tenía ${[...tiene].join(' y ')}`)
-    await pagina.goto(`${BASE}/diseno/codigo?codigo=${encodeURIComponent(codigo)}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/diseno/codigo?codigo=${encodeURIComponent(codigo)}`)
     await pagina.getByRole('button', { name: 'Adjuntar ficha técnica' }).first().click()
     const ventana = pagina.locator('[role="dialog"]')
     for (const parte of faltan) await ventana.locator(`input[type="file"][name="${parte}"]`).setInputFiles(archivo(porParte[parte]))
@@ -181,7 +192,7 @@ const unArchivo = (await fichas(COMPLETA))[0]
 console.log('\n2) El Tramitador, en el trámite de la unidad')
 for (const ancho of [1440, 390]) {
   const { contexto, pagina } = await entrar('tramitador', ancho, ancho < 500 ? 844 : 900)
-  await pagina.goto(`${BASE}/tramites/${tramite.id}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/tramites/${tramite.id}`)
   const tarjeta = pagina.locator('[data-ficha-de-la-unidad]')
   comprobar((await tarjeta.count()) === 1, `a ${ancho}: el trámite ${tramite.numero} lleva la tarjeta «Ficha técnica de la unidad»`)
   const texto = (await tarjeta.innerText()).replace(/\n+/g, ' | ')
@@ -198,10 +209,10 @@ for (const ancho of [1440, 390]) {
     const href = await tarjeta.locator('[data-ficha] a').first().getAttribute('href')
     const r = await abre(pagina, href)
     comprobar(r.estado === 200 && /image\/png/.test(r.tipo), `abre el archivo (${href} → ${r.estado} ${r.tipo})`)
-    await pagina.goto(`${BASE}/tramites/${deEmpresa.id}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/tramites/${deEmpresa.id}`)
     comprobar((await pagina.locator('[data-ficha-de-la-unidad]').count()) === 0, `el trámite de la empresa ${deEmpresa.numero} no lleva la tarjeta`)
     const [orden] = await consulta(`select o.id from public.ordenes_trabajo o where o.unidad_id = $1 limit 1`, [tramite.unidad_id])
-    await pagina.goto(`${BASE}/ordenes/${orden.id}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/ordenes/${orden.id}`)
     comprobar(!new URL(pagina.url()).pathname.startsWith('/ordenes/'), `la OT sigue sin abrirla (lo lleva a ${new URL(pagina.url()).pathname})`)
   }
   await contexto.close()
@@ -212,7 +223,7 @@ for (const [puesto, nombre] of [['sup.acb', 'Acabados'], ['sup.prd', 'Producció
   console.log(`\n3) El supervisor de ${nombre}, en «Planos y etapas»`)
   for (const ancho of [1440, 390]) {
     const { contexto, pagina } = await entrar(puesto, ancho, ancho < 500 ? 844 : 900)
-    await pagina.goto(`${BASE}/planos?q=${encodeURIComponent(A_MEDIAS)}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/planos?q=${encodeURIComponent(A_MEDIAS)}`)
     const tarjeta = pagina.locator(`[data-codigo="${A_MEDIAS}"]`)
     comprobar((await tarjeta.count()) === 1, `a ${ancho}: ve el código ${A_MEDIAS}`)
     const seccion = tarjeta.locator('[data-ficha-de-la-unidad]')
@@ -230,7 +241,7 @@ for (const [puesto, nombre] of [['sup.acb', 'Acabados'], ['sup.prd', 'Producció
       comprobar(r.estado === 200 && /image\/png/.test(r.tipo), `abre el archivo (${href} → ${r.estado} ${r.tipo})`)
       // La unidad con la ficha completa, esté donde esté su código para esta área.
       for (const ver of ['', 'terminados']) {
-        await pagina.goto(`${BASE}/planos?${new URLSearchParams({ q: COMPLETA, ...(ver ? { ver } : {}) })}`, { waitUntil: 'networkidle' })
+        await ir(pagina, `${BASE}/planos?${new URLSearchParams({ q: COMPLETA, ...(ver ? { ver } : {}) })}`)
         if ((await pagina.locator(`[data-codigo="${COMPLETA}"]`).count()) === 1) break
       }
       const otra = pagina.locator(`[data-codigo="${COMPLETA}"] [data-ficha-de-la-unidad]`)
@@ -248,7 +259,7 @@ const seccionFicha = (pagina) => pagina.locator('nav[aria-label^="Secciones del 
 for (const ancho of [1440, 390]) {
   const { contexto, pagina } = await entrar('gerencia.produccion', ancho, ancho < 500 ? 844 : 900)
   // Entra como llega desde la lista: a «Etapas». La sección tiene que estar a la vista para tocarla.
-  await pagina.goto(enSeguimiento(COMPLETA), { waitUntil: 'networkidle' })
+  await ir(pagina, enSeguimiento(COMPLETA))
   const tarjeta = pagina.locator('[data-ficha-de-la-unidad]')
   comprobar((await seccionFicha(pagina).count()) === 1 && (await tarjeta.count()) === 0, `a ${ancho}: al abrir ${COMPLETA} ve la sección «Ficha técnica» junto a Etapas, Materiales y Planos`)
   const caja = await seccionFicha(pagina).boundingBox()
@@ -272,14 +283,14 @@ for (const ancho of [1440, 390]) {
     const href = await tarjeta.locator('[data-ficha] a').first().getAttribute('href')
     const r = await abre(pagina, href)
     comprobar(r.estado === 200 && /image\/png/.test(r.tipo), `abre el archivo (${href} → ${r.estado} ${r.tipo})`)
-    await pagina.goto(enSeguimiento(A_MEDIAS, 'ficha'), { waitUntil: 'networkidle' })
+    await ir(pagina, enSeguimiento(A_MEDIAS, 'ficha'))
     const q = (await tarjeta.count()) === 1 ? await partes(tarjeta) : {}
     comprobar(q.MEDIDAS?.archivos.length >= 1 && q.VISTAS?.archivos.length === 0 && /Faltan las vistas/.test(await tarjeta.innerText().catch(() => '')),
       `en ${A_MEDIAS} ve las medidas y que faltan las vistas (${JSON.stringify(q)})`)
-    await pagina.goto(enSeguimiento(COMPLETA, 'planos'), { waitUntil: 'networkidle' })
+    await ir(pagina, enSeguimiento(COMPLETA, 'planos'))
     comprobar((await pagina.getByRole('heading', { name: 'Planos', exact: true }).count()) >= 1 && (await tarjeta.count()) === 0, 'en «Planos» siguen los planos, y la ficha ya no va repetida ahí')
     const [orden] = await consulta(`select o.id from public.ordenes_trabajo o where o.unidad_id = $1 limit 1`, [tramite.unidad_id])
-    await pagina.goto(`${BASE}/ordenes/${orden.id}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${BASE}/ordenes/${orden.id}`)
     comprobar(!new URL(pagina.url()).pathname.startsWith('/ordenes/'), `la OT sigue sin abrirla (lo lleva a ${new URL(pagina.url()).pathname})`)
   }
   await contexto.close()
@@ -292,7 +303,7 @@ console.log('\n4) El supervisor de Maestranza')
   let vio = false
   for (const codigo of [A_MEDIAS, COMPLETA]) {
     for (const ver of ['', 'terminados']) {
-      await pagina.goto(`${BASE}/planos?${new URLSearchParams({ q: codigo, ...(ver ? { ver } : {}) })}`, { waitUntil: 'networkidle' })
+      await ir(pagina, `${BASE}/planos?${new URLSearchParams({ q: codigo, ...(ver ? { ver } : {}) })}`)
       const tarjeta = pagina.locator(`[data-codigo="${codigo}"]`)
       if ((await tarjeta.count()) !== 1) continue
       vio = true
@@ -313,12 +324,12 @@ console.log('\n4) El supervisor de Maestranza')
 console.log('\n5) Almacén')
 {
   const { contexto, pagina } = await entrar('almacen')
-  await pagina.goto(enSeguimiento(COMPLETA, 'planos'), { waitUntil: 'networkidle' })
+  await ir(pagina, enSeguimiento(COMPLETA, 'planos'))
   comprobar(new URL(pagina.url()).pathname === '/seguimiento/codigo' && (await pagina.getByRole('heading', { name: 'Planos', exact: true }).count()) >= 1,
     `sigue el código ${COMPLETA} y ve sus planos`)
   comprobar((await seccionFicha(pagina).count()) === 0, 'sin la sección «Ficha técnica»')
   // Escribiendo la dirección de la sección cae en «Etapas», como con cualquier sección que no existe.
-  await pagina.goto(enSeguimiento(COMPLETA, 'ficha'), { waitUntil: 'networkidle' })
+  await ir(pagina, enSeguimiento(COMPLETA, 'ficha'))
   comprobar((await pagina.locator('[data-ficha-de-la-unidad]').count()) === 0 && (await pagina.locator('[data-ficha-sin-leer]').count()) === 0,
     'y por su dirección tampoco: ni la ficha ni ningún aviso de ella')
   const r = await abre(pagina, `/ficha-tecnica/${unArchivo.id}`)

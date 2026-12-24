@@ -22,12 +22,15 @@
  *
  *   BANCO_DENO=/ruta/a/deno node herramientas/banco/probar-envio-al-celular.mjs
  *
- * Necesita `deno` (con las dependencias ya en su caché: `deno cache` de la
- * función una vez, con red) y `openssl`. La base, por el socket como en los
- * demás `probar-*.mjs`; SUPABASE_SERVICE_ROLE_KEY, la que imprime el banco.
+ * Necesita `openssl` y `deno` (el de BANCO_DENO o el del PATH) con las
+ * dependencias ya en su caché: `deno cache` de la función una vez, con red. Sin
+ * Deno no comprueba nada: lo dice y sale con error. La base, por el socket como
+ * en los demás `probar-*.mjs`. La clave de servicio es la del banco local: si no
+ * viene en SUPABASE_SERVICE_ROLE_KEY, la firma con el mismo secreto que
+ * `servidor.mjs` (BANCO_SECRETO, o el suyo por omisión). Nunca la de producción.
  */
 import { spawn, execFileSync } from 'node:child_process'
-import { createECDH, createDecipheriv, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto'
+import { createECDH, createDecipheriv, createHmac, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto'
 import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:https'
 import { createServer as servidorSuelto } from 'node:net'
@@ -38,10 +41,27 @@ import pg from 'pg'
 
 const DENO = process.env.BANCO_DENO ?? 'deno'
 const BANCO = process.env.BANCO_URL ?? 'http://127.0.0.1:5599'
-const SERVICIO = process.env.SUPABASE_SERVICE_ROLE_KEY
+const SERVICIO = process.env.SUPABASE_SERVICE_ROLE_KEY ?? claveDeServicioDelBanco()
 const CUENTA = process.env.ALMACEN ?? 'almacen.local@metalwork.test'
-if (!SERVICIO) {
-  console.error('Falta SUPABASE_SERVICE_ROLE_KEY: la que imprime herramientas/banco/servidor.mjs.')
+
+/** La clave de servicio que imprime `servidor.mjs`: firmada con el secreto de prueba del banco, que solo vale ahí. */
+function claveDeServicioDelBanco() {
+  const parte = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const cuerpo = `${parte({ alg: 'HS256', typ: 'JWT' })}.${parte({ iss: 'banco', role: 'service_role', exp: 4102444800 })}`
+  const firma = createHmac('sha256', process.env.BANCO_SECRETO ?? 'banco-de-pruebas-local-metal-work').update(cuerpo).digest('base64url')
+  return `${cuerpo}.${firma}`
+}
+
+// Sin Deno no hay nada que comprobar: se dice y sale con error, para que nadie lo cuente como un pase.
+try {
+  const version = execFileSync(DENO, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n')[0]
+  console.log(`    ${version}`)
+} catch (e) {
+  console.error(
+    `NO SE CORRIÓ: ${e.code === 'ENOENT' ? `no se encontró Deno («${DENO}»)` : `Deno no arranca (${e.message.split('\n')[0]})`}. ` +
+      'La función avisos-al-celular quedó sin probar. Instala Deno, deja sus dependencias en la caché ' +
+      '(deno cache supabase/functions/avisos-al-celular/index.ts) y pásalo en BANCO_DENO=/ruta/a/deno.',
+  )
   process.exit(1)
 }
 

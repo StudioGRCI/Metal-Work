@@ -10,8 +10,10 @@
  *      pantalla.
  *   4. Con una pestaña vieja (otro ya la pausó o la reanudó), pausar no pisa
  *      el motivo y reanudar no dice «no tienes permiso».
- *   5. Gerencia abre la misma OT y no ve «Pausar». El supervisor no entra a la
- *      OT.
+ *   5. Gerencia abre la misma OT y no ve «Pausar». El supervisor de área la
+ *      consulta (desde el 2026-12-02, migración 20261202100000): Resumen,
+ *      Cotización aprobada, Expediente y Planos, sin un botón que la cambie
+ *      (sí el de anotar una observación), y la base tampoco se lo deja.
  *
  * Deja la OT como la encontró (en proceso). Variables: BANCO_CLAVE, BASE
  * (http://localhost:3111), BANCO_BASE (mw_demo), BANCO_CHROMIUM, CAPTURAS.
@@ -47,7 +49,15 @@ function comprobar(cond, texto) {
   console.log(`${cond ? '  ok' : 'FALLA'} · ${texto}`)
   if (!cond) fallas.push(texto)
 }
+/**
+ * Los botones que quien solo consulta la OT puede tener: las ayudas, sus
+ * descargas y «Anotar observación», que la levanta quien ve la orden y no la
+ * cambia (migración 20260101000106).
+ */
+const DE_CONSULTA = /^(Cómo cambia el estado de la OT|Para qué sirve: .+|Descargar la OT en (PDF|Word|Excel)|Anotar observación)$/
 const correoDe = (puesto) => `${puesto}.local@metalwork.test`
+/** La red quieta, a lo sumo diez segundos: con Next 16 una precarga abandonada la deja «abierta» para siempre. */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
 
 // La OT en proceso del banco: la primera que esté en proceso.
 const [orden] = await consulta(`select id, numero from public.ordenes_trabajo where estado = 'EN_PROCESO' order by numero limit 1`)
@@ -72,7 +82,8 @@ async function entrar(puesto, ancho = 1440) {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
   pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'load' })
+  await quieta(pagina)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -85,7 +96,8 @@ async function entrar(puesto, ancho = 1440) {
 }
 
 async function ir(pagina, ruta) {
-  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
   await conReact(pagina)
 }
 
@@ -127,7 +139,7 @@ try {
     await ventana.getByRole('button', { name: 'Confirmar' }).click()
     const pausada = await esperarEstado('PAUSADA')
     comprobar(pausada.estado === 'PAUSADA' && pausada.motivo_pausa === motivo, `${ancho}: la base dejó la OT pausada con su motivo (${JSON.stringify(pausada)})`)
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     await conReact(pagina)
     await boton(pagina, 'Reanudar').waitFor({ timeout: 15000 }).catch(() => {})
     comprobar((await boton(pagina, 'Reanudar').count()) === 1, `${ancho}: con la OT pausada ve «Reanudar»`)
@@ -137,7 +149,7 @@ try {
     await boton(pagina, 'Reanudar').click()
     const reanudada = await esperarEstado('EN_PROCESO')
     comprobar(reanudada.estado === 'EN_PROCESO', `${ancho}: la base dejó la OT en proceso otra vez (${reanudada.estado})`)
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     await boton(pagina, 'Pausar').waitFor({ timeout: 15000 }).catch(() => {})
     comprobar((await boton(pagina, 'Pausar').count()) === 1, `${ancho}: reanudada, vuelve a ofrecer «Pausar»`)
     await contexto.close()
@@ -186,13 +198,46 @@ try {
     await contexto.close()
   }
 
-  // El supervisor no entra a la OT.
+  // El supervisor de área entra a la OT, solo para consultarla. Hasta el 2026-12-02 no entraba;
+  // la migración 20261202100000 le devolvió `ordenes.ver` a pedido de Producción, sin crear,
+  // editar, aprobar, pausar ni cambiar el estado, y la 20261222100000 le sumó la cotización aprobada.
   {
     const { pagina, contexto } = await entrar('sup.mtz', 1440)
     await ir(pagina, `/ordenes/${orden.id}`)
-    comprobar(new URL(pagina.url()).pathname !== `/ordenes/${orden.id}`, `el supervisor no entra a la OT (lo lleva a ${new URL(pagina.url()).pathname})`)
+    comprobar(new URL(pagina.url()).pathname === `/ordenes/${orden.id}`, `el supervisor abre la OT (${new URL(pagina.url()).pathname})`)
+    const pestanas = (await pagina.locator('nav[aria-label^="Secciones de la OT"] a').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
+    comprobar(pestanas.join('|') === 'Resumen|Cotización aprobada|Expediente|Planos y revisiones',
+      `el supervisor solo tiene lo de consulta: Resumen, Cotización aprobada, Expediente y Planos (${pestanas.join(', ')})`)
     comprobar((await boton(pagina, 'Pausar').count()) === 0, 'el supervisor no ve «Pausar»')
+    const botones = (await pagina.locator('main button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '')))
+      .map((t) => t.replace(/\s+/g, ' ').trim())
+    const deMas = botones.filter((t) => !DE_CONSULTA.test(t))
+    comprobar(botones.length > 0 && deMas.length === 0, `ni otro botón que cambie la OT (${deMas.join(', ') || 'ninguno'}; los que hay: ${botones.join(', ')})`)
+    comprobar((await pagina.locator('main input, main select, main textarea').count()) === 0, 'ni un campo por llenar')
     await contexto.close()
+
+    // Y por la base, con su sesión: la lee, y pausarla la rechaza por su permiso o no toca ninguna fila.
+    const [sup] = await consulta('select id from public.usuarios where correo = $1', [correoDe('sup.mtz')])
+    if (!sup) throw new Error(`El banco no tiene la cuenta ${correoDe('sup.mtz')}: corre preparar.sh.`)
+    let laLee = 0
+    let tocadas = null
+    let rechazo = null
+    await base.query('begin')
+    try {
+      await base.query(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claim.role', 'authenticated', true),
+                               set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`, [sup.id])
+      await base.query('set local role authenticated')
+      laLee = (await base.query('select 1 from public.ordenes_trabajo where id = $1', [orden.id])).rowCount
+      try {
+        tocadas = (await base.query(`update public.ordenes_trabajo set estado = 'PAUSADA', motivo_pausa = 'No debe entrar' where id = $1`, [orden.id])).rowCount
+      } catch (e) {
+        rechazo = e
+      }
+    } finally {
+      await base.query('rollback')
+    }
+    comprobar(laLee === 1 && (tocadas === 0 || rechazo?.code === '42501') && (await estadoDe()).estado === 'EN_PROCESO',
+      `y por la base, el supervisor la lee (${laLee}) y tampoco la pausa (${rechazo ? `${rechazo.code}: ${rechazo.message}` : `${tocadas} filas`})`)
   }
 } finally {
   // La OT queda como estaba, aunque algo falle a medio camino.

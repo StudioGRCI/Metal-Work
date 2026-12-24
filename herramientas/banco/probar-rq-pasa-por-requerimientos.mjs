@@ -7,7 +7,10 @@
  *      «Registrar y mandar a Requerimientos», el aviso dice que le llegó a
  *      Requerimientos y en la base nace como PEDIDO. Su tarjeta dice «En
  *      Requerimientos» y el paso de ahora es la validación.
- *   2. Almacén no lo tiene en su bandeja de atención.
+ *   2. Almacén lo ve en su bandeja y no lo puede revisar: espera la validación
+ *      de Requerimientos, y la fila dice desde qué día puede seguir sin ella (la
+ *      regla 15 pasó de frenar a esperar dos días hábiles, migración
+ *      20261226100000). Cuando esos días pasan, le ofrece «Revisar sin validar».
  *   3. Requerimientos lo tiene en «Te toca» del inicio y en la lista, con el
  *      aviso «Ver solo esos» que lleva a `?ver=validar`. Cada pedido dice «Por
  *      validar» y trae Validar, Corregir y Rechazar.
@@ -17,7 +20,7 @@
  *      revisar» y al supervisor, que se validó.
  *   5. Rechaza el pedido de Maestranza de la demostración con su motivo: queda
  *      ANULADO y a quien lo pidió le llega el motivo.
- *   6. Almacén ya lo tiene en su bandeja, y el supervisor ve «Por revisar», la
+ *   6. Almacén ya lo puede revisar, sin motivo, y el supervisor ve «Por revisar», la
  *      validación hecha y la nota.
  *
  * Capturas a 390 y 1440 en CAPTURAS/rq-pasa-por-requerimientos.
@@ -64,6 +67,13 @@ async function ir(pagina, url) {
   await pagina.goto(url, { waitUntil: 'load' })
   await quieta(pagina)
 }
+/** Cambia cuándo se registró el pedido, para que ya hayan pasado (o no) sus días de espera. Solo en el banco. */
+async function registradoEn(id, cuando) {
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  await base.query('update public.requerimientos set creado_en = $2::timestamptz where id = $1', [id, cuando])
+  await base.query('commit')
+}
 /** Una captura que no sale es una falla, no un silencio. */
 async function capturar(objetivo, nombre, opciones = {}) {
   try {
@@ -101,7 +111,7 @@ async function entrar(correo, ancho = 1440) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -168,17 +178,32 @@ for (const ancho of [390, 1440]) {
   await contexto.close()
 }
 
-// ------------------------------------------------ 2. Almacén no lo atiende todavía
+// ------------------------------------------------ 2. Almacén lo ve y todavía no lo revisa
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.almacen)
   await ir(pagina, `${BASE}/requerimientos/atencion`)
   await pagina.locator('h1').first().waitFor({ timeout: 15000 })
-  comprobar((await pagina.locator(`[data-rq="${numero}"]`).count()) === 0 && !limpio(await pagina.locator('main').innerText()).includes(numero),
-    `Almacén no tiene el ${numero} en su bandeja`)
-  // Ni en «Historial» (?vista=todos): el pedido no es de Almacén hasta que se valida.
+  // Con la regla 15 en espera (migración 20261226100000), Almacén ve el pedido desde que se registra: dice de quién
+  // espera y desde qué día sigue sin ella. Antes no salía en su bandeja hasta que Requerimientos lo validaba.
+  const [regla] = await consulta(`select modo, dias_de_espera from public.reglas_entre_areas where codigo = 'PEDIDO_VALIDADO_PARA_ALMACEN'`)
+  comprobar(regla?.modo === 'ESPERA' && regla.dias_de_espera > 0, `en la base, Almacén espera a Requerimientos unos días, no para siempre (${JSON.stringify(regla)})`)
+  const fila = pagina.locator('tbody tr', { hasText: numero })
+  const espera = limpio(await fila.locator('[data-espera-validacion]').innerText().catch(() => ''))
+  comprobar(espera.includes('Espera la validación de Requerimientos') && /desde el \d{2}\/\d{2}\/\d{4} puedes revisarlo sin esperar/.test(espera),
+    `Almacén ve el ${numero} esperando a Requerimientos: «${espera}»`)
+  comprobar((await fila.count()) === 1 && (await fila.getByRole('button', { name: /Revisar/ }).count()) === 0, 'y todavía no lo puede revisar')
+  // En «Historial» (?vista=todos), igual: se ve y no se revisa.
   await ir(pagina, `${BASE}/requerimientos/atencion?vista=todos`)
   await pagina.locator('h1').first().waitFor({ timeout: 15000 })
-  comprobar(!limpio(await pagina.locator('main').innerText()).includes(numero), `ni en «Historial» (?vista=todos)`)
+  comprobar((await fila.count()) === 1 && (await fila.getByRole('button', { name: /Revisar/ }).count()) === 0, 'ni en «Historial» (?vista=todos)')
+  // Pasados sus días, y solo entonces, se ofrece seguir sin la validación. Después queda como estaba, para validarlo.
+  const [{ creado_en: registrado }] = await consulta('select creado_en::text from public.requerimientos where id = $1', [rqId])
+  const [{ hace }] = await consulta(`select (now() - interval '10 days')::text as hace`)
+  await registradoEn(rqId, hace)
+  await ir(pagina, `${BASE}/requerimientos/atencion`)
+  comprobar((await fila.getByRole('button', { name: 'Revisar sin validar' }).count()) === 1 && (await fila.locator('[data-espera-validacion]').count()) === 0,
+    'cuando pasan sus días hábiles, Almacén tiene «Revisar sin validar»')
+  await registradoEn(rqId, registrado)
   comprobar(errores.length === 0, `sin errores de consola como Almacén ${errores.join(' | ')}`)
   await contexto.close()
 }
@@ -278,7 +303,8 @@ for (const ancho of [390, 1440]) {
   await ir(pagina, `${BASE}/requerimientos/atencion`)
   const fila = pagina.locator('[data-rq], tbody tr', { hasText: numero }).first()
   await fila.waitFor({ timeout: 15000 }).catch(() => {})
-  comprobar((await fila.count()) === 1, `Almacén ya tiene el ${numero} en su bandeja`)
+  comprobar((await fila.getByRole('button', { name: 'Revisar stock', exact: true }).count()) === 1 && (await fila.locator('[data-espera-validacion]').count()) === 0,
+    `Almacén ya puede revisar el ${numero}, sin esperar a nadie`)
   comprobar(errores.length === 0, `sin errores de consola como Almacén ${errores.join(' | ')}`)
   await contexto.close()
 }

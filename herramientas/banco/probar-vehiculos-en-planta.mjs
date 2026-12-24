@@ -11,7 +11,10 @@
  *      en 0 %, se pone como dueño: el banco no tiene un código interno con OT
  *      por el que pueda entrar, y solo sirve para ver que «Puede salir» no
  *      aparece donde la base dice qué falta. Y uno de mantenimiento con su OT
- *      terminada y Tesorería atendida, también como dueño, que sí dice «Puede salir».
+ *      terminada y Tesorería atendida, también como dueño, que sí dice «Puede
+ *      salir». Esa OT la hace el recorrido si el banco no trae ninguna:
+ *      Administración la registra, Gerencia la aprueba y Administración la da por
+ *      terminada, cada una con su cuenta.
  *   2. En «En planta» va primero el que lleva más días; cada uno dice sus días
  *      y «Lo registró Requerimientos»; el de cochera y el de «otro» no dicen
  *      «Puede salir» (la base no les exige nada para salir: decisión de DKS del
@@ -32,6 +35,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 
 import { conReact } from './con-react.mjs'
+import { abrir, quieta } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -104,6 +108,34 @@ await ingreso('hoy', 'OTRO', 0)
 await ingreso('salio', 'COCHERA', 9)
 await como('requerimientos', `select public.registrar_salida_vehiculo($1, now() - interval '2 days', 'sonda 3.2', $2::jsonb)`,
   [ids.salio, await foto('salio', 'salida')])
+// La OT de mantenimiento terminada: la demostración no trae ninguna. Con las funciones de la base
+// y la sesión de cada puesto, como desde la pantalla.
+const otDeMantenimiento = async () =>
+  (await consulta(
+    `select o.id from public.ordenes_trabajo o
+      where o.tipo_trabajo = 'MANTENIMIENTO' and o.estado <> 'ANULADA' and public.orden_garantia_terminada(o.id)
+      order by o.numero limit 1`))[0]
+let ot = await otDeMantenimiento()
+if (!ot) {
+  const orden = randomUUID()
+  const pdf = `ot/${orden}/${randomUUID()}.pdf`
+  const [{ id: administracion }] = await consulta('select id from public.usuarios where correo = $1', [correoDe('administracion')])
+  const [{ numero, cliente, sede }] = await consulta(
+    `select (greatest(9400, coalesce(max(split_part(o.numero, '-', 1)::int), 0)) + 1)::text as numero,
+            (select c.id from public.clientes c where c.activo order by c.creado_en limit 1) as cliente,
+            (select s.id from public.sedes s where s.activo order by s.creado_en limit 1) as sede
+       from public.ordenes_trabajo o`)
+  await como('administracion',
+    `insert into storage.objects (bucket_id, name, owner_id, metadata)
+     values ('adjuntos-ot', $1, $2, '{"mimetype": "application/pdf", "size": 4096}')`, [pdf, administracion])
+  await como('administracion',
+    `select public.registrar_orden_sin_cotizacion($1, $2, $3, null, $4, null, 'MANTENIMIENTO', 'NORMAL', 'Mantenimiento del banco: frenos y luces',
+       null, null, null, null, null, 'sonda 3.2', $5, 'orden.pdf', 4096)`, [orden, numero, cliente, sede, pdf])
+  await como('gerencia', `update public.ordenes_trabajo set estado = 'APROBADA' where id = $1`, [orden])
+  await como('administracion', `select public.dar_por_terminada_la_garantia($1, 'Frenos y luces reparados y probados')`, [orden])
+  ot = await otDeMantenimiento()
+}
+if (!ot) throw new Error('No se pudo dejar una OT de mantenimiento terminada para probar «Puede salir».')
 // La de fabricación, como dueño (ver arriba): sin disparadores, con el ingreso a nombre de Requerimientos.
 await base.query('begin')
 await base.query('set local session_replication_role = replica')
@@ -115,12 +147,7 @@ await base.query(
 )
 // Uno de mantenimiento con su OT terminada y Tesorería ya atendida: la base le exige algo y no le
 // falta nada, el único caso en que la pantalla dice «Puede salir» (DKS, 26/11). Como dueño, por lo
-// mismo que el de fabricación: la OT y el visto de Tesorería son de otros puestos.
-const { rows: [ot] } = await base.query(
-  `select o.id from public.ordenes_trabajo o
-    where o.tipo_trabajo = 'MANTENIMIENTO' and o.estado <> 'ANULADA' and public.orden_garantia_terminada(o.id)
-    order by o.numero limit 1`)
-if (!ot) throw new Error('El banco no tiene una OT de mantenimiento terminada para probar «Puede salir».')
+// mismo que el de fabricación: el visto de Tesorería es de otro puesto.
 await base.query(
   `insert into public.registro_vehiculos (id, placa, unidad, empresa, motivo, codigo_interno, orden_id, ingreso_en, ingreso_por)
    values ($1, $2, 'CAMIÓN DE PRUEBA', 'TRANSPORTES SONDA S.A.C.', 'MANTENIMIENTO', $3, $4, now() - interval '1 day',
@@ -173,7 +200,7 @@ try {
       if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
     })
     pagina.on('pageerror', (e) => errores.push(`${correo}: ${String(e).slice(0, 300)}`))
-    await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/ingresar`)
     await pagina.fill('input[type="email"]', correo)
     await pagina.fill('input[type="password"]', CLAVE)
     await Promise.all([
@@ -181,12 +208,12 @@ try {
       pagina.click('button[type="submit"]'),
     ])
     if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-    await pagina.waitForLoadState('networkidle')
+    await quieta(pagina)
     return { pagina, contexto }
   }
 
   async function ir(pagina, ruta) {
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${ruta}`)
     await conReact(pagina)
   }
 
@@ -269,7 +296,7 @@ try {
   // Quien no debe entrar.
   {
     const { pagina, contexto } = await entrar('ventas')
-    await pagina.goto(`${BASE}/vehiculos`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/vehiculos`)
     comprobar(pagina.url().includes('/sin-permiso'), 'Ventas no entra a Vehículos')
     await contexto.close()
   }

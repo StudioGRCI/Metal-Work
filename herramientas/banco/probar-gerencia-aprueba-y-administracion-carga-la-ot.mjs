@@ -8,10 +8,12 @@
  *      pide código, OT ni PDF, y no tiene cómo cargarlos. La tarjeta dice que
  *      falta Administración. «Descargar» baja la cotización con su nombre.
  *   3. A Administración le llega el aviso y lo cuenta su dashboard; entra por
- *      el aviso y le da código y OT a cada una: el código es obligatorio, sin
- *      el PDF no guarda, el número y la fecha de entrega al cliente salen del
- *      PDF, y un número de OT que ya existe se rechaza sin dejar el PDF suelto.
- *   4. Diseño recibe el aviso, entra por él al código y abre el PDF de la OT.
+ *      el aviso y le da código y OT a cada una: el código viene escrito con el
+ *      que sugiere la base (migración 20261211200000) y es obligatorio, sin el
+ *      PDF no guarda, el número y la fecha de entrega al cliente salen del PDF,
+ *      y un número de OT que ya existe se rechaza sin dejar el PDF suelto.
+ *   4. Diseño recibe el aviso, entra por él al código, ve su OT con el cliente
+ *      y abre el PDF.
  *   5. Gerencia ve la cotización con su código y su OT, sin botones.
  *   6. Contabilidad la ve con su código, lista para facturar, y a Ventas le
  *      llegan los dos avisos: aprobada y con su código.
@@ -19,7 +21,7 @@
  * Arma sus propios datos ficticios (QA-COT-…) y las cuentas `*.cot@banco.test`
  * con la clave local. Variables: BANCO_CLAVE, BASE (http://localhost:3111),
  * BANCO_BASE (mw_demo), BANCO_ARCHIVOS (el mismo del servidor del banco),
- * CAPTURAS.
+ * BANCO_CHROMIUM, CAPTURAS, y PGHOST, PGPORT y PGUSER.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -54,6 +56,15 @@ function comprobar(cond, texto) {
   if (!cond) fallas.push(texto)
 }
 const limpio = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
+/**
+ * La red quieta, sin colgarse: con Next 16 una precarga del menú puede quedar
+ * «abierta» para siempre en Playwright y `networkidle` no llega nunca.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
 
 /** Un PDF de una página con estas líneas de texto, para que el lector de la OT lo lea. */
 function pdfConTexto(lineas) {
@@ -184,7 +195,7 @@ async function entrar(clave) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(`${correo}: ${m.text().slice(0, 300)}`)
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -192,7 +203,7 @@ async function entrar(clave) {
     pagina.click('button[type="submit"]'),
   ])
   if (pagina.url().includes('/ingresar')) throw new Error(`No se pudo entrar como ${correo}`)
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   return { pagina, contexto }
 }
 
@@ -216,7 +227,7 @@ const ESPERA_ADMINISTRACION = 'Falta que Administración le dé su código inter
 // ------------------------------------------------------------------ 1. Ventas
 {
   const { pagina, contexto } = await entrar('ventas')
-  await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/cotizaciones/pdf')
   const a = pagina.locator(`li[id="${cot.A.id}"]`)
   const textoA = limpio(await a.textContent())
   comprobar(textoA.includes(cot.A.numero) && textoA.includes('Por revisar'), 'Ventas ve su cotización nueva esperando a Gerencia')
@@ -227,14 +238,14 @@ const ESPERA_ADMINISTRACION = 'Falta que Administración le dé su código inter
 // ---------------------------------------------------------------- 2. Gerencia
 {
   const { pagina, contexto } = await entrar('gerencia')
-  await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/cotizaciones/pdf')
   const v = pagina.locator('[role="dialog"]')
   const darCodigo = () => pagina.getByRole('button', { name: 'Subir el PDF de la OT' }).count()
 
   // La B en «Vigentes» y la A en «Por revisar»: en los dos casos la tarjeta
   // aprobada se queda donde estaba, y bajo el dedo no queda el «Aprobar» de otra.
   for (const [letra, ruta] of [['B', '/cotizaciones/pdf'], ['A', '/cotizaciones/pdf?estado=POR_REVISAR']]) {
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await ir(pagina, `${ruta}`)
     const t = pagina.locator(`li[id="${cot[letra].id}"]`)
     const ofrece = await botones(t)
     comprobar(ofrece.includes('Aprobar') && ofrece.includes('Rechazar') && !ofrece.some((b) => /Dar código/.test(b)),
@@ -256,7 +267,7 @@ const ESPERA_ADMINISTRACION = 'Falta que Administración le dé su código inter
     comprobar(antes !== undefined && antes === despues && !/^Aprobar/.test(debajo),
       `en ${ruta === '/cotizaciones/pdf' ? '«Vigentes»' : '«Por revisar»'} la tarjeta no se mueve y bajo el dedo no queda otro «Aprobar» (${antes} → ${despues}; debajo: «${debajo}»)`)
   }
-  await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/cotizaciones/pdf')
   comprobar((await darCodigo()) === 0, 'Gerencia no tiene «Subir el PDF de la OT» en ninguna tarjeta')
 
   // «Descargar» baja la cotización con su nombre, no con el del almacenamiento.
@@ -290,7 +301,7 @@ comprobar(avisoAdministracion?.titulo === 'Cotización aprobada: falta su códig
   // Desde el 2026-11-26 lo cuenta «Te toca» y no una cifra aparte.
   comprobar(/cotizaci(ón|ones) aprobadas? que esperan? (su )?OT/.test(tablero), 'su dashboard («Te toca») cuenta las aprobadas que esperan OT')
 
-  await pagina.goto(`${BASE}${avisoAdministracion?.ruta ?? '/cotizaciones/pdf?estado=APROBADA_SIN_OT'}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${avisoAdministracion?.ruta ?? '/cotizaciones/pdf?estado=APROBADA_SIN_OT'}`)
   const v = pagina.locator('[role="dialog"]')
   const a = pagina.locator(`li[id="${cot.A.id}"]`)
   const ofrece = await botones(a)
@@ -319,20 +330,28 @@ comprobar(avisoAdministracion?.titulo === 'Cotización aprobada: falta su códig
   comprobar(eB === '', `la ${cot.B.numero} recibe su código y su OT${eB ? ` (dijo: ${eB})` : ''}`)
   // Al guardar lleva a su tarjeta, resaltada, con el código y la OT.
   await pagina.waitForURL((u) => u.hash === `#${cot.B.id}` && u.search === '', { timeout: 30000 }).catch(() => {})
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   const textoB = limpio(await b.textContent().catch(() => ''))
   comprobar(textoB.includes(X1) && textoB.includes(`OT ${N1}-${anio}`) && (await b.evaluate((e) => e.matches(':target'))) && (await b.isVisible()),
     'y lleva a su tarjeta, resaltada, con el código y la OT')
 
   // La A, desde las aprobadas sin código: sin código el navegador no envía; sin PDF tampoco.
-  await pagina.goto(`${BASE}/cotizaciones/pdf?estado=APROBADA_SIN_OT`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/cotizaciones/pdf?estado=APROBADA_SIN_OT')
   await a.getByRole('button', { name: 'Subir el PDF de la OT' }).click()
+  // El campo trae escrito el código que sugiere la base (20261211200000, PR #375):
+  // se borra para comprobar que sigue siendo obligatorio.
+  const [{ sugerido }] = await como('administracion', 'select sugerido from public.codigos_internos_sugeridos(array[$1::uuid])', [cot.A.id])
+  const campoCodigo = v.locator('input[name="codigo_interno"]')
+  const escrito = await campoCodigo.inputValue()
+  comprobar(Boolean(sugerido) && escrito === sugerido, `el código interno viene escrito con el que sugiere la base («${escrito}»)`)
+  await campoCodigo.fill('')
   await v.locator('input[name="numero"]').fill(N2)
   await v.locator('input[name="fecha_entrega"]').fill(`${anio}-11-28`)
   await v.locator('select[name="tipo_unidad"]').selectOption('SEMIRREMOLQUE')
   await v.getByRole('button', { name: 'Guardar código y OT' }).click()
-  const sinCodigo = await v.locator('input[name="codigo_interno"]').evaluate((e) => e.validity.valueMissing)
-  comprobar(sinCodigo && (await v.isVisible()), 'sin código interno el navegador no envía')
+  const sinCodigo = await campoCodigo.evaluate((e) => e.validity.valueMissing)
+  const [aSinOt] = await consulta('select count(*)::int as ots from public.ordenes_trabajo where cotizacion_pdf_id = $1', [cot.A.id])
+  comprobar(sinCodigo && (await v.isVisible()) && aSinOt.ots === 0, 'sin código interno el navegador no envía, y la base sigue sin OT')
   await v.locator('input[name="codigo_interno"]').fill(X2)
   await v.getByRole('button', { name: 'Guardar código y OT' }).click()
   const campoPdf = v.locator('input[type="file"]')
@@ -356,21 +375,21 @@ comprobar(avisoAdministracion?.titulo === 'Cotización aprobada: falta su códig
   const eA = await esperarVentana(pagina)
   comprobar(eA === '', `Administración guarda el código y la OT${eA ? ` (dijo: ${eA})` : ''}`)
   await pagina.waitForURL((u) => u.hash === `#${cot.A.id}` && u.search === '', { timeout: 30000 }).catch(() => {})
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   comprobar(await a.evaluate((e) => e.matches(':target')).catch(() => false), 'y también lleva a su tarjeta')
 
   // Se busca por el código interno.
-  await pagina.goto(`${BASE}/cotizaciones/pdf?q=${encodeURIComponent(X2)}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `/cotizaciones/pdf?q=${encodeURIComponent(X2)}`)
   const halladas = await pagina.locator('li[id]').evaluateAll((l) => l.map((e) => e.id))
   comprobar(halladas.includes(cot.A.id), `la búsqueda por el código ${X2} la encuentra (${halladas.length} tarjetas)`)
 
   // Si «Descargar» no puede, vuelve a la lista con el aviso en vez de bajar un archivo de error.
-  await pagina.goto(`${BASE}/cotizaciones/pdf/archivo/00000000-0000-4000-8000-000000000000`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/cotizaciones/pdf/archivo/00000000-0000-4000-8000-000000000000')
   const alerta = limpio(await pagina.locator('[role="alert"]').first().textContent().catch(() => ''))
   comprobar(new URL(pagina.url()).search === '?descarga=fallo' && alerta.startsWith('No se pudo bajar la cotización'), `una descarga que no puede vuelve con el aviso («${alerta}»)`)
 
   // En la lista completa, las dos con su código y su OT.
-  await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/cotizaciones/pdf')
   for (const [letra, X, N] of [['A', X2, N2], ['B', X1, N1]]) {
     const t = pagina.locator(`li[id="${cot[letra].id}"]`)
     const texto = limpio(await t.textContent())
@@ -402,12 +421,16 @@ comprobar(avisoAdministracion?.titulo === 'Cotización aprobada: falta su códig
     [ids.diseno, `${X2}:%`])
   comprobar(Boolean(aviso) && aviso.cuerpo.includes(`OT ${N2}-${anio}`), 'Diseño recibe el aviso del código nuevo con su OT')
   const { pagina, contexto } = await entrar('diseno')
-  await pagina.goto(`${BASE}${aviso?.ruta ?? '/diseno'}`, { waitUntil: 'networkidle' })
+  await ir(pagina, `${aviso?.ruta ?? '/diseno'}`)
   const titulo = limpio(await pagina.locator('h1').first().textContent())
   comprobar(titulo === X2, `el aviso lo lleva al código ${X2} («${titulo}»)`)
-  const ot = pagina.locator('li', { hasText: `OT ${N2}-${anio}` }).first()
+  // Desde el PR #453 (23/12/2026) la OT va en un renglón arriba, con su estado, su fecha y su
+  // PDF, y el cliente se lee con ella en «Ficha técnica de la unidad», al final.
+  const ot = pagina.locator(`[data-la-unidad="${X2}"] li`, { hasText: `OT ${N2}-${anio}` })
   const textoOt = limpio(await ot.textContent().catch(() => ''))
-  comprobar(textoOt.includes('Aprobada') && textoOt.includes(cliente), 'arriba ve la OT del código, aprobada y con su cliente')
+  comprobar(textoOt.includes('Aprobada') && textoOt.includes(`Entrega prometida 28/11/${anio}`), `arriba ve la OT del código, aprobada y con su fecha («${textoOt}»)`)
+  const enLaFicha = limpio(await pagina.locator('#ficha-tecnica li', { hasText: `OT ${N2}-${anio}` }).first().textContent().catch(() => ''))
+  comprobar(enLaFicha.includes(cliente) && enLaFicha.includes(cot.A.numero), 'y en su ficha técnica, la misma OT con su cliente y su cotización')
   const pdf = await ot.getByRole('link', { name: 'Abrir el PDF de la OT' }).getAttribute('href').catch(() => null)
   const respuesta = pdf ? await fetch(pdf) : null
   const cabeza = respuesta?.ok ? Buffer.from(await respuesta.arrayBuffer()).subarray(0, 5).toString() : ''
@@ -419,7 +442,7 @@ comprobar(avisoAdministracion?.titulo === 'Cotización aprobada: falta su códig
 // -------------------------------------------------------- 5. Gerencia, después
 {
   const { pagina, contexto } = await entrar('gerencia')
-  await pagina.goto(`${BASE}/cotizaciones/pdf`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/cotizaciones/pdf')
   const a = pagina.locator(`li[id="${cot.A.id}"]`)
   const texto = limpio(await a.textContent())
   const ofrece = await botones(a)
@@ -432,7 +455,7 @@ comprobar(avisoAdministracion?.titulo === 'Cotización aprobada: falta su códig
 // -------------------------------------------------------------- 6. Contabilidad
 {
   const { pagina, contexto } = await entrar('contabilidad')
-  await pagina.goto(`${BASE}/contabilidad/facturacion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/contabilidad/facturacion')
   const tarjeta = pagina.locator(`li[data-cotizacion="${cot.A.numero}"]`)
   const texto = limpio(await tarjeta.textContent().catch(() => ''))
   comprobar(texto.includes(`Código ${X2}`) && texto.includes('Por facturar'), 'Contabilidad ve la cotización por su código, por facturar')

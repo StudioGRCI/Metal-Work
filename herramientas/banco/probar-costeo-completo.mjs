@@ -21,11 +21,14 @@
  *   5. Tesorería ve en el formulario de la caja que el pago de una OC u OS no
  *      lleva el código.
  *
- * Necesita la base sembrada con la parte de armado del check 397 (hasta el tipo
- * de cambio) y con clave en las cuentas `gerencia397@`, `oficina397@` y
- * `tesoreria397@demo.pe`. Cada corrida deja un egreso de caja, un trámite
- * aprobado y un cierre reabierto más en el código: se puede volver a correr.
- * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE.
+ * Corre sobre la base de la demostración: si el código no está, aplica
+ * `sembrar-costeo-completo.sql`, el armado del check 397 con lo trabajado en el
+ * mes anterior (con horas en el mes en curso el costeo no se cierra, migración
+ * 20261020110000). Cada corrida deja un egreso de caja, un trámite aprobado y un
+ * cierre reabierto más en el código: se puede volver a correr.
+ * Variables: BANCO_CLAVE, BASE (http://localhost:3111), CAPTURAS, BANCO_BASE; y,
+ * para mirar otro código, CODIGO, COTIZACION_SIN_IGV y las cuentas GERENCIA,
+ * ADMINISTRACION y TESORERIA (por omisión, las `*.local@metalwork.test`).
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,17 +36,20 @@ import { join } from 'node:path'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 
+import { aplicarSiembra } from './aplicar-siembra.mjs'
+import { abrir, recargar } from './red-quieta.mjs'
+
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
-const CODIGO = process.env.CODIGO ?? 'CHK397_A_26/01'
+const CODIGO = process.env.CODIGO ?? 'BANCO_COSTEO_26/81'
 // Una cotización aprobada con su OT, a la que se le quita el IGV confirmado para confirmarlo con clic.
-const COTIZACION_SIN_IGV = process.env.COTIZACION_SIN_IGV ?? 'QA-397C'
+const COTIZACION_SIN_IGV = process.env.COTIZACION_SIN_IGV ?? 'BANCO-COSTEO-83'
 const CUENTAS = {
-  gerencia: process.env.GERENCIA ?? 'gerencia397@demo.pe',
-  administracion: process.env.ADMINISTRACION ?? 'oficina397@demo.pe',
-  tesoreria: process.env.TESORERIA ?? 'tesoreria397@demo.pe',
+  gerencia: process.env.GERENCIA ?? 'gerencia.local@metalwork.test',
+  administracion: process.env.ADMINISTRACION ?? 'administracion.local@metalwork.test',
+  tesoreria: process.env.TESORERIA ?? 'tesoreria.local@metalwork.test',
 }
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
@@ -76,7 +82,7 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -100,6 +106,9 @@ async function esperarVentana(pagina) {
 const numero = (t) => Number(t)
 const detalle = (vista) => `${BASE}/codigos-internos/detalle?${new URLSearchParams({ codigo: CODIGO, ...(vista ? { vista } : {}) })}`
 
+const [{ n: sembradas }] = await consulta(`select count(*)::int as n from public.cotizaciones_pdf where numero like 'BANCO-COSTEO-%'`)
+if (!process.env.CODIGO && sembradas === 0) aplicarSiembra('sembrar-costeo-completo.sql')
+
 const [esperado] = await consulta(
   `select costo_pen::float as costo, margen_pct::float as margen, recargo_extras::float as recargo,
           (gastos_mes_pen + caja_pen)::float as gastos_y_caja, usd_al_cambio::float as usd_al_cambio,
@@ -107,7 +116,7 @@ const [esperado] = await consulta(
      from public.codigos_internos_costo_calculado($1)`,
   [CODIGO],
 )
-if (!esperado) throw new Error(`La base no tiene costo para ${CODIGO}: siembra el armado del check 397.`)
+if (!esperado) throw new Error(`La base no tiene costo para ${CODIGO}: es el código de sembrar-costeo-completo.sql, o el que diga CODIGO.`)
 const [antes] = await consulta(
   `select count(*)::int as n, count(*) filter (where motivo_reapertura is not null)::int as reabiertos,
           count(*) filter (where reabierto_en is null)::int as vigentes
@@ -124,12 +133,12 @@ const [ot] = await consulta(
 // ------------------------------------------------------ 1 y 2. Gerencia mira
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.gerencia)
-  await pagina.goto(`${BASE}/codigos-internos`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/codigos-internos`)
   const fila = pagina.locator(`[data-codigo="${CODIGO}"]`).first()
   const margenLista = await fila.locator('[data-margen]').getAttribute('data-margen', { timeout: 5000 }).catch(() => null)
   comprobar(margenLista !== null && numero(margenLista) === esperado.margen, `la lista muestra el margen del código: ${margenLista} % (base ${esperado.margen} %)`)
 
-  await pagina.goto(detalle(), { waitUntil: 'networkidle' })
+  await abrir(pagina, detalle())
   const costo = await pagina.locator('[data-costo]').first().getAttribute('data-costo').catch(() => null)
   comprobar(costo !== null && numero(costo) === esperado.costo, `«Costo hasta hoy» del detalle: S/ ${costo} (base ${esperado.costo})`)
   const margen = await pagina.locator('main [data-margen]').first().getAttribute('data-margen').catch(() => null)
@@ -145,7 +154,7 @@ const [ot] = await consulta(
   const acta = await pagina.locator('[data-cierre="abierto"] [data-acta]').getAttribute('data-acta', { timeout: 2000 }).catch(() => null)
   comprobar(acta === (esperado.entregada_el ?? 'pendiente'), `la línea del cierre dice el acta de entrega: ${acta} (base ${esperado.entregada_el ?? 'sin acta'})`)
 
-  await pagina.goto(detalle('costeo'), { waitUntil: 'networkidle' })
+  await abrir(pagina, detalle('costeo'))
   const recargo = await pagina.locator('[data-recargo]').first().getAttribute('data-recargo').catch(() => null)
   comprobar(recargo !== null && numero(recargo) === esperado.recargo, `el Costeo trae el recargo de las extras en mano de obra: S/ ${recargo}`)
   const filasGasto = await pagina.locator('[data-gastos-y-caja] [data-gasto]').count()
@@ -163,11 +172,11 @@ const [ot] = await consulta(
     [CODIGO],
   )
   if (!igvA) {
-    comprobar(false, `la cotización de ${CODIGO} no tiene su IGV confirmado: siembra el armado del check 397`)
+    comprobar(false, `la cotización de ${CODIGO} no tiene su IGV confirmado, como la deja sembrar-costeo-completo.sql`)
   } else {
     await base.query('update public.cotizaciones_pdf_igv set version = version + 1000 where id = $1', [igvA.id])
     try {
-      await pagina.goto(detalle(), { waitUntil: 'networkidle' })
+      await abrir(pagina, detalle())
       const linea = limpio(await pagina.locator('[data-cierre="incompleto"]').textContent({ timeout: 5000 }).catch(() => ''))
       const boton = await pagina.locator('[data-cerrar-costeo]').count()
       comprobar(linea.includes('incluye IGV') && boton === 0, `sin el IGV de la cotización, el cierre no se ofrece: «${linea.slice(0, 160)}»`)
@@ -177,7 +186,7 @@ const [ot] = await consulta(
   }
 
   // ---------------------------------------------------------- 3. el cierre
-  await pagina.goto(detalle(), { waitUntil: 'networkidle' })
+  await abrir(pagina, detalle())
   await pagina.click('[data-cerrar-costeo]')
   // Con acta, la observación viene escrita con su fecha; sin acta, vacía. Se vacía para probar que se exige.
   const sugerida = await pagina.locator('#cierre-observacion').inputValue()
@@ -210,13 +219,17 @@ const [ot] = await consulta(
                            set_config('request.jwt.claims', json_build_object('sub', $1::text, 'role', 'authenticated')::text, true)`, [tesoreriaId])
   await base.query('set local role authenticated')
   await base.query(
-    `select public.registrar_movimiento_caja(gen_random_uuid(), (select id from public.cajas where activa order by creado_en limit 1),
+    // En la caja donde el código ya tiene su egreso: es de soles y tiene el día abierto.
+    `select public.registrar_movimiento_caja(gen_random_uuid(),
+            (select m.caja_id from public.movimientos_caja m
+              where public.normalizar_codigo_interno(m.codigo_interno) = $1 and m.tipo = 'EGRESO' and m.origen = 'MANUAL' and m.anulado_en is null
+              order by m.creado_en limit 1),
             (now() at time zone 'America/Lima')::date - 1, 'EGRESO', 100, 'Comisión de venta de la unidad (prueba)', $1, null, null)`,
     [CODIGO],
   )
   await base.query('commit')
 
-  await pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(pagina)
   const diferencia = await pagina.locator('[data-despues-del-cierre]').getAttribute('data-despues-del-cierre').catch(() => null)
   comprobar(diferencia !== null && numero(diferencia) === 100, `después del cierre la pantalla avisa la diferencia: S/ ${diferencia}`)
 
@@ -244,7 +257,7 @@ const [ahora] = await consulta(`select costo_pen::float as costo from public.cod
 // ------------------------------------------------- 4. Administración, un solo costo y completo
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.administracion)
-  await pagina.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/`)
   const fila = limpio(await pagina.locator(`a[href="/ordenes/${ot?.id}"]`).first().textContent({ timeout: 5000 }).catch(() => ''))
   const soles = `S/ ${ahora.costo.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
   comprobar(fila.includes(soles.replace('S/ ', '')), `el Dashboard de Administración dice el costo del código en la OT: «${fila.slice(-90)}» (base ${soles})`)
@@ -265,7 +278,7 @@ const [ahora] = await consulta(`select costo_pen::float as costo from public.cod
        from (select gen_random_uuid() as id) g`,
     [ot?.id, oficinaId],
   )
-  await pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(pagina)
   const cifraDespues = await enPantalla()
   comprobar(
     cifraAntes !== null && cifraDespues !== null && Math.round((cifraDespues - cifraAntes) * 100) === 3725,
@@ -274,16 +287,16 @@ const [ahora] = await consulta(`select costo_pen::float as costo from public.cod
   const [luego] = await consulta(`select costo_pen::float as costo from public.codigos_internos_costo_calculado($1)`, [CODIGO])
   const solesLuego = luego.costo.toLocaleString('en-US', { minimumFractionDigits: 2 })
 
-  await pagina.goto(`${BASE}/ordenes/${ot?.id}/expediente`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ordenes/${ot?.id}/expediente`)
   const enExpediente = await pagina.locator('[data-costo-codigo]').first().getAttribute('data-costo-codigo').catch(() => null)
   comprobar(enExpediente !== null && numero(enExpediente) === luego.costo, `el expediente de la OT dice el costo del código: S/ ${enExpediente}`)
 
-  await pagina.goto(`${BASE}/unidades/${ot?.unidad_id}`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/unidades/${ot?.unidad_id}`)
   const cifra = limpio(await pagina.locator('section[aria-label="Costo de la unidad"]').textContent({ timeout: 5000 }).catch(() => ''))
   comprobar(cifra.includes(solesLuego) && cifra.includes(CODIGO), `la ficha de la unidad: «${cifra.slice(0, 160)}»`)
 
   // La pestaña Costos de la OT: arriba el costo del código; lo de la OT, como una parte.
-  await pagina.goto(`${BASE}/ordenes/${ot?.id}?vista=costos`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ordenes/${ot?.id}?vista=costos`)
   const enCostos = await pagina.locator('[data-costo-del-codigo-en-ot]').first().getAttribute('data-costo-del-codigo-en-ot', { timeout: 5000 }).catch(() => null)
   comprobar(enCostos !== null && numero(enCostos) === luego.costo, `la pestaña Costos de la OT dice el costo del código: S/ ${enCostos}`)
   comprobar((await pagina.getByText('Lo cargado solo a esta OT', { exact: true }).count()) === 1, 'y lo de la OT sale como «Lo cargado solo a esta OT»')
@@ -297,16 +310,16 @@ const [ahora] = await consulta(`select costo_pen::float as costo from public.cod
     [COTIZACION_SIN_IGV],
   )
   if (!sinIgv) {
-    comprobar(false, `no está la cotización ${COTIZACION_SIN_IGV} con OT para confirmar su IGV: siémbrala`)
+    comprobar(false, `no está la cotización ${COTIZACION_SIN_IGV} con OT para confirmar su IGV: la deja sembrar-costeo-completo.sql`)
   } else {
     await base.query('delete from public.cotizaciones_pdf_igv where cotizacion_id = $1', [sinIgv.cotizacion])
-    await pagina.goto(`${BASE}/ordenes/${sinIgv.orden}/expediente`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}/ordenes/${sinIgv.orden}/expediente`)
     comprobar((await pagina.locator('[data-costo-del-codigo] [data-confirmar-igv]').count()) === 1, 'sin el IGV confirmado, el expediente del código ofrece confirmarlo')
     await pagina.locator('[data-confirmar-igv] button[value="si"]').click()
     await pagina.waitForTimeout(2500)
     const [igv] = await consulta('select incluye_igv from public.cotizaciones_pdf_igv where cotizacion_id = $1', [sinIgv.cotizacion])
     comprobar(igv?.incluye_igv === true, `al tocar «Sí, incluye IGV» la base lo guarda: ${igv?.incluye_igv}`)
-    await pagina.reload({ waitUntil: 'networkidle' })
+    await recargar(pagina)
     comprobar((await pagina.locator('[data-confirmar-igv]').count()) === 0, 'y el expediente deja de pedirlo')
   }
   comprobar(errores.length === 0, `Administración sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
@@ -316,7 +329,7 @@ const [ahora] = await consulta(`select costo_pen::float as costo from public.cod
 // --------------------------------------------------------- 5. Tesorería, la caja
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.tesoreria)
-  await pagina.goto(`${BASE}/tesoreria/caja-diaria`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/tesoreria/caja-diaria`)
   await pagina.locator('[data-registrar-movimiento]').first().click()
   const ventana = limpio(await pagina.locator('[role="dialog"]').textContent({ timeout: 5000 }).catch(() => ''))
   comprobar(

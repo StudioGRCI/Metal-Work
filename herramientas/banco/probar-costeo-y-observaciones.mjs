@@ -8,8 +8,8 @@
  *      16 horas, tres toques dan una sola carga y una carga mal hecha se anula.
  *   3. RR. HH. registra una amonestación escrita, la ve en el resumen y en el
  *      historial de la persona, y anula una observación.
- *   4. Gerencia consulta las observaciones sin botones, y no entra al costeo ni
- *      ve el costo mensual.
+ *   4. Gerencia tiene las observaciones en su menú, en Recursos Humanos, y las
+ *      consulta sin botones; no entra al costeo ni ve el costo mensual.
  *   5. La portería no entra a ninguna de las dos.
  *
  * Variables: BANCO_CLAVE (la clave local de las cuentas), BASE
@@ -19,6 +19,7 @@
 import { chromium } from 'playwright-core'
 
 import { escribirCodigo } from './campo-codigo.mjs'
+import { abrir, quieta, recargar } from './red-quieta.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
@@ -50,7 +51,7 @@ async function entrar(correo, viewport = { width: 1280, height: 900 }) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/ingresar`)
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -84,7 +85,7 @@ const codigoB = 'PLANTA'
   const menu = await pagina.locator('nav a[href="/rrhh/costeo"], nav a[href="/rrhh/observaciones"]').count()
   comprobar(menu >= 2, `el menú de RR. HH. trae Costeo y Observaciones (${menu} enlaces)`)
 
-  await pagina.goto(`${BASE}/rrhh/personal`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/rrhh/personal`)
   await pagina.getByRole('button', { name: 'Registrar persona' }).click()
   const v = pagina.locator('[role="dialog"]')
   await v.locator('input[name="nombres"]').fill(persona.nombres)
@@ -100,7 +101,7 @@ const codigoB = 'PLANTA'
   await v.locator('input[name="fecha_ingreso"]').fill(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' }))
   await v.getByRole('button', { name: 'Registrar' }).click()
   await v.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {})
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   const fila = pagina.locator('tbody tr', { hasText: persona.dni })
   await fila.waitFor({ timeout: 15000 }).catch(() => {})
   const texto = limpio(await fila.textContent())
@@ -112,7 +113,7 @@ const codigoB = 'PLANTA'
 // ------------------------------------------------ 2. RR. HH. carga horas
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh)
-  await pagina.goto(`${BASE}/rrhh/costeo`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/rrhh/costeo`)
   comprobar((await pagina.locator('h1', { hasText: 'Costeo por código interno' }).count()) === 1, 'abre el costeo por código interno')
 
   await pagina.getByRole('button', { name: 'Cargar horas' }).click()
@@ -143,7 +144,7 @@ const codigoB = 'PLANTA'
   await v.getByRole('button', { name: 'Cargar horas' }).click()
   await v.getByRole('status').filter({ hasText: codigoB }).waitFor({ timeout: 15000 }).catch(() => {})
   await pagina.keyboard.press('Escape')
-  await pagina.reload({ waitUntil: 'networkidle' })
+  await recargar(pagina)
 
   const filas = pagina.locator('tbody tr', { hasText: nombre })
   comprobar((await filas.count()) === 2, `dos cargas, no cuatro, por los toques de más (${await filas.count()})`)
@@ -171,7 +172,7 @@ const codigoB = 'PLANTA'
 // ------------------------------------------------ 3. RR. HH. registra una amonestación
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.rrhh)
-  await pagina.goto(`${BASE}/rrhh/observaciones`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/rrhh/observaciones`)
   await pagina.getByRole('button', { name: 'Registrar observación' }).click()
   const v = pagina.locator('[role="dialog"]')
   await elegir(pagina, v, persona.nombres)
@@ -181,7 +182,7 @@ const codigoB = 'PLANTA'
   await escribirCodigo(v.locator('input[name="codigo_interno"]'), codigoA)
   await v.getByRole('button', { name: 'Registrar' }).click()
   await v.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {})
-  await pagina.waitForLoadState('networkidle')
+  await quieta(pagina)
   // Observaciones, verbales, escritas y suspensiones, celda por celda: desde #134
   // la celda del nombre trae también «0 verbales» para el teléfono.
   const filaResumen = pagina.locator('tbody tr', { hasText: persona.nombres })
@@ -218,16 +219,20 @@ const codigoB = 'PLANTA'
 // ------------------------------------------------ 4. Gerencia consulta
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.gerencia)
-  // Desde el 2026-10-15 las observaciones salieron de su menú: las abre por su dirección.
-  comprobar((await pagina.locator('nav a[href="/rrhh/observaciones"]').count()) === 0, 'Gerencia ya no tiene Observaciones en su menú')
+  // Las observaciones salieron de su menú el 2026-10-15 y volvieron el 2026-11-25, como
+  // consulta de Recursos Humanos: Gerencia ve todo lo que su permiso le deja leer
+  // (migración 20261126310000, `GERENTE` en src/lib/navegacion.ts).
+  const enElMenu = await pagina.locator('nav[aria-label="Menú principal"] > div').evaluateAll((grupos) =>
+    grupos.filter((g) => g.querySelector('a[href="/rrhh/observaciones"]')).map((g) => g.dataset.grupo ?? ''))
+  comprobar(enElMenu.join() === 'Recursos Humanos', `Gerencia tiene Observaciones en su menú, en Recursos Humanos («${enElMenu.join()}»)`)
   comprobar((await pagina.locator('nav a[href="/rrhh/costeo"]').count()) === 0, 'Gerencia no tiene Costeo en su menú')
-  await pagina.goto(`${BASE}/rrhh/observaciones`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/rrhh/observaciones`)
   comprobar((await pagina.locator('h1', { hasText: 'Observaciones y amonestaciones' }).count()) === 1, 'Gerencia abre las observaciones')
   comprobar((await pagina.getByRole('button', { name: 'Registrar observación' }).count()) === 0, 'Gerencia no registra observaciones')
   comprobar((await pagina.getByRole('button', { name: /^Anular/ }).count()) === 0, 'Gerencia no anula observaciones')
-  await pagina.goto(`${BASE}/rrhh/costeo`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/rrhh/costeo`)
   comprobar(pagina.url().includes('/sin-permiso'), `Gerencia no entra al costeo por la URL (${new URL(pagina.url()).pathname})`)
-  await pagina.goto(`${BASE}/rrhh/personal`, { waitUntil: 'networkidle' })
+  await abrir(pagina, `${BASE}/rrhh/personal`)
   comprobar(!limpio(await pagina.locator('main').textContent()).includes('Cuesta S/'), 'Gerencia no ve el costo mensual')
   comprobar(errores.length === 0, `Gerencia sin errores de consola${errores.length ? `: ${errores[0]}` : ''}`)
   await contexto.close()
@@ -237,7 +242,7 @@ const codigoB = 'PLANTA'
 {
   const { pagina, contexto } = await entrar(CUENTAS.porteria, { width: 390, height: 844 })
   for (const ruta of ['/rrhh/costeo', '/rrhh/observaciones']) {
-    await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'networkidle' })
+    await abrir(pagina, `${BASE}${ruta}`)
     comprobar(pagina.url().includes('/sin-permiso'), `la portería no entra a ${ruta}`)
   }
   await contexto.close()

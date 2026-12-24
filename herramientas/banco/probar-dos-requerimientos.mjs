@@ -2,24 +2,23 @@
  * Clic real sobre los dos requerimientos y la revisión por insumo, con la
  * cuenta de cada puesto (nunca ADMIN):
  *
- *   1. Requerimientos solo elige Acabados, Almacén, Maestranza o Producción y
- *      registra un RQ de operación con tres insumos; le llega a Almacén.
+ *   1. Requerimientos solo elige Acabados, Almacén, Maestranza, Mantenimiento o
+ *      Producción y registra un RQ de operación con tres insumos; le llega a
+ *      Almacén.
  *   2. La administradora tiene su grupo en el menú y registra un RQA para un
  *      área de oficina; no puede elegir Maestranza.
  *   3. Almacén revisa cada insumo: del RQ tiene el primero completo, la mitad
  *      del segundo y nada del tercero; del RQA, el primero completo.
- *   4. Logística ve «Generar OC» solo en el RQ de operación, con el insumo
- *      completo bloqueado y el segundo por lo que falta; en el RQA no tiene
- *      botones, y no le llega su aviso.
- *   5. La administradora genera la OC del RQA con lo que falta: queda en compra.
- *      En el RQ de operación no tiene botones.
+ *   4. Logística ve «Generar OC» solo en el RQ de operación: lo lleva a «Por
+ *      comprar» con lo que falta ya marcado (el insumo completo no está, y el
+ *      segundo va por la mitad que falta). En el RQA no tiene botones, no lo ve
+ *      en «Por comprar» y no le llega su aviso.
+ *   5. La administradora entra igual al RQA, registra al proveedor en la base de
+ *      Administración (decisión D6) y genera la OC con lo que falta: queda en
+ *      compra. En el RQ de operación no tiene botones.
  *
- * Al día hasta la revisión de Almacén (2026-10-21). Desde #105 «Generar OC» va
- * arriba de la lista de Atención y junta insumos de varios RQ, y la fila de
- * Atención cuenta cada insumo con otras palabras: lo que lee de la fila en 3 y
- * los pasos 4 y 5 esperan la pantalla de antes y fallan, aunque la revisión
- * queda bien en la base. La OC de varios RQ tiene su recorrido aparte,
- * `probar-oc-de-varios-rq.mjs`.
+ * Desde #105 y #128 la OC se arma en «Por comprar», que junta insumos de varios
+ * RQ: eso tiene su recorrido aparte, `probar-oc-de-varios-rq.mjs`.
  *
  * Variables: BANCO_CLAVE, BASE (http://localhost:3111) y los correos
  * REQUERIMIENTOS, ADMINISTRACION, ALMACEN y LOGISTICA si no son
@@ -54,6 +53,23 @@ function comprobar(cond, texto) {
   if (!cond) fallas.push(texto)
 }
 
+/**
+ * La red quieta, sin colgarse: con Next 16 una precarga del menú puede quedar
+ * «abierta» para siempre en Playwright y `networkidle` no llega nunca.
+ */
+const quieta = (pagina) => pagina.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+async function ir(pagina, ruta) {
+  await pagina.goto(`${BASE}${ruta}`, { waitUntil: 'load' })
+  await quieta(pagina)
+}
+
+/** Un RUC inventado, con su dígito verificador. */
+function rucDePrueba(sello) {
+  const diez = `20${sello.padStart(8, '9')}`
+  const suma = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((s, peso, i) => s + peso * Number(diez[i]), 0)
+  return `${diez}${(11 - (suma % 11)) % 10}`
+}
+
 const navegador = await chromium.launch({ executablePath: NAVEGADOR, args: ['--no-sandbox'] })
 
 async function entrar(correo) {
@@ -63,7 +79,7 @@ async function entrar(correo) {
   pagina.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('_next/hmr') && !m.text().includes('WebSocket')) errores.push(m.text().slice(0, 300))
   })
-  await pagina.goto(`${BASE}/ingresar`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/ingresar')
   await pagina.fill('input[type="email"]', correo)
   await pagina.fill('input[type="password"]', CLAVE)
   await Promise.all([
@@ -129,14 +145,15 @@ let rqa = ''
 // ------------------------------------------------ 1. Requerimientos: el RQ de operación
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.requerimientos)
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos')
   comprobar((await pagina.locator('nav[aria-label="Requerimiento"] [aria-current="page"]').innerText()).startsWith('Planta'),
     'Requerimientos abre en la pestaña «Planta»')
   await pagina.getByRole('button', { name: 'Nuevo requerimiento', exact: true }).click()
   const ventana = pagina.locator('[role="dialog"]')
   comprobar((await ventana.locator('#rq-tipo').count()) === 0, 'no elige el tipo: el suyo es el de operación')
   const areas = await opciones(ventana.locator('#rq-area'))
-  comprobar(areas.join(',') === 'Acabados,Almacén,Maestranza,Producción', `solo las cuatro áreas de operación: ${areas.join(', ')}`)
+  // Mantenimiento pide por el de operación desde la migración 20261126996000.
+  comprobar(areas.join(',') === 'Acabados,Almacén,Maestranza,Mantenimiento,Producción', `solo las cinco áreas de operación: ${areas.join(', ')}`)
   const r = await registrar(pagina, {
     area: 'Maestranza',
     codigo,
@@ -162,7 +179,7 @@ let rqa = ''
   )
   const planta = m.find((g) => g.grupo === 'Compras de planta')
   comprobar(planta && planta.items.map((t) => t.replace(/\d+$/, '')).join(',') === 'RQ de planta,OC de planta,Stock en almacén', `y aparte las de planta: ${JSON.stringify(planta?.items)}`)
-  await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos')
   comprobar((await pagina.locator('nav[aria-label="Requerimiento"] [aria-current="page"]').innerText()).startsWith('Oficina'),
     'abre en la pestaña «Oficina»')
   await pagina.getByRole('button', { name: 'Nuevo requerimiento de Administración' }).click()
@@ -190,9 +207,9 @@ let rqa = ''
 // ------------------------------------------------ 3. Almacén revisa insumo por insumo
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.almacen)
-  const avisos = await pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' }).then(() => pagina.locator('body').innerText())
+  const avisos = await ir(pagina, '/avisos').then(() => pagina.locator('body').innerText())
   comprobar(avisos.includes(`Requerimiento por revisar: ${rq}`) && avisos.includes(`Requerimiento por revisar: ${rqa}`), 'a Almacén le llegaron los dos')
-  await pagina.goto(`${BASE}/requerimientos/atencion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos/atencion')
   let fila = pagina.locator('tbody tr', { hasText: rq })
   const resumen = await revisarStock(pagina, fila, [5, 2, 0], 'De electrodo queda media caja')
   comprobar(resumen.includes('Se compran 2 de 3 insumos') && resumen.includes('Logística'), `la ventana avisa qué se compra: «${resumen}»`)
@@ -218,22 +235,32 @@ let rqa = ''
 // ------------------------------------------------ 4. Logística: solo el de operación, solo lo que falta
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.logistica)
-  const avisos = await pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' }).then(() => pagina.locator('body').innerText())
+  const avisos = await ir(pagina, '/avisos').then(() => pagina.locator('body').innerText())
   comprobar(avisos.includes(`Requerimiento por comprar: ${rq}`), `a Logística le llegó ${rq} por comprar`)
   comprobar(!avisos.includes(rqa), `y no le llegó el ${rqa}`)
-  await pagina.goto(`${BASE}/requerimientos/atencion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos/atencion')
   const filaA = pagina.locator('tbody tr', { hasText: rqa })
-  comprobar((await filaA.getByRole('button').count()) === 0, 'en el RQA no tiene botones')
+  comprobar((await filaA.getByRole('button').count()) === 0 && (await filaA.getByRole('link', { name: 'Generar OC' }).count()) === 0, 'en el RQA no tiene botones')
   const fila = pagina.locator('tbody tr', { hasText: rq })
   comprobar((await fila.getByRole('button', { name: 'Lo estoy comprando' }).count()) === 1, 'en el RQ tiene «Lo estoy comprando»')
-  await fila.getByRole('button', { name: 'Generar OC' }).click()
+  const tf = await texto(fila)
+  comprobar(tf.includes(`Disco de corte ${sello}`) && tf.includes('Almacén lo tiene'), 'la fila dice que el disco lo tiene Almacén')
+  comprobar(tf.includes('Almacén tiene 2 UND, se compran 2'), 'y del electrodo, que Almacén tiene 2 y se compran 2')
+  // «Generar OC» lleva a «Por comprar» con lo que falta de ese RQ ya marcado (#105 y #128).
+  await fila.getByRole('link', { name: 'Generar OC' }).click()
+  await pagina.waitForURL((u) => u.searchParams.get('vista') === 'comprar', { timeout: 30000 })
+  const marca = (insumo, numero) => pagina.getByRole('checkbox', { name: `Marcar ${insumo} ${sello} del ${numero}` })
+  await marca('Plancha LAF 2 mm', rq).waitFor({ timeout: 30000 })
+  comprobar((await marca('Disco de corte', rq).count()) === 0, 'el disco que Almacén tiene no está por comprar')
+  comprobar((await texto(pagina.locator('tbody tr').filter({ has: marca('Electrodo 1/8', rq) }))).endsWith(' 2 UND'), 'el electrodo, por los 2 que faltan')
+  comprobar((await marca('Electrodo 1/8', rq).isChecked()) && (await marca('Plancha LAF 2 mm', rq).isChecked()), 'el electrodo y la plancha vienen marcados')
+  comprobar(!(await texto(pagina.locator('main'))).includes(rqa), `el ${rqa} no está en lo que compra Logística`)
+  await pagina.getByRole('button', { name: /^Generar OC · 2 insumos$/ }).click()
   const ventana = pagina.locator('[role="dialog"]')
-  comprobar(await ventana.locator('input[name="item"][value="1"]').isDisabled(), 'el disco que Almacén tiene no se puede marcar')
-  comprobar(!(await ventana.locator('input[name="item"][value="1"]').isChecked()), 'y no viene marcado')
-  const tv = await texto(ventana)
-  comprobar(tv.includes('Almacén lo tiene: no se compra.'), 'dice que Almacén lo tiene')
-  comprobar(tv.includes('Pidieron 4; Almacén tiene 2: se compra el resto.'), 'el electrodo, por lo que falta')
-  comprobar(await ventana.locator('input[name="item"][value="3"]').isChecked(), 'la plancha viene marcada')
+  await ventana.waitFor()
+  const cantidades = await ventana.locator('[id^="ocd-cant-"]').evaluateAll((cs) => cs.map((c) => c.value))
+  comprobar(cantidades.join(',') === '2,2' && !(await texto(ventana)).includes('Disco de corte'),
+    `la orden trae lo que falta de cada uno, sin el disco (${cantidades.join(', ')})`)
   await pagina.screenshot({ path: `${CAPTURAS}/dos-rq-oc-logistica.png`, fullPage: true })
   await pagina.keyboard.press('Escape')
   comprobar(errores.length === 0, `sin errores de consola como Logística ${errores.join(' | ')}`)
@@ -243,20 +270,32 @@ let rqa = ''
 // ------------------------------------------------ 5. La administradora compra lo suyo
 {
   const { pagina, contexto, errores } = await entrar(CUENTAS.administracion)
-  const avisos = await pagina.goto(`${BASE}/avisos`, { waitUntil: 'networkidle' }).then(() => pagina.locator('body').innerText())
+  const avisos = await ir(pagina, '/avisos').then(() => pagina.locator('body').innerText())
   comprobar(avisos.includes(`Requerimiento por comprar: ${rqa}`), `a la administradora le llegó ${rqa} por comprar`)
-  await pagina.goto(`${BASE}/requerimientos/atencion`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/requerimientos/atencion')
   const filaO = pagina.locator('tbody tr', { hasText: rq })
-  comprobar((await filaO.getByRole('button').count()) === 0, 'en el RQ de operación no tiene botones')
+  comprobar((await filaO.getByRole('button').count()) === 0 && (await filaO.getByRole('link', { name: 'Generar OC' }).count()) === 0, 'en el RQ de operación no tiene botones')
   const fila = pagina.locator('tbody tr', { hasText: rqa })
-  await fila.getByRole('button', { name: 'Generar OC' }).click()
-  const ventana = pagina.locator('[role="dialog"]')
-  comprobar(await ventana.locator('input[name="item"][value="1"]').isDisabled(), 'el papel que Almacén tiene no se puede marcar')
-  await ventana.locator('#ocd-proveedor').click()
-  await pagina.locator('[role="option"]').first().click()
-  await ventana.locator('[id^="ocd-mat-"]').first().click()
-  await pagina.locator('[role="option"]').first().click()
-  await ventana.locator('[id^="ocd-cant-"]').first().fill('2')
+  await fila.getByRole('link', { name: 'Generar OC' }).click()
+  await pagina.waitForURL((u) => u.searchParams.get('vista') === 'comprar', { timeout: 30000 })
+  const marca = (insumo) => pagina.getByRole('checkbox', { name: `Marcar ${insumo} ${sello} del ${rqa}` })
+  await marca('Tóner de impresora').waitFor({ timeout: 30000 })
+  comprobar((await marca('Papel bond A4').count()) === 0, 'el papel que Almacén tiene no está por comprar')
+  comprobar(await marca('Tóner de impresora').isChecked(), 'el tóner viene marcado')
+  await pagina.getByRole('button', { name: /^Generar OC · 1 insumo$/ }).click()
+  const ventana = pagina.getByRole('dialog', { name: `Generar OC del ${rqa}` })
+  await ventana.waitFor()
+  // El proveedor de la OC de oficina sale de la base de Administración (decisión
+  // D6), que la demo trae vacía: la administradora registra el suyo ahí mismo.
+  const proveedor = `PROVEEDOR DE OFICINA ${sello} S.A.C.`
+  await ventana.getByRole('button', { name: 'Nuevo', exact: true }).click()
+  const alta = pagina.getByRole('dialog', { name: 'Nuevo proveedor de Administración' })
+  await alta.locator('input[name="numero_documento"]').fill(rucDePrueba(sello))
+  await alta.locator('input[name="razon_social"]').fill(proveedor)
+  await alta.locator('button[type="submit"]').click()
+  await alta.waitFor({ state: 'detached', timeout: 20000 })
+  comprobar((await texto(ventana.locator('#ocd-proveedor'))).includes(proveedor), 'el proveedor nuevo queda elegido en la orden')
+  comprobar((await ventana.locator('[id^="ocd-cant-"]').evaluateAll((cs) => cs.map((c) => c.value))).join(',') === '2', 'la orden trae los 2 tóneres que faltan, con su material puesto')
   await ventana.locator('[id^="ocd-precio-"]').first().fill('85')
   await ventana.getByRole('button', { name: 'Emitir orden de compra' }).click()
   await ventana.waitFor({ state: 'detached', timeout: 30000 })
@@ -264,12 +303,14 @@ let rqa = ''
   const aviso = await pagina.locator('[role="status"]').filter({ hasText: /\S/ }).first().innerText()
   const oc = (aviso.match(/OC-\d+-MW/) ?? [''])[0]
   comprobar(oc !== '', `la administradora emitió la OC del RQA: «${aviso}»`)
-  await pagina.waitForTimeout(800)
+  await marca('Tóner de impresora').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {})
+  comprobar((await marca('Tóner de impresora').count()) === 0, 'y el tóner sale de «Por comprar»')
+  await ir(pagina, '/requerimientos/atencion')
   const t = await texto(pagina.locator('tbody tr', { hasText: rqa }))
   comprobar(t.includes('En compra') && t.includes(oc), `el RQA queda «En compra» con la ${oc}`)
-  comprobar((await pagina.locator('tbody tr', { hasText: rqa }).getByRole('button', { name: 'Generar OC' }).count()) === 0, 'ya no queda nada por comprar')
+  comprobar((await pagina.locator('tbody tr', { hasText: rqa }).getByRole('link', { name: 'Generar OC' }).count()) === 0, 'ya no queda nada por comprar')
   await pagina.screenshot({ path: `${CAPTURAS}/dos-rq-administradora.png`, fullPage: true })
-  await pagina.goto(`${BASE}/compras/ordenes`, { waitUntil: 'networkidle' })
+  await ir(pagina, '/compras/ordenes')
   comprobar((await pagina.locator('tbody tr', { hasText: oc }).count()) >= 1, `la ${oc} aparece en sus órdenes de compra`)
   comprobar(errores.length === 0, `sin errores de consola como la administradora ${errores.join(' | ')}`)
   await contexto.close()
