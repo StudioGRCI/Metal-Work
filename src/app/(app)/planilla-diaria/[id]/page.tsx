@@ -13,7 +13,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { cajaDeLosPagos, cuentasParaPagar } from '@/lib/datos/caja'
 import { planillaDiaria, type PagoPlanilla, type PersonaPlanilla } from '@/lib/datos/planilla-diaria'
 import { SALVO_LO_ANOTADO } from '@/lib/dominio/caja'
-import { ESTADO_PLANILLA, RECARGO_DEL_DESCANSO_PENDIENTE, estadoDePlanilla, personasTexto, porElDescanso } from '@/lib/dominio/planilla-diaria'
+import { ESTADO_PLANILLA, estadoDePlanilla, personasTexto, porElDescanso } from '@/lib/dominio/planilla-diaria'
 import { TIPO_CUENTA, cobraEnEfectivo, horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso, puede } from '@/lib/sesion'
@@ -194,7 +194,6 @@ function Persona({
   /** La base no dio las cuentas: se dice que no se pudo leer, no «sin cuenta». */
   cuentaSinLeer: boolean
 }) {
-  const trabajoEnDescanso = g.detalle.some((d) => d.sin_taller && d.concepto === 'ORDINARIAS')
   return (
     <li className="space-y-3 px-4 py-3" data-persona={g.nombre}>
       <div className="flex items-start justify-between gap-3">
@@ -286,7 +285,15 @@ function Persona({
                   {d.concepto === 'ORDINARIAS' ? (
                     <>
                       <span className="tabular">{horasCortas(d.horas)}</span> ordinarias
-                      {d.sin_taller && `, trabajadas en ${d.sin_taller}`}
+                      {(d.sin_taller || d.recargo_descanso > 0) && (
+                        <>
+                          , trabajadas en {d.sin_taller ?? 'descanso'}
+                          <span className="text-texto-suave">
+                            {' '}
+                            ({d.recargo_descanso > 0 ? `${porcentajeCorto(d.recargo_descanso)} de recargo` : 'sin recargo'})
+                          </span>
+                        </>
+                      )}
                     </>
                   ) : d.concepto === 'PERMISO' ? (
                     <>
@@ -318,7 +325,6 @@ function Persona({
             ))}
           </tbody>
         </Tabla>
-        {trabajoEnDescanso && <p className="pt-2 text-texto-suave">{RECARGO_DEL_DESCANSO_PENDIENTE}</p>}
       </Pliegue>
     </li>
   )
@@ -332,6 +338,12 @@ function loQueSePaga(g: PersonaPlanilla) {
       <>
         <span className="tabular">{horasCortas(g.horas_ordinarias)}</span> ordinarias ·{' '}
         <span className="tabular whitespace-nowrap">{moneda(g.monto_ordinarias)}</span>
+        {recargoDelDescanso(g) > 0 && (
+          <span className="text-texto-suave">
+            {' '}
+            (incluye <span className="tabular whitespace-nowrap">{moneda(recargoDelDescanso(g))}</span> de recargo por domingo o feriado)
+          </span>
+        )}
       </>,
     )
   }
@@ -384,6 +396,11 @@ function EnlaceArchivo({ enlace, texto, de }: { enlace: string | null; texto: st
       {texto}
     </a>
   )
+}
+
+/** Lo que sus horas ordinarias de un domingo o feriado pagaron por encima de la hora normal. */
+function recargoDelDescanso(g: PersonaPlanilla): number {
+  return Math.round(g.detalle.reduce((n, d) => n + (d.recargo_descanso > 0 ? d.monto - Math.round(d.valor_hora * d.horas * 100) / 100 : 0), 0) * 100) / 100
 }
 
 /**

@@ -1,12 +1,12 @@
 'use client'
 
 import { Send } from 'lucide-react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 import { Boton } from '@/components/ui/boton'
 import { Ventana } from '@/components/ui/ventana'
-import { RECARGO_DEL_DESCANSO_PENDIENTE } from '@/lib/dominio/planilla-diaria'
 import { navegarSiEsDeLaPestana, useAccion } from '@/lib/envio'
 
 import { enviarPlanillaDiaria } from './acciones'
@@ -19,12 +19,12 @@ import { enviarPlanillaDiaria } from './acciones'
 export function EnviarPlanilla({
   id,
   resumen,
-  sinRecargo,
+  avisoSinRegla,
 }: {
   id: string
   resumen: string
-  /** Lleva horas trabajadas un domingo o feriado, todavía sin recargo. */
-  sinRecargo: boolean
+  /** Por qué van sin recargo las horas de un domingo o feriado que lleva, si no les llega ninguna regla guardada. */
+  avisoSinRegla: string | null
 }) {
   const router = useRouter()
   const [abierta, setAbierta] = useState(false)
@@ -50,9 +50,13 @@ export function EnviarPlanilla({
         descripcion={`${resumen}. Sale con número y no se corrige: si algo está mal, se anula con su motivo mientras Tesorería no haya pagado.`}
         ancho="md"
       >
-        {sinRecargo && (
+        {avisoSinRegla && (
           <p className="mb-3 text-sm text-texto" data-sin-recargo>
-            Lleva horas trabajadas en domingo o feriado. {RECARGO_DEL_DESCANSO_PENDIENTE}
+            Lleva horas trabajadas en domingo o feriado. {avisoSinRegla}{' '}
+            <Link href="/rrhh/reglas-de-la-planilla" className="font-medium text-acento underline">
+              Reglas de la planilla
+            </Link>
+            .
           </p>
         )}
         {error && (

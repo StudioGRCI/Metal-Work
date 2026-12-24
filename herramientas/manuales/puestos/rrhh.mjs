@@ -41,6 +41,7 @@ const puesto = {
     ],
   },
   nuevo: [
+    '**Reglas de la planilla**: cuánto más se paga el domingo o feriado trabajado, cómo va el domingo de quien faltó algún día y el mes de quien entra a la mitad. Las pones tú cuando te las confirme el contador, con la fecha desde la que rigen; lo que ya mandaste a Tesorería no cambia y queda quién las cambió y cuándo.',
     '**Los sueldos de la oficina los paga Tesorería desde el sistema**: registras el sueldo en Pagos de la oficina como siempre y a Tesorería le llega el aviso para depositarlo. Ahí mismo, y en la hoja de la persona, ves si ya se pagó, qué día y cuánto se depositó. El que Tesorería ya pagó se anula después de que ella anule su pago.',
     '**Personal por confirmar**: Portería marca y el supervisor reporta a quien todavía no tiene ficha, y te llega en la bandeja «Por confirmar» de Personal, con de dónde vino y sus marcas y horas. Lo confirmas con su ficha (sus marcas pasan a su asistencia y sus horas al tareo con su costo) o lo descartas con su motivo: no se borra.',
     '**La etapa que arma un área**: si un área no espera tu etapa, la arma por confirmar. Desde «Te toca» del Dashboard entras a **Entre áreas**, que dice cuál, con el enlace a la etapa en Tiempos de entrega: decides el plazo y la confirmas. Una actividad que sale del plazo del área también espera tu decisión.',
@@ -74,6 +75,17 @@ const puesto = {
         'Quien cobra con recibo por honorarios no entra: la pantalla dice a quién deja fuera, y sus horas las paga su recibo.',
         'Mándala a Tesorería, que paga y adjunta comprobante y boleta.',
       ],
+    },
+    {
+      titulo: 'Poner o cambiar las reglas de la planilla',
+      cuando: 'Cuando el contador confirma cómo se paga, o cuando cambia.',
+      pasos: [
+        'En **Reglas de la planilla**, toca «Confirmar las reglas», o «Cambiar las reglas» si ya había unas guardadas.',
+        'Pon el recargo del domingo o feriado trabajado (sin recargo es 0), y elige cómo van el domingo de quien faltó y el mes de quien entra a la mitad. Debajo del recargo sale un ejemplo en soles.',
+        'Pon desde qué día rigen: puede ser desde el día siguiente al último que ya pagó una planilla. Al guardar, lo que falta por enviar se calcula con ellas.',
+        'No se corrigen ni se borran: si algo cambió, guarda otras con su fecha. Abajo queda la lista de todas.',
+      ],
+      captura: { ruta: '/rrhh/reglas-de-la-planilla', pie: 'Reglas de la planilla: cómo paga hoy, desde cuándo y los cambios guardados.' },
     },
     {
       titulo: 'Repartir las etapas de un código y ampliar un plazo',
