@@ -819,7 +819,7 @@ export function FormularioOrden({
         <Tarjeta>
           <TarjetaCabecera
             titulo="El documento de la OT"
-            ayuda="En el sistema, el número lo da la serie de las OT y el PDF lo arma el sistema con la ficha técnica, sin precios. Subir el PDF de su papel sigue aquí por si pasa algo: va con el número que trae el papel. De las dos formas nace en borrador y Gerencia la aprueba."
+            ayuda="En el sistema, el número lo da la serie de las OT y el PDF lo arma el sistema con la ficha técnica, sin precios. Subir el PDF de su papel sigue aquí por si pasa algo: va con el número que trae el papel. De las dos formas nace por aprobar, y la aprueba Gerencia."
           />
           <TarjetaCuerpo className="space-y-4">
             <fieldset>
@@ -990,7 +990,7 @@ const idaAlReclamo = (id: string, numero: string, noSeEnlazo: string | null, ord
   noSeEnlazo
     ? {
         url: `/ordenes/${orden}`,
-        dice: `La orden quedó registrada en borrador, pero no se enlazó al reclamo ${numero}: ${noSeEnlazo} Si atiende otro reclamo de la misma unidad, enlázala desde ese reclamo; si no, Gerencia la anula al revisarla.`,
+        dice: `La orden quedó registrada, por aprobar, pero no se enlazó al reclamo ${numero}: ${noSeEnlazo} Si atiende otro reclamo de la misma unidad, enlázala desde ese reclamo; si no, Gerencia la anula al revisarla.`,
         enlace: 'Ver la orden',
       }
     : { url: `/garantias/${id}`, dice: `La orden quedó registrada y enlazada al reclamo ${numero}.`, enlace: `Ver el reclamo ${numero}` }

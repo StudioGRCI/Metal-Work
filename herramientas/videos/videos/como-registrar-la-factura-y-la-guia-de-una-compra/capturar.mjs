@@ -12,7 +12,7 @@
  * salen borrosos, y el número de la guía es corto a propósito para que no parezca un documento.
  * Deja la factura registrada y la guía cargada: rehacer el banco antes de otra corrida.
  */
-import { abrir, cenido, cerrar, formatoPedido, pdfConTexto, tapando } from '../../scripts/captura.mjs'
+import { IMPORTES, NUMEROS_LARGOS, abrir, cenido, cerrar, formatoPedido, pdfConTexto, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
 const OC = 'OC-7030-MW' // de los datos de demostración del banco
@@ -29,15 +29,16 @@ const { pagina, ir, tomar: tomarEntera } = await abrir({
   // El RUC del proveedor se llena solo en su campo: sale borroso, como todo RUC.
   tapar: (p) => p.locator('[data-tapar], #adq-ruc'),
 })
-const tomar = tapando(pagina, tomarEntera, { dejar: [TOTAL] })
+// La fecha de la factura, sola en su renglón, la revisión la lee como un teléfono: sale borrosa.
+const tomar = tapando(pagina, tomarEntera, { dejar: [TOTAL], patron: `${IMPORTES}|${NUMEROS_LARGOS}|22/12/2026` })
 const menu = pagina.locator('nav[aria-label="Menú principal"]')
 const filaDe = (numero) => pagina.locator(`main tr[data-orden="${numero}"]`)
 
-// 1. Adquisiciones: cada orden con lo que le falta.
+// 1. Adquisiciones: a Contabilidad le abre en «Esperan su factura».
 await ir('/adquisiciones')
 let fila = filaDe(OC)
 await fila.waitFor()
-await tomar('01-entrada', { entrada: menu.getByRole('link', { name: /Adquisiciones/ }), titulo: pagina.locator('main h1') }, { arriba: pagina.locator('main h1') })
+await tomar('01-entrada', { entrada: menu.getByRole('link', { name: /Adquisiciones/ }), titulo: pagina.locator('main h1'), esperan: pagina.getByRole('link', { name: /^Esperan su factura/ }).first() }, { arriba: pagina.locator('main h1') })
 
 // 2. La orden: su factura espera que la registren y le falta la guía.
 await tomar(
@@ -108,8 +109,12 @@ await tomar(
   { arriba: facturaEnLista },
 )
 
-// 7. La guía: de vuelta en «OC y OS», la misma orden.
+// 7. La guía: la orden ya no espera su factura; como le falta la guía, sale en «Incompletas».
 await ir('/adquisiciones')
+const incompletas = pagina.getByRole('link', { name: /^Incompletas/ }).first()
+await tomar('09-incompletas', { incompletas }, { arriba: pagina.locator('main h1') })
+await incompletas.click()
+await pagina.waitForURL(/situacion=incompletas/)
 fila = filaDe(OC)
 await fila.waitFor()
 const cargar = fila.getByRole('button', { name: /Cargar guía/ })
@@ -132,7 +137,10 @@ await tomar('10-ventana', { peso: cenido(ventana.getByText(/Cárgala con el peso
 await cargarGuia.click()
 await ventana.waitFor({ state: 'detached', timeout: 30000 })
 
-// 8. Completa: la orden ya tiene su factura y su guía.
+// 8. Completa: con sus dos documentos, ya no está en lo pendiente; queda en todas las vigentes.
+await ir('/adquisiciones?situacion=todas')
+fila = filaDe(OC)
+await fila.waitFor()
 await fila.getByText(/^Falta la guía de remisión/).first().waitFor({ state: 'detached', timeout: 20000 })
 await tomar(
   '11-completa',

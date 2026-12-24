@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { esperaEtapas, loQueEsperaLaOt, loQueReabreLaPrimeraEtapa, loQueSeReabrio, yaNoEsperaEtapas } from './tiempos-entrega.ts'
+import {
+  esDelColor,
+  esperaEtapas,
+  insigniasDelCodigo,
+  loQueEsperaLaOt,
+  loQueReabreLaPrimeraEtapa,
+  loQueSeReabrio,
+  pesoEnElTablero,
+  yaNoEsperaEtapas,
+} from './tiempos-entrega.ts'
 
 const sinPlanos = (...nombres) => nombres.map((area) => ({ area, peso_de_sus_planos: 0 }))
 
@@ -62,4 +71,33 @@ test('sin etapas y con su única OT terminada, el código ya no espera que se la
   assert.equal(esperaEtapas(codigo), false)
   assert.equal(esperaEtapas({ ...codigo, ot_estado: 'EN_PROCESO' }), true)
   assert.equal(esperaEtapas({ ...codigo, etapas: 2, ot_estado: 'EN_PROCESO' }), false)
+})
+
+const enElTablero = (semaforo, etapas = 0, ot_estado = 'EN_PROCESO') => ({ semaforo, etapas, ot_estado, ots_abiertas: 1 })
+const dichas = (c) => insigniasDelCodigo(c).map((i) => i.etiqueta)
+
+test('el código sin repartir no va «A tiempo»: ni en su fila ni en la cuenta', () => {
+  assert.deepEqual(dichas(enElTablero('VERDE')), ['Sin etapas'])
+  assert.equal(esDelColor(enElTablero('VERDE'), 'VERDE'), false)
+  assert.deepEqual(dichas(enElTablero('VERDE', 3)), ['A tiempo'])
+  assert.equal(esDelColor(enElTablero('VERDE', 3), 'VERDE'), true)
+  // Su única OT ya terminó: no espera nada, y queda como estaba.
+  assert.deepEqual(dichas(enElTablero('VERDE', 0, 'TERMINADA')), ['A tiempo'])
+  assert.equal(esDelColor(enElTablero('VERDE', 0, 'TERMINADA'), 'VERDE'), true)
+})
+
+test('lo vencido y lo por vencer se dicen igual, con «Sin etapas» al lado', () => {
+  assert.deepEqual(dichas(enElTablero('ROJO')), ['Vencido', 'Sin etapas'])
+  assert.deepEqual(dichas(enElTablero('AMBAR')), ['Por vencer', 'Sin etapas'])
+  assert.deepEqual(dichas(enElTablero('SIN_FECHA')), ['Sin fechas', 'Sin etapas'])
+  assert.equal(esDelColor(enElTablero('ROJO'), 'ROJO'), true)
+  assert.equal(esDelColor(enElTablero('ROJO'), 'AMBAR'), false)
+})
+
+test('los que esperan sus etapas van detrás de lo vencido y lo por vencer, y antes del resto', () => {
+  const lista = [enElTablero('SIN_FECHA', 2), enElTablero('VERDE', 2), enElTablero('SIN_FECHA'), enElTablero('AMBAR', 2), enElTablero('ROJO')]
+  assert.deepEqual(
+    lista.sort((a, b) => pesoEnElTablero(a) - pesoEnElTablero(b)).map((c) => `${c.semaforo}:${c.etapas}`),
+    ['ROJO:0', 'AMBAR:2', 'SIN_FECHA:0', 'VERDE:2', 'SIN_FECHA:2'],
+  )
 })

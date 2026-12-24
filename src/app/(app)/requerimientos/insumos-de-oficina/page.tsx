@@ -105,7 +105,8 @@ export default async function PaginaInsumosDeOficina({ searchParams }: PageProps
                 visibles.map((i) => {
                   const tipoNombre = tipoDelCodigoDeOficina(i.codigo)
                   return (
-                    <TR key={i.id} data-insumo-de-oficina={i.codigo ?? ''}>
+                    // En el teléfono, el botón va en el renglón del nombre: uno propio por fila casi doblaba la lista.
+                    <TR key={i.id} data-insumo-de-oficina={i.codigo ?? ''} className={edita ? 'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto]' : undefined}>
                       <TD>
                         <p className="font-medium text-texto">{i.descripcion}</p>
                         <p className="mt-1 text-xs text-texto-suave md:hidden">

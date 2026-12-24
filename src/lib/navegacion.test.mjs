@@ -420,6 +420,12 @@ test('«Reglas entre áreas»: en el catálogo del administrador; Gerencia llega
   assert.equal(rutaActiva(RUTA, rutas(admin)), RUTA)
 })
 
+test('«Mis órdenes de compra» es de quien compra para su área, no del administrador', () => {
+  assert.ok(!rutas(menuDe([], true, 'ADMIN')).includes('/compras/mi-area'))
+  assert.ok(rutas(menuDe([], true, 'ADMIN')).includes('/compras/ordenes'))
+  assert.ok(rutas(menuDe(['compras.directa_area'], false, 'CONTABILIDAD')).includes('/compras/mi-area'))
+})
+
 test('un enlace a un documento se ofrece solo si cae en una pantalla del menú de quien mira', () => {
   // Los permisos de Logística y de Almacén en el banco el 2026-12-16 (`roles_permisos`).
   const LOGISTICA = ['adquisiciones.ver', 'almacen.stock', 'almacen.valorizar', 'compras.crear', 'compras.programar_recojo', 'compras.ver',

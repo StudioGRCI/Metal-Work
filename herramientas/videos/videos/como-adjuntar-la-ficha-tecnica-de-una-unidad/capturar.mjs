@@ -44,7 +44,7 @@ const cuenta = cenido(loQueEntrega.locator('xpath=./div[1]'), { margenVertical: 
 /** Una parte de la ficha, ceñida a lo escrito: el renglón ocupa todo el ancho y los de al lado están muy cerca. */
 const parte = (n) => cenido(partes.nth(n), { margenVertical: 2 })
 await loQueEntrega.getByText(/Falta: ficha técnica/).first().waitFor()
-await tomar('01-codigo', { entrada: menu.getByRole('link', { name: 'Planos', exact: true }), salto: pagina.getByRole('link', { name: 'Ir a la ficha técnica' }) })
+await tomar('01-codigo', { entrada: menu.getByRole('link', { name: /^Planos/ }), salto: pagina.getByRole('link', { name: 'Ir a la ficha técnica' }) })
 await tomar('02-partes', { falta: cenido(falta, { margenVertical: 0 }), medidas: parte(0), vistas: parte(1), adjuntar }, { arriba: ficha })
 await tomar('02-entrega', { entrega: cuenta }, { arriba: loQueEntrega })
 

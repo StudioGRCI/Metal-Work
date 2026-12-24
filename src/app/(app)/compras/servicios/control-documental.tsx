@@ -92,6 +92,8 @@ export function ControlDocumentalDeServicio({
                   <span className={e.clase}>
                     {texto}
                     {p.quien && control[p.clave] === 'FALTA' && <span className="text-texto-suave">{` · ${p.quien}`}</span>}
+                    {/* El comprobante solo deja de pedirse en la que no lleva IGV: en la caja chica puede no haber. */}
+                    {p.clave === 'comprobante' && control.comprobante === 'NO_APLICA' && ': la orden no lleva IGV. Si el proveedor dio boleta o recibo, adjúntalo'}
                   </span>
                   {marca && p.marcable && control[p.clave] !== 'TIENE' && (
                     <MarcarNoAplica

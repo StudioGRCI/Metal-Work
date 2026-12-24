@@ -149,6 +149,8 @@ export default async function PaginaRRHH() {
           const sinFicha = deEsta.filter((x) => x.costo?.como === 'SIN_FICHA').length
           // Quien tiene ajuste y no lo lleva a ningún código: el mes sin horas. La de antes de noviembre no lleva ajuste.
           const sinDestino = deEsta.filter((x) => x.costo && x.costo.como !== 'ANTES' && x.costo.ajuste !== 0 && x.costo.entra === 0).length
+          // Un mes sin horas es un dato del mes: se dice una vez, en la cabecera, y no en cada persona.
+          const mesSinHoras = !soloRegistro && deEsta.some((x) => x.costo && (x.costo.como === 'SIN_HORAS' || x.costo.como === 'SIN_FICHA') && !x.costo.mes_con_horas)
           const restadoDelMes = restadoDe.get(p.periodo.slice(0, 7))
           const porEmpresa = new Map<string, { n: number; monto: number }>()
           for (const x of deEsta) {
@@ -166,13 +168,22 @@ export default async function PaginaRRHH() {
             <Tarjeta key={p.id} data-planilla={p.id} data-estado={p.estado}>
               <TarjetaCabecera
                 titulo={`${definir(TIPO_PLANILLA, p.tipo).etiqueta} · ${periodo(p.periodo)}`}
-                descripcion={`${abierta ? 'En preparación' : 'Cerrada'} · ${deEsta.length} ${deEsta.length === 1 ? 'persona' : 'personas'} · costo ${moneda(total, divisa)}${
-                  deTaller && deEsta.length > 0
-                    ? soloRegistro
-                      ? ' · queda como registro'
-                      : ` · ajuste ${moneda(ajuste)}${abierta ? ' al cerrar' : ' en los códigos'}`
-                    : ''
-                }${deTaller && sinFicha > 0 ? ` · ${sinFicha} sin ficha` : ''}`}
+                descripcion={
+                  <>
+                    {`${abierta ? 'En preparación' : 'Cerrada'} · ${deEsta.length} ${deEsta.length === 1 ? 'persona' : 'personas'} · costo ${moneda(total, divisa)}${
+                      deTaller && deEsta.length > 0
+                        ? soloRegistro
+                          ? ' · queda como registro'
+                          : ` · ajuste ${moneda(ajuste)}${abierta ? ' al cerrar' : ' en los códigos'}`
+                        : ''
+                    }${deTaller && sinFicha > 0 ? ` · ${sinFicha} sin ficha` : ''}`}
+                    {mesSinHoras && (
+                      <span className="mt-1 block text-texto" data-mes-sin-horas>
+                        El mes no tiene horas en ningún código: este costo no llega a ninguna unidad.
+                      </span>
+                    )}
+                  </>
+                }
                 acciones={
                   gestiona && abierta && p.moneda === 'PEN' ? (
                     <ImportarPlanilla planillaId={p.id} restaSola={restaSola} />
@@ -376,12 +387,10 @@ export default async function PaginaRRHH() {
   )
 }
 
-const SIN_HORAS_EN_EL_MES = 'ese mes no tiene horas en ningún código: su costo no llega a ninguna unidad'
-
 /**
  * «41 h en 2 códigos · ajuste S/ 590,00», en la fila de la persona. La de antes
- * del ajuste no lleva nada: lo dicen la cabecera y la fila abierta, y en cada
- * fila era la misma frase.
+ * del ajuste no lleva nada, ni la del mes sin horas en ningún código: lo dicen la
+ * cabecera y la fila abierta, y en cada fila era la misma frase.
  */
 function resumenAlCosto(c: PersonaAlCosto): string | null {
   switch (c.como) {
@@ -390,9 +399,10 @@ function resumenAlCosto(c: PersonaAlCosto): string | null {
     case 'SIN_COSTO':
       return `${horasCortas(c.horas)} en el reporte, sin costo mensual en su ficha · ajuste ${moneda(c.ajuste)}`
     case 'SIN_FICHA':
-      return c.mes_con_horas ? 'sin ficha en Personal: su costo se reparte entre todos los códigos del mes' : `sin ficha en Personal: ${SIN_HORAS_EN_EL_MES}`
+      return c.mes_con_horas ? 'sin ficha en Personal: su costo se reparte entre todos los códigos del mes' : 'sin ficha en Personal'
     case 'SIN_HORAS':
-      return c.mes_con_horas ? 'sin horas en el mes: su costo se reparte entre todos los códigos del mes' : `sin horas: ${SIN_HORAS_EN_EL_MES}`
+      // A dónde va su costo lo cuenta la fila abierta.
+      return c.mes_con_horas ? 'sin horas en el mes' : null
     case 'OFICINA':
       return 'de planilla administrativa: no entra por aquí'
     case 'ANTES':

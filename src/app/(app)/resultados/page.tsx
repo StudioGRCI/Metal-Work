@@ -206,7 +206,7 @@ export default async function PaginaResultados({ searchParams }: PageProps<'/res
           <TarjetaCabecera
             titulo="Total de Metal Work"
             descripcion={`${nombre.charAt(0).toUpperCase()}${nombre.slice(1)}, en soles.`}
-            ayuda="Lo que dejan todas las carrocerías juntas y, una sola vez al final, lo que la empresa gastó para trabajar sin cargarlo a ninguna unidad. El sueldo de la oficina, la luz y los demás gastos del mes ya van dentro del costo de cada carrocería, repartidos por sus horas; aquí solo se resta lo que no le tocó a ninguna. Lo comprado no se resta: entra al almacén y cuenta cuando sale."
+            ayuda="Lo que dejan todas las carrocerías juntas y, una sola vez al final, lo que la empresa gastó para trabajar sin cargarlo a ninguna unidad. El sueldo de la oficina, la luz y los demás gastos del mes ya van dentro del costo de cada carrocería, repartidos por sus horas; aquí solo se resta lo que no le tocó a ninguna. Lo que compra Logística no se resta: entra al almacén y cuenta cuando sale. Lo que un área compra para la oficina, la planta o todos los activos sí, desde que Gerencia lo aprueba, porque no pasa por el almacén."
           />
           <dl className="divide-y divide-borde text-sm">
             <Renglon rotulo="Facturado sin IGV" valor={total.ingreso} dato="ingreso" />

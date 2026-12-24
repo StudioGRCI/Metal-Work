@@ -4,7 +4,7 @@
   "puesto": "Administración",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. RQ, requerimiento, Administración, Almacén, oficina, insumo, catálogo, material nuevo.",
+  "pista_whisper": "Metal Work. RQ, requerimiento, Administración, Almacén, oficina, base de insumos, Registrarlo como insumo nuevo.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -51,12 +51,12 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Pide el material, aunque sea nuevo",
-      "tomas": [{ "captura": "04-material-nuevo", "resalte": ["descripcion", "categoria"] }],
+      "rotulo": "Elige el insumo, o registra uno nuevo",
+      "tomas": [{ "captura": "04-material-nuevo", "resalte": ["descripcion", "tipo", "categoria"] }],
       "frases": [
-        "Elige el insumo del catálogo de Almacén.",
-        "Si no está, pídelo como material nuevo, con su nombre y su categoría.",
-        "Almacén lo da de alta al revisarlo."
+        "Elige el insumo de tu base de insumos de oficina.",
+        "Si no está, toca Registrarlo como insumo nuevo, y pon su nombre, su tipo y su categoría.",
+        "Queda en tu base para la próxima vez."
       ]
     },
     {

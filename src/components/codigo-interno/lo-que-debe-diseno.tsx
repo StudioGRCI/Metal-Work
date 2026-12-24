@@ -5,6 +5,7 @@ import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   compromisoEnPalabras,
+  compromisosDe,
   planoMasUrgente,
   puntosDeDiseno,
   resumenDeLoQueFalta,
@@ -47,15 +48,15 @@ export function LineaLoQueDebeDiseno({
   className?: string
 }) {
   if (d === null) return <NoSeLeyo className={className} />
-  const puntos = puntosDeDiseno(d)
+  const puntos = puntosDeDiseno(d, areas)
   const resumen = resumenDeLoQueFalta(puntos)
-  const urgente = planoMasUrgente((d?.compromisos ?? []).filter((c) => !areas || areas.includes(c.area)))
+  const urgente = planoMasUrgente(compromisosDe(d, areas))
   // Sin nada cargado, una línea en letra suave y no cuatro casillas vacías: con
   // casi todos los códigos así (188 de 191 en el banco local), las casillas se
   // repetían en toda la lista y la
   // fila que sí tenía algo no se distinguía (hallazgo 4 del plan de orden y
   // diseño; entrega 5). Los cuatro puntos siguen dichos, y con sus marcas.
-  if (!urgente && puntos.every((p) => !p.hecho)) {
+  if (!urgente && puntos.every((p) => !p.hecho && !p.falta)) {
     return (
       <div className={className} data-lo-que-debe-diseno={d?.codigo} data-sin-nada="">
         <p className="sr-only">{resumen}.</p>
@@ -78,10 +79,11 @@ export function LineaLoQueDebeDiseno({
       </p>
       <ul aria-hidden className="flex flex-wrap items-center gap-2" title={resumen}>
         {puntos.map((p) => (
-          <li key={p.clave} data-punto={p.clave} data-hecho={p.hecho}>
+          <li key={p.clave} data-punto={p.clave} data-hecho={p.hecho} data-a-medias={p.falta ? '' : undefined}>
             <Insignia tono={p.hecho ? 'exito' : 'neutro'}>
               {p.hecho ? <Check className="size-3" /> : <Circle className="size-3" />}
-              {p.etiqueta}
+              {/* Con un plano ya cargado, la casilla vacía dice cuál falta; si ese va en rojo al lado, no se repite. */}
+              {p.falta && !urgente ? `${p.falta[0].toUpperCase()}${p.falta.slice(1)}` : p.etiqueta}
             </Insignia>
           </li>
         ))}

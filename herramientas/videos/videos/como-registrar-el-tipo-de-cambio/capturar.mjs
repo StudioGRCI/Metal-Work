@@ -35,7 +35,7 @@ const campo = (nombre) => pagina.locator(`main #tc-${nombre}`)
 await ir('/tesoreria/tipo-de-cambio')
 const falta = pagina.locator('main').getByText('Registrar el cambio de hoy', { exact: true })
 await falta.waitFor()
-await tomar('01-entrada', { entrada: menu.getByRole('link', { name: 'Tipo de cambio', exact: true }), falta: cenido(falta) }, { arriba: pagina.locator('main h1') })
+await tomar('01-entrada', { entrada: menu.getByRole('link', { name: /^Tipo de cambio/ }), falta: cenido(falta) }, { arriba: pagina.locator('main h1') })
 
 // 2. La compra y la venta que publica la SUNAT.
 await campo('compra').fill(COMPRA)

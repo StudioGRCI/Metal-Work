@@ -24,6 +24,8 @@ import { abrir, cenido, cerrar, formatoPedido, tapando } from '../../scripts/cap
 const formato = formatoPedido()
 const ELMER = { nombres: 'Elmer', apellidos: 'Ríos Prueba' }
 const VISITA = { nombres: 'Raúl', apellidos: 'Vega Prueba' }
+// Se queda en la bandeja: vacía, ya no sale.
+const SIN_FICHA = { nombres: 'Nilda', apellidos: 'Soto Prueba' }
 const MOTIVO = 'Era un visitante del proveedor, no trabaja en el taller.'
 
 // ------------------------------------------------------------ el banco, fuera de cámara
@@ -55,7 +57,7 @@ async function comoPuesto(puesto, sql, valores = []) {
 }
 const porConfirmar = async (p) =>
   (await consulta(`select id from public.personas_por_confirmar where nombres = $1 and apellidos = $2 and descartada_en is null and trabajador_id is null`, [p.nombres, p.apellidos]))[0]
-for (const p of [ELMER, VISITA]) {
+for (const p of [ELMER, VISITA, SIN_FICHA]) {
   if (!(await porConfirmar(p))) {
     await comoPuesto('porteria', `select * from public.marcar_asistencia_por_confirmar($1::uuid, null, $2, $3, 'INGRESO')`, [randomUUID(), p.nombres, p.apellidos])
   }

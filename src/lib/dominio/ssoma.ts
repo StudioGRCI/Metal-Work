@@ -290,3 +290,37 @@ export function sumarMeses(dia: string, meses: number): string {
 export function nombreDeSalidaEpp(s: { numero: string | null; fecha: string }) {
   return `${s.numero ?? 'Salida'} del ${fecha(s.fecha)}`
 }
+
+/** De una salida de Almacén, lo que dice si con ella se le renueva el equipo a alguien. */
+type SalidaQueRenueva = {
+  material_id: string | null
+  fecha: string
+  por_asignar: number
+  sin_reparto: boolean
+  a_quien: { trabajador_id: string }[]
+  no_estaban: string[]
+}
+
+/**
+ * La salida con que se renueva esta entrega: del mismo equipo, con algo por
+ * asignar y no anterior a la entrega (la base cuenta como renovación solo la que
+ * vino después). Si la persona no estaba en la planta ese día, o ya la tiene
+ * anotada, la base la rechazaría. De varias, la que espera hace más.
+ */
+export function salidaQueLaRenueva<S extends SalidaQueRenueva>(
+  entrega: { material_id: string | null; trabajador_id: string; entregado_el: string },
+  salidas: S[],
+): S | null {
+  if (!entrega.material_id) return null
+  return salidas
+    .filter(
+      (s) =>
+        s.material_id === entrega.material_id &&
+        s.por_asignar > 0 &&
+        !s.sin_reparto &&
+        s.fecha >= entrega.entregado_el &&
+        !s.no_estaban.includes(entrega.trabajador_id) &&
+        !s.a_quien.some((q) => q.trabajador_id === entrega.trabajador_id),
+    )
+    .reduce<S | null>((antes, s) => (antes && antes.fecha <= s.fecha ? antes : s), null)
+}

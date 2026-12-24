@@ -25,16 +25,20 @@ const detraccion = z.union([z.literal(NO_SUJETA), z.string().regex(/^[0-9]{3}$/)
   message: 'Indica si el servicio lleva detracción: elige su tipo según SUNAT, o «No está sujeta».',
 })
 
+/** Si el proveedor cobra IGV. Lo manda la casilla en un campo aparte: sin marcar, una casilla no manda nada. */
+const llevaIgv = z.enum(['si', 'no'], { message: 'Indica si la orden lleva IGV.' })
+
 function motivoDeNoSujeta(tipo: string, motivo: string) {
   if (tipo === NO_SUJETA && (motivo.length < 5 || motivo.length > 200)) {
-    return 'Escribe por qué no está sujeta a detracción (de 5 a 200 caracteres), por ejemplo: el proveedor no cobra IGV.'
+    return 'Escribe por qué no está sujeta a detracción (de 5 a 200 caracteres), por ejemplo: SUNAT no le pone detracción a este servicio.'
   }
   return null
 }
 
 /**
  * La orden de servicio: un trabajo que hace un tercero (un torno, una pintura,
- * un doblez), con el código interno de la unidad y su detracción. Exige
+ * un doblez), con el código interno de la unidad, si lleva IGV y su detracción:
+ * sin IGV no la hay, y no se manda (la base la rechaza). Exige
  * `compras.crear`, el mismo permiso que `emitir_orden_servicio`. Siempre espera
  * la aprobación de Gerencia.
  */
@@ -58,13 +62,14 @@ export async function emitirOrdenServicio(_previo: unknown, formulario: FormData
       fecha_fin: z.iso.date().optional(),
       moneda: z.enum(['PEN', 'USD']),
       monto: z.coerce
-        .number({ message: 'Indica el monto sin IGV.' })
+        .number({ message: 'Indica el monto.' })
         .min(0, 'El monto no puede ser negativo.')
         .max(999999999, 'El monto es demasiado grande.')
         .multipleOf(0.01, 'El monto lleva como máximo dos decimales.'),
       condicion: z.enum(['CONTADO', 'CREDITO']),
       dias: z.coerce.number().int().min(0).max(365),
-      detraccion,
+      lleva_igv: llevaIgv,
+      detraccion: formulario.get('lleva_igv') === 'no' ? z.literal('') : detraccion,
       motivo_detraccion: z.string().trim(),
     })
     .safeParse({
@@ -80,6 +85,8 @@ export async function emitirOrdenServicio(_previo: unknown, formulario: FormData
       monto: dato(formulario, 'monto'),
       condicion: dato(formulario, 'condicion'),
       dias: dato(formulario, 'dias'),
+      // La pantalla de antes no lo manda, y sus órdenes llevan IGV.
+      lleva_igv: dato(formulario, 'lleva_igv') || 'si',
       detraccion: dato(formulario, 'detraccion'),
       motivo_detraccion: dato(formulario, 'motivo_detraccion'),
     })
@@ -113,8 +120,9 @@ export async function emitirOrdenServicio(_previo: unknown, formulario: FormData
     p_monto: d.monto,
     p_condicion: d.condicion,
     p_dias: d.dias,
-    p_detraccion: d.detraccion,
+    p_detraccion: d.detraccion || null,
     p_motivo_detraccion: d.detraccion === NO_SUJETA ? d.motivo_detraccion : null,
+    p_lleva_igv: d.lleva_igv === 'si',
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
   if (data !== d.operacion_id) return { ok: false, error: 'La orden de servicio no quedó registrada. Recarga la pantalla.' }
@@ -161,10 +169,11 @@ export async function avanzarOrdenServicio(_previo: unknown, formulario: FormDat
 }
 
 /**
- * Corrige el código interno o la detracción de una OS. El código lo cambia
+ * Corrige el código interno, si lleva IGV o la detracción de una OS. El código lo cambia
  * Logística (`compras.crear`) hasta la conformidad; la detracción, Logística o
  * Contabilidad (`compras.detraccion`) hasta que Tesorería la deposita o paga la
- * orden; de ahí en más, solo el motivo de la «no sujeta». Mismos permisos que
+ * orden; de ahí en más, solo el motivo de la «no sujeta». Si lleva IGV lo cambia
+ * solo Logística, y la pantalla lo manda solo si cambió. Mismos permisos que
  * `corregir_orden_servicio`, que decide cuál toca. La ventana que ya no cambia
  * la detracción no la manda: la base deja la que tiene.
  */
@@ -178,12 +187,14 @@ export async function corregirOrdenServicio(_previo: unknown, formulario: FormDa
     .object({
       id: z.guid(),
       codigo_interno: z.string().trim().max(60, CODIGO_INTERNO_LARGO),
+      lleva_igv: llevaIgv.optional(),
       detraccion: formulario.has('detraccion') ? detraccion : z.literal(''),
       motivo_detraccion: z.string().trim(),
     })
     .safeParse({
       id: formulario.get('id'),
       codigo_interno: dato(formulario, 'codigo_interno'),
+      lleva_igv: dato(formulario, 'lleva_igv') || undefined,
       detraccion: dato(formulario, 'detraccion'),
       motivo_detraccion: dato(formulario, 'motivo_detraccion'),
     })
@@ -199,6 +210,7 @@ export async function corregirOrdenServicio(_previo: unknown, formulario: FormDa
     p_codigo_interno: d.codigo_interno || null,
     p_detraccion: d.detraccion || null,
     p_motivo_detraccion: d.detraccion === NO_SUJETA ? d.motivo_detraccion : null,
+    p_lleva_igv: d.lleva_igv ? d.lleva_igv === 'si' : null,
   })
   if (error) return { ok: false, error: mensajeDeError(error) }
 

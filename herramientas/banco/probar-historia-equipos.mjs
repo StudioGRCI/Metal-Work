@@ -95,7 +95,18 @@ const calidad = await cuenta('calidad.local@metalwork.test')
 const ventas = await cuenta('ventas.local@metalwork.test')
 const mantenimiento = await cuenta('mantenimiento.local@metalwork.test')
 const gerencia = await cuenta('gerencia.local@metalwork.test')
-const jefe = (await una(`select a.jefe_id as id from public.areas a where a.codigo = 'MTZ'`)).id
+/** El banco recién preparado no trae responsable de Maestranza: se le pone el supervisor de esa área, sin disparadores. */
+async function responsableDeMaestranza() {
+  const puesto = (await una(`select a.jefe_id as id from public.areas a where a.codigo = 'MTZ'`)).id
+  if (puesto) return puesto
+  const supervisor = await cuenta('sup.mtz.local@metalwork.test')
+  await base.query('begin')
+  await base.query('set local session_replication_role = replica')
+  await base.query(`update public.areas set jefe_id = $1 where codigo = 'MTZ'`, [supervisor])
+  await base.query('commit')
+  return supervisor
+}
+const jefe = await responsableDeMaestranza()
 const correoJefe = (await una('select correo from public.usuarios where id = $1', [jefe])).correo
 const equipoId = (await una('select id from public.equipos where codigo = $1', [EQUIPO])).id
 

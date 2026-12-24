@@ -145,7 +145,7 @@ export default async function PaginaObservaciones({ searchParams }: PageProps<'/
                   resumen.map((r) => (
                     <TR key={r.id}>
                       <TD>
-                        <Link href={`/rrhh/observaciones?persona=${r.id}&mes=${mes}`} className="font-medium text-texto hover:text-acento hover:underline">
+                        <Link href={`/rrhh/observaciones?persona=${r.id}&mes=${mes}`} className="font-medium text-acento hover:underline">
                           {r.nombre}
                         </Link>
                         <p className="text-xs text-texto-suave">{r.cargo ?? 'Sin cargo'}</p>

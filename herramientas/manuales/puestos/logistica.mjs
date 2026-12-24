@@ -54,6 +54,8 @@ const puesto = {
     'Si **corriges una OC ya aprobada** y su total sube, vuelve a Gerencia. El conductor no sale por ella hasta que la apruebe; al aprobarla se le avisa, y no tienes que programarla otra vez. Si Gerencia la rechaza, sale de la lista del conductor y te llega el motivo.',
     'Si corriges una OC o una OS que **espera a Gerencia**, Gerencia decide sobre lo corregido: si la estaba mirando, su pantalla le dice qué cambió antes de aprobarla o rechazarla.',
     '**Órdenes de compra** dice en qué quedó lo que llegó: si Almacén la observó, debajo sale «Almacén anotó: …»; cuando llega lo que faltaba, dice «Llegó completa».',
+    '**Lo que ya no va a llegar de una compra lo cierras tú**: en Órdenes de compra, «Llegaron incompletas» dice qué falta de cada OC y para quién es. Toca [[Ya no va a llegar]] y escribe el motivo. Lo que era de un requerimiento sin entregar vuelve a «por comprar».',
+    '**La orden de servicio dice si lleva IGV**: quita la marca cuando el proveedor no lo cobra, y el total es el monto, sin 18 % ni detracción.',
     'Si compras **otra marca u otra medida** para un insumo de un RQ, Diseño, Almacén y Gerencia lo ven en la lista del código como «Con reemplazo». Ya no parece que falta pedirlo.',
     'Si **Almacén recibe una compra que no marcaste como entregada**, te llega a «Te toca» con su motivo. La cierras con [[Dar por revisada]].',
     'Si **Gerencia aprueba una OS sin la cuenta del proveedor**, te queda registrarla en el padrón de proveedores. Tesorería no paga hasta entonces.',
@@ -77,6 +79,26 @@ const puesto = {
         'Si necesita aprobación, espera a Gerencia. Mientras tanto ya puedes descargar su [[PDF]] con la marca POR APROBAR, para revisarlo: no se envía al proveedor.',
         'En **Órdenes de compra** ves si espera a Gerencia, si el conductor ya la recogió y si falta el comprobante; adjunta lo que falte. Si Almacén la observó, lee lo que anotó y resuélvelo con el proveedor.',
       ],
+    },
+    {
+      titulo: 'Cerrar lo que ya no va a llegar de una compra',
+      cuando: 'Cuando una OC llegó incompleta y el proveedor ya no trae lo que falta.',
+      pasos: [
+        'En **Órdenes de compra**, busca la tarjeta «Llegaron incompletas»: cada OC dice lo que falta, para quién es y lo que anotó Almacén.',
+        'Si el proveedor todavía lo va a traer, no toques nada: Almacén lo recibe contra la misma orden.',
+        'Si ya no lo trae, toca [[Ya no va a llegar]] en ese material. La ventana dice qué va a pasar. Escribe por qué, con 10 letras o más: lo leen quien lo pidió, Almacén y quien lleva el pago.',
+        'Confirma con [[Ya no va a llegar]]. No vuelve atrás, y el total de la OC no cambia.',
+        'Si era de un requerimiento que todavía no se entregó, vuelve a «por comprar» en **Atención de requerimiento**: cómpralo a otro proveedor. Tesorería paga solo lo que sí llegó. Video: «Cómo cerrar lo que ya no va a llegar de una compra».',
+      ],
+      captura: {
+        ruta: '/compras/ordenes',
+        antes: async (p) => {
+          await p.locator('[data-ya-no-llega]').first().click()
+          await p.locator('[role="dialog"]:not([data-nextjs-dialog])').waitFor()
+          await p.waitForTimeout(800)
+        },
+        pie: 'La ventana «Ya no va a llegar», con lo que pasa antes de confirmar.',
+      },
     },
     {
       titulo: 'Una OC directa para el almacén',
@@ -110,8 +132,9 @@ const puesto = {
       pasos: [
         'En **Órdenes de servicio**, toca [[Nueva orden de servicio]].',
         'Elige el proveedor, escribe qué se hace, el código interno, el monto y la detracción.',
+        'Si el proveedor no cobra IGV (caja chica sin comprobante, boleta del RUS o recibo por honorarios), quita la marca de «Lleva IGV»: el total es el monto y no hay detracción.',
         'Gerencia la aprueba. Márcala [[En ejecución]] cuando empieza y [[Conforme]] cuando vuelve bien: con la conformidad, Tesorería puede pagarla.',
-        'Si te equivocaste, corrígelo con [[Código y detracción]]: el código, antes de la conformidad; la detracción, hasta que Tesorería la deposite o pague la orden.',
+        'Si te equivocaste, corrígelo con [[Corregir]], en la fila de la orden: el código, antes de la conformidad; la detracción, hasta que Tesorería la deposite o pague la orden; la marca de IGV, también después de pagada si no se depositó detracción.',
       ],
     },
     {

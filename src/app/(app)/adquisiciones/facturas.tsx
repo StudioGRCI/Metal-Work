@@ -10,6 +10,7 @@ import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabl
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   comprasSinFactura,
+  anticiposSinDescontar,
   facturasDeLogistica,
   tablaDeAdquisiciones,
   type CompraSinFactura,
@@ -19,12 +20,15 @@ import {
 } from '@/lib/datos/adquisiciones'
 import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { devolucionesSinNota, notasDeLasFacturas, type DevolucionSinNota, type NotaDeLaFactura } from '@/lib/datos/notas-credito'
+import { esAnticipo, nombreDeOc, ocDelAnticipo } from '@/lib/dominio/adquisiciones'
 import { ESTADO_COMPROBANTE, TIPO_COMPROBANTE, definir } from '@/lib/dominio/estados'
-import { CONTROL_FACTURA_COMPRA, detalleDelControl, elControlAvisa, loFacturadoPasaDeLoQueLlego } from '@/lib/dominio/finanzas'
+import { CONTROL_FACTURA_COMPRA, detalleDelControl, elControlAvisa, laQueDejaDeCompletar, loFacturadoPasaDeLoQueLlego } from '@/lib/dominio/finanzas'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
 import { puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
+import { cn } from '@/lib/utils'
 
+import { AnularFactura, type LoTomado, type QuedaParcial } from './anular-factura'
 import { CorregirFactura } from './corregir'
 import { AvisosDelDetector, avisosDeFacturaRegistrada, InsigniaDelDetector } from './detector'
 import { CompletarAdquisicion, FormularioAdquisicion } from './formulario'
@@ -99,12 +103,14 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
 
   const supabase = await createClient()
   const sinFactura = await comprasSinFactura()
-  const [tabla, ordenes, deLogistica] = await Promise.all([
+  const [tabla, ordenes, deLogistica, anticipos] = await Promise.all([
     tablaDeAdquisiciones(sinFactura),
     registra
       ? supabase.from('ordenes_trabajo').select('id, numero').neq('estado', 'ANULADA').order('creado_en', { ascending: false }).limit(100)
       : Promise.resolve({ data: [], error: null }),
     facturasDeLogistica(),
+    // Lo que Tesorería pagó a cuenta y ninguna factura tomó: el formulario dice cuánto va a descontar (entrega 24B).
+    registra ? anticiposSinDescontar() : Promise.resolve([]),
   ])
   if (ordenes.error) throw new Error(`No se pudieron leer las OT: ${ordenes.error.message}`)
   // Las facturas que Logística anexó y Contabilidad todavía no registra, por OC.
@@ -128,7 +134,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
   const facturaDe = new Map(tabla.facturas.map(({ factura: f }) => [f.id, f]))
   // Lo que el detector leyó del papel frente a lo registrado y a sus OC (#98).
   const avisosDe = new Map(
-    tabla.facturas.map(({ factura: f }) => [f.id, f.estado === 'BORRADOR' ? [] : avisosDeFacturaRegistrada(f, f.control)]),
+    tabla.facturas.map(({ factura: f }) => [f.id, f.estado === 'REGISTRADA' ? avisosDeFacturaRegistrada(f, f.control) : []]),
   )
 
   // La que espera a Contabilidad pudo pagarse fuera: no es «por pagar» hasta que lo diga.
@@ -168,6 +174,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
               ordenes={ordenes.data ?? []}
               compras={sinFactura}
               documentos={porRegistrar}
+              anticipos={anticipos}
               borradores={tabla.facturas.flatMap(({ factura: f }) =>
                 f.estado === 'BORRADOR' && f.registrado_por === perfil.id ? [{ proveedor: f.proveedor, numero: f.numero_documento }] : [],
               )}
@@ -445,7 +452,7 @@ function ComprasEnTelefono({
                       {/* Sin enlace: pegado al número, que abre el PDF, el dedo tocaba uno por el otro. */}
                       <p className="text-sm text-texto">{f.proveedor || '—'}</p>
                     </div>
-                    <p className="tabular shrink-0 font-semibold text-texto">{moneda(f.total, m)}</p>
+                    <p className={cn('tabular shrink-0 font-semibold', f.anulada ? 'text-texto-suave line-through' : 'text-texto')}>{moneda(f.total, m)}</p>
                   </div>
                   <p className="text-xs text-texto-suave">
                     {definir(TIPO_COMPROBANTE, f.tipo).etiqueta} del <span className="tabular">{fecha(f.fecha_emision)}</span> ·{' '}
@@ -459,6 +466,7 @@ function ComprasEnTelefono({
                     correcciones={correcciones.get(f.id)}
                     corrige={corrige}
                     nc={nc}
+                    verOc={acceso.oc}
                   />
                   {/* Cada parte con su nombre, como la ficha de las OC; de 640 px en adelante, lado a lado. */}
                   <dl className="grid gap-x-4 gap-y-3 pt-1 sm:grid-cols-2">
@@ -685,7 +693,7 @@ function GrupoFactura({
           {i === 0 && (
             <>
               <TD rowSpan={alto} className="align-top">
-                <DatosDeFactura factura={f} propia={propia} avisos={avisos} correcciones={correcciones} corrige={corrige} nc={nc} />
+                <DatosDeFactura factura={f} propia={propia} avisos={avisos} correcciones={correcciones} corrige={corrige} nc={nc} verOc={acceso.oc} />
               </TD>
               <TD rowSpan={alto} className="hidden align-top whitespace-nowrap min-[1700px]:table-cell">
                 <span className="tabular">{fecha(f.fecha_emision)}</span>
@@ -703,7 +711,7 @@ function GrupoFactura({
           )}
           {i === 0 && (
             <>
-              <TD rowSpan={alto} className="text-right align-top tabular font-semibold whitespace-nowrap">
+              <TD rowSpan={alto} className={cn('text-right align-top tabular font-semibold whitespace-nowrap', f.anulada && 'text-texto-suave line-through')}>
                 {moneda(f.total, m)}
               </TD>
               <TD rowSpan={alto} className="min-w-44 align-top">
@@ -726,6 +734,7 @@ function DatosDeFactura({
   correcciones,
   corrige,
   nc,
+  verOc,
 }: {
   factura: FacturaEnTabla
   /** En el teléfono el número encabeza la tarjeta, junto al total. */
@@ -735,6 +744,8 @@ function DatosDeFactura({
   correcciones: CorreccionVista[] | undefined
   corrige: CompraSinFactura[] | null
   nc: NotasDeLaTabla
+  /** Abre el PDF de una OC. */
+  verOc: boolean
 }) {
   const m = codigo(f.moneda)
   const notas = nc.notas.get(f.id) ?? []
@@ -771,8 +782,40 @@ function DatosDeFactura({
         {f.enEspera && <Insignia tono="aviso">{corrige ? 'Di si se pagó' : 'Espera a Contabilidad'}</Insignia>}
         <InsigniaDelDetector avisos={avisos} />
       </p>
-      {/* La OC con boleta se dio por pagada fuera: hasta que Contabilidad lo diga, Tesorería no la paga (migración 20261022175000). */}
       {f.ruc_proveedor && <p className="tabular text-xs text-texto-suave">RUC {f.ruc_proveedor}</p>}
+      {f.anulada && (
+        <div className="mt-1 max-w-72 space-y-0.5 text-xs" data-anulada={f.numero_documento}>
+          {f.anulada.motivo.length > MOTIVO_CORTO ? (
+            <Pliegue titulo="Por qué se anuló">
+              <p className="break-words text-texto">{f.anulada.motivo}</p>
+            </Pliegue>
+          ) : (
+            <p className="break-words text-texto">{f.anulada.motivo}</p>
+          )}
+          <p className="text-texto-suave">
+            {f.anulada.por ? `${f.anulada.por}, ` : ''}
+            <span className="tabular">{fecha(f.anulada.en)}</span>
+            {f.anulada.ordenes.length > 0 && (
+              <>
+                {f.anulada.ordenes.length === 1 ? ' · era de la ' : ' · era de las '}
+                {f.anulada.ordenes.map((oc, i) => (
+                  <span key={oc.id}>
+                    {i > 0 && ', '}
+                    {verOc ? (
+                      <a href={`/compras/${oc.id}/pdf`} target="_blank" rel="noopener" className={cn('tabular', oc.numero ? 'whitespace-nowrap' : 'break-words', enlace)}>
+                        {oc.nombre}
+                      </a>
+                    ) : (
+                      <span className={cn('tabular', oc.numero ? 'whitespace-nowrap' : 'break-words')}>{oc.nombre}</span>
+                    )}
+                  </span>
+                ))}
+              </>
+            )}
+          </p>
+        </div>
+      )}
+      {/* La OC con boleta se dio por pagada fuera: hasta que Contabilidad lo diga, Tesorería no la paga (migración 20261022175000). */}
       {f.enEspera && (
         <p className="mt-1 max-w-72 text-xs text-aviso">
           {corrige
@@ -825,26 +868,36 @@ function DatosDeFactura({
           />
         </div>
       )}
-      {corrige && f.estado === 'REGISTRADA' && (
-        <div className="mt-1">
-          <CorregirFactura
-            factura={{
-              id: f.id,
-              tipo: f.tipo,
-              proveedor: f.proveedor,
-              ruc_proveedor: f.ruc_proveedor,
-              numero_documento: f.numero_documento,
-              fecha_emision: f.fecha_emision,
-              fecha_vencimiento: f.fecha_vencimiento,
-              moneda: f.moneda,
-              total: f.total,
-              condicion_pago: f.condicion_pago,
-              observacion: f.observacion ?? '',
-              pagado: f.pagado ?? 0,
-              noLlego: notas.reduce((s, n) => s + (n.porLoQueNoLlego && !n.anulada ? n.monto : 0), 0),
-            }}
-            ordenes={f.control?.ordenes ?? []}
-            disponibles={corrige}
+      {corrige && !f.anulada && (
+        <div className="mt-1 flex flex-wrap items-start gap-1">
+          {f.estado === 'REGISTRADA' && (
+            <CorregirFactura
+              factura={{
+                id: f.id,
+                tipo: f.tipo,
+                proveedor: f.proveedor,
+                ruc_proveedor: f.ruc_proveedor,
+                numero_documento: f.numero_documento,
+                fecha_emision: f.fecha_emision,
+                fecha_vencimiento: f.fecha_vencimiento,
+                moneda: f.moneda,
+                total: f.total,
+                condicion_pago: f.condicion_pago,
+                observacion: f.observacion ?? '',
+                pagado: f.pagado ?? 0,
+                noLlego: notas.reduce((s, n) => s + (n.porLoQueNoLlego && !n.anulada ? n.monto : 0), 0),
+              }}
+              ordenes={f.control?.ordenes ?? []}
+              disponibles={corrige}
+            />
+          )}
+          <AnularFactura
+            factura={{ id: f.id, numero: f.numero_documento, borrador: f.estado === 'BORRADOR' }}
+            ordenes={(f.control?.ordenes ?? []).map(nombreDeOc)}
+            quedanParciales={lasQueQuedanParciales(f)}
+            tomado={loQueTomoSola(f)}
+            pagada={(f.saldo ?? f.total) <= 0}
+            traba={porQueNoSeAnula(f, notas)}
           />
         </div>
       )}
@@ -852,13 +905,61 @@ function DatosDeFactura({
   )
 }
 
+/** Desde aquí, el motivo de la anulada va plegado: la fila no se alarga. */
+const MOTIVO_CORTO = 160
+
+/** Las facturas que completaban las OC de las que este comprobante cubría una parte. */
+function lasQueQuedanParciales(f: FacturaEnTabla): QuedaParcial[] {
+  if (f.estado !== 'REGISTRADA') return []
+  return (f.control?.ordenes ?? []).flatMap((o) => {
+    const una = laQueDejaDeCompletar(o)
+    return una ? [{ ...una, orden: nombreDeOc(o) }] : []
+  })
+}
+
+/**
+ * Lo que el comprobante tomó solo de lo ya pagado (la boleta de su OC, o un pago a
+ * cuenta de esa u otra OC del proveedor): al anularse, sigue pagado. De la OC que no
+ * es suya se sabe el nombre por la referencia con que la base anota la toma.
+ */
+function loQueTomoSola(f: FacturaEnTabla): LoTomado[] {
+  const suyos = f.pagos.filter((p) => p.pago_orden_compra_id && p.monto_de_la_boleta === null)
+  const deQue = (p: (typeof suyos)[number]) => {
+    const suya = (f.control?.ordenes ?? []).find((o) => o.id === p.ordenCompraDeLaBoleta)
+    return suya ? nombreDeOc(suya) : (/^Pago a cuenta de la (.+?)(?: del \d{2}\/| · |$)/.exec(p.referencia ?? '')?.[1] ?? 'OC')
+  }
+  return [true, false].flatMap((aCuenta) => {
+    const deEsta = suyos.filter((p) => !!p.referencia?.startsWith('Pago a cuenta de la ') === aCuenta)
+    if (deEsta.length === 0) return []
+    return [{ aCuenta, monto: moneda(deEsta.reduce((s, p) => s + Number(p.monto), 0), codigo(f.moneda)), ordenes: [...new Set(deEsta.map(deQue))] }]
+  })
+}
+
+/**
+ * Por qué el comprobante no se anula todavía y quién lo destraba, lo mismo que
+ * exige `anular_adquisicion`. Lo que tomó solo de la boleta o de un pago a cuenta
+ * no lo frena: al anularse, lo suelta.
+ */
+function porQueNoSeAnula(f: FacturaEnTabla, notas: NotaDeLaFactura[]): string | null {
+  const nota = notas.find((n) => !n.anulada)
+  if (nota) return `Tiene la nota de crédito ${nota.numero}, que ya baja lo que se debe. Si la nota se registró mal, anúlala primero, en esta misma fila.`
+  const deBoleta = f.pagos.find((p) => p.pago_orden_compra_id && p.monto_de_la_boleta !== null)
+  if (deBoleta) return 'Tomó a mano lo pagado por la boleta de su OC. Pídele a Tesorería que primero deshaga esa toma, en Cuentas por pagar.'
+  const descuento = f.pagos.find((p) => p.notaCredito?.deOtraFactura)
+  if (descuento) return `Tesorería le descontó la nota de crédito ${descuento.notaCredito?.numero}. Pídele que primero quite ese descuento, en Cuentas por pagar.`
+  const pagado = f.pagos.reduce((s, p) => s + (p.pago_orden_compra_id || p.notaCredito ? 0 : Number(p.monto)), 0)
+  if (pagado > 0) return `Tesorería ya pagó ${moneda(pagado, codigo(f.moneda))} por este comprobante. Para anularlo, pídele que primero anule esos pagos, con su motivo.`
+  return null
+}
+
 function NumeroDeFactura({ factura: f }: { factura: FacturaEnTabla }) {
+  const tachada = f.anulada && 'line-through'
   return f.url ? (
-    <a href={f.url} target="_blank" rel="noreferrer" data-visor-nombre={`Factura ${f.numero_documento}`} className={`tabular ${enlace}`}>
+    <a href={f.url} target="_blank" rel="noreferrer" data-visor-nombre={`Factura ${f.numero_documento}`} className={cn('tabular', enlace, tachada)}>
       {f.numero_documento}
     </a>
   ) : (
-    <span className="tabular font-medium">{f.numero_documento}</span>
+    <span className={cn('tabular font-medium', tachada)}>{f.numero_documento}</span>
   )
 }
 
@@ -971,7 +1072,7 @@ function Pago({ factura: f, acceso }: { factura: FacturaEnTabla; acceso: Acceso 
   return (
     <div className="space-y-1 text-xs">
       {f.saldo === null ? (
-        <p className="text-texto-suave">{f.estado === 'BORRADOR' ? 'Falta registrarla' : '—'}</p>
+        <p className="text-texto-suave">{f.estado === 'BORRADOR' ? 'Falta registrarla' : f.anulada ? 'No se paga' : '—'}</p>
       ) : f.saldo <= 0 ? (
         <Insignia tono="exito">Pagada</Insignia>
       ) : (
@@ -992,8 +1093,23 @@ function Pago({ factura: f, acceso }: { factura: FacturaEnTabla; acceso: Acceso 
         <ul className="space-y-0.5">
           {f.pagos.map((p, i) => (
             <li key={p.id}>
-              {/* Lo que tomó de lo pagado por la boleta de una OC lleva el voucher de ese pago; el que Tesorería pasó a mano dice cómo. */}
-              {p.url ? (
+              {/* Lo que tomó de lo pagado por la boleta de una OC lleva el voucher de ese pago; el que Tesorería pasó a mano dice cómo.
+                  El que tomó de lo pagado a cuenta (regla 24) es el anticipo del proveedor: se dice así, con la OC que lo pagó
+                  (entrega 24B), como en «Facturas por pagar»; decía «Voucher de la boleta». */}
+              {p.pago_orden_compra_id && esAnticipo(p.referencia) ? (
+                <span data-anticipo-de={ocDelAnticipo(p)}>
+                  Anticipo descontado · lo pagó a cuenta la <span className="whitespace-nowrap">{ocDelAnticipo(p)}</span>
+                  {p.url && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      <a href={p.url} target="_blank" rel="noreferrer" data-visor-detalle={`Factura ${f.numero_documento}`} className={enlace}>
+                        Voucher{f.pagos.length > 1 ? ` ${i + 1}` : ''}
+                      </a>
+                    </>
+                  )}
+                </span>
+              ) : p.url ? (
                 <a href={p.url} target="_blank" rel="noreferrer" data-visor-detalle={`Factura ${f.numero_documento}`} className={enlace}>
                   {/* Lo que bajó una nota de crédito no es un pago: se nombra por su nota (migración 20261022190000). */}
                   {p.notaCredito
@@ -1006,7 +1122,7 @@ function Pago({ factura: f, acceso }: { factura: FacturaEnTabla; acceso: Acceso 
               <span className="tabular text-texto-suave">
                 {fecha(p.fecha)} · {moneda(p.monto, m)}
                 {/* La referencia la escribe la base al pasarlo: «Tomado al cambio…» o «Descontado…». */}
-                {p.monto_de_la_boleta !== null && (p.referencia?.startsWith('Tomado al cambio') ? ' (al cambio)' : ' (descontado)')}
+                {p.monto_de_la_boleta !== null && !esAnticipo(p.referencia) && (p.referencia?.startsWith('Tomado al cambio') ? ' (al cambio)' : ' (descontado)')}
               </span>
             </li>
           ))}

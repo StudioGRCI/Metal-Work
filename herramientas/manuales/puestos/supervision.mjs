@@ -83,7 +83,7 @@ const puesto = {
         'En la etapa de tu área, toca [[Actividad]] y agrega lo que tu gente va a hacer, con su inicio y su fin, dentro del plazo de RR. HH. Si te ayuda, únele sus planos.',
         'Si RR. HH. todavía no le dio una etapa a tu área, la tarjeta del código lo dice: toca «Armar la etapa de mi área», escribe su nombre y cuándo empieza y termina tu área. Queda por confirmar y ya puedes armar tus actividades. Si la ventana avisa que la OT ya estaba terminada, tu etapa la vuelve a abrir: ármala solo si falta trabajo.',
         'Si una actividad no cabe en el plazo, entra igual, marcada «Fuera del plazo del área». RR. HH. decide si amplía el plazo.',
-        'Producción y Maestranza dan aquí el V°B° de la ficha: en la tarjeta del código toca «Verificación», que dice cuántos pasos faltan por marcar. Maestranza mira aquí cada DXF y lo descarga.',
+        'Producción y Maestranza dan aquí el V°B° de la ficha: los códigos que lo esperan salen arriba, en «Esperan tu V°B°». En la tarjeta del código toca «Verificación», que dice cuántos pasos faltan por marcar. Maestranza mira aquí cada DXF y lo descarga.',
       ],
       captura: {
         ruta: '/planos',

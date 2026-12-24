@@ -48,7 +48,7 @@ await pagina.mouse.move(0, 0)
 await tomar('02-filtro', { clase: clase.locator('xpath=ancestor::*[.//label][1]'), tabla: pagina.locator('main table').first() }, { arriba: titulo })
 
 // 3. Su ficha: el histórico.
-const enlace = fila.getByRole('link', { name: CLIENTE })
+const enlace = fila.getByRole('link', { name: CLIENTE }).first()
 const destino = await enlace.getAttribute('href')
 await pagina.goto(`${BASE}${destino}`, { waitUntil: 'domcontentloaded', timeout: 90000 })
 const historico = pagina.locator('[data-historico-cliente]')

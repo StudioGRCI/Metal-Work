@@ -69,6 +69,8 @@ const persona = pagina.locator('[aria-label="Personal del trabajo 1: persona 1"]
 await persona.click()
 await pagina.locator('[role=listbox] [role=option]').first().click()
 await pagina.getByLabel('Personal del trabajo 1: horas de la persona 1').fill(HORAS)
+await pagina.fill('#rd-plan-siguiente', 'Seguir con lo que falta del mismo plano.')
+await pagina.locator('#rd-plan-siguiente').blur()
 const subir = pagina.getByRole('button', { name: 'Subir reporte' })
 await subir.scrollIntoViewIfNeeded()
 await tomar('06-subir', { subir })

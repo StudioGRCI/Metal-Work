@@ -95,6 +95,23 @@ export function nombreDeOc(o: { numero: string | null; referencia?: string | nul
 }
 
 /**
+ * El pago de una factura que tomó lo pagado a cuenta al proveedor (regla 24): la base lo anota con la
+ * referencia «Pago a cuenta de la <OC> del <día>» (`conciliar_pago_directo`, migración 20270112100000).
+ */
+export function esAnticipo(referencia: string | null | undefined): boolean {
+  return Boolean(referencia?.startsWith('Pago a cuenta de la '))
+}
+
+/** La OC que pagó a cuenta el anticipo: la que se ve en la pantalla y, si no, la que dice su referencia. */
+export function ocDelAnticipo(p: { ordenCompraDeLaBoleta?: string | null; referencia: string | null }, nombresOc?: Map<string, string>): string {
+  return (
+    (p.ordenCompraDeLaBoleta && nombresOc?.get(p.ordenCompraDeLaBoleta)) ||
+    p.referencia?.match(/^Pago a cuenta de la (.+?) del \d/)?.[1] ||
+    'OC del proveedor'
+  )
+}
+
+/**
  * Lo inverso de `nombreDeOc`, para lo que la base ya da armado con `nombre_de_oc`
  * (`ingresos_por_validar`, las compras del Costeo): el título lleva el número o
  * «OC sin número», y la referencia del proveedor va en su línea, debajo. Sin
@@ -177,6 +194,47 @@ export function enSituacion(f: FilaParaFiltrar, situacion: Situacion): boolean {
     case 'no-se-pagan':
       return f.pago === 'NO_SE_PAGA'
   }
+}
+
+/** Lo que muestra la lista: una situación, todas las que siguen en pie, o todas sin excepción (al buscar). */
+export type VistaDeCompras = Situacion | 'todas' | 'sin-excepcion'
+
+/**
+ * Qué se ve según la dirección. Sin `situacion` ni búsqueda, cada puesto abre en
+ * lo suyo (`propia`: Contabilidad, las que esperan su factura; Tesorería, las
+ * por pagar) y los demás en todas. Al buscar se busca en todas, también las
+ * rechazadas y las pagadas: una orden no puede faltar por su propio número.
+ */
+export function vistaDeCompras(
+  { pedida, busca, propia }: { pedida: string | null; busca: boolean; propia: Situacion | null },
+  ofrecidas: readonly { valor: Situacion }[] = SITUACIONES,
+): VistaDeCompras {
+  const elegida = ofrecidas.find((s) => s.valor === pedida)
+  if (elegida) return elegida.valor
+  if (busca) return 'sin-excepcion'
+  return pedida === 'todas' ? 'todas' : (propia ?? 'todas')
+}
+
+/** Las rechazadas y las anuladas no esperan a nadie: salen solo en su filtro y al buscar. */
+export function enLaVista(f: FilaParaFiltrar, vista: VistaDeCompras): boolean {
+  if (vista === 'sin-excepcion') return true
+  return vista === 'todas' ? f.pago !== 'NO_SE_PAGA' : enSituacion(f, vista)
+}
+
+/**
+ * Si los documentos de la orden ya no le piden nada a nadie: en la ficha del
+ * teléfono van plegados con su origen. Con algo que falta, la guía por cargar, un
+ * anexo por revisar o sin poder leer qué falta (`sePudoLeer`), quedan a la vista.
+ */
+export function documentosAlDia(
+  f: FilaParaFiltrar & { papeles: readonly DocumentoDeLaCompra[]; comprobantes: number },
+  sePudoLeer: boolean,
+): boolean {
+  if (!sePudoLeer || guiaPorCargar(f) || f.pago === 'ANEXO_POR_REVISAR' || documentosQueFaltan(f.papeles).length > 0) return false
+  const aprobada = f.aprobacion === 'APROBADA' || f.aprobacion === 'NO_REQUERIDA'
+  if (f.tipo !== 'OC' || !aprobada) return true
+  // Lo mismo que dicen sus líneas «Falta facturar» y «Falta la boleta».
+  return f.con_factura === false ? f.comprobantes > 0 || f.pago === 'SIN_FACTURA' : Boolean(f.facturada_entera)
 }
 
 /**

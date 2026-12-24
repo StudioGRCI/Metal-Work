@@ -44,7 +44,7 @@ export async function GET(request: Request, context: RouteContext<'/compras/serv
     db
       .from('ordenes_servicio')
       .select(
-        'id, numero, referencia, proveedor, proveedor_id, descripcion, fecha_inicio, fecha_fin, moneda, monto, condicion_pago, dias_credito, aprobacion, aprobado_en, estado, anulado_en, motivo_anulacion, codigo_interno, creado_en, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, emisor:usuarios!ordenes_servicio_creado_por_fkey(nombres, apellidos), anulador:usuarios!ordenes_servicio_anulado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, telefono, contacto), ot:ordenes_trabajo(numero), area:areas(nombre), tipo_detraccion:detracciones_servicio(descripcion)',
+        'id, numero, referencia, proveedor, proveedor_id, descripcion, fecha_inicio, fecha_fin, moneda, monto, condicion_pago, dias_credito, aprobacion, aprobado_en, estado, anulado_en, motivo_anulacion, codigo_interno, creado_en, lleva_igv, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, emisor:usuarios!ordenes_servicio_creado_por_fkey(nombres, apellidos), anulador:usuarios!ordenes_servicio_anulado_por_fkey(nombres, apellidos), padron:proveedores(tipo_documento, numero_documento, direccion, telefono, contacto), ot:ordenes_trabajo(numero), area:areas(nombre), tipo_detraccion:detracciones_servicio(descripcion)',
       )
       .eq('id', id)
       .maybeSingle(),
@@ -100,6 +100,7 @@ export async function GET(request: Request, context: RouteContext<'/compras/serv
         unidad: fila?.unidad ?? null,
         area: o.area?.nombre ?? fila?.area ?? null,
         detraccion: {
+          lleva_igv: o.lleva_igv,
           afecta: o.detraccion_afecta,
           codigo: o.detraccion_codigo,
           descripcion: o.tipo_detraccion?.descripcion ?? null,

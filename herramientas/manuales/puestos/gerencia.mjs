@@ -48,6 +48,7 @@ const puesto = {
     'Si Ventas corrige una cotización que todavía no revisaste, te llega el aviso **Cotización corregida**, con la versión en que va.',
     '**Decisiones tomadas**, en «Por decidir», suma lo que decidiste sobre las órdenes de tributos, el costo de los subcontratos de mano de obra, los recibos por honorarios del personal y la anulación de los trámites, con su fecha y su motivo.',
     '**Pago de tributos** (en Contabilidad): Contabilidad emite una orden por cada tributo (IGV, renta, EsSalud…) con su declaración y te llega a «Por decidir». La apruebas o la rechazas; Tesorería paga lo que apruebas. Si espera tu decisión, te avisa a los 5, 3 y 1 días de vencer, el mismo día y cuando vence.',
+    '**La OC que hace un área suma al costo cuando la apruebas**: antes de decidir lees a qué código se carga (una unidad, PLANTA, OFICINA o TODOS LOS ACTIVOS) y si ese costeo ya está cerrado. La que espera, la rechazada y la anulada no suman.',
     '**Recibos del personal** (en Recursos Humanos): el recibo por honorarios de quien trabaja aquí lo carga RR. HH. o, si le faltó, Contabilidad. Tú lo apruebas u observas antes de que Tesorería lo pague. Si su monto suma horas extras, la fila lo dice.',
     '**La planilla diaria paga el mes completo**: quien no falta cobra su remuneración entera, con sus domingos y feriados. Quien cobra con recibo por honorarios ya no entra en ella.',
     '**RR. HH. justifica una tardanza** con su motivo, y deja de contar para el descuento. Las ves en **Tardanzas**, en «Justificadas».',
@@ -78,7 +79,7 @@ const puesto = {
       titulo: 'Decidir lo que te espera',
       cuando: 'Cada día, empezando por «Por decidir».',
       pasos: [
-        'Entra a **Por decidir**: cotizaciones, compras y servicios, pagos detenidos por una OC sin aprobar, reportes diarios, trabajos sin orden, cierre de códigos, trámites por anular, costos de subcontratos, recibos del personal y tributos. Va lo más antiguo primero, con sus días; los tributos, por su vencimiento.',
+        'Entra a **Por decidir**: cotizaciones, órdenes de trabajo, compras y servicios, pagos detenidos por una OC sin aprobar, reportes diarios, trabajos sin orden, cierre de códigos, trámites por anular, costos de subcontratos, recibos del personal y tributos. Va lo más antiguo primero, con sus días; los tributos, por su vencimiento.',
         'Toca el botón de cada fila: te lleva a su pantalla, donde apruebas o rechazas. En «Por decidir» no se aprueba.',
         'Lo que ya decidiste está en [[Decisiones tomadas]], arriba a la derecha: mes por mes, con su documento, su fecha y su motivo. Puedes filtrar por tipo de documento o por decisión, y «Abrir» te lleva al documento. Es solo lectura.',
       ],
@@ -99,7 +100,7 @@ const puesto = {
       titulo: 'Aprobar una orden sin cotización',
       cuando: 'Cuando Administración registra una reparación, una garantía, un mantenimiento o un trabajo suelto.',
       pasos: [
-        'En **Órdenes de trabajo**, filtra por «Borrador» y ábrela. Son las que suman en tu globo; en «Por decidir» no salen.',
+        'En **Por decidir**, toca su fila; o en **Órdenes de trabajo**, filtra por «Borrador» y ábrela. Son las que suman en tu globo.',
         'Lee qué se va a hacer: si se hizo en el sistema, está en su «Ficha técnica de la OT», en el Resumen; si vino en papel, lo dice arriba, junto a la placa, y el PDF lo abren Diseño y los supervisores.',
         'Toca [[Aprobar orden]]: desde ahí el taller la puede trabajar. Si no va, toca «Anular» y escribe el motivo.',
       ],
@@ -162,7 +163,7 @@ const puesto = {
       titulo: 'Validar el reporte diario y los trabajos sin orden',
       cuando: 'Cuando los supervisores reportan su día.',
       pasos: [
-        'En **Reporte diario**, abre cada reporte, con lo que se hará el día siguiente, y toca «Dar visto bueno», u «Observar» para que el supervisor lo corrija. Vale el primero que lo da: tú o Gerencia de Producción.',
+        'En **Reporte diario**, abre cada reporte de «Esperan tu visto», arriba, con lo que se hará el día siguiente, y toca «Dar visto bueno», u «Observar» para que el supervisor lo corrija. Vale el primero que lo da: tú o Gerencia de Producción.',
         'Con el visto de Gerencia y el de RR. HH., las horas pasan a la planilla diaria.',
         'En **Trabajos sin orden**, lo que el taller hace sin OT: abre el trabajo y aprueba u observa el reporte de cada día.',
       ],

@@ -23,17 +23,14 @@ const tarjetaTitulada = (titulo) =>
 
 // 1. Reporte diario: arriba, lo que le falta a Gerencia.
 await ir('/reportes-diarios')
-const falta = pagina.getByRole('link', { name: /^Falta Gerencia \(1\)/ })
-if (!(await falta.count())) {
-  console.error('No hay reportes a los que le falte Gerencia: corre antes «como-enviar-el-reporte-diario» sobre un banco recién preparado.')
+const bandeja = pagina.locator('[data-esperan-tu-visto]')
+await bandeja.waitFor({ timeout: 15000 }).catch(() => {
+  console.error('Ningún reporte espera su visto: corre antes los videos que dice la cabecera, sobre un banco recién preparado.')
   process.exit(1)
-}
-await tomar('01-lista', { entrada: menu.getByRole('link', { name: 'Reporte diario' }), falta })
-await falta.click()
-await pagina.waitForURL(/validar=|filtro=|ver=|estado=/).catch(() => {})
-const fila = pagina.locator('a[href^="/reportes-diarios/"]:not([href$="nuevo"])').first()
-await fila.waitFor()
-await tomar('02-reporte', { fila })
+})
+const fila = bandeja.locator('a[href^="/reportes-diarios/"]').first()
+await tomar('01-lista', { entrada: menu.getByRole('link', { name: 'Reporte diario' }), falta: cenido(bandeja.getByText(/^Esperan tu visto/).first()) })
+await tomar('02-reporte', { fila }, { arriba: bandeja })
 await fila.click()
 await pagina.waitForURL(/reportes-diarios\/[0-9a-f-]{36}/)
 

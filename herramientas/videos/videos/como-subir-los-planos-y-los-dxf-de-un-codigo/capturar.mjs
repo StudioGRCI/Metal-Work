@@ -48,7 +48,7 @@ if (!(await fila.getByText('Sin planos').count())) {
 }
 // Ceñida a lo escrito: la fila ocupa todo el ancho. Lo que falta va debajo del enlace, fuera de él.
 await tomar('01-lista', {
-  entrada: menu.getByRole('link', { name: 'Planos', exact: true }),
+  entrada: menu.getByRole('link', { name: /^Planos/ }),
   fila: cenido(fila.locator('div.min-w-0.space-y-0\\.5').first()),
   falta: cenido(fila.locator('xpath=..').locator('[data-lo-que-debe-diseno] ul')),
 })

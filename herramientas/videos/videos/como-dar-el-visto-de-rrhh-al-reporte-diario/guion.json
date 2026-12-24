@@ -41,7 +41,7 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Abre un reporte por validar",
+      "rotulo": "Abre un reporte que espera tu visto",
       "tomas": [
         {
           "captura": "01-lista",
@@ -57,9 +57,9 @@
         }
       ],
       "frases": [
-        "Entra a Reporte diario, y toca Por validar.",
+        "Entra a Reporte diario, y mira Esperan tu visto.",
         "Abre el reporte.",
-        "Ahí salen los reportes que todavía esperan tu visto."
+        "Sale primero el más antiguo, de cualquier mes."
       ]
     },
     {

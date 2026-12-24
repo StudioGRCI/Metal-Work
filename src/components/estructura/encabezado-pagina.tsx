@@ -67,12 +67,17 @@ export function EncabezadoPagina({
   return (
     <div className="mb-6">
       {conMigas && migas && (
-        <nav aria-label="Ruta de navegación" className="mb-2 flex flex-wrap items-center gap-1 text-xs text-texto-suave">
+        // Con el dedo el enlace mide 44 px de alto y los márgenes se lo descuentan:
+        // el texto y el título quedan donde estaban.
+        <nav
+          aria-label="Ruta de navegación"
+          className="-mt-3.5 -mb-1.5 flex flex-wrap items-center gap-1 text-xs text-texto-suave sm:mt-0 sm:mb-2 sm:pointer-coarse:-mt-3.5 sm:pointer-coarse:-mb-1.5"
+        >
           {migas.map((miga, i) => (
             <span key={`${miga.titulo}-${i}`} className="flex items-center gap-1">
               {i > 0 && <ChevronRight aria-hidden className="size-3 text-texto-tenue" />}
               {miga.ruta ? (
-                <Link href={miga.ruta} className="hover:text-texto hover:underline">
+                <Link href={miga.ruta} className="inline-flex min-h-11 items-center hover:text-texto hover:underline sm:min-h-0 sm:pointer-coarse:min-h-11">
                   {miga.titulo}
                 </Link>
               ) : (

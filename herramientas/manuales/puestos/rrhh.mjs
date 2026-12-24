@@ -67,6 +67,7 @@ const puesto = {
     'En **Subcontratos**, el «Estado de cuenta» nombra la OT de cada trabajo: el de fabricación ya no sale con el número de la OT de garantía.',
     '**Si Tesorería anula el pago de una planilla diaria**, te llega el aviso «Pago anulado de la planilla…»: no entregues esas boletas hasta que vuelva a pagar.',
     'En la **OC de tu oficina**, el precio dice por qué unidad va, por ejemplo «Precio unitario por UND».',
+    'La **OC de tu oficina suma al costo de su código cuando Gerencia la aprueba**: elige bien el código interno. Al pagarla o recibirla no se cuenta otra vez.',
     'Los **recibos por honorarios, los vouchers y las fotos se abren ahí mismo**, encima de la pantalla, y al cerrar sigues donde estabas. «Descargar» lo guarda en tu equipo y «Abrir aparte» lo abre en otra pestaña.',
   ],
   tareas: [
@@ -74,7 +75,7 @@ const puesto = {
       titulo: 'Validar el reporte diario y decidir las horas extras',
       cuando: 'Cada día.',
       pasos: [
-        'En **Reporte diario**, da el visto de RR. HH. a cada reporte, u obsérvalo.',
+        'En **Reporte diario**, da el visto de RR. HH. a cada reporte de «Esperan tu visto», arriba, u obsérvalo.',
         'En **Horas extras**, lo que pasa de 8 horas en un día: [[Pagar]] (entra a la próxima planilla con su recargo) o [[Reservar]] (pasa al saldo de la persona).',
         'Las de quien cobra con recibo por honorarios salen en su propia tarjeta, sin «Pagar»: van en su próximo recibo. También las puedes reservar.',
       ],
@@ -96,7 +97,7 @@ const puesto = {
         'En **Reglas de la planilla**, toca «Confirmar las reglas», o «Cambiar las reglas» si ya había unas guardadas.',
         'Pon el recargo del domingo o feriado trabajado (sin recargo es 0), y elige cómo van el domingo de quien faltó y el mes de quien entra a la mitad. Debajo del recargo sale un ejemplo en soles.',
         'Pon desde qué día rigen: puede ser desde el día siguiente al último que ya pagó una planilla. Al guardar, lo que falta por enviar se calcula con ellas.',
-        'No se corrigen ni se borran: si algo cambió, guarda otras con su fecha. Abajo queda la lista de todas.',
+        'No se corrigen ni se borran: si algo cambió, guarda otras con su fecha. Abajo queda la lista de todas. Video: «Cómo poner las reglas de la planilla».',
       ],
       captura: { ruta: '/rrhh/reglas-de-la-planilla', pie: 'Reglas de la planilla: cómo paga hoy, desde cuándo y los cambios guardados.' },
     },
@@ -104,7 +105,7 @@ const puesto = {
       titulo: 'Repartir las etapas de un código y ampliar un plazo',
       cuando: 'Cuando entra un código nuevo, y cuando un área necesita más días.',
       pasos: [
-        'En **Tiempos de entrega**, abre el código y da a cada área su etapa, con su inicio y su fecha comprometida. Al área le llega el aviso.',
+        'En **Tiempos de entrega**, abre el código que dice «Te toca repartir sus etapas» y da a cada área la suya, con su inicio y su fecha comprometida. Al área le llega el aviso.',
         'Si Administración ya dio por terminada la OT de un código sin etapas, el formulario te lo dice: con la primera etapa, la OT vuelve a abrirse hasta que Maestranza, Producción y Acabados cierren la suya.',
         'Cada supervisor arma dentro su cronograma de actividades. A ti te llega el aviso de cada etapa terminada.',
         'Si a la unidad le falta un área, el código lo dice con la marca «Sin etapa». Toca [[Darle su etapa]] y pon sus fechas, o [[Marcar que no la lleva]] y escribe el motivo. Si te equivocaste, [[Quitar la marca]]. Un área con planos que tienen porcentaje no se puede marcar: primero Diseño los anula o les quita el porcentaje.',

@@ -9,6 +9,7 @@ import { Entrada, Seleccion } from '@/components/ui/campos'
 import { FILTRO_FALTA_EL_ACTA } from '@/lib/dominio/estado-de-la-ot'
 import { ESTADO_OT, ORDEN_ESTADO_OT, PRIORIDAD, opciones } from '@/lib/dominio/estados'
 import { FILTRO_COSTO_POR_CERRAR } from '@/lib/dominio/expediente'
+import { volverALaCaja } from '@/lib/foco'
 
 const ESTADOS = opciones(ESTADO_OT, ORDEN_ESTADO_OT)
 const PRIORIDADES = opciones(PRIORIDAD)
@@ -71,6 +72,7 @@ export function FiltrosOrdenes({ costoPorCerrar = false, faltaElActa = false }: 
   // se lleva lo escrito: si no, la búsqueda salía después con la URL de antes
   // del filtro y lo deshacía.
   const espera = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const caja = useRef<HTMLInputElement>(null)
   // La consulta que va en viaje: lo que se pide después se arma sobre ella, o
   // la búsqueda que salía con un filtro en viaje lo deshacía. Se olvida cuando
   // ya volvió todo lo pedido, o se perdió; no con cualquier URL que llegue: el
@@ -145,6 +147,7 @@ export function FiltrosOrdenes({ costoPorCerrar = false, faltaElActa = false }: 
           />
         )}
         <Entrada
+          ref={caja}
           type="search"
           className="pl-9 [&::-webkit-search-cancel-button]:appearance-none"
           placeholder="Número, cliente, placa, código o trabajo"
@@ -231,7 +234,8 @@ export function FiltrosOrdenes({ costoPorCerrar = false, faltaElActa = false }: 
           type="button"
           variante="fantasma"
           className="px-3"
-          onClick={() => {
+          onClick={(e) => {
+            volverALaCaja(e, caja.current)
             clearTimeout(espera.current)
             setBusqueda('')
             pedir(new URLSearchParams())

@@ -85,7 +85,7 @@ const fila = pagina.locator('main tr').filter({ hasText: `${APELLIDOS}, ${NOMBRE
 await fila.waitFor({ timeout: 20000 })
 // En la lista su sueldo y su costo salen borrosos, como los de los demás: la voz ya no los nombra, y
 // «S/ 2,400.00» en letra chica y con la cámara andando se leía a medias («2.40»).
-await tapando(pagina, tomarEntera)('07-lista', { fila, nombre: cenido(fila.getByText(`${APELLIDOS}, ${NOMBRES}`)), estado: cenido(fila.getByText('Activo', { exact: true })) }, { arriba: fila })
+await tapando(pagina, tomarEntera)('07-lista', { fila, nombre: cenido(fila.getByText(`${APELLIDOS}, ${NOMBRES}`)) }, { arriba: fila })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Persona registrada: ${APELLIDOS}, ${NOMBRES}.`)

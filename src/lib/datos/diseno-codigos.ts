@@ -63,13 +63,16 @@ export function codigoDeDiseno(f: FilaDeDiseno): CodigoDeDiseno[] {
     : []
 }
 
-/** Todos los códigos de unidad del sistema, con los que Diseño movió hace poco primero. */
-export async function codigosDeDiseno(): Promise<CodigoDeDiseno[]> {
+/**
+ * Todos los códigos de unidad del sistema, con los que Diseño movió hace poco
+ * primero. Una vez por pedido (`cache`): lo leen los globos del menú y la lista.
+ */
+export const codigosDeDiseno = cache(async (): Promise<CodigoDeDiseno[]> => {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(() => supabase.rpc('codigos_internos_de_diseno'), ['ultimo_cambio.desc.nullslast', 'codigo'])
   if (error) throw new Error(`No se pudieron leer los códigos internos de Diseño: ${error.message}`)
   return (data ?? []).flatMap(codigoDeDiseno)
-}
+})
 
 /** Un plano con su revisión vigente. */
 export type PlanoDeCodigo = {
@@ -396,17 +399,27 @@ export async function etapasDeCodigo(codigo: string | null): Promise<EtapaDeCodi
 
 export type AreaSimple = { id: string; codigo: string; nombre: string }
 
+/** Un área a la que va un plano. */
+export type AreaDePlano = AreaSimple & {
+  /**
+   * Su avance sale de las actividades de su cronograma, no de los planos
+   * (Acabados, migración 20261204700000): su plano va en 0 % de la unidad, y la
+   * base rechaza otro número.
+   */
+  por_cronograma: boolean
+}
+
 /** Maestranza, Producción y Acabados: las áreas a las que va un plano. */
-export async function areasDePlanos(): Promise<AreaSimple[]> {
+export async function areasDePlanos(): Promise<AreaDePlano[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('areas')
-    .select('id, codigo, nombre')
+    .select('id, codigo, nombre, reporta_por')
     .in('codigo', [...AREAS_DE_PLANOS])
     .eq('activo', true)
     .order('orden_secuencia')
   if (error) throw new Error(`No se pudieron leer las áreas: ${error.message}`)
-  return data ?? []
+  return (data ?? []).map(({ reporta_por, ...area }) => ({ ...area, por_cronograma: reporta_por === 'CRONOGRAMA' }))
 }
 
 /** Todas las áreas activas: una etapa puede ser de cualquiera (Diseño, Calidad…). */
@@ -538,8 +551,9 @@ export type OtDeCodigo = {
  * La OT de cada código, como la nombra «Unidades en taller»: la abierta que
  * entró primero; si no tiene abierta, la última que tuvo. Las listas de Diseño
  * van en el orden en que entraron las OT (observaciones de Diseño, 2026-11-06).
+ * Una vez por pedido (`cache`), como `codigosDeDiseno`.
  */
-export async function otPorCodigo(): Promise<Map<string, OtDeCodigo>> {
+export const otPorCodigo = cache(async (): Promise<Map<string, OtDeCodigo>> => {
   const supabase = await createClient()
   const { data, error } = await todasLasFilas(
     () =>
@@ -574,7 +588,7 @@ export async function otPorCodigo(): Promise<Map<string, OtDeCodigo>> {
     if (!antes?.abierta) porCodigo.set(codigo, ot)
   }
   return porCodigo
-}
+})
 
 /** Un DXF de un código (el .dxf o el comprimido), con su enlace de descarga. */
 export type DxfDeCodigo = {

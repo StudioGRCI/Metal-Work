@@ -56,6 +56,7 @@ const puesto = {
     'En **Gasto por código**, la pestaña **Cotización aprobada** dice qué se vendió: la carrocería, la ficha, los accesorios con su cantidad y la entrega comprometida. Sin precio de venta. Míralo antes de validar un pedido.',
     'También ahí, lo que se devolvió al proveedor y no se repone ya no cuenta como comprado, y lo de una garantía o un mantenimiento va en su propia OT.',
     'Un insumo que Almacén recibió incompleto dice «Observado en almacén» **solo mientras falte llegar algo**. Cuando llega el resto, el RQ sigue su camino solo.',
+    '**Lo que ya no va a llegar de una compra** lo dice Logística, con su motivo: a quien lo pidió le llega el aviso, y el insumo vuelve a «por comprar» en ese mismo requerimiento. Si el requerimiento ya se había entregado y todavía hace falta, se pide en otro.',
     'El **material con la unidad por confirmar** se pide igual: déjalo en la unidad que sale, si no sabes que se cuenta en otra. Si Logística lo compra sin la revisión de Almacén, la orden sale en la unidad que pusiste. Si Almacén te dice que un insumo se pidió en una unidad equivocada, anula ese RQ y regístralo en la correcta.',
     '**Si la OT de un vehículo que está en la planta termina o se anula**, te llega el aviso de que ya puede salir, o de que pidas antes la revisión de Tesorería.',
     'Si al **pedir la revisión a Tesorería** se cortó la señal y lo mandas otra vez con otro texto, la pantalla dice que el primero ya había quedado. Toca «Ver cómo quedó»: Tesorería tiene el primer texto, no el nuevo.',
@@ -134,7 +135,7 @@ const puesto = {
       captura: {
         ruta: '/vehiculos',
         antes: async (p) => {
-          await p.locator('main').getByRole('link', { name: 'F3P772' }).first().click()
+          await p.locator('main').getByRole('link', { name: 'F3P-772' }).first().click()
           await p.waitForURL(/vehiculos\/.+/)
           await p.waitForTimeout(900)
           await p.getByText('Ficha de ingreso y salida', { exact: true }).first().evaluate((e) => {

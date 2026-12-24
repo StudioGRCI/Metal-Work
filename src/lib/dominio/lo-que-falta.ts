@@ -150,6 +150,8 @@ export function faltaDelServicio(s: {
   cancelada: boolean
   /** La factura o el recibo del proveedor, adjunto a la OS. */
   conComprobante: boolean
+  /** Lo marca Logística: sin IGV el proveedor no da factura, y en la caja chica puede no dar nada. */
+  llevaIgv: boolean
   conforme: boolean
   /** Ya se pagó todo a cuenta y ningún pago la canceló. */
   todoPagado: boolean
@@ -192,7 +194,8 @@ export function faltaDelServicio(s: {
       quien: 'Logística',
       traba: false,
     })
-  } else if (!s.conComprobante) {
+  } else if (!s.conComprobante && s.llevaIgv) {
+    // Sin IGV puede no haber ninguno (la caja chica): no se pide, como en Órdenes de servicio y en Adquisiciones.
     falta.push({ que: 'la factura o el recibo del proveedor, adjunto a la OS', quien: 'Logística', traba: false })
   }
   if (!s.conforme) falta.push({ que: 'la conformidad del servicio', quien: 'Logística', traba: false })

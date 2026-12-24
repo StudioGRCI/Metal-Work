@@ -7,9 +7,11 @@ import { diasEnEspera } from '@/lib/datos/dias-en-espera'
 import { mesesSinPagosDeOficina, mesesSinPlanillaDeTaller, repartoDelMes } from '@/lib/datos/gastos-generales'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { enlaceCodigo, faltaParaCerrar, noEsUnidad } from '@/lib/dominio/codigos-internos'
+import { TIPO_TRABAJO, definir } from '@/lib/dominio/estados'
 import { destinoDeCompra } from '@/lib/dominio/logistica'
 import { costoAAprobar } from '@/lib/dominio/subcontratos'
 import { rutaDeLaOrden, tributoEnTexto } from '@/lib/dominio/tributos'
+import { nombreDeUnidad } from '@/lib/dominio/unidades'
 import { fecha, hoyLima, moneda, type CodigoMoneda } from '@/lib/format'
 import { apruebaSinOrden, puede, type PerfilSesion } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
@@ -22,7 +24,7 @@ import { createClient } from '@/lib/supabase/server'
  * con su sesión, así que el RLS y las funciones de la base dejan fuera lo que
  * no es suyo. Un grupo que no se pudo leer lo dice: nunca sale como vacío.
  */
-export type ClaveGrupo = 'cotizaciones' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites' | 'subcontratos' | 'rxh' | 'tributos'
+export type ClaveGrupo = 'cotizaciones' | 'ordenes' | 'compras' | 'pagos' | 'reportes' | 'trabajos' | 'cierres' | 'tramites' | 'subcontratos' | 'rxh' | 'tributos'
 
 export type FilaPorDecidir = {
   id: string
@@ -69,7 +71,7 @@ type Lectura = Omit<FilaPorDecidir, 'dias'>
  * pantalla ya filtrado. Con `enSuOrden`, las filas ya vienen como se deciden (los
  * tributos, por su vencimiento) y no por lo que llevan esperando.
  */
-type Leido = { filas: Lectura[]; nota?: string | null; ruta?: string; enSuOrden?: boolean }
+type Leido = { filas: Lectura[]; nota?: string | null; enSuOrden?: boolean }
 
 /** Una fecha sin hora espera desde el mediodía de Lima: a medianoche UTC caía el día anterior. */
 const delDia = (dia: string | null) => (dia ? `${dia.slice(0, 10)}T12:00:00-05:00` : null)
@@ -116,6 +118,51 @@ async function cotizacionesPorRevisar(): Promise<Leido> {
   ) }
 }
 
+/**
+ * Las OT que Gerencia aprueba: las mismas que cuenta `ot_por_aprobar` en los
+ * globos. La que abrió el taller la revisa el jefe de producción, no Gerencia.
+ */
+async function ordenesPorAprobar(): Promise<Leido> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('ordenes_trabajo')
+    .select(
+      'id, numero, tipo_trabajo, descripcion, creado_en, cliente:clientes!ordenes_trabajo_cliente_id_fkey(razon_social),' +
+        ' unidad:unidades!ordenes_trabajo_unidad_id_fkey(placa, codigo_interno, numero_chasis, marca, modelo),' +
+        ' creador:usuarios!ordenes_trabajo_creado_por_fkey(puesto)',
+    )
+    .eq('estado', 'BORRADOR')
+    .eq('abierta_en_taller', false)
+    .order('creado_en')
+    .limit(300)
+  if (error) throw new Error(`No se pudieron leer las órdenes de trabajo por aprobar: ${error.message}`)
+  type Fila = {
+    id: string
+    numero: string
+    tipo_trabajo: string
+    descripcion: string | null
+    creado_en: string
+    cliente: { razon_social: string } | null
+    unidad: Parameters<typeof nombreDeUnidad>[0]
+    creador: { puesto: string | null } | null
+  }
+  const filas = (data ?? []) as unknown as Fila[]
+  return {
+    nota: siLlegoAlTope(filas.length, 300),
+    filas: filas.map((o) => ({
+      id: o.id,
+      que: `Orden de trabajo ${o.numero}`,
+      detalle:
+        [o.cliente?.razon_social ?? 'Sin cliente todavía', o.unidad ? nombreDeUnidad(o.unidad) : null, definir(TIPO_TRABAJO, o.tipo_trabajo).etiqueta, o.descripcion]
+          .filter(Boolean)
+          .join('\u00a0· '),
+      quien: o.creador?.puesto?.trim() || null,
+      desde: o.creado_en,
+      ruta: `/ordenes/${o.id}`,
+    })),
+  }
+}
+
 /** Las compras y servicios que esperan al puesto que aprueba: se leen como en su pantalla, con su destino. */
 async function comprasPorAprobar(): Promise<Leido> {
   const { compras } = await cargarAprobacionCompras({ puestos: false })
@@ -125,7 +172,7 @@ async function comprasPorAprobar(): Promise<Leido> {
       .map((c) => ({
         id: `${c.tipo}-${c.id}`,
         que: c.tipo === 'OS' ? `Orden de servicio ${c.nombre}`.trim() : c.nombre,
-        detalle: [c.proveedor, destinoDeCompra(c), `${moneda(c.monto, divisa(c.moneda))} sin IGV`].filter(Boolean).join(' · '),
+        detalle: [c.proveedor, destinoDeCompra(c), `${moneda(c.monto, divisa(c.moneda))} ${c.lleva_igv ? 'sin IGV' : 'en total'}`].filter(Boolean).join(' · '),
         quien: c.emitida_por,
         desde: c.pedida_en,
         ruta: `/compras/aprobacion#${c.tipo}-${c.id}`,
@@ -205,9 +252,6 @@ async function reportesSinVisto(): Promise<Leido> {
     .order('fecha')
     .limit(500)
   if (error) throw new Error(`No se pudieron leer los reportes diarios: ${error.message}`)
-  // Su pantalla va por mes: el enlace abre el mes del más antiguo, con lo que falta de Gerencia (como el globo del menú).
-  const primero = data?.[0]?.fecha
-  const ruta = primero ? `/reportes-diarios?mes=${primero.slice(0, 7)}&estado=falta-gerencia` : undefined
   const filas = (data ?? []).map((r) => {
     const area = (Array.isArray(r.area) ? r.area[0] : r.area)?.nombre ?? null
     return {
@@ -219,7 +263,7 @@ async function reportesSinVisto(): Promise<Leido> {
       ruta: `/reportes-diarios/${r.id}`,
     }
   })
-  return { filas, ruta, nota: siLlegoAlTope(data?.length ?? 0, 500) }
+  return { filas, nota: siLlegoAlTope(data?.length ?? 0, 500) }
 }
 
 async function trabajosSinOrden(): Promise<Leido> {
@@ -462,6 +506,16 @@ const GRUPOS: DefGrupo[] = [
     leer: cotizacionesPorRevisar,
   },
   {
+    clave: 'ordenes',
+    corto: 'Órdenes de trabajo',
+    titulo: 'Órdenes de trabajo por aprobar',
+    pantalla: { titulo: 'Órdenes de trabajo', ruta: '/ordenes?estado=BORRADOR' },
+    accion: 'Revisar',
+    cuenta: { uno: 'por aprobar', varios: 'por aprobar' },
+    resuelve: (p) => puede(p, 'ordenes.aprobar'),
+    leer: ordenesPorAprobar,
+  },
+  {
     clave: 'compras',
     corto: 'Compras y servicios',
     titulo: 'Compras y servicios por aprobar',
@@ -487,7 +541,8 @@ const GRUPOS: DefGrupo[] = [
     clave: 'reportes',
     corto: 'Reportes diarios',
     titulo: 'Reportes diarios sin tu visto',
-    pantalla: { titulo: 'Reporte diario', ruta: '/reportes-diarios?estado=falta-gerencia' },
+    // Sin mes ni estado: arriba salen los que esperan su visto, de cualquier mes (como en «Te toca»).
+    pantalla: { titulo: 'Reporte diario', ruta: '/reportes-diarios' },
     accion: 'Dar el visto',
     cuenta: { uno: 'sin tu visto', varios: 'sin tu visto' },
     // El administrador no da el visto de Gerencia (como en los globos del menú).
@@ -607,7 +662,7 @@ export async function porDecidir(perfil: PerfilSesion): Promise<{ grupos: GrupoP
     clave: g.clave,
     titulo: g.titulo,
     corto: g.corto,
-    pantalla: { titulo: g.pantalla.titulo, ruta: leido.ruta ?? g.pantalla.ruta },
+    pantalla: { titulo: g.pantalla.titulo, ruta: g.pantalla.ruta },
     accion: g.accion,
     cuenta: g.cuenta,
     aparte: g.aparte ?? false,

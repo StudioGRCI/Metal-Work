@@ -85,6 +85,8 @@ const puesto = {
         'En **Adquisiciones**, pestaña [[Facturas]], registra cada factura con las OC que cubre: ves si su total calza con el de sus OC. Tesorería la paga.',
         'Con el peso que puso Logística, emite la guía de remisión y cárgala con [[Cargar guía]]: el conductor la ve antes de salir.',
         'Si la compra ya no va o la guía salió mal, toca [[Anular guía]] y escribe por qué: la anulas tú, no Logística.',
+        'Si registraste mal una factura, por ejemplo dos veces, toca [[Anular]] en su fila y escribe por qué. Queda tachada con su motivo, su OC vuelve a esperar la factura buena y el número queda libre. Si solo hay un dato mal, corrígela.',
+        'La que Tesorería ya pagó no se anula: primero Tesorería anula ese pago. Con una nota de crédito vigente, tampoco. Video: «Cómo anular una factura de compra mal registrada».',
       ],
       captura: { ruta: '/adquisiciones', pie: 'Adquisiciones: cada OC y OS hasta su pago, con sus pestañas arriba.' },
     },
@@ -140,7 +142,7 @@ const puesto = {
       titulo: 'Anotar la detracción de una OS',
       cuando: 'Con cada orden de servicio, antes de que Tesorería la pague.',
       pasos: [
-        'En **Órdenes de servicio**, toca [[Detracción]] en la orden y elige el tipo.',
+        'En **Órdenes de servicio**, toca [[Detracción]] en la orden y elige el tipo. La que no lleva IGV tampoco lleva detracción: eso lo marca Logística.',
         'Si el servicio no está sujeto, elígelo así y escribe por qué.',
         'Depositada la detracción o pagada la orden, el tipo ya no cambia.',
       ],

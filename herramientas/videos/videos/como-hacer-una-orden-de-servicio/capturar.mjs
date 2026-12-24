@@ -71,6 +71,11 @@ await ventana.locator('#os-fin').fill('2026-12-11')
 await ventana.locator('#os-fin').blur()
 await tomar('04-monto', { monto, entrega: ventana.locator('#os-fin'), pago: ventana.locator('#os-pago') })
 
+// 4b. «Lleva IGV»: sale marcado; se quita si el recibo o la boleta del proveedor no lo lleva.
+const igv = ventana.locator('label', { has: pagina.locator('#os-lleva-igv') })
+await igv.scrollIntoViewIfNeeded()
+await tomar('04-igv', { igv })
+
 // 5. La detracción: el tipo de servicio decide el porcentaje.
 const detraccion = ventana.locator('#os-detraccion')
 await detraccion.selectOption('025')

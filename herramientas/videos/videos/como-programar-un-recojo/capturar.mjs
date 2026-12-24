@@ -5,7 +5,7 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-programar-un-recojo/capturar.mjs horizontal
  *
  * Sobre un banco recién preparado: la demostración ya trae compras aprobadas «Por programar».
- * Logística le pone el peso a la OC-5603-MW (thinner) y la manda primera en la lista del conductor.
+ * Logística le pone el peso a la OC-7036-MW (thinner) y la manda primera en la lista del conductor.
  * El RUC de los proveedores, el número de las guías y las medidas de los materiales salen borrosos:
  * la revisión los leería como datos reales o como importes. Deja la compra programada en el banco:
  * rehacerlo antes de otra corrida.
@@ -13,7 +13,7 @@
 import { abrir, cenido, cerrar, formatoPedido } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
-const OC = 'OC-5603-MW' // de los datos de demostración del banco
+const OC = 'OC-7036-MW' // de los datos de demostración del banco
 const PESO = '24'
 
 const { pagina, ir, tomar } = await abrir({

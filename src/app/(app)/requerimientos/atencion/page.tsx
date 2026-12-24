@@ -23,15 +23,21 @@ import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
 import { compraConUnidadPorConfirmar, esperasDeRequerimientos, reglasDeMateriales, type EsperaDelRequerimiento } from '@/lib/datos/reglas-entre-areas'
 import { cargarRequerimientos, catalogoParaRequerimiento, type MaterialParaRequerimiento, type RequerimientoListado } from '@/lib/datos/requerimientos'
 import { stockEnAlmacen, type MaterialEnStock } from '@/lib/datos/stock-almacen'
+import { loQueNoLlego } from '@/lib/dominio/cuenta-del-insumo'
 import { ESTADO_METRADO, FRENO_DEL_RQ, frenaElRq, frenoDelRq, listaDeItems, queFaltaDelFreno } from '@/lib/dominio/metrado-rq'
 import {
   esGastoOperativo,
   estadoDelRequerimiento,
+  ETAPA_AVANCE_RQ,
   GASTO_OPERATIVO,
+  laCompraQuedoCorta,
   leTocaAtender,
+  LLEGO_AL_ALMACEN,
   loTieneQuienAtiende,
+  partesDelInsumo,
   quienAtiende,
   tipoDeRequerimiento,
+  yaLlegoTodo,
   type CompraDe,
 } from '@/lib/dominio/requerimientos'
 import { REGLAS_DE_MATERIALES } from '@/lib/dominio/seguir-sin-esperar'
@@ -45,7 +51,7 @@ import { AvanceDelRequerimiento, CompraDelInsumo, EntregaDelInsumo, MaterialDelI
 import { ConAvisos } from './avisos'
 import { NotasDeLasEntregas } from './notas-de-entregas'
 import { AvisoDeLasNotas } from './responder-nota'
-import { EntregarConFaltante, PasoRequerimiento, RevisarStock, type StockDelSistema } from './controles'
+import { EntregarConFaltante, PasoRequerimiento, RevisarStock, type InsumoSinLlegar, type StockDelSistema } from './controles'
 import { PorComprar, type GrupoPorComprar } from './por-comprar'
 
 export const metadata = { title: 'Atención de requerimiento' }
@@ -144,10 +150,6 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
       : Promise.resolve([]),
   ])
   const altaDeMaterial = catalogoDeAlta && catalogoDeAlta !== 'fallo' ? catalogoDeAlta : null
-  // La administradora registra en su base (`proveedores.oficina`).
-  const paraComprar = compra
-    ? { proveedores, materiales, puedeRegistrarProveedor: puede(perfil, compraComoLogistica(perfil) ? 'proveedores.editar' : ['proveedores.editar', 'proveedores.oficina']), altaDeMaterial }
-    : null
   // Lo que cada RQ espera de otra área (reglas 15 y 17, entrega 4): desde qué
   // día se sigue sin esperar y si ya se siguió. Si no se pudo leer, la bandeja
   // sigue como antes, sin ofrecerlo; la base frena igual.
@@ -235,6 +237,27 @@ export default async function PaginaAtencion({ searchParams }: PageProps<'/reque
   }
   const grupos = compra ? insumosPorComprar(requerimientos, compraDe, metrado, espera, esperas) : []
   const porComprar = grupos.reduce((suma, g) => suma + g.insumos.length, 0)
+  // Lo ya pedido se compra con su material aunque después haya salido de la base
+  // de oficina: sin él la orden lo traía vacío y no dejaba emitir.
+  const enLaBase = new Set(materiales.map((m) => m.id))
+  const fueraDeLaBase = new Set(grupos.flatMap((g) => g.insumos.flatMap((i) => (i.material_id && !enLaBase.has(i.material_id) ? [i.material_id] : []))))
+  const pedidosDeAntes =
+    fueraDeLaBase.size === 0
+      ? []
+      : await conSuProveedor(
+          compraConUnidadPorConfirmar()
+            .then((conUnidadPorConfirmar) => catalogoDeAlmacen({ conUnidadPorConfirmar }))
+            .then((todos) => todos.filter((m) => fueraDeLaBase.has(m.id))),
+        )
+  const paraComprar = compra
+    ? {
+        proveedores,
+        materiales: [...materiales, ...pedidosDeAntes],
+        // La administradora registra en su base (`proveedores.oficina`).
+        puedeRegistrarProveedor: puede(perfil, compraComoLogistica(perfil) ? 'proveedores.editar' : ['proveedores.editar', 'proveedores.oficina']),
+        altaDeMaterial,
+      }
+    : null
   const cuenta = { abiertos: requerimientos.length, comprar: porComprar, todos: requerimientos.length }
 
   return (
@@ -560,6 +583,24 @@ function Fila({
         (!l.orden_compra || l.compra_rechazada) &&
         !frenados.includes(l),
     )
+  // «Listo en almacén» le avisa al área que venga: manda solo cuando el sistema dice que ya llegó todo.
+  // Antes se puede igual (llegó sin que nadie lo marcara), y su ventana dice qué falta.
+  const partes = rq.lineas.map((l) => partesDelInsumo(l, rq.estado))
+  const yaEstaTodo = espera ? espera.espera === 'YA_LLEGO_TODO' : yaLlegoTodo(partes)
+  const sinLlegar: InsumoSinLlegar[] = yaEstaTodo
+    ? []
+    : loQueNoLlego(rq.lineas.map((l, i) => ({ insumo: l, partes: partes[i], yaEsta: LLEGO_AL_ALMACEN.includes(l.etapa ?? '') }))).map(
+        ({ insumo: l, cantidad: falta }) => {
+          const p = partesDelInsumo(l, rq.estado)
+          return {
+            item: l.item,
+            cantidad: falta,
+            unidad: l.unidad,
+            descripcion: l.descripcion,
+            etapa: p && laCompraQuedoCorta(l, p) ? 'No va en ninguna compra' : (ETAPA_AVANCE_RQ[l.etapa ?? '']?.etiqueta ?? null),
+          }
+        },
+      )
   const pasos = [
     [`Registrado ${fechaHora(rq.creado_en)}`, rq.fecha_requerida ? `se necesita el ${fecha(rq.fecha_requerida)}` : null].filter(Boolean).join(' · '),
     rq.revision_stock_en && rq.estado !== 'LISTO_EN_ALMACEN' && rq.estado !== 'ENTREGADO' ? `Almacén revisó ${fechaHora(rq.revision_stock_en)}` : null,
@@ -776,13 +817,14 @@ function Fila({
           {compra && rq.estado === 'SIN_STOCK' && (
             <PasoRequerimiento id={rq.id} numero={rq.numero} paso="en_atencion" variante={generaOc ? 'contorno' : undefined} />
           )}
-          {/* Con la revisión tardía al lado, lo que Almacén debe es revisar: «Listo» va con borde. */}
+          {/* Con la revisión tardía al lado, o con algo sin llegar, «Listo» va con borde. */}
           {recibe && (rq.estado === 'SIN_STOCK' || rq.estado === 'EN_ATENCION') && (
             <PasoRequerimiento
               id={rq.id}
               numero={rq.numero}
               paso="listo"
-              variante={revisionTardia ? 'contorno' : undefined}
+              variante={revisionTardia || !yaEstaTodo ? 'contorno' : undefined}
+              sinLlegar={sinLlegar}
             />
           )}
           {despacha && rq.estado === 'LISTO_EN_ALMACEN' && (porSacar?.length === 0 ? (

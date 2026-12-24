@@ -1,0 +1,190 @@
+{
+  "id": "como-poner-las-reglas-de-la-planilla",
+  "tarea": "Cómo poner las reglas de la planilla",
+  "puesto": "RR. HH.",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Reglas de la planilla, Recursos Humanos, planilla diaria, contador, recargo, domingo o feriado, por ciento, Confirmar las reglas, rigen desde, Tesorería.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Las reglas de la planilla **las pones tú**",
+      "frases": [
+        "Pon tú las reglas de la planilla, sin pedírselo a nadie."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Las reglas estaban fijas en el sistema",
+        "Cambiar una pedía un trabajo aparte"
+      ],
+      "ahora": {
+        "captura": "06-guardadas",
+        "resalte": "tarjeta",
+        "puntos": [
+          "Las cambias en tu pantalla",
+          "Con la fecha desde la que rigen"
+        ]
+      },
+      "frases": [
+        "Antes, estas reglas estaban fijas en el sistema, y cambiar una pedía un trabajo aparte.",
+        "Ahora las cambias en tu pantalla, con la fecha desde la que rigen."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Reglas de la planilla»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "sinConfirmar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "recargo",
+          "desdeFrase": 2
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "faltas",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "mitad",
+          "desdeFrase": 4
+        }
+      ],
+      "frases": [
+        "En el menú de Recursos Humanos, abre Reglas de la planilla.",
+        "Arriba te dice si falta que el contador las confirme.",
+        "Son tres: cuánto más se paga el domingo o feriado trabajado,",
+        "cómo se paga el domingo de quien faltó esa semana,",
+        "y cómo va el mes de quien entra a la mitad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon el recargo que diga el contador",
+      "tomas": [
+        {
+          "captura": "02-boton",
+          "resalte": "confirmar"
+        },
+        {
+          "captura": "03-recargo",
+          "resalte": "campo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "03-recargo",
+          "resalte": "ejemplo",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Cuando el contador te conteste, toca Confirmar las reglas.",
+        "Escribe el recargo del domingo o feriado trabajado. El cien de este video es solo un ejemplo.",
+        "Debajo ves cuánto cobraría una persona con ese número."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige las otras dos",
+      "tomas": [
+        {
+          "captura": "04-opciones",
+          "resalte": "faltas"
+        },
+        {
+          "captura": "04-opciones",
+          "resalte": "mitad",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige si quien faltó cobra el domingo entero, o según los días que fue.",
+        "Y si el mes a la mitad se cuenta por el calendario, o como uno de treinta días."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon desde qué día rigen y guarda",
+      "tomas": [
+        {
+          "captura": "05-desde",
+          "resalte": "desde"
+        },
+        {
+          "captura": "05-desde",
+          "resalte": "guardar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Pon desde qué día rigen. Lo que ya enviaste a Tesorería no cambia.",
+        "Y toca Guardar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda quién las puso y cuándo",
+      "tomas": [
+        {
+          "captura": "06-guardadas",
+          "resalte": "tarjeta"
+        },
+        {
+          "captura": "07-historial",
+          "resalte": "historial",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Desde esa fecha, la planilla diaria se calcula con ellas.",
+        "No se borran: si algo cambia, guardas otras, y aquí queda quién las puso y cuándo."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Todos cobran con la misma regla",
+        "Lo ya pagado no se mueve"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque todos cobran con la misma regla,",
+        "y lo que ya se pagó no se mueve.",
+        "El sistema te guía; el contador confirma y tú decides."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Pregunta al contador",
+        "Pon las tres reglas y su fecha",
+        "Guarda: queda quién y cuándo"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: pregunta al contador.",
+        "Dos: pon las tres reglas y su fecha.",
+        "Tres: guarda, y queda quién las puso y cuándo."
+      ]
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import 'server-only'
 import { cambioDeLosServicios, type CambioDelServicio, COLUMNAS_DETRACCION, cargarTiposDetraccion, controlDocumentalDeServicios, cuentaParaLaMoneda, cuentasDeProveedores, detraccionDeFila, insumosPorCompra } from '@/lib/datos/logistica'
 import { fechasCorregidas } from '@/lib/datos/plazos-compras'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { igvCompra, importeDeLinea, montosCompra } from '@/lib/dominio/compra-materiales'
 import type { DetraccionDeServicio } from '@/lib/dominio/detraccion'
 import { unaVez } from '@/lib/datos/una-vez'
@@ -50,7 +51,7 @@ export type CompraParaAprobar = {
   moneda: string
   /** Sin IGV. En la OC, el subtotal de su PDF: la misma cuenta que usan Tesorería y Contabilidad. */
   monto: number
-  /** El IGV y el total con IGV, como saldrán en el PDF. Con boleta no hay IGV y el total es el monto. */
+  /** El IGV y el total con IGV, como saldrán en el PDF. Con boleta, o en la OS que no lleva IGV, el total es el monto. */
   igv: number
   total: number
   monto_pen: number | null
@@ -71,12 +72,16 @@ export type CompraParaAprobar = {
   lineas: LineaParaAprobar[]
   /** El de la orden misma, y en la de servicio también su detracción. Vacío si compra insumos de RQ: va el de cada uno, en `codigos`. */
   codigo_interno: string | null
+  /** El código al que un área carga su OC ya tiene el costeo cerrado: lo congelado no cambia aunque se apruebe. */
+  costeo_cerrado: boolean
   /** Los RQ cuyos insumos compra la OC, y el código interno de cada uno. Vacíos si no compra de un RQ. */
   requerimientos: string[]
   codigos: string[]
   detraccion: DetraccionDeServicio | null
-  /** La OC va con factura (lleva IGV) o con boleta (no lo lleva); la OS siempre con factura. */
+  /** La OC va con factura (lleva IGV) o con boleta (no lo lleva). */
   con_factura: boolean
+  /** La OC con factura, y la OS que Logística marcó así. */
+  lleva_igv: boolean
   /** El área administrativa que la compra para su oficina (Administración, RR. HH., Contabilidad); `null` si es de Logística. */
   area_que_compra: string | null
   /**
@@ -116,6 +121,10 @@ export type CompraAnulable = {
   aprobado_en: string | null
   creado_en: string | null
   recojo: string | null
+  /** `DIRECTA` es la del almacén, o la de la oficina de su área; null si no se pudo leer. */
+  origen: string | null
+  /** El de la orden misma: el de la directa, que no lo toma de un requerimiento. */
+  codigo_interno: string | null
   ordenes: string[]
   codigos: string[]
   /** Lo que impide anularla (algo entró, se recogió, se facturó o quedó pagado); null si se puede. */
@@ -134,14 +143,14 @@ export async function cargarComprasAnulables(): Promise<CompraAnulable[]> {
   // la referencia aparte, como en Facturas, para que no se parta en el teléfono.
   // Sin poder leerla, queda el nombre de la base.
   const ids = (data ?? []).flatMap((c) => (c.id ? [c.id] : []))
-  const crudas = new Map<string, { numero: string | null; referencia: string; area: string | null; recibida_en: string | null }>()
+  const crudas = new Map<string, { numero: string | null; referencia: string; origen: string; codigo_interno: string | null; area: string | null; recibida_en: string | null }>()
   if (ids.length > 0) {
     const r = await supabase
       .from('ordenes_compra_materiales')
-      .select('id, numero, referencia, recibida_en, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
+      .select('id, numero, referencia, origen, codigo_interno, recibida_en, area:areas!ordenes_compra_materiales_area_id_fkey(nombre)')
       .in('id', ids)
     if (r.error) console.error('No se pudo leer la referencia de las compras que se pueden anular', r.error)
-    for (const o of r.data ?? []) crudas.set(o.id, { numero: o.numero, referencia: o.referencia, area: o.area?.nombre ?? null, recibida_en: o.recibida_en })
+    for (const o of r.data ?? []) crudas.set(o.id, { numero: o.numero, referencia: o.referencia, origen: o.origen, codigo_interno: o.codigo_interno, area: o.area?.nombre ?? null, recibida_en: o.recibida_en })
   }
   return (data ?? []).map((c) => ({
     id: c.id ?? '',
@@ -156,6 +165,8 @@ export async function cargarComprasAnulables(): Promise<CompraAnulable[]> {
     aprobado_en: c.aprobado_en,
     creado_en: c.creado_en,
     recojo: c.recojo,
+    origen: (c.id && crudas.get(c.id)?.origen) || null,
+    codigo_interno: (c.id && crudas.get(c.id)?.codigo_interno) || null,
     ordenes: c.ordenes ?? [],
     codigos: c.codigos ?? [],
     impide: c.impide,
@@ -172,6 +183,18 @@ export async function esAprobadorDeCompras(): Promise<boolean> {
 }
 
 /**
+ * Cuáles de esos códigos tienen el costeo cerrado. Lo lee quien ve el margen (Gerencia); a los
+ * demás la base no les da la fila, y sin leerlo la orden se decide igual: solo no lo dice.
+ */
+async function costeosCerrados(supabase: Awaited<ReturnType<typeof createClient>>, codigos: (string | null)[]): Promise<Set<string>> {
+  const buscados = [...new Set(codigos.flatMap((c) => (c?.trim() ? [normalizarCodigo(c)] : [])))]
+  if (buscados.length === 0) return new Set()
+  const { data, error } = await supabase.from('codigo_interno_cierres').select('codigo').is('reabierto_en', null).in('codigo', buscados)
+  if (error) console.error('Aprobación de compras: no se pudo leer si el costeo del código ya está cerrado.', error.message)
+  return new Set((data ?? []).map((z) => z.codigo))
+}
+
+/**
  * Lo que la tarjeta muestra de una orden y se puede corregir mientras espera. Va con
  * «Aprobar» y «Rechazar», y la base no decide si ya es otra cosa: dice qué cambió
  * (`decidir_compra_segun_lo_visto` y `decidir_servicio_segun_lo_visto`, 20270110100000).
@@ -181,7 +204,7 @@ function loQueSeVe(
   c: { tipo: string | null; moneda: string | null; condicion_pago: string | null; dias_credito: number | null; fecha_estimada: string | null; lineas: unknown },
   monto: number,
   conFactura: boolean | undefined,
-  servicio: { codigo_interno: string | null; detraccion_afecta: boolean | null; detraccion_codigo: string | null; detraccion_motivo: string | null } | undefined,
+  servicio: { codigo_interno: string | null; lleva_igv: boolean; detraccion_afecta: boolean | null; detraccion_codigo: string | null; detraccion_motivo: string | null } | undefined,
   codigos: string[],
   codigoPropio: string | undefined,
 ): string {
@@ -189,6 +212,7 @@ function loQueSeVe(
     return JSON.stringify({
       // Vista sin código es '': no se aprueba si ya lo tiene.
       codigo: servicio && (servicio.codigo_interno ?? ''),
+      lleva_igv: servicio?.lleva_igv,
       detraccion: servicio && { afecta: servicio.detraccion_afecta, codigo: servicio.detraccion_codigo, motivo: servicio.detraccion_motivo },
       fecha: c.fecha_estimada,
     })
@@ -217,15 +241,15 @@ function cuentaDe(l: LineaParaAprobar) {
  * Subtotal sin IGV, IGV y total del documento. Los de la OC salen de sus
  * líneas —las que trae `documentos_por_aprobar`, que ve quien aprueba aunque
  * no tenga `compras.ver`— con la misma cuenta que `montos_de_compras` en la
- * base. La OS lleva un solo monto y siempre va con factura.
+ * base. La OS lleva un solo monto, y su IGV solo si Logística lo marcó.
  */
-function montosDelDocumento(c: { tipo: string | null; monto: number | null; lineas: unknown }, conFactura: boolean) {
+function montosDelDocumento(c: { tipo: string | null; monto: number | null; lineas: unknown }, llevaIgv: boolean) {
   if (c.tipo === 'OS') {
     const monto = Number(c.monto ?? 0)
-    const igv = igvCompra(monto)
+    const igv = llevaIgv ? igvCompra(monto) : 0
     return { subtotal: monto, igv, total: Math.round((monto + igv) * 100) / 100 }
   }
-  return montosCompra(((c.lineas as LineaParaAprobar[] | null) ?? []).map(cuentaDe), conFactura)
+  return montosCompra(((c.lineas as LineaParaAprobar[] | null) ?? []).map(cuentaDe), llevaIgv)
 }
 
 /** El cambio de la OS, salvo el de la que solo espera su factura: en Aprobación eso no se dice. */
@@ -292,7 +316,8 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
   const conFactura = new Map((comprobante.data ?? []).map((o) => [o.id, o.con_factura ?? true]))
   const codigoDeLaOc = new Map((comprobante.data ?? []).map((o) => [o.id, o.codigo_interno ?? '']))
   // La OC directa de un área administrativa (migración 20261204420000): Gerencia ve para qué oficina es.
-  const areaQueCompra = new Map((comprobante.data ?? []).flatMap((o) => (o.area?.nombre ? [[o.id, o.area.nombre] as const] : [])))
+  const areaQueCompra = new Map((comprobante.data ?? []).flatMap((o) => (o.area?.nombre ? [[o.id, { nombre: o.area.nombre, codigo: o.codigo_interno }] as const] : [])))
+  const cerrados = await costeosCerrados(supabase, [...areaQueCompra.values()].map((a) => a.codigo))
   // Sin el stock, la orden se aprueba igual: solo no dice cuánto hay.
   if (stock.error) console.error('Aprobación de compras: no se pudo leer el stock de Almacén.', stock.error.message)
   const stockDe = new Map(
@@ -323,7 +348,8 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
         } satisfies ReglaAprobacion)
       : null,
     compras: (compras.data ?? []).map((c): CompraParaAprobar => {
-      const montos = montosDelDocumento(c, c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true))
+      const llevaIgv = (c.tipo === 'OS' ? porId.get(c.id ?? '')?.lleva_igv : conFactura.get(c.id ?? '')) ?? true
+      const montos = montosDelDocumento(c, llevaIgv)
       // La OC que compra insumos de RQ lleva el código de cada uno. La de antes del 2026-10-16 enlaza el RQ
       // sin decir qué insumo cubre cada línea: vale el de la orden, que es el que se corrige y al que va el
       // gasto. La rechazada y la anulada ya soltaron sus líneas, y no se distinguen: se quedan con los del RQ.
@@ -370,11 +396,13 @@ export async function cargarAprobacionCompras(opciones: { puestos: boolean }) {
               },
         ),
         codigo_interno: c.tipo === 'OS' ? (porId.get(c.id ?? '')?.codigo_interno ?? null) : codigoPropio || null,
+        costeo_cerrado: cerrados.has(normalizarCodigo(areaQueCompra.get(c.id ?? '')?.codigo ?? '')),
         requerimientos: c.tipo === 'OS' ? [] : (insumos.get(c.id ?? '')?.requerimientos ?? []),
         codigos: c.tipo === 'OS' ? [] : (insumos.get(c.id ?? '')?.codigos ?? []),
         detraccion: c.tipo === 'OS' ? detraccionDeFila(porId.get(c.id ?? ''), tipos, conFacturaODeposito(cambios.get(c.id ?? ''))) : null,
         con_factura: c.tipo === 'OS' ? true : (conFactura.get(c.id ?? '') ?? true),
-        area_que_compra: c.tipo === 'OS' ? null : (areaQueCompra.get(c.id ?? '') ?? null),
+        lleva_igv: llevaIgv,
+        area_que_compra: c.tipo === 'OS' ? null : (areaQueCompra.get(c.id ?? '')?.nombre ?? null),
         cuenta: c.tipo === 'OS' ? cuentaDelProveedor(c.id ?? '', c.moneda) : null,
         visto: loQueSeVe(c, montos.subtotal, conFactura.get(c.id ?? ''), porId.get(c.id ?? ''), insumos.get(c.id ?? '')?.codigos ?? [], codigoPropio),
       }
