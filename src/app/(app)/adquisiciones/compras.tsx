@@ -43,10 +43,10 @@ import {
   type Situacion,
   FILTROS_QUE_VUELVEN,
 } from '@/lib/dominio/adquisiciones'
-import { controlDeFacturas, type ControlDeFactura } from '@/lib/datos/adquisiciones'
+import { controlDeFacturas, type ControlDeFactura, type OrdenDeFactura } from '@/lib/datos/adquisiciones'
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { TIPO_COMPROBANTE, definir } from '@/lib/dominio/estados'
-import { BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS } from '@/lib/dominio/finanzas'
+import { BUCKET_PAGOS_COMPRAS, BUCKET_PAGOS_FACTURAS, cobraLoQueNoLlego, hayQueRevisarLoQueNoLlego } from '@/lib/dominio/finanzas'
 import { ESTADO_SERVICIO, situacionCompra } from '@/lib/dominio/logistica'
 import { APROBACION_COMPRA, compraConPdf, compraDetenida, condicionDePago } from '@/lib/dominio/proveedores'
 import { cantidad, fecha, hoyLima, moneda, parteDe, porcentaje, type CodigoMoneda } from '@/lib/format'
@@ -198,6 +198,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
   // Las OC de cada factura registrada de la página: una factura puede llevar
   // varias OC (decisión 16), y el aviso de que pasa su OC se mide contra todas.
   const control = await controlDeFacturas([...new Set(visibles.flatMap((f) => f.facturas.filter((x) => x.estado === 'REGISTRADA').map((x) => x.id)))])
+  const ocFacturadaDe = (f: Fila) => f.facturas.flatMap((x) => (control.get(x.id)?.ordenes ?? []).filter((o) => o.id === f.id))[0]
   const hayFiltros = Boolean(busqueda || tipo || situacion)
   // El aviso del Excel (`?excel=`) es de una sola vuelta: los filtros y la paginación no lo arrastran.
   const { excel: avisoDelExcel, ...filtrosDeLaLista } = params
@@ -338,7 +339,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
                     </div>
                     <Total f={f} />
                   </div>
-                  <FichaDeLaOrden f={f} urls={urls} acceso={acceso} control={control} sePudoLeer={papeles !== null} />
+                  <FichaDeLaOrden f={f} urls={urls} acceso={acceso} control={control} ocFacturada={ocFacturadaDe(f)} sePudoLeer={papeles !== null} />
                 </li>
               ))}
             </ul>
@@ -389,7 +390,7 @@ export async function PestanaCompras({ perfil, params }: { perfil: PerfilSesion;
                     <EnQueVa f={f} />
                   </TD>
                   <TD className="min-w-44 align-top">
-                    <Documentos f={f} urls={urls} acceso={acceso} />
+                    <Documentos f={f} urls={urls} acceso={acceso} ocFacturada={ocFacturadaDe(f)} />
                   </TD>
                   <TD className="min-w-40 align-top">
                     <Pago f={f} urls={urls} acceso={acceso} control={control} />
@@ -452,8 +453,8 @@ function NumeroDeOrden({ f, acceso }: { f: CompraTrazada; acceso: Acceso }) {
  * completos, van plegados: abiertos, cada ficha medía más de media pantalla del
  * teléfono y lo pendiente no se distinguía.
  */
-function FichaDeLaOrden({ f, urls, acceso, control, sePudoLeer }: {
-  f: Fila; urls: Map<string, string>; acceso: Acceso; control: Map<string, ControlDeFactura>; sePudoLeer: boolean
+function FichaDeLaOrden({ f, urls, acceso, control, ocFacturada, sePudoLeer }: {
+  f: Fila; urls: Map<string, string>; acceso: Acceso; control: Map<string, ControlDeFactura>; ocFacturada: OrdenDeFactura | undefined; sePudoLeer: boolean
 }) {
   const vigentes = f.documentos.filter((d) => !d.anulado_en)
   const alDia = documentosAlDia(
@@ -462,7 +463,7 @@ function FichaDeLaOrden({ f, urls, acceso, control, sePudoLeer }: {
   )
   const documentos = (
     <ConRotulo rotulo="Documentos">
-      <Documentos f={f} urls={urls} acceso={acceso} />
+      <Documentos f={f} urls={urls} acceso={acceso} ocFacturada={ocFacturada} />
     </ConRotulo>
   )
   return (
@@ -653,7 +654,18 @@ function DeUnaParte({ d, m }: { d: Documento; m: CodigoMoneda }) {
  * remisión y, de la OS, su factura y su contrato, y el número del comprobante
  * que Tesorería anotó al pagar si nadie adjuntó ese comprobante.
  */
-function Documentos({ f, urls, acceso }: { f: Fila; urls: Map<string, string>; acceso: Acceso }) {
+function Documentos({
+  f,
+  urls,
+  acceso,
+  ocFacturada,
+}: {
+  f: Fila
+  urls: Map<string, string>
+  acceso: Acceso
+  /** La OC como la da el control de su factura registrada: lo que falta facturar es sin lo que ya no llega. */
+  ocFacturada: OrdenDeFactura | undefined
+}) {
   // La factura que Contabilidad registró sobre el PDF que anexó Logística es un solo archivo.
   const deFacturas = new Set(f.facturas.flatMap((x) => (x.bucket === 'documentos-compras' && x.ruta ? [x.ruta] : [])))
   // La factura o la boleta que Logística anuló ya no cuenta: sale tachada, al final, con su motivo.
@@ -671,6 +683,8 @@ function Documentos({ f, urls, acceso }: { f: Fila; urls: Map<string, string>; a
     f.con_factura === false &&
     aprobada &&
     f.pago !== 'SIN_FACTURA' &&
+    // La que no llegó y ya está cerrada no se paga: no trae boleta.
+    f.pago !== 'NO_SE_PAGA' &&
     f.facturas.length === 0 &&
     !vigentes.some((d) => d.tipo === 'COMPROBANTE' || d.tipo === 'FACTURA')
   const faltaFacturar =
@@ -739,7 +753,12 @@ function Documentos({ f, urls, acceso }: { f: Fila; urls: Map<string, string>; a
       })}
       {faltaFacturar && f.total !== null && (
         <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-aviso" data-falta="FACTURA">
-          <span>Falta facturar {moneda(Math.max(f.total - (f.facturado ?? 0), 0), codigo(f.moneda))}</span>
+          <span>
+            {/* Lo facturado puede pasar de lo que sí llegó: entonces no falta otra factura, falta la nota de crédito. */}
+            {ocFacturada?.facturado_pasa
+              ? 'Lo facturado pasa de lo que sí llegó: falta la nota de crédito'
+              : `Falta facturar ${moneda(ocFacturada?.falta_facturar ?? Math.max(f.total - (f.facturado ?? 0), 0), codigo(f.moneda))}`}
+          </span>
           <DiasEnEspera dias={falta('FACTURA')?.dias} desde={falta('FACTURA')?.desde} />
         </li>
       )}
@@ -910,6 +929,14 @@ function Pago({ f, urls, acceso, control }: { f: Fila; urls: Map<string, string>
                 Se mide contra todas sus OC (`adquisiciones_control`): con una factura de dos OC, compararla con una sola decía que la pasaba. */}
             {f.tipo === 'OC' && (() => {
               const c = control.get(x.id)
+              if (c && cobraLoQueNoLlego(c) > 0) {
+                return (
+                  <p className="text-aviso">
+                    La factura cobra <span className="tabular whitespace-nowrap">{moneda(cobraLoQueNoLlego(c), m)}</span> de lo que no llegó
+                  </p>
+                )
+              }
+              if (hayQueRevisarLoQueNoLlego(c)) return <p className="text-aviso">Revisa si la factura cobra lo que no llegó</p>
               if (!c || c.control !== 'NO_CALZA' || c.diferencia === null || c.diferencia <= 0.005 || c.total_oc === null) return null
               const parte = parteDe(c.diferencia, c.total_oc)
               return (

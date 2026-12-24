@@ -32,7 +32,9 @@ import {
 } from 'lucide-react'
 
 import type { TonoIndicador } from '@/components/ui/indicador'
+import { controlDeFacturas } from '@/lib/datos/adquisiciones'
 import { leerListaDeCodigos, sumarCodigosDeDiseno } from '@/lib/datos/codigos-internos'
+import { loQueNoLlego } from '@/lib/datos/compras-incompletas'
 import { codigosDeDiseno, etapasDeCodigo, planosDeCodigo } from '@/lib/datos/diseno-codigos'
 import { listarGastoPorCodigo } from '@/lib/datos/gasto-por-codigo'
 import { facturasQueNoSePagan } from '@/lib/datos/lo-que-falta'
@@ -42,7 +44,7 @@ import { todasLasFilas } from '@/lib/datos/todas-las-filas'
 import { consolidado, sumaEnLaCaja } from '@/lib/dominio/caja'
 import { CODIGO_SIN_AVANCE, costoDelCodigo, enlaceCodigo } from '@/lib/dominio/codigos-internos'
 import { faltaDelServicio } from '@/lib/dominio/detraccion'
-import { loQueSeDebe } from '@/lib/dominio/por-pagar'
+import { conLoQueSePaga, loQueSeDebe } from '@/lib/dominio/por-pagar'
 import { estadoDeReporte } from '@/lib/dominio/reporte-diario'
 import { decirReposicion, repartirReposicion } from '@/lib/dominio/reposicion'
 import { ESTADOS_RQ_ABIERTOS, type TipoRequerimiento } from '@/lib/dominio/requerimientos'
@@ -579,12 +581,19 @@ const CIFRAS = {
       ])
       for (const lectura of [r, boletas, partes]) fallo(lectura)
       const facturas = r.data ?? []
+      const ids = facturas.flatMap((f) => (f.id ? [f.id] : []))
+      // Lo que Logística dijo que ya no llega no se paga: baja la boleta, y la factura que lo cobra espera su nota.
+      const [noSePagan, control, noLlegan] = await Promise.all([
+        facturasQueNoSePagan(ids),
+        controlDeFacturas(ids),
+        loQueNoLlego((boletas.data ?? []).flatMap((b) => (b.id ? [b.id] : []))),
+      ])
       // El mismo cálculo que la pantalla: la que espera a Contabilidad o a Gerencia no suma, y las OC con boleta sí.
       const { documentos, vencidos } = loQueSeDebe({
-        facturas,
-        boletas: boletas.data ?? [],
+        facturas: facturas.map((f) => ({ ...f, control: control.get(f.id ?? '') })),
+        boletas: (boletas.data ?? []).map((b) => conLoQueSePaga(b, noLlegan.get(b.id ?? ''))),
         partes: partes.data ?? [],
-        noSePagan: await facturasQueNoSePagan(facturas.flatMap((f) => (f.id ? [f.id] : []))),
+        noSePagan,
         hoy: c.hoy,
       })
       const enSoles = documentos.filter((d) => d.moneda !== 'USD')

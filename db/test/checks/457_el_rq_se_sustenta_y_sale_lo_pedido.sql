@@ -442,7 +442,7 @@ reset role;
 select pg_temp.como('comprador');
 set local role authenticated;
 do $$ begin
-  perform public.emitir_compra_del_requerimiento(pg_temp.id('oc1'), pg_temp.id('rq4'), null, pg_temp.id('proveedor'), null,
+  perform test.compra_de_un_rq(pg_temp.id('oc1'), pg_temp.id('rq4'), null, pg_temp.id('proveedor'), null,
     jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('far'), 'cantidad', 1, 'precio', 80)),
     null, 'CONTADO', 0, 'PEN', true);
   perform test.afirmar((select orden_compra_id from public.requerimiento_lineas where requerimiento_id = pg_temp.id('rq4')) = pg_temp.id('oc1'),

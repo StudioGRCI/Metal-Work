@@ -2291,6 +2291,7 @@ declare
   v_esm     uuid := (select id from public.ordenes_compra_materiales where referencia = 'PROF-2231');
   v_os1     uuid := (select id from public.ordenes_servicio where referencia = 'COT-TSR-311');
   v_os2     uuid := (select id from public.ordenes_servicio where referencia = 'COT-TSR-318');
+  v_os8     uuid := (select id from public.ordenes_servicio where referencia = 'COT-TSR-330');
   v_ferre   uuid := (select id from public.proveedores where razon_social = 'FERRETERÍA INDUSTRIAL SAN JORGE E.I.R.L.');
   v_pintu   uuid := (select id from public.proveedores where razon_social = 'PINTURAS Y RECUBRIMIENTOS DEL NORTE S.A.');
   v_sc1     uuid := (select id from public.subcontratos where descripcion = 'Soldadura de las cartelas de refuerzo de la tolva');
@@ -2363,7 +2364,7 @@ begin
   if num_nulls(v_con, v_tes, v_rrhh, v_adm, v_ger, v_alm, v_ven, v_por, v_sup_prd, v_sup_mtz, v_sup_acb) > 0 then
     raise exception 'Plata y personal: faltan las fichas del personal de la demostración (Contabilidad, Tesorería, Recursos Humanos, Administración, Gerencia, Almacén, Ventas, la portería y las supervisiones de Producción, Maestranza y Acabados).';
   end if;
-  if num_nulls(v_pint, v_pl4, v_ele, v_disc, v_mig, v_plan, v_esm, v_os1, v_os2, v_sc1, v_sc5, v_ot1, v_ot2, v_ot3, v_ot4) > 0
+  if num_nulls(v_pint, v_pl4, v_ele, v_disc, v_mig, v_plan, v_esm, v_os1, v_os2, v_os8, v_sc1, v_sc5, v_ot1, v_ot2, v_ot3, v_ot4) > 0
      or cardinality(array_remove(v_cot, null)) <> 4 then
     raise exception 'Plata y personal: faltan las compras, los servicios, las cotizaciones o las OT de las secciones anteriores.';
   end if;
@@ -2400,11 +2401,16 @@ begin
     perform public.cargar_guia_remision(v_id, v_t.oc, v_t.numero, v_hoy, v_t.numero || '.pdf');
   end loop;
 
-  -- Almacén anota la factura y la guía del proveedor que llegaron con dos compras.
+  -- Almacén anota lo que llegó con tres compras: la pintura vino por agencia y
+  -- en dos facturas. Los bujes se pagaron de la caja chica, sin comprobante.
   perform pg_temp.demo_como(v_alm);
-  perform public.anotar_documentos_recibidos(v_ele, null, 'F001-011254', 'EG01-000869', null, null);
-  perform public.anotar_documentos_recibidos(v_disc, null, 'F001-011273', 'EG01-000877',
+  perform public.anotar_documentos_recibidos(v_ele, null, array['F001-011254'], false, 'EG01-000869', 'LOCAL', null, null);
+  perform public.anotar_documentos_recibidos(v_disc, null, array['F001-011273'], false, 'EG01-000877', 'LOCAL',
     'La factura llegó por los cien discos; la guía, por los sesenta que entraron', null);
+  perform public.anotar_documentos_recibidos(v_pint, null, array['F002-004518', 'F002-004519'], false, '0003-001245', 'ENVIADO',
+    'La segunda factura es del flete de la agencia', null);
+  perform public.anotar_documentos_recibidos(null, v_os8, '{}', true, null, null,
+    'Se pagó de la caja chica al recogerlos: el tornero no dio comprobante', null);
 
   -- ------------------------------------------- facturas de compra registradas
   -- Contabilidad registra las facturas que anexó Logística, con los datos de
@@ -2898,6 +2904,8 @@ begin
    where creado_en = now();
   update public.recepcion_documentos_compra r set creado_en = coalesce(c.dejado_en, now() - interval '100 minutes') + interval '5 minutes'
     from public.ordenes_compra_materiales c where c.id = r.orden_compra_id and r.creado_en = now();
+  update public.recepcion_documentos_compra set creado_en = now() - interval '90 minutes'
+   where orden_servicio_id is not null and creado_en = now();
   update public.trabajador_costos set creado_en = (v_hoy - 29 + time '10:00') at time zone 'America/Lima' where creado_en = now();
   update public.trabajadores set creado_en = (fecha_ingreso + time '09:00') at time zone 'America/Lima'
    where id in (v_ofi1, v_ofi2) and creado_en = now();

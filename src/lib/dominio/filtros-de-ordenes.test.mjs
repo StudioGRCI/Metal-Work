@@ -94,6 +94,10 @@ test('la lista y su reporte leen la orden de compra igual', () => {
   assert.deepEqual(leida, { aprobacion: 'APROBADA', espera: 'PROGRAMAR', atrasada: true, observada: false, sinComprobante: true, deRqa: false })
   assert.equal(pasaElFiltro(leida, 'logistica'), true)
   assert.equal(pasaElFiltro(leida, 'sin-comprobante'), true)
+  // De la que Logística cerró sin que llegara nada no se espera comprobante; de la que llegó una parte, sí.
+  const cerrada = (cierre) => ordenDeCompraParaFiltrar(compra, { plazo: undefined, recorrido, observada: false, cierre })
+  assert.equal(pasaElFiltro(cerrada('TODO'), 'sin-comprobante'), false)
+  assert.equal(pasaElFiltro(cerrada('PARTE'), 'sin-comprobante'), true)
   // Sin plazo ni recorrido (la base no los dio) no se inventa un pendiente.
   const sinLeer = ordenDeCompraParaFiltrar(compra, { plazo: undefined, recorrido: undefined, observada: false })
   assert.equal(pasaElFiltro(sinLeer, 'logistica'), false)

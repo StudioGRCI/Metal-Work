@@ -20,28 +20,32 @@ import {
   cuentasPorPagar,
   PAGADAS_A_LA_VISTA,
   partesConBoletaPorPagar,
-  type CompraConBoleta,
+  type CompraConBoleta as CompraConBoletaDeLaBase,
   type CompraConFacturaACuenta,
   type CuentaPorPagar,
   type ParteConBoleta,
 } from '@/lib/datos/adquisiciones'
 import { cajaDeLosPagos, cuentasParaPagar, type CajaDelPago } from '@/lib/datos/caja'
+import { loQueNoLlego, type NoLlego } from '@/lib/datos/compras-incompletas'
 import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { notasAFavor, type NotaAFavor } from '@/lib/datos/notas-credito'
 import { TIPO_COMPROBANTE, TIPO_PLANILLA, definir } from '@/lib/dominio/estados'
 import { nombreMoneda, type CuentaParaPagar } from '@/lib/dominio/caja'
+import { montosCompra } from '@/lib/dominio/compra-materiales'
 import { nombreDeOc } from '@/lib/dominio/adquisiciones'
 import { faltaDeLaBoleta, faltaDeLaCompraACredito, faltaDeLaFactura, faltaDeLaParte, ocsQueTraban, textoDeLaRegla, type OcQueTraba, type QuienLoTiene } from '@/lib/dominio/lo-que-falta'
 import { esAprobadorDeCompras } from '@/lib/datos/aprobacion-compras'
 import { esperaDeGerencia, ocsQueTrabanLasFacturas, reglaDeAprobacion } from '@/lib/datos/lo-que-falta'
-import { CONTROL_FACTURA_COMPRA, detalleDelControl, resumenPorMoneda } from '@/lib/dominio/finanzas'
+import { cobraLoQueNoLlego, CONTROL_FACTURA_COMPRA, detalleDelControl, elControlAvisa, hayQueRevisarLoQueNoLlego, resumenPorMoneda } from '@/lib/dominio/finanzas'
 import { devueltaEntera, queQuedaSinElPago, queQuedaTrasLaDevolucion, topeDeLaDevolucion, type BoletaParaDevolver } from '@/lib/dominio/pago-de-boleta'
-import { loQueSeDebe, pideAlgo, saldoDeLaBoleta } from '@/lib/dominio/por-pagar'
+import { conLoQueSePaga, loQueSeDebe, pideAlgo, saldoDeLaBoleta, sePagaDeLaFactura, type LoQueSePaga } from '@/lib/dominio/por-pagar'
 import { fecha, hoyLima, moneda, parteDe, periodo, porcentaje, sumarDias, type CodigoMoneda } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 import { dejaSeguir, reglasDeCompras } from '@/lib/datos/reglas-entre-areas'
 import { REGLAS_DE_COMPRAS } from '@/lib/dominio/seguir-sin-esperar'
 import { createClient } from '@/lib/supabase/server'
+
+import { YaNoLlegan } from '../../compras/ya-no-llega'
 
 import { AnularPagoCompra, AnularPagoFactura, PagarCompra, PagarFactura } from '../formularios'
 import {
@@ -82,7 +86,7 @@ export default async function PaginaPorPagar() {
   const verCuentas = puede(perfil, 'proveedores.ver_cuentas')
   const verOc = puede(perfil, 'compras.ver')
   const db = await createClient()
-  const [cuentas, boletas, partes, pendientes, planillas, cuentasCaja, notas, aCuenta, reglas] = await Promise.all([
+  const [cuentas, boletasDeLaBase, partes, pendientes, planillas, cuentasCaja, notas, aCuenta, reglas] = await Promise.all([
     cuentasPorPagar(verCuentas),
     comprasConBoletaPorPagar(verCuentas),
     // Las boletas de una parte de la OC que llega en partes (migración 20261022200000).
@@ -110,18 +114,31 @@ export default async function PaginaPorPagar() {
   // Las correcciones de cada factura, con su justificante: Tesorería paga lo que quedó.
   // Y, para quien lleva la caja, de qué cuenta salió cada pago.
   const verCaja = puede(perfil, 'tesoreria.caja')
-  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta, cajasNota] = await Promise.all([
+  const [correcciones, cajas, cajasBoleta, cajasDevolucion, cajasParte, ventanas, codigosCredito, cajasACuenta, cajasNota, noLlegan] = await Promise.all([
     correccionesDe('FACTURA_COMPRA', cuentas.flatMap((c) => (c.id ? [c.id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ADQUISICION', cuentas.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
-    verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', boletas.flatMap((b) => b.pagos.map((p) => p.id))) : undefined,
-    verCaja ? cajaDeLosPagos('DEVOLUCION_ORDEN_COMPRA', boletas.flatMap((b) => b.devoluciones.map((d) => d.id))) : undefined,
+    verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', boletasDeLaBase.flatMap((b) => b.pagos.map((p) => p.id))) : undefined,
+    verCaja ? cajaDeLosPagos('DEVOLUCION_ORDEN_COMPRA', boletasDeLaBase.flatMap((b) => b.devoluciones.map((d) => d.id))) : undefined,
     verCaja ? cajaDeLosPagos('PAGO_PARTE_BOLETA', partes.flatMap((x) => x.pagosDeLaParte.map((p) => p.id))) : undefined,
-    pasa ? paraLasVentanasDeLaBoleta(db, boletas) : { descontables: new Map<string, FacturaParaDescontar[]>(), cambios: new Map<string, number | null>() },
+    pasa ? paraLasVentanasDeLaBoleta(db, boletasDeLaBase) : { descontables: new Map<string, FacturaParaDescontar[]>(), cambios: new Map<string, number | null>() },
     // El código interno de cada compra a crédito sin comprobante, como en Adquisiciones.
     codigosDeOcs((pendientes.data ?? []).flatMap((c) => (c.orden_compra_id ? [c.orden_compra_id] : []))),
     verCaja ? cajaDeLosPagos('PAGO_ORDEN_COMPRA', aCuenta.flatMap((c) => c.pagos.map((p) => p.id))) : undefined,
     verCaja ? cajaDeLosPagos('REEMBOLSO_NOTA_CREDITO', notas.flatMap((n) => n.usado.flatMap((u) => (u.que === 'DESCUENTO' ? [] : [u.id])))) : undefined,
+    // Lo que Logística dijo que ya no llega: el total de la OC no cambia, y pagarlo entero es pagar de más.
+    // De las OC de las facturas, solo las que la base dice que no llegaron enteras.
+    loQueNoLlego([
+      ...new Set([
+        ...[...boletasDeLaBase, ...aCuenta].flatMap((c) => (c.id ? [c.id] : [])),
+        ...partes.flatMap((x) => (x.orden_compra_id && Number(x.saldo ?? 0) > 0 ? [x.orden_compra_id] : [])),
+        ...cuentas.flatMap((c) => (c.control?.ordenes ?? []).filter((o) => o.no_llego_todo).map((o) => o.id)),
+      ]),
+    ]).catch((e: unknown) => {
+      console.error(e)
+      return null
+    }),
   ])
+  const boletas = boletasDeLaBase.map((b) => conLoQueSePaga(b, noLlegan?.get(b.id ?? '')))
   // La factura en otra moneda que espera lo pagado por la boleta no se paga encima: primero se le pasa al cambio.
   // Lo que espera a Gerencia, con los días desde que se pidió su aprobación (plan 11.2), y la regla que la pide.
   // Las compras a crédito sin comprobante también: su OC puede estar esperando a Gerencia.
@@ -178,12 +195,17 @@ export default async function PaginaPorPagar() {
   const otraMoneda = conOtraMoneda.length
   const partesPorPagar = debido.partes
   const partesPagadas = partes.filter((x) => Number(x.saldo ?? 0) <= 0)
+  // Lo que suman las boletas de cada OC: si lo facturado es más, también tiene facturas.
+  const sumanLasPartes = new Map<string, number>()
+  for (const x of partes) if (x.orden_compra_id) sumanLasPartes.set(x.orden_compra_id, redondear((sumanLasPartes.get(x.orden_compra_id) ?? 0) + Number(x.monto ?? 0)))
   // Las que esperan a quien aprueba, aparte de las de una OC rechazada o anulada, que no se pagan y
   // las ve Contabilidad: en el encabezado no se cuentan juntas.
   const rechazadaOAnulada = (c: CuentaPorPagar) => ['RECHAZADA', 'ANULADA'].includes(trabaDe(c)?.aprobacion ?? '')
   const esperanGerencia = porPagar.filter((c) => !c.enEspera && trabaDe(c) && !rechazadaOAnulada(c))
   const conOcRechazada = porPagar.filter((c) => !c.enEspera && rechazadaOAnulada(c))
   const exigibles = debido.facturas
+  // La que solo cobra lo que no llegó tampoco suma: espera la nota de crédito que consigue Contabilidad.
+  const esperanSuNota = porPagar.filter((c) => !c.enEspera && !trabaDe(c) && sePagaDeLaFactura(c) <= 0)
   const vencidas = debido.vencidos
   const resumen = resumenPorMoneda(debido.documentos, ['documento', 'documentos'])
   // La OC con factura que ya sale en «OC con factura que Contabilidad no registra» no se
@@ -240,6 +262,13 @@ export default async function PaginaPorPagar() {
           tono: 'text-aviso',
         }
       : null,
+    esperanSuNota.length > 0
+      ? {
+          texto: esperanSuNota.length === 1 ? 'una espera su nota de crédito' : `${esperanSuNota.length} esperan su nota de crédito`,
+          href: `#factura-${esperanSuNota[0].id}`,
+          tono: 'text-aviso',
+        }
+      : null,
     deMas > 0 ? { texto: deMas === 1 ? 'una OC pagada de más' : `${deMas} OC pagadas de más`, href: `#compra-${pagadasDeMas[0].id}`, tono: 'text-peligro' } : null,
     otraMoneda > 0
       ? {
@@ -267,6 +296,7 @@ export default async function PaginaPorPagar() {
       cajas={cajas}
       esperaBoleta={esperanBoleta.get(c.id ?? '')}
       nombresOc={nombresOc}
+      noLlegan={noLlegan}
       aFavor={aFavorDe.get(c.id ?? '') ?? []}
       mias={mias}
     />
@@ -285,6 +315,7 @@ export default async function PaginaPorPagar() {
       descontables={ventanas.descontables.get(b.id ?? '')}
       cambios={ventanas.cambios}
       mias={mias}
+      noLlego={noLlegan?.get(b.id ?? '')}
     />
   )
 
@@ -311,7 +342,13 @@ export default async function PaginaPorPagar() {
         }
         ayuda="Las facturas de compra que registró Contabilidad, al contado o a crédito, y las OC con boleta, que se pagan directo, como las boletas de una parte de la OC que llega en partes. Van de la que vence antes a la que vence después; cada pago va con su voucher. Al pagar se ven la OC, su factura o boleta y las cuentas del proveedor."
       />
-      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso ya no está por pagar: ya se pagó, se anuló o cambió de comprobante." />
+      <IrALaTarjetaDelAviso siNoEsta="Lo que anunciaba el aviso ya no está por pagar: ya se pagó, se anuló, cambió de comprobante o no llegó nada de la compra." />
+
+      {noLlegan === null && (
+        <p role="status" className="mb-5 text-sm text-aviso">
+          No se pudo leer lo que ya no llega de las OC: recarga la pantalla antes de pagar una, para no pagar lo que el proveedor no trajo.
+        </p>
+      )}
 
       <Tarjeta id="facturas-por-pagar" className="scroll-mt-20">
         <TarjetaCabecera
@@ -327,7 +364,7 @@ export default async function PaginaPorPagar() {
               )}
             </>
           }
-          ayuda="Cada factura con sus OC y su saldo, por vencimiento: lo vencido, lo que vence hoy, lo que vence esta semana (hasta el domingo) y lo de después, con los días de cada una contados con la fecha de Lima. El total de cada grupo va en soles y en dólares por separado: no se suman. Al final, aparte, las que esperan a Contabilidad o a Gerencia: no se pueden pagar todavía."
+          ayuda="Cada factura con sus OC y su saldo, por vencimiento: lo vencido, lo que vence hoy, lo que vence esta semana (hasta el domingo) y lo de después, con los días de cada una contados con la fecha de Lima. El total de cada grupo va en soles y en dólares por separado: no se suman. Al final, aparte, las que esperan a Contabilidad, a Gerencia o su nota de crédito: no se pagan todavía."
         />
         <TarjetaCuerpo className="space-y-3">
           {porPagar.length === 0 ? (
@@ -339,15 +376,15 @@ export default async function PaginaPorPagar() {
               <p className="mt-1 max-w-lg text-sm text-texto-suave">Aparecen cuando Contabilidad registra una factura de compra en Adquisiciones.</p>
             </div>
           ) : (
-            // Por vencimiento (plan 11.1). Las que esperan a Contabilidad o a Gerencia no se pueden pagar
-            // todavía: van aparte, al final, para que no inflen lo que vence.
+            // Por vencimiento (plan 11.1). Las que esperan a Contabilidad, a Gerencia o su nota de crédito no se
+            // pagan todavía: van aparte, al final, para que no inflen lo que vence.
             <GruposPorVencimiento
               lista="facturas"
               filas={exigibles}
               hoy={hoy}
               dia={(c) => c.fecha_vencimiento}
               moneda={(c) => c.moneda}
-              monto={(c) => Number(c.saldo)}
+              monto={sePagaDeLaFactura}
               clave={(c) => c.id ?? ''}
               nombre={['factura', 'facturas']}
               fila={filaFactura}
@@ -414,7 +451,20 @@ export default async function PaginaPorPagar() {
               monto={(x) => Number(x.saldo ?? 0)}
               clave={(x) => x.documento_id ?? ''}
               nombre={['boleta', 'boletas']}
-              fila={(x) => <ParteConBoletaFila parte={x} mias={mias} paga={paga} verOc={verOc} verCuentas={verCuentas} hoy={hoy} cuentasCaja={cuentasCaja} cajas={cajasParte} />}
+              fila={(x) => (
+                <ParteConBoletaFila
+                  parte={x}
+                  mias={mias}
+                  paga={paga}
+                  verOc={verOc}
+                  verCuentas={verCuentas}
+                  hoy={hoy}
+                  cuentasCaja={cuentasCaja}
+                  cajas={cajasParte}
+                  noLlego={noLlegan?.get(x.orden_compra_id ?? '')}
+                  suman={sumanLasPartes.get(x.orden_compra_id ?? '')}
+                />
+              )}
             />
             {partesPagadas.length > 0 && (
               <SeccionDesplegable titulo={`Boletas de una parte pagadas (${partesPagadas.length})`}>
@@ -460,6 +510,7 @@ export default async function PaginaPorPagar() {
                   // «Falta registrar la factura · Lo tiene Contabilidad» no va en la fila: lo dice el
                   // título de la sección, y repetido en cada fila dejaba de avisar. Todas están aprobadas.
                   vence={credito?.fecha_vencimiento ?? null}
+                  noLlego={noLlegan?.get(c.id ?? '')}
                 />
               )
             })}
@@ -534,6 +585,7 @@ export default async function PaginaPorPagar() {
                 cajas={cajas}
                 esperaBoleta={esperanBoleta.get(c.id ?? '')}
                 nombresOc={nombresOc}
+                noLlegan={noLlegan}
               />
             ))}
           </div>
@@ -560,6 +612,7 @@ export default async function PaginaPorPagar() {
                 cajasDevolucion={cajasDevolucion}
                 descontables={ventanas.descontables.get(b.id ?? '')}
                 cambios={ventanas.cambios}
+                noLlego={noLlegan?.get(b.id ?? '')}
               />
             ))}
           </div>
@@ -616,6 +669,8 @@ function ParteConBoletaFila({
   hoy,
   cuentasCaja,
   cajas,
+  noLlego,
+  suman = 0,
 }: {
   parte: ParteConBoleta
   /** Las áreas de quien mira: lo suyo dice «Te toca» (plan 11.2). */
@@ -626,6 +681,10 @@ function ParteConBoletaFila({
   hoy: string
   cuentasCaja: CuentaParaPagar[]
   cajas: Map<string, CajaDelPago> | undefined
+  /** Lo que Logística dijo que ya no llega de su OC. */
+  noLlego?: NoLlego[]
+  /** Lo que suman todas las boletas de una parte de su OC, sin sus facturas. */
+  suman?: number
 }) {
   if (!x.documento_id || !x.orden_compra_id) return null
   const m = codigoMoneda(x.moneda)
@@ -639,6 +698,13 @@ function ParteConBoletaFila({
     { clave: x.documento_id, etiqueta: `Boleta ${boleta}`, url: x.url },
   ]
   const condicion = x.condicion_pago === 'CREDITO' ? `crédito a ${x.dias_credito ?? 0} días` : 'contado'
+  // Lo que sí llegó de la OC, y si sus facturas y boletas pasan de eso (el aviso «Revisa sus boletas», migración 20270122100500).
+  const llego = noLlego?.length
+    ? Math.max(redondear(Number(x.total_oc ?? 0) - montosCompra(noLlego.map((n) => n.vale), Boolean(x.con_factura)).total), 0)
+    : null
+  const facturacion = noLlego?.[0]?.oc
+  const revisar = llego !== null && saldo > 0 && facturacion?.facturadoPasa === true
+  const suyos = (facturacion?.facturado ?? Infinity) > suman + 0.005 ? 'sus facturas y boletas' : 'sus boletas'
   return (
     <article id={`parte-${x.documento_id}`} data-fila-de={`${x.documento_id} ${x.orden_compra_id}`} className="scroll-mt-20 rounded-[var(--radius-base)] border border-borde p-3 target:border-acento">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -662,6 +728,30 @@ function ParteConBoletaFila({
               ` · Pagada el ${fecha(x.ultimo_pago)}`
             )}
           </p>
+          {llego !== null && (
+            <>
+              <YaNoLlegan noLlego={noLlego} className="mt-1" />
+              <p className={`text-xs ${revisar ? 'font-medium text-aviso' : 'text-texto-suave'}`} data-parte-no-llego={revisar ? 'revisar' : ''}>
+                Lo que sí llegó de la OC vale <span className="tabular whitespace-nowrap">{moneda(llego, m)}</span>
+                {revisar ? (
+                  <>
+                    {' '}
+                    y {suyos}{' '}
+                    {facturacion?.facturado == null ? (
+                      'pueden pasar de eso'
+                    ) : (
+                      <>
+                        suman <span className="tabular whitespace-nowrap">{moneda(facturacion.facturado, m)}</span>
+                      </>
+                    )}
+                    : antes de pagarla, revisa que no cobre lo que no llegó.
+                  </>
+                ) : (
+                  '.'
+                )}
+              </p>
+            </>
+          )}
         </div>
         <div className="sm:text-right">
           <p className="tabular text-sm font-semibold text-texto">
@@ -690,7 +780,7 @@ function ParteConBoletaFila({
         </div>
       </div>
       <div className="mt-2 space-y-2">
-        <LoQueFaltaDeLaFila mias={mias} falta={faltaDeLaParte({ saldo })} />
+        <LoQueFaltaDeLaFila mias={mias} falta={faltaDeLaParte({ saldo, revisar })} />
         <ParaPagar documentos={documentos} cuentas={saldo > 0 ? x.cuentasProveedor : []} monedaDocumento={m} sinCuentas={saldo > 0 ? sinCuentas(verCuentas, true) : null} />
         {paga && saldo > 0 && (
           <div className="flex flex-wrap items-center gap-2">
@@ -702,6 +792,7 @@ function ParteConBoletaFila({
               proveedor={x.proveedor ?? ''}
               hoy={hoy}
               saldo={saldo}
+              revisar={revisar}
               codigoMoneda={m}
               cuentas={cuentasCaja}
               paraPagar={<ParaPagar documentos={documentos} cuentas={x.cuentasProveedor} monedaDocumento={m} sinCuentas={sinCuentas(verCuentas, true)} />}
@@ -750,8 +841,11 @@ const laOtra = (m: CodigoMoneda): CodigoMoneda => (m === 'USD' ? 'PEN' : 'USD')
 
 type Db = Awaited<ReturnType<typeof createClient>>
 
+/** La OC con boleta con lo que se paga de ella, sin lo que ya no llega (`conLoQueSePaga`). */
+type CompraConBoleta = CompraConBoletaDeLaBase & LoQueSePaga
+
 /** El día del último pago vigente de la OC: el cambio de ese día es el que propone «La factura lo toma al cambio». */
-const diaDelUltimoPago = (b: CompraConBoleta) => b.pagos.filter((p) => !p.anulado_en).at(-1)?.fecha_pago ?? null
+const diaDelUltimoPago = (b: CompraConBoletaDeLaBase) => b.pagos.filter((p) => !p.anulado_en).at(-1)?.fecha_pago ?? null
 
 /**
  * Lo que las ventanas de la OC con boleta piden a la base, y solo para quien las
@@ -759,8 +853,9 @@ const diaDelUltimoPago = (b: CompraConBoleta) => b.pagos.filter((p) => !p.anulad
  * más, y el cambio de venta del día del último pago, que propone «La factura lo
  * toma al cambio». Si no se pueden leer no se adivina: la página lo dice.
  */
-async function paraLasVentanasDeLaBoleta(db: Db, boletas: CompraConBoleta[]) {
-  const conDeMas = boletas.flatMap((b) => (b.id && Number(b.de_mas ?? 0) > 0 ? [b.id] : []))
+async function paraLasVentanasDeLaBoleta(db: Db, boletas: CompraConBoletaDeLaBase[]) {
+  // Sin factura, lo pagado de más es lo que no llegó: el proveedor lo devuelve, no se descuenta de otra.
+  const conDeMas = boletas.flatMap((b) => (b.id && b.factura && Number(b.de_mas ?? 0) > 0 ? [b.id] : []))
   const dias = [...new Set(boletas.flatMap((b) => (b.otra_moneda && diaDelUltimoPago(b) ? [diaDelUltimoPago(b)!] : [])))]
   const [facturas, cambios] = await Promise.all([
     Promise.all(
@@ -788,7 +883,7 @@ async function paraLasVentanasDeLaBoleta(db: Db, boletas: CompraConBoleta[]) {
 /** La OC con boleta en las cifras de `pago-de-boleta`: lo que dicen en vivo las ventanas de la devolución y del pago. */
 function boletaParaLaCuenta(b: CompraConBoleta): BoletaParaDevolver {
   return {
-    total: Number(b.total ?? 0),
+    total: b.sePaga,
     neto: Number(b.pagado ?? 0),
     aplicado: Number(b.aplicado ?? 0),
     aMano: Number(b.a_mano ?? 0),
@@ -807,11 +902,11 @@ function boletaParaLaCuenta(b: CompraConBoleta): BoletaParaDevolver {
 
 /**
  * Lo que falta facturar de una OC con boleta cuyas facturas la cubren en parte:
- * el total menos lo que facturan (o, si es más, lo que tomaron de la boleta: la
+ * lo que se paga de ella menos lo que facturan (o, si es más, lo que tomaron de la boleta: la
  * factura en otra moneda no se convierte, y cuenta lo que tomó al cambio).
  */
 function porFacturarDe(b: CompraConBoleta) {
-  return Math.max(redondear(Number(b.total ?? 0) - Math.max(Number(b.facturado ?? 0), Number(b.aplicado ?? 0))), 0)
+  return Math.max(redondear(b.llego - Math.max(Number(b.facturado ?? 0), Number(b.aplicado ?? 0))), 0)
 }
 
 /** Lo que la factura de la compra tomó al cambio de los pagos vigentes, sumado: la factura, y cuánto en cada moneda. */
@@ -1063,17 +1158,20 @@ function queQuedaAlAnular(b: CompraConBoleta, pagoId: string, m: CodigoMoneda): 
       otros.length > 0 ? ': tomará lo que quede pagado por la boleta' : ''
     }.`
   }
-  const total = Number(b.total ?? 0)
   const neto = redondear(Number(b.pagado ?? 0) - este)
   // Dada por pagada con menos, la base dice si lo seguiría sin este pago (`sin_completar_al_anular`):
   // el «Sí, queda pagada» que contaba con él deja de valer, o vale uno de antes (20270122100000).
   if (sinCompletarAlAnular(b, pagoId)) return 'La OC sigue pagada: otro de sus pagos la dio por cancelada.'
+  // Contra lo que se le debe: su total sin lo que no llegó (20270122100500).
+  if (b.sePaga <= 0) return b.llego > 0 ? 'Lo que llegó de la OC se devolvió: no queda debiendo.' : 'De la OC no llegó nada: no queda debiendo.'
   const marca = b.sin_completar ? b.pagos.find((p) => p.id === b.pago_que_cancela && p.id !== pagoId) : undefined
-  if (marca && neto < total) {
-    return `La OC vuelve a deber ${importeJunto(total - neto, m)}: el «Sí, queda pagada» del pago de ${importeJunto(Number(marca.monto), m)} contaba con este de ${importeJunto(este, m)} y deja de valer. Al registrar el pago bien, di otra vez si queda pagada.`
+  if (marca && neto < b.sePaga) {
+    return `La OC vuelve a deber ${importeJunto(b.sePaga - neto, m)}: el «Sí, queda pagada» del pago de ${importeJunto(Number(marca.monto), m)} contaba con este de ${importeJunto(este, m)} y deja de valer. Al registrar el pago bien, di otra vez si queda pagada.`
   }
-  if (otros.length > 0 && neto >= total) return 'La OC sigue pagada: sus otros pagos cubren el total.'
-  return `La OC vuelve a deber ${importeJunto(total - neto, m)}.`
+  if (otros.length > 0 && neto >= b.sePaga) {
+    return b.valeLoQueNoLlego > 0 ? 'La OC sigue pagada: sus otros pagos cubren lo que sí llegó.' : 'La OC sigue pagada: sus otros pagos cubren el total.'
+  }
+  return `La OC vuelve a deber ${importeJunto(b.sePaga - neto, m)}.`
 }
 
 /** El importe sin partirse entre renglones: «S/» y la cifra juntos. */
@@ -1121,6 +1219,94 @@ function noSeAnulaLaDevolucion(b: CompraConBoleta, monto: number, m: CodigoMoned
   const total = Number(b.total ?? 0)
   if (sinElla <= total) return null
   return `No se puede anular todavía: sin ella, lo pagado por la boleta (${moneda(sinElla, m)}) pasaría de su total (${moneda(total, m)}): para anularla, antes tienen que quedar registrados otros ${moneda(redondear(sinElla - total), m)} devueltos. Registra lo que el proveedor devolvió y todavía no está registrado y enseguida anula esta. Si no llega a esa cifra, se le pagó de más: no registres nada más todavía; pídele la diferencia y, cuando entre, registra lo que falte y enseguida anula esta. Si pregunta si la OC queda pagada, contesta cómo quedará después de anular esta.`
+}
+
+/**
+ * Lo que Logística dijo que ya no llega de la OC, con lo que vale: el total de la
+ * OC sigue siendo lo que se compró, y pagarlo entero es pagar lo que no llegó. Sin
+ * `vale` (se paga por su factura) solo dice qué no llegó.
+ */
+function LoQueNoSePaga({
+  noLlego,
+  vale,
+  devuelto = 0,
+  sePaga,
+  neto,
+  deMas,
+  cancelada,
+  registra = false,
+  aCuenta,
+  moneda: m,
+}: {
+  noLlego: NoLlego[] | undefined
+  vale: number
+  /** Va con boleta: lo que se le devolvió al proveedor y no repone, que tampoco se paga. */
+  devuelto?: number
+  /** El total de la OC sin lo que no llegó ni `devuelto`. */
+  sePaga: number
+  /** Lo pagado menos lo devuelto. */
+  neto: number
+  /** Lo que se pagó de lo que no llegó: no es `neto − sePaga` si el proveedor devolvió además lo que se le regresó. */
+  deMas: number
+  cancelada: boolean
+  /** Quien mira registra la devolución en esta misma fila. */
+  registra?: boolean
+  /**
+   * La OC con factura que se paga a cuenta (regla 24): lo pagado de más es un adelanto, y lo descuenta su
+   * próxima factura. `sobra` es lo que queda de él; `deOtras`, lo que ya descontó otra factura suya;
+   * `porSuFactura`, lo que de esta OC se pagó aparte, por su propia factura.
+   */
+  aCuenta?: { sobra: number; deOtras: number; porSuFactura: number }
+  moneda: CodigoMoneda
+}) {
+  if (!noLlego || noLlego.length === 0) return null
+  const porPagar = redondear(sePaga - neto)
+  const monto = (n: number) => <span className="tabular whitespace-nowrap">{moneda(n, m)}</span>
+  const sobra = aCuenta && aCuenta.sobra >= 1 ? aCuenta.sobra : 0
+  return (
+    <div className="mt-1 space-y-0.5" data-no-se-paga={vale > 0 ? vale : undefined}>
+      <YaNoLlegan noLlego={noLlego} />
+      {aCuenta && (sobra > 0 || (vale > 0 && deMas > 0)) ? (
+        <p className={sobra > 0 ? 'text-xs font-medium text-aviso' : 'text-xs text-texto-suave'} data-sobra-a-cuenta={sobra}>
+          {sePaga > 0 ? <>Lo que sí llegó vale {monto(sePaga)}</> : 'No llegó nada'}
+          {sobra > 0 && sePaga > 0 && aCuenta.porSuFactura > 0 && (
+            <>{aCuenta.porSuFactura >= sePaga ? ', que ya se pagó por su factura,' : <>, de los que {monto(aCuenta.porSuFactura)} ya se pagaron por su factura,</>}</>
+          )}{' '}
+          y se le pagaron {monto(neto)} a cuenta
+          {sobra > 0 ? (
+            <>
+              {aCuenta.deOtras > 0 && <>, de los que otra factura suya ya descontó {monto(aCuenta.deOtras)}</>}: los {monto(sobra)} que sobran los descuenta la primera
+              factura suya con saldo. Si te los devuelve, anula el pago y registra solo lo que quedó.
+            </>
+          ) : (
+            `: lo que sobraba ya se descontó de ${aCuenta.deOtras > 0 ? 'otra' : 'una'} factura suya.`
+          )}
+        </p>
+      ) : (
+        vale > 0 &&
+        (deMas > 0 ? (
+          <p className="text-xs font-medium text-peligro">
+            {devuelto > 0 ? <>Se pagaron {monto(deMas)} de más, por lo que no llegó o se devolvió</> : <>Se pagaron {monto(deMas)} de lo que no llegó</>}: pídele al
+            proveedor que los devuelva{registra && ' y regístralos con «Registrar devolución»'}.
+          </p>
+        ) : sePaga <= 0 ? (
+          <p className="text-xs text-texto-suave">{devuelto > 0 ? 'Lo que llegó de esta OC se devolvió: no se paga.' : 'No llegó nada de esta OC: no se paga.'}</p>
+        ) : porPagar <= 0 ? (
+          <p className="text-xs text-texto-suave">
+            Lo que no llegó vale {monto(vale)}
+            {devuelto > 0 && <> y lo que se devolvió, {monto(devuelto)}</>}. {devuelto > 0 ? 'Lo demás' : 'Lo que sí llegó'} ya está pagado.
+          </p>
+        ) : (
+          !cancelada && (
+            <p className="text-xs font-medium text-aviso">
+              Lo que no llegó vale {monto(vale)}
+              {devuelto > 0 && <> y lo que se devolvió, {monto(devuelto)}</>}. Por {devuelto > 0 ? 'lo demás' : 'lo que sí llegó'} falta pagar {monto(porPagar)}.
+            </p>
+          )
+        ))
+      )}
+    </div>
+  )
 }
 
 /** Una nota del proveedor con algo a favor que se puede descontar de una factura. */
@@ -1176,6 +1362,7 @@ function Factura({
   cajas,
   esperaBoleta,
   nombresOc,
+  noLlegan = null,
   aFavor = [],
   apruebaCompras = false,
   quienAprueba = 'Gerencia',
@@ -1203,6 +1390,8 @@ function Factura({
   /** Las áreas de quien mira: lo suyo dice «Te toca» (plan 11.2). */
   mias?: QuienLoTiene[]
   nombresOc: Map<string, string>
+  /** Lo que Logística dijo que ya no llega, por OC. */
+  noLlegan?: Map<string, NoLlego[]> | null
   /** Las notas del proveedor con algo a favor que se pueden descontar de esta factura. */
   aFavor?: NotaQueDescuenta[]
 }) {
@@ -1246,6 +1435,14 @@ function Factura({
   const faltaDeAnulados = saldo > 0 && registradoDespues < tomabaDeAnulados ? Math.min(redondear(tomabaDeAnulados - registradoDespues), saldo) : 0
   const mismoVoucher = tomasAnuladas.length > 1 ? 'esos mismos vouchers' : 'ese mismo voucher'
   const espera = saldo > 0 && esperaBoleta?.id ? esperaBoleta : null
+  // Lo que la factura cobra y no llegó: no se paga, lo baja la nota de crédito que consigue Contabilidad.
+  const cobraDeMas = Math.min(cobraLoQueNoLlego(control), Math.max(saldo, 0))
+  const sePaga = redondear(saldo - cobraDeMas)
+  // Si puede cobrarlo y no se sabe, se mira antes de pagarla: la línea del control dice por qué.
+  const revisar = saldo > 0 && hayQueRevisarLoQueNoLlego(control)
+  // Su propia nota de crédito baja lo que cobra: no es un pago de lo que sí llegó.
+  const yaPago = c.pagos.some((p) => !p.anulado_en && !(p.notaCredito && !p.notaCredito.deOtraFactura))
+  const loQueYaNoLlega = ordenes.flatMap((o) => noLlegan?.get(o.id) ?? [])
   const totalAFavor = redondear(aFavor.reduce((t, n) => t + n.aFavor, 0))
   // En la tarjeta enlaza a cada nota; dentro de la ventana de pago solo lo dice, porque el enlace quedaría detrás.
   const lineaAFavor = (enlazar: boolean) =>
@@ -1310,9 +1507,28 @@ function Factura({
               ))}
             </p>
           )}
-          {control && detalleDelControl(control, (n) => moneda(n, m)) && (
-            <p className={`text-xs ${control.control === 'NO_CALZA' ? 'text-aviso' : 'text-texto-suave'}`}>
-              {detalleDelControl(control, (n) => moneda(n, m))}
+          {control && detalleDelControl(control, (n, otra) => moneda(n, otra ? codigoMoneda(otra) : m)) && (
+            <p
+              className={`text-xs ${elControlAvisa(control) ? 'text-aviso' : 'text-texto-suave'} ${revisar ? 'font-medium' : ''}`}
+              data-factura-por-revisar={revisar ? (c.numero_documento ?? '') : undefined}
+            >
+              {detalleDelControl(control, (n, otra) => moneda(n, otra ? codigoMoneda(otra) : m))}
+            </p>
+          )}
+          <YaNoLlegan noLlego={loQueYaNoLlega} className="mt-1" />
+          {/* La que todavía no se puede pagar no dice cuánto pagar: el control ya dice cuánto cobra de lo que no llegó. */}
+          {cobraDeMas > 0 && !traba && !espera && !c.enEspera && (
+            <p className="text-xs font-medium text-aviso" data-factura-no-llego={c.numero_documento ?? ''}>
+              {sePaga > 0 ? (
+                <>
+                  Por lo que sí llegó {paga ? 'paga' : 'se pagan'} solo <span className="tabular whitespace-nowrap">{moneda(sePaga, m)}</span>: lo demás lo baja la nota de
+                  crédito.
+                </>
+              ) : yaPago ? (
+                <>Lo que sí llegó ya está pagado: {paga ? 'no pagues' : 'no se paga'} más mientras Contabilidad consigue la nota de crédito.</>
+              ) : (
+                <>Cobra solo lo que no llegó: {paga ? 'no la pagues' : 'no se paga'} mientras Contabilidad consigue la nota de crédito.</>
+              )}
             </p>
           )}
           <AvisosDelDetector avisos={avisos} />
@@ -1336,7 +1552,7 @@ function Factura({
         {/* Qué le falta para pagarla y de quién (plan 11.2). */}
         <LoQueFaltaDeLaFila
           mias={mias}
-          falta={faltaDeLaFactura({ saldo, enEspera: Boolean(c.enEspera), esperaLaBoleta: Boolean(espera), traba, aprueba: quienAprueba })}
+          falta={faltaDeLaFactura({ saldo, enEspera: Boolean(c.enEspera), esperaLaBoleta: Boolean(espera), traba, aprueba: quienAprueba, noLlego: cobraDeMas, revisar })}
         />
         <ParaPagar
           documentos={documentos}
@@ -1412,6 +1628,7 @@ function Factura({
             )}
           </p>
         ) : (
+          // El botón sigue aunque cobre lo que no llegó: el sistema avisa, y Tesorería decide con el proveedor.
           paga &&
           saldo > 0 &&
           c.id && (
@@ -1421,6 +1638,9 @@ function Factura({
               proveedor={c.proveedor ?? ''}
               hoy={hoy}
               saldo={saldo}
+              noLlego={cobraDeMas}
+              revisar={revisar}
+              yaPago={yaPago}
               codigoMoneda={m}
               cuentas={cuentasCaja}
               paraPagar={
@@ -1557,6 +1777,7 @@ function CompraConBoletaFila({
   descontables,
   cambios,
   mias = [],
+  noLlego,
 }: {
   compra: CompraConBoleta
   paga: boolean
@@ -1573,6 +1794,8 @@ function CompraConBoletaFila({
   cambios: Map<string, number | null>
   /** Las áreas de quien mira: lo suyo dice «Te toca» (plan 11.2). */
   mias?: QuienLoTiene[]
+  /** Lo que Logística dijo que ya no llega de ella. */
+  noLlego?: NoLlego[]
 }) {
   if (!b.id) return null
   const m = codigoMoneda(b.moneda)
@@ -1593,6 +1816,8 @@ function CompraConBoletaFila({
   const devolucionesVigentes = b.devoluciones.filter((d) => !d.anulado_en).length
   const aviso = avisoDelPago(b, vigentes.length, paga, m)
   const cobra = saldo > 0 && !enCamino && !conFactura
+  // Lo que no llegó, al precio de la OC. Con su factura, lo que se paga lo dice ella.
+  const valeLoQueNoLlego = !enCamino && !conFactura ? b.valeLoQueNoLlego : 0
   const deMas = Number(b.de_mas ?? 0)
   const falta = Number(b.factura_saldo ?? 0)
   const aOtras = Number(b.a_otras ?? 0)
@@ -1702,6 +1927,17 @@ function CompraConBoletaFila({
             </p>
           )}
           {b.sin_precio && <p className="text-xs text-aviso">{b.anexa} tiene que completar los precios antes del pago.</p>}
+          <LoQueNoSePaga
+            noLlego={noLlego}
+            vale={valeLoQueNoLlego}
+            devuelto={b.valeLoDevuelto}
+            sePaga={b.sePaga}
+            neto={neto}
+            deMas={deMas}
+            cancelada={Boolean(b.cancelada)}
+            registra={puedeDevolver}
+            moneda={m}
+          />
         </div>
         {/* La que espera su comprobante o ya tiene su factura no debe aquí: se paga por ella, con su IGV, en las facturas. */}
         <div className="sm:text-right">
@@ -1746,16 +1982,17 @@ function CompraConBoletaFila({
           ) : (
             <>
               <p className="tabular text-sm font-semibold text-texto">
-                {saldo > 0 && 'Saldo '}
-                <span className="whitespace-nowrap">{moneda(saldo > 0 ? saldo : (b.total ?? 0), m)}</span>
+                {saldo > 0 ? 'Saldo ' : valeLoQueNoLlego > 0 && b.sePaga > 0 ? (b.valeLoDevuelto > 0 ? 'Se paga ' : 'Lo que llegó ') : ''}
+                <span className="whitespace-nowrap">{moneda(saldo > 0 ? saldo : b.sePaga > 0 ? b.sePaga : (b.total ?? 0), m)}</span>
               </p>
               <p className="tabular text-xs text-texto-suave">
                 Total <span className="whitespace-nowrap">{moneda(b.total ?? 0, m)}</span>
-                {neto > 0 && saldo > 0 && (
+                {/* Con algo que no llegó, lo pagado se dice también cuando ya no se debe: no es el total de la OC. */}
+                {neto > 0 && (saldo > 0 || valeLoQueNoLlego > 0) && (
                   <>
                     {' · pagado '}
                     <span className="whitespace-nowrap">{moneda(neto, m)}</span>
-                    {parteDe(neto, b.total) !== null && ` · ${porcentaje(parteDe(neto, b.total))}`}
+                    {saldo > 0 && parteDe(neto, b.sePaga) !== null && ` · ${porcentaje(parteDe(neto, b.sePaga))}`}
                   </>
                 )}
                 {devuelto > 0 && (
@@ -1765,6 +2002,11 @@ function CompraConBoletaFila({
                   </>
                 )}
               </p>
+              {deMas > 0 && (
+                <p className="tabular text-xs font-medium text-peligro">
+                  Pagado de más <span className="whitespace-nowrap">{moneda(deMas, m)}</span>
+                </p>
+              )}
             </>
           )}
         </div>
@@ -1794,7 +2036,7 @@ function CompraConBoletaFila({
           monedaDocumento={m}
           sinCuentas={cobra ? sinCuentas(verCuentas, true) : null}
         />
-        {(paga && cobra && !b.sin_precio) || puedeDevolver || otraFactura || (pasa && deMas > 0) ? (
+        {(paga && cobra && !b.sin_precio) || puedeDevolver || otraFactura || (pasa && conFactura && deMas > 0) ? (
           <div className="flex flex-wrap items-center gap-2">
             {paga && cobra && !b.sin_precio && (
               <PagarCompra
@@ -1803,6 +2045,8 @@ function CompraConBoletaFila({
                 proveedor={b.proveedor ?? ''}
                 hoy={hoy}
                 saldo={saldo}
+                noLlego={valeLoQueNoLlego}
+                devuelto={b.valeLoDevuelto}
                 codigoMoneda={m}
                 cuentas={cuentasCaja}
                 paraPagar={<ParaPagar documentos={documentos} cuentas={b.cuentasProveedor} monedaDocumento={m} sinCuentas={sinCuentas(verCuentas, true)} />}
@@ -1834,7 +2078,8 @@ function CompraConBoletaFila({
                 principal={deMas > 0}
               />
             )}
-            {pasa && deMas > 0 && (
+            {/* Sin factura, lo pagado de más es lo que no llegó: solo se devuelve. */}
+            {pasa && conFactura && deMas > 0 && (
               <DescontarDeOtraFactura ordenCompraId={b.id} numero={nombre} proveedor={b.proveedor ?? ''} deMas={deMas} monedaOc={m} facturas={descontables ?? []} />
             )}
           </div>
@@ -2033,6 +2278,7 @@ function CompraACuentaFila({
   cuentasCaja,
   cajas,
   vence,
+  noLlego,
 }: {
   compra: CompraConFacturaACuenta
   /** Quien lleva la caja y la regla avisa: paga a cuenta. */
@@ -2046,6 +2292,8 @@ function CompraACuentaFila({
   cajas: Map<string, CajaDelPago> | undefined
   /** La de crédito: cuándo vence, como en «Compras a crédito sin comprobante». */
   vence: string | null
+  /** Lo que Logística dijo que ya no llega de ella. */
+  noLlego?: NoLlego[]
 }) {
   if (!c.id) return null
   const m = codigoMoneda(c.moneda)
@@ -2055,6 +2303,8 @@ function CompraACuentaFila({
   const facturado = Number(c.facturado ?? 0)
   // Lo que sus facturas parciales cubren se paga por ellas: a cuenta queda lo que falta facturar.
   const saldo = redondear(Math.max(c.por_pagar ?? total - pagado, 0))
+  const valeLoQueNoLlego = noLlego ? montosCompra(noLlego.map((n) => n.vale), true).total : 0
+  const sePaga = Math.max(redondear(total - valeLoQueNoLlego), 0)
   const varias = (c.facturas_parciales ?? '').includes(',')
   // Lo que sus facturas parciales todavía esperan de esta OC: lo toma primero el próximo pago a cuenta.
   const debe = Number(c.parciales_deben ?? 0)
@@ -2157,6 +2407,22 @@ function CompraACuentaFila({
             </p>
           )}
           {c.sin_precio && <p className="text-xs text-aviso">Logística tiene que completar los precios antes del pago.</p>}
+          <LoQueNoSePaga
+            noLlego={noLlego}
+            // Con facturas parciales lo que falta lo dicen ellas: solo se cuenta qué no llegó.
+            vale={c.facturas_parciales || c.factura_otra_moneda ? 0 : valeLoQueNoLlego}
+            sePaga={sePaga}
+            neto={pagado}
+            deMas={pagado - sePaga >= 1 ? redondear(pagado - sePaga) : 0}
+            cancelada={Boolean(c.cancelada)}
+            // De la factura de varias OC o en otra moneda no se sabe cuánto toca a esta.
+            aCuenta={{
+              sobra: c.factura_otra_moneda || c.factura_comun ? 0 : (noLlego?.[0]?.oc.sobraACuenta ?? 0),
+              deOtras: noLlego?.[0]?.oc.tomadoPorOtras ?? 0,
+              porSuFactura: noLlego?.[0]?.oc.pagadoPorSuFactura ?? 0,
+            }}
+            moneda={m}
+          />
           {c.siguio_motivo && (
             <p className="text-xs text-texto-suave" data-siguio>
               {c.siguio_puesto ?? 'Tesorería'} pagó sin esperar a Contabilidad

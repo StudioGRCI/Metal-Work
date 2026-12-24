@@ -145,7 +145,7 @@ reset role;
 -- La 1 va con factura; la 2 y la 3, con boleta.
 select pg_temp.como('comprador');
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id('oc' || n), pg_temp.id('rq'), array[n::smallint], pg_temp.id('proveedor'), null,
+select test.compra_de_un_rq(pg_temp.id('oc' || n), pg_temp.id('rq'), array[n::smallint], pg_temp.id('proveedor'), null,
   jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 100)),
   null, 'CONTADO', 0, 'PEN', n = 1)
   from generate_series(1, 3) n;

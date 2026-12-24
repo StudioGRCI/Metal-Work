@@ -40,6 +40,8 @@ export function ordenDeCompraParaFiltrar(
     plazo: { atrasada?: boolean | null } | undefined
     recorrido: readonly { situacion: string; espera?: string | null }[] | undefined
     observada: boolean
+    /** Lo que Logística dijo que ya no llega (`cierreDeLaCompra`): de la que no llegó nada no se espera comprobante. */
+    cierre?: 'PARTE' | 'TODO' | null
   },
 ): OrdenParaFiltrar {
   return {
@@ -47,7 +49,7 @@ export function ordenDeCompraParaFiltrar(
     espera: de.recorrido?.find((p) => p.situacion === 'AHORA')?.espera ?? null,
     atrasada: Boolean(de.plazo?.atrasada),
     observada: de.observada,
-    sinComprobante: !c.tiene_factura,
+    sinComprobante: !c.tiene_factura && de.cierre !== 'TODO',
     deRqa: compraSoloDeRqa(c.requerimientos),
   }
 }

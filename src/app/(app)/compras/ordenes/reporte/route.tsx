@@ -1,6 +1,7 @@
 import { renderToBuffer } from '@react-pdf/renderer'
 import { NextRequest, NextResponse } from 'next/server'
 
+import { loQueNoLlego } from '@/lib/datos/compras-incompletas'
 import { cargarOrdenesCompra, preciosAnterioresDeCompras, type OrdenCompraListada, type PrecioAnterior } from '@/lib/datos/logistica'
 import { plazosDeCompras } from '@/lib/datos/plazos-compras'
 import { recorridoDeOrdenesCompra } from '@/lib/datos/recorrido'
@@ -10,7 +11,7 @@ import { DocumentoReporte, type ReportePdf } from '@/lib/documentos/reporte-tabl
 import { generarReporteWord } from '@/lib/documentos/word-reporte'
 import { compraEnFiltros, esCompraDeOficina, filtrosEnPalabras, leerFiltrosDeCompras, TOPE_DE_LA_LISTA_DE_OC } from '@/lib/dominio/filtros-de-compras'
 import { filtroDeOrdenes, filtroDeOrdenesEnPalabras, ordenDeCompraParaFiltrar, pasaElFiltro, type FiltroDeOrdenes } from '@/lib/dominio/filtros-de-ordenes'
-import { sigueObservada, situacionCompra } from '@/lib/dominio/logistica'
+import { cierreDeLaCompra, sigueObservada, situacionCompra, validacionDeHoy } from '@/lib/dominio/logistica'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { condicionDePago } from '@/lib/dominio/proveedores'
 import { resumenDePrecios, resumenEnPalabras } from '@/lib/dominio/variacion-de-precio'
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
   // El filtro «ver» de la lista: quién la tiene o qué le falta.
   const pedido = filtroDeOrdenes(p.get('ver') ?? undefined)
   const ids = delPeriodo.map((c) => c.id)
-  const [plazos, recorridos] = await Promise.all([
+  const [plazos, recorridos, noLlegan] = await Promise.all([
     // «En qué va» dice lo mismo que la lista: la que se completó después de observada, completa.
     plazosDeCompras(ids).catch((e: unknown) => {
       console.error(e)
@@ -83,13 +84,18 @@ export async function GET(request: NextRequest) {
           return null
         })
       : null,
+    loQueNoLlego(ids).catch((e: unknown) => {
+      console.error(e)
+      return null
+    }),
   ])
   // Como en la lista: el que la base no dejó calcular no se aplica, y el reporte lo dice.
   const sinDatos: FiltroDeOrdenes[] = [...(recorridos ? [] : ['logistica' as const]), ...(plazos ? [] : ['atrasadas' as const, 'observadas' as const])]
   const ver = pedido && !sinDatos.includes(pedido) ? pedido : null
+  const cierreDe = (c: OrdenCompraListada) => cierreDeLaCompra(noLlegan?.get(c.id) ?? [], c.lineas)
   const compras = delPeriodo.filter((c) =>
     pasaElFiltro(
-      ordenDeCompraParaFiltrar(c, { plazo: plazos?.get(c.id), recorrido: recorridos?.get(c.id), observada: sigueObservada(c, Boolean(plazos?.get(c.id)?.completa_en)) }),
+      ordenDeCompraParaFiltrar(c, { plazo: plazos?.get(c.id), recorrido: recorridos?.get(c.id), observada: sigueObservada(c, Boolean(plazos?.get(c.id)?.completa_en)), cierre: cierreDe(c) }),
       ver,
     ),
   )
@@ -98,7 +104,12 @@ export async function GET(request: NextRequest) {
     console.error(e)
     return null
   })
-  const enQueVa = (c: OrdenCompraListada) => situacionCompra({ ...c, completa: Boolean(plazos?.get(c.id)?.completa_en) && !c.observada_entera }).etiqueta
+  // Sin saber qué cerró Logística, la observada se queda observada: no se dice que llegó completa.
+  const enQueVa = (c: OrdenCompraListada) =>
+    situacionCompra({
+      ...c,
+      validacion: noLlegan ? validacionDeHoy(c, Boolean(plazos?.get(c.id)?.completa_en), cierreDe(c)) : c.validacion,
+    }).etiqueta
   const precioDe = (c: OrdenCompraListada) => {
     if (!precios) return 'No se pudo comparar'
     const lineas: PrecioAnterior[] = precios.get(c.id) ?? []

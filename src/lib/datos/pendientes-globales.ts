@@ -1121,13 +1121,15 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
     let saldos: Promise<{ vencidas: number; resto: number }> | null = null
     const porPagar = () =>
       (saldos ??= (async () => {
-        const { data, error } = await todasLasFilas(
-          () => supabase.from('v_cuentas_pagar').select('id, saldo, fecha_vencimiento').gt('saldo', 0),
-          ['id'],
-        )
-        if (error) throw new Error('No se pudo consultar el pendiente.')
+        // La que solo cobra lo que no llegó (migración 20270122100500) espera la nota de crédito, no un pago.
+        const [{ data, error }, noLlego] = await Promise.all([
+          todasLasFilas(() => supabase.from('v_cuentas_pagar').select('id, saldo, fecha_vencimiento').gt('saldo', 0), ['id']),
+          supabase.rpc('facturas_que_solo_cobran_lo_que_no_llego'),
+        ])
+        if (error || noLlego.error) throw new Error('No se pudo consultar el pendiente.')
         // La que espera a Contabilidad o a Gerencia no se le pide a Tesorería, como en la cifra «Por pagar».
         const noSePagan = await facturasQueNoSePagan(data.flatMap((c) => (c.id ? [c.id] : [])))
+        for (const f of noLlego.data ?? []) if (f.adquisicion_id) noSePagan.add(f.adquisicion_id)
         const exigibles = data.filter((c) => !c.id || !noSePagan.has(c.id))
         const vencidas = exigibles.filter((c) => c.fecha_vencimiento && c.fecha_vencimiento < hoy).length
         return { vencidas, resto: exigibles.length - vencidas }
