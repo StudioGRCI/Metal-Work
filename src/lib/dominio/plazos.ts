@@ -40,12 +40,14 @@ export function dias(n: number): string {
 /**
  * El plazo en una insignia: atrasada, llegó tarde o a tiempo. `null` cuando no
  * hay nada que decir de él (sin fecha prometida, o todavía en plazo: eso lo
- * dice la fecha).
+ * dice la fecha). La cerrada porque el resto ya no viene no llegó a tiempo ni
+ * tarde: no llegó, y lo dice en qué va.
  */
-export function estadoDelPlazo(p: PlazoDeCompra | undefined, { servicio = false } = {}): { etiqueta: string; tono: Tono } | null {
+export function estadoDelPlazo(p: PlazoDeCompra | undefined, { servicio = false, cerrada = false } = {}): { etiqueta: string; tono: Tono } | null {
   if (!p || !p.esperada || p.dias_atraso == null) return null
   if (p.atrasada) return { etiqueta: `Atrasada ${dias(p.dias_atraso)}`, tono: 'peligro' }
   // Llegó todo: completa, o entero y solo falta que Almacén lo valide (esa espera no es del proveedor).
+  if (cerrada && p.completa_en) return null
   if (p.completa_en || (p.por_validar && !p.por_llegar?.length)) {
     const llego = servicio ? 'Volvió' : 'Llegó'
     return p.dias_atraso > 0
