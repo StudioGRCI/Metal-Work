@@ -21,6 +21,7 @@ import {
   type VistaDocumentacion as Vista,
 } from '@/lib/datos/documentacion-unidad'
 import { ACTIVIDAD, CLASE_DOCUMENTO, documentosQueFaltan, esActividad, esClaseDocumento, nombreDeLaUnidadDocumentada, PERMISOS_DOCUMENTACION, PERMISOS_QUE_SUBEN } from '@/lib/dominio/documentacion-unidad'
+import { PERMISOS_TRAMITES } from '@/lib/dominio/tramites'
 import { fecha, hoyLima } from '@/lib/format'
 import { exigirSesion, puede } from '@/lib/sesion'
 
@@ -40,6 +41,8 @@ const RUTA = '/tramites/documentacion'
 export default async function PaginaDocumentacion({ searchParams }: PageProps<'/tramites/documentacion'>) {
   const perfil = await exigirSesion()
   if (!puede(perfil, [...PERMISOS_DOCUMENTACION])) redirect('/sin-permiso')
+  // Contabilidad entra a la documentación y no a los trámites: su ruta no lleva a «Trámites», que la dejaba en «sin permiso».
+  const tramites = { titulo: 'Trámites', ...(puede(perfil, [...PERMISOS_TRAMITES]) && { ruta: '/tramites' }) }
   const registra = puede(perfil, 'tramites.gestionar')
   const sube = puede(perfil, [...PERMISOS_QUE_SUBEN])
   const params = await searchParams
@@ -65,7 +68,7 @@ export default async function PaginaDocumentacion({ searchParams }: PageProps<'/
             : `${conHoja} ${conHoja === 1 ? 'unidad con su hoja' : 'unidades con su hoja'}${hojas.length > conHoja ? ` y ${hojas.length - conHoja} con documentos sin hoja` : ''}.${!sube ? ' Solo consulta.' : ''}`
         }
         ayuda="La hoja «Datos para documentación de unidad» de cada unidad (placa, plaqueta, tarjeta y certificados): el cliente con su RUC o DNI, el producto, las medidas, los pesos, el VIN de 17 caracteres y si es de fabricación, de montaje o de modificación. Con ella van sus documentos: el DUA y la factura del chasis que entrega el cliente, el DNI y la vigencia de poder, el certificado de montaje, la tarjeta de propiedad y la factura de Metal Work, que sube Contabilidad. De aquí sale el reporte trimestral de PRODUCE. Un documento no se borra: se retira con su motivo."
-        migas={[{ titulo: 'Trámites', ruta: '/tramites' }, { titulo: 'Documentación de unidades' }]}
+        migas={[tramites, { titulo: 'Documentación de unidades' }]}
         acciones={
           <>
             {sube && <AbrirUnidad unidades={unidades} registra={registra} />}

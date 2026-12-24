@@ -1,4 +1,4 @@
-import { Download, X } from 'lucide-react'
+import { Download } from 'lucide-react'
 import Link from 'next/link'
 import { Fragment } from 'react'
 
@@ -10,7 +10,6 @@ import { PastillaFiltro } from '@/components/estructura/pastilla-filtro'
 import { TituloConAyuda } from '@/components/estructura/titulo-con-ayuda'
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
-import { EnlaceBoton } from '@/components/ui/enlace-boton'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { SeccionDesplegable } from '@/components/ui/seccion-desplegable'
 import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabla'
@@ -38,6 +37,7 @@ import { DevolverAlProveedor, EsperanReposicion } from './devolucion-proveedor'
 import { FiltroMaterial } from './filtro-material'
 import { IrALaConsulta } from './ir-a-la-consulta'
 import { NuevoIngreso } from './ingreso'
+import { Limpiar } from './limpiar'
 import { SalidasPorCerrar } from './por-cerrar'
 import { BandejaPorRevisar } from './por-revisar'
 import { BandejaPorValidar } from './por-validar'
@@ -459,12 +459,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
             </Campo>
             <div className="flex items-center gap-3">
               <Boton type="submit">Ver</Boton>
-              {hayFiltros && (
-                <EnlaceBoton href="/almacen/kardex" variante="fantasma" className="px-3">
-                  <X aria-hidden className="size-3.5" />
-                  Limpiar
-                </EnlaceBoton>
-              )}
+              {hayFiltros && <Limpiar ruta="/almacen/kardex" campo="k-material" />}
             </div>
           </form>
           <PastillaFiltro
