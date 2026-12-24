@@ -182,7 +182,7 @@ export default async function PaginaControlDeCompras({ searchParams }: PageProps
       <EncabezadoPagina
         titulo="Control de compras"
         descripcion={vista === 'dia' ? fechaLarga(dia) : 'Lo que falta recibir, de cualquier día'}
-        ayuda="Sale solo de cada OC y OS que emite Logística: lo que se compró, el proveedor, a qué código interno va (o «STOCK»), el peso (si Logística programó su recojo) y el monto con IGV. «Material» dice si llegó y Almacén lo verificó. En «Almacén recibió» se anotan las facturas y la guía que trae el proveedor, si el producto es local o enviado por agencia, y la compra de caja chica que no lleva comprobante; en «Comprobante en el sistema», el de la OC que registró Contabilidad o el que se adjuntó a la OS, y cuál falta si Almacén anotó varios. Las OC rechazadas o anuladas no salen."
+        ayuda="Sale solo de cada OC y OS que emite Logística: lo que se compró, el proveedor, a qué código interno va (o «STOCK»), el peso (si Logística programó su recojo) y el total, con IGV si lo lleva. «Material» dice si llegó y Almacén lo verificó. En «Almacén recibió» se anotan las facturas y la guía que trae el proveedor, si el producto es local o enviado por agencia, y la compra de caja chica que no lleva comprobante; en «Comprobante en el sistema», el de la OC que registró Contabilidad o el que se adjuntó a la OS, y cuál falta si Almacén anotó varios. Las OC rechazadas o anuladas no salen."
         migas={[{ titulo: 'Almacén' }, { titulo: 'Control de compras' }]}
         acciones={
           <a

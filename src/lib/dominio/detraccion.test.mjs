@@ -7,10 +7,10 @@ registerHooks({
   resolve: (ruta, contexto, siguiente) =>
     siguiente(ruta.startsWith('@/') ? new URL(`../../${ruta.slice(2)}.ts`, import.meta.url).href : ruta, contexto),
 })
-const { diaDelCambio, resumenDetraccion, trasElPagoDelServicio } = await import('./detraccion.ts')
+const { diaDelCambio, porQueNoLlevaIgv, resumenDetraccion, trasElPagoDelServicio } = await import('./detraccion.ts')
 
 const os = (mas = {}) => ({
-  afecta: true, codigo: '025', descripcion: 'Fabricación por encargo', porcentaje: 10, minimo: 700, motivo: null,
+  lleva_igv: true, afecta: true, codigo: '025', descripcion: 'Fabricación por encargo', porcentaje: 10, minimo: 700, motivo: null,
   total_con_igv_pen: 4484, monto: 448, dia_del_cambio: '2026-11-23', ...mas,
 })
 
@@ -51,6 +51,30 @@ test('la OS en otra moneda dice con el tipo de cambio de qué día va su detracc
   assert.doesNotMatch(conOtra, /la fecha de su factura/)
   // La que no pasa del mínimo también lo dice: con otro cambio puede pasar.
   assert.match(resumenDetraccion(os({ monto: null, origen_del_cambio: 'SIN_FACTURA', ...elDia })).detalle, /falta su factura$/)
+})
+
+test('la que no lleva IGV dice que tampoco lleva detracción, sin hablar del 18 % ni del tipo de cambio', () => {
+  // Como la deja la base: no afecta, con su motivo automático y el total igual al monto.
+  const sin = os({ lleva_igv: false, afecta: false, codigo: null, descripcion: null, porcentaje: null, minimo: null, motivo: 'La orden no lleva IGV.', total_con_igv_pen: 380, monto: null })
+  assert.deepEqual(resumenDetraccion(sin), { texto: 'No lleva IGV ni detracción', detalle: null, tono: 'neutro' })
+  assert.deepEqual(resumenDetraccion({ ...sin, origen_del_cambio: 'SIN_FACTURA', cambio_registrado_el: '2026-11-22' }).detalle, null)
+  // Se le quitó después de aprobada: su total ya no es el que vio Gerencia.
+  assert.match(resumenDetraccion({ ...sin, aprobada_con_igv: true }).detalle, /^Gerencia la aprobó con IGV; Logística se lo quitó después\.$/)
+  assert.equal(resumenDetraccion({ ...sin, aprobada_con_igv: false }).detalle, null)
+  // Con IGV y no sujeta, el porqué sigue siendo el que escribió Logística.
+  assert.deepEqual(resumenDetraccion({ ...sin, lleva_igv: true, motivo: 'SUNAT no le pone detracción' }), { texto: 'No sujeta a detracción', detalle: 'SUNAT no le pone detracción', tono: 'neutro' })
+})
+
+test('a quien no puede marcar el IGV se le dice una salida que existe', () => {
+  const caso = (o) => porQueNoLlevaIgv({ aprobadaSinIgv: false, conforme: false, conPagos: false, fija: false, ...o })
+  // La que aprobó con IGV, o que Gerencia todavía no mira: Logística tiene la casilla.
+  assert.match(caso({}), /Logística lo marca aquí\.$/)
+  assert.match(caso({ conforme: true, conPagos: true, fija: true }), /Tesorería anula primero sus pagos, y después Logística lo marca aquí\.$/)
+  // La que aprobó sin IGV nunca dice «lo marca aquí»: la base no la deja.
+  assert.match(caso({ aprobadaSinIgv: true }), /Si el proveedor cobra IGV, Logística la anula y emite otra\.$/)
+  assert.match(caso({ aprobadaSinIgv: true, conPagos: true, fija: true }), /Tesorería anula primero sus pagos, y después Logística anula la orden y emite otra\.$/)
+  // Conforme ya no se anula.
+  assert.match(caso({ aprobadaSinIgv: true, conforme: true, conPagos: true }), /ya no cambia\. Si el proveedor cobró el IGV, Logística emite otra orden por la diferencia\.$/)
 })
 
 test('la OS en soles, y Aprobación, que no lee los documentos, no hablan de tipo de cambio', () => {

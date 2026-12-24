@@ -540,7 +540,11 @@ async function pagarACuenta(ancho, oc) {
     (si) => si === true,
   )
   comprobar(anulado === true, 'el pago a cuenta queda anulado en la base')
-  const aviso = limpio(await tes.locator('[role="status"]').allInnerTexts().then((x) => x.join(' ')))
+  // La base lo tiene antes que la pantalla: se espera a que lo diga.
+  const aviso = await hasta(
+    async () => limpio((await tes.locator('[role="status"]').allInnerTexts()).join(' ')),
+    (texto) => /Pago a cuenta anulado/.test(texto),
+  )
   comprobar(/Pago a cuenta anulado/.test(aviso), `y la pantalla lo dice: «${aviso.slice(0, 200)}»`)
   // Sin ese pago, la parcial vuelve a esperar sus S/ 40 de la OC, y la fila lo dice con la cifra.
   await ir(tes, '/tesoreria/por-pagar')

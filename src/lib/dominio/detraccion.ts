@@ -29,6 +29,13 @@ export function calcularDetraccion(montoSinIgvPen: number | null, porcentaje: nu
 }
 
 export type DetraccionDeServicio = {
+  /** Lo marca Logística (migración 20270129100000). Sin IGV, el total es el monto y no hay detracción. */
+  lleva_igv: boolean
+  /**
+   * Con qué IGV la aprobó Gerencia. La que aprobó sin él no pasa a llevarlo: costaría más de lo que
+   * aprobó. Null: todavía no decide, o es de antes, cuando todas lo llevaban.
+   */
+  aprobada_con_igv?: boolean | null
   afecta: boolean | null
   codigo: string | null
   descripcion: string | null
@@ -129,6 +136,11 @@ function conQueCambio(d: DetraccionDeServicio): string {
 
 /** Lo que la OS dice de su detracción, en una línea y su detalle. */
 export function resumenDetraccion(d: DetraccionDeServicio): { texto: string; detalle: string | null; tono: Tono } {
+  // La caja chica sin comprobante, el RUS, el recibo por honorarios: el porqué que guarda la base dice lo mismo.
+  // Si se le quitó después de aprobada, se dice: su total ya no es el que vio Gerencia.
+  if (!d.lleva_igv) {
+    return { texto: 'No lleva IGV ni detracción', detalle: d.aprobada_con_igv ? 'Gerencia la aprobó con IGV; Logística se lo quitó después.' : null, tono: 'neutro' }
+  }
   if (d.afecta === null) {
     return { texto: 'Detracción sin definir', detalle: 'Logística tiene que decir si lleva detracción.', tono: 'aviso' }
   }
@@ -161,6 +173,22 @@ export function resumenDetraccion(d: DetraccionDeServicio): { texto: string; det
     detalle: `${tipo} · sobre ${moneda(d.total_con_igv_pen)} con IGV (IGV ${moneda(igv)}) · al proveedor ${moneda(alProveedor)} · ${pct(parteDe(alProveedor, d.total_con_igv_pen))}${conQueCambio(d)}`,
     tono: 'info',
   }
+}
+
+/**
+ * La orden que no lleva IGV, para quien no puede marcarlo: por qué no, y qué se hace si el proveedor sí
+ * lo cobra. Cada caso tiene su salida: la conforme ya no se anula, y la que tiene pagos, no todavía.
+ */
+export function porQueNoLlevaIgv(o: { aprobadaSinIgv: boolean; conforme: boolean; conPagos: boolean; fija: boolean }): string {
+  const no = 'La orden no lleva IGV, y por eso tampoco detracción.'
+  if (o.aprobadaSinIgv && o.conforme) {
+    return `${no} Gerencia la aprobó así y ya está conforme: ya no cambia. Si el proveedor cobró el IGV, Logística emite otra orden por la diferencia.`
+  }
+  if (o.aprobadaSinIgv) {
+    return `${no} Gerencia la aprobó así. Si el proveedor cobra IGV, ${o.conPagos ? 'Tesorería anula primero sus pagos, y después Logística anula la orden y emite otra' : 'Logística la anula y emite otra'}.`
+  }
+  if (o.fija) return `${no} Tesorería ya la pagó: si está mal, Tesorería anula primero sus pagos, y después Logística lo marca aquí.`
+  return `${no} Si el proveedor sí cobra IGV, Logística lo marca aquí.`
 }
 
 /**

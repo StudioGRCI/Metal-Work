@@ -586,11 +586,13 @@ export async function cargarTiposDetraccion(): Promise<TipoDetraccion[]> {
 
 /** La detracción tal como la guarda y la calcula la base. */
 export const COLUMNAS_DETRACCION =
-  'id, codigo_interno, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, creado_en, fecha_cambio, moneda'
+  'id, codigo_interno, lleva_igv, aprobada_con_igv, detraccion_afecta, detraccion_codigo, detraccion_porcentaje, detraccion_minimo, detraccion_motivo, total_con_igv_pen, detraccion_monto, creado_en, fecha_cambio, moneda'
 
 type FilaDetraccion = {
   id: string
   codigo_interno: string | null
+  lleva_igv: boolean
+  aprobada_con_igv: boolean | null
   detraccion_afecta: boolean | null
   detraccion_codigo: string | null
   detraccion_porcentaje: number | null
@@ -604,6 +606,7 @@ type FilaDetraccion = {
 }
 
 const SIN_DEFINIR: DetraccionDeServicio = {
+  lleva_igv: true,
   afecta: null,
   codigo: null,
   descripcion: null,
@@ -657,6 +660,8 @@ export function detraccionDeFila(
   if (!f) return SIN_DEFINIR
   const numeroONulo = (v: number | null) => (v === null ? null : Number(v))
   return {
+    lleva_igv: f.lleva_igv,
+    aprobada_con_igv: f.aprobada_con_igv,
     afecta: f.detraccion_afecta,
     codigo: f.detraccion_codigo,
     descripcion: tipos.find((t) => t.codigo === f.detraccion_codigo)?.descripcion ?? null,
@@ -679,8 +684,9 @@ export function detraccionDeFila(
  * `corregir_orden_servicio` (migración 20270104100000), que son las que mandan:
  * si no se pudo leer, la ventana sale como siempre y responde la base.
  */
-async function pagadoDeServicios(ids: string[]): Promise<Map<string, Pick<OrdenServicioListada, 'pagada' | 'detraccion_fija'>>> {
-  const mapa = new Map<string, Pick<OrdenServicioListada, 'pagada' | 'detraccion_fija'>>()
+type PagadoDelServicio = Pick<OrdenServicioListada, 'pagada' | 'detraccion_fija'> & { alProveedor: number }
+async function pagadoDeServicios(ids: string[]): Promise<Map<string, PagadoDelServicio>> {
+  const mapa = new Map<string, PagadoDelServicio>()
   if (ids.length === 0) return mapa
   const supabase = await createClient()
   const tandas = Array.from({ length: Math.ceil(ids.length / 150) }, (_, i) => ids.slice(i * 150, i * 150 + 150))
@@ -688,7 +694,7 @@ async function pagadoDeServicios(ids: string[]): Promise<Map<string, Pick<OrdenS
     tandas.map(async (tanda) => {
       const { data, error } = await supabase
         .from('pagos_orden_servicio')
-        .select('orden_servicio_id, destino, cancela')
+        .select('orden_servicio_id, destino, cancela, monto')
         .in('orden_servicio_id', tanda)
         .is('anulado_en', null)
       if (error) console.error('No se pudieron leer los pagos de las órdenes de servicio:', error.message)
@@ -697,11 +703,18 @@ async function pagadoDeServicios(ids: string[]): Promise<Map<string, Pick<OrdenS
         mapa.set(p.orden_servicio_id, {
           pagada: p.cancela || antes?.pagada === 'TODA' ? 'TODA' : 'PARTE',
           detraccion_fija: p.cancela || p.destino === 'DETRACCION' || antes?.detraccion_fija === true,
+          alProveedor: Math.round(((antes?.alProveedor ?? 0) + (p.destino === 'PROVEEDOR' ? Number(p.monto) : 0)) * 100) / 100,
         })
       }
     }),
   )
   return mapa
+}
+
+/** Sin IGV no hay detracción que esperar: con su monto cobrado está pagada, aunque fuera a cuenta (`servicio_pagado`). */
+function pagadaDe(pago: PagadoDelServicio | undefined, llevaIgv: boolean, monto: number): OrdenServicioListada['pagada'] {
+  if (!pago) return 'NADA'
+  return !llevaIgv && pago.alProveedor >= monto ? 'TODA' : pago.pagada
 }
 
 /**
@@ -757,7 +770,7 @@ export async function cargarOrdenesServicio(): Promise<OrdenServicioListada[]> {
     documentos: documentos.get(s.id ?? '') ?? [],
     control: control ? (control.get(s.id ?? '') ?? null) : null,
     cuenta: cuentaParaLaMoneda(cuentas.get(porId.get(s.id ?? '')?.proveedor_id ?? ''), s.moneda),
-    pagada: pagadas.get(s.id ?? '')?.pagada ?? 'NADA',
+    pagada: pagadaDe(pagadas.get(s.id ?? ''), porId.get(s.id ?? '')?.lleva_igv ?? true, Number(s.monto ?? 0)),
     detraccion_fija: pagadas.get(s.id ?? '')?.detraccion_fija ?? false,
   }))
 }
