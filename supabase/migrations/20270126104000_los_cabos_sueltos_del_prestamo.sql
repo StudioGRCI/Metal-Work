@@ -28,7 +28,8 @@
 -- =============================================================================
 
 -- 0. Cambia una parte de una función, solo si es la que conoce el repositorio ----------------------
--- Cada cambio pone algo que antes no estaba: si ya está todo, no hace nada.
+-- Cada cambio pone algo que antes no estaba: si ya está todo, no hace nada. Sin huella conocida (otra
+-- migración cambia otra parte de la misma función, antes o después), basta que cada parte esté una sola vez.
 create or replace function pg_temp.cambiar(p_firma text, p_conocida text, p_cambios text[]) returns void language plpgsql as $$
 declare
   v_oid regprocedure := to_regprocedure('public.' || p_firma);
@@ -42,11 +43,11 @@ begin
     v_hecho := v_hecho and position(p_cambios[i][2] in v_def) > 0;
   end loop;
   if v_hecho then return; end if;
-  if md5((select replace(p.prosrc, E'\r', '') from pg_proc p where p.oid = v_oid)) <> p_conocida then
+  if p_conocida is not null and md5((select replace(p.prosrc, E'\r', '') from pg_proc p where p.oid = v_oid)) <> p_conocida then
     raise exception 'La función % no es la que conoce el repositorio (se cambió a mano): no se reemplaza. Avisa antes de seguir.', p_firma;
   end if;
   for i in 1 .. array_length(p_cambios, 1) loop
-    if position(p_cambios[i][1] in v_def) = 0 then raise exception 'No se encontró en % lo que había que cambiar (%).', p_firma, i; end if;
+    if array_length(string_to_array(v_def, p_cambios[i][1]), 1) <> 2 then raise exception 'No se encontró en %, una sola vez, lo que había que cambiar (%).', p_firma, i; end if;
     v_def := replace(v_def, p_cambios[i][1], p_cambios[i][2]);
   end loop;
   execute v_def;
@@ -267,7 +268,8 @@ $t$, $t$    perform public.avisar_que_volvio_lo_prestado(v_p.lineas);
 $t$]]);
 
 -- 4. Lo prestado de cada insumo, para el requerimiento ---------------------------------------------
-select pg_temp.cambiar('rq_marcar_listo_en_almacen(uuid,text)', '11c71fc86070b1de0f897c904840ed94', array[
+-- Sin huella: la 20270122120000 (el insumo comprado a medias) le agrega otra parte.
+select pg_temp.cambiar('rq_marcar_listo_en_almacen(uuid,text)', null, array[
   array[$t$  select nombre into v_area from public.areas where id = v_rq.area_id;
 $t$, $t$  -- Con todo lo suyo prestado a otro código no hay nada que recoger, y no se dice que lo recojan
   -- (20270126104000). Marcarlo listo sirve para entregarlo con faltante, si ya no hace falta.
