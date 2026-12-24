@@ -669,7 +669,8 @@ writeFileSync(
     // En el teléfono, la fila no se parte: el título corto y el importe en una línea.
     const tel = await entrar(CUENTAS[puesto], { width: 390, height: 844 })
     await ir(tel.pagina, `${BASE}${ruta}`)
-    const importe = tel.pagina.locator(`tr[data-compra="${oc5}"] td span.whitespace-nowrap`).first()
+    // La última columna: la insignia de la situación, desde el PR 463, se parte a propósito en el teléfono.
+    const importe = tel.pagina.locator(`tr[data-compra="${oc5}"] td:last-child span.whitespace-nowrap`).first()
     const alto = await importe.evaluate((e) => e.getBoundingClientRect().height).catch(() => 0)
     const px = await ancho(tel.pagina)
     comprobar(alto > 0 && alto < 24 && px <= 390, `${puesto}: a 390 px el importe va en una línea (${Math.round(alto)} px de alto) y la página no se ensancha (${px} px)`)
