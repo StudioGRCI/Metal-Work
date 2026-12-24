@@ -1239,6 +1239,7 @@ function LoQueNoSePaga({
   cancelada,
   registra = false,
   aCuenta,
+  falta,
   moneda: m,
 }: {
   noLlego: NoLlego[] | undefined
@@ -1260,10 +1261,17 @@ function LoQueNoSePaga({
    * `porSuFactura`, lo que de esta OC se pagó aparte, por su propia factura.
    */
   aCuenta?: { sobra: number; deOtras: number; porSuFactura: number }
+  /**
+   * Lo que de verdad falta pagar de lo que llegó, si la fila lo sabe por la base (la de a cuenta:
+   * `lo_que_falta_pagar_de_las_compras`). Sin él se cuenta `sePaga − neto`, que da por pagado también lo que otra
+   * factura del proveedor se descontó de lo pagado a cuenta: la fila decía a la vez «Falta pagar S/ 50.00» arriba
+   * y «Lo que sí llegó ya está pagado» aquí.
+   */
+  falta?: number
   moneda: CodigoMoneda
 }) {
   if (!noLlego || noLlego.length === 0) return null
-  const porPagar = redondear(sePaga - neto)
+  const porPagar = falta ?? redondear(sePaga - neto)
   const monto = (n: number) => <span className="tabular whitespace-nowrap">{moneda(n, m)}</span>
   const sobra = aCuenta && aCuenta.sobra >= 1 ? aCuenta.sobra : 0
   return (
@@ -1282,7 +1290,11 @@ function LoQueNoSePaga({
               factura suya con saldo. Si te los devuelve, anula el pago y registra solo lo que quedó.
             </>
           ) : (
-            `: lo que sobraba ya se descontó de ${aCuenta.deOtras > 0 ? 'otra' : 'una'} factura suya.`
+            <>
+              : lo que sobraba ya se descontó de {aCuenta.deOtras > 0 ? 'otra' : 'una'} factura suya.
+              {/* Si esa factura se llevó más de lo que sobraba, lo que llegó no quedó cubierto: falta por su factura. */}
+              {falta !== undefined && falta > 0 && <> Por lo que sí llegó falta pagar {monto(falta)}, por su factura.</>}
+            </>
           )}
         </p>
       ) : (
@@ -1300,10 +1312,13 @@ function LoQueNoSePaga({
             {devuelto > 0 && <> y lo que se devolvió, {monto(devuelto)}</>}. {devuelto > 0 ? 'Lo demás' : 'Lo que sí llegó'} ya está pagado.
           </p>
         ) : (
-          !cancelada && (
+          // Pagada a cuenta hasta su tope y con lo que otra factura se llevó: eso sigue faltando, por su factura.
+          (!cancelada || falta !== undefined) && (
             <p className="text-xs font-medium text-aviso">
               Lo que no llegó vale {monto(vale)}
-              {devuelto > 0 && <> y lo que se devolvió, {monto(devuelto)}</>}. Por {devuelto > 0 ? 'lo demás' : 'lo que sí llegó'} falta pagar {monto(porPagar)}.
+              {devuelto > 0 && <> y lo que se devolvió, {monto(devuelto)}</>}. Por {devuelto > 0 ? 'lo demás' : 'lo que sí llegó'} falta pagar {monto(porPagar)}
+              {/* Pagada a cuenta hasta su tope: lo que falta ya no se paga a cuenta. */}
+              {cancelada ? ', por su factura.' : '.'}
             </p>
           )
         ))
@@ -2377,7 +2392,7 @@ function CompraACuentaFila({
               <Insignia tono="aviso">Falta por su factura</Insignia>
             ) : c.cancelada ? (
               <Insignia tono="exito">Pagada a cuenta</Insignia>
-            ) : pagado > 0 && falta < total - 0.005 ? (
+            ) : pagado > 0 && falta < sePaga - 0.005 ? (
               <Insignia tono="aviso">Pagada en parte</Insignia>
             ) : null}
             {c.sin_precio && <Insignia tono="aviso">Líneas sin precio</Insignia>}
@@ -2485,6 +2500,8 @@ function CompraACuentaFila({
               deOtras: noLlego?.[0]?.oc.tomadoPorOtras ?? 0,
               porSuFactura: noLlego?.[0]?.oc.pagadoPorSuFactura ?? 0,
             }}
+            // La misma cifra que la cabecera, de la base: cuenta lo que otra factura se llevó de lo pagado a cuenta.
+            falta={c.falta === null ? undefined : falta}
             moneda={m}
           />
           {c.siguio_motivo && (
