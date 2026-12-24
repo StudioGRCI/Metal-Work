@@ -124,7 +124,7 @@ export default async function PaginaPersonalRRHH({ searchParams }: PageProps<'/r
               {/* La cuenta bancaria la lee solo RR. HH. (migración 20261126620000); el administrador ve el sueldo. */}
               {/* Desde 1280: entre 1024 y 1279 le quitaba a la persona su ancho (115 px); ahí la cuenta va bajo el nombre. */}
               {ve && <TH className="hidden xl:table-cell">{gestiona ? 'Cuenta' : 'Sueldo y costo'}</TH>}
-              <TH>Estado</TH>
+              <TH>Planilla</TH>
               {gestiona && (
                 // Su ancho, para que «Corregir» y «Dar de baja» vayan en un renglón.
                 <TH className="text-right md:w-64">
@@ -201,9 +201,13 @@ function FilaTrabajador({
   return (
     <TR className={t.activo ? undefined : 'opacity-60'}>
       <TD className="align-top">
-        <Link href={`/rrhh/personal/${t.id}`} className="inline-flex min-h-11 items-center font-semibold text-acento underline-offset-2 hover:underline sm:min-h-0" data-hoja={t.id}>
-          {t.apellidos}, {t.nombres}
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <Link href={`/rrhh/personal/${t.id}`} className="inline-flex min-h-11 items-center font-semibold text-acento underline-offset-2 hover:underline sm:min-h-0" data-hoja={t.id}>
+            {t.apellidos}, {t.nombres}
+          </Link>
+          {/* Solo la excepción lleva insignia: «Activo» salía en verde en todas las fichas. */}
+          {!t.activo && <Insignia tono="neutro">De baja</Insignia>}
+        </div>
         {t.dni && <p className="tabular text-xs text-texto-suave">DNI {t.dni}</p>}
         {(t.cargo || t.area) && (
           <p className="text-xs text-texto">
@@ -288,9 +292,8 @@ function FilaTrabajador({
           </p>
         </TD>
       )}
-      <TD className="align-top" data-rotulo="Estado">
-        {t.activo ? <Insignia tono="exito">Activo</Insignia> : <Insignia tono="neutro">De baja</Insignia>}
-        <p className="mt-1 text-xs text-texto-suave" data-planilla={t.planilla}>
+      <TD className="align-top">
+        <p className="text-xs text-texto-suave" data-planilla={t.planilla}>
           {t.planilla === 'ADMINISTRATIVA' ? 'Planilla administrativa' : 'Planilla de taller'}
         </p>
         <p className="tabular mt-1 text-xs text-texto-suave">

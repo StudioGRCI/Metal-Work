@@ -184,6 +184,7 @@ if (SOLO !== 'salida') {
   await pagina.goto(`${BASE}/carrocerias`, { waitUntil: 'networkidle' })
 
   await fila.getByRole('button', { name: 'Desactivar' }).click()
+  await pagina.getByRole('button', { name: 'Sí, desactivar' }).click()
   for (let i = 0; i < 30 && (await deLaCarroceria()).activo; i++) await pagina.waitForTimeout(500)
   const desactivada = await deLaCarroceria()
   comprobar(!desactivada.activo && desactivada.codigo === CODIGO, `desactivada por Ventas, conserva su código (${desactivada.codigo})`)

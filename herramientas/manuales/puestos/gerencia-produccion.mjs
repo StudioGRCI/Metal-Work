@@ -44,7 +44,7 @@ const puesto = {
       titulo: 'Dar el visto al reporte diario',
       cuando: 'Cada día, cuando los supervisores reportan.',
       pasos: [
-        'Entra a **Reporte diario** y filtra «Falta Gerencia».',
+        'Entra a **Reporte diario**: los que esperan el tuyo van arriba, en «Esperan tu visto».',
         'Abre cada reporte: los trabajos con su avance, el personal con sus horas, las fotos y lo que se hará el día siguiente. Con [[Descargar PDF]] lo tienes en el formato de la empresa.',
         'Toca «Dar visto bueno», u «Observar» y escribe lo que falta para que el supervisor lo corrija.',
         'Si Gerencia General ya dio el visto, la pantalla dice de quién es y no lo cambia. Con el de RR. HH., las horas pasan a la planilla diaria.',
@@ -55,7 +55,7 @@ const puesto = {
       cuando: 'Para saber cómo va cada unidad.',
       pasos: [
         'En **Seguimiento por código**, busca el código interno: ves sus etapas con su avance, la lista de materiales contra lo comprado y lo salido del almacén, los planos de cada área, su Cotización aprobada y su ficha técnica.',
-        'En **Tiempos de entrega**, el semáforo: rojo si una etapa o la entrega ya venció, ámbar si vence pronto o si el término pasa la entrega, verde si va a tiempo.',
+        'En **Tiempos de entrega**, el semáforo: rojo si una etapa o la entrega ya venció, ámbar si vence pronto o si el término pasa la entrega, verde si va a tiempo. «Sin etapas» es el código que Recursos Humanos todavía no reparte.',
       ],
       captura: { ruta: '/seguimiento/codigo?codigo=VPP_CM_N3_10_26/41', pie: 'Un código en el seguimiento: arriba sus secciones; debajo, cada etapa con su plazo y su avance.' },
     },

@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { esPlacaRepetida, placaRepetida } from './unidades.ts'
+import { esPlacaRepetida, placaConGuion, placaRepetida } from './unidades.ts'
+
+test('la placa pegada lleva su guion, y lo demás queda como está', () => {
+  assert.equal(placaConGuion('V2G841'), 'V2G-841')
+  assert.equal(placaConGuion(' ABC123 '), 'ABC-123')
+  assert.equal(placaConGuion('F3P-772'), 'F3P-772')
+  // De moto, corta, larga o con otra forma: no se inventa dónde va el guion.
+  for (const otra of ['1234AB', 'AB123', 'ABCD123', 'ABCDEF', '123456', 'SIN PLACA', '']) assert.equal(placaConGuion(otra), otra)
+})
 
 // La placa repetida en el mismo cliente dice cuál, si es otra al editar, y
 // dónde se reactiva la desactivada, que no sale en ninguna lista. El campo de

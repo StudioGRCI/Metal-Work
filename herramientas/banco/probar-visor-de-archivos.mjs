@@ -116,6 +116,11 @@ async function diseno(ancho) {
   await ir(pagina, enDxf)
   const envio = pagina.locator(`[data-envio="${envioGrande.envio}"]`)
   await envio.scrollIntoViewIfNeeded()
+  // El envío de muchas piezas sale plegado: dice cuántas trae y se abre al tocarlo.
+  const pliegue = envio.locator('details').first()
+  comprobar(!(await envio.locator('a[data-visor]').first().isVisible()) && limpio(await pliegue.locator('summary').innerText()).startsWith(`Ver los ${envioGrande.n} archivos`),
+    `${donde} el envío de ${envioGrande.n} piezas sale plegado y dice cuántas trae`)
+  await pliegue.locator('summary').click()
   const dibujada = await envio.locator('[data-miniatura-dxf="lista"] svg').first().waitFor({ timeout: 30000 }).then(() => true, () => false)
   comprobar(dibujada, `${donde} las piezas salen dibujadas en la lista`)
   await pagina.screenshot({ path: `${CAPTURAS}/${ancho}-1-lista-dxf.png` })
@@ -126,7 +131,7 @@ async function diseno(ancho) {
   await primero.click()
   await visor(pagina).locator('svg[role="img"]').waitFor({ timeout: 15000 }).catch(() => {})
   comprobar((await titulo(pagina)) === nombre, `${donde} al tocarla se abre en grande con su nombre (${await titulo(pagina)})`)
-  comprobar((await detalle(pagina)).startsWith(`1 de ${enlaces}`), `${donde} y cuenta también los plegados (${await detalle(pagina)})`)
+  comprobar((await detalle(pagina)).startsWith(`1 de ${enlaces}`), `${donde} y cuenta las del envío entero (${await detalle(pagina)})`)
   const medida = limpio(await visor(pagina).locator('[data-visor-medida]').innerText().catch(() => ''))
   comprobar(/\d+(\.\d+)? × [\d,.]+ (mm|pulg)? ?de punta a punta/.test(medida) && medida.includes('descargado'), `${donde} dice lo que mide: «${medida}»`)
   await pagina.screenshot({ path: `${CAPTURAS}/${ancho}-2-dxf.png` })
@@ -163,16 +168,17 @@ async function diseno(ancho) {
     await visor(pagina).locator('svg[role="img"]').waitFor({ timeout: 15000 }).catch(() => {})
     comprobar(await pagina.evaluate(() => document.activeElement?.hasAttribute('data-lienzo')), `${donde} abierto con el teclado, el cursor queda en el dibujo`)
     // Un archivo que tarda: «Siguiente» no se corre bajo el puntero mientras llega.
-    // Desde la última a la vista: la que sigue está plegada y su miniatura no la trajo antes.
-    await pagina.keyboard.press('Escape')
-    await cerrado(pagina)
-    await envio.locator('a[data-visor]:visible').last().click()
-    await visor(pagina).locator('svg[role="img"]').waitFor({ timeout: 15000 }).catch(() => {})
-    const boton = visor(pagina).locator('[data-visor-siguiente]')
-    await pagina.route('**/planos/dxf/**', async (r) => {
-      await new Promise((listo) => setTimeout(listo, 700))
+    // Desde la penúltima, con la página recién abierta: la última tarda también para su miniatura.
+    const ultima = await envio.locator('a[data-visor]').last().getAttribute('href')
+    await pagina.route(`**${ultima}*`, async (r) => {
+      await new Promise((listo) => setTimeout(listo, 3000))
       await r.continue()
     })
+    await ir(pagina, enDxf)
+    await pliegue.locator('summary').click()
+    await envio.locator('a[data-visor]').nth(-2).click()
+    await visor(pagina).locator('svg[role="img"]').waitFor({ timeout: 15000 }).catch(() => {})
+    const boton = visor(pagina).locator('[data-visor-siguiente]')
     const x = async () => Math.round((await boton.boundingBox()).x)
     const quieto = await x()
     await boton.click()
@@ -180,7 +186,7 @@ async function diseno(ancho) {
     const apagado = await visor(pagina).locator('[data-visor-acercar]').getAttribute('aria-disabled')
     await visor(pagina).locator('svg[role="img"]').waitFor({ timeout: 15000 }).catch(() => {})
     comprobar(quieto === cargando && cargando === (await x()) && apagado === 'true', `${donde} mientras el otro llega, «Siguiente» no se mueve de su sitio (${quieto}, ${cargando}, ${await x()} px)`)
-    await pagina.unroute('**/planos/dxf/**')
+    await pagina.unroute(`**${ultima}*`)
     await pagina.keyboard.press('Escape')
     await cerrado(pagina)
     const [otra] = await Promise.all([contexto.waitForEvent('page', { timeout: 10000 }).catch(() => null), primero.click({ modifiers: ['Control'] })])

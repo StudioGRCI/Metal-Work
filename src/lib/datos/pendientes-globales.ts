@@ -8,6 +8,9 @@ import { codigosDeDiseno, planosDeCodigo } from '@/lib/datos/diseno-codigos'
 import { ordenesQueEsperanElActa, reglasDeLaOt } from '@/lib/datos/estado-de-la-ot'
 import { unidadesDeCotizaciones } from '@/lib/datos/facturacion'
 import { verificacionPorMarcar } from '@/lib/datos/ficha-ot'
+import { comprasObservadasPorResolver } from '@/lib/datos/logistica'
+import { codigosConOtSinPlanos, codigosConPlanoVencido } from '@/lib/datos/lo-que-debe-diseno'
+import { facturasQueNoSePagan } from '@/lib/datos/lo-que-falta'
 import { otsDeMantenimiento } from '@/lib/datos/mantenimiento'
 import { recorridoDeRequerimientos } from '@/lib/datos/recorrido'
 import { cargarRequerimientos } from '@/lib/datos/requerimientos'
@@ -30,7 +33,7 @@ import { ESTADOS_RQ_ABIERTOS, leTocaAtender, loTieneQuienAtiende, quienAtiende, 
 import { esperaEtapas } from '@/lib/dominio/tiempos-entrega'
 import { hoyLima, sumarDias } from '@/lib/format'
 import { PERMISO_ENTRE_AREAS, rutasDeTrabajo } from '@/lib/navegacion'
-import { apruebaSinOrden, cierraElCostoDeLaOt, editaComoRrhh, puede, type PerfilSesion } from '@/lib/sesion'
+import { apruebaSinOrden, cierraElCostoDeLaOt, compraComoLogistica, editaComoRrhh, puede, type PerfilSesion } from '@/lib/sesion'
 import { unaVez } from '@/lib/datos/una-vez'
 import { deAPocos } from '@/lib/de-a-pocos'
 import { createClient } from '@/lib/supabase/server'
@@ -137,22 +140,22 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
   const tareas: TareaPorContar[] = []
 
   const tramitesMateriales = [
-    { permiso: 'diseno.planos', campo: 'por_aprobar', texto: 'materiales propuestos por revisar', ruta: '/ordenes?estado=ABIERTAS' },
-    { permiso: 'almacen.recibir', campo: 'por_revisar_stock', texto: 'solicitudes de materiales por revisar en Almacén', ruta: '/ordenes?estado=ABIERTAS' },
-    { permiso: 'almacen.recibir', campo: 'por_recibir', texto: 'insumos comprados por recibir', ruta: '/ordenes?estado=ABIERTAS' },
-    { permiso: 'almacen.despachar', campo: 'por_despachar', texto: 'materiales por despachar con foto', ruta: '/ordenes?estado=ABIERTAS' },
+    { permiso: 'diseno.planos', campo: 'por_aprobar', uno: 'material propuesto por revisar', varios: 'materiales propuestos por revisar', ruta: '/ordenes?estado=ABIERTAS' },
+    { permiso: 'almacen.recibir', campo: 'por_revisar_stock', uno: 'solicitud de materiales por revisar en Almacén', varios: 'solicitudes de materiales por revisar en Almacén', ruta: '/ordenes?estado=ABIERTAS' },
+    { permiso: 'almacen.recibir', campo: 'por_recibir', uno: 'insumo comprado por recibir', varios: 'insumos comprados por recibir', ruta: '/ordenes?estado=ABIERTAS' },
+    { permiso: 'almacen.despachar', campo: 'por_despachar', uno: 'material por despachar con foto', varios: 'materiales por despachar con foto', ruta: '/ordenes?estado=ABIERTAS' },
   ]
   for (const tramite of tramitesMateriales) {
     if (puede(perfil, tramite.permiso)) tareas.push({
-      clave: tramite.campo, ruta: tramite.ruta, tono: 'aviso', texto: n => `${n} ${tramite.texto}`,
+      clave: tramite.campo, ruta: tramite.ruta, tono: 'aviso', texto: n => plural(n, tramite.uno, tramite.varios),
       contar: () => cabeza(supabase.from('v_pendientes_materiales').select('detalle_id', { count: 'exact', head: true }).eq(tramite.campo, true)),
     })
   }
   for (const tramite of [
-    { permiso: 'diseno.revisar_informe', estado: 'EN_REVISION', texto: 'informes semanales por revisar' },
+    { permiso: 'diseno.revisar_informe', estado: 'EN_REVISION', uno: 'informe semanal por revisar', varios: 'informes semanales por revisar' },
   ]) {
     if (puede(perfil, tramite.permiso)) tareas.push({
-      clave: `informe_${tramite.estado}`, ruta: '/diseno/informe-semanal', tono: 'aviso', texto: n => `${n} ${tramite.texto}`,
+      clave: `informe_${tramite.estado}`, ruta: '/diseno/informe-semanal', tono: 'aviso', texto: n => plural(n, tramite.uno, tramite.varios),
       contar: () => cabeza(supabase.from('diseno_informes').select('id', { count: 'exact', head: true }).eq('estado', tramite.estado)),
     })
   }
@@ -171,6 +174,17 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
     texto: n => plural(n, 'compra aprobada por programar con el conductor', 'compras aprobadas por programar con el conductor'),
     contar: async () => (await enGestion()).filter((c) => c.recojo === 'POR_RECOGER' && !c.en_lista).length,
   })
+
+  // Lo que Almacén recibió anotando que faltó o llegó mal: las de planta las
+  // resuelve Logística, y las de un RQA, Administración, que es quien las compra.
+  if (compraComoLogistica(perfil) || puede(perfil, 'compras.crear')) {
+    const de = compraComoLogistica(perfil) ? 'planta' : 'oficina'
+    tareas.push({
+      clave: 'compras_observadas', ruta: `/compras/ordenes?de=${de}&ver=observadas`, tono: 'peligro',
+      texto: n => plural(n, 'compra observada por Almacén', 'compras observadas por Almacén'),
+      contar: () => comprasObservadasPorResolver(de),
+    })
+  }
 
   // Contabilidad: las que ya tienen peso y esperan su guía de remisión. La carga
   // en Adquisiciones: la gestión ya no es suya (migración 20261020171000).
@@ -434,26 +448,23 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
     })
   }
 
-  if (puede(perfil, 'diseno.planos')) {
+  // Los planos que Diseño debe, por código interno. Se contaban los del flujo
+  // anterior de la OT (`ot_planos`) y toda OT nueva salía como «sin planos». La
+  // cuenta es la de la pastilla adonde lleva cada enlace.
+  if (puede(perfil, 'diseno.planos') && puede(perfil, 'diseno.codigos')) {
+    tareas.push({
+      clave: 'planos_vencidos',
+      ruta: '/diseno/planos?ver=vencidos',
+      tono: 'peligro',
+      texto: (n) => plural(n, 'código con un plano vencido', 'códigos con un plano vencido'),
+      contar: async () => (await codigosConPlanoVencido()).size,
+    })
     tareas.push({
       clave: 'ot_sin_planos',
-      ruta: '/ordenes?estado=ABIERTAS',
+      ruta: '/diseno/planos?ver=ot-sin-planos',
       tono: 'acento',
-      texto: (n) => plural(n, 'orden sin planos que desglosar', 'órdenes sin planos que desglosar'),
-      contar: async () => {
-        const { data, error } = await supabase
-          .from('ordenes_trabajo')
-          .select('id')
-          .in('estado', [...ESTADOS_ACTIVOS_OT])
-          .limit(500)
-        if (error) throw new Error('No se pudieron leer las órdenes activas.')
-        const ids = (data ?? []).map((o) => o.id)
-        if (ids.length === 0) return 0
-        const { data: con, error: errorPlanos } = await supabase.from('v_cumplimiento_ot').select('orden_id').in('orden_id', ids).gt('planos', 0)
-        if (errorPlanos) throw new Error('No se pudo leer el cumplimiento de planos.')
-        const conPlanos = new Set((con ?? []).map((c) => c.orden_id))
-        return ids.filter((id) => !conPlanos.has(id)).length
-      },
+      texto: (n) => plural(n, 'OT abierta sin planos', 'OT abiertas sin planos'),
+      contar: async () => (await codigosConOtSinPlanos()).size,
     })
   }
 
@@ -850,33 +861,23 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
   })
 
   // El reporte diario lo validan Gerencia y RR. HH., cada uno su visto: a cada
-  // uno se le cuentan los que esperan el suyo, de cualquier mes. El enlace abre
-  // el mes del más antiguo, que es el primero que hay que validar.
+  // uno se le cuentan los que esperan el suyo, de cualquier mes, que son los que
+  // la pantalla le pone arriba. Va sin mes ni estado: con ellos esa bandeja no
+  // sale, y la lista era la de un solo mes.
   for (const lado of [
-    // Gerencia va a «Falta Gerencia»: «Por validar» trae también los que ya
-    // tienen su visto y esperan a RR. HH. RR. HH. no tiene filtro propio.
-    { permiso: 'reporte_diario.validar_gerencia', columna: 'visto_gerencia_en', estado: 'falta-gerencia' },
-    { permiso: 'reporte_diario.validar_rrhh', columna: 'visto_rrhh_en', estado: 'por-validar' },
+    { permiso: 'reporte_diario.validar_gerencia', columna: 'visto_gerencia_en' },
+    { permiso: 'reporte_diario.validar_rrhh', columna: 'visto_rrhh_en' },
   ] as const) {
     if (!puede(perfil, lado.permiso) || perfil.rol.codigo === 'ADMIN') continue
     tareas.push({
       clave: `reportes_${lado.columna}`,
-      ruta: `/reportes-diarios?estado=${lado.estado}`,
+      ruta: '/reportes-diarios',
       tono: 'aviso',
       texto: n => plural(n, 'reporte diario espera tu visto', 'reportes diarios esperan tu visto'),
-      contar: async () => {
-        const { data, error } = await supabase
-          .from('reportes_diarios')
-          .select('fecha')
-          .is('anulado_en', null)
-          .is('observado_en', null)
-          .is(lado.columna, null)
-          .order('fecha')
-          .limit(500)
-        if (error) throw new Error('No se pudo consultar el pendiente.')
-        const primero = data?.[0]?.fecha
-        return { cantidad: data?.length ?? 0, ruta: primero ? `/reportes-diarios?mes=${primero.slice(0, 7)}&estado=${lado.estado}` : undefined }
-      },
+      contar: () => cabeza(
+        supabase.from('reportes_diarios').select('id', { count: 'exact', head: true })
+          .is('anulado_en', null).is('observado_en', null).is(lado.columna, null),
+      ),
     })
   }
 
@@ -921,7 +922,8 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
   // Los pasos de la ficha que esperan el V°B° de Supervisión de Producción o de
   // Maestranza (migración 20261129100000). La verificación llega con el trabajo
   // del área ya terminado, cuando el código está en «Terminados»: sin esta
-  // cuenta no la veía nadie. Con un solo código, el enlace va directo a él.
+  // cuenta no la veía nadie. Con un solo código, el enlace va directo a él; con
+  // varios, a la bandeja que los junta.
   if (puede(perfil, 'codigos_internos.area') && perfil.rol.codigo === 'SUPERVISOR') tareas.push({
     clave: 'verificacion_por_marcar', ruta: '/planos', tono: 'aviso',
     texto: n => plural(n, 'paso de verificación espera tu V°B°', 'pasos de verificación esperan tu V°B°'),
@@ -933,7 +935,7 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
         cantidad,
         ruta: conAlgo.length === 1 && primero
           ? `/seguimiento/codigo?${new URLSearchParams({ codigo: primero[0], vista: 'verificacion' })}#seccion-elegida`
-          : undefined,
+          : '/planos#esperan-tu-visto-bueno',
       }
     },
   })
@@ -1108,7 +1110,7 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
     },
   })
   if (puede(perfil, 'almacen.despachar')) tareas.push({
-    clave: 'salidas_por_cerrar', ruta: '/almacen/kardex', tono: 'aviso',
+    clave: 'salidas_por_cerrar', ruta: '/almacen/kardex#por-cerrar', tono: 'aviso',
     texto: n => plural(n, 'salida espera su formato firmado', 'salidas esperan su formato firmado'),
     contar: () => cabeza(supabase.from('v_kardex_almacen').select('id', { count: 'exact', head: true }).eq('formato_pendiente', true)),
   })
@@ -1119,16 +1121,16 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
     let saldos: Promise<{ vencidas: number; resto: number }> | null = null
     const porPagar = () =>
       (saldos ??= (async () => {
-        // La que espera a Contabilidad (migración 20261022175000) pudo pagarse fuera: no se le pide a Tesorería.
-        // Ni la que solo cobra lo que no llegó (migración 20270122100500): espera la nota de crédito.
-        const [{ data, error }, espera, noLlego] = await Promise.all([
-          supabase.from('v_cuentas_pagar').select('id, saldo, fecha_vencimiento').gt('saldo', 0).limit(1000),
-          unaVez('facturas_en_espera'),
+        // La que solo cobra lo que no llegó (migración 20270122100500) espera la nota de crédito, no un pago.
+        const [{ data, error }, noLlego] = await Promise.all([
+          todasLasFilas(() => supabase.from('v_cuentas_pagar').select('id, saldo, fecha_vencimiento').gt('saldo', 0), ['id']),
           supabase.rpc('facturas_que_solo_cobran_lo_que_no_llego'),
         ])
-        if (error || espera.error || noLlego.error) throw new Error('No se pudo consultar el pendiente.')
-        const esperan = new Set([...(espera.data ?? []), ...(noLlego.data ?? [])].map((e) => e.adquisicion_id))
-        const exigibles = (data ?? []).filter((c) => !esperan.has(c.id))
+        if (error || noLlego.error) throw new Error('No se pudo consultar el pendiente.')
+        // La que espera a Contabilidad o a Gerencia no se le pide a Tesorería, como en la cifra «Por pagar».
+        const noSePagan = await facturasQueNoSePagan(data.flatMap((c) => (c.id ? [c.id] : [])))
+        for (const f of noLlego.data ?? []) if (f.adquisicion_id) noSePagan.add(f.adquisicion_id)
+        const exigibles = data.filter((c) => !c.id || !noSePagan.has(c.id))
         const vencidas = exigibles.filter((c) => c.fecha_vencimiento && c.fecha_vencimiento < hoy).length
         return { vencidas, resto: exigibles.length - vencidas }
       })())
@@ -1163,12 +1165,12 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
         }
       })())
     tareas.push({
-      clave: 'compras_con_boleta_pagadas_de_mas', ruta: '/tesoreria/por-pagar', tono: 'peligro',
+      clave: 'compras_con_boleta_pagadas_de_mas', ruta: '/tesoreria/por-pagar#compras-con-boleta', tono: 'peligro',
       texto: n => plural(n, 'OC con boleta pagada de más o con factura en otra moneda', 'OC con boleta pagadas de más o con factura en otra moneda'),
       contar: async () => (await conBoleta()).deMas,
     })
     tareas.push({
-      clave: 'compras_con_boleta_por_pagar', ruta: '/tesoreria/por-pagar', tono: 'aviso',
+      clave: 'compras_con_boleta_por_pagar', ruta: '/tesoreria/por-pagar#compras-con-boleta', tono: 'aviso',
       texto: n => plural(n, 'OC con boleta por pagar', 'OC con boleta por pagar'),
       contar: async () => (await conBoleta()).porPagar,
     })
@@ -1610,16 +1612,19 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
   }
   // Trámites (plan «El puesto de Tramitador», entrega 1): a Gerencia, las
   // anulaciones que esperan su visto; a quien los lleva, los que pasaron su
-  // fecha límite y los que la entidad observó. Cuál le toca a quien mira lo
+  // fecha límite, los que están por vencer y los que la entidad observó. Cuál le toca a quien mira lo
   // dice la base (`puede_resolver_anulacion`, `puede_actualizar`), con la misma
-  // regla que la función que escribe. El observado que además venció se cuenta
-  // una vez, con los vencidos, que es lo más urgente.
-  const tramites = async (filtro: 'por_resolver' | 'vencidos' | 'observados') => {
+  // regla que la función que escribe. Cada trámite se cuenta una vez, en lo más
+  // urgente: el que venció, con los vencidos aunque esté observado; el observado
+  // que además está por vencer, con los observados.
+  const tramites = async (filtro: 'por_resolver' | 'vencidos' | 'por_vencer' | 'observados') => {
     const consulta = supabase.rpc('tramites_visibles', { p_id: null }).select('id')
     const { data, error } = await (filtro === 'por_resolver'
       ? consulta.eq('puede_resolver_anulacion', true)
       : filtro === 'vencidos'
         ? consulta.eq('puede_actualizar', true).eq('vencido', true)
+        : filtro === 'por_vencer'
+          ? consulta.eq('puede_actualizar', true).eq('por_vencer', true).eq('vencido', false).neq('estado', 'OBSERVADO')
         : consulta.eq('puede_actualizar', true).eq('estado', 'OBSERVADO').eq('vencido', false))
     if (error) throw new Error('No se pudo consultar el pendiente.')
     return (data ?? []).length
@@ -1635,6 +1640,11 @@ const cuentasDelPuesto = cache(async function cuentasDelPuesto(perfil: PerfilSes
       clave: 'tramites_vencidos', ruta: '/tramites?vista=vencidos', tono: 'peligro',
       texto: n => plural(n, 'trámite pasó su fecha límite', 'trámites pasaron su fecha límite'),
       contar: () => tramites('vencidos'),
+    })
+    tareas.push({
+      clave: 'tramites_por_vencer', ruta: '/tramites?vista=por-vencer', tono: 'aviso',
+      texto: n => plural(n, 'trámite por vencer', 'trámites por vencer'),
+      contar: () => tramites('por_vencer'),
     })
     tareas.push({
       clave: 'tramites_observados', ruta: '/tramites?vista=observados', tono: 'aviso',

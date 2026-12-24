@@ -46,6 +46,7 @@ import { nombreDeUnidadOCodigo } from '@/lib/dominio/unidades'
 import { cantidad, hoyLima } from '@/lib/format'
 import { exigirPermiso, puede, puedeHojaDeArea } from '@/lib/sesion'
 
+import { EsperanTuVistoBueno } from './esperan-tu-visto-bueno'
 import { SinReporteDeHoy, type CodigoSinReporte } from './sin-reporte'
 import { ArmarEtapaDeMiArea, MarcarEtapa, MoverEtapa, QuitarEtapa, RecibirPlano, VentanaEtapaDeArea } from '../diseno/codigo/formularios'
 
@@ -354,6 +355,14 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
       {conBandeja && hayTaller && (
         <SinReporteDeHoy codigos={sinReporte} piden={pidenHoy.size} hoy={hoy} sinArea={perfil.area_id === null} />
       )}
+      {/* Como la de arriba: en la búsqueda o en otra pestaña manda lo que se pidió ver. */}
+      {!q && !vista && (
+        <EsperanTuVistoBueno
+          codigos={[...porVerificar]
+            .filter(([, v]) => v.porMarcar > 0)
+            .map(([codigo, v]) => ({ codigo, porMarcar: v.porMarcar, deQueOt: deQueOt(codigo, ots.get(codigo)) }))}
+        />
+      )}
 
       {/* 20 px entre bloques, 12 entre el buscador y sus filtros (la escala de la skill diseno). */}
       <div className="mb-5 space-y-3">
@@ -415,7 +424,7 @@ export default async function PaginaPlanosDelArea({ searchParams }: PageProps<'/
                       {(porVerificar.get(codigo)?.pasos ?? 0) > 0 && (
                         <EnlaceBoton
                           href={`/seguimiento/codigo?${new URLSearchParams({ codigo, vista: 'verificacion' })}#seccion-elegida`}
-                          variante="secundario"
+                          variante={porMarcarEn(codigo) > 0 ? 'contorno' : 'secundario'}
                           tamano="sm"
                         >
                           {porVerificar.get(codigo)?.porMarcar

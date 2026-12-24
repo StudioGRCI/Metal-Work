@@ -93,8 +93,11 @@ async function cargarPlano(pagina, { numero, nombre, area, archivo, peso = '25' 
     `Diseño tiene sus tres entradas primero: ${primero?.grupo} › ${primero?.items.join(' | ')}`,
   )
 
-  await pagina.goto(`${BASE}/diseno/planos`, { waitUntil: 'networkidle' })
+  // Con la búsqueda: sin OT va al final de la lista, que ahora sale de a 50.
+  await pagina.goto(`${BASE}/diseno/planos?${new URLSearchParams({ q: CODIGO })}`, { waitUntil: 'networkidle' })
   comprobar((await pagina.locator(`[data-codigo="${CODIGO}"]`).count()) === 1, 'el código del requerimiento sale en la lista de Planos')
+  // «Abrir un código nuevo» va plegado debajo de la lista: se abre solo cuando la búsqueda no encuentra nada.
+  await pagina.locator('summary', { hasText: 'Abrir un código nuevo' }).click()
   await pagina.fill('#abrir-codigo', CODIGO.toLowerCase())
   await pagina.getByRole('button', { name: 'Abrir código' }).click()
   await pagina.waitForURL((u) => u.pathname === '/diseno/codigo', { timeout: 30000 })

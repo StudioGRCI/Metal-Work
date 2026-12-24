@@ -19,7 +19,7 @@ function idDeLaDireccion(): string {
  * y Tesorería caía arriba sin ver la OC. Lo mismo con «una OC pagada de más».
  *
  * Al montarse la pantalla, y cada vez que cambia el `#` sin salir de ella, si lo
- * que nombra está dentro de una sección, la abre y, si no está a la vista, lo
+ * que nombra es una sección cerrada o está dentro de una, la abre y, si no está a la vista, lo
  * trae. Chrome abre solo la sección al cargar con el `#`, pero la ida de Next
  * deja la página arriba.
  * `SeccionDesplegable` no vuelve a cerrarlas: su `abierta` vale solo al cargar.
@@ -31,7 +31,7 @@ export function AbrirLoDelAncla() {
       const id = idDeLaDireccion()
       const destino = id ? document.getElementById(id) : null
       if (!destino) return
-      const seccion = destino.parentElement?.closest('details')
+      const seccion = destino.closest('details')
       if (!seccion) return
       for (let s: HTMLDetailsElement | null | undefined = seccion; s; s = s.parentElement?.closest('details')) s.open = true
       // Después de que el navegador pinte lo que se abrió. Chrome la abre solo al cargar, pero la ida

@@ -7,7 +7,7 @@ import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { SeleccionBuscable, type OpcionBuscable } from '@/components/ui/seleccion-buscable'
-import { Ventana } from '@/components/ui/ventana'
+import { ConfirmarAccion, Ventana } from '@/components/ui/ventana'
 import { TIPOS_DE_INSUMO_DE_OFICINA } from '@/lib/dominio/insumos-de-oficina'
 import { useAccion, useEnvio } from '@/lib/envio'
 
@@ -226,41 +226,49 @@ function FormularioDelCatalogo({
 /**
  * Sacar un insumo de la base de oficina. No se borra: sigue en el catálogo de
  * Almacén, y lo que ya se pidió o compró lo sigue nombrando. Se vuelve a sumar
- * con «Sumar del catálogo».
+ * con «Sumar del catálogo». Pregunta antes, con su nombre: un roce al deslizar
+ * la lista sacaba el insumo. En el teléfono va solo el ícono, junto al nombre.
  */
 export function SacarDeLaBase({ id, descripcion }: { id: string; descripcion: string }) {
+  const [abierta, setAbierta] = useState(false)
   const accion = useAccion(
     cambiarInsumoDeOficina,
     (r) => {
+      setAbierta(false)
       const mensaje = `${r.mensaje ?? `${descripcion} salió de tu base.`} Vuelve a sumarlo con «Sumar del catálogo».`
       window.dispatchEvent(new CustomEvent(EVENTO_SACADO, { detail: mensaje }))
     },
     { documento: `insumo-oficina-${id}`, corrige: true },
   )
   return (
-    <div className="contents">
+    <>
       <Boton
         type="button"
-        tamano="sm"
+        tamano="icono"
         variante="fantasma"
-        cargando={accion.enviando}
+        className="md:h-8 md:w-auto md:gap-1.5 md:px-3 md:text-xs"
         aria-label={`Sacar ${descripcion} de tu base de insumos`}
         data-sacar-insumo-de-oficina=""
-        onClick={() => {
+        onClick={() => setAbierta(true)}
+      >
+        <ArchiveX aria-hidden className="size-4 md:size-3.5" />
+        <span className="hidden md:inline">Sacar de la base</span>
+      </Boton>
+      <ConfirmarAccion
+        abierta={abierta}
+        alCerrar={() => setAbierta(false)}
+        titulo="Sacar de la base"
+        detalle={`${descripcion} sale de tu base de insumos. No se borra: sigue en el catálogo de Almacén y lo vuelves a sumar con «Sumar del catálogo».`}
+        etiquetaConfirmar="Sí, sacar"
+        trabajando={accion.enviando}
+        error={accion.error}
+        alConfirmar={() => {
           const datos = new FormData()
           datos.set('id', id)
           datos.set('de_oficina', 'false')
           accion.ejecutar(datos)
         }}
-      >
-        <ArchiveX aria-hidden className="size-3.5" />
-        Sacar de la base
-      </Boton>
-      {accion.error && (
-        <span role="alert" className="order-last basis-full text-xs text-peligro md:text-right">
-          {accion.error}
-        </span>
-      )}
-    </div>
+      />
+    </>
   )
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { documentosQueFaltan, enSituacion, nombreDeOc, partesDeNombreDeOc, textoDelDocumento } from './adquisiciones.ts'
+import { documentosAlDia, documentosQueFaltan, enLaVista, enSituacion, nombreDeOc, partesDeNombreDeOc, textoDelDocumento, vistaDeCompras } from './adquisiciones.ts'
 
 // Lo que arma `nombre_de_oc` en la base se separa otra vez para el título y la
 // línea de abajo, sin perder nada.
@@ -54,4 +54,45 @@ test('«Incompletas» es la que tiene algún documento que falta o está a media
   assert.equal(enSituacion({ ...fila, incompletos: 1 }, 'incompletas'), true)
   assert.equal(enSituacion({ ...fila, incompletos: 0 }, 'incompletas'), false)
   assert.equal(enSituacion(fila, 'incompletas'), false)
+})
+
+test('cada puesto abre en lo suyo, y «Todas» o una situación pedida le ganan', () => {
+  assert.equal(vistaDeCompras({ pedida: null, busca: false, propia: 'por-facturar' }), 'por-facturar')
+  assert.equal(vistaDeCompras({ pedida: null, busca: false, propia: null }), 'todas')
+  assert.equal(vistaDeCompras({ pedida: 'todas', busca: false, propia: 'por-pagar' }), 'todas')
+  assert.equal(vistaDeCompras({ pedida: 'pagadas', busca: false, propia: 'por-pagar' }), 'pagadas')
+  // Una situación que ese puesto no tiene (la guía, para Tesorería) o que no existe no filtra a medias.
+  assert.equal(vistaDeCompras({ pedida: 'guia', busca: false, propia: 'por-pagar' }, [{ valor: 'por-pagar' }]), 'por-pagar')
+  assert.equal(vistaDeCompras({ pedida: 'cualquiera', busca: false, propia: null }), 'todas')
+})
+
+test('al buscar se busca en todas, salvo que se haya elegido una situación', () => {
+  assert.equal(vistaDeCompras({ pedida: null, busca: true, propia: 'por-facturar' }), 'sin-excepcion')
+  assert.equal(vistaDeCompras({ pedida: 'todas', busca: true, propia: 'por-facturar' }), 'sin-excepcion')
+  assert.equal(vistaDeCompras({ pedida: 'por-pagar', busca: true, propia: 'por-facturar' }), 'por-pagar')
+})
+
+test('las rechazadas y anuladas salen en su filtro y al buscar, no en la lista general', () => {
+  const rechazada = { tipo: 'OC', aprobacion: 'RECHAZADA', con_factura: true, facturada_entera: null, pago: 'NO_SE_PAGA', recojo: null, en_lista: false, peso_kg: null, guia: null }
+  assert.equal(enLaVista(rechazada, 'todas'), false)
+  assert.equal(enLaVista(rechazada, 'no-se-pagan'), true)
+  assert.equal(enLaVista(rechazada, 'sin-excepcion'), true)
+  assert.equal(enLaVista({ ...rechazada, aprobacion: 'APROBADA', pago: 'PAGADA' }, 'todas'), true)
+})
+
+test('los documentos se pliegan solo cuando no falta ninguno', () => {
+  const pagada = { tipo: 'OC', aprobacion: 'APROBADA', con_factura: true, facturada_entera: true, pago: 'PAGADA', recojo: 'DEJADO', en_lista: true, peso_kg: 20, guia: { id: 'g' }, papeles: [], comprobantes: 1 }
+  assert.equal(documentosAlDia(pagada, true), true)
+  assert.equal(documentosAlDia(pagada, false), false)
+  assert.equal(documentosAlDia({ ...pagada, papeles: [{ documento: 'FACTURA', situacion: 'FALTA', desde: null, dias: 3, numeros: null }] }, true), false)
+  assert.equal(documentosAlDia({ ...pagada, facturada_entera: false }, true), false)
+  assert.equal(documentosAlDia({ ...pagada, recojo: 'EN_RECOJO', guia: null }, true), false)
+  assert.equal(documentosAlDia({ ...pagada, pago: 'ANEXO_POR_REVISAR' }, true), false)
+  // La OC con boleta: con su comprobante, o de antes, que no lo pide.
+  const conBoleta = { ...pagada, con_factura: false, facturada_entera: null, comprobantes: 0 }
+  assert.equal(documentosAlDia(conBoleta, true), false)
+  assert.equal(documentosAlDia({ ...conBoleta, comprobantes: 1 }, true), true)
+  assert.equal(documentosAlDia({ ...conBoleta, pago: 'SIN_FACTURA' }, true), true)
+  // La rechazada no espera ningún documento.
+  assert.equal(documentosAlDia({ ...pagada, aprobacion: 'RECHAZADA', facturada_entera: null, pago: 'NO_SE_PAGA', guia: null, recojo: null }, true), true)
 })
