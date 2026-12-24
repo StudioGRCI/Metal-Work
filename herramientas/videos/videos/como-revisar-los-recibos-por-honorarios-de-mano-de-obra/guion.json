@@ -25,11 +25,13 @@
       "tipo": "paso",
       "rotulo": "Entra a «Recibos por honorarios»",
       "tomas": [
-        { "captura": "01-entrada", "resalte": "entrada" },
-        { "captura": "01-entrada", "resalte": "pestanas", "desdeFrase": 1 }
+        { "captura": "00-menu", "resalte": "consultas" },
+        { "captura": "01-entrada", "resalte": "entrada", "desdeFrase": 1 },
+        { "captura": "01-entrada", "resalte": ["porPagar", "pagados"], "desdeFrase": 2 }
       ],
       "frases": [
-        "Entra a Recibos por honorarios, en tus consultas.",
+        "En tu menú, abre Consultas.",
+        "Entra a Recibos por honorarios.",
         "Ves los que esperan su pago, y los pagados."
       ]
     },
@@ -42,7 +44,8 @@
       ],
       "frases": [
         "Entre los pagados está el recibo del soldador.",
-        "La marca Mano de obra dice que lo cargó Recursos Humanos."
+        "La marca Mano de obra dice que es de un contratista del taller.",
+        "Lo carga Recursos Humanos, o tú si falta."
       ]
     },
     {

@@ -64,6 +64,7 @@ function Error_({ texto }: { texto: string | null }) {
  */
 export function ActividadesDeOrden({
   ordenId,
+  numeroDeOrden,
   esNueva,
   despachos,
   etapas,
@@ -82,6 +83,7 @@ export function ActividadesDeOrden({
   eliminables,
 }: {
   ordenId: string
+  numeroDeOrden: string
   esNueva: boolean
   despachos: { id: string; nombre: string; unidad: string; area: string; cantidad: number }[]
   etapas: { id: string; nombre: string; area_id: string | null }[]
@@ -157,7 +159,7 @@ export function ActividadesDeOrden({
             puedeCrear && !agregando ? (
               <span className="flex flex-wrap gap-2">
                 {puedeCargarCronograma && (
-                  <CargarCronograma ordenId={ordenId} areasPropias={areasDisponibles} />
+                  <CargarCronograma ordenId={ordenId} numeroDeOrden={numeroDeOrden} areasPropias={areasDisponibles} />
                 )}
                 <Boton variante="secundario" tamano="sm" onClick={() => setAgregando(true)}>
                   <Plus aria-hidden className="size-3.5" />

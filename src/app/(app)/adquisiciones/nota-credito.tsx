@@ -13,7 +13,7 @@ import { Ventana } from '@/components/ui/ventana'
 import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { BUCKET_NOTAS_CREDITO, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
 
 import { anularNotaCredito, registrarNotaCredito } from './acciones-nota-credito'
@@ -96,7 +96,7 @@ export function RegistrarNotaCredito({
       nota.otro()
       if (r.mensaje) avisar(r.mensaje)
     },
-    { alYaEntrar: nota.otro },
+    { alYaEntrar: nota.otro, ...deLaFila(factura.id, `la nota de crédito de la factura ${factura.numero} de ${factura.proveedor}`) },
   )
 
   function abrir() {
@@ -205,7 +205,7 @@ export function AnularNotaCredito({ nota }: { nota: { id: string; numero: string
   const { alEnviar, enviando, error, limpiar } = useEnvio(anularNotaCredito, (r) => {
     setAbierta(false)
     if (r.mensaje) avisar(r.mensaje)
-  })
+  }, deLaFila(nota.id, `la anulación de la nota de crédito ${nota.numero} del ${fecha(nota.fecha)}`))
   return (
     <>
       {aviso}

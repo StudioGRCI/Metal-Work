@@ -5,8 +5,10 @@ import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useReducer, useRef } from 'react'
 
+import { useSubirLoJusto } from '@/components/estructura/a-la-vista'
 import { Boton } from '@/components/ui/boton'
 import { decirLoQueSeLlevoLaRecarga, type IdaQueNoSalio as Ida, ponerIdaQueNoSalio, sigueMontado, useIdaQueNoSalio } from '@/lib/envio'
+import { seDiceEnLaPantalla, useSeDiceEnLaPantalla } from '@/lib/estado-compartido'
 import { cn } from '@/lib/utils'
 
 // Lo que la ida le pone a su dirección solo para esa vez («?creada=1»,
@@ -31,6 +33,10 @@ function yaEstaEn({ url, porOmision }: Ida, ruta: string, busqueda: URLSearchPar
   }
   return true
 }
+
+// Dónde nació cada línea que su ventana dice al volver (`seDiceAlla`), o que ya se vio en otra pantalla.
+const EN_OTRA = 'en otra pantalla'
+const dondeNacio = new WeakMap<Ida, string>()
 
 /** Una dirección escrita como la dan `usePathname` y `useSearchParams`, para compararla. */
 function comoDireccion(direccion: string) {
@@ -59,6 +65,12 @@ function comoDireccion(direccion: string) {
  * formulario). Si la dirección cambió y el formulario que la puso sigue en la pantalla
  * (otra pestaña de la lista que lo pinta encima), lo dice él y la línea se va.
  *
+ * Lo que su pantalla guarda y dice al volver (`seDiceAlla`: el pago de un
+ * tributo, en su botón o en el encabezado; el PDF de la OT) se dice aquí
+ * mientras la persona esté en otra, y se va donde ya se dice. No al llegar a esa
+ * dirección: el cronograma lo dice la pestaña de actividades y no el resumen de
+ * la orden, y el botón de la OT ya no está si otra persona la cargó.
+ *
  * Y, en ámbar, la ventana que se llevó la recarga del documento mientras se
  * ponía al día (`decirLoQueSeLlevoLaRecarga`): eso sí se guarda en la pestaña,
  * porque lo dice la pantalla que nace de esa recarga.
@@ -79,7 +91,8 @@ export function IdaQueNoSalio() {
   // Se va al enviar otra vez (`mientrasSeEnvia`) o al quitarlo.
   // El rechazo es de su formulario, en su dirección exacta: en la OT, «vista»
   // elige la pestaña, y en la de Taller el formulario del gasto no está.
-  const ahi = ida ? (ida.rechazo ? comoDireccion(ida.url) === aqui : yaEstaEn(ida, ruta, busqueda)) : false
+  const alla = useSeDiceEnLaPantalla(ida?.seDiceAlla)
+  const ahi = ida ? alla || (ida.rechazo ? comoDireccion(ida.url) === aqui : yaEstaEn(ida, ruta, busqueda)) : false
   const llego = ahi && !ida?.rechazo
   // El formulario que la puso sigue en la pantalla, en otra dirección: lo dice
   // él, y la línea calla. Al pintar la pantalla nueva, la que se va todavía
@@ -136,37 +149,29 @@ export function IdaQueNoSalio() {
     else repintar()
   }, [llego, pareceSuya, ida, aqui, atras])
 
+  // Lo que se dice allá se va al llegar, o si lo que se pidió con «Atrás» o un
+  // enlace era otra pestaña de esa misma pantalla. Recién nacida no: la pantalla
+  // pedida está por llegar, y la línea es para ella. Se mira de nuevo aquí: `alla`
+  // es de antes de que React desmontara la que se fue, y con el botón que lo decía
+  // recién quitado la línea se iba del Dashboard sin verse.
+  useEffect(() => {
+    if (!ida?.seDiceAlla) return
+    const nacio = dondeNacio.get(ida)
+    if (nacio === undefined) dondeNacio.set(ida, aqui)
+    else if (nacio === aqui) return
+    else if (seDiceEnLaPantalla(ida.seDiceAlla)) ponerIdaQueNoSalio(null)
+    else dondeNacio.set(ida, EN_OTRA)
+  }, [ida, alla, aqui])
+
   // Lo dice `YaQuedo`, si el formulario que la persona ve es el que envió.
   const yaLoDice = Boolean(ida?.dichaEn && comoDireccion(ida.dichaEn) === aqui && (!ida.dichaPor || sigueMontado(ida.dichaPor)))
-  const visible = ida && !llego && !pareceSuya && !loDiceEl && !yaLoDice ? ida : null
+  const visible = ida && !alla && !llego && !pareceSuya && !loDiceEl && !yaLoDice ? ida : null
 
-  // La línea nace en el flujo, debajo de la barra pegada de arriba. Si la
-  // página estaba bajada unos pocos píxeles, el navegador la baja lo que mide
-  // la línea para no mover lo que se leía, y Next no sube porque el principio
-  // de la pantalla nueva se ve: quedaba entera debajo de la barra (A de diseño
-  // y R6 de realización, cuadragésima segunda y tercera pasadas). Hasta que se
-  // vea una vez, se sube lo justo; si la persona bajó más que eso, no se la
-  // mueve. Cada línea nueva cuenta, aunque diga lo mismo: el segundo rechazo
-  // del mismo PDF, el del reintento que la línea pide, quedaba debajo de la
-  // barra (V1 de la crítica, cuadragésima cuarta pasada).
+  // Cada línea nueva cuenta, aunque diga lo mismo: el segundo rechazo del mismo
+  // PDF, el del reintento que la línea pide, quedaba debajo de la barra (V1 de la
+  // crítica, cuadragésima cuarta pasada).
   const region = useRef<HTMLDivElement>(null)
-  const vista = useRef<Ida | null>(null)
-  useEffect(() => {
-    if (!visible || vista.current === visible) return
-    const cuadro = requestAnimationFrame(() => {
-      const linea = region.current?.getBoundingClientRect()
-      if (!linea) return
-      const barra = document.querySelector('[data-barra-superior]')?.getBoundingClientRect().bottom ?? 0
-      if (linea.top >= barra) {
-        vista.current = visible
-        return
-      }
-      if (window.scrollY > linea.height + 80) return
-      vista.current = visible
-      window.scrollTo({ top: Math.max(0, window.scrollY - (barra - linea.top)) })
-    })
-    return () => cancelAnimationFrame(cuadro)
-  }, [visible, aqui])
+  useSubirLoJusto(region, visible, aqui)
 
   const fondo = !visible ? '' : visible.tono === 'aviso' ? 'bg-aviso-suave' : visible.tono === 'info' ? 'bg-info-suave' : visible.rechazo ? 'bg-peligro-suave' : 'bg-exito-suave'
   return (

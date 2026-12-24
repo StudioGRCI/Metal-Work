@@ -4,7 +4,7 @@
   "puesto": "Administración",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Cotización, Cotizar, Gerencia, Administración, orden de trabajo, unidades, código interno, PDF.",
+  "pista_whisper": "Metal Work. Cotización, Cotizar, Gerencia, Administración, orden de trabajo, unidades, código interno, Subir el PDF de la OT.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -35,13 +35,15 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Toca «Cargar la OT 1 de 3»",
+      "rotulo": "Toca «Subir el PDF de la OT 1 de 3»",
       "tomas": [
         { "captura": "01-aprobada", "resalte": "boton" },
-        { "captura": "02-ventana", "resalte": "titulo", "desdeFrase": 1 }
+        { "captura": "01-aprobada", "resalte": "crear", "desdeFrase": 1 },
+        { "captura": "02-ventana", "resalte": "titulo", "desdeFrase": 2 }
       ],
       "frases": [
-        { "texto": "Toca el botón para cargar la primera orden.", "vertical": "Toca el botón para cargar la primera." },
+        { "texto": "Si ya tienes la orden en PDF, toca Subir el PDF de la OT.", "vertical": "Toca Subir el PDF de la OT." },
+        { "texto": "Si todavía no la tienes, el botón de al lado la crea en el sistema.", "vertical": "" },
         { "texto": "La ventana te dice qué unidad estás cargando.", "vertical": "La ventana dice qué unidad es." }
       ]
     },
@@ -85,11 +87,12 @@
       "rotulo": "Repite con las demás unidades",
       "tomas": [
         { "captura": "08-otras", "resalte": "otras" },
+        { "captura": "08-otras", "resalte": ["sugerido", "otras"], "desdeFrase": 1 },
         { "captura": "09-repetido", "resalte": ["codigo", "error"], "desdeFrase": 2 }
       ],
       "frases": [
         { "texto": "Haz lo mismo con las demás unidades.", "vertical": "Repite con las demás unidades." },
-        { "texto": "La ventana te recuerda los códigos que ya usaste.", "vertical": "" },
+        { "texto": "La ventana te recuerda los códigos que ya usaste, y te propone el que sigue.", "vertical": "" },
         { "texto": "Si repites un código, el sistema no lo guarda y te dice por qué.", "vertical": "Si repites un código, el sistema no lo guarda." }
       ]
     },
