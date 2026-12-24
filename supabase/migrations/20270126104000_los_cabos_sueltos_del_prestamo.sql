@@ -13,6 +13,8 @@
 --   3. Reponer un préstamo tomado de dos requerimientos, uno abierto y uno ya cerrado, separaba dos
 --      veces lo del abierto. Ahora lo que llegó se queda en el almacén: al abierto se le separa lo suyo
 --      y el resto queda libre, y el aviso lo dice.
+--      Y si la reposición se compró junto con otro requerimiento, lo que llegaba de ella se separaba dos
+--      veces al cerrarla: para el dueño y para ese otro. Ahora es solo del dueño.
 --   4. `prestado_de_requerimientos`: cuánto de cada insumo está prestado, para que el requerimiento no
 --      diga «para recoger» de lo que no está. Marcarlo listo con todo prestado ya no le
 --      avisa al área que puede recogerlo.
@@ -68,10 +70,12 @@ $t$],
   array[$t$      -- Lo que salió para el insumo sin lo que volvió, y si volvió algo.
       cross join lateral (
         select sum(greatest(m.cantidad::numeric - d.vuelto, 0)) as salio, sum(d.vuelto) as vuelto
-$t$, $t$      -- Lo que salió para el insumo sin lo que volvió ni lo que le prestó otro código (`recibido`), y si
+$t$, $t$      cross join (select d.material_id from public.orden_compra_material_detalles d where d.id = p_detalle) u
+      -- Lo que salió para el insumo sin lo que volvió ni lo que le prestó otro código (`recibido`), y si
       -- volvió algo (`ajeno`, de lo prestado).
       cross join lateral (
         select sum(greatest(m.cantidad::numeric - d.vuelto, 0) - o.recibido) as salio, sum(d.vuelto) as vuelto,
+               sum(greatest(m.cantidad::numeric - d.vuelto, 0) - o.recibido) filter (where m.material_id = u.material_id) as del_comprado,
                sum(o.recibido) as recibido, sum(o.prestado - o.recibido) as ajeno
 $t$],
   array[$t$and (p_hasta is null or x.registrado_en <= p_hasta)) d
@@ -82,14 +86,19 @@ $t$],
          where m.requerimiento_linea_id = l.id$t$],
   array[$t$ and (p_hasta is null or m.registrado_en <= p_hasta)) v
      where l.orden_compra_detalle_id$t$, $t$ and (p_hasta is null or m.registrado_en <= p_hasta)) v
-      -- `gastado`: lo que ya salió de esta compra por el insumo, recogido o prestado.
+      -- `gastado`: lo que ya no es de esta compra por el insumo: recogido o prestado, y lo del RQ de una
+      -- reposición, que se cierra sin salida porque lo suyo pasó a ser del que lo prestó.
       cross join lateral (
         select greatest(l.cantidad - coalesce(l.cantidad_en_stock, 0), 0) as pedido,
-                 -- Si se compró otro material, lo prestado de él no gasta lo que Almacén puso del pedido.
-                 case when p.material <> l.material_id
-                      then coalesce(p.fuera, 0) + greatest(coalesce(v.salio, 0) - coalesce(l.cantidad_en_stock, 0), 0)
-                      else greatest(coalesce(v.salio, 0) + coalesce(p.fuera, 0)
-                                    - greatest(coalesce(l.cantidad_en_stock, 0) - coalesce(p.fuera_antes, 0), 0), 0) end as gastado) g
+               -- Si se compró otro material, lo que Almacén puso del pedido no se gasta con él.
+               case when u.material_id <> l.material_id
+                    then coalesce(p.fuera, 0) + coalesce(v.del_comprado, 0)
+                         + greatest(coalesce(v.salio, 0) - coalesce(v.del_comprado, 0) + o.repuso - coalesce(l.cantidad_en_stock, 0), 0)
+                    else greatest(coalesce(v.salio, 0) + o.repuso + coalesce(p.fuera, 0)
+                                  - greatest(coalesce(l.cantidad_en_stock, 0) - coalesce(p.fuera_antes, 0), 0), 0) end as gastado
+          from (select case when r.estado = 'ENTREGADO' and coalesce(r.entregado_en <= p_hasta, true)
+                             and exists (select 1 from public.prestamos_entre_codigos e where e.requerimiento_reposicion_id = r.id and e.estado = 'REPUESTO')
+                            then coalesce(l.sin_salida_al_entregar, 0)::numeric else 0 end as repuso) o) g
      where l.orden_compra_detalle_id$t$],
   -- El dueño que después recoge lo suyo lo saca de lo que dejó libre quien recibió su préstamo: también salió.
   array[$t$(select sum(y.entregado) from l y)$t$, $t$(select sum(y.entregado) + least(sum(y.de_mas), sum(y.pedido - y.falta)) from l y)$t$],
@@ -180,13 +189,19 @@ begin
      where r.estado = 'LISTO_EN_ALMACEN'
        and r.id in (select l.requerimiento_id from jsonb_array_elements(p_lineas) x
                       join public.requerimiento_lineas l on l.id = (x->>'linea')::uuid
-                      join public.v_rq_lineas_para_salida v on v.linea_id = l.id and v.pendiente > 0)
+                      join public.v_rq_lineas_para_salida v on v.linea_id = l.id
+                       -- Fuera de lo que le siga prestado a otro.
+                       and v.pendiente > (select coalesce(sum(y.cantidad), 0) from public.prestamos_entre_codigos p
+                                           cross join lateral jsonb_to_recordset(p.lineas) as y(linea uuid, cantidad numeric)
+                                           where p.estado in ('PENDIENTE', 'REPOSICION_PEDIDA') and y.linea = l.id))
   loop
     v_titulo := 'Listo en almacén: ' || v_rq.numero;
     v_cuerpo := format('Volvió lo que Almacén había prestado a otro código: %s ya puede recogerlo · %s',
                        coalesce((select a.nombre from public.areas a where a.id = v_rq.area_id), 'El área'), v_rq.codigo_interno);
     update public.notificaciones n set leida_en = now()
-     where n.origen_id = v_rq.id and n.titulo = v_titulo and n.cuerpo = v_cuerpo and n.leida_en is null and n.creado_en < now();
+     where n.origen_id = v_rq.id and n.titulo = v_titulo and n.cuerpo = v_cuerpo and n.leida_en is null and n.creado_en < now()
+       -- A quien lo hace no le llega otro (`fn_rq_avisar`): el que tenía se queda.
+       and n.usuario_id is distinct from public.usuario_actual();
     perform public.fn_rq_avisar(v_rq, v_titulo, v_cuerpo, x.a) from (values ('AREA'), ('EMISOR')) x(a);
   end loop;
 end;

@@ -44,6 +44,11 @@ begin
   select pg_temp.id('m1'), 'CHK665-1', 'Disco de prueba 665',
          (select id from public.categorias_material where activo and almacen = 'CONSUMIBLES' and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1),
          (select id from public.unidades_medida where codigo = 'UND');
+  -- Otra marca, para cuando no se compra lo pedido.
+  insert into public.materiales (id, codigo, descripcion, categoria_id, unidad_medida_id)
+  select pg_temp.id('m2'), 'CHK665-2', 'Disco de otra marca 665',
+         (select id from public.categorias_material where activo and almacen = 'CONSUMIBLES' and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1),
+         (select id from public.unidades_medida where codigo = 'UND');
   insert into public.unidades (placa, tipo_vehiculo, marca, codigo_interno, activo)
   values ('CHK-665', 'CAMION', 'Volvo', 'CHK665_A', true), ('CHK-666', 'CAMION', 'Volvo', 'CHK665_B', true),
          ('CHK-667', 'CAMION', 'Volvo', 'CHK665_C', true);
@@ -60,12 +65,12 @@ begin
   update public.notificaciones set creado_en = creado_en - interval '1 hour' where creado_en = now();
   update public.movimientos_materiales set registrado_en = registrado_en - interval '1 hour', cargado_en = cargado_en - interval '1 hour',
          reposicion_cancelada_en = reposicion_cancelada_en - interval '1 hour'
-   where material_id = pg_temp.id('m1');
+   where material_id in (pg_temp.id('m1'), pg_temp.id('m2'));
   update public.requerimientos set entregado_en = entregado_en - interval '1 hour', listo_en_almacen_en = listo_en_almacen_en - interval '1 hour'
    where id in (select c.id from pg_temp.claves c);
   update public.requerimiento_lineas set atendida_en = atendida_en - interval '1 hour' where requerimiento_id in (select c.id from pg_temp.claves c);
   update public.prestamos_entre_codigos set registrado_en = registrado_en - interval '1 hour', repuesto_en = repuesto_en - interval '1 hour'
-   where material_id = pg_temp.id('m1');
+   where material_id in (pg_temp.id('m1'), pg_temp.id('m2'));
   perform set_config('session_replication_role', 'origin', true);
 end $$;
 create or replace function pg_temp.entra(p_puesto text) returns void language plpgsql as $$
@@ -92,14 +97,14 @@ begin
   reset role;
 end $$;
 -- Logística compra lo que está por comprar en una sola línea, y el conductor la deja en Almacén.
-create or replace function pg_temp.compra(p_oc text, p_cantidad numeric) returns void language plpgsql as $$
+create or replace function pg_temp.compra(p_oc text, p_cantidad numeric, p_material text default 'm1') returns void language plpgsql as $$
 declare v_insumos jsonb;
 begin
   select jsonb_agg(l.id order by r.numero, l.item) into v_insumos from public.requerimiento_lineas l join public.requerimientos r on r.id = l.requerimiento_id
-   where r.id in (pg_temp.id('a'), pg_temp.id('b'), pg_temp.id('c'), pg_temp.id('a2')) and l.orden_compra_detalle_id is null;
+   where r.id in (pg_temp.id('a'), pg_temp.id('b'), pg_temp.id('c'), pg_temp.id('a2'), pg_temp.id('repone b')) and l.orden_compra_detalle_id is null;
   perform pg_temp.entra('comprador');
   perform public.emitir_compra_de_requerimientos(pg_temp.id(p_oc),
-    jsonb_build_array(jsonb_build_object('material_id', pg_temp.id('m1'), 'cantidad', p_cantidad, 'precio', 40, 'insumos', v_insumos)),
+    jsonb_build_array(jsonb_build_object('material_id', pg_temp.id(p_material), 'cantidad', p_cantidad, 'precio', 40, 'insumos', v_insumos)),
     pg_temp.id('proveedor'), 'COT-665-' || p_oc, null, 'CONTADO', 0, 'PEN', true);
   set constraints all immediate;
   set constraints all deferred;
@@ -163,7 +168,7 @@ begin
 end $$;
 -- Almacén le presta a CHK665_C lo que tenían separado otros: «b:5», «a:3,b:2». Con `p_rq`, sale con ese
 -- requerimiento.
-create or replace function pg_temp.presta(p_dueno text, p_cantidad numeric, p_clave text default null, p_de text default null, p_rq text default null, p_sale numeric default null) returns void language plpgsql as $$
+create or replace function pg_temp.presta(p_dueno text, p_cantidad numeric, p_clave text default null, p_de text default null, p_rq text default null, p_sale numeric default null, p_material text default 'm1') returns void language plpgsql as $$
 declare v_clave constant text := 'préstamo ' || coalesce(p_clave, p_dueno);
         v_foto constant text := pg_temp.foto(v_clave);
         v_de jsonb;
@@ -171,7 +176,7 @@ begin
   select jsonb_agg(jsonb_build_object('codigo', 'CHK665_' || upper(split_part(x, ':', 1)), 'cantidad', split_part(x, ':', 2)::numeric)) into v_de
     from regexp_split_to_table(coalesce(p_de, p_dueno || ':' || p_cantidad), ',') x;
   perform pg_temp.entra('almacenero');
-  perform public.registrar_prestamo_entre_codigos(pg_temp.id(v_clave), pg_temp.id('m1'), coalesce(p_sale, p_cantidad), null, case when p_rq is null then 'CHK665_C' end,
+  perform public.registrar_prestamo_entre_codigos(pg_temp.id(v_clave), pg_temp.id(p_material), coalesce(p_sale, p_cantidad), null, case when p_rq is null then 'CHK665_C' end,
     'Salida de prueba 665', 'Operario 665', v_foto, case when p_rq is not null then pg_temp.linea(p_rq) end, v_de, 'La unidad C sale hoy y lo necesita');
   reset role;
 end $$;
@@ -526,6 +531,50 @@ select pg_temp.repone('b', 3, 'b1');
 select pg_temp.repone('b', 3, 'b2');
 select pg_temp.igual((select count(*) || ' de ' || count(*) filter (where n.leida_en is null) from public.notificaciones n where n.usuario_id = pg_temp.id('requerimientos') and n.origen_id = pg_temp.id('b') and n.cuerpo like 'Volvió%'), '2 de 1', 'Repuestos dos préstamos, queda un aviso sin leer');
 
+-- B pide 2: Almacén pone 1 y se compra 1 de otra marca. Si saca 2 de esa marca, 1 prestado de C, se llevó el
+-- suyo de la compra: no queda nada para C.
+rollback to nada;
+select pg_temp.entra('almacenero');
+select public.registrar_ingreso_almacen(pg_temp.id('saldo'), pg_temp.id('m1'), 1, 'SALDO_INICIAL', 'Saldo 665', null, 'PEN', null);
+select pg_temp.pide('b', 2, 1), pg_temp.pide('c', 2);
+select pg_temp.compra('oc1', 3, 'm2');
+select pg_temp.llegan('oc1', 2);
+select pg_temp.presta('c', 1, p_rq => 'b', p_sale => 2, p_material => 'm2');
+select pg_temp.entra('almacenero');
+select pg_temp.igual((select trim_scale(s.existencia) || ' y ' || trim_scale(s.separado) from public.stock_libre_en_almacen(array[pg_temp.id('m2')]) s), '0 y 0',
+  'Con otra marca y parte del stock, tampoco queda separado lo que no hay');
+reset role;
+
+-- La reposición de B se compra junto con lo de A y llega primero: es de B, y no se le separa también a A.
+rollback to nada;
+select pg_temp.pide('b', 5);
+select pg_temp.compra('oc1', 5);
+select pg_temp.llegan('oc1', 5);
+select pg_temp.presta('b', 5);
+select pg_temp.entra('requerimientos');
+select public.registrar_rq_de_reposicion(pg_temp.prestamo('b'), pg_temp.id('repone b'), (select id from public.areas where codigo = 'MTZ'), 'Reposición de lo prestado', null);
+select pg_temp.entra('almacenero');
+select public.rq_revisar_stock(pg_temp.id('repone b'), '[{"item": 1, "en_stock": 0}]', null);
+select pg_temp.pide('a', 5);
+select pg_temp.compra('oc2', 10);
+select pg_temp.llegan('oc2', 5);
+select pg_temp.lista('repone b');
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.igual(pg_temp.almacen() || ' · ' || pg_temp.esta('a'), 'hay 5, separado 5 (B 5) · EN_ATENCION 5/0', 'La reposición comprada junto con otro RQ se separa una sola vez');
+
+-- Se repone un préstamo, y lo que a B le falta sigue en otro: todavía no hay nada que recoger.
+rollback to nada;
+select pg_temp.pide('a', 5), pg_temp.pide('b', 5);
+select pg_temp.compra('oc1', 10);
+select pg_temp.llegan('oc1', 10);
+select pg_temp.lista('b');
+select pg_temp.presta('b', 3, 'b1');
+select pg_temp.presta('b', 2, 'b2');
+select pg_temp.presta('a', 3, 'a1', null, 'b');
+select pg_temp.repone('b', 3, 'b1');
+select pg_temp.igual((select count(*)::text from public.notificaciones n where n.origen_id = pg_temp.id('b') and n.cuerpo like 'Volvió%'), '0', 'Si lo que falta sigue prestado, no se dice que lo recoja');
+
 -- ================================ 8. Lo prestado era del stock de Almacén, no de la compra
 rollback to nada;
 select pg_temp.entra('almacenero');
@@ -658,7 +707,9 @@ select pg_temp.igual((select r.estado || ' ' || (r.nota_entrega like '%2 separad
 select test.afirmar(not has_function_privilege('authenticated', 'public.prestado_de_la_linea_de_compra(uuid,timestamptz)', 'execute')
     and not has_function_privilege('anon', 'public.prestado_de_la_linea_de_compra(uuid,timestamptz)', 'execute')
     and not has_function_privilege('authenticated', 'public.reparto_de_la_linea_de_compra(uuid,numeric,boolean,timestamptz)', 'execute')
-    and not has_function_privilege('authenticated', 'public.en_mano_de_la_linea_de_compra(uuid)', 'execute'),
+    and not has_function_privilege('authenticated', 'public.en_mano_de_la_linea_de_compra(uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'public.avisar_que_volvio_lo_prestado(jsonb)', 'execute')
+    and not has_function_privilege('anon', 'public.avisar_que_volvio_lo_prestado(jsonb)', 'execute'),
   'Las cuentas de dentro siguen cerradas');
 select test.afirmar(not has_function_privilege('anon', 'public.prestado_de_requerimientos(uuid[])', 'execute'), 'Sin sesión no se lee lo prestado');
 
