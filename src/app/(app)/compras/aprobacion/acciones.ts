@@ -82,6 +82,7 @@ const VISTO = {
   }),
   OS: z.object({
     codigo: z.string().optional(),
+    lleva_igv: z.boolean().optional(),
     detraccion: z.object({ afecta: z.boolean().nullable(), codigo: z.string().nullable(), motivo: z.string().nullable() }).optional(),
     fecha: z.string().nullable(),
   }),

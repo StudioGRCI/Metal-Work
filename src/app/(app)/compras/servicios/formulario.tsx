@@ -22,13 +22,14 @@ import { pasoTrasLoQueQuedo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
 import { SelectorProveedor } from '../selector-proveedor'
 import { adjuntarDocumentoServicio, emitirOrdenServicio } from './acciones'
+import { CasillaLlevaIgv } from './casilla-igv'
 import { SelectorDetraccion } from './selector-detraccion'
 
 const ACEPTA = 'application/pdf,image/jpeg,image/png,image/webp'
 
 /**
  * La orden de servicio: quién hace el trabajo, qué, para qué código interno
- * y área, cuánto, cuándo, si lleva detracción y, si ya está, su contrato.
+ * y área, cuánto, cuándo, si lleva IGV y detracción y, si ya está, su contrato.
  */
 export function NuevaOrdenServicio({
   proveedores,
@@ -155,6 +156,7 @@ function FormularioServicio({
   const [dias, setDias] = useState(0)
   const [divisa, setDivisa] = useState('PEN')
   const [monto, setMonto] = useState('')
+  const [llevaIgv, setLlevaIgv] = useState(true)
 
   /**
    * Emite la OS y, si se eligió, adjunta después su contrato con la función de
@@ -252,7 +254,7 @@ function FormularioServicio({
         <Campo etiqueta="Referencia del proveedor" htmlFor="os-referencia" ayuda="Su cotización o proforma, si la hay.">
           <Entrada id="os-referencia" name="referencia" maxLength={100} placeholder="COT-0123" />
         </Campo>
-        <Campo etiqueta="Monto sin IGV" htmlFor="os-monto" requerido>
+        <Campo etiqueta={llevaIgv ? 'Monto sin IGV' : 'Monto'} htmlFor="os-monto" requerido>
           <div className="flex gap-2">
             <Seleccion id="os-moneda" name="moneda" value={divisa} onChange={(e) => setDivisa(e.target.value)} aria-label="Moneda" className="w-28">
               <option value="PEN">Soles</option>
@@ -272,6 +274,10 @@ function FormularioServicio({
             />
           </div>
         </Campo>
+        <div className="sm:col-span-2">
+          <input type="hidden" name="lleva_igv" value={llevaIgv ? 'si' : 'no'} />
+          <CasillaLlevaIgv id="os-lleva-igv" marcada={llevaIgv} alCambiar={setLlevaIgv} />
+        </div>
         <Campo etiqueta="Inicio" htmlFor="os-inicio">
           <Entrada id="os-inicio" name="fecha_inicio" type="date" />
         </Campo>
@@ -304,12 +310,16 @@ function FormularioServicio({
           />
         </Campo>
       </div>
-      <SelectorDetraccion
-        id="os-detraccion"
-        tipos={tipos}
-        montoSinIgvPen={divisa === 'PEN' && monto !== '' ? Number(monto) : null}
-        enDolares={divisa === 'USD'}
-      />
+      {/* Sin IGV no hay detracción que elegir. Escondida y sin enviarse, no quitada: la que quitó la
+          marca y la vuelve a poner encuentra el tipo y el motivo que había escrito. */}
+      <fieldset disabled={!llevaIgv} className={llevaIgv ? 'min-w-0' : 'hidden'}>
+        <SelectorDetraccion
+          id="os-detraccion"
+          tipos={tipos}
+          montoSinIgvPen={divisa === 'PEN' && monto !== '' ? Number(monto) : null}
+          enDolares={divisa === 'USD'}
+        />
+      </fieldset>
       <Campo
         etiqueta="Contrato (opcional)"
         htmlFor="os-contrato"

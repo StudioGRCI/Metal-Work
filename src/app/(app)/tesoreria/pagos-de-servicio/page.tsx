@@ -31,7 +31,7 @@ export const metadata = { title: 'Pagos de servicio' }
  * Los trabajos de terceros —arenado, torno, pintura— que Logística encargó con
  * su orden de servicio y Gerencia aprobó (migración 20261015120000). Tesorería
  * los paga contra la factura del proveedor, con el voucher; primero los que ya
- * volvieron conformes. Lo que se debe es el total con IGV; si la OS lleva
+ * volvieron conformes. Lo que se debe es el total, con IGV si la OS lo lleva; si lleva
  * detracción, esa parte se deposita en el Banco de la Nación y al proveedor se le
  * paga el resto (20261015141000). Cuánto falta de cada parte lo da la base
  * (`saldos_de_servicios`, migración 20261026100000).
@@ -173,6 +173,7 @@ function Servicio({
             {s.conformidad_en && ` · conforme el ${fecha(s.conformidad_en)}`}
             {s.codigo_interno && ` · código ${s.codigo_interno}`}
           </p>
+          {!s.detraccion.lleva_igv && detraccion.detalle && <p className="text-xs text-texto-suave">{detraccion.detalle}</p>}
           {conDetraccion && !s.cancelada && (
             <p className="text-xs text-texto-suave">
               {/* El detalle ya dice cuánto va al proveedor y qué parte es, en soles; en dólares se repite en su moneda, que es la del voucher. */}
@@ -204,7 +205,8 @@ function Servicio({
             </p>
           )}
           <p className="text-xs text-texto-suave">
-            Total <span className="tabular">{moneda(saldo.total, m)}</span> con IGV
+            Total <span className="tabular">{moneda(saldo.total, m)}</span>
+            {s.detraccion.lleva_igv ? ' con IGV' : ', no lleva IGV'}
           </p>
           {saldo.pagadoProveedor > 0 && (
             <p className="tabular text-xs text-texto-suave">
@@ -228,6 +230,7 @@ function Servicio({
           falta={queLeFaltaAlServicio({
             cancelada: Boolean(s.cancelada),
             conComprobante: comprobante,
+            llevaIgv: s.detraccion.lleva_igv,
             conforme: s.estado === 'CONFORME',
             todoPagado,
             saldoProveedor: saldo.saldoProveedor,
@@ -252,6 +255,7 @@ function Servicio({
                 proveedor={s.proveedor ?? 'Proveedor'}
                 hoy={hoy}
                 saldo={saldo}
+                llevaIgv={s.detraccion.lleva_igv}
                 codigoMoneda={m}
                 cuentas={cuentasCaja}
                 paraPagar={<ParaPagar documentos={documentos} cuentas={cuentasDelPago} monedaDocumento={m} sinCuentas={sinCuentas} />}

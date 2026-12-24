@@ -73,7 +73,7 @@ const puesto = {
       titulo: 'La detracción y el tipo de cambio',
       cuando: 'Con cada OS y cada día.',
       pasos: [
-        'En **Órdenes de servicio**, anota la [[Detracción]] de cada una.',
+        'En **Órdenes de servicio**, anota la [[Detracción]] de cada una. La que no lleva IGV tampoco lleva detracción: eso lo marca Logística.',
         'En **Tipo de cambio**, guarda el cambio del día con [[Guardar cambio]]: con él se pasa a soles lo comprado en dólares.',
       ],
     },

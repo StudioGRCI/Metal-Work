@@ -382,14 +382,16 @@ function CompraPorAprobar({
         )}
         <dl className="grid gap-3 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs text-texto-suave">Monto sin IGV</dt>
+            <dt className="text-xs text-texto-suave">{c.tipo === 'OS' && !c.lleva_igv ? 'Monto' : 'Monto sin IGV'}</dt>
             <dd className="tabular text-lg font-semibold text-texto">{moneda(c.monto, divisa(c.moneda))}</dd>
             {enDolares && c.monto_pen !== null && <dd className="tabular text-xs text-texto-suave">≈ {moneda(c.monto_pen)}</dd>}
             {/* Lo que va a salir de la caja: el IGV del 18 % y el total, como en el PDF, que no lo suma a la compra con boleta (DKS, 27/10/2026: porcentaje y costo). */}
             <dd className="tabular text-xs text-texto-suave">
-              {c.con_factura
+              {c.lleva_igv
                 ? `IGV ${moneda(c.igv, divisa(c.moneda))} · total ${moneda(c.total, divisa(c.moneda))}`
-                : 'Con boleta: sin IGV, el total es el mismo'}
+                : c.tipo === 'OS'
+                  ? 'No lleva IGV: el total es el mismo'
+                  : 'Con boleta: sin IGV, el total es el mismo'}
             </dd>
           </div>
           <div>

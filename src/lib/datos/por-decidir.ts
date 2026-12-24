@@ -125,7 +125,7 @@ async function comprasPorAprobar(): Promise<Leido> {
       .map((c) => ({
         id: `${c.tipo}-${c.id}`,
         que: c.tipo === 'OS' ? `Orden de servicio ${c.nombre}`.trim() : c.nombre,
-        detalle: [c.proveedor, destinoDeCompra(c), `${moneda(c.monto, divisa(c.moneda))} sin IGV`].filter(Boolean).join(' · '),
+        detalle: [c.proveedor, destinoDeCompra(c), `${moneda(c.monto, divisa(c.moneda))} ${c.lleva_igv ? 'sin IGV' : 'en total'}`].filter(Boolean).join(' · '),
         quien: c.emitida_por,
         desde: c.pedida_en,
         ruta: `/compras/aprobacion#${c.tipo}-${c.id}`,
