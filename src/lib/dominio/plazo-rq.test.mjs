@@ -74,7 +74,7 @@ test('lo que la OC no compró no está «por llegar»', () => {
       { item: 1, partes: { recoger: 0, porLlegar: 0, revisar: 0, sinCompra: 2 } },
       { item: 2, partes: { recoger: 0, porLlegar: 3, revisar: 0 } },
     ]),
-    ['el insumo 2, por llegar', 'el insumo 1, sin comprar: pide el resto en un RQ nuevo'],
+    ['el insumo 2, por llegar', 'el insumo 1, sin comprar: su OC compró menos'],
   )
 })
 

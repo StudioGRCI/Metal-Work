@@ -13926,6 +13926,7 @@ export type Database = {
           recomprado: number
           devuelto_sin_reponer: number
           sin_llegar: number
+          va_aparte_de: string | null
         }
         Insert: {
           id?: string
@@ -13954,6 +13955,7 @@ export type Database = {
           recomprado?: number
           devuelto_sin_reponer?: number
           sin_llegar?: number
+          va_aparte_de?: string | null
         }
         Update: {
           id?: string
@@ -13982,6 +13984,7 @@ export type Database = {
           recomprado?: number
           devuelto_sin_reponer?: number
           sin_llegar?: number
+          va_aparte_de?: string | null
         }
         Relationships: [
           {
@@ -20112,6 +20115,13 @@ export type Database = {
         }
         Returns: string
       }
+      cambiar_lo_que_no_se_compra: {
+        Args: {
+          p_compra: string | null
+          p_lineas: Json | null
+        }
+        Returns: number
+      }
       cambiar_regla_entre_areas: {
         Args: {
           p_codigo: string | null
@@ -21510,6 +21520,12 @@ export type Database = {
           p_compra: string | null
         }
         Returns: boolean
+      }
+      compra_con_lo_que_alcanza: {
+        Args: {
+          p_lineas: Json | null
+        }
+        Returns: Json
       }
       compra_facturada_entera: {
         Args: {
@@ -24661,6 +24677,28 @@ export type Database = {
           cantidad: number | null
         }[]
       }
+      insumos_de_las_compras: {
+        Args: {
+          p_compras: string[] | null
+          p_solo_a_medias: boolean | null
+        }
+        Returns: {
+          orden_compra_id: string | null
+          detalle_id: string | null
+          material: string | null
+          unidad: string | null
+          compra: number | null
+          corto: number | null
+          linea_id: string | null
+          item: number | null
+          requerimiento: string | null
+          area: string | null
+          tipo: string | null
+          falta: number | null
+          aparte: boolean | null
+          turno: number | null
+        }[]
+      }
       insumos_fuera_de_metrado: {
         Args: {
           p_requerimiento: string | null
@@ -24697,6 +24735,13 @@ export type Database = {
           ordinarias_en_planilla: number | null
           extras_decididas: number | null
         }[]
+      }
+      juntar_lo_que_va_aparte: {
+        Args: {
+          p_detalle: string | null
+          p_todo: boolean | null
+        }
+        Returns: number
       }
       justificante_anotado: {
         Args: {
@@ -24780,6 +24825,14 @@ export type Database = {
           falta: number | null
           entregado: number | null
           llegado: number | null
+        }[]
+      }
+      lo_comprado_que_ya_es_suyo: {
+        Args: {
+          p_linea: string | null
+        }
+        Returns: {
+          suyo: number | null
         }[]
       }
       lo_facturado_es_lo_que_llego: {
@@ -27906,11 +27959,24 @@ export type Database = {
           mes_incompleto: string | null
         }[]
       }
+      rehacer_para_quien_es_la_compra: {
+        Args: {
+          p_compra: string | null
+        }
+        Returns: null
+      }
       renglon_rige_en: {
         Args: {
           p_vigente_desde: string | null
           p_retirado_desde: string | null
           p_mes: string | null
+        }
+        Returns: boolean
+      }
+      repartir_lo_que_compra: {
+        Args: {
+          p_detalle: string | null
+          p_resto: string | null
         }
         Returns: boolean
       }
@@ -29136,6 +29202,13 @@ export type Database = {
           numero: string | null
           cantidad: number | null
         }[]
+      }
+      separar_lo_que_se_compra_despues: {
+        Args: {
+          p_detalle: string | null
+          p_orden?: string[] | null
+        }
+        Returns: number
       }
       servicio_con_el_cambio_fijo: {
         Args: {

@@ -21,6 +21,7 @@ import type { MaterialParaConteo } from '@/lib/datos/atencion-materiales'
 import type { ProveedorParaCompra } from '@/lib/datos/proveedores'
 import { AYUDA_CODIGO_INTERNO } from '@/lib/dominio/codigo-interno'
 import { CODIGOS_FIJOS, type CodigoParaElegir } from '@/lib/dominio/codigos-internos'
+import { enLaMismaUnidad, loQueNoSeCompra, repartoDeLaCompra, type Resto } from '@/lib/dominio/compra-a-medias'
 import {
   cantidadDeLaLinea,
   escribirEn,
@@ -32,6 +33,7 @@ import {
   precioSinIgv,
   precioValido,
   seVacio,
+  type UnidadDeCompra,
   unidadDeCompra,
   unidadesDelRechazo,
 } from '@/lib/dominio/compra-materiales'
@@ -45,6 +47,7 @@ import { NO_QUEDO_SIN_RESPUESTA, NO_SE_CONFIRMO, esOtroArchivoEnLaRuta, subirArc
 import { SelectorProveedor } from '../selector-proveedor'
 import { emitirCompraDeInsumos, emitirCompraDelArea, emitirCompraDirecta } from './acciones'
 import type { MaterialDadoDeAlta } from './acciones-material'
+import { LoQueNoSeCompra } from './lo-que-no-se-compra'
 import { type CatalogosDeAlta, fraseDeLaOrden, VentanaMaterialNuevo } from './nuevo-material'
 import { AvisoFacturaDeLaOrden, CamposDeLaFactura, faltaEnLaFactura, useDatosDeFactura, useDetectorDeFactura } from './detector-oc'
 
@@ -52,9 +55,10 @@ import { AvisoFacturaDeLaOrden, CamposDeLaFactura, faltaEnLaFactura, useDatosDeF
  * Una línea de la orden: un material, su precio como lo da el proveedor (con
  * IGV o sin IGV) y los insumos de RQ que compra (vacío en la directa).
  * La cantidad y el precio llevan la unidad en que se escribieron; sin nada
- * escrito, la cantidad es lo que falta de sus insumos.
+ * escrito, la cantidad es lo que falta de sus insumos; `resto`, lo que pasa con lo
+ * que la cantidad no alcanza a comprar.
  */
-type Linea = { clave: string; material_id: string; cantidad: Escrito | null; precio: Escrito | null; conIgv: boolean; insumos: InsumoParaCompra[] }
+type Linea = { clave: string; material_id: string; cantidad: Escrito | null; precio: Escrito | null; conIgv: boolean; insumos: InsumoParaCompra[]; resto: Resto }
 
 /** Lo que se dice al emitir; `aRevisar` si la orden salió pero su comprobante no quedó, o no se sabe. */
 export type Emitida = { texto: string; aRevisar: boolean }
@@ -87,10 +91,14 @@ export type InsumoParaCompra = {
 }
 
 function lineaVacia(conIgv = false): Linea {
-  return { clave: crypto.randomUUID(), material_id: '', cantidad: null, precio: null, conIgv, insumos: [] }
+  return { clave: crypto.randomUUID(), material_id: '', cantidad: null, precio: null, conIgv, insumos: [], resto: 'DESPUES' }
 }
 
 const redondeo = (n: number) => Math.round(n * 1000) / 1000
+
+/** Lo que la línea no alcanza a comprar, si va en la unidad en que se pidió. */
+const noSeCompra = (l: { va: UnidadDeCompra; cantidad: string; insumos: InsumoParaCompra[] }) =>
+  enLaMismaUnidad(l.va.unidad, l.insumos) ? loQueNoSeCompra(l.cantidad, l.insumos) : 0
 
 /** Lo que falta de los insumos de la línea, sumado: la cantidad que viene puesta. */
 const loPedido = (insumos: InsumoParaCompra[]) => (insumos.length > 0 ? String(redondeo(insumos.reduce((suma, x) => suma + x.falta, 0))) : '')
@@ -524,7 +532,7 @@ function FormularioCompraDirecta({
             precio: l.precio.trim(),
             con_igv: conFactura && l.conIgv,
             unidad: l.va.unidad,
-            ...(deInsumos ? { insumos: l.insumos.map((i) => i.id) } : {}),
+            ...(deInsumos ? { insumos: l.insumos.map((i) => i.id), ...(noSeCompra(l) > 0 ? { resto: l.resto } : {}) } : {}),
           })),
         ),
       )
@@ -833,14 +841,41 @@ function FormularioCompraDirecta({
                 </div>
               )}
               {l.insumos.length > 0 && (
+                <LoQueNoSeCompra
+                  className="sm:order-2 sm:col-span-4"
+                  nombre={`ocd-resto-${l.clave}`}
+                  compra={l.cantidad}
+                  falta={noSeCompra(l) + Number(l.cantidad)}
+                  queda={noSeCompra(l)}
+                  unidad={l.va.unidad ?? ''}
+                  deOficina={l.insumos.every((x) => x.requerimiento.startsWith('RQA-'))}
+                  valor={l.resto}
+                  alCambiar={(resto) => setLineas((ls) => ls.map((x) => (x.clave === l.clave ? { ...x, resto } : x)))}
+                />
+              )}
+              {/* En qué orden se reparte, y cómo dárselo a otro. */}
+              {l.insumos.length > 1 && noSeCompra(l) > 0 && l.resto === 'DESPUES' && (
+                <p className="text-xs text-texto-suave sm:order-2 sm:col-span-4">
+                  Va primero a los que más esperan. Para dárselo a otro, vuelve a la lista y desmarca los de antes.
+                </p>
+              )}
+              {l.insumos.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-texto-suave sm:order-2 sm:col-span-4">
-                  {l.insumos.map((x) => (
+                  {repartoDeLaCompra(noSeCompra(l) > 0 && l.resto === 'DESPUES' ? l.cantidad : null, l.insumos).map(({ insumo: x, compra, queda }) => (
                     <li key={x.id}>
                       <span className="tabular font-medium text-texto">
+                        {compra > 0 && queda > 0 && `${formatoCantidad(compra)} de `}
                         {formatoCantidad(x.falta)} {x.unidad}
                       </span>{' '}
                       {x.descripcion} · <span className="tabular">{x.requerimiento}</span> · {x.area} ·{' '}
                       <span className="tabular">{x.codigo_interno}</span>
+                      {/* A quién no le alcanza: lo comprado va a los que más esperan. */}
+                      {queda > 0 && (
+                        <span className="font-medium text-aviso">
+                          {' '}
+                          · {compra > 0 ? `${queda === 1 ? 'queda' : 'quedan'} ${formatoCantidad(queda)} ${x.unidad} por comprar` : 'no va en esta orden: sigue por comprar'}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

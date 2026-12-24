@@ -245,7 +245,7 @@ export type PartesDelInsumo = { entregado: number; recoger: number; porLlegar: n
 export const LLEGO_AL_ALMACEN: readonly string[] = ['EN_KARDEX', 'EN_STOCK', 'LISTO_EN_ALMACEN', 'ENTREGADO']
 
 export function partesDelInsumo(
-  l: { cantidad: number; en_stock: number | null; etapa: string | null; entregado: number | null; llegado: number | null; sin_salida?: number | null },
+  l: { cantidad: number; en_stock: number | null; etapa: string | null; entregado: number | null; llegado: number | null; sin_salida?: number | null; aparte_por_comprar?: boolean },
   estadoRq: string,
 ): PartesDelInsumo | null {
   // Sin lo entregado no se parte: no se sabe cuánto de lo llegado ya se llevaron.
@@ -258,6 +258,8 @@ export function partesDelInsumo(
   if (estadoRq === 'PEDIDO' || estadoRq === 'POR_ATENDER') return { entregado, recoger: 0, porLlegar: 0, revisar: pedido - entregado }
   // Lo que Almacén separó de su stock más lo que ya entró de su compra.
   const deStock = l.en_stock === null ? 0 : Math.min(Math.max(l.en_stock, 0), pedido)
+  // Almacén lo dejó listo sin lo que faltaba comprar (migración 20270122120000): se recoge solo lo que tenía.
+  if (estadoRq === 'LISTO_EN_ALMACEN' && l.aparte_por_comprar) return { entregado, recoger: Math.max(deStock - entregado, 0), porLlegar: 0, revisar: 0 }
   let llegado: number
   if (estadoRq === 'LISTO_EN_ALMACEN') llegado = pedido
   else if (l.llegado !== null) llegado = Math.min(deStock + Math.max(l.llegado, 0), pedido)
@@ -277,7 +279,7 @@ export function partesDelInsumo(
  */
 export function tieneParaRecoger(rq: {
   estado: string
-  lineas: { cantidad: number; en_stock: number | null; etapa: string | null; entregado: number | null; llegado: number | null; sin_salida?: number | null }[]
+  lineas: { cantidad: number; en_stock: number | null; etapa: string | null; entregado: number | null; llegado: number | null; sin_salida?: number | null; aparte_por_comprar?: boolean }[]
 }): boolean {
   return rq.lineas.some((l) => (partesDelInsumo(l, rq.estado)?.recoger ?? 0) > 0)
 }
@@ -322,16 +324,16 @@ export function laCompraQuedoCorta(l: { etapa: string | null; compra_rechazada: 
 }
 
 export const COMPRA_CORTA: Def = {
-  etiqueta: 'La OC compró menos: pide el resto en un RQ nuevo',
+  etiqueta: 'La OC compró menos y ninguna otra lo compra',
   tono: 'aviso',
-  descripcion: 'La orden de compra ya entró entera y no alcanzó para todo el insumo.',
+  descripcion: 'La orden de compra ya entró entera y no alcanzó para todo el insumo. Si hace falta el resto, avísale a quien la generó; si se compró en otra unidad, pídelo en un RQ nuevo.',
 }
 
 /** Lo que dice la insignia del RQ en compra cuando solo falta lo que la OC no compró. */
 export const FALTA_LO_NO_COMPRADO: Def = {
   etiqueta: 'Falta lo que la OC no compró',
   tono: 'aviso',
-  descripcion: 'Lo comprado ya está en almacén; el resto no va en ninguna compra y se pide en un RQ nuevo.',
+  descripcion: 'Lo comprado ya está en almacén; el resto no va en ninguna compra. Si hace falta, avísale a quien generó la OC; si se compró en otra unidad, pídelo en un RQ nuevo.',
 }
 
 /** Lo que dice la insignia del RQ en compra cuando ya llegó todo (`yaLlegoTodo`). */

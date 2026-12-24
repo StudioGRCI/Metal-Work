@@ -226,7 +226,7 @@ const pendienteDeLaOc = async () =>
   await pagina.goto(`${BASE}/requerimientos`, { waitUntil: 'networkidle' })
   const tarjetaRq = pagina.locator(`[data-rq="${rqNumero}"]`)
   const texto = limpio(await tarjetaRq.textContent().catch(() => ''))
-  comprobar(texto.includes('El proveedor lo repone') && !texto.includes('pide el resto en un RQ nuevo'),
+  comprobar(texto.includes('El proveedor lo repone') && !texto.includes('ninguna otra lo compra'),
     `el RQ dice «El proveedor lo repone» y no pide otro RQ («${texto.slice(0, 160)}»)`)
   await contexto.close()
 }

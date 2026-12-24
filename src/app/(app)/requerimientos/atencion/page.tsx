@@ -507,6 +507,7 @@ function insumosPorComprar(
               desde: espera.get(r.id)?.en ?? null,
               sinRevision: sinRevision(r),
               sinRevisionDeStock: sinAnotar(r),
+              noAlcanzoEn: l.recompra?.por === 'APARTE' ? l.recompra.compra : null,
             })),
         ),
     }))
@@ -587,9 +588,11 @@ function Fila({
   // Antes se puede igual (llegó sin que nadie lo marcara), y su ventana dice qué falta.
   const partes = rq.lineas.map((l) => partesDelInsumo(l, rq.estado))
   const yaEstaTodo = espera ? espera.espera === 'YA_LLEGO_TODO' : yaLlegoTodo(partes)
+  // Lo que no alcanzó en una orden y nadie compra todavía va aparte: no está por llegar.
+  const sinComprar = rq.lineas.filter((l) => l.aparte_por_comprar && (l.por_comprar ?? l.cantidad) > 0)
   const sinLlegar: InsumoSinLlegar[] = yaEstaTodo
     ? []
-    : loQueNoLlego(rq.lineas.map((l, i) => ({ insumo: l, partes: partes[i], yaEsta: LLEGO_AL_ALMACEN.includes(l.etapa ?? '') }))).map(
+    : loQueNoLlego(rq.lineas.map((l, i) => ({ insumo: l, partes: partes[i], yaEsta: LLEGO_AL_ALMACEN.includes(l.etapa ?? '') })).filter((x) => !sinComprar.includes(x.insumo))).map(
         ({ insumo: l, cantidad: falta }) => {
           const p = partesDelInsumo(l, rq.estado)
           return {
@@ -648,7 +651,7 @@ function Fila({
               </span>{' '}
               <span className="text-texto">{l.descripcion}</span>
               <span className="block text-xs text-texto-suave">
-                <MaterialDelInsumo linea={l} />
+                <MaterialDelInsumo linea={l} estadoRq={rq.estado} />
                 {l.categoria}
                 <CompraDelInsumo linea={l} estadoRq={rq.estado} />
                 {l.sin_salida !== null && (
@@ -823,8 +826,9 @@ function Fila({
               id={rq.id}
               numero={rq.numero}
               paso="listo"
-              variante={revisionTardia || !yaEstaTodo ? 'contorno' : undefined}
+              variante={revisionTardia || !yaEstaTodo || sinComprar.length > 0 ? 'contorno' : undefined}
               sinLlegar={sinLlegar}
+              sinComprar={sinComprar.map((l) => ({ texto: `${cantidad(l.por_comprar ?? l.cantidad)} ${l.unidad} de ${l.descripcion}` }))}
             />
           )}
           {despacha && rq.estado === 'LISTO_EN_ALMACEN' && (porSacar?.length === 0 ? (
