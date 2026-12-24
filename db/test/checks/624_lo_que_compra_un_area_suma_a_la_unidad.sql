@@ -26,6 +26,10 @@
 --   8. Lo anotado a mano en la caja que tomó el pago de esa OC no la suma otra vez.
 --   9. Si el área le cambia el código mientras Gerencia la mira, la aprobación no
 --      entra y dice de cuál a cuál pasó; vista de nuevo, suma al que tiene ahora.
+--  10. La OC que Contabilidad le quita a una factura deja de llevar su parte de la
+--      nota de crédito, y las que quedan la toman entera; devuelta a la factura, la
+--      vuelve a llevar. Sin ninguna OC, lo de la caja que pagó esa factura vuelve a
+--      valer (migración 20270130100000).
 --
 -- Cada paso con la cuenta del puesto (nunca como ADMIN) y `set local role
 -- authenticated`. Las cifras, a mano. Termina en rollback.
@@ -58,13 +62,13 @@ begin
                            'pago', 'dev', 'f1', 'nc1', 'nc2', 'oc_espera', 'oc_espera_usd', 'oc_d2', 'oc_d3', 'oc_nota', 'oc_nota_log', 'oc_parte',
                            'oc_d4', 'pd4', 'dd4', 'dd4b', 'oc_d5', 'pd5', 'dd5', 'dd5b', 'fd5',
                            'pd2', 'pd3', 'dd2', 'dd2b', 'dd3', 'fd1', 'fd3', 'nd3', 'fn', 'nn', 'nl', 'dev_alm', 'boleta', 'nplanta', 'fplanta',
-                           'oc_mira'] loop
+                           'oc_mira', 'oc_q1', 'oc_q2', 'oc_q3', 'fq', 'nq', 'pq', 'cq1', 'cq2', 'cq3'] loop
     perform set_config('prueba.' || v, gen_random_uuid()::text, true);
   end loop;
   perform set_config('prueba.hoy', ((now() at time zone 'America/Lima')::date)::text, true);
 
   insert into public.unidades (placa, tipo_vehiculo, marca, codigo_interno, activo)
-  select 'CK' || x || '-624', 'CAMION', 'Volvo', 'CHK624_' || x, true from unnest(array['A', 'B', 'C', 'D']) x;
+  select right('CK' || x, 3) || '-624', 'CAMION', 'Volvo', 'CHK624_' || x, true from unnest(array['A', 'B', 'C', 'D', 'Q1', 'Q2', 'Q3']) x;
   insert into public.materiales (codigo, descripcion, categoria_id, unidad_medida_id)
   values ('CHK624', 'Servicio de prueba 624',
           (select id from public.categorias_material where activo and codigo <> 'ALM_POR_CLASIFICAR' order by codigo limit 1),
@@ -603,5 +607,71 @@ set constraints all immediate;
 set constraints all deferred;
 select test.afirmar(pg_temp.costo('CHK624_OTRA') = 40 and coalesce(pg_temp.costo('CHK624_MIRA'), 0) = 0,
   'vista con su código de ahora, suma S/ 40 a ese y nada al de antes');
+
+-- ============================================ 10. La OC que ya no es de la factura
+-- Una factura de S/ 354 con tres OC de S/ 118: una de Recursos Humanos y dos de Logística, cada una para su unidad.
+create or replace function pg_temp.emitir_logistica(p_oc text, p_codigo text) returns void language plpgsql as $$
+begin
+  perform pg_temp.como('compras');
+  set local role authenticated;
+  perform public.emitir_compra_directa(pg_temp.id(p_oc), pg_temp.id('proveedor'), 'COT-624-' || p_oc, 'Planchas para la unidad',
+    jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.material'), 'cantidad', 10, 'precio', 10)),
+    null, 'CONTADO', 0, 'PEN', true, p_codigo);
+  reset role;
+  set constraints all immediate;
+  set constraints all deferred;
+end $$;
+-- Contabilidad corrige qué OC cobra la factura, con su justificante.
+create or replace function pg_temp.corregir_ocs(p_correccion text, p_total numeric, p_ocs text[]) returns void language plpgsql as $$
+declare v_ruta text := pg_temp.id('fq') || '/' || pg_temp.id(p_correccion) || '.pdf';
+begin
+  perform pg_temp.como('conta');
+  set local role authenticated;
+  insert into storage.objects (bucket_id, name, owner_id, metadata)
+  values ('justificantes-correccion', v_ruta, auth.uid()::text, '{"mimetype": "application/pdf", "size": 2048}');
+  perform public.corregir_factura_compra(pg_temp.id(p_correccion), pg_temp.id('fq'), 'La factura no cobra las mismas órdenes', v_ruta, 'nota.pdf',
+    jsonb_build_object('total', p_total, 'ordenes', to_jsonb(array(select pg_temp.id(x) from unnest(p_ocs) x))));
+  reset role;
+  set constraints all immediate;
+  set constraints all deferred;
+end $$;
+-- Cuánto le toca de la nota a cada una, en el costeo de su unidad que ve Gerencia.
+create or replace function pg_temp.de_la_nota() returns text language plpgsql as $$
+declare v text;
+begin
+  perform pg_temp.como('gerente');
+  set local role authenticated;
+  select string_agg(coalesce((select sum(l.monto) from public.codigo_interno_costeo('CHK624_' || c) l
+                               where l.concepto like 'Nota de crédito FC01-6250%'), 0)::numeric(12, 2)::text, ' ' order by c) into v
+    from unnest(array['Q1', 'Q2', 'Q3']) c;
+  reset role;
+  return v;
+end $$;
+select pg_temp.emitir('rrhh', 'oc_q1', 'CHK624_Q1', 10, 10, true);
+select pg_temp.aprobar('oc_q1');
+select pg_temp.emitir_logistica('oc_q2', 'CHK624_Q2'), pg_temp.emitir_logistica('oc_q3', 'CHK624_Q3');
+select pg_temp.aprobar('oc_q2'), pg_temp.aprobar('oc_q3');
+select pg_temp.factura('fq', 'F001-6250', 354, array['oc_q1', 'oc_q2', 'oc_q3']);
+select pg_temp.nota('nq', 'fq', 'FC01-6250', 35.40, 'DESCUENTO');
+select test.afirmar(pg_temp.de_la_nota() = '-10.00 -10.00 -10.00', format('la nota de S/ 35.40 es el 10 %%: S/ 10 a cada OC (vio %s)', pg_temp.de_la_nota()));
+select pg_temp.corregir_ocs('cq1', 236, array['oc_q1', 'oc_q3']);
+select test.afirmar(pg_temp.de_la_nota() = '-15.00 0.00 -15.00',
+  format('la de Logística que Contabilidad quitó ya no lleva descuento, y las otras dos lo toman entero (vio %s)', pg_temp.de_la_nota()));
+select pg_temp.corregir_ocs('cq2', 236, array['oc_q2', 'oc_q3']);
+select test.afirmar(pg_temp.de_la_nota() = '0.00 -15.00 -15.00',
+  format('lo mismo con la del área; y la que vuelve a la factura lo lleva otra vez (vio %s)', pg_temp.de_la_nota()));
+select test.afirmar(pg_temp.costo('CHK624_Q1') = 100, 'la unidad de la OC del área cuesta sus S/ 100 completos');
+-- Lo anotado en la caja que tomó el pago de esa factura, sembrado: se prueba si alguien más lo suma.
+set local session_replication_role = replica;
+insert into public.pagos_adquisicion (id, adquisicion_id, fecha, monto, referencia, registrado_por)
+values (pg_temp.id('pq'), pg_temp.id('fq'), current_setting('prueba.hoy')::date, 10, 'OP-624-pq', pg_temp.id('teso'));
+set local session_replication_role = origin;
+select test.afirmar(public.caja_su_documento_suma_al_costeo('PAGO_ADQUISICION', pg_temp.id('pq')), 'con sus OC, el pago de la factura ya lo cuentan ellas');
+select pg_temp.corregir_ocs('cq3', 236, array[]::text[]);
+select test.afirmar(pg_temp.de_la_nota() = '0.00 0.00 0.00', format('sin ninguna OC, la nota no le toca a nadie (vio %s)', pg_temp.de_la_nota()));
+select test.afirmar(not public.caja_su_documento_suma_al_costeo('PAGO_ADQUISICION', pg_temp.id('pq')),
+  'y ya nadie más suma ese pago: vale lo anotado en la caja');
+select test.afirmar(not has_function_privilege('authenticated', 'public.compras_que_cobra_la_factura(public.adquisiciones)', 'execute')
+  and not has_function_privilege('anon', 'public.compras_que_cobra_la_factura(public.adquisiciones)', 'execute'), 'la función nueva no se llama desde fuera');
 
 rollback;
