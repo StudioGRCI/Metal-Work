@@ -95,6 +95,23 @@ export function nombreDeOc(o: { numero: string | null; referencia?: string | nul
 }
 
 /**
+ * El pago de una factura que tomó lo pagado a cuenta al proveedor (regla 24): la base lo anota con la
+ * referencia «Pago a cuenta de la <OC> del <día>» (`conciliar_pago_directo`, migración 20270112100000).
+ */
+export function esAnticipo(referencia: string | null | undefined): boolean {
+  return Boolean(referencia?.startsWith('Pago a cuenta de la '))
+}
+
+/** La OC que pagó a cuenta el anticipo: la que se ve en la pantalla y, si no, la que dice su referencia. */
+export function ocDelAnticipo(p: { ordenCompraDeLaBoleta?: string | null; referencia: string | null }, nombresOc?: Map<string, string>): string {
+  return (
+    (p.ordenCompraDeLaBoleta && nombresOc?.get(p.ordenCompraDeLaBoleta)) ||
+    p.referencia?.match(/^Pago a cuenta de la (.+?) del \d/)?.[1] ||
+    'OC del proveedor'
+  )
+}
+
+/**
  * Lo inverso de `nombreDeOc`, para lo que la base ya da armado con `nombre_de_oc`
  * (`ingresos_por_validar`, las compras del Costeo): el título lleva el número o
  * «OC sin número», y la referencia del proveedor va en su línea, debajo. Sin

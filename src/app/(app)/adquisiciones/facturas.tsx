@@ -10,6 +10,7 @@ import { SinDatos, TD, TH, TR, Tabla, TablaCabecera } from '@/components/ui/tabl
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import {
   comprasSinFactura,
+  anticiposSinDescontar,
   facturasDeLogistica,
   tablaDeAdquisiciones,
   type CompraSinFactura,
@@ -19,7 +20,7 @@ import {
 } from '@/lib/datos/adquisiciones'
 import { correccionesDe, type CorreccionVista } from '@/lib/datos/correcciones'
 import { devolucionesSinNota, notasDeLasFacturas, type DevolucionSinNota, type NotaDeLaFactura } from '@/lib/datos/notas-credito'
-import { nombreDeOc } from '@/lib/dominio/adquisiciones'
+import { esAnticipo, nombreDeOc, ocDelAnticipo } from '@/lib/dominio/adquisiciones'
 import { ESTADO_COMPROBANTE, TIPO_COMPROBANTE, definir } from '@/lib/dominio/estados'
 import { CONTROL_FACTURA_COMPRA, detalleDelControl, elControlAvisa, laQueDejaDeCompletar, loFacturadoPasaDeLoQueLlego } from '@/lib/dominio/finanzas'
 import { fecha, hoyLima, moneda, parteDe, porcentaje } from '@/lib/format'
@@ -102,12 +103,14 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
 
   const supabase = await createClient()
   const sinFactura = await comprasSinFactura()
-  const [tabla, ordenes, deLogistica] = await Promise.all([
+  const [tabla, ordenes, deLogistica, anticipos] = await Promise.all([
     tablaDeAdquisiciones(sinFactura),
     registra
       ? supabase.from('ordenes_trabajo').select('id, numero').neq('estado', 'ANULADA').order('creado_en', { ascending: false }).limit(100)
       : Promise.resolve({ data: [], error: null }),
     facturasDeLogistica(),
+    // Lo que Tesorería pagó a cuenta y ninguna factura tomó: el formulario dice cuánto va a descontar (entrega 24B).
+    registra ? anticiposSinDescontar() : Promise.resolve([]),
   ])
   if (ordenes.error) throw new Error(`No se pudieron leer las OT: ${ordenes.error.message}`)
   // Las facturas que Logística anexó y Contabilidad todavía no registra, por OC.
@@ -171,6 +174,7 @@ export async function PestanaFacturas({ perfil, params }: { perfil: PerfilSesion
               ordenes={ordenes.data ?? []}
               compras={sinFactura}
               documentos={porRegistrar}
+              anticipos={anticipos}
               borradores={tabla.facturas.flatMap(({ factura: f }) =>
                 f.estado === 'BORRADOR' && f.registrado_por === perfil.id ? [{ proveedor: f.proveedor, numero: f.numero_documento }] : [],
               )}
@@ -1089,8 +1093,23 @@ function Pago({ factura: f, acceso }: { factura: FacturaEnTabla; acceso: Acceso 
         <ul className="space-y-0.5">
           {f.pagos.map((p, i) => (
             <li key={p.id}>
-              {/* Lo que tomó de lo pagado por la boleta de una OC lleva el voucher de ese pago; el que Tesorería pasó a mano dice cómo. */}
-              {p.url ? (
+              {/* Lo que tomó de lo pagado por la boleta de una OC lleva el voucher de ese pago; el que Tesorería pasó a mano dice cómo.
+                  El que tomó de lo pagado a cuenta (regla 24) es el anticipo del proveedor: se dice así, con la OC que lo pagó
+                  (entrega 24B), como en «Facturas por pagar»; decía «Voucher de la boleta». */}
+              {p.pago_orden_compra_id && esAnticipo(p.referencia) ? (
+                <span data-anticipo-de={ocDelAnticipo(p)}>
+                  Anticipo descontado · lo pagó a cuenta la <span className="whitespace-nowrap">{ocDelAnticipo(p)}</span>
+                  {p.url && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      <a href={p.url} target="_blank" rel="noreferrer" data-visor-detalle={`Factura ${f.numero_documento}`} className={enlace}>
+                        Voucher{f.pagos.length > 1 ? ` ${i + 1}` : ''}
+                      </a>
+                    </>
+                  )}
+                </span>
+              ) : p.url ? (
                 <a href={p.url} target="_blank" rel="noreferrer" data-visor-detalle={`Factura ${f.numero_documento}`} className={enlace}>
                   {/* Lo que bajó una nota de crédito no es un pago: se nombra por su nota (migración 20261022190000). */}
                   {p.notaCredito
@@ -1103,7 +1122,7 @@ function Pago({ factura: f, acceso }: { factura: FacturaEnTabla; acceso: Acceso 
               <span className="tabular text-texto-suave">
                 {fecha(p.fecha)} · {moneda(p.monto, m)}
                 {/* La referencia la escribe la base al pasarlo: «Tomado al cambio…» o «Descontado…». */}
-                {p.monto_de_la_boleta !== null && (p.referencia?.startsWith('Tomado al cambio') ? ' (al cambio)' : ' (descontado)')}
+                {p.monto_de_la_boleta !== null && !esAnticipo(p.referencia) && (p.referencia?.startsWith('Tomado al cambio') ? ' (al cambio)' : ' (descontado)')}
               </span>
             </li>
           ))}

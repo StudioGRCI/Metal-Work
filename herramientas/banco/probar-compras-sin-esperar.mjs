@@ -507,13 +507,19 @@ async function pagarACuenta(ancho, oc) {
   comprobar(sigue?.estado === 'ABIERTO', `el pendiente sigue abierto hasta la factura del resto (${sigue?.estado})`)
   if (await conParcial.count()) await capturar(tes, `compras-sin-esperar-${ancho}-06b-tesoreria-factura-parcial.png`, conParcial)
   // Lo que la factura parcial cubre se paga por ella: a cuenta, solo lo que falta facturar (el pago doble que vieron los auditores).
+  // Lo que falta es lo que queda por facturar menos lo que sigue a cuenta: lo que tomaron facturas de otras OC del proveedor
+  // no lo trae la factura de esta OC, y ya se cuenta en la fila de la factura que lo tomó (entrega 24B: salía en dos filas).
+  // El tope del pago a cuenta sigue siendo el total menos lo pagado a cuenta.
   const [cuenta] = await consulta(
-    `select round(public.total_orden_compra($1) - 40 - (100 - 40), 2)::numeric as tope`,
+    `select round(public.total_orden_compra($1) - 40 - (100 - 40), 2)::numeric as tope,
+            round(public.total_orden_compra($1) - 40
+                  - (select coalesce(sum(greatest(l.para_repartir - l.tomado_solo, 0)), 0) from public.libre_de_los_pagos_de_compra($1) l), 2)::numeric as falta`,
     [oc.id],
   )
-  const tope = `S/ ${Number(cuenta.tope).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const soles = (n) => `S/ ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const tope = soles(cuenta.tope)
   const cabecera = (await conParcial.count()) ? limpio(await conParcial.innerText()) : ''
-  comprobar(cabecera.includes(`Falta pagar ${tope}`), `la fila dice lo que le falta pagar a la OC (${tope})`)
+  comprobar(cabecera.includes(`Falta pagar ${soles(cuenta.falta)}`), `la fila dice lo que le falta pagar a la OC (${soles(cuenta.falta)})`)
   await conParcial.locator(`[data-pagar-compra="${oc.numero}"]`).click()
   const ventana = tes.locator('[role="dialog"][aria-modal="true"]:not([data-nextjs-dialog])').last()
   await ventana.waitFor({ timeout: 10000 })
