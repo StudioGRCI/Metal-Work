@@ -1,4 +1,4 @@
--- Lo que ya estaba elegido se queda al corregir otro dato (migración 20270127100000).
+-- Lo que ya estaba elegido se queda al corregir otro dato (migración 20270127110000).
 -- Con el rol real y `set local role authenticated`, nunca como ADMIN:
 --   1. Administración corrige el modelo de una OT cuyo responsable está de baja: el
 --      responsable se queda. Uno de baja no se puede elegir para otra OT ni volver a

@@ -419,7 +419,7 @@ export async function catalogosOrden() {
 /**
  * Personas que Administración puede elegir como responsables de una OT, y la
  * que ya lo es aunque su cuenta esté de baja: sin ella, corregir el modelo del
- * vehículo guardaba la OT sin responsable (migración 20270127100000).
+ * vehículo guardaba la OT sin responsable (migración 20270127110000).
  */
 export async function responsablesDeOrden(actual: string | null) {
   const supabase = await createClient()

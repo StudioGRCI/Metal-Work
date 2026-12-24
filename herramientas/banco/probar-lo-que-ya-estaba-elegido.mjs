@@ -1,6 +1,6 @@
 /**
  * Lo que ya estaba elegido se queda al corregir otro dato (migración
- * 20270127100000), con clic real y la cuenta de cada puesto:
+ * 20270127110000), con clic real y la cuenta de cada puesto:
  *
  *   1. Administración corrige el modelo del vehículo de una OT cuyo responsable
  *      está de baja: la ventana lo trae puesto y dice que ya no se ofrece, y al

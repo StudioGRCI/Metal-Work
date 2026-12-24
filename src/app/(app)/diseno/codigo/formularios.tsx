@@ -429,7 +429,7 @@ export function FormularioMaterial({
   const [vuelta, setVuelta] = useState(0)
   // Lo que la línea ya tenía se queda aunque el material se haya dado de baja o
   // el plano se haya anulado: sin ofrecerlo, corregir la cantidad obligaba a
-  // cambiar el material y perdía el plano sin decirlo (migración 20270127100000).
+  // cambiar el material y perdía el plano sin decirlo (migración 20270127110000).
   const materialDeAntes = linea && !materiales.some((m) => m.valor === linea.material_id) ? linea : null
   const planoDeAntes = linea?.plano_id && !planos.some((p) => p.id === linea.plano_id) ? linea.plano_id : null
   const opciones = materialDeAntes
