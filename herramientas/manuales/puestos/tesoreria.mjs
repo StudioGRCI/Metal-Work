@@ -88,7 +88,7 @@ const puesto = {
       cuando: 'Cuando vence o cuando corresponde.',
       pasos: [
         'En **Cuentas por pagar**, toca [[Registrar pago]]: día, importe, N.º de operación, cuenta de la que salió y voucher. La OC de un área dice cuál es; al pagarla, le avisa a esa área.',
-        'Si Logística dijo que algo de una compra **ya no va a llegar**, la fila dice cuánto se paga por lo que sí llegó, y la ventana propone solo eso. Si ya estaba pagada entera, sale «Pagada de más»: pide lo que sobra y toca [[Registrar devolución]].',
+        'Si Logística dijo que algo de una compra **ya no va a llegar**, la fila dice cuánto se paga por lo que sí llegó, y la ventana propone solo eso. En la OC con boleta que ya estaba pagada entera, sale «Pagada de más»: pide lo que sobra y toca [[Registrar devolución]].',
         'En **Pagos de servicio**, primero las OS que volvieron conformes: di qué pagas (al proveedor o la detracción) y si la orden queda pagada. El importe no puede pasar de lo que falta de esa parte.',
         'La orden de servicio **sin IGV** se paga por su monto, sin 18 % ni detracción. Si ya la habías pagado por ese monto, queda pagada sola cuando Logística le quita el IGV.',
         'En **Recibos por honorarios**, paga el neto (el bruto menos la retención) y adjunta el voucher. El de mano de obra dice «Espera la aprobación de Gerencia» hasta que apruebe su costo. En «Personal de la casa», solo los que Gerencia aprobó.',

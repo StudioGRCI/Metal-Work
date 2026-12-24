@@ -20,6 +20,7 @@ const [factura, orden] = enLaBaseDelBanco(
      from public.adquisiciones a join public.ordenes_compra_materiales o on o.id = a.orden_compra_id
     where a.tipo = 'FACTURA_COMPRA' and a.estado = 'REGISTRADA'
       and not exists (select 1 from public.notas_credito_compra n where n.adquisicion_id = a.id)
+      and not exists (select 1 from public.pagos_adquisicion p where p.adquisicion_id = a.id and p.anulado_en is null)
     order by a.fecha_emision desc limit 1`,
 ).split('|')
 if (!factura || !orden) throw new Error('No hay ninguna factura de compra registrada sin pagos: rehacer el banco antes de capturar.')

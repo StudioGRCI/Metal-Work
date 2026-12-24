@@ -49,7 +49,7 @@ export async function sembrar() {
     }
   }
   const [{ n: antes }] = await consulta('select count(*)::int as n from public.ordenes_compra_materiales where referencia like \'COT-BANCO-%\'')
-  if (antes > 0) throw new Error('Este video ya se capturó en este banco: rehazlo con preparar.sh.')
+  if (antes > 0) throw new Error('Este video, u otro que siembra compras, ya se capturó en este banco: rehazlo con preparar.sh.')
 
   const almacen = await idDe('almacen')
   const ids = {}

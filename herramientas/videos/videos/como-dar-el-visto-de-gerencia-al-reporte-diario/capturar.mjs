@@ -6,8 +6,7 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-dar-el-visto-de-gerencia-al-reporte-diario/capturar.mjs horizontal
  *
  * Antes, el banco recién preparado y, sobre él, `como-enviar-el-reporte-diario`:
- * parte del reporte de hoy de Maestranza, por validar. Si Gerencia ya dio su
- * visto, se detiene y lo dice.
+ * abre el primero de «Esperan tu visto», el más antiguo. Si ninguno espera, se detiene y lo dice.
  *
  * En cámara, Gerencia abre el reporte por validar, lo lee y le da su visto bueno.
  * Falta el de Recursos Humanos: lo da el video siguiente.

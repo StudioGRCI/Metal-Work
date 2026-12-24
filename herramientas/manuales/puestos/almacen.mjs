@@ -47,7 +47,7 @@ const puesto = {
   },
   nuevo: [
     '**Recibes la compra que llegó aunque Logística no haya marcado la entrega**: en Control de compras, esa OC ofrece [[Recibir]], con la guía y un motivo corto. Si llegó **incompleta**, ofrece [[Recibir lo que falta]], sin motivo y contra la misma orden.',
-    '**Lo que Logística dijo que ya no va a llegar** deja de esperarse: Control de compras te ofrece recibir solo lo que sí viene, y dice el motivo.',
+    '**Lo que Logística dijo que ya no va a llegar** deja de esperarse: Control de compras te ofrece recibir solo lo que sí viene, y dice el motivo. Si llega de todas formas, no lo recibas: avísale a Logística.',
     '**Lo que prestaste a otro código ya no cuenta como separado**: «Stock en almacén» descuenta lo prestado, y no puedes devolver al proveedor lo que ya prestaste.',
     '**El pedido que Requerimientos no validó en 2 días hábiles lo revisas igual**, con un motivo corto. El RQ queda «Sin validar» y Requerimientos recibe el aviso.',
     'Si **no revisas el stock de un RQ en 2 días hábiles**, Logística puede comprarlo sin esperar, y a ti te queda el pendiente. El RQ dice «Sin revisión de stock»: revísalo igual, y lo que tenías queda separado para ese RQ.',

@@ -45,7 +45,12 @@ async function elegir(disparador, texto) {
 }
 
 // El padrón de las áreas lo lleva Administración (PR 376): el proveedor de la demostración se suma aquí, solo en el banco.
-const base = new pg.Client({ database: process.env.BANCO_BASE ?? 'mw_demo' })
+const base = new pg.Client({
+  host: process.env.PGHOST ?? '/tmp',
+  port: Number(process.env.PGPORT ?? 5433),
+  user: process.env.PGUSER ?? 'postgres',
+  database: process.env.BANCO_BASE ?? 'mw_demo',
+})
 await base.connect()
 await base.query('update public.proveedores set de_administracion = true where razon_social = $1', [PROVEEDOR])
 await base.query('update public.materiales set de_oficina = true where descripcion = $1', [MATERIAL])

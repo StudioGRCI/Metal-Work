@@ -48,7 +48,7 @@ const puesto = {
     'Si Ventas corrige una cotización que todavía no revisaste, te llega el aviso **Cotización corregida**, con la versión en que va.',
     '**Decisiones tomadas**, en «Por decidir», suma lo que decidiste sobre las órdenes de tributos, el costo de los subcontratos de mano de obra, los recibos por honorarios del personal y la anulación de los trámites, con su fecha y su motivo.',
     '**Pago de tributos** (en Contabilidad): Contabilidad emite una orden por cada tributo (IGV, renta, EsSalud…) con su declaración y te llega a «Por decidir». La apruebas o la rechazas; Tesorería paga lo que apruebas. Si espera tu decisión, te avisa a los 5, 3 y 1 días de vencer, el mismo día y cuando vence.',
-    '**La OC que hace un área suma al costo cuando la apruebas**: antes de decidir lees a qué código se carga (una unidad, PLANTA, OFICINA o TODOS LOS ACTIVOS) y si ese costeo ya está cerrado. La que espera, la rechazada y la anulada no suman.',
+    '**La OC que hace un área suma al costo cuando la apruebas**: antes de decidir lees a qué código se carga (una unidad, PLANTA, OFICINA o TODOS LOS ACTIVOS) y si ese costeo ya está cerrado. La de TODOS LOS ACTIVOS se resta en Resultados y no se reparte entre las unidades. La que espera, la rechazada y la anulada no suman.',
     '**Recibos del personal** (en Recursos Humanos): el recibo por honorarios de quien trabaja aquí lo carga RR. HH. o, si le faltó, Contabilidad. Tú lo apruebas u observas antes de que Tesorería lo pague. Si su monto suma horas extras, la fila lo dice.',
     '**La planilla diaria paga el mes completo**: quien no falta cobra su remuneración entera, con sus domingos y feriados. Quien cobra con recibo por honorarios ya no entra en ella.',
     '**RR. HH. justifica una tardanza** con su motivo, y deja de contar para el descuento. Las ves en **Tardanzas**, en «Justificadas».',
@@ -195,7 +195,7 @@ const puesto = {
       pasos: [
         'Para saber qué falta, en **Entre áreas** escribe «Cierre del costeo» en el buscador: cada fila dice el código, su OT y qué área debe algo. Cuando el área cumple, la fila se va sola.',
         'Los que ya están completos salen en **Por decidir**, en «Cierre de códigos».',
-        'En el **Costeo** del código, debajo de las cifras, se dice si todavía falta algo. Con todo completo, toca «Cerrar el costeo» y escribe cómo y cuándo se entregó la unidad.',
+        'En el **Costeo** del código, debajo de las cifras, se dice si todavía falta algo. Con todo completo, toca «Cerrar el costeo» y escribe cómo y cuándo se entregó la unidad. Si la OC de un área todavía espera tu aprobación, la ventana te lo dice: el costo se congela sin ella.',
         'Queda congelado con la fecha, y su margen sale como «Margen al cierre». Si hay que corregir algo, «Reabrir», con su motivo. Video: «Cómo ver lo que falta para cerrar un costeo».',
       ],
       captura: { ruta: '/codigos-internos/detalle?codigo=PLA_CM_N3_10_26/44&vista=costeo', pie: 'El Costeo de un código entregado: qué falta para cerrarlo, debajo de las cifras.' },
