@@ -255,6 +255,16 @@ select test.afirmar(
 select test.afirmar(
   (select f.falta from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('od')]) f) = current_setting('prueba.total')::numeric - 7,
   'y la D, a la que le llega todo, sigue igual');
+-- La fila resta el tope de lo que falta para decir cuánto se paga por su factura: el tope también baja esa plancha.
+select test.afirmar(
+  (select c.por_pagar from public.compras_con_factura_sin_registrar() c where c.id = pg_temp.id('oc')) = current_setting('prueba.total')::numeric - 142.19 - 100,
+  'y su tope a cuenta también: el total menos esa plancha y menos los 100 que pagó');
+reset role;
+select pg_temp.como('costos');
+set local role authenticated;
+select test.afirmar(
+  (select f.falta from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc')]) f) = current_setting('prueba.total')::numeric - 142.19,
+  'Costos, que consulta Por pagar, lee la misma cifra sin esa plancha');
 reset role;
 set local session_replication_role = replica;
 update public.orden_compra_material_detalles set no_llega = 0, no_llega_en = null, no_llega_por = null, no_llega_motivo = null

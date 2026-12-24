@@ -126,7 +126,7 @@ const adelantados = await consulta(
     order by (select count(*) from public.adquisiciones a where a.ruc_proveedor = p.numero_documento), p.razon_social limit $2`, [proveedor?.id ?? null, ANCHOS.length],
 )
 const [maestranza] = await consulta(`select id::text from public.areas where codigo = 'MTZ'`)
-if (materiales.length < 2 || !proveedor || adelantados.length < ANCHOS.length || !maestranza) throw new Error('Al banco le faltan materiales, proveedor o área: prepáralo de nuevo.')
+if (materiales.length < 2 || !proveedor || adelantados.length < ANCHOS.length || !maestranza) throw new Error(`Al banco le faltan materiales, área o proveedores con RUC (uno más un proveedor del pago a cuenta por ancho, ${ANCHOS.length + 1} en total): prepáralo de nuevo.`)
 const [uno, dos] = materiales
 
 const lineas = async (oc) =>

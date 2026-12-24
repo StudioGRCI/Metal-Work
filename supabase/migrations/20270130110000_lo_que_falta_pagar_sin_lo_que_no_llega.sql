@@ -10,8 +10,8 @@
 -- banco, una OC de S/ 295.00 a la que ya no le llegan S/ 221.25 decía «De los S/ 295.00
 -- que faltan, S/ 221.25 se pagan por la factura de esta OC», y pedía pagar lo que no
 -- llegó. Debe decir S/ 73.75. Lo encontró `probar-ya-no-va-a-llegar.mjs`, en el paso
--- «La OC con factura que se paga a cuenta». En producción todavía no hay ninguna compra
--- con parte que no llega, así que ninguna cifra salió mal.
+-- «La OC con factura que se paga a cuenta». En producción no había ninguna línea de OC con
+-- parte que no llega (`no_llega > 0`: cero, leído el 2026-12-24), así que ninguna cifra salió mal.
 --
 -- El cambio es uno solo: la cuenta parte de `lo_que_se_paga_de_la_compra` en vez de
 -- `total_orden_compra`. Permiso, filtros y columnas siguen iguales.
