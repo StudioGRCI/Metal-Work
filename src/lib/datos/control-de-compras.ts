@@ -1,18 +1,21 @@
 import 'server-only'
 
 import { todasLasFilas } from '@/lib/datos/todas-las-filas'
+import { esLlegada, type Llegada } from '@/lib/dominio/control-de-compras'
 import { createClient } from '@/lib/supabase/server'
 
 /**
  * Cómo va el material de una OC, contado por línea: POR_APROBAR (Gerencia no la
  * aprueba: no salió al proveedor), EN_CAMINO, POR_VALIDAR, OBSERVADO, PARCIAL
- * (entró una parte) y LLEGO (todo, menos lo devuelto). La OS no trae material.
+ * (entró una parte) y LLEGO (todo, menos lo devuelto). Lo que Logística dijo que
+ * ya no llega cierra la OC: CERRADA si entró una parte, NO_LLEGO si no entró nada.
+ * La OS no trae material.
  */
-export type MaterialDeLaCompra = 'POR_APROBAR' | 'EN_CAMINO' | 'POR_VALIDAR' | 'OBSERVADO' | 'PARCIAL' | 'LLEGO' | 'NO_APLICA'
+export type MaterialDeLaCompra = 'POR_APROBAR' | 'EN_CAMINO' | 'POR_VALIDAR' | 'OBSERVADO' | 'PARCIAL' | 'CERRADA' | 'NO_LLEGO' | 'LLEGO' | 'NO_APLICA'
 
 /**
  * Una fila del CONTROL DE FACTURAS de Almacén (`control_de_compras_almacen`,
- * migración 20261126160000): una OC u OS del día en que se emitió, con lo que
+ * migraciones 20261126160000 y 20270128100000): una OC u OS del día en que se emitió, con lo que
  * Almacén recibió de ella y el comprobante que registró Contabilidad.
  */
 export type FilaControlDeCompras = {
@@ -33,10 +36,16 @@ export type FilaControlDeCompras = {
   aprobacion: string | null
   material: MaterialDeLaCompra
   material_en: string | null
-  factura_numero: string | null
+  /** Los comprobantes que llegaron con la orden, con la forma del proveedor; vacío si ninguno. */
+  facturas: string[]
+  /** Cuándo llegó el último. */
   factura_recibida_en: string | null
+  /** Cuándo Almacén la marcó de caja chica, sin comprobante; vacío si no lo es. */
+  sin_comprobante_en: string | null
   guia_numero: string | null
   guia_recibida_en: string | null
+  /** «Producto local o enviado»; vacío si no se anotó. */
+  llegada: Llegada | null
   observacion: string | null
   /** Quién de Almacén la recibió, nombre y apellido. */
   recibio: string | null
@@ -47,17 +56,30 @@ export type FilaControlDeCompras = {
   recepcion_actualizada_en: string | null
   /** El comprobante de la OC que registró Contabilidad, o el que se adjuntó a la OS. */
   comprobante_registrado: string | null
+  /** Las que anotó Almacén y no están entre las registradas (el mismo número aunque uno lleve ceros). */
+  facturas_sin_registrar: string[]
 }
 
-const MATERIALES: MaterialDeLaCompra[] = ['POR_APROBAR', 'EN_CAMINO', 'POR_VALIDAR', 'OBSERVADO', 'PARCIAL', 'LLEGO', 'NO_APLICA']
+const MATERIALES: MaterialDeLaCompra[] = ['POR_APROBAR', 'EN_CAMINO', 'POR_VALIDAR', 'OBSERVADO', 'PARCIAL', 'CERRADA', 'NO_LLEGO', 'LLEGO', 'NO_APLICA']
+
+/** Ya no se espera material de ella: llegó, no va a llegar o es un servicio. */
+export function yaNoEsperaMaterial(m: MaterialDeLaCompra): boolean {
+  return m === 'LLEGO' || m === 'CERRADA' || m === 'NO_LLEGO' || m === 'NO_APLICA'
+}
+
+/** Almacén todavía no anotó el comprobante, y tampoco dijo que es de caja chica, sin comprobante. */
+export function faltaElComprobante(f: FilaControlDeCompras): boolean {
+  return f.facturas.length === 0 && f.sin_comprobante_en === null
+}
 
 /**
  * Lo que falta de una fila para cerrarla en el control: que llegue todo el
  * material (la OC; una parte, observado o por aprobar sigue pendiente) y que
- * Almacén reciba la factura.
+ * Almacén reciba la factura, si la compra la lleva. De la que no llegó nada
+ * tampoco se espera factura.
  */
 export function faltaAlgo(f: FilaControlDeCompras): boolean {
-  return f.factura_numero === null || (f.material !== 'LLEGO' && f.material !== 'NO_APLICA')
+  return (faltaElComprobante(f) && f.material !== 'NO_LLEGO') || !yaNoEsperaMaterial(f.material)
 }
 
 /**
@@ -94,14 +116,17 @@ export async function controlDeCompras(desde: string | null, hasta: string | nul
             aprobacion: f.aprobacion,
             material: MATERIALES.includes(f.material as MaterialDeLaCompra) ? (f.material as MaterialDeLaCompra) : 'EN_CAMINO',
             material_en: f.material_en,
-            factura_numero: f.factura_numero,
+            facturas: f.facturas ?? [],
             factura_recibida_en: f.factura_recibida_en,
+            sin_comprobante_en: f.sin_comprobante_en,
             guia_numero: f.guia_numero,
             guia_recibida_en: f.guia_recibida_en,
+            llegada: esLlegada(f.llegada) ? f.llegada : null,
             observacion: f.observacion,
             recibio: f.recibio,
             recepcion_actualizada_en: f.recepcion_actualizada_en,
             comprobante_registrado: f.comprobante_registrado,
+            facturas_sin_registrar: f.facturas_sin_registrar ?? [],
           },
         ]
       : [],

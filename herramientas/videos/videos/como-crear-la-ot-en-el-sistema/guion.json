@@ -1,0 +1,189 @@
+{
+  "id": "como-crear-la-ot-en-el-sistema",
+  "tarea": "Cómo crear la OT en el sistema",
+  "puesto": "Administración",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, OT, Cotización, Aprobadas que esperan OT, Crear la OT, código interno, tipo de unidad, fecha de entrega, ficha técnica, plantilla, accesorios, Incluye, Emitir la OT, PDF, Diseño, Gerencia.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Crea la OT en el sistema, **sin papel y con su PDF listo**",
+      "frases": [
+        "Crea la OT en el sistema, sin papel y con su PDF listo."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "La OT se hacía en papel",
+        "Después había que subir su PDF"
+      ],
+      "ahora": {
+        "captura": "06-emitida",
+        "resalte": "aviso",
+        "puntos": [
+          "El número sale solo",
+          "El sistema arma el PDF, sin precios"
+        ]
+      },
+      "frases": [
+        "Antes, la OT se hacía en papel y después había que subir su PDF.",
+        "Ahora la creas aquí: el número sale solo, y el sistema arma el PDF, sin precios."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la cotización aprobada",
+      "tomas": [
+        {
+          "captura": "01-cotizacion",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-cotizacion",
+          "resalte": "pestana",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "01-cotizacion",
+          "resalte": "crear",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Cotización.",
+        "Toca Aprobadas que esperan OT.",
+        "En la cotización, toca Crear la OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa los datos de la OT",
+      "tomas": [
+        {
+          "captura": "02-datos",
+          "resalte": "numero"
+        },
+        {
+          "captura": "02-datos",
+          "resalte": [
+            "codigo",
+            "sugerido"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-datos",
+          "resalte": [
+            "tipo",
+            "fecha"
+          ],
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "El número ya viene puesto.",
+        "El código interno viene sugerido: revísalo.",
+        "Elige el tipo de unidad, y la fecha de entrega al cliente."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La ficha técnica nace de una plantilla",
+      "tomas": [
+        {
+          "captura": "03-plantilla",
+          "resalte": "plantilla"
+        },
+        {
+          "captura": "04-linea",
+          "resalte": "linea",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La ficha técnica ya viene llena, con la plantilla de esa carrocería.",
+        "Abre la sección que cambia, y ajusta la línea. Aquí, el color que pidió el cliente."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Desmarca lo que el cliente no pidió",
+      "tomas": [
+        {
+          "captura": "05-accesorios",
+          "resalte": "accesorio"
+        },
+        {
+          "captura": "05-accesorios",
+          "resalte": "emitir",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En Accesorios, desmarca Incluye en lo que el cliente no pidió.",
+        "Lee todo una vez más, y toca Emitir la OT."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La OT sale aprobada, con su PDF",
+      "tomas": [
+        {
+          "captura": "06-emitida",
+          "resalte": ["numero", "aviso"]
+        },
+        {
+          "captura": "06-emitida",
+          "resalte": "aviso",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "07-ficha",
+          "resalte": "color",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "La OT queda aprobada, con su PDF.",
+        "Diseño ya la tiene para trabajar, y Gerencia recibe el aviso.",
+        "En el Resumen, todos ven la misma ficha técnica."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "El taller trabaja con lo que pidió el cliente",
+        "Nadie vuelve a escribir la OT"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el taller fabrica lo que dice la ficha.",
+        "Si la ficha está bien desde el inicio, la unidad sale como la pidió el cliente."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Toca «Crear la OT»",
+        "Revisa datos, ficha y accesorios",
+        "Toca «Emitir la OT»"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: en la cotización aprobada, toca Crear la OT.",
+        "Dos: revisa los datos, la ficha y los accesorios.",
+        "Tres: toca Emitir la OT."
+      ]
+    }
+  ]
+}

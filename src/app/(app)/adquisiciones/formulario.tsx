@@ -7,6 +7,7 @@ import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ElegirArchivo, revisarArchivo } from '@/components/ui/elegir-archivo'
 import { SinDatos } from '@/components/ui/tabla'
 import type { CompraSinFactura, FacturaDeLogistica } from '@/lib/datos/adquisiciones'
+import { loFacturadoPasaDeLoQueLlego } from '@/lib/dominio/finanzas'
 import { nombreDeOc, ocParaDetector } from '@/lib/dominio/adquisiciones'
 import { nombreMoneda } from '@/lib/dominio/caja'
 import { avisosDelDetector, numeroDeFactura, numeroDeOc, textoDelAviso, type LecturaFactura } from '@/lib/dominio/lectura-factura'
@@ -659,13 +660,15 @@ function Formulario({
                     <span className="shrink-0 whitespace-nowrap text-right tabular text-sm text-texto">
                       {c.sin_precio ? <span className="text-aviso">Sin precio</span> : dinero(c.total, codigo(c.moneda))}
                       {!c.sin_precio && c.facturado > 0 && (
-                        <span className="block text-xs text-texto-suave">falta {dinero(pendiente(c), codigo(c.moneda))}</span>
+                        <span className="block text-xs text-texto-suave">
+                          {loFacturadoPasaDeLoQueLlego(c) ? 'espera nota de crédito' : `falta ${dinero(pendiente(c), codigo(c.moneda))}`}
+                        </span>
                       )}
                     </span>
                   </label>
                   {c.facturas.length > 0 && (
                     <p className="ml-9 text-xs text-texto-suave">
-                      Ya va en {c.facturas.join(', ')} por {dinero(c.facturado, codigo(c.moneda))}.
+                      Ya va en {c.facturas.join(', ')} por {dinero(c.facturado, codigo(c.moneda))}{c.notas > 0 && ', ya descontada su nota de crédito'}.
                     </p>
                   )}
                   {marcada && (

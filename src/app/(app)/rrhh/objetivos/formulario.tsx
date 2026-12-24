@@ -17,7 +17,7 @@ import {
   type TipoObjetivo,
   type UnidadMeta,
 } from '@/lib/dominio/objetivos'
-import { useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
 import { corregirObjetivo, registrarObjetivo, retirarObjetivo } from './acciones'
 
@@ -330,7 +330,7 @@ export function CorregirRenglon({
       setAbierta(false)
       setAviso(r.mensaje ?? 'Corregido.')
     },
-    { corrige: true, documento: id },
+    { corrige: true, ...deLaFila(id, `la corrección de «${inicial.descripcion}»`) },
   )
   const objetivo = tipo === 'OBJETIVO'
   return (
@@ -402,7 +402,7 @@ export function RetirarRenglon({
       setAbierta(false)
       setAviso(r.mensaje ?? 'Retirado.')
     },
-    { corrige: true, documento: id },
+    { corrige: true, ...deLaFila(id, `el retiro de «${descripcion}»`) },
   )
   const delMotivo = campoDelRechazo(error) === 'motivo' ? error : null
   useCursorAlRechazo(enviando, delMotivo, () => document.getElementById(`retirar-motivo-${id}`))

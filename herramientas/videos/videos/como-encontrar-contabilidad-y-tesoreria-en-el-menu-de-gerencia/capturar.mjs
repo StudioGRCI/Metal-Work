@@ -5,7 +5,8 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-encontrar-contabilidad-y-tesoreria-en-el-menu-de-gerencia/capturar.mjs horizontal
  *
  * Gerencia solo consulta: en su menú, donde estaba «Finanzas», ahora hay dos grupos. Abre
- * «Contabilidad», entra a una de sus pantallas, y lo mismo con «Tesorería». No cambia nada.
+ * «Contabilidad», entra a una de sus pantallas, y lo mismo con «Tesorería». No cambia nada. Desde el
+ * PR 413 Contabilidad trae también «Pago de tributos», lo único de ese grupo que Gerencia aprueba.
  *
  * El video es del menú: los importes de las pantallas de Gerencia se tapan todos, y no se
  * declara ningún monto inventado.
@@ -26,6 +27,7 @@ const abrirGrupo = async (nombre) => {
   if (!(await abierto(nombre))) await cabecera(nombre).click()
   await grupo(nombre).locator('ul a').first().waitFor()
   await grupo(nombre).scrollIntoViewIfNeeded()
+  await pagina.mouse.move(0, 0) // sin el renglón gris que queda bajo el cursor
 }
 const cerrarGrupo = async (nombre) => {
   if (await abierto(nombre)) await cabecera(nombre).click()
@@ -50,9 +52,12 @@ await cerrarGrupo('Contabilidad')
 await cerrarGrupo('Tesorería')
 await tomar('01-menu', { contabilidad: grupo('Contabilidad'), tesoreria: grupo('Tesorería') })
 
-// 2. Contabilidad, abierta: sus cinco pantallas.
+// 2. Contabilidad, abierta: sus seis pantallas; los tributos, además, los aprueba Gerencia.
 await abrirGrupo('Contabilidad')
-await tomar('02-contabilidad', { grupo: grupo('Contabilidad') })
+const deContabilidad = (await grupo('Contabilidad').locator('ul a').allInnerTexts()).map((t) => t.replace(/\s+\d+$/, '').trim())
+const DICE = ['Adquisiciones', 'Facturación', 'Pago de tributos', 'Tipo de cambio', 'Gastos del mes', 'Gasto operativo'] // lo que lista la voz
+if (deContabilidad.join('|') !== DICE.join('|')) throw new Error(`El grupo Contabilidad trae otras pantallas: ${deContabilidad.join(', ')}. Corregir el guion.`)
+await tomar('02-contabilidad', { grupo: grupo('Contabilidad'), tributos: grupo('Contabilidad').getByRole('link', { name: 'Pago de tributos' }) })
 
 // 3. Una de ellas, en consulta.
 await grupo('Contabilidad').getByRole('link', { name: DE_CONTABILIDAD, exact: true }).click()

@@ -97,7 +97,7 @@ export default async function PaginaPermisos({ searchParams }: PageProps<'/rrhh/
                       {gestiona && (
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           {p.saldo > 0 ? (
-                            <JustificarPermiso permisoId={p.id} nombre={p.nombre} porJustificar={p.por_justificar} saldo={p.saldo} />
+                            <JustificarPermiso permisoId={p.id} nombre={p.nombre} dia={fecha(p.fecha)} porJustificar={p.por_justificar} saldo={p.saldo} />
                           ) : (
                             <Link href="/rrhh/horas-extras" className="inline-flex min-h-9 items-center text-xs font-medium text-acento hover:underline">
                               Sin horas reservadas

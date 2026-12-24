@@ -411,7 +411,7 @@ try {
     await pagina.goto(`${BASE}/rrhh/costeo?mes=${mes}`, { waitUntil: 'networkidle' })
     const tarjetaA = await texto(pagina.locator(`[data-recargo="${CODIGO_A}"] summary`))
     comprobar(
-      recargo.length === 1 && recargo[0].codigo === CODIGO_A && recargo[0].monto === 2.5 && tarjetaA.includes(soles(2.5)) && tarjetaA.includes('1 h extras'),
+      recargo.length === 1 && recargo[0].codigo === CODIGO_A && recargo[0].monto === 2.5 && tarjetaA.includes(soles(2.5)) && tarjetaA.includes('1 h con recargo'),
       `Costeo por código: el recargo de la hora extra pagada va al código A (${tarjetaA}; base ${JSON.stringify(recargo)})`,
     )
     comprobar((await pagina.locator(`[data-recargo="${CODIGO_B}"]`).count()) === 0, 'las extras reservadas no llevan recargo: B no aparece')
@@ -518,7 +518,7 @@ try {
     await filaJuan.locator('summary').click()
     const explicacion = await texto(filaJuan.locator('[data-al-costo]'))
     comprobar(
-      explicacion.includes(`ya entraron ${soles(330)}`) && explicacion.includes(`${soles(2.5)} del recargo`) && explicacion.includes('Al cerrar la planilla'),
+      explicacion.includes(`ya entraron ${soles(330)}`) && explicacion.includes(`${soles(2.5)} de los recargos`) && explicacion.includes('Al cerrar la planilla'),
       `al abrirla, la cuenta, con el recargo que ya entró: «${explicacion}»`,
     )
     // Para comparar con los descuentos del Excel: lo que el sistema ya le restó en el mes.

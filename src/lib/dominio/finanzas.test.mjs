@@ -2,12 +2,24 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { test } from 'node:test'
 
-// `finanzas.ts` importa `@/lib/format`: el alias es de Next, y aquí se resuelve a mano.
+// `finanzas.ts` importa con `@/`: el alias es de Next, y aquí se resuelve a mano.
 registerHooks({
   resolve: (ruta, contexto, siguiente) =>
     siguiente(ruta.startsWith('@/') ? new URL(`../../${ruta.slice(2)}.ts`, import.meta.url).href : ruta, contexto),
 })
-const { cambioDesdeQueAbrio, cambioLoQueFalta, elQueCerroContandoEste, faltaMasQueAlAbrir, rechazoConConsejo, VUELVE_A_CARGAR } = await import('./finanzas.ts')
+const {
+  cambioDesdeQueAbrio,
+  cambioLoQueFalta,
+  cobraLoQueNoLlego,
+  detalleDelControl,
+  elControlAvisa,
+  elQueCerroContandoEste,
+  faltaMasQueAlAbrir,
+  hayQueRevisarLoQueNoLlego,
+  loFacturadoPasaDeLoQueLlego,
+  rechazoConConsejo,
+  VUELVE_A_CARGAR,
+} = await import('./finanzas.ts')
 const { SIN_RESPUESTA_DE_LA_BASE } = await import('../acciones.ts')
 
 const p = (id, cancela, anulado_en = null) => ({ id, cancela, anulado_en })
@@ -61,4 +73,73 @@ test('el rechazo en una ventana que no se pone al día dice qué hacer, si lo qu
     { message: 'The upstream server is timing out' },
     { message: '' },
   ]) for (const consejo of [VUELVE_A_CARGAR, null]) assert.equal(rechazoConConsejo(sinRespuesta, consejo), SIN_RESPUESTA_DE_LA_BASE)
+})
+
+const oc = (mas = {}) => ({
+  numero: 'OC-9001-MW', moneda: 'PEN', con_factura: true, total: 100, se_paga: 40, no_llego_todo: true, cobra_de_mas: true,
+  parcial: false, facturado_otras: 0, otras_facturas: [], ...mas,
+})
+const entera = { se_paga: 100, no_llego_todo: false, cobra_de_mas: false }
+const control = (mas = {}) => ({ control: 'COBRA_NO_LLEGO', total_oc: 40, diferencia: 60, ordenes: [oc()], ...mas })
+const soles = (n, m = 'PEN') => `${m === 'USD' ? 'US$' : 'S/'} ${n.toFixed(2)}`
+
+test('lo que la factura cobra y no llegó es lo que dice la base, y solo cuando lo sabe', () => {
+  assert.equal(cobraLoQueNoLlego(control()), 60)
+  for (const c of ['CALZA', 'NO_CALZA', 'PARCIAL', 'REVISA_NO_LLEGO', 'OTRA_MONEDA']) assert.equal(cobraLoQueNoLlego(control({ control: c })), 0)
+  assert.equal(cobraLoQueNoLlego(control({ diferencia: null })), 0)
+  assert.equal(cobraLoQueNoLlego(null), 0)
+})
+
+test('si no se sabe, pide revisar la factura y dice lo que sí llegó', () => {
+  const revisa = control({ control: 'REVISA_NO_LLEGO', ordenes: [oc({ otras_facturas: [{ numero_documento: 'F001-9' }], facturado_otras: 30 }), oc({ numero: 'OC-9002-MW', ...entera })] })
+  assert.equal(hayQueRevisarLoQueNoLlego(revisa), true)
+  assert.equal(
+    detalleDelControl(revisa, soles),
+    'De la OC-9001-MW no llegó todo: lo que sí llegó vale S/ 40.00 y también va en F001-9. Revisa que esta factura no cobre lo que no llegó: si lo cobra, falta la nota de crédito del proveedor.',
+  )
+  // La que va con boleta vale sin IGV; la de otra moneda, en la suya; la que no tiene precio no dice monto.
+  assert.match(detalleDelControl(control({ control: 'REVISA_NO_LLEGO', ordenes: [oc({ con_factura: false })] }), soles), /vale S\/ 40\.00 sin IGV\./)
+  const otraMoneda = control({ control: 'OTRA_MONEDA', total_oc: null, diferencia: null, ordenes: [oc({ moneda: 'USD', cobra_de_mas: false })] })
+  assert.match(detalleDelControl(otraMoneda, soles), /^De la OC-9001-MW no llegó todo: lo que sí llegó vale US\$ 40\.00\. Revisa/)
+  assert.match(detalleDelControl(control({ control: 'SIN_PRECIO', total_oc: null, diferencia: null, ordenes: [oc({ sin_precio: true })] }), soles), /^De la OC-9001-MW no llegó todo\. Revisa/)
+})
+
+test('en otra moneda se pide revisar hasta que tiene su nota de crédito', () => {
+  const con = (mas) => control({ control: 'OTRA_MONEDA', total_oc: null, diferencia: null, ordenes: [oc({ moneda: 'USD', cobra_de_mas: false, ...mas })] })
+  assert.equal(hayQueRevisarLoQueNoLlego(con({ con_su_nota: false })), true)
+  assert.equal(hayQueRevisarLoQueNoLlego(con({ con_su_nota: true })), false)
+})
+
+test('con otra nota de crédito o algo devuelto, dice qué mirar', () => {
+  const revisa = (mas) => detalleDelControl(control({ control: 'REVISA_NO_LLEGO', ordenes: [oc(mas)] }), soles)
+  assert.match(revisa({ con_otra_nota: true }), /del proveedor\. Ya tiene otra nota de crédito: si es por eso, Contabilidad la anula y la registra como «Lo que se compró y no llegó»\.$/)
+  assert.match(revisa({ con_devuelto: true }), /del proveedor\. Lo que se devolvió al proveedor lo baja su propia nota\.$/)
+  assert.doesNotMatch(revisa({ con_devuelto: false, con_otra_nota: false }), /otra nota|se devolvió/)
+})
+
+test('la que calza, la que cobra de menos y la de una OC que llegó entera no se revisan', () => {
+  for (const c of ['CALZA', 'NO_CALZA', 'PARCIAL', 'COBRA_NO_LLEGO']) assert.equal(hayQueRevisarLoQueNoLlego(control({ control: c })), false)
+  assert.equal(hayQueRevisarLoQueNoLlego(control({ control: 'OTRA_MONEDA', ordenes: [oc(entera)] })), false)
+  // La base de antes de la migración no manda lo que no llegó: todo sigue como estaba.
+  assert.equal(hayQueRevisarLoQueNoLlego(control({ control: 'OTRA_MONEDA', ordenes: [oc({ no_llego_todo: undefined })] })), false)
+  assert.equal(hayQueRevisarLoQueNoLlego(undefined), false)
+})
+
+test('el control dice qué cobra de más, o lo que siempre dijo', () => {
+  assert.equal(detalleDelControl(control(), soles), 'Cobra S/ 60.00 de lo que no llegó: espera la nota de crédito del proveedor.')
+  assert.match(detalleDelControl(control({ control: 'NO_CALZA', ordenes: [oc(entera)], total_oc: 100, diferencia: 60 }), soles), /^Sus OC suman S\/ 100\.00: sobran S\/ 60\.00/)
+  assert.match(detalleDelControl(control({ control: 'NO_CALZA', total_oc: 40, diferencia: -10 }), soles), /^Lo que sí llegó de sus OC suma S\/ 40\.00: faltan S\/ 10\.00/)
+  assert.equal(detalleDelControl(control({ control: 'CALZA', diferencia: 0 }), soles), null)
+})
+
+test('va en ámbar lo que pide mirar algo', () => {
+  for (const c of ['NO_CALZA', 'COBRA_NO_LLEGO', 'REVISA_NO_LLEGO', 'OTRA_MONEDA']) assert.equal(elControlAvisa(control({ control: c })), true)
+  for (const c of ['CALZA', 'PARCIAL', 'SIN_OC']) assert.equal(elControlAvisa(control({ control: c })), false)
+  assert.equal(elControlAvisa(control({ control: 'OTRA_MONEDA', ordenes: [oc(entera)] })), false)
+})
+
+test('lo facturado en partes pasa de lo que sí llegó: falta la nota de crédito, no otra factura', () => {
+  assert.equal(loFacturadoPasaDeLoQueLlego({ total: 40, facturado: 60 }), true)
+  assert.equal(loFacturadoPasaDeLoQueLlego({ total: 40, facturado: 40.6 }), false)
+  assert.equal(loFacturadoPasaDeLoQueLlego({ total: 40, facturado: 30 }), false)
 })

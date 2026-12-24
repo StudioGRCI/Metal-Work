@@ -336,14 +336,15 @@ h1, h2, h3 {
    EL ÍCONO DE LA FECHA EN OSCURO
    El calendario y el reloj de un campo de fecha u hora los dibuja el navegador,
    no el tema: sin esto los pinta para fondo claro, casi negros sobre el campo
-   oscuro, y no se ven. Solo esos campos, y con las mismas reglas del tema.
+   oscuro, y no se ven. Solo esos campos, y con las mismas reglas del tema. Y el
+   círculo de una opción: sin elegir salía blanco lleno, más visible que la elegida.
    -------------------------------------------------------------------------- */
 @media screen and (prefers-color-scheme: dark) {
-  :root:not([data-tema='claro']) input:is([type='date'], [type='time'], [type='month'], [type='week'], [type='datetime-local']) { color-scheme: dark; }
+  :root:not([data-tema='claro']) input:is([type='date'], [type='time'], [type='month'], [type='week'], [type='datetime-local'], [type='radio']) { color-scheme: dark; }
 }
 
 @media screen {
-  :root[data-tema='oscuro'] input:is([type='date'], [type='time'], [type='month'], [type='week'], [type='datetime-local']) { color-scheme: dark; }
+  :root[data-tema='oscuro'] input:is([type='date'], [type='time'], [type='month'], [type='week'], [type='datetime-local'], [type='radio']) { color-scheme: dark; }
 }
 
 /* -----------------------------------------------------------------------------

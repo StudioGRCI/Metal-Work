@@ -12,6 +12,7 @@
  * del código y fija la merma de la OT. Cantidades, merma y textos son inventados.
  */
 import { abrir, cerrar, formatoPedido } from '../../scripts/captura.mjs'
+import { alBorde } from '../../scripts/ordenes-de-prueba.mjs'
 
 const formato = formatoPedido()
 const CODIGO = 'VSC_SR_O4_11_26/45' // de los datos de demostración del banco: el código de la OT 0006-2026
@@ -37,7 +38,7 @@ if (!(await fila.getByText('Sin lista').count())) {
   console.error(`El código ${CODIGO} ya tiene lista: corre antes los videos de planos y de etapas sobre un banco recién preparado.`)
   process.exit(1)
 }
-await tomar('01-lista', { entrada: menu.getByRole('link', { name: 'Gestión de materiales' }), fila })
+await tomar('01-lista', { entrada: menu.getByRole('link', { name: 'Gestión de materiales' }), fila: fila.locator('xpath=ancestor::li[1]') })
 
 // 2. El material se busca en el catálogo, por parte del nombre o del código.
 await ir(enlace)
@@ -52,7 +53,8 @@ const elegir = async (linea) => {
 }
 const primera = LINEAS[0]
 const opcion = await elegir(primera)
-await tomar('02-buscar', { buscar: campo('material-nueva'), opcion }, { arriba: formulario })
+await alBorde(formulario) // las pestañas de la ficha se quedan pegadas bajo la barra
+await tomar('02-buscar', { buscar: campo('material-nueva'), opcion })
 await opcion.click()
 
 // 3. Cuánto, de qué plano sale y para qué va.
@@ -60,7 +62,8 @@ await pagina.fill('#cantidad-nueva', primera.cantidad)
 await pagina.locator('#plano-nueva').selectOption({ index: 1 })
 await pagina.fill('#observacion-nueva', primera.observacion)
 const agregar = formulario.getByRole('button', { name: 'Agregar a la lista', exact: true })
-await tomar('03-linea', { cantidad: campo('cantidad-nueva'), plano: campo('plano-nueva'), observacion: campo('observacion-nueva'), agregar }, { arriba: formulario })
+await alBorde(formulario) // las pestañas de la ficha se quedan pegadas bajo la barra
+await tomar('03-linea', { cantidad: campo('cantidad-nueva'), plano: campo('plano-nueva'), observacion: campo('observacion-nueva'), agregar })
 await agregar.click()
 const aviso = pagina.getByText('Material agregado a la lista.')
 await aviso.waitFor({ timeout: 30000 })
@@ -80,7 +83,8 @@ const lista = pagina.getByText(LINEAS[0].observacion).first().locator('xpath=anc
 await lista.waitFor()
 await ir(enlace)
 await lista.waitFor()
-await tomar('04-lista', { lista }, { arriba: lista })
+await alBorde(lista) // las pestañas de la ficha se quedan pegadas bajo la barra
+await tomar('04-lista', { lista })
 
 // 5. La merma, en la OT: Órdenes de trabajo, la OT y su pestaña Materiales.
 await ir('/ordenes')

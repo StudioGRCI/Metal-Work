@@ -75,7 +75,7 @@ create or replace function pg_temp.avisos(p_cuenta text, p_rq text, p_titulo tex
 $$;
 
 create or replace function pg_temp.comprar(p_oc text, p_rq text, p_items text) returns text language sql as $$
-  select format($q$select public.emitir_compra_del_requerimiento('%s', '%s', %s, '%s', null,
+  select format($q$select test.compra_de_un_rq('%s', '%s', %s, '%s', null,
     '[{"material_id": "%s", "cantidad": 2, "precio": 10}, {"material_id": "%s", "cantidad": 3, "precio": 4.5}]'::jsonb,
     null, 'CONTADO', 0, 'PEN', true)$q$,
     current_setting('prueba.' || p_oc), current_setting('prueba.' || p_rq), p_items, current_setting('prueba.prov'),
@@ -200,7 +200,7 @@ select test.debe_fallar(pg_temp.comprar('oc1', 'rqa', 'null'), 'Logística no co
 select test.debe_fallar(format($q$select public.rq_marcar_en_atencion('%s', null)$q$, current_setting('prueba.rqa')),
   'ni lo marca en compra', 'No tienes permiso para hacer la orden de compra de un requerimiento de Administración');
 select test.debe_fallar(pg_temp.comprar('oc1', 'rqo', 'array[1]::smallint[]'), 'lo que Almacén tiene completo no se compra', 'Almacén ya tiene completo');
-select public.emitir_compra_del_requerimiento(current_setting('prueba.oc1')::uuid, current_setting('prueba.rqo')::uuid, null,
+select test.compra_de_un_rq(current_setting('prueba.oc1')::uuid, current_setting('prueba.rqo')::uuid, null,
   current_setting('prueba.prov')::uuid, null,
   jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.m2'), 'cantidad', 2.5, 'precio', 4.5)),
   null, 'CONTADO', 0, 'PEN', true);
@@ -217,7 +217,7 @@ select test.debe_fallar(pg_temp.comprar('oc2', 'rqo3', 'null'), 'la administrado
   'No tienes permiso para hacer la orden de compra de un requerimiento de operación');
 select test.debe_fallar(format($q$select public.rq_marcar_en_atencion('%s', null)$q$, current_setting('prueba.rqo3')),
   'ni lo marca en compra', 'No tienes permiso para hacer la orden de compra de un requerimiento de operación');
-select public.emitir_compra_del_requerimiento(current_setting('prueba.oc2')::uuid, current_setting('prueba.rqa')::uuid, null,
+select test.compra_de_un_rq(current_setting('prueba.oc2')::uuid, current_setting('prueba.rqa')::uuid, null,
   current_setting('prueba.prov')::uuid, null,
   jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.m1'), 'cantidad', 5, 'precio', 2)),
   null, 'CONTADO', 0, 'PEN', true);

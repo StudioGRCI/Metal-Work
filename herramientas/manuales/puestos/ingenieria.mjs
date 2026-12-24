@@ -1,7 +1,10 @@
-// Ingeniería: un área sin cuenta propia; la lleva la cuenta de Diseño. Sin cambios desde el 28/11.
+// Ingeniería: un área sin cuenta propia; la lleva la cuenta de Diseño. Al 23/12/2026: los botones con su nombre exacto.
 const puesto = {
   archivo: 'Manual-de-Ingenieria',
   cuenta: 'diseno',
+  // Salen dentro de una observación «Por corregir» y de una acción correctiva abierta de esta cuenta: el banco no tiene ninguna
+  // de Diseño ni de Ingeniería.
+  botonesSinVer: ['Marcar corregido', 'Cerrar con evidencia', 'Cerrar la acción'],
   titulo: 'Ingeniería',
   subtitulo: 'El área de Ingeniería responde con la cuenta de Diseño',
   soloRutas: ['/calidad'],
@@ -32,7 +35,7 @@ const puesto = {
       'Un menú aparte de Ingeniería: no hay. Todo llega a la cuenta de Diseño.',
     ],
   },
-  nota: 'Ingeniería no tiene cuenta propia. En el organigrama es un área aparte (ING), pero en el sistema la lleva Diseño. Si más adelante Ingeniería tiene su propia persona, el administrador le asigna su cuenta en Configuración y deja de heredarla. Desde diciembre RR. HH. fija también las funciones y los objetivos del área de Ingeniería.',
+  nota: 'Ingeniería no tiene cuenta propia. En el organigrama es un área aparte (ING), pero en el sistema la lleva Diseño. Si más adelante Ingeniería tiene su propia persona, el administrador le asigna su cuenta en Configuración y deja de heredarla. Desde diciembre RR. HH. fija también las funciones y los objetivos del área de Ingeniería: su informe de cada mes se llena en **Mi informe mensual**, aparte del de Diseño.',
   tareas: [
     {
       titulo: 'Corregir una observación de Calidad',
@@ -40,7 +43,7 @@ const puesto = {
       pasos: [
         'Entra a **Observaciones de calidad**. En «Por corregir» está lo que espera a tu área.',
         'Abre la observación: lee qué está no conforme y mira las fotos de Calidad.',
-        'Corrige el trabajo y márcalo corregido: escribe qué se hizo o pon una foto.',
+        'Corrige el trabajo y toca [[Marcar corregido]]: escribe qué se hizo o pon una foto.',
         'Vuelve a Calidad, que la levanta o la vuelve a observar. La observación no detiene la etapa siguiente.',
       ],
     },
@@ -50,7 +53,7 @@ const puesto = {
       pasos: [
         'Entra a **Reportar incidente**. Arriba está «Tus acciones correctivas», con las vencidas primero.',
         'Abre la acción: dice qué se tiene que hacer y hasta cuándo.',
-        'Cuando esté hecho, ciérrala con evidencia: qué se hizo y de una a cuatro fotos. SSOMA la revisa y, si no basta, la reabre.',
+        'Cuando esté hecho, toca [[Cerrar con evidencia]]: escribe qué se hizo, pon de una a cuatro fotos y toca [[Cerrar la acción]]. SSOMA la revisa y, si no basta, la reabre.',
       ],
     },
     {
