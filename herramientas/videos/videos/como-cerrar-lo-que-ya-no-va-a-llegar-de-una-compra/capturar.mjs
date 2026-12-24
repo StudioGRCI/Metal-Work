@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto'
 
 import pg from 'pg'
 
-import { abrir, cenido, cerrar, formatoPedido, tapando } from '../../scripts/captura.mjs'
+import { abrir, cenido, cerrar, formatoPedido, IMPORTES, NUMEROS_LARGOS, tapando } from '../../scripts/captura.mjs'
 
 const formato = formatoPedido()
 const PIDE = 10
@@ -90,8 +90,8 @@ await base.end()
 // ------------------------------------------------------------ en cámara, Logística
 const sesion = await abrir({ video: import.meta.url, formato, cuenta: 'logistica', tapar: (p) => p.locator('[data-tapar]') })
 const { pagina, ir } = sesion
-// Los importes salen borrosos; las medidas de la plancha, que se escriben igual, se dejan.
-const tomar = tapando(pagina, sesion.tomar, { dejar: [1.2, 2.4] })
+// Los importes salen borrosos, y con ellos las medidas de la plancha: se escriben igual.
+const tomar = tapando(pagina, sesion.tomar)
 const principal = pagina.locator('main')
 const titulo = principal.locator('h1')
 const menu = pagina.locator('nav[aria-label="Menú principal"]')
@@ -134,7 +134,9 @@ await tomar('05-aviso', { aviso }, { arriba: titulo })
 await ir(`/requerimientos/atencion?vista=comprar`)
 const fila = principal.locator('tr, li, article', { hasText: numeroRq }).filter({ hasText: material.descripcion }).first()
 await fila.waitFor()
-await tomar('06-atencion', { fila }, { arriba: fila })
+// Los otros requerimientos, borrosos: junto a un código tapado, la revisión lee su número como un DNI.
+const otros = `RQ-(?!${numeroRq.replace(/^RQ-/, '')})\\d{4}-\\d{4}`
+await tapando(pagina, sesion.tomar, { patron: `${IMPORTES}|${NUMEROS_LARGOS}|${otros}` })('06-atencion', { fila }, { arriba: fila })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Logística cerró lo que faltaba de la ${numero}, del ${numeroRq}.`)
