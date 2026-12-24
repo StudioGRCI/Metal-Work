@@ -8,12 +8,13 @@
  *
  * - `separado`: lo que ya está en almacén para este RQ y todavía no se entregó
  *   (lo que Almacén separó de su stock y lo que llegó de su compra).
+ * - `prestado`: lo que Almacén le prestó a otro código y todavía no se repone.
  * - `porLlegar`: lo que va en una orden de compra viva y todavía no entra.
  * - `porComprar`: lo que falta y no va en ninguna compra viva: sin OC, con la OC
  *   rechazada o anulada, o la OC ya entró entera y compró menos.
  * - `porRevisar`: Almacén todavía no dice si lo tiene.
  *
- * Suman lo que falta: `separado + porLlegar + porComprar + porRevisar = falta`.
+ * Suman lo que falta: `separado + prestado + porLlegar + porComprar + porRevisar = falta`.
  * Va sin alias de importación para probarlo con `node --test`.
  */
 export type CuentaDelInsumo = {
@@ -21,6 +22,7 @@ export type CuentaDelInsumo = {
   entregado: number
   falta: number
   separado: number
+  prestado: number
   porLlegar: number
   porComprar: number
   porRevisar: number
@@ -31,7 +33,7 @@ const redondear = (n: number) => Math.round(n * 1000) / 1000
 
 export function cuentaDelInsumo(
   pedido: number,
-  partes: { entregado: number; recoger: number; porLlegar: number; revisar: number },
+  partes: { entregado: number; recoger: number; prestado?: number; porLlegar: number; revisar: number },
   /** Lo que falta va en una OC viva que todavía puede traerlo. */
   compraViva: boolean,
 ): CuentaDelInsumo {
@@ -39,13 +41,15 @@ export function cuentaDelInsumo(
   const entregado = redondear(Math.min(Math.max(partes.entregado, 0), total))
   const falta = redondear(total - entregado)
   const separado = redondear(Math.min(Math.max(partes.recoger, 0), falta))
-  const porRevisar = redondear(Math.min(Math.max(partes.revisar, 0), falta - separado))
-  const sinLlegar = redondear(Math.min(Math.max(partes.porLlegar, 0), falta - separado - porRevisar))
+  const prestado = redondear(Math.min(Math.max(partes.prestado ?? 0, 0), falta - separado))
+  const porRevisar = redondear(Math.min(Math.max(partes.revisar, 0), falta - separado - prestado))
+  const sinLlegar = redondear(Math.min(Math.max(partes.porLlegar, 0), falta - separado - prestado - porRevisar))
   return {
     pedido: total,
     entregado,
     falta,
     separado,
+    prestado,
     porLlegar: compraViva ? sinLlegar : 0,
     porComprar: compraViva ? 0 : sinLlegar,
     porRevisar,

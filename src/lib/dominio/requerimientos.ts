@@ -35,9 +35,14 @@ export const ENTREGADO_CON_FALTANTE: Def = {
   descripcion: 'Almacén lo entregó; una parte no salió del kardex, con su motivo.',
 }
 
-/** El estado como se muestra: el entregado con faltante se dice aparte. */
-export function estadoDelRequerimiento(rq: { estado: string; faltante_al_entregar: string | null }): Def | undefined {
+/**
+ * El estado como se muestra: el entregado con faltante se dice aparte y, si se
+ * sabe lo que va de cada insumo (`lineas`, con `conEntregado`), también el que
+ * tiene todo prestado a otro código: «Listo en almacén» mandaría a recoger lo que no está.
+ */
+export function estadoDelRequerimiento(rq: { estado: string; faltante_al_entregar: string | null; lineas?: LineaConPartes[] }): Def | undefined {
   if (rq.estado === 'ENTREGADO' && rq.faltante_al_entregar) return ENTREGADO_CON_FALTANTE
+  if (rq.lineas && todoPrestado({ estado: rq.estado, lineas: rq.lineas })) return ESPERA_REPOSICION
   return ESTADO_REQUERIMIENTO[rq.estado]
 }
 
@@ -140,6 +145,8 @@ export function quienAtiende(perfil: Pick<PerfilSesion, 'permisos' | 'rol'>): Qu
 // alcanzó), al visto de lo que se pasa del metrado, a Gerencia o al conductor. El recojo es del área que pidió.
 const ESPERAS_DE_OTROS = new Set([
   'VALIDACION', 'SUSTENTO', 'VISTO_DISENO', 'COMPRA_CORTA', 'OC_POR_APROBAR', 'PENDIENTE_RECOJO', 'EN_RECOJO', 'RECOGIDO',
+  // Lo prestado a otro código: lo pide Requerimientos y vuelve con su RQ de reposición, que tiene su propia fila.
+  'PRESTADO_POR_PEDIR', 'PRESTADO',
 ])
 
 /**
@@ -231,6 +238,8 @@ export const ETAPA_AVANCE_RQ: Record<string, Def> = {
  *   llevó. Almacén lo separó de su stock al revisarlo, o entró con su compra:
  *   lo que de verdad ingresó al kardex por la línea de su OC (`llegado`),
  *   aunque el proveedor haya traído solo una parte.
+ * - `prestado`: lo que Almacén le prestó a otro código (migración 20261212150000).
+ *   Ya había llegado, pero no está: vuelve con su RQ de reposición.
  * - `porLlegar`: lo que se compra y todavía no entra al almacén; va en la etapa
  *   de su OC (`etapa`). Lo compra Logística, o la administradora en el RQA.
  * - `revisar`: Almacén todavía no dice si lo tiene.
@@ -239,13 +248,23 @@ export const ETAPA_AVANCE_RQ: Record<string, Def> = {
  * los de antes de que la OC se enlazara por insumo no dicen cuánto llegó: ahí
  * lo comprado está todo en almacén o todo por llegar, según su etapa.
  */
-export type PartesDelInsumo = { entregado: number; recoger: number; porLlegar: number; revisar: number }
+export type PartesDelInsumo = { entregado: number; recoger: number; prestado: number; porLlegar: number; revisar: number }
 
 /** Las etapas en que lo comprado ya está en el almacén y se puede entregar. */
 export const LLEGO_AL_ALMACEN: readonly string[] = ['EN_KARDEX', 'EN_STOCK', 'LISTO_EN_ALMACEN', 'ENTREGADO']
 
+type LineaConPartes = {
+  cantidad: number
+  en_stock: number | null
+  etapa: string | null
+  entregado: number | null
+  llegado: number | null
+  prestado?: number | null
+  sin_salida?: number | null
+}
+
 export function partesDelInsumo(
-  l: { cantidad: number; en_stock: number | null; etapa: string | null; entregado: number | null; llegado: number | null; sin_salida?: number | null },
+  l: LineaConPartes,
   estadoRq: string,
 ): PartesDelInsumo | null {
   // Sin lo entregado no se parte: no se sabe cuánto de lo llegado ya se llevaron.
@@ -253,9 +272,9 @@ export function partesDelInsumo(
   const pedido = Math.max(l.cantidad, 0)
   // Entregado con faltante (migración 20261020196000): lo que no salió del
   // kardex no se entregó, y la tarjeta lo dice aparte.
-  if (estadoRq === 'ENTREGADO') return { entregado: pedido - Math.min(Math.max(l.sin_salida ?? 0, 0), pedido), recoger: 0, porLlegar: 0, revisar: 0 }
+  if (estadoRq === 'ENTREGADO') return { entregado: pedido - Math.min(Math.max(l.sin_salida ?? 0, 0), pedido), recoger: 0, prestado: 0, porLlegar: 0, revisar: 0 }
   const entregado = Math.min(Math.max(l.entregado, 0), pedido)
-  if (estadoRq === 'PEDIDO' || estadoRq === 'POR_ATENDER') return { entregado, recoger: 0, porLlegar: 0, revisar: pedido - entregado }
+  if (estadoRq === 'PEDIDO' || estadoRq === 'POR_ATENDER') return { entregado, recoger: 0, prestado: 0, porLlegar: 0, revisar: pedido - entregado }
   // Lo que Almacén separó de su stock más lo que ya entró de su compra.
   const deStock = l.en_stock === null ? 0 : Math.min(Math.max(l.en_stock, 0), pedido)
   let llegado: number
@@ -263,9 +282,12 @@ export function partesDelInsumo(
   else if (l.llegado !== null) llegado = Math.min(deStock + Math.max(l.llegado, 0), pedido)
   else if (LLEGO_AL_ALMACEN.includes(l.etapa ?? '')) llegado = pedido
   else llegado = deStock
+  const enAlmacen = Math.max(llegado - entregado, 0)
+  const prestado = Math.min(Math.max(l.prestado ?? 0, 0), enAlmacen)
   return {
     entregado,
-    recoger: Math.max(llegado - entregado, 0),
+    recoger: enAlmacen - prestado,
+    prestado,
     porLlegar: Math.max(pedido - Math.max(llegado, entregado), 0),
     revisar: 0,
   }
@@ -275,10 +297,7 @@ export function partesDelInsumo(
  * ¿Tiene algún insumo que ya se puede recoger en Almacén? Es la lista
  * `?ver=recoger` y el pendiente del supervisor: los dos cuentan lo mismo.
  */
-export function tieneParaRecoger(rq: {
-  estado: string
-  lineas: { cantidad: number; en_stock: number | null; etapa: string | null; entregado: number | null; llegado: number | null; sin_salida?: number | null }[]
-}): boolean {
+export function tieneParaRecoger(rq: { estado: string; lineas: LineaConPartes[] }): boolean {
   return rq.lineas.some((l) => (partesDelInsumo(l, rq.estado)?.recoger ?? 0) > 0)
 }
 
@@ -301,14 +320,40 @@ export const quienCompra = (rq: { tipo: string | null }) => (tipoDeRequerimiento
 export const PASOS_DEL_RQ = ['VALIDACION', 'REVISION', 'COMPRA', 'EN_ALMACEN', 'ENTREGADO'] as const
 export type PasoDelRq = (typeof PASOS_DEL_RQ)[number]
 
+/** Ningún insumo espera su compra ni la revisión: lo suyo llegó, aunque se haya prestado a otro código. */
+export function nadaPorLlegar(partes: readonly (PartesDelInsumo | null)[]): boolean {
+  return partes.length > 0 && partes.every((p) => p !== null && p.porLlegar === 0 && p.revisar === 0)
+}
+
+/**
+ * Todo lo que al RQ le falta recoger está prestado a otro código (migración
+ * 20270126104000): no hay nada que comprar, que marcar listo ni que recoger
+ * hasta que se reponga.
+ */
+export function esperaReposicion(partes: readonly (PartesDelInsumo | null)[]): boolean {
+  return nadaPorLlegar(partes) && partes.every((p) => p !== null && p.recoger === 0) && partes.some((p) => p !== null && p.prestado > 0)
+}
+
+/** Lo mismo, del RQ entero: ¿todo lo que le falta recoger está prestado a otro código? */
+export const todoPrestado = (rq: { estado: string; lineas: LineaConPartes[] }) => esperaReposicion(rq.lineas.map((l) => partesDelInsumo(l, rq.estado)))
+
+/**
+ * El préstamo de un código (y de un material, si se sabe), para enlazarlo: la
+ * vista `abierto` cae en «Por reponer» o en «Reposición pedida», la que tenga
+ * el que ese código prestó. `de` lo compara entero: en lo buscado, el código
+ * también sale como el que recibió, y «/4» está dentro de «/41».
+ */
+export const enlaceAlPrestamo = (codigo: string, material?: string | null) =>
+  `/almacen/prestamos?${new URLSearchParams({ vista: 'abierto', de: codigo, q: material ? `${codigo} ${material}` : codigo })}`
+
 /**
  * Ya llegó todo lo que faltaba, aunque Almacén todavía no marque el RQ listo:
  * ningún insumo espera su compra ni la revisión. Con la compra validada en el
  * kardex, la tarjeta decía «Logística compra» encima de una barra sin nada por
- * llegar.
+ * llegar. Con todo prestado a otro código no: espera su reposición.
  */
 export function yaLlegoTodo(partes: readonly (PartesDelInsumo | null)[]): boolean {
-  return partes.length > 0 && partes.every((p) => p !== null && p.porLlegar === 0 && p.revisar === 0)
+  return nadaPorLlegar(partes) && !esperaReposicion(partes)
 }
 
 /**
@@ -338,7 +383,14 @@ export const FALTA_LO_NO_COMPRADO: Def = {
 export const YA_LLEGO_TODO: Def = {
   etiqueta: 'Ya llegó todo',
   tono: 'exito',
-  descripcion: 'Está en almacén todo lo que faltaba. Almacén lo marca listo para recoger.',
+  descripcion: 'No falta que llegue nada. Almacén lo marca listo para recoger.',
+}
+
+/** Lo que dice la insignia del RQ con todo prestado a otro código (`esperaReposicion`). */
+export const ESPERA_REPOSICION: Def = {
+  etiqueta: 'Espera reposición',
+  tono: 'aviso',
+  descripcion: 'Lo suyo llegó, y Almacén se lo prestó a otro código: vuelve con un RQ de reposición.',
 }
 
 /**
@@ -348,7 +400,7 @@ export const YA_LLEGO_TODO: Def = {
 export function pasoDelRequerimiento(estado: string, partes?: readonly (PartesDelInsumo | null)[]): PasoDelRq | null {
   if (estado === 'PEDIDO') return 'VALIDACION'
   if (estado === 'POR_ATENDER') return 'REVISION'
-  if (estado === 'SIN_STOCK' || estado === 'EN_ATENCION') return partes && yaLlegoTodo(partes) ? 'EN_ALMACEN' : 'COMPRA'
+  if (estado === 'SIN_STOCK' || estado === 'EN_ATENCION') return partes && nadaPorLlegar(partes) ? 'EN_ALMACEN' : 'COMPRA'
   if (estado === 'LISTO_EN_ALMACEN') return 'EN_ALMACEN'
   if (estado === 'ENTREGADO') return 'ENTREGADO'
   return null

@@ -62,6 +62,8 @@ export type LineaRequerimiento = {
    * `conEntregado`: entonces cuenta la etapa.
    */
   llegado: number | null
+  /** De lo que llegó, lo que Almacén le prestó a otro código y todavía no se repone; vacío si nada. */
+  prestado: number | null
   /** Lo que no salió del kardex cuando Almacén entregó el RQ con faltante; vacío si salió todo. */
   sin_salida: number | null
   /**
@@ -237,6 +239,8 @@ export async function cargarRequerimientos(
   // Lo que ya salió del almacén para cada insumo y lo que llegó de su compra:
   // Supervisión no lee el kardex, así que también lo da la base (migración 20261020191000).
   const entregados = new Map<string, { entregado: number; llegado: number | null }>()
+  // Lo que Almacén le prestó a otro código y todavía no se repone (migración 20270126104000).
+  const prestados = new Map<string, number>()
   // Si Logística corrigió la fecha de la OC, vale la corregida (quien no lee la OC no la recibe).
   let corregidas: Awaited<ReturnType<typeof fechasCorregidas>> = new Map()
   // De qué OC es lo que ya no llega y por qué lo dijo Logística, por el insumo del que salió.
@@ -248,11 +252,14 @@ export async function cargarRequerimientos(
     const idsOc = data.flatMap((r) => r.lineas.flatMap((l) => (l.orden_compra?.id ? [l.orden_compra.id] : [])))
     const vueltos = data.flatMap((r) => r.lineas.flatMap((l) => (l.recompra_de && !l.recompra_por ? [l.recompra_de] : [])))
     const enteros = data.flatMap((r) => r.lineas.flatMap((l) => (l.no_llego_con && !l.orden_compra ? [l.no_llego_con] : [])))
-    const [avance, entregado, fechas, cerradas, cerradasEnteras] = await Promise.all([
+    const [avance, entregado, prestado, fechas, cerradas, cerradasEnteras] = await Promise.all([
       supabase.rpc('avance_de_requerimientos', { p_ids: ids }),
       // Una fila por insumo: con 300 RQ pasa de mil, y Supabase corta en mil sin avisar.
       opciones.conEntregado
         ? todasLasFilas(() => supabase.rpc('entregado_de_requerimientos', { p_ids: ids }), ['requerimiento_id', 'item'])
+        : null,
+      opciones.conEntregado
+        ? todasLasFilas(() => supabase.rpc('prestado_de_requerimientos', { p_ids: ids }), ['requerimiento_id', 'item'])
         : null,
       opciones.sinFechaCorregida ? new Map() : fechasCorregidas(supabase, { oc: idsOc }),
       vueltos.length > 0
@@ -279,6 +286,7 @@ export async function cargarRequerimientos(
     if (avance.error) throw new Error(`No se pudo calcular el avance de los requerimientos: ${avance.error.message}`)
     corregidas = fechas
     if (entregado?.error) throw new Error(`No se pudo leer lo entregado de los requerimientos: ${entregado.error.message}`)
+    if (prestado?.error) throw new Error(`No se pudo leer lo prestado de los requerimientos: ${prestado.error.message}`)
     for (const a of avance.data ?? []) {
       if (!a.requerimiento_id || a.porcentaje == null || !a.etapa) continue
       const lineas = (a.lineas as LineaDeAvance[] | null) ?? []
@@ -287,6 +295,9 @@ export async function cargarRequerimientos(
     for (const e of entregado?.data ?? []) {
       if (!e.requerimiento_id || e.item == null) continue
       entregados.set(`${e.requerimiento_id}:${e.item}`, { entregado: Number(e.entregado ?? 0), llegado: e.llegado == null ? null : Number(e.llegado) })
+    }
+    for (const p of prestado?.data ?? []) {
+      if (p.requerimiento_id && p.item != null) prestados.set(`${p.requerimiento_id}:${p.item}`, Number(p.prestado ?? 0))
     }
   }
   return (data ?? []).map((r) => {
@@ -348,6 +359,7 @@ export async function cargarRequerimientos(
             por_comprar: l.cantidad_en_stock == null ? null : Math.max(Number(l.cantidad) - Number(l.cantidad_en_stock), 0),
             entregado: opciones.conEntregado ? (entregados.get(`${r.id}:${l.item}`)?.entregado ?? 0) : null,
             llegado: entregados.get(`${r.id}:${l.item}`)?.llegado ?? null,
+            prestado: prestados.get(`${r.id}:${l.item}`) ?? null,
             sin_salida: l.sin_salida_al_entregar == null ? null : Number(l.sin_salida_al_entregar),
             fecha_esperada: l.orden_compra && !['RECHAZADA', 'ANULADA'].includes(l.orden_compra.aprobacion ?? '') ? (corregidas.get(l.orden_compra.id)?.fecha ?? l.orden_compra.fecha_estimada) : null,
           }

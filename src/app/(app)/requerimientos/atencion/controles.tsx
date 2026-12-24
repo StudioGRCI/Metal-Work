@@ -56,16 +56,21 @@ const PASO = {
   },
 } satisfies Record<Paso, unknown>
 
+const LISTO_CON_LO_PRESTADO =
+  'Lo que falta está prestado a otro código. Si ya no hace falta, déjalo listo y ciérralo con «Entregar con faltante». Al área no le llega ningún aviso.'
+
 /** Lo que el sistema todavía no cuenta en el almacén de un insumo, con dónde está. */
 export type InsumoSinLlegar = { item: number; cantidad: number; unidad: string | null; descripcion: string; etapa: string | null }
 
 /** Un botón por paso; cada uno abre su ventana con la nota y manda a la base. */
-export function PasoRequerimiento({ id, numero, paso, variante, sinLlegar = [] }: {
+export function PasoRequerimiento({ id, numero, paso, variante, prestado = false, sinLlegar = [] }: {
   id: string
   numero: string
   paso: Paso
   /** Con otro primario en la fila («Generar OC»), o si todavía no es su momento, este va con borde. */
   variante?: 'contorno'
+  /** Al marcarlo listo, lo que falta está prestado a otro código: no hay qué recoger ni a quién avisar. */
+  prestado?: boolean
   /** Al dejar listo: lo que falta llegar, para que nadie avise al área antes de tiempo. */
   sinLlegar?: InsumoSinLlegar[]
 }) {
@@ -90,7 +95,7 @@ export function PasoRequerimiento({ id, numero, paso, variante, sinLlegar = [] }
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`${d.titulo} · ${numero}`}
-        descripcion={sinLlegar.length > 0 ? 'Al supervisor del área le llega el aviso para que venga a recoger todo el pedido: déjalo listo solo si ya está en el almacén.' : d.descripcion}
+        descripcion={prestado ? LISTO_CON_LO_PRESTADO : sinLlegar.length > 0 ? 'Al supervisor del área le llega el aviso para que venga a recoger todo el pedido: déjalo listo solo si ya está en el almacén.' : d.descripcion}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

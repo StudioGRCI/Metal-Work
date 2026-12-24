@@ -18,7 +18,7 @@ import {
 import { coincide, palabrasDeBusqueda } from '@/lib/dominio/busqueda'
 import { CODIGO_FIJO_PLANTA, llaveParecido, normalizarCodigo } from '@/lib/dominio/codigos-internos'
 import { PERMISO_OTS_DE_MANTENIMIENTO } from '@/lib/dominio/mantenimiento'
-import { esGastoOperativo, ESTADOS_RQ_ABIERTOS, estadoDelRequerimiento, GASTO_OPERATIVO } from '@/lib/dominio/requerimientos'
+import { esGastoOperativo, ESTADOS_RQ_ABIERTOS, estadoDelRequerimiento, GASTO_OPERATIVO, todoPrestado } from '@/lib/dominio/requerimientos'
 import { diaLima, fecha, hoyLima, porcentaje, sumarDias } from '@/lib/format'
 import { exigirPermiso, puede } from '@/lib/sesion'
 
@@ -438,7 +438,7 @@ function RequerimientosDeLaUnidad({
                           {GASTO_OPERATIVO.etiqueta}
                         </Insignia>
                       )}
-                      {r.avance && r.estado !== 'ENTREGADO' && <span className="tabular text-xs text-texto-suave">{porcentaje(r.avance.porcentaje)}</span>}
+                      {r.avance && r.estado !== 'ENTREGADO' && !todoPrestado(r) && <span className="tabular text-xs text-texto-suave">{porcentaje(r.avance.porcentaje)}</span>}
                       {r.estado === 'ENTREGADO' && r.entregado_en && <span className="tabular text-xs text-texto-suave">{fecha(r.entregado_en)}</span>}
                       <span className="min-w-0 basis-full truncate text-xs text-texto-suave sm:basis-auto sm:flex-1">
                         {r.lineas.length === 1 ? r.lineas[0].descripcion : `${r.lineas.length} insumos`}

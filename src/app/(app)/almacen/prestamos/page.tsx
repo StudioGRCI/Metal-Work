@@ -55,10 +55,15 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
   const repone = puede(perfil, 'requerimientos.validar')
   const anula = puede(perfil, 'almacen.prestar')
   const params = await searchParams
-  const vista = VISTAS.find((v) => v.valor === params.vista) ?? VISTAS[0]
-
   const termino = typeof params.q === 'string' ? params.q : ''
   const palabras = palabrasDeBusqueda(termino)
+  const buscados = (lista: Prestamo[]) =>
+    lista.filter((p) => coincide(palabras, [p.material, p.material_codigo, p.codigo_dueno, p.codigo_destino, p.motivo, p.rq?.numero, p.registrado_por]))
+  // «Ver el préstamo» de un requerimiento (`enlaceAlPrestamo`) no dice en qué va: si ya no está por reponer, está pedido.
+  // Cuenta el que prestó ese código (`de`), no el que recibió de otro.
+  const elAbierto =
+    params.vista === 'abierto' && !buscados(await prestamosEntreCodigos('PENDIENTE')).some((p) => p.codigo_dueno === params.de) ? 'pedida' : params.vista
+  const vista = VISTAS.find((v) => v.valor === elAbierto) ?? VISTAS[0]
   const conReposicion = repone && vista.estado === 'PENDIENTE'
 
   const [cuentas, deLaVista, areas] = await Promise.all([
@@ -67,9 +72,7 @@ export default async function PaginaPrestamos({ searchParams }: PageProps<'/alma
     conReposicion ? areasQuePiden().then((a) => a.filter((x) => x.requerimiento === 'OPERACION')) : Promise.resolve([]),
   ])
   const mostrados = palabras.length
-    ? deLaVista.filter((p) =>
-        coincide(palabras, [p.material, p.material_codigo, p.codigo_dueno, p.codigo_destino, p.motivo, p.rq?.numero, p.registrado_por]),
-      )
+    ? buscados(deLaVista)
     : deLaVista
   const enlazables = conReposicion ? await rqParaEnlazar(mostrados) : []
   const conBotones = (repone || anula) && vista.estado === 'PENDIENTE'

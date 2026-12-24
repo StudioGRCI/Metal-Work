@@ -2,12 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { comoVaLaEntrega, cuentaDelInsumo, loQueNoLlego } from './cuenta-del-insumo.ts'
 
-const suma = (c) => Math.round((c.separado + c.porLlegar + c.porComprar + c.porRevisar) * 1000) / 1000
+const suma = (c) => Math.round((c.separado + c.prestado + c.porLlegar + c.porComprar + c.porRevisar) * 1000) / 1000
 
 test('la entrega parcial dice cuánto falta y dónde está', () => {
   // 10 pedidos, Almacén tenía 3, se compraron 7 y llegaron 2; salieron 4.
   const c = cuentaDelInsumo(10, { entregado: 4, recoger: 1, porLlegar: 5, revisar: 0 }, true)
-  assert.deepEqual(c, { pedido: 10, entregado: 4, falta: 6, separado: 1, porLlegar: 5, porComprar: 0, porRevisar: 0 })
+  assert.deepEqual(c, { pedido: 10, entregado: 4, falta: 6, separado: 1, prestado: 0, porLlegar: 5, porComprar: 0, porRevisar: 0 })
   assert.equal(comoVaLaEntrega(c), 'PARCIAL')
   assert.equal(suma(c), c.falta)
 })
@@ -45,6 +45,13 @@ test('lo que Almacén no revisó va como por revisar', () => {
   const c = cuentaDelInsumo(4, { entregado: 0, recoger: 0, porLlegar: 0, revisar: 4 }, false)
   assert.equal(c.porRevisar, 4)
   assert.equal(c.porComprar, 0)
+})
+
+test('lo prestado a otro código no se cuenta como separado', () => {
+  const c = cuentaDelInsumo(10, { entregado: 2, recoger: 1, prestado: 4, porLlegar: 3, revisar: 0 }, true)
+  assert.equal(c.separado, 1)
+  assert.equal(c.prestado, 4)
+  assert.equal(suma(c), c.falta)
 })
 
 test('lo que no llegó: por comprar, por llegar y por revisar; lo que ya está no sale', () => {

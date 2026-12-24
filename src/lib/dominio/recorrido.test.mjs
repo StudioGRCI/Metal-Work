@@ -70,6 +70,15 @@ test('la compra aprobada sin recojo programado y la observada dicen qué falta',
   assert.equal(o.nota, 'Almacén observó el ingreso de la OC-0002-MW: trae lo que falta.')
 })
 
+test('lo prestado a otro código dice si falta pedir su reposición o qué RQ la trae', () => {
+  const [falta, viene] = describirRecorridoDelRequerimiento([
+    paso(1, 'ENTREGA', 'AHORA', { puesto: 'Requerimientos', dias: 0, espera: 'PRESTADO_POR_PEDIR' }),
+    paso(2, 'ENTREGA', 'AHORA', { puesto: 'Logística', dias: 2, espera: 'PRESTADO', detalle: 'RQ-0002-2026' }),
+  ])
+  assert.equal(falta.nota, 'Falta el RQ de reposición de lo que se prestó a otro código.')
+  assert.equal(viene.nota, 'Espera el RQ-0002-2026, que repone lo que se prestó a otro código.')
+})
+
 test('el recorrido de la cotización nombra la OT solo si la base la manda', () => {
   const pasos = describirRecorridoDeLaCotizacion([
     paso(1, 'SUBIDA', 'HECHO'),

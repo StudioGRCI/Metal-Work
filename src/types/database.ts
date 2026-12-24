@@ -19717,6 +19717,12 @@ export type Database = {
         }
         Returns: null
       }
+      avisar_que_volvio_lo_prestado: {
+        Args: {
+          p_lineas: Json | null
+        }
+        Returns: null
+      }
       avisar_reembolso_a_tesoreria: {
         Args: {
           p_compra: string | null
@@ -26502,6 +26508,16 @@ export type Database = {
           fuera_antes: number | null
           ya_repuesto: number | null
           fuera_seguro: number | null
+        }[]
+      }
+      prestado_de_requerimientos: {
+        Args: {
+          p_ids: string[] | null
+        }
+        Returns: {
+          requerimiento_id: string | null
+          item: number | null
+          prestado: number | null
         }[]
       }
       prestamo_cerrar_con_su_rq: {

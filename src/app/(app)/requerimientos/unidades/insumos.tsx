@@ -7,7 +7,9 @@ import {
   ETAPA_AVANCE_RQ,
   PASOS_DEL_INSUMO,
   cuandoLlega,
+  esperaReposicion,
   ESPERA_LA_COMPRA,
+  partesDelInsumo,
   pasaPorRequerimientos,
   pasoDelInsumo,
   quienCompra,
@@ -34,10 +36,11 @@ const TEXTO: Record<Tono, string> = {
  * Cómo se cuenta cada paso en el resumen del pliegue: «2 en compra». El visto
  * del metrado se parte en dos: si espera el sustento, todavía no espera el visto.
  */
-type EnElResumen = PasoDelInsumo | 'SUSTENTO'
-const ORDEN_DEL_RESUMEN: readonly EnElResumen[] = ['SUSTENTO', ...PASOS_DEL_INSUMO]
+type EnElResumen = PasoDelInsumo | 'SUSTENTO' | 'PRESTADO'
+const ORDEN_DEL_RESUMEN: readonly EnElResumen[] = ['SUSTENTO', 'PRESTADO', ...PASOS_DEL_INSUMO]
 const EN_EL_RESUMEN: Record<EnElResumen, string> = {
   SUSTENTO: 'esperando el sustento',
+  PRESTADO: 'prestado a otro código',
   VALIDACION: 'en Requerimientos',
   VISTO_DISENO: 'esperando el visto de Requerimientos',
   POR_ATENDER: 'por atender',
@@ -46,6 +49,7 @@ const EN_EL_RESUMEN: Record<EnElResumen, string> = {
   EN_ALMACEN: 'en almacén',
   ENTREGADO: 'entregado',
 }
+const EN_PLURAL: Partial<Record<EnElResumen, string>> = { ENTREGADO: 'entregados', PRESTADO: 'prestados a otro código' }
 
 type Insumo = {
   linea: LineaRequerimiento
@@ -55,6 +59,10 @@ type Insumo = {
   llega: string | null
   /** La OC todavía espera la aprobación de Gerencia: su fecha es la que espera Logística. */
   porAprobar: boolean
+  /** Lo que Almacén le prestó a otro código y no se repone. */
+  prestado: number
+  /** Eso es todo lo que le falta: nada que recoger ni que llegue. */
+  soloPrestado: boolean
 }
 
 /**
@@ -86,7 +94,12 @@ export function InsumosDelRequerimiento({
     const s = seguimiento?.get(`${rq.id}:${l.item}`) ?? null
     const paso = pasoDelInsumo(l, s?.visto_diseno ?? null, pasaPorRequerimientos(rq))
     const llega = paso !== null && ESPERA_LA_COMPRA.includes(paso.actual) ? (s?.fecha_esperada ?? null) : null
-    return { linea: l, seguimiento: s, paso, llega, porAprobar: l.etapa === 'OC_POR_APROBAR' }
+    const partes = partesDelInsumo(l, rq.estado)
+    return {
+      linea: l, seguimiento: s, paso, llega, porAprobar: l.etapa === 'OC_POR_APROBAR',
+      prestado: partes?.prestado ?? 0,
+      soloPrestado: esperaReposicion([partes]),
+    }
   })
   // Lo que espera el sustento, antes de la revisión o ya revisado (no sale sin él).
   const sinSustento = insumos.filter(
@@ -134,7 +147,7 @@ export function InsumosDelRequerimiento({
         )
       )}
       <ol className="divide-y divide-borde" aria-label={`Insumos de ${rq.numero}`}>
-        {insumos.map(({ linea: l, seguimiento: s, paso, llega, porAprobar }) => {
+        {insumos.map(({ linea: l, seguimiento: s, paso, llega, porAprobar, prestado, soloPrestado }) => {
           const visto = s?.visto_diseno ?? null
           const etapa = l.etapa ? ETAPA_AVANCE_RQ[l.etapa] : undefined
           // El visto solo se dice si sigue valiendo: autorizado, o frenando ahora.
@@ -142,7 +155,8 @@ export function InsumosDelRequerimiento({
           const atrasada = llega !== null && llega < hoy
           const salio = l.entregado !== null && l.entregado > 0 ? l.entregado : null
           const parte = salio !== null && salio < l.cantidad
-          const titulo = paso && !paso.faltante ? TITULO_PASO_DEL_INSUMO[paso.actual] : null
+          // Con todo prestado no está en almacén: el paso dice que espera, y la línea de abajo, por qué.
+          const titulo = paso && !paso.faltante && !soloPrestado ? TITULO_PASO_DEL_INSUMO[paso.actual] : null
           // La línea de abajo: el freno del metrado, o la etapa; si ya salió entero,
           // «Entregado»; si el RQ se entregó sin todo, lo que no salió.
           const dice =
@@ -152,6 +166,8 @@ export function InsumosDelRequerimiento({
                 ? { etiqueta: `Entregado con faltante: no salió ${cantidad(paso.faltante)} ${l.unidad}`, tono: 'aviso' as Tono }
                 : paso?.actual === 'ENTREGADO'
                   ? { etiqueta: 'Entregado', tono: 'neutro' as Tono }
+                  : soloPrestado
+                  ? { etiqueta: `Prestado ${cantidad(prestado)} a otro código: espera su reposición`, tono: 'aviso' as Tono }
                   : etapa
           return (
             <li
@@ -168,7 +184,7 @@ export function InsumosDelRequerimiento({
                   {cantidad(l.cantidad)} {l.unidad}
                 </span>
               </p>
-              {paso && <PasosDelInsumo item={l.item} {...paso} rechazado={visto === 'RECHAZADO' && paso.frenado} conFaltante={paso.faltante !== null} />}
+              {paso && <PasosDelInsumo item={l.item} {...paso} rechazado={visto === 'RECHAZADO' && paso.frenado} conFaltante={paso.faltante !== null} titulos={soloPrestado ? { ...TITULO_PASO_DEL_INSUMO, [paso.actual]: 'Espera reposición' } : undefined} />}
               <p className="text-xs break-words text-texto-suave">
                 {/* En el teléfono no se ven los nombres de los pasos: el de ahora va aquí, si la línea no lo dice ya. */}
                 {titulo && titulo !== dice?.etiqueta && <span className="font-medium text-texto sm:hidden">{titulo} · </span>}
@@ -176,6 +192,12 @@ export function InsumosDelRequerimiento({
                 <span className={cn(TEXTO[paso?.frenaLaSalida ? 'aviso' : (dice?.tono ?? 'neutro')], titulo === dice?.etiqueta && 'sm:hidden')}>
                   {dice?.etiqueta ?? 'Sin etapa'}
                 </span>
+                {prestado > 0 && !soloPrestado && (
+                  <span className="text-aviso" data-prestado={prestado}>
+                    {' · '}
+                    {cantidad(prestado)} {l.unidad} en préstamo a otro código, por reponer
+                  </span>
+                )}
                 {llega && (
                   <span className={atrasada ? 'text-aviso' : undefined} data-llega={llega}>
                     {' · '}
@@ -235,7 +257,7 @@ function TituloDelPliegue({
     // Lo que no sale del almacén sin el visto se cuenta por lo que espera, no por dónde está.
     const espera = i.paso.actual === 'VISTO_DISENO' || i.paso.frenaLaSalida
     const p: EnElResumen = !espera
-      ? i.paso.actual
+      ? i.soloPrestado ? 'PRESTADO' : i.paso.actual
       : VISTO_QUE_PIDE_SUSTENTO.includes(i.seguimiento?.visto_diseno ?? '')
         ? 'SUSTENTO'
         : 'VISTO_DISENO'
@@ -244,14 +266,17 @@ function TituloDelPliegue({
   // Con un solo insumo, el número sobra: «en compra».
   const enPasos = ORDEN_DEL_RESUMEN.filter((p) => cuenta.has(p)).map((p) => {
     const n = cuenta.get(p) ?? 0
-    return insumos.length === 1 ? EN_EL_RESUMEN[p] : `${n} ${n > 1 && p === 'ENTREGADO' ? 'entregados' : EN_EL_RESUMEN[p]}`
+    return insumos.length === 1 ? EN_EL_RESUMEN[p] : `${n} ${(n > 1 && EN_PLURAL[p]) || EN_EL_RESUMEN[p]}`
   })
   const llegan = insumos
     .filter((i) => !i.porAprobar)
     .map((i) => i.llega)
     .filter((d): d is string => d !== null)
     .sort()
-  const resumen = enPasos.join(', ')
+  // Lo prestado de a pocos no tapa lo que se recoge ni lo que llega: va al final.
+  const conParte = insumos.filter((i) => i.prestado > 0 && !i.soloPrestado).length
+  const prestadaEnParte = conParte === 0 ? '' : ` · ${insumos.length === 1 ? 'una parte, prestada a otro código' : `además, ${conParte} con una parte prestada a otro código`}`
+  const resumen = enPasos.join(', ') + prestadaEnParte
   // La fecha más cercana; si ya pasó, no se promete: se dice que se esperaba.
   const primera = llegan[0] ?? null
   const atrasada = primera !== null && primera < hoy
