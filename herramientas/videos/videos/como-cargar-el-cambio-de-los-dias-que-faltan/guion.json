@@ -1,0 +1,194 @@
+{
+  "id": "como-cargar-el-cambio-de-los-dias-que-faltan",
+  "tarea": "Cómo cargar el cambio de los días que faltan",
+  "puesto": "Contabilidad",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Contabilidad, Tipo de cambio, Te toca, Dashboard, dólares, soles, SUNAT, compra, venta, factura de venta, cotización aprobada, Registrar, Guardar cambio, Registrar el siguiente, Resultados, margen, costeo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Carga los días que faltan, **y los dólares ya cuentan**",
+      "frases": [
+        "Carga los días que faltan, y tus facturas en dólares ya cuentan."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Nadie avisaba qué día faltaba",
+        "La factura en dólares quedaba esperando"
+      ],
+      "ahora": {
+        "captura": "01-te-toca",
+        "resalte": "aviso",
+        "puntos": [
+          "El sistema te dice qué días faltan",
+          "Y qué documento espera cada uno"
+        ]
+      },
+      "frases": [
+        "Antes, si un día no tenía su cambio, nadie avisaba.",
+        "Ahora el sistema te dice qué días faltan, y qué documento los espera."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca el aviso en «Te toca»",
+      "tomas": [
+        {
+          "captura": "01-te-toca",
+          "resalte": "aviso"
+        }
+      ],
+      "frases": [
+        "En tu Dashboard, mira Te toca.",
+        "Ahí dice cuántos días tienen documentos en dólares, sin su cambio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Empieza por el primero",
+      "tomas": [
+        {
+          "captura": "02-dias",
+          "resalte": "lista"
+        },
+        {
+          "captura": "02-dias",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Esta es la lista, del día más antiguo al más nuevo.",
+        "En el primero, toca Registrar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Copia el cambio de ese día",
+      "tomas": [
+        {
+          "captura": "03-fecha",
+          "resalte": "fecha"
+        },
+        {
+          "captura": "04-cambio",
+          "resalte": [
+            "compra",
+            "venta"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "04-cambio",
+          "resalte": "guardar",
+          "desdeFrase": 3
+        }
+      ],
+      "frases": [
+        "La fecha ya viene puesta.",
+        "Copia la compra y la venta que la SUNAT publicó para ese día.",
+        "Si ese día no publicó, copia el último anterior.",
+        "Y toca Guardar cambio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Un cambio puede cubrir varios días",
+      "tomas": [
+        {
+          "captura": "05-guardado",
+          "resalte": "lista"
+        }
+      ],
+      "frases": [
+        "Mira: había tres días, y ahora queda uno.",
+        "Es que cada cambio vale también para los nueve días que siguen."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Sigue con el siguiente",
+      "tomas": [
+        {
+          "captura": "05-guardado",
+          "resalte": "siguiente"
+        },
+        {
+          "captura": "06-siguiente",
+          "resalte": [
+            "compra",
+            "venta"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-siguiente",
+          "resalte": "guardar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca Registrar el siguiente.",
+        "Copia el cambio de ese otro día.",
+        "Y guárdalo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La lista se vacía, y el aviso se va",
+      "tomas": [
+        {
+          "captura": "07-listo",
+          "resalte": "tarjeta"
+        },
+        {
+          "captura": "09-sin-aviso",
+          "resalte": "teToca",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Cuando ya no falta ninguno, la lista desaparece.",
+        "Y en tu Dashboard, el aviso también se va."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "La factura en dólares entra a Resultados",
+        "La unidad ya puede mostrar su margen"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "¿Por qué importa? Porque sin ese cambio, la factura en dólares no entra a Resultados.",
+        "Y la unidad no muestra su margen, ni cierra su costeo.",
+        "El sistema te dice qué falta; tú confirmas el cambio."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Toca el aviso de «Te toca»",
+        "Empieza por el día más antiguo",
+        "Sigue hasta que la lista se vacíe"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: toca el aviso en Te toca.",
+        "Dos: empieza por el día más antiguo.",
+        "Tres: sigue hasta que la lista se vacíe."
+      ]
+    }
+  ]
+}

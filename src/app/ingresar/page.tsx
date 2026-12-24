@@ -51,9 +51,9 @@ export default async function PaginaIngreso({ searchParams }: PageProps<'/ingres
 
         {/* Ingreso */}
         <section className="w-full lg:w-[26rem] lg:shrink-0">
-          <div className="rounded-[calc(var(--radius-base)*2)] bg-superficie p-6 shadow-2xl shadow-black/30 sm:p-7">
+          <div className="group/tarjeta rounded-[calc(var(--radius-base)*2)] bg-superficie p-6 shadow-2xl shadow-black/30 sm:p-7">
             <h2 className="text-base font-semibold text-texto">Ingresar al sistema</h2>
-            <p className="mt-1 text-xs text-texto-suave">
+            <p className="mt-1 text-xs text-texto-suave group-has-data-ya-ingreso/tarjeta:hidden">
               Usa el correo que te dio administración.
             </p>
 
@@ -69,7 +69,7 @@ export default async function PaginaIngreso({ searchParams }: PageProps<'/ingres
             <div className="mt-5">
               <FormularioIngreso redirigir={redirigir} />
             </div>
-            <p className="mt-3 text-center text-xs">
+            <p className="mt-3 text-center text-xs group-has-data-ya-ingreso/tarjeta:hidden">
               <Link href="/restablecer-clave" className="text-acento underline underline-offset-2">
                 Restablecer contraseña
               </Link>
@@ -87,7 +87,7 @@ export default async function PaginaIngreso({ searchParams }: PageProps<'/ingres
               </form>
             )}
 
-            <p className="mt-5 border-t border-borde pt-4 text-center text-xs text-texto-tenue">
+            <p className="mt-5 border-t border-borde pt-4 text-center text-xs text-texto-tenue group-has-data-ya-ingreso/tarjeta:hidden">
               ¿Problemas para ingresar? Comunícate con el administrador del sistema.
             </p>
           </div>

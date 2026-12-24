@@ -303,7 +303,7 @@ function Fila({
             }}
           />
         )}
-        {paga && pago && sc && <AnularPago pagoId={pago.id} subcontratoId={sc.id} numero={r.numero} />}
+        {paga && pago && sc && <AnularPago pagoId={pago.id} subcontratoId={sc.id} numero={r.numero} subcontratista={sub?.nombre ?? 'el subcontratista'} />}
       </div>
       {r.pagos
         .filter((p) => p.anulado_en)

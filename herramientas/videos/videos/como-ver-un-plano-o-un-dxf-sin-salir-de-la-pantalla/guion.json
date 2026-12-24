@@ -1,0 +1,253 @@
+{
+  "id": "como-ver-un-plano-o-un-dxf-sin-salir-de-la-pantalla",
+  "tarea": "Cómo ver un plano o un DXF sin salir de la pantalla",
+  "puesto": "Supervisor de área",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Planos y etapas, código, plano, PDF, DXF, Abrir PDF, Girar, Cerrar, Siguiente, Descargar, Maestranza, pieza, hoja, revisión.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Mira el plano y el DXF, **sin salir de la pantalla**",
+      "frases": [
+        "Mira el plano y el DXF, sin salir de la pantalla."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "El plano se abría en otra pestaña",
+        "El DXF solo se podía descargar"
+      ],
+      "ahora": {
+        "captura": "03-plano",
+        "resalte": "visor",
+        "puntos": [
+          "Se ven encima de la pantalla",
+          "Cierras y sigues donde estabas"
+        ]
+      },
+      "frases": [
+        "Antes, el plano se abría en otra pestaña, y el DXF solo se podía descargar.",
+        "Ahora los dos se ven encima de la pantalla. Cierras, y sigues donde estabas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el código en «Planos y etapas»",
+      "tomas": [
+        {
+          "captura": "01-planos",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-planos",
+          "resalte": "buscador",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "02-abrir",
+          "resalte": "abrir",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Entra a Planos y etapas.",
+        "Escribe el código de la unidad en el buscador.",
+        "En el plano, toca Abrir PDF."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El plano se abre encima",
+      "tomas": [
+        {
+          "captura": "03-plano"
+        },
+        {
+          "captura": "03-plano",
+          "resalte": "titulo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El plano se abre encima de la pantalla.",
+        "Arriba dice qué plano es, su revisión y en qué hoja vas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Acércalo para leerlo",
+      "tomas": [
+        {
+          "captura": "04-acercado",
+          "resalte": [
+            "alejar",
+            "acercar"
+          ]
+        },
+        {
+          "captura": "04-acercado",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Con estos botones lo acercas o lo alejas.",
+        "Arrastra el plano para moverte por él."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Baja a la otra hoja y gírala",
+      "tomas": [
+        {
+          "captura": "05-echada"
+        },
+        {
+          "captura": "05-echada",
+          "resalte": "girar",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-derecha",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Baja para ver las otras hojas.",
+        "Si una salió de costado, toca Girar.",
+        "Así la lees derecha."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cierra y sigue en el mismo código",
+      "tomas": [
+        {
+          "captura": "07-cerrar",
+          "resalte": "cerrar"
+        },
+        {
+          "captura": "08-mismo-codigo",
+          "resalte": "codigo",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "08-mismo-codigo",
+          "resalte": "recibir",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Toca Cerrar.",
+        "Sigues en el mismo código.",
+        "Ahí mismo marcas que recibiste el plano."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cada DXF ya sale dibujado",
+      "tomas": [
+        {
+          "captura": "09-dxf",
+          "resalte": [
+            "descripcion",
+            "refuerzo",
+            "travesano"
+          ]
+        },
+        {
+          "captura": "09-dxf",
+          "resalte": "refuerzo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Más abajo, Maestranza tiene los DXF para cortar, ya dibujados.",
+        "Toca uno para verlo en grande."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira cuánto mide y pasa al otro",
+      "tomas": [
+        {
+          "captura": "10-pieza",
+          "resalte": "medida"
+        },
+        {
+          "captura": "10-pieza",
+          "resalte": [
+            "anterior",
+            "siguiente"
+          ],
+          "desdeFrase": 1
+        },
+        {
+          "captura": "11-otra",
+          "resalte": "titulo",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Abajo dice cuánto mide la pieza, de punta a punta.",
+        "Con Anterior y Siguiente pasas de una pieza a otra.",
+        "Arriba dice cuál es."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Descarga el que vas a cortar",
+      "tomas": [
+        {
+          "captura": "12-descargar",
+          "resalte": "descargar"
+        },
+        {
+          "captura": "12-descargar",
+          "resalte": "medida",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Toca Descargar para bajar el archivo.",
+        "Para cortar vale ese archivo, no el dibujo de la pantalla."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Reconoces la pieza antes de bajarla",
+        "Igual con las fotos y los demás PDF"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque reconoces la pieza antes de bajarla, y cortas la que toca.",
+        "Y las fotos y los demás PDF del sistema se abren igual.",
+        "El sistema te muestra el archivo; tú decides qué se corta."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Abre el plano y acércalo",
+        "Toca el DXF y mira cuánto mide",
+        "Descarga el que vas a cortar"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el plano, y acércalo o gíralo.",
+        "Dos: toca el DXF, y mira cuánto mide.",
+        "Tres: descarga el archivo que vas a cortar."
+      ]
+    }
+  ]
+}

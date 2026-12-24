@@ -20,7 +20,7 @@ import {
   TIPOS_INSPECCION_SSOMA,
   type ResultadoInspeccion,
 } from '@/lib/dominio/ssoma'
-import { refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, refrescarSiEsDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { sumarDias } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -653,7 +653,7 @@ export function CambiarPunto({ id, activo, texto }: { id: string; activo: boolea
   const { alEnviar, enviando, error, limpiar } = useEnvio(activarPuntoSsoma, (r) => {
     setAbierta(false)
     setEntro(r.mensaje ?? null)
-  })
+  }, deLaFila(id, `lo de ${activo ? 'retirar' : 'restituir'} el punto «${texto}»`))
   const campos = (
     <>
       <input type="hidden" name="id" value={id} />

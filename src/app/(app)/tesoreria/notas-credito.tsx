@@ -15,7 +15,7 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { nombreMoneda, SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { BUCKET_NOTAS_CREDITO, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda, type CodigoMoneda } from '@/lib/format'
 
 import {
@@ -53,7 +53,7 @@ export function DescontarNota({ nota, facturas }: { nota: NotaParaUsar; facturas
   const { alEnviar, enviando, error, limpiar } = useEnvio(descontarNotaCredito, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(nota.id, `el descuento de la nota de crédito ${nota.numero} de ${nota.proveedor}`))
   const elegida = facturas.find((f) => f.id === factura)
   function abrir() {
     avisar(null)
@@ -178,7 +178,7 @@ export function DevolvioLaNota({ nota, hoy, cuentas }: { nota: NotaParaUsar; hoy
       reembolso.otro()
       avisar(r.mensaje ?? null)
     },
-    { alYaEntrar: reembolso.otro },
+    { alYaEntrar: reembolso.otro, ...deLaFila(nota.id, `la devolución de la nota de crédito ${nota.numero} de ${nota.proveedor}`) },
   )
   function abrir() {
     avisar(null)
@@ -259,7 +259,7 @@ export function DeshacerUsoDeLaNota({
   const { alEnviar, enviando, error, limpiar } = useEnvio(esDevolucion ? anularReembolsoNotaCredito : quitarDescuentoNotaCredito, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(uso.id, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton

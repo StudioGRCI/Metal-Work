@@ -396,17 +396,27 @@ export async function etapasDeCodigo(codigo: string | null): Promise<EtapaDeCodi
 
 export type AreaSimple = { id: string; codigo: string; nombre: string }
 
+/** Un área a la que va un plano. */
+export type AreaDePlano = AreaSimple & {
+  /**
+   * Su avance sale de las actividades de su cronograma, no de los planos
+   * (Acabados, migración 20261204700000): su plano va en 0 % de la unidad, y la
+   * base rechaza otro número.
+   */
+  por_cronograma: boolean
+}
+
 /** Maestranza, Producción y Acabados: las áreas a las que va un plano. */
-export async function areasDePlanos(): Promise<AreaSimple[]> {
+export async function areasDePlanos(): Promise<AreaDePlano[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('areas')
-    .select('id, codigo, nombre')
+    .select('id, codigo, nombre, reporta_por')
     .in('codigo', [...AREAS_DE_PLANOS])
     .eq('activo', true)
     .order('orden_secuencia')
   if (error) throw new Error(`No se pudieron leer las áreas: ${error.message}`)
-  return data ?? []
+  return (data ?? []).map(({ reporta_por, ...area }) => ({ ...area, por_cronograma: reporta_por === 'CRONOGRAMA' }))
 }
 
 /** Todas las áreas activas: una etapa puede ser de cualquiera (Diseño, Calidad…). */

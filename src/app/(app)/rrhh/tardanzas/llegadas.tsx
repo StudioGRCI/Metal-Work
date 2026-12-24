@@ -15,7 +15,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { Ventana } from '@/components/ui/ventana'
 import type { LlegadaTarde } from '@/lib/datos/rrhh'
 import { horaCorta, horasCortas, minutosLargos } from '@/lib/dominio/rrhh'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import { fecha } from '@/lib/format'
 
 import { justificarTardanza } from './acciones'
@@ -50,7 +50,7 @@ export function LlegadasDelMes({ llegadas, mes, justifica }: { llegadas: Llegada
           : 'Tardanza justificada: la marca queda y ya no cuenta para el descuento.',
       }))
     },
-    { corrige: true },
+    { corrige: true, ...(elegida ? deLaFila(elegida.id, `la justificación de la tardanza de ${elegida.nombre} del ${fecha(elegida.fecha)}`) : {}) },
   )
 
   const cuentan = llegadas.filter((l) => !l.justificada)

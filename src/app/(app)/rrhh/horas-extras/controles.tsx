@@ -11,7 +11,7 @@ import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { EnvioAnterior } from '@/components/ui/envio-anterior'
 import { Ventana } from '@/components/ui/ventana'
 import { yaEntroLaPrimeraVez } from '@/lib/acciones'
-import { useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useAccion, useEnvio, useIdDelEnvio } from '@/lib/envio'
 
 import { anularDecisionHorasExtras, anularUsoSaldo, decidirHorasExtras, guardarReglaHorasExtras, usarSaldoHoras } from './acciones'
 
@@ -182,9 +182,9 @@ function FormularioUsarSaldo({
 }
 
 /** Anular una decisión de horas extras o un uso del saldo, con su motivo. */
-export function AnularExtras({ tipo, id, detalle }: { tipo: 'decision' | 'uso'; id: string; detalle: string }) {
+export function AnularExtras({ tipo, id, cuales, detalle }: { tipo: 'decision' | 'uso'; id: string; /** «JUAN PÉREZ, 12/12/2026: 2 h» */ cuales: string; /** Qué pasa con ellas al anular. */ detalle: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(tipo === 'decision' ? anularDecisionHorasExtras : anularUsoSaldo, () => setAbierta(false))
+  const { alEnviar, enviando, error } = useEnvio(tipo === 'decision' ? anularDecisionHorasExtras : anularUsoSaldo, () => setAbierta(false), deLaFila(id, `la anulación ${tipo === 'decision' ? 'de la decisión' : 'del uso del saldo'} de «${cuales}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-extras={id}>
@@ -195,7 +195,7 @@ export function AnularExtras({ tipo, id, detalle }: { tipo: 'decision' | 'uso'; 
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={tipo === 'decision' ? 'Anular la decisión' : 'Anular el uso del saldo'}
-        descripcion={detalle}
+        descripcion={`${cuales}. ${detalle}`}
         ancho="md"
       >
         <form onSubmit={alEnviar} className="space-y-4">

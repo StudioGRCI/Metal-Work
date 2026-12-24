@@ -88,6 +88,12 @@ export function nombrarVentana(marca: object, titulo: string) {
   titulos.set(marca, titulo)
 }
 
+/** Cómo se llama la ventana de encima, o `null` si no hay ninguna abierta: con eso se dice lo que se envió en ella. */
+export function tituloDeLaVentana(): string | null {
+  const marca = [...abiertas].at(-1)
+  return marca ? titulos.get(marca) || null : null
+}
+
 /**
  * Mientras la pantalla se pone al día con la ventana abierta y sin saber si lo
  * enviado entró (`mirando`), la pestaña lo anota. Que el servidor conteste

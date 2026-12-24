@@ -357,7 +357,7 @@ export async function ListaDeSubcontratos({
               <TH>Subcontrato</TH>
               <TH className="hidden md:table-cell">Código y área</TH>
               <TH className="hidden text-right sm:table-cell">Pactado</TH>
-              <TH className="hidden text-right lg:table-cell">Recibido</TH>
+              <TH className="hidden text-right xl:table-cell">Recibido</TH>
               <TH className="hidden text-right sm:table-cell">Pagado y saldo</TH>
               <TH className="hidden sm:table-cell">En qué va</TH>
             </tr>
@@ -429,6 +429,12 @@ function FilaSubcontrato({
   const c = cuentasDeSubcontrato(s.monto, s.recibos)
   const def = ESTADO_SUBCONTRATO[estadoDeSubcontrato(s.estado)]
   const anulado = s.estado === 'ANULADO'
+  const recibido = (
+    <>
+      <span className="whitespace-nowrap">Recibido {moneda(c.recibido, s.moneda)}</span> ·{' '}
+      <span className="whitespace-nowrap">{c.recibos} {c.recibos === 1 ? 'recibo' : 'recibos'}</span>
+    </>
+  )
   return (
     <TR data-subcontrato={s.numero}>
       <TD>
@@ -470,9 +476,16 @@ function FilaSubcontrato({
         <p className="tabular mt-1 text-xs font-medium text-texto md:hidden" data-codigo>
           {s.codigo_interno} · <Area codigo={s.area_codigo} />
         </p>
+        {/* La columna «Recibido» aparece desde 1280 px: a 1024 la tabla se salía y cortaba «Por pagar». */}
+        <p className="tabular mt-1 hidden text-xs text-texto-suave sm:block xl:hidden" data-recibido>
+          {recibido}
+        </p>
         {/* En el teléfono, lo pactado y en qué va van aquí: la tabla no cabe con sus columnas. */}
         <div className="mt-2 space-y-1 sm:hidden">
           <p className="tabular text-sm font-semibold text-texto">{moneda(s.monto, s.moneda)} pactado</p>
+          <p className="tabular text-xs text-texto-suave" data-recibido>
+            {recibido}
+          </p>
           <PagadoYSaldo cuentas={c} monedaSc={s.moneda} anulado={anulado} enLinea />
           <EnQueVa tono={def.tono} etiqueta={def.etiqueta} cuentas={c} monedaSc={s.moneda} costo={anulado ? null : s.costo_estado} />
         </div>
@@ -484,7 +497,7 @@ function FilaSubcontrato({
         </p>
       </TD>
       <TD className="tabular hidden text-right whitespace-nowrap sm:table-cell">{moneda(s.monto, s.moneda)}</TD>
-      <TD className="tabular hidden text-right whitespace-nowrap lg:table-cell">
+      <TD className="tabular hidden text-right whitespace-nowrap xl:table-cell">
         {moneda(c.recibido, s.moneda)}
         <p className="text-xs text-texto-suave">
           {c.recibos} {c.recibos === 1 ? 'recibo' : 'recibos'}

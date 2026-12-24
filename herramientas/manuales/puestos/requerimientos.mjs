@@ -1,7 +1,9 @@
 // Requerimientos (REQUERIMIENTOS). Valida los pedidos de las áreas (PR 320), autoriza lo que se
 // pasa del metrado (PR 337) y completa el RQ corto del colaborador de Diseño (PR 357). Áreas conectadas,
 // entrega 4 (PR 399): el pedido que no valida en 2 días hábiles, Almacén lo revisa igual (regla 15). Entrega 5
-// (PR 407): el vehículo que llega a fabricación sin OT entra «por enlazar» (regla 14).
+// (PR 407): el vehículo que llega a fabricación sin OT entra «por enlazar» (regla 14). Al 23/12/2026: el vehículo sale
+// cuando la unidad de verdad acabó (PR 435), el cambio de cliente y de accesorios (PR 401 y 406) y las fotos en el visor (PR 427).
+// Después: Logística compra en la unidad del RQ (PR 447) y el pedido a Tesorería que ya había quedado (PR 448).
 const abrirPrimerPedido = async (p) => {
   await p.getByRole('button', { name: /^Validar el pedido/ }).first().click()
   await p.waitForTimeout(1000)
@@ -9,8 +11,10 @@ const abrirPrimerPedido = async (p) => {
 
 const puesto = {
   archivo: 'Manual-de-Requerimientos',
-  // En el banco no hay hoy insumos por autorizar: «No autorizar» sale con el primero (visto.tsx).
-  botonesSinVer: ['Autorizar', 'No autorizar'],
+  // En el banco no hay hoy insumos por autorizar: «No autorizar» sale con el primero (visto.tsx). Tampoco préstamos por
+  // reponer, ni un vehículo con la unidad terminada («Cerrar salida», «Adjuntar escaneo», «Pedir revisión a Tesorería»),
+  // ni un cambio de cliente o de accesorios («Enterado»).
+  botonesSinVer: ['Autorizar', 'No autorizar', 'Registrar RQ', 'Enlazar RQ', 'Cerrar salida', 'Adjuntar escaneo', 'Pedir revisión a Tesorería', 'Enterado (Requerimientos)'],
   cuenta: 'requerimientos',
   titulo: 'Requerimientos',
   subtitulo: 'Los pedidos de las áreas, lo que se pasa del metrado y el ingreso y la salida de vehículos',
@@ -26,8 +30,9 @@ const puesto = {
     ves: [
       '**Requerimientos**: los de todas las áreas, con «Por validar» arriba.',
       '**Insumos por autorizar**: lo que se pasa del metrado, con el sustento de quien lo pidió.',
+      '**Préstamos entre códigos**: el material que Almacén prestó de un código a otro y espera su RQ de reposición.',
       '**Vehículos** en la planta, cuántos días llevan y qué les falta para salir.',
-      '**Consultas**: el stock del almacén y lo que se gastó en cada código.',
+      '**Consultas**: el stock del almacén, y en cada código lo que se gastó y su cotización aprobada, sin precio de venta.',
     ],
     registras: [
       'La **validación** de cada pedido: validar, corregir o rechazar con su motivo.',
@@ -43,15 +48,18 @@ const puesto = {
     ],
   },
   nuevo: [
-    'El RQ de un área nace como **pedido** y te llega a «Por validar». Lo validas, lo corriges o lo rechazas; solo validado pasa a Almacén.',
     'Si **no validas un pedido en 2 días hábiles**, Almacén lo revisa sin esperar, con un motivo corto. El RQ sale «Sin validar» y te queda en «Te toca» con ese motivo; al validarlo se cierra el pendiente, y lo que corrijas al validar le llega a quien lo pidió.',
-    'Lo que se pasa del metrado lo **autorizas tú** en «Insumos por autorizar» (antes era Diseño, que ahora solo consulta).',
-    'El colaborador de Diseño pide **solo los insumos y su cantidad** desde la OT. Al validarlo, tú pones el área que lo necesita, la justificación y, si quieres, la fecha.',
-    'El colaborador ya no corrige ni anula sus RQ: si algo salió mal, te lo pide a ti.',
-    'Si un RQ se frena esperando el visto, Almacén y Logística no reciben avisos de él hasta que lo autorices.',
-    '**Préstamos entre códigos**: cuando Almacén presta material de un código a otro, te llega el aviso y sale en «Te toca». Registras el **RQ de reposición** del dueño, con el mismo material y la misma cantidad, o enlazas uno ya registrado. Cuando ese RQ queda listo en almacén, el préstamo queda repuesto.',
-    'En **Stock en almacén** el dueño de lo prestado ve «Le deben N: prestado a …».',
-    '**El chasis que llega a fabricación sin OT entra igual**: al registrar su ingreso eliges «Todavía no tiene código ni OT». Entra a la planta «OT por enlazar» y Administración lo enlaza con su OT cuando la tiene.',
+    '**El vehículo sale cuando la unidad de verdad acabó**: con el 100 % del avance y las etapas de las áreas cerradas. Si dice «faltan etapas por cerrar», un área todavía no cerró la suya. Si el código no tiene ninguna etapa, sale con el 100 % de lo reportado, o cuando Administración da por terminada su OT.',
+    '**El chasis que llega a fabricación sin OT entra igual**: al registrar su ingreso eliges «Todavía no tiene código ni OT». Queda «OT por enlazar» y Administración lo enlaza con su OT cuando la tiene.',
+    'En **Vehículos** buscas por cliente, RUC o DNI, placa, chasis, código o tipo, y filtras por fecha y motivo. El reporte de un periodo se baja en Excel o PDF.',
+    '**Si una unidad cambia de cliente o de accesorios**, te llega el aviso y sale una franja al abrir su código en **Gasto por código**. Revisa si hay un requerimiento por ajustar y toca [[Enterado (Requerimientos)]]. El código no cambia: sus requerimientos siguen donde están.',
+    'En **Gasto por código**, la pestaña **Cotización aprobada** dice qué se vendió: la carrocería, la ficha, los accesorios con su cantidad y la entrega comprometida. Sin precio de venta. Míralo antes de validar un pedido.',
+    'También ahí, lo que se devolvió al proveedor y no se repone ya no cuenta como comprado, y lo de una garantía o un mantenimiento va en su propia OT.',
+    'Un insumo que Almacén recibió incompleto dice «Observado en almacén» **solo mientras falte llegar algo**. Cuando llega el resto, el RQ sigue su camino solo.',
+    'El **material con la unidad por confirmar** se pide igual: déjalo en la unidad que sale, si no sabes que se cuenta en otra. Si Logística lo compra sin la revisión de Almacén, la orden sale en la unidad que pusiste. Si Almacén te dice que un insumo se pidió en una unidad equivocada, anula ese RQ y regístralo en la correcta.',
+    '**Si la OT de un vehículo que está en la planta termina o se anula**, te llega el aviso de que ya puede salir, o de que pidas antes la revisión de Tesorería.',
+    'Si al **pedir la revisión a Tesorería** se cortó la señal y lo mandas otra vez con otro texto, la pantalla dice que el primero ya había quedado. Toca «Ver cómo quedó»: Tesorería tiene el primer texto, no el nuevo.',
+    'En **Vehículos**, las fotos y «Ver escaneo firmado» se abren ahí mismo, encima de la pantalla: pasas de una foto a otra y, al cerrar, sigues en la ficha del vehículo. «Descargar» lo guarda en tu equipo.',
   ],
   tareas: [
     {
@@ -98,12 +106,61 @@ const puesto = {
       cuando: 'Cada vez que un vehículo entra a la planta.',
       pasos: [
         'En **Vehículos**, toca [[Registrar ingreso]].',
-        'Elige el motivo: fabricación (con su código interno), mantenimiento o garantía (con el N.º de su OT), o vuelta del arenado. Pon la fecha y hora y las fotos de cómo entró.',
-        'Si un chasis de fabricación todavía no tiene su código ni su OT, elige «Todavía no tiene código ni OT» y escribe la placa o el N.º de chasis, la unidad y la empresa. Entra «OT por enlazar» y Administración recibe el aviso.',
-        'Al salir, registra su salida con fotos. En planta va primero el que lleva más días, y cada uno dice qué le falta para salir.',
+        'Elige el motivo: fabricación o retorno de arenado (con su código interno), o mantenimiento o garantía (con el N.º de su OT). Pon la fecha y hora y las fotos de cómo entró.',
+        'Si un chasis de fabricación todavía no tiene su código ni su OT, elige «Todavía no tiene código ni OT» y escribe la placa o el N.º de chasis, el vehículo y la empresa. Entra «OT por enlazar» y Administración recibe el aviso.',
+        'Abre el vehículo y llena su «Ficha de ingreso y salida»: el conductor, los puntos de inspección y lo que trae. Al terminar, toca [[Cerrar ingreso]].',
+      ],
+      captura: {
+        ruta: '/vehiculos',
+        antes: async (p) => {
+          await p.getByRole('button', { name: 'Registrar ingreso' }).first().click()
+          await p.locator('[role="dialog"]').getByRole('combobox', { name: /Motivo/ }).first().selectOption({ label: 'Fabricación' })
+          await p.waitForTimeout(900)
+        },
+        pie: 'La ventana «Ingreso de vehículo», con el motivo Fabricación.',
+      },
+    },
+    {
+      titulo: 'Registrar la salida de un vehículo',
+      cuando: 'Cuando la unidad está terminada y el cliente la va a recoger.',
+      pasos: [
+        'En **Vehículos**, mira qué le falta para salir. En fabricación, el 100 % del avance y las etapas cerradas; en mantenimiento o garantía, que Administración dé por terminada su OT.',
+        'Abre el vehículo, completa lo de «Al salir» en su ficha y toca [[Cerrar salida]].',
+        'Toca [[Descargar ficha PDF]], hazla firmar y súbela con [[Adjuntar escaneo]].',
+        'En «Revisión de Tesorería para la salida», escribe qué tiene que revisar y toca [[Pedir revisión a Tesorería]]. Su respuesta te llega como aviso.',
+        'Cuando dice «Puede salir», toca [[Marcar salida]], pon las fotos de cómo sale y toca **Registrar salida**. Queda en el Historial.',
+        'Si la unidad va al arenado de afuera, toca [[Sale al arenado]]: sale a medio trabajo, con fotos, sin esperar a Tesorería. Al volver, registra su ingreso con el motivo «Retorno de arenado»; el de mantenimiento o garantía vuelve con su mismo motivo y su OT.',
+      ],
+      captura: {
+        ruta: '/vehiculos',
+        antes: async (p) => {
+          await p.locator('main').getByRole('link', { name: 'F3P772' }).first().click()
+          await p.waitForURL(/vehiculos\/.+/)
+          await p.waitForTimeout(900)
+          await p.getByText('Ficha de ingreso y salida', { exact: true }).first().evaluate((e) => {
+            e.style.scrollMarginTop = '90px' // la barra de arriba es fija y lo tapaba
+            e.scrollIntoView({ block: 'start' })
+          })
+          await p.waitForTimeout(500)
+        },
+        pie: 'Un vehículo abierto: su ficha de ingreso y salida, que se llena, se descarga y se firma.',
+      },
+    },
+    {
+      titulo: 'Reponer un préstamo entre códigos',
+      cuando: 'Cuando Almacén presta material de un código a otro: te llega el aviso y sale en «Te toca».',
+      pasos: [
+        'En **Préstamos entre códigos**, busca el préstamo que espera su reposición.',
+        'Toca [[Registrar RQ]]: sale el RQ del dueño, con el mismo material y la misma cantidad. Si ya registraste uno después del préstamo y pide solo eso, toca [[Enlazar RQ]].',
+        'Cuando ese RQ queda listo en almacén, el préstamo queda repuesto.',
       ],
     },
   ],
+  pantallas: {
+    '/requerimientos': { nota: 'El colaborador de Diseño pide solo los insumos y su cantidad, y no corrige ni anula sus RQ: si algo salió mal, te lo pide a ti.' },
+    '/requerimientos/metrado': { nota: 'Si un RQ se frena esperando tu visto, Almacén y Logística no reciben avisos de él hasta que lo autorices. El aviso «Por autorizar» se quita solo cuando ya decidiste, o cuando Diseño amplía el metrado y el pedido ya entra.' },
+    '/almacen/stock': { nota: 'El dueño de lo prestado ve «Le deben N: prestado a …».' },
+  },
 }
 
 export default puesto

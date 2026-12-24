@@ -190,6 +190,20 @@ export function laDelMismoComprobante(numero: string, ordenes: readonly OtraOrde
   return igual(numero) === '' ? null : (ordenes.findLast((v) => igual(v.compensacion_numero ?? null) === igual(numero)) ?? null)
 }
 
+/**
+ * Lo que tiene que hacer quien pagó en el banco una orden que otra persona ya
+ * había pagado. El que figura puede ser el suyo, registrado desde otro equipo.
+ */
+export const SI_TU_TAMBIEN_LA_PAGASTE = 'Si ese pago no es tuyo y tú también la pagaste en el banco, avísale a Contabilidad.'
+
+/**
+ * Por qué no entró el pago de una orden ya pagada. La base le habla a quien la
+ * pagó mal («…anúlalo y regístralo de nuevo»); leído al lado de «el pago no se
+ * registró», mandaba a anular el pago bueno de otra persona (segunda vuelta de
+ * diseño, auditoría de los avisos al salir de la pantalla).
+ */
+export const siYaLaPagoOtro = (motivo: string) => motivo.replace('Si el pago salió mal, anúlalo y regístralo de nuevo.', SI_TU_TAMBIEN_LA_PAGASTE)
+
 /** El que sigue a un mes o a un día: `2027-01`. */
 export function mesSiguiente(dia: string): string {
   const [anio, mes] = dia.split('-').map(Number)
