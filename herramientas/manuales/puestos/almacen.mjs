@@ -27,7 +27,7 @@ const puesto = {
     registras: [
       'La **revisión de stock** de cada RQ, «Listo en almacén» y la entrega.',
       'Los **ingresos, salidas, devoluciones y conteos** del kardex.',
-      'Lo que llegó de cada OC y OS en **Control de compras**: factura y guía, y la **recepción** de la OC que Logística no marcó.',
+      'Lo que llegó de cada OC y OS en **Control de compras**: facturas, guía, si es local o enviado, y la **recepción** de la OC que Logística no marcó.',
       'La **revisión del material nuevo** que dio de alta Logística.',
       'El **stock mínimo** de cada material y quién tiene cada equipo.',
     ],
@@ -40,6 +40,7 @@ const puesto = {
   },
   nuevo: [
     '**Recibes la compra que llegó aunque Logística no haya marcado la entrega**: en Control de compras, esa OC ofrece [[Recibir]]. La ventana dice qué falta y de quién, y pide la guía, la cantidad y un motivo corto. El material entra al kardex y Logística recibe el aviso para revisarla.',
+    '**Control de compras reemplaza al Excel CONTROL DE FACTURAS**: una orden lleva todas sus facturas, la compra de caja chica se cierra sin comprobante y anotas si el producto es local o enviado por agencia. La descarga sale con las columnas del Excel.',
     'En **«Te toca»** del Dashboard ves lo que hiciste seguir sin esperar a otra área, con tu motivo, hasta que esa área lo revisa. Y lo que otra área espera de ti, con el paso que debes.',
     '**El pedido que Requerimientos no validó en 2 días hábiles lo revisas igual**: en Atención, el pedido de hoy dice desde qué día puedes revisarlo sin esperar, y pasado el plazo ofrece [[Revisar sin validar]]. Anotas lo que tienes y un motivo corto; el RQ queda «Sin validar» y Requerimientos recibe el aviso para validarlo.',
     'Si **no revisas el stock de un RQ en 2 días hábiles**, Logística puede comprarlo sin esperar, y a ti te queda el pendiente. El RQ dice «Sin revisión de stock»: revísalo igual, y lo que tenías queda separado para ese RQ. Gerencia ve qué tenías antes de aprobar.',
@@ -134,7 +135,7 @@ const puesto = {
     {
       titulo: 'Anotar lo que llegó de una compra',
       cuando: 'Cuando llega una OC u OS.',
-      pasos: ['En **Control de compras**, cada OC y OS del día sale sola.', 'Toca [[Anotar]] en la fila: la factura, la guía de remisión y una observación si hace falta.'],
+      pasos: ['En **Control de compras**, cada OC y OS del día sale sola.', 'Toca [[Anotar]] en la fila: la factura, la guía de remisión y si el producto es **local o enviado** por agencia.', 'Si la orden vino con varias facturas, usa [[Agregar otra factura]].', 'Si es una compra de caja chica y no hay comprobante, marca **Caja chica, sin comprobante**: así ya no queda pendiente.'],
     },
     {
       titulo: 'Buscar el stock por familia y cuidar el mínimo',
