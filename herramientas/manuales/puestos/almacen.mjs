@@ -33,7 +33,7 @@ const puesto = {
     registras: [
       'La **revisión de stock** de cada RQ, «Listo en almacén» y la entrega.',
       'Los **ingresos, salidas, devoluciones y conteos** del kardex.',
-      'Lo que llegó de cada OC y OS en **Control de compras**: factura y guía, y la **recepción** de la OC que Logística no marcó o que llegó incompleta.',
+      'Lo que llegó de cada OC y OS en **Control de compras**: facturas, guía, si es local o enviado, y la **recepción** de la OC que Logística no marcó o que llegó incompleta.',
       'La **revisión del material nuevo** que dio de alta Logística.',
       'La cantidad, la foto y la subfamilia de cada material en **Inventario por familia**, y los códigos repetidos que unes.',
       'El **stock mínimo** de cada material y quién tiene cada equipo.',
@@ -58,6 +58,7 @@ const puesto = {
     'Cada material del inventario lleva su **foto**, y el inventario abre con los que ya la tienen. Los demás esperan en «Falta la foto».',
     '**Repetidos**, en el mismo inventario: el mismo producto con dos códigos, uno al lado del otro. Los unes o dices que son distintos.',
     'Cada material dice su **proveedor**: el de su última orden de compra o, si nunca se compró por el sistema, el que Almacén tenía anotado. También se busca por él.',
+    '**Control de compras reemplaza al Excel CONTROL DE FACTURAS**: una orden lleva todas sus facturas, la compra de caja chica se cierra sin comprobante y anotas si el producto es local o enviado por agencia. La descarga sale con las columnas del Excel.',
     '**Control de compras** dice cómo va el material mientras falta anotar la factura y la guía: si ya entró, si no está completo o si quedó observado.',
     'En **Materiales por código**, cada código lleva su **diseño** (el plano general o una imagen, que pone el Tramitador) y la pestaña **Cotización aprobada**: qué se vendió, sus accesorios y para cuándo, sin precios. Lo comprado en otra marca u otra medida dice «Con reemplazo», y lo que ya va en un requerimiento, «Pedido» y cuánto.',
     '**Si una unidad cambia de cliente o de accesorios**, te llega el aviso y sale en «Te toca». Ábrelo, léelo y toca [[Enterado (Almacén)]]. El código no cambia: el material se sigue entregando al mismo código.',
@@ -147,7 +148,16 @@ const puesto = {
     {
       titulo: 'Anotar lo que llegó de una compra',
       cuando: 'Cuando llega una OC u OS.',
-      pasos: ['En **Control de compras**, cada OC y OS del día sale sola. La columna «Material» dice si llegó, si llegó una parte, si falta verificarla o si quedó observada.', 'Toca [[Anotar]] en la fila: la factura, la guía de remisión y una observación si hace falta.'],
+      pasos: ['En **Control de compras**, cada OC y OS del día sale sola. La columna «Material» dice si llegó, si llegó una parte, si falta verificarla o si quedó observada.', 'Toca [[Anotar]] en la fila: la factura, la guía de remisión y si el producto es **local o enviado** por agencia.', 'Si la orden vino con varias facturas, usa [[Agregar otra factura]].', 'Si es una compra de caja chica y no hay comprobante, marca **Caja chica, sin comprobante**: así ya no queda pendiente.'],
+      captura: {
+        ruta: '/almacen/compras?vista=pendientes',
+        antes: async (p) => {
+          await p.getByRole('button', { name: /^Anotar/ }).first().click()
+          await p.waitForTimeout(900)
+        },
+        lugar: '[role="dialog"]',
+        pie: 'La ventana de «Anotar»: las facturas, la guía y si es local o enviado.',
+      },
     },
     {
       titulo: 'Registrar un ingreso y contar',
