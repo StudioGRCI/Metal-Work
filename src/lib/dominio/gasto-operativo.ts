@@ -14,6 +14,8 @@ export const GRUPOS_GASTO_OPERATIVO = [
   { clave: 'MANO_OBRA_SUBCONTRATADA', etiqueta: 'Mano de obra subcontratada' },
   { clave: 'SERVICIOS', etiqueta: 'Órdenes de servicio' },
   { clave: 'SUBCONTRATOS', etiqueta: 'Otros subcontratos' },
+  // La OC directa de Administración, RR. HH. o Contabilidad: no pasa por el almacén (20270123100000).
+  { clave: 'COMPRAS_AREA', etiqueta: 'Compras directas del área' },
   { clave: 'CAJA', etiqueta: 'Caja' },
   { clave: 'OTROS', etiqueta: 'Otros' },
 ] as const

@@ -83,6 +83,7 @@ recorrido de pantallas). **Falta aplicarlas y comprobarlas en producción.**
 | Decir que lo que falta de una compra ya no va a llegar («Ya no va a llegar», en `/compras/ordenes`, material por material) | `compras.crear`: Logística, con motivo de 10 a 500 caracteres. Administración no, aunque tenga `compras.crear` para su RQA. No vuelve atrás | `dejar_de_esperar_lo_que_falta` (migración `20270122100500`). Solo de la compra que ya empezó a llegar, que no lleva el conductor y que Almacén ya validó; la de un área la recibe su área. Lo que le falte al RQ vuelve a la lista de Logística como un insumo nuevo del mismo RQ («Se compra otra vez»), y quien lo pidió recibe el motivo; Almacén, que no lo espere; Contabilidad o Tesorería, cuánto vale lo que no llegó. Lo pedido y el total de la OC no cambian. Lo que falta lo lee `compras_que_llegaron_incompletas`, con el mismo permiso; lo que ya no llega, con su motivo, `lo_que_no_llego_de_las_compras`: los mismos puestos que leen la OC, también Costos, que no lee sus líneas |
 | Registrar la nota de crédito del proveedor contra su factura (`/adquisiciones`, pestaña «Facturas»: «Nota de crédito» en la factura o en «Esperan nota de crédito») | `adquisiciones.registrar`: Contabilidad. Por lo devuelto (ligada a una devolución sin reposición; la que se iba a reponer sale para elegir cuando Almacén o Logística marcan «No lo repone») o por un descuento. Pide número, fecha, total con IGV, motivo y el PDF (bucket privado `notas-credito`). Un mismo número vigente no entra dos veces para el mismo proveedor (decisión de DKS del 22/10, migración `20261022190000`) | `registrar_nota_credito`. La factura baja sola (`pagos_adquisicion` con `nota_credito_id`, sin caja); lo que no cabe en su saldo queda a favor y avisa a `tesoreria.registrar_pagos`. El descuento baja el costeo de los códigos internos de sus OC; la devolución ya lo bajó al salir del kardex. El `insert` directo está cerrado |
 | Anular una nota de crédito mal registrada | `adquisiciones.registrar`: Contabilidad, con motivo de 10 a 500 caracteres. No mientras el proveedor haya devuelto dinero de ella: primero Tesorería anula esa devolución | `anular_nota_credito`. La factura vuelve a deberlo, se quitan los descuentos que hizo en otras facturas y la devolución que cubría vuelve a esperar su nota. No se borra |
+| Anular un comprobante de compra mal registrado, o descartar un borrador (desde la migración `20270122110000`, en `/adquisiciones`, pestaña «Facturas») | `adquisiciones.registrar`: Contabilidad, con motivo de 10 a 500 caracteres. Solo sin pagos de Tesorería, sin nota de crédito vigente, sin un descuento de otra nota y sin lo tomado a mano de una boleta: la pantalla y la base dicen quién lo quita primero. No vuelve atrás | `anular_adquisicion`. Queda tachado con quién, cuándo, por qué y de qué OC era; suelta sus OC, que vuelven a esperar su factura, y su número queda libre. Tesorería recibe el aviso si ya lo tenía por pagar. Nadie lo pasa a «Anulado» por otro camino (`fn_proteger_adquisicion`). No se borra. Comprobado con los roles reales en el check 654 y con clic en el banco (`probar-anular-factura-de-compra.mjs`) |
 | Descontar de otra factura del proveedor lo que la nota tiene a favor (`/tesoreria/por-pagar`, «Notas de crédito a favor») | `tesoreria.registrar_pagos`: Tesorería. Solo de otra factura del mismo proveedor y moneda que todavía debe, no de la suya, hasta su saldo y lo que queda a favor | `descontar_nota_credito`, sin mover la caja; la factura que se puede descontar lo dice en su tarjeta y en su ventana de pago; `quitar_descuento_nota_credito` lo deshace con motivo. Las facturas posibles, `facturas_para_la_nota` |
 | Registrar que el proveedor devolvió el dinero de la nota | `tesoreria.registrar_pagos` y `tesoreria.caja`: Tesorería, con la constancia (bucket `notas-credito`) y la cuenta a la que entró, hasta lo que queda a favor | `registrar_reembolso_nota_credito`: deja su ingreso en la caja diaria (origen «Devolución de proveedor (nota de crédito)»). `anular_reembolso_nota_credito` lo anula con motivo, y el ingreso con él |
 | Emitir una orden de servicio (`/compras/servicios`) | `compras.crear`. Número `OS-…-MW`; código interno obligatorio (PLANTA si no es para una unidad); detracción obligatoria: el tipo de SUNAT o «no sujeta» con motivo; OT y área opcionales. Siempre espera aprobación | `emitir_orden_servicio` (la firma de 15 parámetros; la de antes ya no se ejecuta); `avanzar_orden_servicio` (en ejecución, conforme, anulada con motivo). No se borra, y desde la `20270104100000` no se anula mientras Tesorería no anule lo que ya pagó de ella. La base guarda el porcentaje y el mínimo de ese día y calcula `total_con_igv_pen` y `detraccion_monto` (soles enteros, si el total con IGV pasa del mínimo) |
@@ -153,7 +154,33 @@ compra»:
 - En el costeo de cada código (Códigos internos de Administración, Gasto por
   código de Requerimientos), la lista de compras trae solo las OC que la cuenta
   puede ver (`codigo_interno_compras`, `compras_del_area_del_codigo`); el costo
-  del código OFICINA sigue sumándolas todas.
+  las suma todas.
+- **Suma al costo de su código desde que Gerencia la aprueba** (migración
+  `20270123100000`, pedida por StudioGRCI el 2026-12-23: «Sí, al aprobarla
+  Gerencia»): no pasa por el almacén y antes no entraba en ningún momento. Con
+  factura, sin IGV; con boleta, entera; menos lo que devuelve el proveedor; la
+  anulada deja de sumar. Es la línea `COMPRAS_AREA` del costeo
+  (`codigo_interno_lineas_compra_area`, revocada a la gente). Nadie gana ni
+  pierde un permiso: quien ve el costo del código (`codigos_internos.ver`:
+  Gerencia y Administración) ve ahora el monto y qué área compró, y el
+  proveedor, el motivo y el número solo si puede ver esa OC
+  (`puede_ver_compra_por_su_area`): Administración los ve de las suyas, no de
+  las de RR. HH. ni Contabilidad. La línea `COMPRAS`, que lista todas las OC del
+  código sin sumarlas, tapa lo mismo: de la ajena dice «Compra de Recursos
+  Humanos» y el monto. Requerimientos, en su gasto por código
+  (`codigo_interno_gasto`, `codigos_internos_gasto`), no recibe ni la línea ni
+  la cuenta de las que no puede ver. El descuento del proveedor y el IGV de la
+  boleta de una parte van con la compra del área, con la misma máscara, no en
+  «Materiales».
+- **Gerencia ve a qué código se carga antes de aprobarla** («… · Oficina de
+  Recursos Humanos: la recibe el área»), y si el área le cambia el código mientras la mira, la
+  aprobación no entra y dice de cuál a cuál pasó
+  (`que_cambio_en_la_compra`, migración `20270110130000`). Si el costeo de ese
+  código ya está cerrado, la tarjeta también lo dice.
+- **El código de la OC ya recibida no lo cambia nadie**, tampoco Gerencia ni el
+  administrador: aprobada, se anula y se emite otra; pagada, antes Tesorería
+  anula el pago; recibida, no se anula. El candado es de antes, pero desde la
+  `20270123100000` ese código mueve el costo de la unidad.
 - Queda una puerta abierta: Supervisión general (`auditoria.ver`) lee la fila
   de la OC en la auditoría, como la de cualquier tabla auditada.
 - El aviso del pago de la OC de un área le llega a quien la emitió y lo lleva
@@ -1119,10 +1146,12 @@ como gasto operativo, no como costo de una unidad). `/gasto-operativo` lee
 `public.gasto_operativo(desde, hasta)`: lo que se cargó a PLANTA con la misma
 regla de «suma» que el costeo de códigos (`codigos_internos_costo_calculado`),
 por área y por mes, sin las compras (decisión B: cuenta al salir del almacén).
+Desde la `20270123100000`, la OC directa de un área para PLANTA, que no pasa por
+el almacén, sí cuenta, en el grupo `COMPRAS_AREA` y en el área que la hizo.
 
 | Permiso | Quién lo tiene | Qué ve |
 | --- | --- | --- |
-| `gasto_operativo.ver` | Gerencia, Administración | Todas las áreas y todos los grupos: herramientas e insumos, mano de obra, órdenes de servicio, subcontratos, caja y otros. |
+| `gasto_operativo.ver` | Gerencia, Administración | Todas las áreas y todos los grupos: herramientas e insumos, mano de obra, órdenes de servicio, subcontratos, compras directas de un área, caja y otros. |
 | `gasto_operativo.area` | Supervisión de Producción, Maestranza y Acabados; Mantenimiento | Solo su área (`usuarios.area_id`) y solo herramientas e insumos (`MATERIALES`) y órdenes de servicio (`SERVICIOS`), con su monto. Sin área en la cuenta, la base lo rechaza. |
 
 Lo que tiene que saber quien cruce permisos:
