@@ -191,6 +191,8 @@ export const TIPO_COMPROBANTE: Record<string, Def> = {
 export const ESTADO_COMPROBANTE: Record<string, Def> = {
   BORRADOR: { etiqueta: 'Borrador', tono: 'aviso', descripcion: 'Falta adjuntar el PDF o vincular la factura' },
   REGISTRADA: { etiqueta: 'Registrado', tono: 'exito' },
+  // Contabilidad lo anuló con su motivo (migración 20270122110000): queda a la vista, tachado.
+  ANULADA: { etiqueta: 'Anulado', tono: 'peligro' },
 }
 
 /**
