@@ -645,7 +645,7 @@ function FilaDeMovimiento({ movimiento: mov, moneda: m, cuenta, abierta, lleva }
       <TD className="hidden text-xs text-texto-suave md:table-cell">{mov.registrado_por ?? '—'}</TD>
       {abierta && (
         <TD className="w-12 text-right">
-          {anulable && <AnularMovimiento id={mov.id} descripcion={mov.descripcion} cuenta={cuenta} otraCuenta={transferencia ? mov.otra_cuenta : null} />}
+          {anulable && <AnularMovimiento id={mov.id} descripcion={mov.descripcion} monto={moneda(mov.monto, m)} cuenta={cuenta} otraCuenta={transferencia ? mov.otra_cuenta : null} />}
         </TD>
       )}
     </TR>

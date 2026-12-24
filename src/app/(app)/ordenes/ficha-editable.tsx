@@ -9,7 +9,7 @@ import { Pliegue } from '@/components/ui/seccion-desplegable'
 import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta'
 import type { AccesorioDeFicha, FichaDePlantilla, LineaDeFicha, PlantillaParaLaOt } from '@/lib/datos/crear-ot'
 import { esDeLaVersionAnterior, SE_ACTUALIZO_EL_SISTEMA } from '@/lib/envio'
-import { cn } from '@/lib/utils'
+import { cn, enCorto } from '@/lib/utils'
 
 import { leerFichaDePlantilla } from './crear/acciones'
 
@@ -18,8 +18,6 @@ type Linea = LineaDeFicha & { clave: string; grupo: string }
 type Accesorio = AccesorioDeFicha & { clave: string }
 
 const SECCION_EN_BLANCO = 'DESCRIPCIÓN DEL TRABAJO'
-
-const recortar = (texto: string, hasta: number) => (texto.length > hasta ? `${texto.slice(0, hasta).trimEnd()}…` : texto)
 
 // Las claves nacen del orden de la plantilla, no al azar: el servidor pinta la
 // misma pantalla que el navegador y los `id` de los campos tienen que coincidir.
@@ -632,7 +630,7 @@ const LineaDeLaFicha = memo(function LineaDeLaFicha({
         variante="fantasma"
         tamano="icono"
         aria-label={linea.etiqueta ? `Quitar la línea «${linea.etiqueta}»` : 'Quitar esta línea'}
-        onClick={() => alQuitar(linea.etiqueta ? `Se quitó la línea «${recortar(linea.etiqueta, 40)}».` : 'Se quitó una línea.', new Set([linea.clave]), seccion)}
+        onClick={() => alQuitar(linea.etiqueta ? `Se quitó la línea «${enCorto(linea.etiqueta, 40)}».` : 'Se quitó una línea.', new Set([linea.clave]), seccion)}
         className="justify-self-end sm:order-last"
       >
         <X aria-hidden className="size-4" />
@@ -706,7 +704,7 @@ const FilaDeAccesorio = memo(function FilaDeAccesorio({
         variante="fantasma"
         tamano="icono"
         aria-label={`Quitar el accesorio ${numero}`}
-        onClick={() => alQuitar(accesorio.descripcion.trim() ? `Se quitó el accesorio «${recortar(accesorio.descripcion.trim(), 40)}».` : 'Se quitó un accesorio.', new Set([accesorio.clave]), 'accesorios')}
+        onClick={() => alQuitar(accesorio.descripcion.trim() ? `Se quitó el accesorio «${enCorto(accesorio.descripcion.trim(), 40)}».` : 'Se quitó un accesorio.', new Set([accesorio.clave]), 'accesorios')}
         className="sm:order-last"
       >
         <X aria-hidden className="size-4" />

@@ -104,9 +104,6 @@ export function SubirCotizacion({ clientes, carrocerias }: { clientes: Cliente[]
   const [, setAviso] = useEstadoCompartido<string | null>(AVISO, null)
   const [enviando, iniciar] = useTransition()
   const enCurso = useRef(false)
-  // Cerrada mientras va: el botón que la abre gira, y el desenlace se dice
-  // debajo, en el renglón de estado del encabezado.
-  const fuera = useEnvioDeLaVentana(CLAVE, { idDelEstado: ID_DEL_ESTADO, alEntrar: { dice: 'se subió y se envió a Gerencia.' } })
   const campoArchivo = useRef<HTMLInputElement>(null)
   // Al volver de un rechazo, el cursor va al número repetido o al aviso.
   const campoNumero = useRef<HTMLInputElement>(null)
@@ -119,6 +116,13 @@ export function SubirCotizacion({ clientes, carrocerias }: { clientes: Cliente[]
   const aMano = useRef(new Set<'numero' | 'unidades' | 'monto' | 'moneda' | 'igv' | 'cliente' | 'carroceria'>())
 
   const [numero, setNumero] = useState('')
+  // Cerrada mientras va: el botón que la abre gira, y el desenlace se dice
+  // debajo, en el renglón de estado del encabezado.
+  const fuera = useEnvioDeLaVentana(CLAVE, {
+    que: numero.trim() ? `la cotización ${numero.trim()}` : 'la cotización',
+    idDelEstado: ID_DEL_ESTADO,
+    alEntrar: { dice: 'se subió y se envió a Gerencia.' },
+  })
   // Cuántas unidades lleva: Administración carga una OT por cada una (migración 20261126760000).
   const [unidades, setUnidades] = useState('1')
   // Las que dice el documento: si quedan otras, se avisa en ámbar, como el monto.

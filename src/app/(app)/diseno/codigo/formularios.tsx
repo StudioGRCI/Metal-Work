@@ -31,7 +31,7 @@ import {
   type VistaDiseno,
 } from '@/lib/dominio/diseno-codigos'
 import { loQueReabreLaPrimeraEtapa, type OtsPorCodigo } from '@/lib/dominio/tiempos-entrega'
-import { navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, refrescarSiEsDeLaPestana, useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { deLaFila, navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, refrescarSiEsDeLaPestana, useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cantidad, fecha } from '@/lib/format'
 import { subirArchivoPrivado } from '@/lib/subida-privada'
 
@@ -581,7 +581,7 @@ export function CorregirMaterial({
 
 export function QuitarMaterial({ id, nombre }: { id: string; nombre: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarMaterial, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarMaterial, () => setAbierta(false), deLaFila(id, `lo de quitar ${nombre} de la lista`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar ${nombre} de la lista`}>
@@ -641,7 +641,7 @@ export function MoverEtapa({ id, nombre, primera, ultima }: { id: string; nombre
 
 export function QuitarEtapa({ id, nombre }: { id: string; nombre: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarEtapa, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarEtapa, () => setAbierta(false), deLaFila(id, `lo de quitar la etapa «${nombre}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar la etapa ${nombre}`}>
@@ -1423,7 +1423,7 @@ export function CargarDxf({ codigo }: { codigo: string }) {
 /** Quitar de una vez todos los archivos de un envío que se subió por error. */
 export function QuitarEnvioDxf({ envio, descripcion, cuantos }: { envio: string; descripcion: string; cuantos: number }) {
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarEnvioDxf, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarEnvioDxf, () => setAbierta(false), deLaFila(envio, `lo de quitar los ${cuantos} DXF de «${descripcion}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" className="shrink-0" onClick={() => setAbierta(true)} aria-label={`Quitar los ${cuantos} de «${descripcion}»`}>
@@ -1449,7 +1449,7 @@ export function QuitarEnvioDxf({ envio, descripcion, cuantos }: { envio: string;
 
 export function QuitarDxf({ id, nombre }: { id: string; nombre: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarDxf, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarDxf, () => setAbierta(false), deLaFila(id, `lo de quitar el DXF «${nombre}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar ${nombre}`}>
@@ -1756,7 +1756,7 @@ export function QuitarFicha({
     window.dispatchEvent(
       new CustomEvent(FICHA_QUITADA, { detail: { ordenId, texto: `Se quitó «${nombre}» de ${deQue}.${unico ? ` A esta OT le faltan ${deQue}.` : ''}` } }),
     )
-  })
+  }, deLaFila(id, `lo de quitar «${nombre}» de ${deQue}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar «${nombre}» de ${deQue}`}>

@@ -10,15 +10,35 @@ import { Campo, Entrada } from '@/components/ui/campos'
 import { ElegirArchivo, revisarArchivo } from '@/components/ui/elegir-archivo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
 import { Ventana } from '@/components/ui/ventana'
+import { loQueQuedoDelArchivo } from '@/lib/dominio/almacen'
 import { DIAS_DEL_CONTEO, motivoDeFechaDeConteo, TANDA_CONTEO } from '@/lib/dominio/conteo-inicial'
-import { laCompilacionDeLaPestana, laPestanaEsDeOtraCuenta, mientrasSeEnvia, motivoDelFallo, NO_SALIO_SE_ACTUALIZO, refrescarSiEsDeLaPestana, SE_ACTUALIZO_EL_SISTEMA } from '@/lib/envio'
-import { cantidad, hoyLima, sumarDias } from '@/lib/format'
+import {
+  decirElRechazoSiSeFue,
+  laCompilacionDeLaPestana,
+  laPestanaEsDeOtraCuenta,
+  mientrasSeEnvia,
+  motivoDelFallo,
+  NO_SALIO_SE_ACTUALIZO,
+  partida,
+  quedoEnDuda,
+  refrescarSiEsDeLaPestana,
+  SE_ACTUALIZO_EL_SISTEMA,
+  useFormularioMontado,
+  yaSeResolvio,
+} from '@/lib/envio'
+import { cantidad, fecha as formatearFecha, hoyLima, sumarDias } from '@/lib/format'
 
 import { leerConteoInicial, registrarConteoInicial, type FilaConteo } from './acciones'
 
 type Resultado = { estado: 'ok' } | { estado: 'error'; mensaje: string }
 
 const NO_SALIO_OTRA_CUENTA = 'No se envió: en otra pestaña entró otra cuenta. Cuando vuelva la tuya, vuelve a registrarlo; lo registrado no se duplica.'
+// Lo que la línea de arriba dice del conteo que no entró entero (`loQueQuedoDelArchivo`).
+const DOCUMENTO = 'conteo-inicial'
+// Cuántas veces se leyó el archivo en esta pestaña: el registro que siguió solo,
+// con la ventana ya desmontada, no dice qué falta de un archivo que se leyó después.
+let lecturas = 0
+const NO_SE_CONFIRMO = 'No se confirmó: vuelve a cargar el archivo; lo registrado no se duplica.'
 const ACEPTA_EXCEL = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 /** El tope con que el servidor abre el libro (`abrirLibro`). */
 const MAXIMO_MB_EXCEL = 8
@@ -58,6 +78,7 @@ export function ConteoInicial() {
   // Sube con cada reinicio: lo que llega de una lectura de antes de cerrar ya
   // no es de esta ventana, y al abrirla de nuevo no aparece.
   const vuelta = useRef(0)
+  const instancia = useFormularioMontado()
 
   const listas = (filas ?? []).filter((f) => f.estado === 'LISTA')
   const pendientes = listas.filter((f) => resultados[f.id]?.estado !== 'ok')
@@ -114,6 +135,9 @@ export function ConteoInicial() {
       else {
         setFilas(r.datos?.filas ?? [])
         setFechaLeida(fecha)
+        // Leído otra vez, la ventana dice qué falta y qué ya estaba.
+        lecturas++
+        yaSeResolvio(DOCUMENTO)
       }
     } catch (e) {
       if (esta === vuelta.current) setAvisoArchivo(motivoDelFallo(e, 'No se pudo leer el conteo: revisa la conexión y elígelo otra vez'))
@@ -129,11 +153,16 @@ export function ConteoInicial() {
     if (laPestanaEsDeOtraCuenta()) return
     enCurso.current = true
     setRegistrando(true)
+    const alSalir = partida()
+    const lectura = lecturas
+    // Las que ya estaban en el kardex al leerlo y las que entraron en otra vuelta.
+    const yaEstaban = (filas ?? []).filter((f) => f.estado === 'CARGADA').length + hechas
     // Como en la planilla: «Volver a cargar» espera a la última tanda y no
     // recarga encima de una fila que no entró (D17 de la trigesimotercera pasada).
     await mientrasSeEnvia(async (entro) => {
+      const fallaron: string[] = []
+      let sinRespuesta = false
       try {
-        let todas = true
         for (let i = 0; i < pendientes.length; i += TANDA_CONTEO) {
           // Tanda por tanda, cada una sale con la sesión de ese momento. Si entró
           // otra cuenta, lo que falta se queda con su motivo y sale cuando vuelva
@@ -141,7 +170,7 @@ export function ConteoInicial() {
           if (laPestanaEsDeOtraCuenta()) {
             const quedan: Record<string, Resultado> = Object.fromEntries(pendientes.slice(i).map((f) => [f.id, { estado: 'error', mensaje: NO_SALIO_OTRA_CUENTA }]))
             setResultados((previos) => ({ ...previos, ...quedan }))
-            todas = false
+            fallaron.push(...pendientes.slice(i).map(() => NO_SALIO_OTRA_CUENTA))
             break
           }
           const tanda = pendientes.slice(i, i + TANDA_CONTEO)
@@ -161,19 +190,44 @@ export function ConteoInicial() {
             // Una pestaña de antes del último despliegue: ni esta tanda ni las que
             // siguen salen desde aquí (vigesimoctava pasada). La causa la dice una
             // vez el resumen, no cada fila (vigesimonovena).
-            const mensaje = motivoDelFallo(e, 'No se confirmó: vuelve a cargar el archivo; lo registrado no se duplica.')
+            const mensaje = motivoDelFallo(e, NO_SE_CONFIRMO)
             if (mensaje === SE_ACTUALIZO_EL_SISTEMA) {
               const quedan: Record<string, Resultado> = Object.fromEntries(pendientes.slice(i).map((f) => [f.id, { estado: 'error', mensaje: NO_SALIO_SE_ACTUALIZO }]))
               setResultados((previos) => ({ ...previos, ...quedan }))
-              todas = false
+              fallaron.push(...pendientes.slice(i).map(() => NO_SALIO_SE_ACTUALIZO))
               break
             }
             nuevos = Object.fromEntries(tanda.map((f) => [f.id, { estado: 'error', mensaje }]))
           }
-          if (Object.values(nuevos).some((x) => x.estado !== 'ok')) todas = false
+          for (const x of Object.values(nuevos)) if (x.estado === 'error') fallaron.push(x.mensaje)
+          sinRespuesta ||= Object.values(nuevos).some((x) => x.estado === 'error' && (x.mensaje === NO_SE_CONFIRMO || quedoEnDuda(x.mensaje)))
           setResultados((previos) => ({ ...previos, ...nuevos }))
         }
-        if (todas) entro()
+        if (fallaron.length === 0) {
+          yaSeResolvio(DOCUMENTO)
+          return entro()
+        }
+        if (lectura !== lecturas) return
+        // Con «Atrás» o el menú, la ventana se fue con el motivo de cada fila (hallazgo
+        // 3 de realización, auditoría de los avisos al salir de la pantalla).
+        const dice = loQueQuedoDelArchivo({
+          el: 'el conteo inicial',
+          del: 'Del conteo inicial',
+          cosa: 'ningún material',
+          cosas: 'materiales',
+          entraron: yaEstaban + pendientes.length - fallaron.length,
+          // También las filas con errores: tampoco entraron.
+          total: yaEstaban + pendientes.length + (filas ?? []).filter((f) => f.estado === 'ERROR').length,
+          motivos: fallaron,
+          sinSaber: sinRespuesta,
+          // Con otra fecha es otro conteo, y la ventana vuelve a abrirse con la de hoy.
+          otraVez: `Vuelve a cargar el archivo con la fecha del conteo, ${formatearFecha(fechaLeida)}: lo registrado no se duplica.`,
+        })
+        decirElRechazoSiSeFue(alSalir, dice, { que: 'el conteo inicial', enlace: 'Volver al kardex' }, {
+          de: { instancia, campos: DOCUMENTO, ventana: alSalir.ventana ?? undefined },
+          arriba: dice,
+          documento: DOCUMENTO,
+        })
       } finally {
         setRegistrando(false)
         setIntentos((n) => n + 1)

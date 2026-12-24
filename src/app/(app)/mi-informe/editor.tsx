@@ -29,7 +29,7 @@ import {
 } from '@/lib/dominio/informes'
 import type { UnidadMeta } from '@/lib/dominio/objetivos'
 import { metaEnPalabras, valorConUnidad } from '@/lib/dominio/objetivos-texto'
-import { refrescarSiEsDeLaPestana, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, refrescarSiEsDeLaPestana, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, porcentajeCorto } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -605,7 +605,7 @@ function QuitarEvidencia({
       setAbierta(false)
       alTerminar(r.mensaje ?? 'Evidencia quitada.')
     },
-    { corrige: true, documento: evidencia.id },
+    { corrige: true, ...deLaFila(evidencia.id, `lo de quitar la evidencia «${evidencia.descripcion}»`) },
   )
   return (
     <>

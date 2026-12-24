@@ -26,7 +26,7 @@ import {
   rutaDeCapturaDeSaldo,
   SALDO,
 } from '@/lib/dominio/caja'
-import { cuandoVuelvaLaCuenta, laPestanaEsDeOtraCuenta, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { cuandoVuelvaLaCuenta, deLaFila, laPestanaEsDeOtraCuenta, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
 import { subirArchivoPrivado } from '@/lib/subida-privada'
 import { createClient } from '@/lib/supabase/client'
@@ -305,14 +305,16 @@ function FormularioTransferencia({ envio, cuentas, dia, alTerminar }: {
 
 // ---------------------------------------------------------------- anular
 
-export function AnularMovimiento({ id, descripcion, cuenta, otraCuenta }: {
+export function AnularMovimiento({ id, descripcion, monto, cuenta, otraCuenta }: {
   id: string
   descripcion: string
+  /** Ya con su moneda: dos movimientos del día pueden decir lo mismo. */
+  monto: string
   cuenta: string
   otraCuenta: string | null
 }) {
   const v = useVentana()
-  const { alEnviar, enviando, error } = useEnvio(anularMovimiento, v.cerrar)
+  const { alEnviar, enviando, error } = useEnvio(anularMovimiento, v.cerrar, deLaFila(id, `la anulación de «${descripcion}» por ${monto}, de ${cuenta},`))
   return (
     <>
       <Boton type="button" tamano="icono" variante="fantasma" onClick={v.abrir} aria-label={`Anular «${descripcion}» de ${cuenta}`} data-anular-movimiento={descripcion}>

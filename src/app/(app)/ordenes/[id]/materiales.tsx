@@ -13,7 +13,7 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { Ventana } from '@/components/ui/ventana'
 import type { CatalogoMateriales, MaterialDeOrden } from '@/lib/datos/materiales-orden'
 import { cantidad as fmtCantidad } from '@/lib/format'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 
 import {
   agregarMaterial,
@@ -331,7 +331,7 @@ function AccionesLinea({ material, ordenId, catalogo }: { material: MaterialDeOr
   const [confirmando, setConfirmando] = useState(false)
   const [areaDestino, setAreaDestino] = useState(material.area_destino)
   const [materialId, setMaterialId] = useState(material.material_id)
-  const { alEnviar, enviando, error } = useEnvio(editarLineaMaterial, () => setEditando(false), { corrige: true })
+  const { alEnviar, enviando, error } = useEnvio(editarLineaMaterial, () => setEditando(false), { corrige: true, ...deLaFila(`${material.id}/editar`, `el cambio de «${material.material}»`) })
   const elegido = catalogo.materiales.find((m) => m.id === materialId)
   // El material de la línea que ya no está para elegir (se dio de baja, o es un
   // insumo de oficina) sigue siendo el suyo: sin él el campo salía vacío y
@@ -348,7 +348,7 @@ function AccionesLinea({ material, ordenId, catalogo }: { material: MaterialDeOr
       detalle: [material.material_codigo, material.unidad, 'ya no está en el catálogo'].filter(Boolean).join(' · '),
     })
   }
-  const quitar = useEnvio(quitarMaterial, () => setConfirmando(false), { documento: material.id })
+  const quitar = useEnvio(quitarMaterial, () => setConfirmando(false), deLaFila(material.id, `lo de quitar «${material.material}»`))
 
   // Quitar pregunta antes: el icono va pegado al lápiz y con guante se toca sin
   // querer, y una línea borrada hay que volver a buscarla en el catálogo.

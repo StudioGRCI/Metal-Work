@@ -81,6 +81,7 @@ export default async function PaginaPlanilla({ params }: PageProps<'/planilla-di
                 id={p.id}
                 planillaId={p.id}
                 titulo={`Anular la planilla ${p.numero}`}
+                deCual={`de la planilla ${p.numero}`}
                 descripcion="No se borra: queda con su motivo, y sus horas vuelven a esperar la siguiente planilla. Tesorería recibe el aviso."
               />
             )}
@@ -157,6 +158,7 @@ export default async function PaginaPlanilla({ params }: PageProps<'/planilla-di
                           id={g.id}
                           planillaId={p.id}
                           titulo="Anular el pago"
+                          deCual={`del pago del ${fecha(g.fecha_pago)} por ${moneda(de.reduce((n, x) => n + x.total, 0))}`}
                           descripcion={`No se borra: queda con su motivo y su comprobante, y esas personas vuelven a quedar por pagar. La caja diaria anula su egreso, ${SALVO_LO_ANOTADO}.`}
                         />
                       )}
