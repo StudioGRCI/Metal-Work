@@ -21812,6 +21812,12 @@ export type Database = {
           documento: string | null
         }[]
       }
+      compras_que_cobra_la_factura: {
+        Args: {
+          p_factura: string | null
+        }
+        Returns: string[]
+      }
       compras_que_llegaron_incompletas: {
         Args: Record<PropertyKey, never>
         Returns: {
