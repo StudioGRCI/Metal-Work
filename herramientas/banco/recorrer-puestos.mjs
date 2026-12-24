@@ -58,7 +58,7 @@ const FIJAS = [
   '/proveedores', '/recojos', '/reportes-diarios', '/reportes-diarios/nuevo', '/requerimientos',
   '/requerimientos/atencion', '/requerimientos/gasto-por-codigo', '/rrhh', '/rrhh/asistencia',
   '/rrhh/costeo', '/rrhh/horas-extras', '/rrhh/observaciones', '/rrhh/permisos', '/rrhh/personal',
-  '/rrhh/tardanzas', '/seguimiento', '/subcontratos', '/subcontratos/area', '/tesoreria',
+  '/rrhh/reglas-de-la-planilla', '/rrhh/tardanzas', '/seguimiento', '/subcontratos', '/subcontratos/area', '/tesoreria',
   '/tesoreria/caja-diaria', '/tesoreria/cuentas', '/tesoreria/pagos-de-servicio',
   '/tesoreria/por-cobrar', '/tesoreria/por-pagar', '/tesoreria/recibos-por-honorarios',
   '/tesoreria/tipo-de-cambio', '/tramites', '/tramites/disenos', '/unidades', '/vehiculos',

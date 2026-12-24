@@ -11504,6 +11504,7 @@ export type Database = {
           decision_id: string | null
           creado_en: string
           actualizado_en: string
+          recargo_descanso: number
         }
         Insert: {
           id?: string
@@ -11521,6 +11522,7 @@ export type Database = {
           decision_id?: string | null
           creado_en?: string
           actualizado_en?: string
+          recargo_descanso?: number
         }
         Update: {
           id?: string
@@ -11538,6 +11540,7 @@ export type Database = {
           decision_id?: string | null
           creado_en?: string
           actualizado_en?: string
+          recargo_descanso?: number
         }
         Relationships: [
           {
@@ -11749,6 +11752,47 @@ export type Database = {
             columns: ["trabajador_id"]
             isOneToOne: false
             referencedRelation: "trabajadores"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      planilla_diaria_reglas: {
+        Row: {
+          id: string
+          orden: number
+          rige_desde: string
+          recargo_descanso: number
+          descanso_con_faltas: string
+          mes_incompleto: string
+          registrado_por: string
+          registrado_en: string
+        }
+        Insert: {
+          id?: string
+          orden?: number
+          rige_desde: string
+          recargo_descanso: number
+          descanso_con_faltas: string
+          mes_incompleto: string
+          registrado_por?: string
+          registrado_en?: string
+        }
+        Update: {
+          id?: string
+          orden?: number
+          rige_desde?: string
+          recargo_descanso?: number
+          descanso_con_faltas?: string
+          mes_incompleto?: string
+          registrado_por?: string
+          registrado_en?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planilla_diaria_reglas_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           }
         ]
@@ -12552,6 +12596,10 @@ export type Database = {
           actualizado_por: string | null
           creado_en: string
           actualizado_en: string
+          facturas: string[]
+          sin_comprobante_en: string | null
+          sin_comprobante_por: string | null
+          llegada: string | null
         }
         Insert: {
           id?: string
@@ -12567,6 +12615,10 @@ export type Database = {
           actualizado_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          facturas?: string[]
+          sin_comprobante_en?: string | null
+          sin_comprobante_por?: string | null
+          llegada?: string | null
         }
         Update: {
           id?: string
@@ -12582,6 +12634,10 @@ export type Database = {
           actualizado_por?: string | null
           creado_en?: string
           actualizado_en?: string
+          facturas?: string[]
+          sin_comprobante_en?: string | null
+          sin_comprobante_por?: string | null
+          llegada?: string | null
         }
         Relationships: [
           {
@@ -12617,6 +12673,13 @@ export type Database = {
             columns: ["orden_servicio_id"]
             isOneToOne: true
             referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recepcion_documentos_compra_sin_comprobante_por_fkey"
+            columns: ["sin_comprobante_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           }
         ]
@@ -18757,8 +18820,10 @@ export type Database = {
         Args: {
           p_orden_compra: string | null
           p_orden_servicio: string | null
-          p_factura: string | null
+          p_facturas: string[] | null
+          p_sin_comprobante: boolean | null
           p_guia: string | null
+          p_llegada: string | null
           p_observacion: string | null
           p_mostrado: string | null
         }
@@ -21860,6 +21925,10 @@ export type Database = {
           recibio: string | null
           recepcion_actualizada_en: string | null
           comprobante_registrado: string | null
+          facturas: string[] | null
+          sin_comprobante_en: string | null
+          llegada: string | null
+          facturas_sin_registrar: string[] | null
         }[]
       }
       control_documental_de_servicios: {
@@ -22681,6 +22750,7 @@ export type Database = {
         Returns: {
           fecha: string | null
           feriado: boolean | null
+          recargo: number | null
         }[]
       }
       documentacion_de_unidades: {
@@ -26121,6 +26191,16 @@ export type Database = {
           hasta: string | null
         }[]
       }
+      planilla_diaria_guardar_reglas: {
+        Args: {
+          p_id: string | null
+          p_rige_desde: string | null
+          p_recargo_descanso: number | null
+          p_descanso_con_faltas: string | null
+          p_mes_incompleto: string | null
+        }
+        Returns: string
+      }
       planilla_diaria_pendiente: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -26147,6 +26227,10 @@ export type Database = {
           remuneracion_mensual: number | null
           dia_de_descanso: boolean | null
         }[]
+      }
+      planilla_diaria_ultimo_dia_pagado: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
       planilla_diaria_validado_sin_pagar: {
         Args: Record<PropertyKey, never>
@@ -26838,6 +26922,12 @@ export type Database = {
           p_fecha: string | null
           p_venta_vieja: number | null
           p_venta_nueva: number | null
+        }
+        Returns: number
+      }
+      recargo_del_descanso: {
+        Args: {
+          p_dia: string | null
         }
         Returns: number
       }
@@ -27694,6 +27784,16 @@ export type Database = {
           p_nota: string | null
         }
         Returns: string
+      }
+      reglas_de_la_planilla: {
+        Args: {
+          p_dia: string | null
+        }
+        Returns: {
+          recargo_descanso: number | null
+          descanso_con_faltas: string | null
+          mes_incompleto: string | null
+        }[]
       }
       renglon_rige_en: {
         Args: {

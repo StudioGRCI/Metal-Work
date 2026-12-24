@@ -555,6 +555,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
   const tallerDeLaOt = hojaAreas && (
     <ActividadesDeOrden
       ordenId={orden.id}
+      numeroDeOrden={orden.numero}
       esNueva={orden.plan_etapas_manual}
       despachos={despachosTaller}
       etapas={etapas.filter((e) => e.etapa_id).map((e) => ({ id: e.etapa_id!, nombre: e.etapa ?? 'Etapa', area_id: e.area_id }))}

@@ -4,7 +4,7 @@
   "puesto": "RR. HH.",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Personal, Recursos Humanos, portería, planilla de taller, planilla administrativa, DNI, cargo, área, horario, banco, cuenta, remuneración, costo, Registrar persona.",
+  "pista_whisper": "Metal Work. Personal, Recursos Humanos, portería, planilla de taller, planilla administrativa, DNI, cargo, área, horario, Depósito en cuenta, Efectivo, banco, cuenta, Tesorería, remuneración, costo, Registrar persona.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -70,14 +70,16 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Dónde se le paga",
+      "rotulo": "Elige cómo se le paga",
       "tomas": [
-        { "captura": "05-pago", "resalte": ["banco", "cuenta"] },
-        { "captura": "05-pago", "resalte": "pago", "desdeFrase": 1 }
+        { "captura": "05-pago", "resalte": ["deposito", "efectivo"] },
+        { "captura": "05-pago", "resalte": ["banco", "cuenta"], "desdeFrase": 1 },
+        { "captura": "05-pago", "resalte": "efectivo", "desdeFrase": 2 }
       ],
       "frases": [
-        "Escribe el banco y la cuenta donde se le paga.",
-        "Tesorería la verá solo cuando pague su planilla."
+        "Elige cómo se le paga: con depósito en cuenta o en efectivo.",
+        "Con depósito, escribe su banco y su cuenta. Tesorería la verá solo cuando le pague.",
+        "Si eliges Efectivo, no se piden, y Tesorería le paga aparte."
       ]
     },
     {
@@ -111,7 +113,7 @@
       "puntos": ["De la ficha sale todo lo demás", "Un dato se corrige en un solo lugar"],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque de esta ficha salen la asistencia, la planilla y el costo de cada unidad.",
+        "Esto importa porque de esta ficha salen la asistencia, la planilla y el costo de cada unidad.",
         "Y un dato mal puesto se corrige en un solo lugar.",
         "El sistema te guía; tú decides los datos de cada persona."
       ]
@@ -119,11 +121,11 @@
     {
       "tipo": "cierre",
       "titulo": "En resumen",
-      "puntos": ["Datos, área y planilla", "Horario y cuenta", "Lo que gana y lo que cuesta"],
+      "puntos": ["Datos, área y planilla", "Horario y cómo se le paga", "Lo que gana y lo que cuesta"],
       "frases": [
         "En resumen.",
         "Uno: sus datos, su área y su planilla.",
-        "Dos: su horario y su cuenta.",
+        "Dos: su horario y cómo se le paga.",
         "Tres: lo que gana y lo que cuesta."
       ]
     }

@@ -1,0 +1,187 @@
+{
+  "id": "como-pagar-a-quien-cobra-en-efectivo",
+  "tarea": "Cómo pagar a quien cobra en efectivo",
+  "puesto": "Tesorería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, Planilla diaria, Efectivo, Registrar pago, Caja chica, comprobante, papel firmado, DNI, nombre, teléfono, SUNAFIL, Recursos Humanos, egreso, caja diaria.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga en efectivo, **y guarda la prueba de que pagaste**",
+      "frases": [
+        "Paga en efectivo, y guarda la prueba de que pagaste."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "No había la opción de efectivo",
+        "El papel firmado quedaba aparte"
+      ],
+      "ahora": {
+        "captura": "05-solo",
+        "resalte": "aviso",
+        "puntos": [
+          "Se ve quién cobra en efectivo",
+          "El papel firmado es el comprobante"
+        ]
+      },
+      "frases": [
+        "Antes, el sistema no tenía la opción de efectivo.",
+        "Ahora se ve quién cobra así, y el papel que firma queda guardado con el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la planilla por pagar",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "planilla",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En el menú, entra a Planilla diaria.",
+        "Abre la planilla que falta pagar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca a quien cobra en efectivo",
+      "tomas": [
+        {
+          "captura": "02-persona",
+          "resalte": "persona"
+        },
+        {
+          "captura": "03-registrar",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Quien cobra en efectivo lo dice en su renglón. Lo eligió Recursos Humanos.",
+        "Toca Registrar pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Marca solo a esa persona",
+      "tomas": [
+        {
+          "captura": "04-ventana",
+          "resalte": "suya"
+        },
+        {
+          "captura": "05-solo",
+          "resalte": [
+            "suya",
+            "total"
+          ],
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "No viene marcada con los demás, porque se le paga aparte.",
+        "Quita la marca a los demás, y marca solo a esa persona."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Haz firmar el papel",
+      "tomas": [
+        {
+          "captura": "05-solo",
+          "resalte": "aviso"
+        }
+      ],
+      "frases": [
+        "Al darle el dinero, hazle firmar un papel. Que escriba su DNI, su nombre y su teléfono, con su letra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "La cuenta de efectivo y el papel",
+      "tomas": [
+        {
+          "captura": "06-datos",
+          "resalte": "cuenta"
+        },
+        {
+          "captura": "06-datos",
+          "resalte": "comprobante",
+          "desdeFrase": 1
+        },
+        {
+          "captura": "06-datos",
+          "resalte": "guardar",
+          "desdeFrase": 2
+        }
+      ],
+      "frases": [
+        "Elige la cuenta de efectivo de la caja.",
+        "Como comprobante, adjunta el papel firmado.",
+        "Toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda pagada, y la caja se mueve sola",
+      "tomas": [
+        {
+          "captura": "07-pagada",
+          "resalte": "persona"
+        },
+        {
+          "captura": "08-caja",
+          "resalte": "egreso",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "La persona queda pagada. A los demás les pagas después, en su lote.",
+        "Y el egreso sale solo de la caja, sin anotarlo dos veces."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Sin ese papel, no se puede probar el pago",
+        "Es el respaldo ante SUNAFIL"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque, sin ese papel, no se puede probar que se pagó.",
+        "Es el respaldo de la empresa ante SUNAFIL."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Marca solo a quien cobra en efectivo",
+        "Hazle firmar el papel",
+        "Adjúntalo y registra el pago"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: marca solo a quien cobra en efectivo.",
+        "Dos: hazle firmar el papel.",
+        "Tres: adjúntalo, y registra el pago."
+      ]
+    }
+  ]
+}

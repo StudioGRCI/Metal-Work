@@ -1,0 +1,200 @@
+{
+  "id": "como-pagar-los-sueldos-de-la-oficina",
+  "tarea": "Cómo pagar los sueldos de la oficina",
+  "puesto": "Tesorería",
+  "voz": {
+    "nombre": "es-PE-CamilaNeural",
+    "velocidad": "-5%"
+  },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Tesorería, Sueldos de la oficina, Registrar pago, Recursos Humanos, AFP, ONP, renta, número de operación, cuenta, Pagados, Caja diaria, egreso, Anular pago.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Paga el sueldo de la oficina, **y tu caja se mueve sola**",
+      "frases": [
+        "Paga el sueldo de la oficina, y tu caja se mueve sola."
+      ]
+    },
+    {
+      "tipo": "portada"
+    },
+    {
+      "tipo": "antes-despues",
+      "antes": [
+        "Nadie te avisaba del sueldo por pagar",
+        "El depósito se anotaba a mano en la caja"
+      ],
+      "ahora": {
+        "captura": "04-monto",
+        "resalte": [
+          "cuenta",
+          "monto"
+        ],
+        "puntos": [
+          "Te llega el aviso, con su cuenta",
+          "El egreso sale solo en la caja"
+        ]
+      },
+      "frases": [
+        "Antes, nadie te avisaba, y el depósito se anotaba a mano en la caja.",
+        "Ahora te llega el aviso con la cuenta de la persona, y el egreso sale solo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Entra a «Sueldos de la oficina»",
+      "tomas": [
+        {
+          "captura": "01-entrada",
+          "resalte": "entrada"
+        },
+        {
+          "captura": "01-entrada",
+          "resalte": "sueldo",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "En tu menú, entra a Sueldos de la oficina.",
+        "Aquí están los que registró Recursos Humanos, y falta pagar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Deposita y toca «Registrar pago»",
+      "tomas": [
+        {
+          "captura": "02-fila",
+          "resalte": "cuenta"
+        },
+        {
+          "captura": "02-fila",
+          "resalte": "registrar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Mira la cuenta de la persona, y haz el depósito en tu banco.",
+        "Después, toca Registrar pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El día y el número de operación",
+      "tomas": [
+        {
+          "captura": "03-dia",
+          "resalte": "dia"
+        },
+        {
+          "captura": "03-dia",
+          "resalte": "operacion",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Pon el día en que depositaste.",
+        "Y el número de operación que te dio el banco."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe lo que se depositó",
+      "tomas": [
+        {
+          "captura": "04-monto",
+          "resalte": "monto"
+        },
+        {
+          "captura": "04-monto",
+          "resalte": "monto",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Escribe lo que se depositó.",
+        "Si le retuvieron para su pensión o por la renta, es menos que su sueldo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige la cuenta y registra",
+      "tomas": [
+        {
+          "captura": "05-caja",
+          "resalte": "caja"
+        },
+        {
+          "captura": "05-caja",
+          "resalte": "guardar",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "Elige la cuenta de la que salió el dinero.",
+        "Y toca Registrar el pago."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda en «Pagados» y en la caja",
+      "tomas": [
+        {
+          "captura": "06-pagado",
+          "resalte": "sueldo"
+        },
+        {
+          "captura": "07-caja",
+          "resalte": "egreso",
+          "desdeFrase": 1
+        }
+      ],
+      "frases": [
+        "El sueldo pasa a Pagados, y Recursos Humanos recibe el aviso.",
+        "El egreso ya está en tu Caja diaria, sin el nombre de la persona. No lo anotes a mano."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "¿Te equivocaste? Anula el pago",
+      "tomas": [
+        {
+          "captura": "06-pagado",
+          "resalte": "anular"
+        }
+      ],
+      "frases": [
+        "Si lo registraste mal, toca Anular pago y escribe el motivo. El sueldo vuelve a quedar por pagar."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": [
+        "Tu caja cuadra con el banco",
+        "Nadie cobra dos veces"
+      ],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque así tu caja cuadra con el banco,",
+        "y a nadie se le paga dos veces."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": [
+        "Deposita a la cuenta de la persona",
+        "Registra lo que se depositó",
+        "Revisa el egreso en la caja"
+      ],
+      "frases": [
+        "En resumen.",
+        "Uno: deposita a la cuenta de la persona.",
+        "Dos: registra lo que se depositó.",
+        "Tres: revisa el egreso en la caja."
+      ]
+    }
+  ]
+}

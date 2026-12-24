@@ -7,7 +7,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Logística, Órdenes de servicio, OS, control documental, conformidad del ingeniero supervisor, acta, factura, guía de remisión, informe, voucher de la detracción, Marcar que no aplica, Adjuntar documento, Gerencia, Tesorería.",
+  "pista_whisper": "Metal Work. Logística, Órdenes de servicio, OS, control documental, conformidad del ingeniero supervisor, acta, factura, guía de remisión, informe, voucher de la detracción, Marcar que no aplica, Adjuntar documento, Proveedores, Tesorería.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -169,12 +169,12 @@
       "titulo": "Por qué importa",
       "puntos": [
         "Se paga con todo en regla",
-        "Sin cuenta, Gerencia no aprueba"
+        "Sin cuenta, Tesorería no puede pagar"
       ],
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
         "Esto importa porque el servicio se paga con todos sus papeles en regla.",
-        "Y si el proveedor no tiene cuenta para el pago, Gerencia no puede aprobar la orden: el sistema lo avisa antes."
+        "Y si al proveedor le falta su cuenta, el sistema te lo avisa: regístrala en Proveedores, porque sin ella Tesorería no puede pagar."
       ]
     },
     {

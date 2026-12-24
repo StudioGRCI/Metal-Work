@@ -4,7 +4,7 @@
   "puesto": "Supervisor de área",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Supervisor de área, Supervisión, Consultas, Órdenes de trabajo, orden de trabajo, Resumen, Expediente, Planos y revisiones, etapas, hitos, salida de planta, DXF, Maestranza, Producción, Acabados, observación.",
+  "pista_whisper": "Metal Work. Supervisor de área, Supervisión, Consultas, Órdenes de trabajo, orden de trabajo, Resumen, Cotización aprobada, Expediente, Planos y revisiones, etapas, hitos, salida de planta, DXF, Maestranza, Producción, Acabados, observación.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -15,10 +15,10 @@
     {
       "tipo": "antes-despues",
       "antes": ["Supervisión no abría la orden de trabajo", "Había que pedírsela a otra área"],
-      "ahora": { "captura": "02-resumen", "resalte": "pestanas", "puntos": ["En «Consultas › Órdenes de trabajo»", "Resumen, Expediente y Planos"] },
+      "ahora": { "captura": "02-resumen", "resalte": ["primera", "ultima"], "puntos": ["En «Consultas › Órdenes de trabajo»", "Con la cotización, sin su precio"] },
       "frases": [
         "Antes, Supervisión no podía abrir la orden de trabajo. Había que pedirla.",
-        "Ahora la consultas tú, con su resumen, su expediente y sus planos."
+        "Ahora la consultas tú, con su cotización aprobada, su expediente y sus planos."
       ]
     },
     {
@@ -37,22 +37,36 @@
       "tipo": "paso",
       "rotulo": "Resumen: el avance y las etapas",
       "tomas": [
-        { "captura": "02-resumen", "resalte": "pestanas" },
+        { "captura": "02-resumen", "resalte": ["primera", "ultima"] },
         { "captura": "02-resumen", "resalte": "avance", "desdeFrase": 1 },
         { "captura": "03-etapas", "resalte": "etapas", "desdeFrase": 2 }
       ],
       "frases": [
-        "La orden tiene tres pestañas.",
+        "La orden tiene cuatro pestañas.",
         "En Resumen ves el avance de la unidad, y su fecha de entrega.",
         "Y las etapas, área por área."
       ]
     },
     {
       "tipo": "paso",
+      "rotulo": "Cotización aprobada: lo que se vendió",
+      "tomas": [
+        { "captura": "05-cotizacion", "resalte": "pestana" },
+        { "captura": "05-cotizacion", "resalte": "cotizacion", "desdeFrase": 1 },
+        { "captura": "06-accesorios", "resalte": "accesorios", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "En Cotización aprobada está lo que se vendió.",
+        "Cuándo se aprobó, qué carrocería es, y para cuándo se entrega.",
+        "Y más abajo, los accesorios que lleva. El precio no sale aquí."
+      ]
+    },
+    {
+      "tipo": "paso",
       "rotulo": "Expediente: los hitos de la orden",
       "tomas": [
-        { "captura": "05-expediente", "resalte": "pestana" },
-        { "captura": "05-expediente", "resalte": "hitos", "desdeFrase": 1 }
+        { "captura": "07-expediente", "resalte": "pestana" },
+        { "captura": "07-expediente", "resalte": "hitos", "desdeFrase": 1 }
       ],
       "frases": [
         "En Expediente está la historia de la orden.",
@@ -63,8 +77,8 @@
       "tipo": "paso",
       "rotulo": "Planos y revisiones",
       "tomas": [
-        { "captura": "06-planos", "resalte": "pestana" },
-        { "captura": "06-planos", "resalte": "abrir", "desdeFrase": 1 }
+        { "captura": "08-planos", "resalte": "pestana" },
+        { "captura": "08-planos", "resalte": "abrir", "desdeFrase": 1 }
       ],
       "frases": [
         "Y en Planos y revisiones,",

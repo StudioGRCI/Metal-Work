@@ -1,5 +1,6 @@
 // Mantenimiento de equipos y averías: la cuenta MANTENIMIENTO, su grupo «Mantenimiento». Áreas conectadas,
 // entrega 5C (PR 407): la avería de un equipo que no está en el padrón llega «Equipo por confirmar» (regla 35).
+// Las fotos de la avería, en el visor (PR 427).
 const puesto = {
   archivo: 'Manual-de-Mantenimiento-de-equipos-y-averias',
   cuenta: 'mantenimiento',
@@ -34,8 +35,8 @@ const puesto = {
     ],
   },
   nuevo: [
-    'El RQ de repuestos pasa primero por **Requerimientos**, que lo valida y lo pasa a Almacén.',
     '**La avería de un equipo que no está en el padrón te llega igual**: quien la reporta escribe qué equipo es y de qué área. El reporte dice «Equipo por confirmar»: primero confirmas cuál es del padrón (o lo das de alta) y después la atiendes.',
+    'Las **fotos de la avería se abren ahí mismo**, encima de la pantalla: acercas para ver la falla, giras y pasas de una a otra con «Siguiente».',
   ],
   tareas: [
     {
@@ -56,18 +57,18 @@ const puesto = {
         'Entra a **Averías**. En «Por atender» van arriba las que detienen el trabajo o son un riesgo para las personas.',
         'Si dice «Equipo por confirmar», abre su ficha: lees lo que escribió quien la reportó. Toca «Confirmar el equipo», elige cuál es del padrón y toca «Confirmar». Si todavía no está, dalo de alta primero.',
         'Abre el reporte, revisa el equipo y toca Atender: escribe tu diagnóstico. Pasa a «En atención».',
-        'Si necesitas repuestos, pídelos con un RQ y enlázalo: quien reportó ve el número y cómo va, sin precios.',
-        'Al terminar, cierra la avería con el trabajo hecho y las horas parado. El equipo vuelve a Operativo.',
-        'Quien la reportó confirma. Si dice «No quedó bien», la avería vuelve a tu bandeja con lo que sigue fallando.',
+        'Si necesitas repuestos, pídelos con un RQ y enlázalo: pasa primero por Requerimientos, que lo valida y lo pasa a Almacén. Quien reportó ve el número y cómo va, sin precios.',
+        'Al terminar, cierra la avería con el trabajo hecho y las horas parado. Si el equipo estaba parado por ella, vuelve a Operativo.',
+        'Quien la reportó confirma con «¿Quedó bien?». Si elige «No, sigue fallando», la avería vuelve a tu bandeja con la marca «No quedó bien» y lo que sigue fallando.',
       ],
     },
     {
       titulo: 'Leer la historia de un equipo',
       cuando: 'Para saber qué equipo falla más y si un arreglo aguantó.',
       pasos: [
-        'En **Equipos**, toca el código del equipo.',
+        'Entra a **Equipos**. Arriba están «Parados hoy» y «Los que más fallan». Toca el código del equipo que quieras ver.',
         'Arriba lees cuántas averías tuvo, el tiempo parado, las repetidas (otra avería a menos de 30 días del cierre de la anterior) y cuántas veces no quedó bien.',
-        'Abajo está cada reporte con lo que hizo Mantenimiento. Gerencia lee lo mismo, más «Parados hoy» y «Los que más fallan».',
+        'Abajo está cada reporte con lo que hizo Mantenimiento. Gerencia lee lo mismo.',
       ],
     },
   ],

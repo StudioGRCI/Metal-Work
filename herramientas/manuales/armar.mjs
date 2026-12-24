@@ -36,6 +36,16 @@ const foto = async (p, nombre, { lugar = null, completa = false } = {}) => {
   await p.waitForTimeout(400)
   // El aviso «Compiling» de next dev no es de la pantalla: no sale en el manual.
   await p.addStyleTag({ content: 'nextjs-portal{display:none!important}' }).catch(() => {})
+  // El organigrama viene en las migraciones con nombres de personas de verdad («Sin cuenta responsable
+  // (organigrama: …)», en Funciones y objetivos): en un manual no van.
+  await p.evaluate(() => {
+    const textos = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (textos.nextNode()) {
+      const n = textos.currentNode
+      const limpio = n.data.replace(/ ?\(organigrama: [^)]*\)/g, '').replace(/(En el organigrama:|organigrama figura) [^.]+/g, '$1 su jefe')
+      if (limpio !== n.data) n.data = limpio
+    }
+  })
   const ruta = join(SALIDA, 'capturas', `${nombre}.jpg`)
   if (lugar) await p.locator(lugar).first().screenshot({ path: ruta, type: 'jpeg', quality: 82 })
   else await p.screenshot({ path: ruta, type: 'jpeg', quality: 82, fullPage: completa })
@@ -89,8 +99,12 @@ for (const archivo of elegidos) {
   const p = sesion.pagina
   await p.setViewportSize({ width: ANCHO, height: ALTO })
   const ir = async (ruta) => {
-    await sesion.ir(ruta)
-    await p.waitForLoadState('networkidle')
+    // Con el build de producción, Next adelanta los enlaces a la vista y a veces deja uno abierto: la red no
+    // llega a quedar quieta (pasó en Adquisiciones). Se espera un poco y basta con que la pantalla esté puesta.
+    await p.goto(new URL(ruta, p.url()).href, { waitUntil: 'load' })
+    await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
+    await p.locator('h1').first().waitFor()
+    await p.locator('main [aria-busy="true"]').first().waitFor({ state: 'detached' }).catch(() => {})
     await p.waitForTimeout(600)
   }
 
@@ -131,12 +145,13 @@ for (const archivo of elegidos) {
     tareas.push({ ...t, imagen })
   }
 
-  // Todas las pantallas del menú, una por una (Reportar va aparte, igual para todos).
+  // Todas las pantallas del menú, una por una. Las del grupo Reportar van aparte, igual para todos;
+  // en el menú de Gerencia y de SSOMA son pantallas de su trabajo y salen con las demás.
   const comunes = ['/ssoma', '/averias']
   const pantallas = []
   for (const grupo of menu) {
     for (const x of grupo.pantallas) {
-      if ((comunes.includes(x.ruta) && !puesto.soloRutas?.includes(x.ruta)) || (puesto.omitir ?? []).includes(x.ruta)) continue
+      if ((comunes.includes(x.ruta) && grupo.titulo === 'Reportar' && !puesto.soloRutas?.includes(x.ruta)) || (puesto.omitir ?? []).includes(x.ruta)) continue
       await ir(x.ruta)
       const datos = await leerPantalla(p)
       await anotar()

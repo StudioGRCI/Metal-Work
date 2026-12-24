@@ -1,0 +1,100 @@
+{
+  "id": "como-marcar-enterado-de-un-cambio-en-una-ot",
+  "tarea": "Cómo marcar «Enterado» de un cambio en una OT",
+  "puesto": "Supervisor de área",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Supervisión, Maestranza, Dashboard, Te toca, OT, Enterado, cambio de cliente, cambio de accesorios, intercambio de unidades, código interno, fecha de entrega, motivo, Quién se alineó, Administración.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿Cambió algo en una OT? **Léelo y marca «Enterado»**",
+      "frases": ["¿Cambió algo en una OT? Léelo, y marca Enterado."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["La unidad cambiaba de cliente sin aviso", "No se sabía qué área faltaba enterarse"],
+      "ahora": {
+        "captura": "01-te-toca",
+        "resalte": "pendiente",
+        "puntos": ["El cambio te espera en «Te toca»", "Con un toque dices que ya lo sabes"]
+      },
+      "frases": [
+        "Antes, la unidad cambiaba de cliente, y las áreas no recibían ningún aviso.",
+        "Ahora el cambio te espera en Te toca, y con un toque dices que ya lo sabes."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira «Te toca» en el Dashboard",
+      "tomas": [
+        { "captura": "01-te-toca", "resalte": "entrada" },
+        { "captura": "01-te-toca", "resalte": "pendiente", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra al Dashboard.",
+        "En Te toca dice que un cambio de cliente espera a tu área. Tócalo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Lee qué cambió en la OT",
+      "tomas": [
+        { "captura": "02-aviso", "resalte": "aviso" },
+        { "captura": "03-detalle", "resalte": ["antes", "ahora"], "desdeFrase": 1 },
+        { "captura": "03-detalle", "resalte": ["fecha", "motivo"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Lee el aviso completo. Dice de qué OT se trata, y su código interno.",
+        "Más abajo está el detalle: de qué cliente era la unidad, y de qué cliente es ahora.",
+        "Mira también la nueva fecha de entrega, y el motivo del cambio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Enterado»",
+      "tomas": [
+        { "captura": "02-aviso", "resalte": "marcar" },
+        { "captura": "04-enterado", "resalte": "enterado", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Cuando lo tengas claro, toca Enterado. El botón lleva el nombre de tu área.",
+        "Listo. Tu área ya figura como enterada, y el pendiente sale de tu lista."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira qué áreas faltan",
+      "tomas": [
+        { "captura": "05-quien-falta", "resalte": ["falta", "cuarta"] },
+        { "captura": "05-quien-falta", "resalte": "mia", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En Quién se alineó ves las áreas que todavía faltan.",
+        "La tuya pasa al final, con la fecha y la hora."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Nadie trabaja con datos viejos", "Sirve para todas las áreas"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque así nadie trabaja con los datos de antes.",
+        "Se marca igual en todas las áreas, y también cuando cambian los accesorios de una OT."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Mira «Te toca»", "Lee qué cambió", "Toca «Enterado»"],
+      "frases": [
+        "En resumen.",
+        "Uno: mira Te toca en el Dashboard.",
+        "Dos: abre el aviso y lee qué cambió.",
+        "Tres: toca Enterado."
+      ]
+    }
+  ]
+}
