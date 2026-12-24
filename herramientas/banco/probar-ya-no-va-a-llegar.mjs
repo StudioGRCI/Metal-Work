@@ -117,14 +117,16 @@ const materiales = await consulta(
 const [proveedor] = await consulta(
   `select id::text, razon_social, numero_documento as ruc from public.proveedores where activo and tipo_documento = 'RUC' and direccion is not null order by razon_social limit 1`,
 )
-// El de lo pagado a cuenta: sin facturas, para que nadie más tome el adelanto.
-const [adelantado] = await consulta(
+// Los de lo pagado a cuenta, uno por ancho: sin facturas, para que nadie más tome el adelanto. Con uno
+// solo, la factura de S/ 100.00 del segundo ancho tomaba lo que sobró a cuenta en el primero (el más
+// antiguo del RUC, como manda la regla 24) y no el de su vuelta.
+const adelantados = await consulta(
   `select p.id::text, p.razon_social, p.numero_documento as ruc from public.proveedores p
     where p.activo and p.tipo_documento = 'RUC' and p.direccion is not null and p.id <> $1
-    order by (select count(*) from public.adquisiciones a where a.ruc_proveedor = p.numero_documento), p.razon_social limit 1`, [proveedor?.id ?? null],
+    order by (select count(*) from public.adquisiciones a where a.ruc_proveedor = p.numero_documento), p.razon_social limit $2`, [proveedor?.id ?? null, ANCHOS.length],
 )
 const [maestranza] = await consulta(`select id::text from public.areas where codigo = 'MTZ'`)
-if (materiales.length < 2 || !proveedor || !adelantado || !maestranza) throw new Error('Al banco le faltan materiales, proveedor o área: prepáralo de nuevo.')
+if (materiales.length < 2 || !proveedor || adelantados.length < ANCHOS.length || !maestranza) throw new Error(`Al banco le faltan materiales, área o proveedores con RUC (uno más un proveedor del pago a cuenta por ancho, ${ANCHOS.length + 1} en total): prepáralo de nuevo.`)
 const [uno, dos] = materiales
 
 const lineas = async (oc) =>
@@ -713,7 +715,7 @@ async function loQueSePaga(ancho, { vacia, parte, pagada, conFactura, conDos, en
 }
 
 // ------------------------------------------------------------ 7. Lo pagado a cuenta
-async function aCuenta(ancho, { entera, porPagar }) {
+async function aCuenta(ancho, { entera, porPagar }, adelantado) {
   console.log(`\n— ${ancho} px · La OC con factura que se paga a cuenta`)
   const motivo = 'El proveedor cerró su almacén y no va a mandar el resto'
   const tes = await sesion('tesoreria', ancho)
@@ -819,7 +821,8 @@ async function losDemas(ancho, oc) {
   }
 }
 
-for (const ancho of ANCHOS) {
+for (const [vuelta, ancho] of ANCHOS.entries()) {
+  const adelantado = adelantados[vuelta]
   const oc = await compraDeRq()
   const stock = await compraParaElAlmacen()
   await yaNoVaALlegar(ancho, oc, stock)
@@ -833,7 +836,7 @@ for (const ancho of ANCHOS) {
     devuelta: await compraParaElAlmacen(10, false),
     mixta: await compraParaElAlmacen(5, true),
   })
-  await aCuenta(ancho, { entera: await compraParaElAlmacen(5, true, adelantado), porPagar: await compraParaElAlmacen(5, true, adelantado) })
+  await aCuenta(ancho, { entera: await compraParaElAlmacen(5, true, adelantado), porPagar: await compraParaElAlmacen(5, true, adelantado) }, adelantado)
   await seCortaLaSenal(ancho, await compraDeRq({ [uno.id]: 10, [dos.id]: 0 }))
   await losDemas(ancho, stock)
   for (const { contexto } of abiertas.values()) await contexto.close()
