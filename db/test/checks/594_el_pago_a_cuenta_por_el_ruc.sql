@@ -84,7 +84,7 @@ $$;
 create or replace function pg_temp.generar(p_oc text, p_item smallint, p_proveedor text, p_condicion text default 'CONTADO',
                                            p_rq text default 'rq')
 returns uuid language sql as $$
-  select public.emitir_compra_del_requerimiento(pg_temp.id(p_oc), pg_temp.id(p_rq),
+  select test.compra_de_un_rq(pg_temp.id(p_oc), pg_temp.id(p_rq),
     array[p_item], pg_temp.id(p_proveedor), null,
     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
     null, p_condicion, case when p_condicion = 'CREDITO' then 30 else 0 end, 'PEN', true);

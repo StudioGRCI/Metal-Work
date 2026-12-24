@@ -299,9 +299,9 @@ begin
     perform public.guardar_cuentas_proveedor(v_prov, jsonb_build_array(jsonb_build_object(
       'banco', 'BCP', 'numero_cuenta', '1910000999', 'titular', 'Proveedor del ensayo S.A.C.', 'moneda', 'PEN')));
     -- 5 × S/ 13.00 = S/ 65.00 sin IGV.
-    perform public.emitir_compra_del_requerimiento(v_oc, v_rq, null, v_prov, null,
-      jsonb_build_array(jsonb_build_object('material_id', v_mat, 'cantidad', 5, 'precio', 13)),
-      v_hoy, 'CONTADO', 0, 'PEN', false);
+    perform public.emitir_compra_de_requerimientos(v_oc,
+      jsonb_build_array(jsonb_build_object('material_id', v_mat, 'cantidad', 5, 'precio', 13, 'insumos', jsonb_build_array(v_linea))),
+      v_prov, null, v_hoy, 'CONTADO', 0, 'PEN', false);
     -- La compra se evalúa (monto y aprobación) al confirmar la transacción, como
     -- al final de cada pedido de la aplicación: aquí no hay confirmación.
     set constraints all immediate;

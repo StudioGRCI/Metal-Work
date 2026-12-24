@@ -314,7 +314,7 @@ insert into public.proveedores (numero_documento, razon_social, direccion, telef
 values ('20600000340', 'Proveedor de prueba 360', 'Av. Argentina 360, Lima', '999 360 360');
 select pg_temp.como('comprador_log');
 set local role authenticated;
-select public.emitir_compra_del_requerimiento(pg_temp.id('oc'), pg_temp.id('rq'), array[1]::smallint[],
+select test.compra_de_un_rq(pg_temp.id('oc'), pg_temp.id('rq'), array[1]::smallint[],
   (select id from public.proveedores where numero_documento = '20600000340'), null,
   jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat1'), 'cantidad', 5, 'precio', 150)),
   null, 'CONTADO', 0, 'PEN', true);
