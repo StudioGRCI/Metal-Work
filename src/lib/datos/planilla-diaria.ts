@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { unaVez } from '@/lib/datos/una-vez'
-import { BUCKET_PLANILLA_DIARIA, REGLA_DE_LEY, porQueSinTaller, type ConceptoPlanilla, type ReglaHorasExtras, type SinTaller } from '@/lib/dominio/planilla-diaria'
+import { BUCKET_PLANILLA_DIARIA, REGLA_DE_LEY, comoQuedaronLasExtras, porQueSinTaller, type ConceptoPlanilla, type ReglaHorasExtras, type SinTaller } from '@/lib/dominio/planilla-diaria'
 import { createClient } from '@/lib/supabase/server'
 
 type Uno<T> = T | T[] | null
@@ -406,6 +406,24 @@ export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
           },
         ]
       : [],
+  )
+}
+
+/**
+ * Cómo quedó cada jornada decidida, para la fila que se queda en su sitio (`ListaQueSeDecide`).
+ * Aparte de «Lo decidido», que trae las 150 de fecha más nueva: la jornada atrasada que se
+ * acaba de decidir quedaba fuera, y la fila no decía que sus horas habían cambiado.
+ */
+export async function extrasYaDecididas() {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('horas_extras_decisiones')
+    .select('trabajador_id, fecha, horas, horas_tramo1, horas_tramo2, decision, creado_en, anulado_en')
+    .order('creado_en', { ascending: false })
+    .limit(1000)
+  if (error) throw new Error(`No se pudo leer cómo quedaron las horas extras decididas: ${error.message}`)
+  return comoQuedaronLasExtras(
+    (data ?? []).map((d) => ({ ...d, horas: Number(d.horas), horas_tramo1: Number(d.horas_tramo1), horas_tramo2: Number(d.horas_tramo2) })),
   )
 }
 

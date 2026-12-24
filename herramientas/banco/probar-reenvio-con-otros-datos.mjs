@@ -586,10 +586,11 @@ if (corre('decidir')) {
     `[Pagar o reservar] el «ya quedó» se queda sin rojo, con el cursor y sin los botones: «${dicho}»`)
   await pagina.screenshot({ path: join(CAPTURAS, `reenvio-decidir-ya-quedo${process.env.CELULAR ? '-celular' : ''}.png`) })
   await fila.getByRole('button', { name: 'Ver cómo quedó' }).click()
-  const sigue = await hasta(() => fila.count(), (n) => n === 0, 15000)
+  // Puesta al día, la fila sigue en su sitio y dice lo que da la base: que se pagan.
+  const quedo = limpio(await hasta(() => fila.locator('[data-decidida]').textContent({ timeout: 500 }).catch(() => ''), Boolean, 15000))
   const decisiones = await consulta(`select decision from horas_extras_decisiones where trabajador_id = $1 and anulado_en is null`, [quien])
-  comprobar(sigue === 0 && decisiones.length === 1 && decisiones[0].decision === 'PAGAR',
-    `[Pagar o reservar] al pedirlo la pantalla se pone al día, y queda lo pagado (${decisiones.map((x) => x.decision).join()})`)
+  comprobar(quedo === 'Ya decididas: se pagan.' && (await aviso.count()) === 0 && decisiones.length === 1 && decisiones[0].decision === 'PAGAR',
+    `[Pagar o reservar] al pedirlo la pantalla se pone al día, y queda lo pagado («${quedo}», ${decisiones.map((x) => x.decision).join()})`)
   await contexto.close()
 }
 

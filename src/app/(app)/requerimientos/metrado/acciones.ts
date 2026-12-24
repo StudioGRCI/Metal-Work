@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { mensajeDeError, type ResultadoAccion } from '@/lib/acciones'
+import { listaDeItems, type DecisionDelMetrado } from '@/lib/dominio/metrado-rq'
 import { exigirSesion, puede } from '@/lib/sesion'
 import { createClient } from '@/lib/supabase/server'
 
@@ -84,7 +85,10 @@ const VISTO = z
  * base (`autorizar_insumos` → `requerimientos.autorizar_metrado`). Al que pidió
  * le llega el aviso; si con esto el RQ queda en regla, también a Almacén.
  */
-export async function autorizarInsumos(_previo: unknown, formulario: FormData): Promise<ResultadoAccion> {
+export async function autorizarInsumos(
+  _previo: unknown,
+  formulario: FormData,
+): Promise<ResultadoAccion<{ items: number[]; decision: DecisionDelMetrado }>> {
   const perfil = await exigirSesion()
   if (!puede(perfil, 'requerimientos.autorizar_metrado')) {
     return { ok: false, error: 'No tienes permiso para autorizar lo que se pasa del metrado: lo autoriza Requerimientos.' }
@@ -109,12 +113,14 @@ export async function autorizarInsumos(_previo: unknown, formulario: FormData): 
   if (data !== v.id) return { ok: false, error: 'El visto no se guardó. Recarga la pantalla.' }
 
   revalidar()
-  const insumos = v.items.length === 1 ? 'Insumo' : `${v.items.length} insumos`
+  const uno = v.items.length === 1
+  const insumos = `${uno ? 'Ítem' : 'Ítems'} ${listaDeItems(v.items)}`
   return {
     ok: true,
+    datos: { items: v.items, decision: v.autoriza === 'si' ? 'AUTORIZADO' : 'RECHAZADO' },
     mensaje:
       v.autoriza === 'si'
-        ? `${insumos} ${v.items.length === 1 ? 'autorizado' : 'autorizados'}. A quien pidió le llegó el aviso, y a Almacén si ya puede revisar el stock.`
-        : `${insumos} sin autorizar. A quien pidió le llegó tu nota para que vuelva a sustentar, o se corrija la cantidad.`,
+        ? `${insumos} ${uno ? 'autorizado' : 'autorizados'}. Se avisó a quien pidió, y a Almacén si ya le toca.`
+        : `${insumos} sin autorizar. Con tu nota, quien pidió sustenta otra vez o corrige.`,
   }
 }

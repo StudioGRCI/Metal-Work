@@ -78,3 +78,15 @@ export async function requerimientosPorAutorizar(): Promise<string[]> {
   if (error) throw new Error(`No se pudieron leer los requerimientos por autorizar: ${error.message}`)
   return (data ?? []).flatMap((f) => (f.requerimiento_id ? [f.requerimiento_id] : []))
 }
+
+/** Los RQ que se anularon en las últimas 24 horas: la tarjeta que estaba a la vista no puede seguir diciendo que se autorizó. */
+export async function requerimientosRecienAnulados(): Promise<string[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('requerimientos')
+    .select('id')
+    .eq('estado', 'ANULADO')
+    .gte('anulado_en', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+  if (error) throw new Error(`No se pudieron leer los requerimientos anulados: ${error.message}`)
+  return (data ?? []).map((f) => f.id)
+}

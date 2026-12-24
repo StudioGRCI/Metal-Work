@@ -18,9 +18,9 @@ import { Tarjeta, TarjetaCabecera, TarjetaCuerpo } from '@/components/ui/tarjeta
 import { catalogoDeAlmacen } from '@/lib/datos/atencion-materiales'
 import { codigosParaElegir } from '@/lib/datos/codigos-para-elegir'
 import { CONTEOS_POR_PAGINA, conteosFisicos, type ConteoFisico } from '@/lib/datos/conteos'
-import { ingresosPorValidar } from '@/lib/datos/ingresos-por-validar'
+import { ingresosPorValidar, ingresosRecienValidados } from '@/lib/datos/ingresos-por-validar'
 import { catalogosDeMateriales } from '@/lib/datos/materiales'
-import { materialesPorRevisar } from '@/lib/datos/materiales-por-revisar'
+import { materialesPorRevisar, materialesRecienRevisados } from '@/lib/datos/materiales-por-revisar'
 import { cargarKardex, devolucionesPorReponer, FILAS_POR_PAGINA, filtrosDeKardex, ingresosParaDevolver, lineasDeRequerimientoParaSalida, materialesDelKardex, requerimientosConSalidaCargada, salidasPorCerrar, unidadesParaSalida } from '@/lib/datos/kardex'
 import { reposicionDeStock } from '@/lib/datos/reposicion'
 import { separadoEnAlmacen, stockEnAlmacen } from '@/lib/datos/stock-almacen'
@@ -91,7 +91,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
   // Los movimientos y los saldos son la pantalla: sin ellos no hay kardex. Lo
   // demás no puede tumbarla: antes, una sola lista que fallaba dejaba a Almacén
   // sin nada. Lo que no se lee llega `null` y se dice donde iba, nunca vacío.
-  const [kardex, materiales, unidadesLeidas, catalogo, reposicion, unidadesMedida, porValidarLeido, porCerrarLeidas, lineasRqLeidas, codigos, stock, paraDevolver, porReponerLeidas, conteos, porRevisar, catalogoDeRevision] = await Promise.all([
+  const [kardex, materiales, unidadesLeidas, catalogo, reposicion, unidadesMedida, porValidarLeido, porCerrarLeidas, lineasRqLeidas, codigos, stock, paraDevolver, porReponerLeidas, conteos, porRevisar, catalogoDeRevision, validados, revisados] = await Promise.all([
     cargarKardex(filtros),
     materialesDelKardex(),
     puedeSalida ? siSePuede('las unidades para la salida', unidadesParaSalida()) : Promise.resolve([]),
@@ -130,6 +130,9 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
     puedeIngreso ? siSePuede('los materiales por revisar', materialesPorRevisar()) : Promise.resolve([]),
     // Las categorías y unidades para corregirlos. Si no se leen, la pantalla lo dice aparte.
     puedeIngreso ? siSePuede('las categorías y unidades para revisar materiales', catalogosDeMateriales()) : Promise.resolve(null),
+    // Cómo quedó lo que se acaba de validar o revisar: sigue a la vista, en su sitio. Sin leerlo, dice solo que ya no espera.
+    puedeIngreso ? siSePuede('cómo quedaron los ingresos validados', ingresosRecienValidados()) : Promise.resolve(null),
+    puedeIngreso ? siSePuede('cómo quedaron los materiales revisados', materialesRecienRevisados()) : Promise.resolve(null),
   ])
   const unidades = unidadesLeidas ?? []
   const lineasRq = lineasRqLeidas ?? []
@@ -289,7 +292,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
                 {porValidarSinLeer.join(' ')}{porValidarLeido && ' La bandeja sigue sin eso.'} Vuelve a cargar la pantalla en un momento.
               </p>
             )}
-            {porValidarLeido && <BandejaPorValidar entregas={porValidar} puedeValidar={puedeIngreso} abreOt={abreOt} />}
+            {porValidarLeido && <BandejaPorValidar entregas={porValidar} validadas={validados ?? {}} puedeValidar={puedeIngreso} abreOt={abreOt} />}
           </TarjetaCuerpo>
         </Tarjeta>
       )}
@@ -314,6 +317,7 @@ export default async function PaginaKardex({ searchParams }: PageProps<'/almacen
             ) : (
               <BandejaPorRevisar
                 materiales={porRevisar}
+                revisados={revisados ?? {}}
                 catalogos={catalogoDeRevision ?? { categorias: [], unidades: [] }}
                 existentes={materiales.map((x) => ({ id: x.material_id, codigo: x.codigo, descripcion: x.descripcion, unidad: x.unidad }))}
               />

@@ -267,6 +267,8 @@ const yaDecidida = (pagina, o) => pagina.locator(`[data-decidida="${o.numero}"]`
 
 /** Toca «Aprobar» o «Rechazar» y espera el rechazo en el mismo sitio. */
 async function noEntra(donde, boton) {
+  // La fila que cambió de sitio no toma toques por un segundo.
+  await new Promise((listo) => setTimeout(listo, 1100))
   await boton.click()
   const alerta = donde.locator('[role="alert"]').filter({ hasText: /./ }).first()
   await alerta.waitFor({ timeout: 15000 }).catch(() => {})
@@ -409,6 +411,7 @@ try {
     comprobar(enAmbar === cambios.length, `y los otros también dejan de estar en rojo (${enAmbar} de ${cambios.length})`)
     comprobar(/30 días/.test(await tarjetaOc(oc.rechazo).innerText()), 'la que se iba a rechazar ya dice el pago de ahora')
     comprobar(limpio(await tarjetaOc(oc.codigo).innerText()).includes(`${paraOtra} · Almacén`), 'y la directa, la unidad para la que es ahora')
+    await new Promise((listo) => setTimeout(listo, 1100))
     await tarjetaOc(oc.rechazo).getByRole('button', { name: 'Rechazar', exact: true }).click()
     comprobar((await ventana.locator('textarea[name="motivo"]').inputValue()) === motivo, 'y su motivo, escrito sobre el pago de antes, sigue en la ventana')
     const dijo = await noEntra(ventana, ventana.getByRole('button', { name: 'Rechazar', exact: true }))

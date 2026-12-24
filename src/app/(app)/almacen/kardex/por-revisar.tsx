@@ -1,18 +1,22 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { Check } from 'lucide-react'
+import { useRef, useState } from 'react'
 
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { ConRotulo } from '@/components/ui/con-rotulo'
 import { Insignia } from '@/components/ui/etiqueta-estado'
+import { ListaQueSeDecide, useLoDecidido } from '@/components/ui/lista-que-se-decide'
 import { SeleccionBuscable } from '@/components/ui/seleccion-buscable'
 import { SinDatos } from '@/components/ui/tabla'
-import type { MaterialPorRevisar } from '@/lib/datos/materiales-por-revisar'
+import type { MaterialPorRevisar, MaterialRevisado } from '@/lib/datos/materiales-por-revisar'
 import { useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { fecha } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-import { revisarMaterialNuevo, unirMaterialNuevo } from './acciones-material'
+import { revisarMaterialNuevo, unirMaterialNuevo, type MaterialGuardado } from './acciones-material'
 
 type Catalogos = {
   categorias: { id: string; codigo: string; nombre: string }[]
@@ -26,58 +30,80 @@ export type MaterialParaUnir = { id: string; codigo: string; descripcion: string
  * Los materiales que Logística dio de alta y Almacén todavía no revisó, uno por
  * bloque. Cada uno se ve en lectura con tres salidas: «Confirmar tal cual» (lo más
  * común), «Corregir» (abre los campos) y «Ya está en el catálogo» (es el mismo que
- * otro con otro nombre). Al terminar, el bloque desaparece con el refresco y, si era
- * el último, la tarjeta se queda con su vacío: el aviso de que quedó vive aquí,
- * siempre puesto y con el cursor, y no en el bloque que se fue.
+ * otro con otro nombre). El que se revisa se queda en su sitio y dice ahí cómo quedó
+ * (`ListaQueSeDecide`): antes se iba y el siguiente subía a su lugar, con «Confirmar
+ * tal cual» donde se había tocado; el segundo toque confirmaba otro material sin que
+ * nadie lo mirara (supervisión 2026-12-23, punto 10).
  */
-export function BandejaPorRevisar({ materiales, catalogos, existentes }: {
+export function BandejaPorRevisar({ materiales, revisados, catalogos, existentes }: {
   materiales: MaterialPorRevisar[]
+  /** Cómo quedaron los que se revisaron hace poco, por su id (`materialesRecienRevisados`). */
+  revisados: Record<string, { estado: MaterialRevisado; muestra: string }>
   catalogos: Catalogos
   existentes: MaterialParaUnir[]
 }) {
-  const [mensaje, setMensaje] = useState<string | null>(null)
-  const aviso = useRef<HTMLParagraphElement>(null)
-  // El bloque que se fue se llevaba el cursor: pasa al aviso, que dice qué quedó.
-  useEffect(() => {
-    if (mensaje) aviso.current?.focus()
-  }, [mensaje])
   return (
     <div className="space-y-3">
-      <p ref={aviso} tabIndex={-1} role="status" className={mensaje ? 'text-sm text-exito outline-none' : 'sr-only'}>
-        {mensaje}
-      </p>
-      {materiales.length === 0 ? (
-        <SinDatos compacto titulo="Nada por revisar" descripcion="Cuando Logística dé de alta un material que no está en el catálogo, aparecerá aquí y te llegará un aviso." />
-      ) : materiales.map((m) => (
-        <MaterialParaRevisar key={m.id} material={m} catalogos={catalogos} existentes={existentes} alTerminar={setMensaje} />
-      ))}
+      <ListaQueSeDecide
+        filas={materiales.map((m) => ({
+          id: m.id,
+          pedido: m.darDeAltaEn,
+          muestra: m.muestra,
+          nodo: <MaterialParaRevisar material={m} catalogos={catalogos} existentes={existentes} />,
+        }))}
+        comoQuedaron={revisados}
+        vacia={<SinDatos compacto titulo="Nada por revisar" descripcion="Cuando Logística dé de alta un material que no está en el catálogo, aparecerá aquí y te llegará un aviso." />}
+      />
     </div>
   )
 }
 
 type Modo = 'ver' | 'corregir' | 'unir'
 
-function MaterialParaRevisar({ material: m, catalogos, existentes, alTerminar }: {
+const COMO_QUEDO = {
+  CONFIRMADO: { etiqueta: 'Confirmado', tono: 'exito' },
+  DE_BAJA: { etiqueta: 'Fuera del catálogo', tono: 'neutro' },
+} as const
+const YA_NO_ESPERA = { etiqueta: 'Ya no espera', tono: 'neutro' } as const
+
+/** Cómo quedó el que no se revisó aquí: lo hizo otra persona, o la respuesta no llegó. */
+function comoLoDiceLaBase(nombre: string, { estado, cambio }: { estado: string | null; cambio: boolean }) {
+  if (estado === 'CONFIRMADO') return cambio ? `«${nombre}» ya está confirmado, con cambios: búscalo en el kardex para ver cómo quedó.` : `«${nombre}» ya está confirmado.`
+  if (estado === 'DE_BAJA') return `«${nombre}» ya no está en el catálogo: se unió a otro material o se dio de baja.`
+  return `«${nombre}» ya no está por revisar.`
+}
+
+function MaterialParaRevisar({ material: m, catalogos, existentes }: {
   material: MaterialPorRevisar
   catalogos: Catalogos
   existentes: MaterialParaUnir[]
-  alTerminar: (mensaje: string) => void
 }) {
   const [modo, setModo] = useState<Modo>('ver')
+  // Con qué datos se confirmó: el que se corrigió se lee como quedó, no como estaba.
+  const [guardado, setGuardado] = useState<MaterialGuardado | null>(null)
+  // Lo corregido al reenviar no entró: el primer envío ya lo había confirmado como estaba.
+  const [sinGuardar, setSinGuardar] = useState(false)
+  const { dice, quedo } = useLoDecidido(m.id)
   const prefijo = `mr-${m.id.slice(0, 8)}`
-  const categoria = catalogos.categorias.find((c) => c.id === m.categoriaId)?.nombre ?? '—'
-  const unidad = catalogos.unidades.find((u) => u.id === m.unidadId)
   // La unidad es lo que ata el saldo: con movimientos, o pedido ya en ella, no cambia.
   const fijaLaUnidad = m.conMovimientos || m.conPedidos
   const porQueFija = m.conMovimientos
     ? 'Ya se movió en el almacén: su unidad ya no cambia.'
     : 'Ya lo pide un requerimiento, una OT o un código interno: su unidad ya no cambia.'
 
+  const quedoComo = dice && (COMO_QUEDO[dice.estado as MaterialRevisado] ?? YA_NO_ESPERA)
+  const seConfirmoAqui = dice?.estado === 'CONFIRMADO' && dice.texto !== null && guardado !== null
+  const datos: MaterialGuardado = seConfirmoAqui ? guardado : m
+  const lectura = <DatosDelMaterial datos={datos} unidad={m.unidad} catalogos={catalogos} />
+  // Unido a otro, o corregido por otra persona, lo que se leía aquí ya no es cierto.
+  const sigueSiendoCierto = seConfirmoAqui || (dice?.estado === 'CONFIRMADO' && !dice.cambio)
+
   return (
-    <section className="rounded-[var(--radius-base)] border border-borde bg-superficie" aria-labelledby={`${prefijo}-titulo`}>
+    <section className="flex flex-col rounded-[var(--radius-base)] border border-borde bg-superficie" aria-labelledby={`${prefijo}-titulo`}
+      {...(dice ? { 'data-decidida': m.id } : { 'data-por-revisar': m.id })}>
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-borde px-4 py-3">
         <div className="min-w-0">
-          <h3 id={`${prefijo}-titulo`} className="text-sm font-semibold text-texto">{m.descripcion}</h3>
+          <h3 id={`${prefijo}-titulo`} className="text-sm font-semibold text-texto">{datos.descripcion}</h3>
           <p className="text-xs text-texto-suave">
             Lo dio de alta {m.darDeAltaPor ?? 'Logística'} el {fecha(m.darDeAltaEn)}
           </p>
@@ -87,38 +113,72 @@ function MaterialParaRevisar({ material: m, catalogos, existentes, alTerminar }:
             <Insignia tono="aviso">{m.enOrdenes === 1 ? 'En 1 orden de compra' : `En ${m.enOrdenes} órdenes de compra`}</Insignia>
           )}
           {m.conMovimientos && <Insignia tono="neutro">Ya se movió</Insignia>}
+          {quedoComo && <Insignia tono={quedoComo.tono}>{quedoComo.etiqueta}</Insignia>}
         </span>
       </div>
 
-      {modo === 'unir' ? (
+      {dice ? (
+        <>
+          {sigueSiendoCierto && <div className="px-4 py-3">{lectura}</div>}
+          {/* Donde estaba el botón que se tocó: abajo si el bloque era un formulario, que medía más que la lectura. */}
+          <div className={cn('flex border-t border-borde px-4 py-3', modo === 'ver' ? 'flex-1' : 'mt-auto')}>
+            <AvisoEnfocado soloSiQuedoSuelto sinQuitarloAOtroAviso={dice.texto === null} sinMoverLaPagina className={cn('flex-1', dice.texto === null && 'text-texto')}>
+              {dice.texto ??
+                (sinGuardar && dice.estado === 'CONFIRMADO'
+                  ? `«${m.descripcion}» ${dice.cambio ? 'ya estaba confirmado, con otros datos: lo último que corregiste no se guardó. Búscalo en el kardex para ver cómo quedó.' : 'ya estaba confirmado desde tu primer envío: lo que corregiste no se guardó.'}`
+                  : comoLoDiceLaBase(m.descripcion, dice))}
+            </AvisoEnfocado>
+          </div>
+        </>
+      ) : modo === 'unir' ? (
         <FormularioUnir material={m} prefijo={prefijo} existentes={existentes} bloqueado={fijaLaUnidad} porQueBloqueado={porQueFija}
-          alCancelar={() => setModo('ver')} alTerminar={alTerminar} />
+          alCancelar={() => setModo('ver')} alTerminar={(texto) => quedo({ estado: 'DE_BAJA', texto })} />
       ) : (
         <FormularioRevisar material={m} prefijo={prefijo} catalogos={catalogos} corrigiendo={modo === 'corregir'}
-          lectura={{ categoria, unidad: unidad ? `${unidad.codigo} · ${unidad.nombre}` : m.unidad }}
+          lectura={lectura}
           fijaLaUnidad={fijaLaUnidad} porQueFija={porQueFija}
-          alCorregir={() => setModo('corregir')} alUnir={() => setModo('unir')} alCancelar={() => setModo('ver')} alTerminar={alTerminar} />
+          alCorregir={() => setModo('corregir')} alUnir={() => setModo('unir')} alCancelar={() => setModo('ver')} alPerderse={() => setSinGuardar(true)}
+          alTerminar={(texto, datos) => {
+            setGuardado(datos)
+            quedo({ estado: 'CONFIRMADO', texto })
+          }} />
       )}
     </section>
   )
 }
 
-function FormularioRevisar({ material: m, prefijo, catalogos, corrigiendo, lectura, fijaLaUnidad, porQueFija, alCorregir, alUnir, alCancelar, alTerminar }: {
+/** Lo que se confirma, en lectura; `unidad`, por si la suya ya no está entre las que se eligen. */
+function DatosDelMaterial({ datos, unidad, catalogos }: { datos: MaterialGuardado; unidad: string; catalogos: Catalogos }) {
+  const suya = catalogos.unidades.find((u) => u.id === datos.unidadId)
+  return (
+    <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+      <ConRotulo rotulo="Código"><span className="font-mono text-sm">{datos.codigo}</span></ConRotulo>
+      <ConRotulo rotulo="Unidad"><span className="text-sm">{suya ? `${suya.codigo} · ${suya.nombre}` : unidad}</span></ConRotulo>
+      <ConRotulo rotulo="Categoría"><span className="text-sm">{catalogos.categorias.find((c) => c.id === datos.categoriaId)?.nombre ?? '—'}</span></ConRotulo>
+      <ConRotulo rotulo="Especificación"><span className="text-sm">{datos.especificacion || 'Sin especificación'}</span></ConRotulo>
+    </dl>
+  )
+}
+
+function FormularioRevisar({ material: m, prefijo, catalogos, corrigiendo, lectura, fijaLaUnidad, porQueFija, alCorregir, alUnir, alCancelar, alPerderse, alTerminar }: {
   material: MaterialPorRevisar
   prefijo: string
   catalogos: Catalogos
   corrigiendo: boolean
-  lectura: { categoria: string; unidad: string }
+  /** Los datos tal cual se confirman. */
+  lectura: React.ReactNode
   fijaLaUnidad: boolean
   porQueFija: string
   alCorregir: () => void
   alUnir: () => void
   alCancelar: () => void
-  alTerminar: (mensaje: string) => void
+  /** Se corrigió, y la base ya lo tenía confirmado de un envío anterior. */
+  alPerderse: () => void
+  alTerminar: (mensaje: string, datos: MaterialGuardado | null) => void
 }) {
   // De cuál material: el rechazo de uno no se pinta en otro bloque.
-  const { alEnviar, enviando, error } = useEnvio(revisarMaterialNuevo, (r) => alTerminar(r.mensaje ?? 'Material confirmado.'),
-    { documento: `material:${m.id}` })
+  const { alEnviar, enviando, error } = useEnvio(revisarMaterialNuevo, (r) => alTerminar(r.mensaje ?? 'Material confirmado.', r.datos ?? null),
+    { documento: `material:${m.id}`, alYaEntrar: () => { if (corrigiendo) alPerderse() } })
   const aviso = useRef<HTMLParagraphElement>(null)
   useCursorAlRechazo(enviando, error, () => aviso.current)
   const esProvisional = m.codigo.startsWith('PROV-')
@@ -174,12 +234,7 @@ function FormularioRevisar({ material: m, prefijo, catalogos, corrigiendo, lectu
             <input type="hidden" name="categoria_id" value={m.categoriaId} />
             <input type="hidden" name="unidad_medida_id" value={m.unidadId} />
             <input type="hidden" name="especificacion_tecnica" value={m.especificacion} />
-            <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-              <ConRotulo rotulo="Código"><span className="font-mono text-sm">{m.codigo}</span></ConRotulo>
-              <ConRotulo rotulo="Unidad"><span className="text-sm">{lectura.unidad}</span></ConRotulo>
-              <ConRotulo rotulo="Categoría"><span className="text-sm">{lectura.categoria}</span></ConRotulo>
-              <ConRotulo rotulo="Especificación"><span className="text-sm">{m.especificacion || 'Sin especificación'}</span></ConRotulo>
-            </dl>
+            {lectura}
             {esProvisional && (
               <p className="text-xs text-texto-suave">El código es provisional, del sistema: si ya tiene el de tu hoja de almacén, corrígelo.</p>
             )}
@@ -189,7 +244,11 @@ function FormularioRevisar({ material: m, prefijo, catalogos, corrigiendo, lectu
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-borde px-4 py-3">
-        <Boton type="submit" cargando={enviando}>{corrigiendo ? 'Guardar y confirmar' : 'Confirmar tal cual'}</Boton>
+        <Boton type="submit" cargando={enviando}>
+          {/* La rueda ocupa su lugar: al salir de la nada empujaba «Ya está en el catálogo» a otro renglón, y las de abajo bajaban. */}
+          {!enviando && <Check aria-hidden className="size-3.5" />}
+          {corrigiendo ? 'Guardar y confirmar' : 'Confirmar tal cual'}
+        </Boton>
         {corrigiendo ? (
           <Boton type="button" variante="fantasma" disabled={enviando} onClick={alCancelar}>Cancelar</Boton>
         ) : (
@@ -239,7 +298,12 @@ function FormularioUnir({ material: m, prefijo, existentes, bloqueado, porQueBlo
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-borde px-4 py-3">
-        {!bloqueado && <Boton type="submit" cargando={enviando} disabled={!con}>Unir al del catálogo</Boton>}
+        {!bloqueado && (
+          <Boton type="submit" cargando={enviando} disabled={!con}>
+            {!enviando && <Check aria-hidden className="size-3.5" />}
+            Unir al del catálogo
+          </Boton>
+        )}
         <Boton type="button" variante="fantasma" disabled={enviando} onClick={alCancelar}>{bloqueado ? 'Volver' : 'Cancelar'}</Boton>
         <p ref={aviso} tabIndex={-1} role="alert" className={error ? 'w-full text-sm text-peligro outline-none' : 'sr-only'}>{error}</p>
       </div>

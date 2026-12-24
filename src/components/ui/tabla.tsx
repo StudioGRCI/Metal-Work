@@ -62,7 +62,7 @@ export function TH({ className, ...props }: React.ThHTMLAttributes<HTMLTableCell
   )
 }
 
-export function TR({ className, ...props }: React.HTMLAttributes<HTMLTableRowElement>) {
+export function TR({ className, ...props }: React.ComponentProps<'tr'>) {
   return <tr className={cn('border-b border-borde last:border-0 hover:bg-superficie-2', className)} {...props} />
 }
 

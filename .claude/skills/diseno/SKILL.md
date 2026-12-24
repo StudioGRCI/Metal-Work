@@ -1028,7 +1028,29 @@ y tono). Si aparece un texto `CREDITO_30` en pantalla, falta su mapa.
   sobre sus botones (`antes`): callada, parecía que el toque no había entrado. Lo
   que pide hacer algo «antes de aprobarla» va en `MientrasEspera`. Se prueba con el
   dedo, por coordenadas y con el segundo toque apenas se repinta, a 360, 390 y
-  1440 px: `probar-toque-de-mas.mjs`.
+  1440 px: `probar-toque-de-mas.mjs`. Desde entonces la llevan también Horas
+  extras (en una tabla, `enTabla`), Insumos por autorizar y las dos bandejas del
+  Kardex (`probar-toque-de-mas-otras-listas.mjs`), que tenían lo mismo. Tres cosas
+  que costaron ahí: lo que queda dicho va donde estaba el botón y con su alto,
+  porque el segundo toque cae en él (con un enlace en ese lugar abría otra
+  pantalla, y en un hueco le quitaba el cursor al aviso); lo que se escribió se
+  sigue leyendo en su sitio, sin campos, o el bloque queda con un hueco del
+  tamaño del formulario; y en una tabla las columnas llevan ancho propio y el
+  vacío, su `colSpan` exacto. Y cuatro que vieron sus auditores: la que vuelve a
+  esperar crece un aviso y corría las de abajo entre los dos toques, así que la
+  lista sujeta la fila que se tocó (`SujetaLaTocada`), una sola para toda la
+  pantalla: con una por lista, la de abajo corría la página y el segundo toque
+  validaba la compra que acababa de entrar en la de arriba. Sujetar una corre las
+  demás: la que cambió de sitio, la que entra y la que recupera sus botones no
+  toman toques por un segundo (`frenarElToque`), porque quien iba con el dedo a otra
+  validaba esa. Y dentro de una fila con casillas, lo que llega con la pantalla
+  abierta entra sin marcar (Insumos por autorizar); el botón que envía cambia
+  su ícono por la rueda, o a 360 px empuja a los demás a otro renglón y la fila
+  guarda ese alto; lo de un pedido anterior (su error, su ventana) se suelta al
+  volver a esperar, con `key={pedido}` o `useAlVolverAEsperar`; y `comoQuedaron`
+  trae también la que ya no tiene decisión en pie (`estado: ''`: se anuló, cambió
+  la cantidad), o la fila sigue diciendo «Se pagan». Una lista nueva que se
+  decide de un toque nace con esto, y su caso entra en esa sonda.
 - Todo botón-icono lleva `aria-label`; los iconos decorativos, `aria-hidden`.
   Los estados marcables llevan `aria-pressed`.
 

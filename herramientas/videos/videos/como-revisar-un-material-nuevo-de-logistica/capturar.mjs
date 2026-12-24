@@ -59,7 +59,8 @@ const tomar = tapando(pagina, tomarEntera, { patron: 'PROV-[0-9A-F]{6,}' })
 const menu = pagina.locator('nav[aria-label="Menú principal"]')
 const tarjeta = pagina.locator('#materiales-por-revisar')
 const bloque = (nombre) => tarjeta.locator('section', { has: pagina.getByRole('heading', { name: nombre, exact: true }) })
-const aviso = tarjeta.getByRole('status')
+// El decidido se queda en su sitio y lo dice ahí mismo: cada bloque, su aviso.
+const aviso = (dentro) => dentro.getByRole('status')
 
 // 1. El Kardex: la tarjeta «Materiales por revisar», con los tres que dio de alta Logística.
 await ir('/almacen/kardex')
@@ -73,9 +74,9 @@ const cinta = bloque(CINTA.nombre)
 const confirmar = cinta.getByRole('button', { name: 'Confirmar tal cual' })
 await tomar('02-esta-bien', { datos: cinta.locator('dl'), confirmar, bloque: cinta }, { arriba: tarjeta })
 await confirmar.click()
-await aviso.filter({ hasText: 'confirmado' }).waitFor({ timeout: 20000 })
-await cinta.waitFor({ state: 'detached', timeout: 20000 })
-await tomar('03-confirmado', { aviso, tarjeta }, { arriba: tarjeta })
+await aviso(cinta).filter({ hasText: 'confirmado' }).waitFor({ timeout: 20000 })
+await confirmar.waitFor({ state: 'detached', timeout: 20000 })
+await tomar('03-confirmado', { aviso: aviso(cinta), tarjeta: cinta }, { arriba: tarjeta })
 
 // 3. La lona: «Corregir», con el código de la hoja de almacén.
 const lona = bloque(LONA.nombre)
@@ -88,8 +89,8 @@ await codigo.blur()
 const guardar = lona.getByRole('button', { name: 'Guardar y confirmar' })
 await tomar('05-codigo', { codigo, unidad: lona.getByRole('combobox', { name: /^Unidad/ }), guardar, bloque: lona }, { arriba: tarjeta })
 await guardar.click()
-await aviso.filter({ hasText: LONA.nombre }).waitFor({ timeout: 20000 })
-await lona.waitFor({ state: 'detached', timeout: 20000 })
+await aviso(lona).filter({ hasText: LONA.nombre }).waitFor({ timeout: 20000 })
+await guardar.waitFor({ state: 'detached', timeout: 20000 })
 
 // 4. El disco ya estaba en el catálogo con otro nombre: «Ya está en el catálogo».
 const disco = bloque(DISCO.nombre)
@@ -106,12 +107,13 @@ await opcion.click()
 const unir = disco.getByRole('button', { name: 'Unir al del catálogo' })
 await tomar('08-unir', { elegir, unir, bloque: disco }, { arriba: tarjeta })
 await unir.click()
-await aviso.filter({ hasText: 'unido' }).waitFor({ timeout: 20000 })
-await disco.waitFor({ state: 'detached', timeout: 20000 })
+await aviso(disco).filter({ hasText: 'unido' }).waitFor({ timeout: 20000 })
+await unir.waitFor({ state: 'detached', timeout: 20000 })
 
-// 5. Nada por revisar: la tarjeta queda vacía, con el aviso de lo último que se hizo.
+// 5. Nada por revisar: al volver a entrar, los decididos ya no están.
 await tarjeta.getByText('Nada por revisar').waitFor({ timeout: 20000 })
-await tomar('09-nada', { aviso, vacio: tarjeta.getByText('Nada por revisar'), tarjeta }, { arriba: tarjeta })
+await ir('/almacen/kardex')
+await tomar('09-nada', { vacio: tarjeta.getByText('Nada por revisar'), tarjeta }, { arriba: tarjeta })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Almacén confirmó «${CINTA.nombre}», corrigió «${LONA.nombre}» y unió «${DISCO.nombre}».`)

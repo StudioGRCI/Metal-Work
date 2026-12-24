@@ -422,6 +422,8 @@ try {
     const dice = limpio(await tarjeta(oc[17]).innerText())
     comprobar(/120[.,]00/.test(dice) && dice.includes('Por aprobar') && (await aprobar(oc[17]).count()) === 1 && (await loQueQuedo(oc[17]).count()) === 0,
       'y vuelve con el monto nuevo y sus botones, sin recargar')
+    // La que recupera sus botones no toma toques por un segundo: el que ya venía no la aprueba con otro monto.
+    await esperar(1100)
     await punto(...(await centro(oc[17])))
     comprobar((await decidida(oc[17], 'APROBADA')) === 'APROBADA', 'y se aprueba por lo que ahora vale')
     await loQueQuedo(oc[17]).waitFor({ timeout: 10000 })

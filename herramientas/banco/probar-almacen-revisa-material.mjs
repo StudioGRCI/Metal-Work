@@ -86,7 +86,9 @@ for (const nombre of [nombreA, nombreB, nombreC, nombreD]) {
   await v.waitFor()
   await v.getByLabel('Nombre').fill(nombre)
   await v.getByLabel('Categoría').selectOption({ index: 1 })
-  await v.getByLabel('Unidad').selectOption({ index: 1 })
+  // UND, y no la primera de la lista: más abajo se une a un material del kardex de la misma unidad.
+  const unidad = v.getByLabel('Unidad')
+  await unidad.selectOption(await unidad.locator('option', { hasText: /^UND/ }).first().getAttribute('value'))
   await v.getByRole('button', { name: 'Dar de alta el material' }).click()
   await v.waitFor({ state: 'detached', timeout: 15000 })
 }
@@ -167,7 +169,9 @@ const { rows: [despues] } = await base.query(
 comprobar(despues.descripcion === `${nombreA} corregido` && despues.codigo === codigoNuevo && despues.unidad_medida_id === otraUnidad,
   'la base quedó con el nombre, el código (en mayúsculas) y la unidad corregidos')
 comprobar(despues.correo === 'almacen.local@metalwork.test' && !despues.revision_almacen_pendiente, 'quedó revisado a nombre de Almacén')
-comprobar((await bloque(`${nombreA} corregido`).count()) === 0, 'el bloque se fue de la bandeja')
+// El bloque sigue en su sitio, leído como quedó y sin botones (`ListaQueSeDecide`); lo demás, en `probar-toque-de-mas-otras-listas.mjs`.
+const quedoA = bloque(`${nombreA} corregido`)
+comprobar((await quedoA.count()) === 1 && (await quedoA.getByRole('button').count()) === 0 && (await quedoA.innerText()).includes(codigoNuevo), 'su bloque se lee con lo corregido y ya no tiene botones')
 
 // --- 4. Confirmar tal cual ------------------------------------------------------------------------
 await bloque(nombreB).getByRole('button', { name: 'Confirmar tal cual' }).click()

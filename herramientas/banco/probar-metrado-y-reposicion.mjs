@@ -256,9 +256,9 @@ try {
   await hidratado(autorizar)
   await autorizar.click()
   await esperar(async () => (await estados())[1] === 'AUTORIZADO')
-  // Arriba de la lista, fuera de la tarjeta: la tarjeta del RQ se fue a «Esperan el sustento».
-  const aviso = await esperar(async () => (await req.pagina.getByText(`${RQ}: Insumo autorizado`).count()) === 1)
-  comprobar(aviso, 'arriba dice que el insumo quedó autorizado')
+  // En su sitio, donde estaban los botones: el RQ ya va además en «Esperan el sustento».
+  const aviso = await esperar(async () => (await req.pagina.locator(`[data-decidida="${RQ}"]`).getByText(`${RQ}: Ítem 1 autorizado.`).count()) === 1)
+  comprobar(aviso, 'su tarjeta dice que el insumo quedó autorizado')
   await esperar(async () => (await req.pagina.locator('#sin-sustento').count()) > 0)
   const espera = limpio(await req.pagina.locator('section', { has: req.pagina.locator('#sin-sustento') }).innerText().catch(() => ''))
   comprobar(espera.includes(RQ) && espera.includes('Requerimientos no lo autorizó') && espera.includes('Por qué no se autorizó: El metrado no lleva faros'),
@@ -296,7 +296,8 @@ try {
   const enBandeja = req.pagina.locator(`[data-rq="${RQ}"]:not([data-autorizado])`)
   await esperar(async () => (await enBandeja.count()) === 0)
   comprobar((await enBandeja.count()) === 0, 'el RQ sale de la bandeja de Requerimientos')
-  comprobar((await req.pagina.locator(`[data-ya-autorizados] [data-rq="${RQ}"][data-autorizado]`).count()) === 1,
+  // La tarjeta deja de esperar al contestar la acción; la lista de abajo llega con la página puesta al día.
+  comprobar(await esperar(async () => (await req.pagina.locator(`[data-ya-autorizados] [data-rq="${RQ}"][data-autorizado]`).count()) === 1),
     'y aparece en «Ya autorizados»')
   // Diseño lo sigue viendo, ya autorizado, sin botones.
   await dis.pagina.reload({ waitUntil: 'networkidle' })

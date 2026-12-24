@@ -184,6 +184,58 @@ export const DECISION_EXTRAS: Record<string, { etiqueta: string; tono: Tono }> =
   RESERVAR: { etiqueta: 'Reservadas', tono: 'info' },
 }
 
+/** La persona y el día: la llave de una jornada con horas extras. */
+export const llaveDeLaJornada = (f: { trabajador_id: string; fecha: string }) => `${f.trabajador_id}-${f.fecha}`
+
+/**
+ * Cuál de los pedidos de una jornada es: las horas que ya tenían decisión y cuántas se le
+ * anularon. Anulada, la jornada vuelve a esperar con las mismas horas y sería el mismo.
+ */
+export const pedidoDeExtras = (horasDecididas: number, anuladas: number) => `${Math.round(horasDecididas * 100) / 100}:${anuladas}`
+
+/** Lo que se decide de una jornada, en un texto que se compara con lo que quedó decidido. */
+export const horasQueSeDeciden = (horas: number, tramo1: number, tramo2: number) => [horas, tramo1, tramo2].join('|')
+
+export type DecisionDeUnaJornada = {
+  trabajador_id: string
+  fecha: string
+  horas: number
+  horas_tramo1: number
+  horas_tramo2: number
+  decision: string
+  creado_en: string
+  anulado_en: string | null
+}
+/** `estado` vacío: su última decisión está anulada. `pedido`: el que se decidió, como estaba entonces. */
+export type ComoQuedoLaJornada = { estado: string; pedido?: string; muestra?: string }
+
+/** De cada jornada con decisiones: cuántas se anularon y cómo quedó con la última. */
+export function comoQuedaronLasExtras(decisiones: DecisionDeUnaJornada[]): Map<string, { anuladas: number; quedo: ComoQuedoLaJornada }> {
+  const jornadas = new Map<string, DecisionDeUnaJornada[]>()
+  for (const d of decisiones) jornadas.set(llaveDeLaJornada(d), [...(jornadas.get(llaveDeLaJornada(d)) ?? []), d])
+  return new Map(
+    [...jornadas].map(([llave, suyas]) => {
+      const ultima = suyas.reduce((a, b) => (b.creado_en > a.creado_en ? b : a))
+      const anuladas = suyas.filter((d) => d.anulado_en).length
+      if (ultima.anulado_en) return [llave, { anuladas, quedo: { estado: '' } }]
+      const previas = suyas.filter((d) => d.creado_en < ultima.creado_en)
+      const yaAnuladas = previas.filter((d) => d.anulado_en && d.anulado_en <= ultima.creado_en)
+      const horas = previas.filter((d) => !yaAnuladas.includes(d)).reduce((n, d) => n + d.horas, 0)
+      return [
+        llave,
+        {
+          anuladas,
+          quedo: {
+            estado: ultima.decision,
+            pedido: pedidoDeExtras(horas, yaAnuladas.length),
+            muestra: horasQueSeDeciden(ultima.horas, ultima.horas_tramo1, ultima.horas_tramo2),
+          },
+        },
+      ]
+    }),
+  )
+}
+
 /** En qué va una planilla, según sus pagos y sus boletas. */
 export type EstadoPlanilla = 'ANULADA' | 'POR_PAGAR' | 'PAGO_PARCIAL' | 'PAGADA' | 'BOLETAS_ENTREGADAS'
 

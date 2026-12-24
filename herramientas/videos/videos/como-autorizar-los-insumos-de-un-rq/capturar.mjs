@@ -70,9 +70,9 @@ await tomar('05-nota', { nota })
 await ventana.getByRole('button', { name: 'Cancelar' }).click()
 await ventana.waitFor({ state: 'detached' })
 
-// 6. Autorizar: el pedido sale de lo que espera el visto y queda abajo, con su recorrido.
+// 6. Autorizar: el pedido lo dice en su sitio, y abajo queda con su recorrido.
 await autorizar.click()
-const hecho = pagina.getByText(/Insumo autorizado/)
+const hecho = pagina.locator(`main [data-decidida="${s.numero}"]`).getByRole('status').filter({ hasText: /Ítem 1 autorizado/ })
 await hecho.waitFor({ timeout: 20000 })
 const yaAutorizado = pagina.locator(`main [data-ya-autorizados] [data-rq="${s.numero}"]`)
 await yaAutorizado.waitFor({ timeout: 20000 })
