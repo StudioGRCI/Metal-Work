@@ -15,7 +15,7 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoSubcontrato } from '@/lib/archivos-subcontratos'
 import { SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { MAXIMO_MB_SUBCONTRATOS } from '@/lib/dominio/subcontratos'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
 
 import { anularPagoRecibo, registrarPagoRecibo } from './acciones'
@@ -161,13 +161,13 @@ function FormularioPago({
 }
 
 /** Anular un pago mal registrado, con su motivo: el recibo vuelve a quedar por pagar. */
-export function AnularPago({ pagoId, subcontratoId, numero }: { pagoId: string; subcontratoId: string; numero: string }) {
+export function AnularPago({ pagoId, subcontratoId, numero, subcontratista }: { pagoId: string; subcontratoId: string; numero: string; subcontratista: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(anularPagoRecibo, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación del pago del recibo ${numero} de ${subcontratista}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-pago={numero}>

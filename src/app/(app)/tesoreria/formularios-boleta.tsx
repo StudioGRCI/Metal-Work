@@ -23,7 +23,7 @@ import {
   topeDeLaDevolucion,
   type BoletaParaDevolver,
 } from '@/lib/dominio/pago-de-boleta'
-import { refrescarSiEsDeLaPestana, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, refrescarSiEsDeLaPestana, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda, type CodigoMoneda } from '@/lib/format'
 
 import { anularDevolucionCompra, registrarDevolucionCompra, soltarPagoDeLaBoleta, tomarPagoDeLaBoleta } from './acciones'
@@ -332,7 +332,7 @@ export function AnularDevolucion({
   const { alEnviar, enviando, error } = useEnvio(anularDevolucionCompra, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(devolucionId, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton
@@ -700,7 +700,7 @@ export function SoltarToma({
   const { alEnviar, enviando, error } = useEnvio(soltarPagoDeLaBoleta, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(`${facturaId}/${ordenCompraId}`, `lo de deshacer la toma de la factura ${factura} de la boleta de la ${oc}`))
   const id = `soltar-${facturaId}-${ordenCompraId}`
   return (
     <>

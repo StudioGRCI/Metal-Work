@@ -4,7 +4,7 @@
   "puesto": "Gerencia de Producción",
   "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Gerencia de Producción, Seguimiento por código, ficha técnica, medidas generales, vistas, Etapas, Materiales, Planos, orden de trabajo, Diseño, Acabados, Trámites, pestaña.",
+  "pista_whisper": "Metal Work. Gerencia de Producción, Seguimiento por código, ficha técnica, medidas generales, vistas, Etapas, Materiales, Planos, orden de trabajo, Diseño, Acabados, Trámites, Descargar, Abrir aparte, pestaña, Cerrar.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -15,10 +15,10 @@
     {
       "tipo": "antes-despues",
       "antes": ["La ficha estaba en la orden de trabajo", "Había que pedirla a Diseño"],
-      "ahora": { "captura": "02-secciones", "resalte": "seccion", "puntos": ["Sección nueva: «Ficha técnica»", "Junto a Etapas, Materiales y Planos"] },
+      "ahora": { "captura": "02-secciones", "resalte": ["primera", "seccion"], "puntos": ["Tiene su sección: «Ficha técnica»", "El archivo se abre ahí mismo"] },
       "frases": [
         "Antes, la ficha técnica estaba en la orden de trabajo, y había que pedirla a Diseño.",
-        "Ahora tiene su sección en el seguimiento, junto a Etapas, Materiales y Planos."
+        "Ahora tiene su sección en el seguimiento, en la misma fila que Etapas y Planos."
       ]
     },
     {
@@ -28,30 +28,24 @@
         { "captura": "01-seguimiento", "resalte": "entrada" },
         { "captura": "01-seguimiento", "resalte": "codigo", "desdeFrase": 1 }
       ],
-      "frases": [
-        "Entra a Seguimiento por código.",
-        "Y abre el código de la unidad."
-      ]
+      "frases": ["Entra a Seguimiento por código.", "Y abre el código de la unidad."]
     },
     {
       "tipo": "paso",
       "rotulo": "Toca «Ficha técnica»",
       "tomas": [
-        { "captura": "02-secciones", "resalte": "secciones" },
+        { "captura": "02-secciones", "resalte": ["primera", "seccion"] },
         { "captura": "02-secciones", "resalte": "seccion", "desdeFrase": 1 }
       ],
-      "frases": [
-        "El código se abre en Etapas, como siempre.",
-        "A su lado está la sección nueva: Ficha técnica. Tócala."
-      ]
+      "frases": ["El código se abre en Etapas, como siempre.", "Al final de la fila está Ficha técnica. Tócala."]
     },
     {
       "tipo": "paso",
       "rotulo": "Medidas generales y vistas",
       "tomas": [
-        { "captura": "03-ficha", "resalte": "estado" },
-        { "captura": "04-partes", "resalte": "medidas", "desdeFrase": 1 },
-        { "captura": "04-partes", "resalte": "vistas", "desdeFrase": 2 }
+        { "captura": "03-ficha", "resalte": "cabecera" },
+        { "captura": "03-ficha", "resalte": "medidas", "desdeFrase": 1 },
+        { "captura": "03-ficha", "resalte": "vistas", "desdeFrase": 2 }
       ],
       "frases": [
         "La tarjeta dice si la ficha está completa.",
@@ -61,16 +55,32 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Toca el archivo para abrirlo",
+      "rotulo": "Toca el archivo: se abre encima de la pantalla",
       "tomas": [
-        { "captura": "05-abrir", "resalte": "archivo" },
-        { "captura": "05-abrir", "resalte": "tarjeta", "desdeFrase": 1 }
+        { "captura": "03-ficha", "resalte": "medidas" },
+        { "captura": "04-visor", "resalte": "dibujo", "desdeFrase": 1 }
+      ],
+      "frases": ["Toca el nombre del archivo que quieres ver.", "Se abre encima de la pantalla, sin salir del seguimiento."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Acércalo, descárgalo y ciérralo",
+      "tomas": [
+        { "captura": "04-visor", "resalte": "mandos" },
+        { "captura": "04-visor", "resalte": ["descargar", "aparte"], "desdeFrase": 1 },
+        { "captura": "04-visor", "resalte": "cerrar", "desdeFrase": 2 }
       ],
       "frases": [
-        "Toca el archivo, y se abre en otra pestaña.",
-        "Tú la consultas; adjuntarla es de Diseño.",
-        "Si falta una parte, la tarjeta dice cuál."
+        "Abajo puedes acercarlo, alejarlo o girarlo.",
+        "Arriba puedes descargarlo, o abrirlo aparte en otra pestaña.",
+        "Al terminar, toca Cerrar, y sigues donde estabas."
       ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Tú la consultas; la adjunta Diseño",
+      "tomas": [{ "captura": "03-ficha", "resalte": "cabecera" }],
+      "frases": ["Tú la consultas; adjuntarla es de Diseño.", "Si falta una parte, la tarjeta dice cuál."]
     },
     {
       "tipo": "porque",

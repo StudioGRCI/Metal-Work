@@ -15,7 +15,7 @@ import { subirArchivoRxhPersonal } from '@/lib/archivos-rxh-personal'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { avisoDeLoQueSuma, CADA_CUANTO_RXH, FRECUENCIA_RXH, loQueSuma, periodoSiguiente, type PorSumar } from '@/lib/dominio/rxh-personal'
 import { AYUDA_RETENCION, MAXIMO_MB_SUBCONTRATOS, RETENCION_PORCENTAJE, UMBRAL_RETENCION_PEN, retencionYNeto } from '@/lib/dominio/subcontratos'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda } from '@/lib/format'
 
 import { anularRxh, decidirRxh, guardarFichaRxh, registrarRxh, responderRxh } from './acciones'
@@ -545,7 +545,7 @@ export function DecidirRxh({
   fijo: number
 }) {
   const [abierta, setAbierta] = useState<'aprobar' | 'observar' | null>(null)
-  const { alEnviar, enviando, error } = useEnvio(decidirRxh, () => setAbierta(null), { corrige: true })
+  const { alEnviar, enviando, error } = useEnvio(decidirRxh, () => setAbierta(null), { corrige: true, ...deLaFila(id, `la respuesta de Gerencia al recibo ${numero} de ${persona}`) })
   const aprobar = abierta === 'aprobar'
   const aparta = Math.round((bruto - fijo) * 100) / 100
   const cuanto = `${moneda(bruto)} en bruto (${aparta === 0 ? 'su monto fijo' : `su monto fijo es ${moneda(fijo)}`}), Tesorería paga ${moneda(neto)}`
@@ -592,9 +592,9 @@ export function DecidirRxh({
 }
 
 /** RR. HH. contesta lo que Gerencia observó: el recibo vuelve a Gerencia. */
-export function ResponderRxh({ id, numero, observacion }: { id: string; numero: string; observacion: string | null }) {
+export function ResponderRxh({ id, numero, persona, observacion }: { id: string; numero: string; persona: string; observacion: string | null }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(responderRxh, () => setAbierta(false), { corrige: true })
+  const { alEnviar, enviando, error } = useEnvio(responderRxh, () => setAbierta(false), { corrige: true, ...deLaFila(id, `la respuesta sobre el recibo ${numero} de ${persona}`) })
   return (
     <>
       <Boton type="button" tamano="sm" onClick={() => setAbierta(true)} data-responder-rxh={numero}>
@@ -626,9 +626,9 @@ export function ResponderRxh({ id, numero, observacion }: { id: string; numero: 
 }
 
 /** RR. HH. anula un recibo mal cargado, con su motivo. Pagado, primero Tesorería anula el pago. */
-export function AnularRxh({ id, numero, trabajadorId }: { id: string; numero: string; trabajadorId: string }) {
+export function AnularRxh({ id, numero, persona, trabajadorId }: { id: string; numero: string; persona: string; trabajadorId: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { alEnviar, enviando, error } = useEnvio(anularRxh, () => setAbierta(false), { corrige: true })
+  const { alEnviar, enviando, error } = useEnvio(anularRxh, () => setAbierta(false), { corrige: true, ...deLaFila(id, `la anulación del recibo ${numero} de ${persona}`) })
   return (
     <>
       <Boton type="button" tamano="sm" variante="fantasma" onClick={() => setAbierta(true)} data-anular-rxh={numero}>

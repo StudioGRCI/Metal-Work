@@ -9,7 +9,7 @@ import { EstadoDelEnvio, SelectorFotos, fotosParaEnviar, hayFallidas, haySubiend
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 import { numero } from '@/lib/format'
 
@@ -69,7 +69,7 @@ export function ReportarDia({
   const { alEnviar, enviando, error, limpiar } = useEnvio(envio.conFotos(reportarAvance), (r) => {
     if (!envio.seCerroAlEnviar()) setAbierto(false)
     setAviso(r.mensaje ?? 'Avance del día reportado.')
-  })
+  }, deLaFila(clave, `el avance de «${actividad.nombre}»`))
   function cancelar() {
     envio.cerrar()
     setAbierto(false)

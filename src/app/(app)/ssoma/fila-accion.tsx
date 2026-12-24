@@ -108,10 +108,10 @@ export function FilaAccion({
           <AccionesDeFila className="sm:max-w-sm">
             {cierra && <CerrarAccion accionId={a.id} cuentaId={cuentaId} descripcion={a.descripcion} principal={esMia} />}
             {gestiona && abierta && (
-              <ReasignarAccion id={a.id} responsableId={a.responsable_id} fechaLimite={a.fecha_limite} cuentas={cuentas} hoy={hoy} />
+              <ReasignarAccion id={a.id} accion={a.descripcion} responsableId={a.responsable_id} fechaLimite={a.fecha_limite} cuentas={cuentas} hoy={hoy} />
             )}
-            {gestiona && a.estado === 'CERRADA' && <ReabrirAccion id={a.id} hoy={hoy} corregido={corregido} />}
-            {gestiona && abierta && <AnularAccion id={a.id} />}
+            {gestiona && a.estado === 'CERRADA' && <ReabrirAccion id={a.id} accion={a.descripcion} hoy={hoy} corregido={corregido} />}
+            {gestiona && abierta && <AnularAccion id={a.id} accion={a.descripcion} />}
           </AccionesDeFila>
         )}
       </div>

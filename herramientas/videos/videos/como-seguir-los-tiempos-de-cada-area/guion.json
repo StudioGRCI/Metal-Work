@@ -7,7 +7,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Tiempos de entrega, código interno, OT, semáforo, Vencidos, Por vencer, etapa, Producción, Maestranza, Diseño, supervisor, reporte diario, Asignar persona, Por persona.",
+  "pista_whisper": "Metal Work. Tiempos de entrega, código interno, OT, semáforo, Vencidos, Por vencer, etapa, Producción, Maestranza, Recursos Humanos, supervisor, reporte diario, Asignar persona, Por persona.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -26,7 +26,7 @@
         "El atraso se sabía tarde"
       ],
       "ahora": {
-        "captura": "04-codigo",
+        "captura": "04-etapas",
         "resalte": "etapas",
         "puntos": [
           "Cada código con su semáforo",
@@ -78,7 +78,7 @@
       ],
       "frases": [
         "Rojo: una etapa o la entrega ya venció.",
-        "Ámbar: vence hoy o en tres días hábiles.",
+        "Ámbar: vence hoy o en tres días hábiles, o termina después de la entrega.",
         "Verde: va a tiempo."
       ]
     },
@@ -106,16 +106,16 @@
       "rotulo": "Mira cada área: plan, real y avance",
       "tomas": [
         {
-          "captura": "04-codigo",
+          "captura": "03-codigo",
           "resalte": "indicadores"
         },
         {
-          "captura": "04-codigo",
+          "captura": "04-etapas",
           "resalte": "etapa",
           "desdeFrase": 1
         },
         {
-          "captura": "04-codigo",
+          "captura": "04-etapas",
           "resalte": "actividad",
           "desdeFrase": 2
         }
@@ -131,7 +131,7 @@
       "rotulo": "Asigna quién lleva la etapa",
       "tomas": [
         {
-          "captura": "04-codigo",
+          "captura": "04-etapas",
           "resalte": "asignar"
         },
         {
@@ -151,7 +151,7 @@
       "frases": [
         "En la etapa vencida, toca Asignar persona.",
         "Elige a quien la lleva y toca Asignar.",
-        "Las fechas no cambian: las pone Diseño y las marca el supervisor."
+        "Las fechas no cambian. Las pones tú, y el supervisor marca cuándo empieza y cuándo termina."
       ]
     },
     {
@@ -183,7 +183,7 @@
       ],
       "lema": "El sistema te avisa. Tú decides.",
       "frases": [
-        "¿Por qué importa? Porque te enteras del atraso antes de que llegue al cliente.",
+        "Esto importa porque te enteras del atraso antes de que llegue al cliente.",
         "Cada mañana, a las siete, la campana te avisa lo que está por vencer.",
         "El sistema te avisa; tú decides con quién hablar."
       ]

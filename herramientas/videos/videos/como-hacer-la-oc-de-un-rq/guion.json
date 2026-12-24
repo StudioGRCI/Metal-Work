@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["Copiabas el pedido a mano", "Nadie sabía si ya se compró"],
-      "ahora": { "captura": "08-lista", "resalte": ["orden", "enCamino"], "puntos": ["La orden sale del mismo RQ", "Todos ven en qué va"] },
+      "ahora": { "captura": "09-lista", "resalte": ["orden", "enCamino"], "puntos": ["La orden sale del mismo RQ", "Todos ven en qué va"] },
       "frases": [
         "Antes, copiabas el pedido a mano para armar la compra, y nadie sabía si ya se había comprado.",
         "Ahora la orden de compra sale del mismo RQ, y todos ven en qué va."
@@ -68,23 +68,26 @@
     },
     {
       "tipo": "paso",
-      "rotulo": "Pon el precio sin IGV",
+      "rotulo": "Revisa la cantidad y pon el precio",
       "tomas": [
-        { "captura": "05-precio", "resalte": "precio" },
-        { "captura": "05-total", "resalte": "subtotal", "desdeFrase": 1 }
+        { "captura": "05-cantidad", "resalte": ["diceCantidad", "cantidad"] },
+        { "captura": "06-precio", "resalte": ["dicePrecio", "precio", "igv"], "desdeFrase": 2 },
+        { "captura": "06-total", "resalte": "totales", "desdeFrase": 3 }
       ],
       "frases": [
-        "Pon el precio de cada insumo, sin IGV.",
-        "La cantidad ya viene del RQ, y el sistema calcula el total."
+        "La cantidad ya viene del RQ.",
+        "Si sale vacía, escríbela en la unidad que dice arriba.",
+        "Pon el precio de cada insumo, y di si es con IGV o sin IGV.",
+        "El sistema calcula el total."
       ]
     },
     {
       "tipo": "paso",
       "rotulo": "Toca «Emitir orden de compra»",
       "tomas": [
-        { "captura": "06-emitir", "resalte": "emitir" },
-        { "captura": "07-emitida", "resalte": "aviso", "desdeFrase": 1 },
-        { "captura": "08-lista", "resalte": "enCamino", "desdeFrase": 2 }
+        { "captura": "07-emitir", "resalte": "emitir" },
+        { "captura": "08-emitida", "resalte": "aviso", "desdeFrase": 1 },
+        { "captura": "09-lista", "resalte": "enCamino", "desdeFrase": 2 }
       ],
       "frases": [
         "Toca Emitir orden de compra.",
