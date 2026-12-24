@@ -37,7 +37,12 @@ if (!CLAVE) {
 mkdirSync(CAPTURAS, { recursive: true })
 const archivo = (nombre) => {
   const ruta = join(CAPTURAS, nombre)
-  writeFileSync(ruta, '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n')
+  // Con su hoja: el visor de archivos dibuja el PDF, y uno sin páginas se abre diciendo que no se pudo.
+  writeFileSync(
+    ruta,
+    ['%PDF-1.4', '1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj', '2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj',
+      '3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>endobj', 'trailer<< /Size 4 /Root 1 0 R >>', '%%EOF', ''].join('\n'),
+  )
   return ruta
 }
 const DECLARACION = archivo('declaracion-de-prueba.pdf')
@@ -201,9 +206,14 @@ let igv
   await fila.waitFor({ timeout: 15000 }).catch(() => {})
   const texto = limpio(await fila.innerText())
   comprobar(texto.includes('Compensada con retenciones') && texto.includes('750123456') && !/Vence/.test(texto), '«Ver la orden» abre «Compensadas»: dice que se compensó, su número y no que venza')
-  const [comprobante] = await Promise.all([contexto.waitForEvent('page', { timeout: 10000 }).catch(() => null), fila.getByText('Comprobante', { exact: true }).click()])
-  comprobar(comprobante !== null, 'su comprobante se abre')
-  await comprobante?.close()
+  // Desde el visor de archivos (#427) se abre en la misma pantalla, no en otra pestaña.
+  await fila.getByText('Comprobante', { exact: true }).click()
+  const visor = pagina.locator('[data-visor-de-archivos]')
+  const hoja = visor.locator('[data-hoja][data-estado="lista"]').first()
+  comprobar(await hoja.waitFor({ timeout: 30000 }).then(() => true, () => false), 'su comprobante se abre en la misma pantalla, con su hoja a la vista')
+  comprobar(contexto.pages().length === 1, 'y no abre otra pestaña')
+  await pagina.keyboard.press('Escape')
+  await visor.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
   await noSeSale(pagina, 'Contabilidad a 1440')
   await captura(pagina, 'contabilidad-compensadas-1440')
 

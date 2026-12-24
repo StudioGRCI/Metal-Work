@@ -21,10 +21,11 @@
  *   7. En el teléfono y en el monitor, sin desbordar y sin errores de consola.
  *
  * Arma sus datos ficticios (QA-DOC-…) en la base del banco. Variables:
- * BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo), CAPTURAS.
+ * BANCO_CLAVE, BASE (http://localhost:3111), BANCO_BASE (mw_demo), CAPTURAS,
+ * BANCO_ARCHIVOS (el mismo del servidor del banco).
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import ExcelJS from 'exceljs'
 import pg from 'pg'
@@ -34,6 +35,7 @@ const BASE = process.env.BASE ?? 'http://localhost:3111'
 const CLAVE = process.env.BANCO_CLAVE
 const NAVEGADOR = process.env.BANCO_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/banco-capturas'
+const ARCHIVOS = process.env.BANCO_ARCHIVOS ?? '/tmp/banco-archivos'
 if (!CLAVE) {
   console.error('Falta BANCO_CLAVE.')
   process.exit(1)
@@ -123,16 +125,50 @@ await como(ventas, `insert into public.cotizaciones_pdf (id, numero, cliente_id,
 [cotId, numeroCot, cliente, carroceria, `${numeroCot}.pdf`, `cot/${cotId}/${numeroCot}.pdf`, ventas])
 
 // Una orden sin cotización y abierta: ahí van el PDF de la orden
-// (Administración) y el cronograma (Diseño). Siempre la misma de las de
-// demostración, la primera, para no ir gastando otras en cada vuelta: el PDF
-// se puede subir aunque ya tenga uno.
-const orden = await uno(`select id, numero, plan_etapas_manual from public.ordenes_trabajo
-                          where cotizacion_pdf_id is null and estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA', 'BORRADOR')
-                          order by numero limit 1`)
-if (!orden) {
-  console.error('FALLA · no hay ninguna orden abierta sin cotización en el banco: corre preparar.sh.')
-  process.exit(1)
+// (Administración) y el cronograma (Diseño). Siempre la misma, la primera, para
+// no ir gastando otras en cada vuelta: el PDF se puede subir aunque ya tenga uno.
+const ordenAbierta = () => uno(`select id, numero, plan_etapas_manual from public.ordenes_trabajo
+                                 where cotizacion_pdf_id is null and estado not in ('ENTREGADA', 'FACTURADA', 'ANULADA', 'BORRADOR')
+                                 order by numero limit 1`)
+/**
+ * La demostración ya no trae ninguna abierta: sus OT nacen de una cotización
+ * aprobada y la única sin cotización espera a Gerencia, que así se enseña. Se
+ * hace como en la empresa: Administración la registra con el PDF de su papel y
+ * Gerencia la aprueba, cada uno con su cuenta. Al final, y solo aquí, queda sin
+ * papel, como las de antes de la migración 20261017402000: la primera vuelta
+ * prueba que el campo lo pide por primera vez, y las demás, «Cambiar el PDF».
+ */
+async function registrarYAprobarUna() {
+  const administracion = await id('administracion.local@metalwork.test')
+  const nueva = (await uno('select gen_random_uuid() as id')).id
+  const ruta = `ot/${nueva}/${nueva}.pdf`
+  const pdf = pdfConTexto(['ORDEN DE TRABAJO', 'Reparacion de tolva del banco'])
+  const sede = (await uno(`select id from public.sedes where codigo = 'PRIN'`)).id
+  // El número que sigue (la función le pone el año): uno alto se llevaría la serie de las demás.
+  const { numero } = await uno(`select (coalesce(max(split_part(numero, '-', 1)::int), 0) + 1)::text as numero from public.ordenes_trabajo
+                                 where numero ~ ('^\\d{1,6}-' || to_char(now() at time zone 'America/Lima', 'YYYY') || '$')`)
+  const enDisco = join(ARCHIVOS, 'adjuntos-ot', ruta)
+  mkdirSync(dirname(enDisco), { recursive: true })
+  writeFileSync(enDisco, pdf)
+  await como(administracion, `insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+                              values ('adjuntos-ot', $1, $2::uuid, $2::text, jsonb_build_object('mimetype', 'application/pdf', 'size', $3::bigint))`,
+  [ruta, administracion, pdf.length])
+  await como(administracion, `select public.registrar_orden_sin_cotizacion($1, $2, $3, null, $4, null, 'REPARACION', 'NORMAL',
+                                       'Reparación de tolva del banco', null, null, null, null, null, null, $5, 'orden-del-banco.pdf', $6)`,
+  [nueva, numero, cliente, sede, ruta, pdf.length])
+  const aprobadas = await como(await id('gerencia.local@metalwork.test'),
+    `update public.ordenes_trabajo set estado = 'APROBADA' where id = $1 returning id`, [nueva])
+  if (aprobadas.length !== 1) throw new Error(`Gerencia no pudo aprobar la orden ${numero}.`)
+  // La fila y su archivo juntos: suelto en Storage, otro recorrido lo contaría.
+  await base.query('begin')
+  await base.query(`set local session_replication_role = replica`)
+  await base.query(`delete from public.ot_adjuntos where orden_id = $1`, [nueva])
+  await base.query(`delete from storage.objects where bucket_id = 'adjuntos-ot' and name = $1`, [ruta])
+  await base.query('commit')
+  rmSync(enDisco, { force: true })
 }
+if (!(await ordenAbierta())) await registrarYAprobarUna()
+const orden = await ordenAbierta()
 // El cronograma es de las órdenes de antes del plan manual: toda orden nueva
 // nace manual y la base no deja cambiarlo. En el banco, y solo aquí, esa
 // orden vuelve a ser «de antes» con los disparadores apagados.

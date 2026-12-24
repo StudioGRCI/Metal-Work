@@ -44,7 +44,7 @@ const PRODUCCION = 'gerencia.produccion.local@metalwork.test'
 
 // Un reporte diario por validar, sembrado por debajo de los disparadores, a
 // nombre del supervisor de Producción.
-const base = new pg.Client({ host: '/tmp', port: 5433, user: 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
+const base = new pg.Client({ host: process.env.PGHOST ?? '/tmp', port: Number(process.env.PGPORT ?? 5433), user: process.env.PGUSER ?? 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
 await base.connect()
 const [sup] = (await base.query("select id from public.usuarios where correo = 'sup.prd.local@metalwork.test'")).rows
 await base.query('begin')

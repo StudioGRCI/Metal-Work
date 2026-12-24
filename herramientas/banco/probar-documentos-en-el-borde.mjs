@@ -393,7 +393,7 @@ async function mismoNombre(viewport) {
   if (conExcel) {
     await ir(p, `/ordenes/${conExcel.id}`)
     await tarjetaOrden(p).waitFor({ timeout: 20000 })
-    const tipos = (await tarjetaOrden(p).locator('li p.text-\\[11px\\]').allInnerTexts()).map((t) => (t.startsWith('Cronograma') ? 'C' : 'O')).join('')
+    const tipos = (await tarjetaOrden(p).locator('li p.text-xs').allInnerTexts()).map((t) => (t.startsWith('Cronograma') ? 'C' : 'O')).join('')
     comprobar(/^O+C*$/.test(tipos), `[Administración ${tam}] el PDF de la orden va antes que el Excel del cronograma: ${tipos}`)
   }
   const desborde = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)

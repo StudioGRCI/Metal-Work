@@ -57,7 +57,7 @@ const CERRADAS = [
 const sello = `QA-GER-${Date.now().toString().slice(-6)}`
 let trabajoId = null
 {
-  const base = new pg.Client({ host: '/tmp', port: 5433, user: 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
+  const base = new pg.Client({ host: process.env.PGHOST ?? '/tmp', port: Number(process.env.PGPORT ?? 5433), user: process.env.PGUSER ?? 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
   await base.connect()
   const [sup] = (await base.query("select id, area_id from public.usuarios where correo = 'sup.prd.local@metalwork.test'")).rows
   const [flota] = (await base.query(
@@ -133,7 +133,7 @@ for (const correo of new Set(PANTALLAS.map(([, , c]) => c))) {
   }
 
   // Y sigue anulando una OT.
-  const base = new pg.Client({ host: '/tmp', port: 5433, user: 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
+  const base = new pg.Client({ host: process.env.PGHOST ?? '/tmp', port: Number(process.env.PGPORT ?? 5433), user: process.env.PGUSER ?? 'postgres', database: process.env.BANCO_BASE ?? 'mw_demo' })
   await base.connect()
   const [ot] = (await base.query("select id from public.ordenes_trabajo where estado = 'EN_PROCESO' limit 1")).rows
   await base.end()
