@@ -96,7 +96,7 @@ const puesto = {
         'En **Adquisiciones**, la OC dice cuánto pagó Tesorería a cuenta y cuánto sigue sin descontar.',
         'En la pestaña [[Facturas]], marca la OC en el comprobante nuevo: el aviso amarillo dice cuánto le pagaron a cuenta al proveedor y de qué OC salió.',
         'Escribe el número, la fecha y el total con IGV, como siempre: el aviso dice cuánto descuenta y cuánto le queda por pagar. No restes nada a mano.',
-        'Si el aviso dice «así no se puede registrar», lee el porqué debajo: por ejemplo, una factura parcial de varias OC no puede descontar lo pagado a cuenta.',
+        'Si el aviso dice «así no se puede registrar», lee el porqué en el mismo aviso: por ejemplo, una factura parcial de varias OC no puede descontar lo pagado a cuenta.',
         'Registrada, la factura sale con su saldo ya descontado y dice «Anticipo descontado», con la OC que lo pagó y su voucher. Video: «Cómo registrar la factura de una OC pagada a cuenta».',
       ],
     },

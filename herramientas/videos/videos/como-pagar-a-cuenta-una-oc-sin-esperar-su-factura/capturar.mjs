@@ -15,7 +15,7 @@
  * cuenta 600 de la OC de más saldo: la otra factura toma lo suyo y el resto queda a cuenta, para el
  * video de Contabilidad que va detrás (`como-registrar-la-factura-de-una-oc-pagada-a-cuenta`). Se
  * declaran los 600, lo que toma la factura y lo que queda a cuenta; los demás importes, las cuentas de
- * banco y los números de operación salen borrosos. Deja los pagos hechos: rehacer el banco antes de
+ * banco salen borrosos; el número de operación se ve, y es inventado. Deja los pagos hechos: rehacer el banco antes de
  * otra corrida.
  */
 import { writeFileSync } from 'node:fs'

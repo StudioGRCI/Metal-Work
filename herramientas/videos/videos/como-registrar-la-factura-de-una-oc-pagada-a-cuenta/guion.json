@@ -14,7 +14,7 @@
     { "tipo": "portada" },
     {
       "tipo": "antes-despues",
-      "antes": ["Tesorería esperaba tu factura para pagar", "El adelanto se descontaba a mano"],
+      "antes": ["Tesorería esperaba tu factura para pagar", "El proveedor no cobraba sin ella"],
       "ahora": { "captura": "03-total", "resalte": ["aviso"], "puntos": ["Tesorería paga a cuenta", "Tu factura lo descuenta sola"] },
       "frases": [
         "Antes, Tesorería esperaba tu factura para pagarle al proveedor.",
@@ -27,7 +27,7 @@
       "tomas": [{ "captura": "01-entrada", "resalte": ["entrada", "sin"] }],
       "frases": [
         "Entra a Adquisiciones.",
-        "La OC dice cuánto pagó Tesorería a cuenta y que sigue sin descontar."
+        "La OC dice cuánto de lo pagado a cuenta sigue sin descontar."
       ]
     },
     {
