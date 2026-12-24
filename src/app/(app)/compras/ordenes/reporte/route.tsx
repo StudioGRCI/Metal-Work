@@ -1,6 +1,7 @@
 import { renderToBuffer } from '@react-pdf/renderer'
 import { NextRequest, NextResponse } from 'next/server'
 
+import { loQueNoLlego } from '@/lib/datos/compras-incompletas'
 import { cargarOrdenesCompra, preciosAnterioresDeCompras, type OrdenCompraListada, type PrecioAnterior } from '@/lib/datos/logistica'
 import { plazosDeCompras } from '@/lib/datos/plazos-compras'
 import { generarReporteExcel } from '@/lib/documentos/excel-reporte'
@@ -8,7 +9,7 @@ import { leerLogoDocumento } from '@/lib/documentos/logo'
 import { DocumentoReporte, type ReportePdf } from '@/lib/documentos/reporte-tabla'
 import { generarReporteWord } from '@/lib/documentos/word-reporte'
 import { compraEnFiltros, esCompraDeOficina, filtrosEnPalabras, leerFiltrosDeCompras, TOPE_DE_LA_LISTA_DE_OC } from '@/lib/dominio/filtros-de-compras'
-import { situacionCompra } from '@/lib/dominio/logistica'
+import { cierreDeLaCompra, situacionCompra, validacionDeHoy } from '@/lib/dominio/logistica'
 import { rangoDelPeriodo } from '@/lib/dominio/periodo'
 import { condicionDePago } from '@/lib/dominio/proveedores'
 import { resumenDePrecios, resumenEnPalabras } from '@/lib/dominio/variacion-de-precio'
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
     })
     .sort((a, b) => a.creado_en.localeCompare(b.creado_en))
   const ids = compras.map((c) => c.id)
-  const [precios, plazos] = await Promise.all([
+  const [precios, plazos, noLlegan] = await Promise.all([
     // Sin la comparación el reporte sale igual, y lo dice.
     preciosAnterioresDeCompras(ids).catch((e: unknown) => {
       console.error(e)
@@ -77,8 +78,17 @@ export async function GET(request: NextRequest) {
       console.error(e)
       return null
     }),
+    loQueNoLlego(ids).catch((e: unknown) => {
+      console.error(e)
+      return null
+    }),
   ])
-  const enQueVa = (c: OrdenCompraListada) => situacionCompra({ ...c, completa: Boolean(plazos?.get(c.id)?.completa_en) && !c.observada_entera }).etiqueta
+  // Sin saber qué cerró Logística, la observada se queda observada: no se dice que llegó completa.
+  const enQueVa = (c: OrdenCompraListada) =>
+    situacionCompra({
+      ...c,
+      validacion: noLlegan ? validacionDeHoy(c, Boolean(plazos?.get(c.id)?.completa_en), cierreDeLaCompra(noLlegan.get(c.id) ?? [], c.lineas)) : c.validacion,
+    }).etiqueta
   const precioDe = (c: OrdenCompraListada) => {
     if (!precios) return 'No se pudo comparar'
     const lineas: PrecioAnterior[] = precios.get(c.id) ?? []

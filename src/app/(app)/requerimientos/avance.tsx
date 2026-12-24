@@ -50,7 +50,15 @@ export function MaterialDelInsumo({ linea: l }: { linea: LineaRequerimiento }) {
   if (l.material_nuevo && !l.material_id) {
     return <span className="font-medium text-aviso">Material nuevo: Almacén lo da de alta al revisarlo · </span>
   }
-  const recompra = l.recompra && <span className="font-medium text-aviso">Se compra otra vez: el proveedor no repuso lo devuelto · </span>
+  const recompra = l.recompra && (
+    <span className="font-medium text-aviso">
+      Se compra otra vez:{' '}
+      {l.recompra.por === 'DEVUELTO'
+        ? 'el proveedor no repuso lo devuelto'
+        : `${l.recompra.compra ? `ya no llega con la ${l.recompra.compra}` : 'el proveedor ya no lo trae'}${l.recompra.motivo ? ` («${l.recompra.motivo}»)` : ''}`}
+      {' · '}
+    </span>
+  )
   if (!l.material_codigo) return recompra || null
   return (
     <>
