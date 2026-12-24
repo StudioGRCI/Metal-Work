@@ -1,0 +1,115 @@
+{
+  "id": "como-cambiar-los-accesorios-con-el-taller-empezado",
+  "tarea": "Cómo cambiar los accesorios con el taller empezado",
+  "puesto": "Administración",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, OT, Órdenes de trabajo, Resumen, ficha técnica de la OT, Cambiar accesorios, motivo del cambio, Incluye, Agregar un accesorio, toldo, porta pico, Lo que va a cambiar, Guardar y avisar a las áreas, visto bueno, ficha de taller, Por revisar, Enterado.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿Cambiaron los accesorios? **Avisa al taller desde la OT**",
+      "frases": ["¿Cambiaron los accesorios? Avisa al taller desde la OT."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Con el taller empezado, la lista no cambiaba", "El PDF seguía diciendo lo de antes"],
+      "ahora": {
+        "captura": "04-accesorios",
+        "resalte": "fila",
+        "puntos": ["Los accesorios sí se cambian", "Cada área recibe el aviso"]
+      },
+      "frases": [
+        "Antes, con el taller empezado, la lista de accesorios ya no cambiaba, y el PDF seguía igual.",
+        "Ahora cambias los accesorios en la OT, y cada área recibe el aviso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la OT que está en proceso",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": ["numero", "estado"], "desdeFrase": 1 }
+      ],
+      "frases": ["Entra a Órdenes de trabajo.", "Abre la OT que ya está en proceso."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En la ficha, toca «Cambiar accesorios»",
+      "tomas": [
+        { "captura": "02-ficha", "resalte": "aviso" },
+        { "captura": "02-ficha", "resalte": "cambiar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En el Resumen, baja hasta la ficha técnica. Ahí dice que ya no se corrige, pero los accesorios sí se cambian.",
+        "Toca Cambiar accesorios."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe el motivo del cambio",
+      "tomas": [{ "captura": "03-motivo", "resalte": "motivo" }],
+      "frases": ["Escribe el motivo. Cada área lo recibe en su aviso."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Quita uno y agrega otro",
+      "tomas": [
+        { "captura": "04-accesorios", "resalte": "fila" },
+        { "captura": "04-accesorios", "resalte": "agregar", "desdeFrase": 1 },
+        { "captura": "04-accesorios", "resalte": "nuevo", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Si el cliente ya no quiere un accesorio, desmarca Incluye.",
+        "Para poner otro, toca Agregar un accesorio.",
+        "Escribe su nombre y la cantidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa «Lo que va a cambiar» y guarda",
+      "tomas": [
+        { "captura": "05-lo-que-cambia", "resalte": "cambios" },
+        { "captura": "05-lo-que-cambia", "resalte": "guardar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Revisa Lo que va a cambiar. Es lo mismo que verán las áreas.",
+        "Toca Guardar y avisar a las áreas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira cómo queda",
+      "tomas": [
+        { "captura": "06-franja", "resalte": "franja" },
+        { "captura": "07-por-revisar", "resalte": "revisar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "La OT muestra el cambio, y cuántas áreas ya marcaron Enterado.",
+        "Si el accesorio ya tenía visto bueno, lo pierde. En la ficha de taller queda Por revisar."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El taller monta lo que el cliente quiere", "El almacén no entrega de más"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el taller monta solo lo que el cliente quiere,",
+        "y el almacén no entrega de más."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Toca «Cambiar accesorios»", "Escribe el motivo y cambia la lista", "Guarda y avisa a las áreas"],
+      "frases": [
+        "En resumen.",
+        "Uno: en la ficha de la OT, toca Cambiar accesorios.",
+        "Dos: escribe el motivo y cambia la lista.",
+        "Tres: guarda y avisa a las áreas."
+      ]
+    }
+  ]
+}

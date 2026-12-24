@@ -463,7 +463,13 @@ async function VistaPlanos({ codigo }: { codigo: string }) {
               acciones={(p) =>
                 p.anulado_en ? null : (
                   <>
-                    <CambiarPeso plano={p.id} numero={p.numero} peso={p.peso} libre={libre} />
+                    <CambiarPeso
+                      plano={p.id}
+                      numero={p.numero}
+                      peso={p.peso}
+                      libre={libre}
+                      porCronograma={areas.find((a) => a.id === p.area_id && a.por_cronograma)?.nombre}
+                    />
                     <SubirRevision plano={p.id} numero={p.numero} solicitudId={crypto.randomUUID()} />
                     <AnularPlano plano={p.id} numero={p.numero} />
                   </>
@@ -525,7 +531,7 @@ async function VistaMateriales({ codigo, completo }: { codigo: string; completo:
       <Tarjeta className="overflow-hidden">
         <TarjetaCabecera
           titulo="La lista contra lo comprado y lo salido"
-          ayuda={<>Lo comprado son las OC para este código, también las que esperan a Gerencia, menos las rechazadas, las anuladas y lo devuelto al proveedor que no se repone. De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales. Lo salido, las salidas del almacén para el código menos lo devuelto.<AyudaDeComoVa /></>}
+          ayuda={<>Lo comprado son las OC para este código, también las que esperan a Gerencia, menos las rechazadas, las anuladas, lo devuelto al proveedor que no se repone y lo que ya no va a llegar. De una OC que junta varios códigos va solo la parte de este, en proporción a lo que le faltaba: puede salir con decimales. Lo salido, las salidas del almacén para el código menos lo devuelto.<AyudaDeComoVa /></>}
         />
         <TablaComparada materiales={comparados} />
       </Tarjeta>

@@ -56,6 +56,7 @@ const PANTALLAS = [
   ['/rrhh/observaciones', 'Observaciones'],
   ['/rrhh/pagos-oficina', 'Pagos de la oficina'],
   ['/rrhh/horas-extras', 'Horas extras'],
+  ['/rrhh/reglas-de-la-planilla', 'Reglas de la planilla'],
   ['/rrhh/tardanzas', 'Tardanzas'],
 ]
 

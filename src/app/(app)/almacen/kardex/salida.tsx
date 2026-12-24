@@ -431,6 +431,8 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
   // Con algo que prestar, el accesorio puede pasar de su tope: lo de otra unidad sale prestado.
   const limitaElTope = topeAccesorio !== null && sinTope !== undefined && topeAccesorio.tope < sinTope && !prestamoAlcanza
   const maximo = limitaElTope ? topeAccesorio.tope : sinTope
+  // Hasta cuánto se puede escribir prestando: no más de lo que acepta el campo.
+  const hastaPrestando = Math.min(redondearCantidad(puede + prestableTotal), sinTope ?? Infinity)
   // Avisa si lo que puede salir pasa de lo que es de nadie o de esta salida, o
   // si se separó más de lo que hay.
   const avisar = duenos !== null && elegido !== undefined
@@ -684,8 +686,9 @@ export function NuevaSalida({ materiales, unidades, codigos, lineasRq = [], rqCo
                 </span>
                 {duenos.ajenos.length > 0 && <>{' '}{puede > 0 && 'Ya tiene dueño: '}{duenos.ajenos.join(' · ')}.</>}
                 {duenos.delDestino.length > 0 && ` Si es para ${duenos.delDestino.join(' o ')}, elígelo en «Requerimiento que atiende»: así se descuenta de su pedido.`}
-                {prestables.length > 0 && faltaPrestar === 0 && prestableTotal > 0
-                  && ` Si escribes más, hasta ${enUnidad(redondearCantidad(puede + prestableTotal))}, lo que pase se presta de otro código y Requerimientos lo repone con un RQ.`}
+                {/* Lo que no sale sin su RQ tampoco se presta: ofrecer el préstamo prometía lo que la base rechaza. */}
+                {prestables.length > 0 && faltaPrestar === 0 && hastaPrestando > puede && !sinRqNoSale(elegido, linea)
+                  && ` Si escribes más, hasta ${enUnidad(hastaPrestando)}, lo que pase se presta de otro código y Requerimientos lo repone con un RQ.`}
               </p>
             )}
             {limitaElTope && topeAccesorio && codigoDestino && (

@@ -7,7 +7,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Gerencia, Recursos Humanos, Recibos del personal, recibo por honorarios, Por aprobar, monto fijo, Aprobar, Observar, Por pagar, Tesorería, RR. HH.",
+  "pista_whisper": "Metal Work. Gerencia, Recursos Humanos, Recibos del personal, recibo por honorarios, Por aprobar, monto fijo, Aprobar, Observar, Por pagar, Tesorería, Contabilidad.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -98,7 +98,7 @@
       ],
       "frases": [
         "Si todo está bien, toca Aprobar.",
-        "Si algo no cuadra, toca Observar y escribe por qué: Recursos Humanos te contesta."
+        "Si algo no cuadra, toca Observar y escribe por qué: quien lo cargó te contesta."
       ]
     },
     {
@@ -149,7 +149,7 @@
       "lema": "El sistema te guía. Tú decides.",
       "frases": [
         "Esto importa porque ningún recibo se paga sin tu aprobación,",
-        "y lo que observas vuelve a ti con la respuesta de Recursos Humanos.",
+        "y lo que observas vuelve a ti con la respuesta de quien lo cargó.",
         "También lo encuentras en Por decidir, con lo demás que espera tu firma."
       ]
     },

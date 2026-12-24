@@ -87,7 +87,8 @@ await tomar('01-entrada', { entrada: menu.getByRole('link', { name: /^Cotizació
 
 // 2. La cotización aprobada y su botón.
 const cargar = tarjeta.getByRole('button', { name: 'Subir el PDF de la OT' })
-await tomar('02-tarjeta', { numero: cenido(tarjeta.getByText(NUMERO, { exact: true }).first()), cargar }, { arriba: tarjeta })
+const crear = tarjeta.getByRole('link', { name: 'Crear la OT' }).or(tarjeta.getByRole('button', { name: 'Crear la OT' }))
+await tomar('02-tarjeta', { numero: cenido(tarjeta.getByText(NUMERO, { exact: true }).first()), cargar, crear }, { arriba: tarjeta })
 
 // 3. El código nace armado y dice de dónde sale.
 await cargar.click()

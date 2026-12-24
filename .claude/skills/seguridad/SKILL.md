@@ -187,8 +187,8 @@ En la misma migración que la crea, sin excepción:
   línea, en rojo (`decirElRechazoSiSeFue`; `siSeVa` en `useEnvio`): se pintaba
   en el formulario unos milisegundos y se iba con él, y la persona creía que
   había entrado (Y1 de la crítica de la cuadragésima primera). Vale para todo
-  formulario fuera de una ventana, con o sin `siSeVa` (Z1 de la crítica de la
-  cuadragésima segunda). Lo que pudo entrar —sin respuesta, o un 502 de la
+  formulario, con o sin `siSeVa` (Z1 de la crítica de la cuadragésima segunda),
+  también el de una ventana, que se nombra con su título (ver `diseno`). Lo que pudo entrar —sin respuesta, o un 502 de la
   pasarela con la base ya escrita— dice «No se sabe si … se guardó», nunca
   «no se guardó»: su enlace llevaba a registrarlo dos veces (H1 de esa
   pasada). Lo que quedó a medias tampoco: el resultado trae `arriba` (el

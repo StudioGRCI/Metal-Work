@@ -15,7 +15,7 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoPlanilla } from '@/lib/archivos-planilla'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import { MAXIMO_MB_PLANILLA } from '@/lib/dominio/planilla-diaria'
-import { useAccion, useEnvio } from '@/lib/envio'
+import { deLaFila, useAccion, useEnvio } from '@/lib/envio'
 import { moneda } from '@/lib/format'
 
 import { anularPagoPlanilla, anularPlanillaDiaria, entregarBoletaPlanilla, registrarPagoPlanilla, subirBoletaPlanilla } from '../acciones'
@@ -239,19 +239,22 @@ export function AnularConMotivo({
   planillaId,
   titulo,
   descripcion,
+  deCual,
 }: {
   tipo: 'planilla' | 'pago'
   id: string
   planillaId: string
   titulo: string
   descripcion: string
+  /** «de la planilla PD-0012», «del pago del 12/12/2026 por S/ 600.00». */
+  deCual: string
 }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(tipo === 'planilla' ? anularPlanillaDiaria : anularPagoPlanilla, (r) => {
     setAbierta(false)
     if (tipo === 'pago') avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(id, `la anulación ${deCual}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular={tipo}>

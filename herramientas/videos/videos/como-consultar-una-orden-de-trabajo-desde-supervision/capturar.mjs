@@ -5,8 +5,8 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-consultar-una-orden-de-trabajo-desde-supervision/capturar.mjs horizontal
  *
  * El supervisor solo consulta: entra por «Consultas › Órdenes de trabajo», abre la OT de la
- * demostración y recorre sus tres pestañas (Resumen, Expediente y Planos y revisiones). No
- * cambia nada: lo único que puede dejar en la OT es una observación, y aquí no la anota.
+ * demostración y recorre sus cuatro pestañas (Resumen, Cotización aprobada, Expediente y Planos y
+ * revisiones). La cotización le sale sin precio, sin forma de pago y sin cliente. No cambia nada: lo único que puede dejar en la OT es una observación, y aquí no la anota.
  * Lo mismo ven los supervisores de Maestranza y de Acabados.
  *
  * No sale ningún monto: la OT, para Supervisión, no trae importes. Se tapan las medidas de la
@@ -33,13 +33,14 @@ const fila = enlace.locator('xpath=ancestor::tr[1]')
 await fila.scrollIntoViewIfNeeded()
 await tomar('01-lista', { entrada: menu.getByRole('link', { name: 'Órdenes de trabajo' }), fila })
 
-// 2. La orden: sus tres pestañas y el avance de la unidad.
+// 2. La orden: sus cuatro pestañas y el avance de la unidad.
 const ruta = await enlace.getAttribute('href')
 await ir(ruta)
 const pestanas = pagina.locator('main ul.pestanas-con-corte').first()
 await pestanas.waitFor()
 const avance = pagina.getByText('Avance de la unidad', { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"rounded")][1]')
-await tomar('02-resumen', { pestanas, avance })
+if ((await pestanas.locator('a').count()) !== 4) throw new Error('La OT ya no trae cuatro pestañas para Supervisión: revisar el guion.')
+await tomar('02-resumen', { primera: pestana('Resumen'), ultima: pestana('Planos y revisiones'), avance })
 
 // 3. En el resumen: las etapas de la unidad, área por área.
 const etapas = tarjetaTitulada('Etapas de la unidad')
@@ -50,21 +51,32 @@ await tomar('03-etapas', { etapas }, { arriba: etapas })
 const anotar = pagina.getByRole('button', { name: 'Anotar observación' }).first()
 await anotar.waitFor()
 const sinObservaciones = pagina.getByText(/^Sin observaciones\./).first()
-await tomar('04-observacion', { anotar, aviso: cenido(sinObservaciones) }, { arriba: anotar })
+await tomar('04-observacion', { anotar, aviso: cenido(sinObservaciones.locator('xpath=..')) }, { arriba: anotar })
 
-// 5. Expediente: los hitos de la orden, de la emisión a la salida de planta.
+// 5. Cotización aprobada: qué se vendió y para cuándo, sin precio, y los accesorios que lleva.
+await pestana('Cotización aprobada').click()
+await pagina.waitForURL(/vista=cotizacion/, { timeout: 30000 })
+const cotizacion = pagina.locator('[data-cotizacion-aprobada]')
+await cotizacion.waitFor()
+if (/S\/|US\$|[Ff]orma de pago/.test(await cotizacion.innerText())) throw new Error('A Supervisión le sale lo comercial de la cotización: no se toma.')
+const tarjetaDeLaCotizacion = pagina.getByRole('heading', { name: /^Cotización \d/ }).locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " border-b ")][1]/..')
+await tomar('05-cotizacion', { pestana: pestana('Cotización aprobada'), cotizacion: tarjetaDeLaCotizacion })
+const accesorios = cotizacion.getByText(/^accesorios$/i).first().locator('xpath=..')
+await tomar('06-accesorios', { accesorios: cenido(accesorios) }, { arriba: tarjetaTitulada('Lo que se fabrica') })
+
+// 6. Expediente: los hitos de la orden, de la emisión a la salida de planta.
 await pestana('Expediente').click()
 await pagina.waitForURL(/\/expediente$/, { timeout: 30000 })
 const hitos = tarjetaTitulada('Hitos')
 await hitos.waitFor()
-await tomar('05-expediente', { pestana: pestana('Expediente'), hitos })
+await tomar('07-expediente', { pestana: pestana('Expediente'), hitos })
 
-// 6. Planos y revisiones: los planos van por el código interno de la unidad.
+// 7. Planos y revisiones: los planos van por el código interno de la unidad.
 await pestana('Planos y revisiones').click()
 await pagina.waitForURL(/\/planos$/, { timeout: 30000 })
 const abrirPlanos = pagina.getByRole('link', { name: new RegExp(`Abrir los planos de ${CODIGO.replace('/', '\\/')}`) })
 await abrirPlanos.waitFor()
-await tomar('06-planos', { pestana: pestana('Planos y revisiones'), abrir: cenido(abrirPlanos) })
+await tomar('08-planos', { pestana: pestana('Planos y revisiones'), abrir: cenido(abrirPlanos) })
 
 await cerrar()
-console.log(`Capturas de ${formato} listas. El supervisor consultó la OT ${OT} en sus tres pestañas, sin cambiar nada.`)
+console.log(`Capturas de ${formato} listas. El supervisor consultó la OT ${OT} en sus cuatro pestañas, sin cambiar nada.`)

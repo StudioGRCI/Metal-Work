@@ -65,17 +65,10 @@ const etapa = main.locator('[data-etapa="Ensamblaje"]')
 const asignar = etapa.getByRole('button', { name: /Asignar persona a/ })
 const actividad = main.locator('tbody tr', { hasText: 'Armado del chasis' })
 await actividad.waitFor()
-await tomar(
-  '04-codigo',
-  {
-    indicadores: main.locator('div.grid').first(),
-    etapas: main.locator('ol').first(),
-    etapa,
-    actividad,
-    asignar,
-  },
-  { arriba: main.locator('h1') },
-)
+const etapas = main.locator('ol').filter({ has: pagina.locator('[data-etapa]') }).first()
+await tomar('03-codigo', { indicadores: main.locator('div.grid').first() }, { arriba: main.locator('h1') })
+// Desde el PR 435 la página trae también «Agregar otra etapa» y el área sin etapa: lo de abajo ya no entra en la misma toma.
+await tomar('04-etapas', { etapas, etapa, actividad, asignar }, { arriba: etapas })
 
 // 4. Asignar a la persona que lleva la etapa vencida.
 await asignar.click()
@@ -101,7 +94,7 @@ const [{ n }] = await s.consulta(
   [VENCIDO, EN_CAMARA.apellidos],
 )
 if (n !== 1) throw new Error('La asignación no quedó en la base.')
-await tomar('06-asignada', { lleva: cenido(lleva), etapa }, { arriba: main.locator('h1') })
+await tomar('06-asignada', { lleva: cenido(lleva), etapa }, { arriba: etapas })
 
 // 5. Lo que lleva cada persona, lo vencido primero.
 await ir('/rrhh/tiempos-de-entrega')

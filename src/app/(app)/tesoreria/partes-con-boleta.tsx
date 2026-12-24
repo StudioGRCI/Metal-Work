@@ -16,7 +16,7 @@ import type { ResultadoAccion } from '@/lib/acciones'
 import { subirArchivoFinanzas } from '@/lib/archivos-finanzas'
 import { SALVO_LO_ANOTADO, type CuentaParaPagar } from '@/lib/dominio/caja'
 import { BUCKET_PAGOS_COMPRAS, MAXIMO_MB_FINANZAS, TIPOS_COMPROBANTE_PAGO } from '@/lib/dominio/finanzas'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda, type CodigoMoneda } from '@/lib/format'
 
 import { anularPagoParte, registrarPagoParte } from './acciones-partes'
@@ -41,6 +41,7 @@ export function PagarParte({
   proveedor,
   hoy,
   saldo,
+  revisar = false,
   codigoMoneda,
   cuentas,
   paraPagar,
@@ -52,6 +53,8 @@ export function PagarParte({
   proveedor: string
   hoy: string
   saldo: number
+  /** Las boletas de la OC pasan de lo que sí llegó: el importe no se propone, se escribe después de mirarla. */
+  revisar?: boolean
   codigoMoneda: CodigoMoneda
   cuentas: CuentaParaPagar[]
   /** El PDF de la OC, la boleta y las cuentas del proveedor, a la vista mientras se paga. */
@@ -84,6 +87,7 @@ export function PagarParte({
     { alYaEntrar: pago.otro },
   )
   const campo = (nombre: string) => `${nombre}-parte-${documentoId}`
+  const propuesto = revisar ? 0 : saldo
 
   return (
     <>
@@ -107,7 +111,7 @@ export function PagarParte({
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Pago de la boleta ${boleta}`}
-        descripcion={`${proveedor.trim()} · ${numero}. Le quedan ${moneda(saldo, codigoMoneda)}.`}
+        descripcion={`${proveedor.trim()} · ${numero}. Le quedan ${moneda(saldo, codigoMoneda)}.${revisar ? ' Las boletas de la OC pasan de lo que sí llegó: mira que esta no cobre lo que no llegó antes de pagarla.' : ''}`}
         ancho="md"
       >
         <EnvioAnterior texto={pago.anterior} />
@@ -122,7 +126,7 @@ export function PagarParte({
             </Campo>
             <Campo etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`} htmlFor={campo('monto')} requerido>
               <ImportePropuesto
-                saldo={saldo}
+                saldo={propuesto}
                 alEscribir={setEscrito}
                 id={campo('monto')}
                 name="monto"
@@ -138,7 +142,7 @@ export function PagarParte({
             <Campo etiqueta="N.º de operación" htmlFor={campo('operacion')} ayuda="El que da el banco, si lo hay.">
               <Entrada id={campo('operacion')} name="operacion" maxLength={60} autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? saldo} prefijo={`parte-${documentoId}`} costeo="compra" />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? (propuesto > 0 ? propuesto : '')} prefijo={`parte-${documentoId}`} costeo="compra" />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
@@ -157,7 +161,7 @@ export function AnularPagoParte({ pagoId, etiqueta }: { pagoId: string; etiqueta
   const { alEnviar, enviando, error } = useEnvio(anularPagoParte, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton

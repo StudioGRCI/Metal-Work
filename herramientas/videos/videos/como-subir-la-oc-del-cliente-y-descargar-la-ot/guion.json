@@ -7,7 +7,7 @@
     "velocidad": "-5%"
   },
   "pronunciacion": {},
-  "pista_whisper": "Metal Work. Administración, orden de trabajo, OT, OC del cliente, Subir OC, Abrir OC, PDF, Word, Excel, Documentos, cotización, planta.",
+  "pista_whisper": "Metal Work. Administración, orden de trabajo, OT, OC del cliente, Subir OC, Abrir OC, PDF, Word, Excel, Documentos, Ampliar, Siguiente, cotización, planta.",
   "escenas": [
     {
       "tipo": "gancho",
@@ -28,7 +28,7 @@
       "ahora": {
         "captura": "08-documentos",
         "resalte": [
-          "lista"
+          "grupoOc"
         ],
         "puntos": [
           "La OC queda en la OT",
@@ -94,7 +94,7 @@
       ],
       "frases": [
         "En la tarjeta OC del cliente, toca Subir la OC del cliente y elige el PDF o la foto.",
-        "Queda guardada en la orden, con tu nombre y la hora."
+        "Queda guardada en la orden, con la fecha y la hora."
       ]
     },
     {
@@ -121,11 +121,7 @@
       "rotulo": "La OT sale con el logo y lo comercial",
       "tomas": [
         {
-          "captura": "06-pdf",
-          "resalte": [
-            "nombre",
-            "titulo"
-          ]
+          "captura": "06-pdf"
         },
         {
           "captura": "07-comercial",
@@ -148,22 +144,37 @@
         },
         {
           "captura": "08-documentos",
-          "resalte": "lista",
+          "resalte": [
+            "primero",
+            "ultimo"
+          ],
           "desdeFrase": 1
         },
         {
           "captura": "09-vista",
-          "resalte": [
-            "titulo",
-            "aparte"
-          ],
+          "resalte": "alLado",
           "desdeFrase": 2
+        },
+        {
+          "captura": "09-vista",
+          "resalte": "ampliar",
+          "desdeFrase": 3
+        },
+        {
+          "captura": "10-en-grande",
+          "resalte": [
+            "anterior",
+            "siguiente"
+          ],
+          "desdeFrase": 4
         }
       ],
       "frases": [
         "Toca la pestaña Documentos.",
         "Ahí están la OT del sistema, su PDF, la orden de compra del cliente y la cotización.",
-        "Toca uno para verlo al lado, o Abrir aparte para verlo en grande."
+        "Toca uno para verlo al lado.",
+        "Con Ampliar lo ves en grande.",
+        "Con Anterior y Siguiente pasas de uno a otro, sin salir de la orden."
       ]
     },
     {

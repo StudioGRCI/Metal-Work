@@ -7,7 +7,7 @@ import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada, Seleccion } from '@/components/ui/campos'
 import { PieDeVentana } from '@/components/ui/pie-de-ventana'
 import { Ventana } from '@/components/ui/ventana'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import { useEstadoCompartido } from '@/lib/estado-compartido'
 
 import { anularPrestamo, enlazarRqDeReposicion, registrarRqDeReposicion } from './acciones'
@@ -209,7 +209,7 @@ export function AnularPrestamo({
       setAbierta(false)
       aviso.decir(r.mensaje ?? 'Anulado.')
     },
-    { documento: `prestamo:${prestamoId}:anular`, corrige: true },
+    { corrige: true, ...deLaFila(`prestamo:${prestamoId}:anular`, `la anulación del préstamo de ${cuanto} de ${codigoDueno} a ${codigoDestino}`) },
   )
   return (
     <>

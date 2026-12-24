@@ -1,0 +1,112 @@
+{
+  "id": "como-recibir-lo-que-devuelve-el-taller",
+  "tarea": "Cómo recibir lo que devuelve el taller",
+  "puesto": "Almacén",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Almacén, Kardex, Registrar ingreso, Tipo de ingreso, Devolución de una entrega, Entrega o salida que se devuelve, Confirmar ingreso, thinner acrílico, galones, vale de devolución, saldo, taller, Logística.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿El taller devolvió material? **Súmalo a tu stock**",
+      "frases": ["¿El taller te devolvió material? Súmalo a tu stock en un minuto."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["No siempre aparecía la entrega de antes", "Lo devuelto entraba suelto, sin su origen"],
+      "ahora": { "captura": "03-entregas", "resalte": "lista", "puntos": ["Eliges de qué entrega vuelve", "El precio lo pone el sistema"] },
+      "frases": [
+        "Antes, la entrega de hace días no siempre aparecía, y lo devuelto entraba suelto.",
+        "Ahora salen todas, también las antiguas, y el precio lo pone el sistema."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Registrar ingreso»",
+      "tomas": [
+        { "captura": "01-kardex", "resalte": "entrada" },
+        { "captura": "01-kardex", "resalte": "registrar", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra al Kardex.",
+        "Toca Registrar ingreso. Lo que vuelve también es un ingreso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige «Devolución de una entrega»",
+      "tomas": [
+        { "captura": "02-devolucion", "resalte": "material" },
+        { "captura": "02-devolucion", "resalte": "tipo", "desdeFrase": 1 },
+        { "captura": "02-devolucion", "resalte": "entrega", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Busca el material y tócalo en la lista. Aquí es thinner.",
+        "En Tipo de ingreso, elige Devolución de una entrega.",
+        "Ya no te pide precio. Te pregunta de qué entrega vuelve."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca de qué entrega vuelve",
+      "tomas": [
+        { "captura": "03-entregas", "resalte": "lista" },
+        { "captura": "03-entregas", "resalte": "opcion", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Salen las entregas que todavía no volvieron enteras.",
+        "Mira la fecha, la unidad, cuánto salió y quién recibió. Toca la correcta."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Escribe cuánto vuelve y su documento",
+      "tomas": [
+        { "captura": "04-cuanto", "resalte": "cantidad" },
+        { "captura": "04-cuanto", "resalte": "documento", "desdeFrase": 1 },
+        { "captura": "04-cuanto", "resalte": "precio", "desdeFrase": 2 },
+        { "captura": "04-cuanto", "resalte": "confirmar", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Mide lo que vuelve y escríbelo. Aquí son dos galones.",
+        "Anota el vale con que lo recibes.",
+        "Aquí ves cuánto falta volver. Entra con el precio con que salió.",
+        "Toca Confirmar ingreso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Ya está en tu saldo",
+      "tomas": [
+        { "captura": "05-en-el-kardex", "resalte": "fila" },
+        { "captura": "05-en-el-kardex", "resalte": "saldo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "En el Kardex queda como devolución, con su vale y su unidad.",
+        "Y el saldo ya la cuenta."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El trabajo paga solo lo que usó", "Lo que vuelve sirve para otro"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque cada trabajo carga solo lo que de verdad usó,",
+        "y lo que vuelve ya sirve para otro."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Elige «Devolución de una entrega»", "Toca la entrega de donde vuelve", "Escribe cuánto vuelve y confirma"],
+      "frases": [
+        "En resumen.",
+        "Uno: elige Devolución de una entrega.",
+        "Dos: toca la entrega de donde vuelve.",
+        "Tres: escribe cuánto vuelve y confirma."
+      ]
+    }
+  ]
+}

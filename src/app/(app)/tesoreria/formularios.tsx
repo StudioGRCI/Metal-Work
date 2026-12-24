@@ -27,7 +27,7 @@ import {
   TIPOS_COMPROBANTE_PAGO,
 } from '@/lib/dominio/finanzas'
 import { CAMPO_MOTIVO_PARA_SEGUIR, limpiarMotivo, problemaDelMotivo } from '@/lib/dominio/seguir-sin-esperar'
-import { laCompilacionDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, laCompilacionDeLaPestana, useCursorAlRechazo, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { moneda, type CodigoMoneda } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -223,13 +223,13 @@ export function CobrarFactura({
  * faltaría cobrar. El que dejó cobrada la factura contó los de antes, así que se
  * anula primero (migración 20270104100000): en los otros, la ventana lo dice.
  */
-export function AnularCobro({ cobroId, primero }: { cobroId: string; /** «S/ 600.00 del 12/12/2026»: el que hay que anular antes. */ primero?: string }) {
+export function AnularCobro({ cobroId, etiqueta, primero }: { cobroId: string; /** «el cobro del 12/12/2026 por S/ 600.00» */ etiqueta: string; /** «S/ 600.00 del 12/12/2026»: el que hay que anular antes. */ primero?: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(anularCobroFactura, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(cobroId, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-cobro={cobroId}>
@@ -513,7 +513,7 @@ export function PagarServicio({
             <Campo etiqueta="Factura o recibo del proveedor" htmlFor={campo('comprobante')} ayuda="Su número, si ya lo entregó: E001-45.">
               <Entrada id={campo('comprobante')} name="comprobante" maxLength={30} autoComplete="off" className="tabular uppercase" />
             </Campo>
-            <CuentaDeLaCaja key={destino} cuentas={cuentas} monedaDocumento={monedaDelPago} tipo="pago" dia={dia} monto={escrito ?? propuesto} prefijo={`servicio-${ordenServicioId}`} />
+            <CuentaDeLaCaja key={destino} cuentas={cuentas} monedaDocumento={monedaDelPago} tipo="pago" dia={dia} monto={escrito ?? (propuesto > 0 ? propuesto : '')} prefijo={`servicio-${ordenServicioId}`} />
           </div>
           <Campo etiqueta={aLaDetraccion ? 'Constancia del depósito' : 'Voucher o constancia del pago'} htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
@@ -526,13 +526,13 @@ export function PagarServicio({
 }
 
 /** Anular con su motivo un pago de servicio mal registrado: la orden vuelve a quedar por pagar. */
-export function AnularPagoServicio({ pagoId, primero }: { pagoId: string; /** «S/ 142.00 del 12/12/2026»: el que hay que anular antes. */ primero?: string }) {
+export function AnularPagoServicio({ pagoId, etiqueta, primero }: { pagoId: string; /** «el pago del 12/12/2026 por S/ 142.00» */ etiqueta: string; /** «S/ 142.00 del 12/12/2026»: el que hay que anular antes. */ primero?: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(anularPagoServicio, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-pago-servicio={pagoId}>
@@ -580,6 +580,9 @@ export function PagarFactura({
   proveedor,
   hoy,
   saldo,
+  noLlego = 0,
+  revisar = false,
+  yaPago = false,
   codigoMoneda,
   cuentas,
   paraPagar,
@@ -589,6 +592,11 @@ export function PagarFactura({
   proveedor: string
   hoy: string
   saldo: number
+  /** De ese saldo, lo que cobra y no llegó: espera la nota de crédito y no se propone pagarlo. */
+  noLlego?: number
+  /** Puede cobrar lo que no llegó y no se sabe cuánto: el importe no se propone, se escribe después de mirarla. */
+  revisar?: boolean
+  yaPago?: boolean
   codigoMoneda: CodigoMoneda
   cuentas: CuentaParaPagar[]
   /** La factura, sus OC y las cuentas del proveedor, a la vista mientras se paga. */
@@ -620,9 +628,11 @@ export function PagarFactura({
       pago.otro()
       avisar(r.mensaje ?? null)
     },
-    { alYaEntrar: pago.otro },
+    { alYaEntrar: pago.otro, ...deLaFila(adquisicionId, `el pago de la factura ${numero} de ${proveedor}`) },
   )
   const campo = (nombre: string) => `${nombre}-${adquisicionId}`
+  // Lo que cobra y no llegó no se propone; si no se sabe cuánto es, el importe se escribe a mano.
+  const propuesto = revisar ? 0 : Math.max(Math.round((saldo - noLlego) * 100) / 100, 0)
 
   return (
     <>
@@ -645,7 +655,19 @@ export function PagarFactura({
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`Pago de la factura ${numero}`}
-        descripcion={`${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}.`}
+        descripcion={
+          noLlego > 0
+            ? `${conPunto(proveedor)} ${
+                saldo - noLlego > 0.005
+                  ? `Por lo que sí llegó falta pagar ${montoEntero(saldo - noLlego, codigoMoneda)}. La factura cobra también`
+                  : yaPago
+                    ? 'Lo que sí llegó ya está pagado. La factura cobra'
+                    : 'La factura cobra solo'
+              } ${montoEntero(noLlego, codigoMoneda)} de lo que no llegó: no los pagues, espera la nota de crédito.`
+            : revisar
+              ? `${conPunto(proveedor)} Su saldo es ${montoEntero(saldo, codigoMoneda)}, pero de su OC no llegó todo. Mira la factura: si cobra lo que no llegó, paga solo lo que sí llegó y espera la nota de crédito.`
+              : `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}.`
+        }
         ancho="md"
       >
         <EnvioAnterior texto={pago.anterior} />
@@ -660,7 +682,7 @@ export function PagarFactura({
             </Campo>
             <Campo etiqueta={`Importe pagado (${codigoMoneda === 'USD' ? 'dólares' : 'soles'})`} htmlFor={campo('monto')} requerido>
               <ImportePropuesto
-                saldo={saldo}
+                saldo={propuesto}
                 alEscribir={setEscrito}
                 id={campo('monto')}
                 name="monto"
@@ -676,7 +698,7 @@ export function PagarFactura({
             <Campo etiqueta="N.º de operación" htmlFor={campo('referencia')} requerido ayuda="El que da el banco en la constancia.">
               <Entrada id={campo('referencia')} name="referencia" minLength={3} maxLength={120} required autoComplete="off" className="tabular" />
             </Campo>
-            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? saldo} prefijo={`factura-${adquisicionId}`} costeo="compra" />
+            <CuentaDeLaCaja cuentas={cuentas} monedaDocumento={codigoMoneda} tipo="pago" dia={dia} monto={escrito ?? (propuesto > 0 ? propuesto : '')} prefijo={`factura-${adquisicionId}`} costeo="compra" />
           </div>
           <Campo etiqueta="Voucher o constancia del pago" htmlFor={campo('archivo')} requerido>
             <ElegirArchivo id={campo('archivo')} name="archivo" accept={ACEPTA} hastaMb={MAXIMO_MB_FINANZAS} required />
@@ -689,13 +711,13 @@ export function PagarFactura({
 }
 
 /** Anular con su motivo un pago de factura mal registrado: la factura vuelve a su saldo. */
-export function AnularPagoFactura({ pagoId }: { pagoId: string }) {
+export function AnularPagoFactura({ pagoId, etiqueta }: { pagoId: string; /** «el pago del 12/12/2026 por S/ 142.00» */ etiqueta: string }) {
   const [abierta, setAbierta] = useState(false)
   const avisar = useAvisoDeLaCaja()
   const { alEnviar, enviando, error } = useEnvio(anularPagoFactura, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación de ${etiqueta}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} data-anular-pago-factura={pagoId}>
@@ -735,6 +757,8 @@ export function PagarCompra({
   proveedor,
   hoy,
   saldo,
+  noLlego = 0,
+  devuelto = 0,
   codigoMoneda,
   cuentas,
   paraPagar,
@@ -746,6 +770,10 @@ export function PagarCompra({
   proveedor: string
   hoy: string
   saldo: number
+  /** Lo que vale lo que el proveedor ya no trae: `saldo` va sin eso. Si ya se le había pagado, igual se puede registrar. */
+  noLlego?: number
+  /** Lo que se le devolvió al proveedor y no repone, en la misma OC: tampoco se paga. */
+  devuelto?: number
   codigoMoneda: CodigoMoneda
   cuentas: CuentaParaPagar[]
   /** El PDF de la OC, su boleta y las cuentas del proveedor, a la vista mientras se paga. */
@@ -835,7 +863,11 @@ export function PagarCompra({
                     : `${aCuenta.parciales.includes(',') ? 'Las parciales ya están cubiertas' : 'La parcial ya está cubierta'}: lo que pagues queda a cuenta del proveedor.`
                 }`
               : `${conPunto(proveedor)} Va con factura y Contabilidad todavía no la registra: lo que pagues queda a cuenta del proveedor.`
-            : `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV.`
+            : noLlego > 0
+              ? devuelto > 0
+                ? `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV. No se pagan los ${montoEntero(noLlego, codigoMoneda)} de lo que no llegó ni los ${montoEntero(devuelto, codigoMoneda)} de lo que se devolvió.`
+                : `${conPunto(proveedor)} Por lo que sí llegó falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV. Los ${montoEntero(noLlego, codigoMoneda)} de lo que no llegó no se pagan.`
+              : `${conPunto(proveedor)} Falta pagar ${montoEntero(saldo, codigoMoneda)}; va con boleta, sin IGV.`
         }
         ancho="md"
       >
@@ -873,14 +905,15 @@ export function PagarCompra({
                 type="number"
                 inputMode="decimal"
                 min="0.01"
-                max={saldo > 0 ? saldo.toFixed(2) : undefined}
+                // La base acepta hasta el total de la OC: lo que ya salió por lo que no llegó también se registra.
+                max={saldo > 0 ? (saldo + noLlego + devuelto).toFixed(2) : undefined}
                 step="0.01"
                 required
                 className="tabular"
               />
             </Campo>
             {!aCuenta && (
-              <Campo etiqueta="¿Cancela la OC?" htmlFor={campo('cancela')} requerido ayuda="«A cuenta» si todavía falta pagarle al proveedor; si llega al total, se cancela sola.">
+              <Campo etiqueta="¿Cancela la OC?" htmlFor={campo('cancela')} requerido ayuda="«A cuenta» si todavía falta pagarle al proveedor; si llega a lo que falta, se cancela sola.">
                 {/* Si lo que falta cambió con la ventana abierta, el «Sí» que venía ya no vale: se vuelve a elegir
                     (un segundo toque con lo de antes la daba por pagada perdonando lo anulado). */}
                 <Seleccion
@@ -985,7 +1018,7 @@ export function AnularPagoCompra({
   const { alEnviar, enviando, error } = useEnvio(anularPagoCompra, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación de ${etiqueta}`))
   const opciones = aCuenta
     ? []
     : [

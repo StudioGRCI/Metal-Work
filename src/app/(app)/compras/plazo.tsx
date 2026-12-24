@@ -18,8 +18,8 @@ import { cn } from '@/lib/utils'
  * `undefined` es que la base no dio el plazo (la pantalla ya avisa arriba si no
  * se pudo leer).
  */
-export function InsigniaDelPlazo({ plazo, servicio = false }: { plazo: PlazoDeCompra | undefined; servicio?: boolean }) {
-  const estado = estadoDelPlazo(plazo, { servicio })
+export function InsigniaDelPlazo({ plazo, servicio = false, cerrada = false }: { plazo: PlazoDeCompra | undefined; servicio?: boolean; cerrada?: boolean }) {
+  const estado = estadoDelPlazo(plazo, { servicio, cerrada })
   return estado && <Insignia tono={estado.tono}>{estado.etiqueta}</Insignia>
 }
 
@@ -35,6 +35,7 @@ export function PlazoDeLaCompra({
   servicio = false,
   fechaDelDocumento,
   corregida = null,
+  cerrada = null,
   className,
 }: {
   plazo: PlazoDeCompra | undefined
@@ -42,6 +43,8 @@ export function PlazoDeLaCompra({
   fechaDelDocumento?: string | null
   /** Logística corrigió la fecha que prometió el proveedor (Plan 4.2): cuál valía antes; todas, en el recorrido. */
   corregida?: { antes: string | null } | null
+  /** Logística dijo que el resto ya no llega: no se completó, se cerró, y ese día. */
+  cerrada?: string | null
   className?: string
 }) {
   if (!plazo) return null
@@ -73,7 +76,7 @@ export function PlazoDeLaCompra({
   if (plazo.completa_en) {
     partes.push(
       <span key="llego">
-        {servicio ? 'Volvió conforme' : 'Completa'} <span className="tabular">{fecha(plazo.completa_en)}</span>
+        {servicio ? 'Volvió conforme' : cerrada ? 'Cerrada' : 'Completa'} <span className="tabular">{fecha(cerrada ?? plazo.completa_en)}</span>
       </span>,
     )
   } else if (plazo.llego_en) {

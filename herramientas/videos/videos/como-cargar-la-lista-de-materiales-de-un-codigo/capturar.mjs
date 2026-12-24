@@ -16,6 +16,7 @@
  * «5/8"» de un perno de la demostración, que la revisión lee como un monto en soles.
  */
 import { abrir, cerrar, formatoPedido, tapando } from '../../scripts/captura.mjs'
+import { alBorde } from '../../scripts/ordenes-de-prueba.mjs'
 
 const formato = formatoPedido()
 const CODIGO = 'FUL_CM_N3_10_26/43' // de la demostración: el furgón de la OT 0003-2026, sin lista
@@ -42,7 +43,7 @@ if (!(await fila.getByText('Sin lista').count())) {
   console.error(`El código ${CODIGO} ya tiene lista: este video pide un banco recién preparado.`)
   process.exit(1)
 }
-await tomar('01-gestion', { entrada: menu.getByRole('link', { name: 'Gestión de materiales' }), fila })
+await tomar('01-gestion', { entrada: menu.getByRole('link', { name: 'Gestión de materiales' }), fila: fila.locator('xpath=ancestor::li[1]') })
 
 // 2. El material se busca en el catálogo, por parte del nombre o del código.
 await ir(enlace)
@@ -60,7 +61,8 @@ const conPlano = async () => {
 }
 const primera = LINEAS[0]
 const opcion = await elegir(primera)
-await tomar('02-buscar', { buscar: campo('material-nueva'), opcion }, { arriba: formulario })
+await alBorde(formulario) // las pestañas de la ficha se quedan pegadas bajo la barra
+await tomar('02-buscar', { buscar: campo('material-nueva'), opcion })
 await opcion.click()
 
 // 3. Cuánto, de qué plano sale y para qué va.
@@ -68,7 +70,8 @@ await pagina.fill('#cantidad-nueva', primera.cantidad)
 await conPlano()
 await pagina.fill('#observacion-nueva', primera.observacion)
 const agregar = formulario.getByRole('button', { name: 'Agregar a la lista', exact: true })
-await tomar('03-linea', { cantidad: campo('cantidad-nueva'), plano: campo('plano-nueva'), observacion: campo('observacion-nueva'), agregar }, { arriba: formulario })
+await alBorde(formulario) // las pestañas de la ficha se quedan pegadas bajo la barra
+await tomar('03-linea', { cantidad: campo('cantidad-nueva'), plano: campo('plano-nueva'), observacion: campo('observacion-nueva'), agregar })
 await agregar.click()
 await pagina.getByText('Material agregado a la lista.').waitFor({ timeout: 30000 })
 
@@ -90,7 +93,8 @@ await lista.waitFor()
 const linea = lista.locator('tbody tr').filter({ hasText: primera.observacion }).first()
 const corregir = linea.getByRole('button', { name: /^Corregir / })
 const quitar = linea.getByRole('button', { name: /^Quitar / })
-await tomar('04-lista', { lista, corregir, quitar }, { arriba: lista })
+await alBorde(lista) // las pestañas de la ficha se quedan pegadas bajo la barra
+await tomar('04-lista', { lista, corregir, quitar })
 
 // 5. Corregir: la misma ficha, en una ventana.
 await corregir.click()
@@ -107,7 +111,8 @@ await ventana.waitFor({ state: 'hidden', timeout: 30000 })
 await ir(enlace)
 const contra = tarjetaTitulada('La lista contra lo comprado y lo salido')
 await contra.waitFor()
-await tomar('06-contra', { contra }, { arriba: contra })
+await alBorde(contra) // las pestañas de la ficha se quedan pegadas bajo la barra
+await tomar('06-contra', { contra })
 
 // 7. El catálogo «Materiales».
 await ir('/materiales')

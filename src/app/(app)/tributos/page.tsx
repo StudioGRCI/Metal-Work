@@ -29,7 +29,7 @@ import { exigirPermiso } from '@/lib/sesion'
 
 import { EnlaceArchivo } from '../subcontratos/enlace-archivo'
 import { Vencimiento } from '../tesoreria/vencimiento'
-import { AnularOrden, AnularPagoDeOrden, DecidirOrden, EmitirOrden, EstadoDeLasOrdenes, PagarOrden, PagoQueNoEntro } from './formularios'
+import { AnularOrden, AnularPagoDeOrden, DecidirOrden, EmitirOrden, EnviosSinBoton, EstadoDeLasOrdenes, PagarOrden, type OrdenSinBoton } from './formularios'
 
 export const metadata = { title: 'Pago de tributos' }
 
@@ -71,7 +71,7 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
   const [ordenes, cuentas] = await Promise.all([ordenesDeTributo(), paga ? cuentasParaPagar() : Promise.resolve([])])
   const enVista = (v: VistaTributos) => ordenes.filter((o) => v === 'todas' || VISTA_DE_LA_ORDEN[o.enQueVa] === v)
   // La rechazada que ya se volvió a emitir no espera a nadie.
-  const porReemitir = enVista('rechazadas').filter((o) => !o.reemplazadaPor)
+  const porReemitir = ordenes.filter(seVuelveAEmitir)
   const porOmision: VistaTributos = aprueba ? 'por-aprobar' : paga ? 'por-pagar' : emite && porReemitir.length > 0 ? 'rechazadas' : 'todas'
   // Un aviso trae la orden y no la pestaña: va a donde la orden está hoy. Con la
   // pestaña en la dirección, quien da el paso se queda en su lista.
@@ -110,6 +110,12 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
     .filter((o) => o.enQueVa !== 'ANULADA' && o.enQueVa !== 'RECHAZADA')
     .map(resumida)
     .reverse()
+  // Las que en esta pestaña no tienen el botón de su envío: lo que quedó de él lo dice el encabezado.
+  const enLaLista = new Set(lista.map((o) => o.id))
+  const sinBoton = (tieneBoton: (o: OrdenDeTributo) => boolean): OrdenSinBoton[] =>
+    ordenes
+      .filter((o) => !(enLaLista.has(o.id) && tieneBoton(o)))
+      .map(({ id, numero, enQueVa }) => ({ id, numero, va: enQueVa === 'ANULADA' || enQueVa === 'PAGADA' ? enQueVa : undefined }))
   const rechazadas = [...porReemitir].sort((a, b) => (b.decidida_en ?? '').localeCompare(a.decidida_en ?? '')).map(resumida)
 
   return (
@@ -126,7 +132,14 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
         }
         migas={[{ titulo: 'Contabilidad' }, { titulo: 'Pago de tributos' }]}
         acciones={emite && <EmitirOrden hoy={hoy} vigentes={vigentes} rechazadas={rechazadas} />}
-        estado={emite || aprueba ? <EstadoDeLasOrdenes /> : undefined}
+        estado={
+          (emite || aprueba || paga) && (
+            <>
+              {(emite || aprueba) && <EstadoDeLasOrdenes />}
+              {(emite || paga) && <EnviosSinBoton pagos={paga ? sinBoton(sePaga) : []} emisiones={emite ? sinBoton(seVuelveAEmitir) : []} />}
+            </>
+          )
+        }
       />
       <IrALaTarjetaDelAviso siNoEsta="La orden del aviso no está en lo que se ve aquí: cambió de estado. Mírala en las otras pestañas." />
 
@@ -166,6 +179,10 @@ export default async function PaginaTributos({ searchParams }: { searchParams: P
   )
 }
 
+/** La que tiene «Registrar el pago», y la que tiene «Volver a emitir»: lo que decide el botón de su fila. */
+const sePaga = (o: OrdenDeTributo) => o.enQueVa === 'POR_PAGAR'
+const seVuelveAEmitir = (o: OrdenDeTributo) => o.enQueVa === 'RECHAZADA' && !o.reemplazadaPor
+
 /** 44 px en el teléfono. */
 const PARA_EL_DEDO = 'min-h-11 sm:min-h-9'
 
@@ -202,11 +219,11 @@ function Fila({
   const va = EN_QUE_VA_LA_ORDEN[o.enQueVa]
   const aSunat = o.tributo !== 'OTRO'
   const datos = { id: o.id, numero: o.numero, texto, monto: o.monto }
-  const espera = o.enQueVa === 'POR_APROBAR' || o.enQueVa === 'POR_PAGAR' || (o.enQueVa === 'RECHAZADA' && !o.reemplazadaPor)
+  const espera = o.enQueVa === 'POR_APROBAR' || sePaga(o) || seVuelveAEmitir(o)
   const decide = aprueba && o.enQueVa === 'POR_APROBAR'
-  const laPaga = paga && o.enQueVa === 'POR_PAGAR'
+  const laPaga = paga && sePaga(o)
   const anulaPago = paga && o.pago !== null && o.enQueVa === 'PAGADA'
-  const emiteDeNuevo = emite && o.enQueVa === 'RECHAZADA' && !o.reemplazadaPor
+  const emiteDeNuevo = emite && seVuelveAEmitir(o)
   const compensada = o.enQueVa === 'COMPENSADA'
   const anula = emite && (espera || compensada)
   return (
@@ -303,7 +320,6 @@ function Fila({
           Anulada el {fechaHora(o.anulada_en)}: {o.motivo_anulacion}
         </p>
       )}
-      {paga && o.enQueVa === 'ANULADA' && <PagoQueNoEntro ordenId={o.id} />}
       {o.pagos
         .filter((p) => p.anulado_en)
         .map((p) => (

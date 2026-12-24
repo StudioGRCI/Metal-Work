@@ -8,8 +8,8 @@
   "escenas": [
     {
       "tipo": "gancho",
-      "titular": "Congela el costo de la unidad **el día que se entrega**",
-      "frases": ["Congela el costo de la unidad el día que se entrega."]
+      "titular": "Congela el costo de la unidad **cuando ya se entregó**",
+      "frases": ["Congela el costo de la unidad cuando ya se entregó."]
     },
     { "tipo": "portada" },
     {
@@ -26,7 +26,7 @@
       "tipo": "paso",
       "rotulo": "Abre el código de la unidad entregada",
       "tomas": [
-        { "captura": "01-lista", "resalte": ["entrada", "codigo"] }
+        { "captura": "01-lista", "resalte": "codigo" }
       ],
       "frases": [
         "Entra a Códigos internos y abre el de la unidad que ya salió."
@@ -36,23 +36,28 @@
       "tipo": "paso",
       "rotulo": "Mira el aviso del cierre",
       "tomas": [
-        { "captura": "02-codigo", "resalte": ["cierre", "boton"] }
+        { "captura": "02-codigo", "resalte": ["cierre", "boton"] },
+        { "captura": "02-codigo", "resalte": "acta", "desdeFrase": 1 },
+        { "captura": "02-codigo", "resalte": "boton", "desdeFrase": 2 }
       ],
       "frases": [
         "Más abajo está el cierre del costeo, con el botón Cerrar el costeo.",
-        "Te dice si el taller ya registró el acta de entrega.",
-        "El botón solo funciona con todo completo: salidas con precio, horas con costo y el mes terminado."
+        "Te dice si la unidad ya tiene su acta de entrega.",
+        "El botón sale con todo completo: salidas con precio, horas con costo y el mes terminado. Si no, ahí dice qué falta."
       ]
     },
     {
       "tipo": "paso",
-      "rotulo": "Escribe cómo y cuándo se entregó",
+      "rotulo": "Revisa cómo y cuándo se entregó",
       "tomas": [
-        { "captura": "03-ventana", "resalte": ["observacion", "confirmar"] }
+        { "captura": "03-ventana", "resalte": "resumen" },
+        { "captura": "03-entrega", "resalte": "observacion", "desdeFrase": 1 },
+        { "captura": "03-entrega", "resalte": "confirmar", "desdeFrase": 2 }
       ],
       "frases": [
         "La ventana te muestra cuánto suma hoy el código y cuál es su margen.",
-        "Escribe cómo y cuándo se entregó la unidad, y toca Cerrar el costeo."
+        "Con el acta registrada, ya viene escrito cómo y cuándo se entregó. Si falta el acta, escríbelo tú.",
+        "Toca Cerrar el costeo."
       ]
     },
     {
@@ -79,11 +84,11 @@
     {
       "tipo": "cierre",
       "titulo": "En resumen",
-      "puntos": ["Abre el código entregado", "Escribe cómo se entregó", "Cierra el costeo"],
+      "puntos": ["Abre el código entregado", "Revisa cómo se entregó", "Cierra el costeo"],
       "frases": [
         "En resumen.",
         "Uno: abre el código de la unidad entregada.",
-        "Dos: escribe cómo y cuándo se entregó.",
+        "Dos: revisa cómo y cuándo se entregó.",
         "Tres: cierra el costeo, y el costo queda congelado."
       ]
     }
