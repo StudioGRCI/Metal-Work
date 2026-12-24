@@ -15,7 +15,7 @@
     {
       "tipo": "antes-despues",
       "antes": ["Cada área pide a ojo", "La merma no se cuenta"],
-      "ahora": { "captura": "04-lista", "resalte": "lista", "puntos": ["La lista de la unidad", "Y su merma fijada"] },
+      "ahora": { "captura": "06-ventana", "resalte": ["porcentaje", "motivo"], "puntos": ["La lista de la unidad", "Y su merma fijada"] },
       "frases": [
         "Sin lista, cada área pide a ojo y nadie sabe si sobra o falta.",
         "Con ella, lo comprado y lo salido del almacén se comparan contra lo que dijo Diseño."

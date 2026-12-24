@@ -1,0 +1,123 @@
+{
+  "id": "como-unir-dos-codigos-del-mismo-material",
+  "tarea": "Cómo unir dos códigos del mismo material",
+  "puesto": "Almacén",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Almacén, Inventario por familia, Repetidos, Quedaría, Se le uniría, Son el mismo, Son distintos, Unir los dos, trinquetes, bisagras, aleta, Ya revisados, Volver a revisar, Kardex, Diseño, catálogo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿El mismo material con dos códigos? **Júntalos en uno**",
+      "frases": ["¿El mismo material con dos códigos? Junta los dos en uno solo."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["El stock estaba partido en dos códigos", "Parecía que faltaba y se compraba de más"],
+      "ahora": { "captura": "07-uno-solo", "resalte": "material", "puntos": ["Un solo código por material", "El saldo completo, en un sitio"] },
+      "frases": [
+        "Antes, el stock de un material estaba partido en dos códigos, y parecía que faltaba.",
+        "Ahora los juntas tú, y el saldo completo queda en un solo sitio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre «Repetidos»",
+      "tomas": [
+        { "captura": "01-entrada", "resalte": "entrada" },
+        { "captura": "01-entrada", "resalte": "pestana", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Entra a Inventario por familia.",
+        "Toca Repetidos. Ahí están los pares que se parecen y esperan tu decisión."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Compara los dos",
+      "tomas": [
+        { "captura": "02-par", "resalte": "queda" },
+        { "captura": "02-par", "resalte": "seUne", "desdeFrase": 1 },
+        { "captura": "02-par", "resalte": "mismo", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "A la izquierda está el código que quedaría.",
+        "Al lado, el que se le uniría.",
+        "Mira la foto, el saldo y el proveedor. Si dudas, anda al estante.",
+        "Si son lo mismo, toca Son el mismo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige el código y cuenta lo que hay",
+      "tomas": [
+        { "captura": "03-ventana", "resalte": "codigo" },
+        { "captura": "03-ventana", "resalte": "total", "desdeFrase": 1 },
+        { "captura": "03-ventana", "resalte": "unir", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Elige qué código queda.",
+        "Cuenta los dos juntos y escribe cuánto hay en total. Aquí son diez.",
+        "Toca Unir los dos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Queda uno, con todo el saldo",
+      "tomas": [
+        { "captura": "04-unido", "resalte": "hecho" }
+      ],
+      "frases": [
+        "Listo: queda un código, con todo el saldo.",
+        "El otro sale del catálogo, pero su historial sigue en el Kardex. No se borra nada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si no son lo mismo, «Son distintos»",
+      "tomas": [
+        { "captura": "05-distintos", "resalte": ["con", "sin"] },
+        { "captura": "05-distintos", "resalte": "distintos", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Este par se parece, pero una bisagra lleva aleta y la otra no.",
+        "Toca Son distintos, y los dos siguen en el catálogo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira lo decidido en «Ya revisados»",
+      "tomas": [
+        { "captura": "06-revisados", "resalte": ["distinto", "unido"] },
+        { "captura": "06-revisados", "resalte": "volver", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Al final de la lista, Ya revisados dice qué se decidió, quién lo hizo y cuándo.",
+        "Un par distinto se puede volver a revisar.",
+        "Y si uniste dos por error, pide a Diseño que devuelva el código al catálogo, y vuelve a contar los dos."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["El stock dice todo lo que hay", "No se compra lo que ya está en el estante"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque el stock dice todo lo que hay,",
+        "y nadie compra lo que ya está en el estante con otro código."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre «Repetidos» y compara", "Une los iguales con lo contado", "Marca los que son distintos"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre Repetidos y compara los dos.",
+        "Dos: une los iguales con lo que contaste.",
+        "Tres: marca los que son distintos."
+      ]
+    }
+  ]
+}

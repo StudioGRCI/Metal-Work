@@ -31,7 +31,7 @@ import {
   type VistaDiseno,
 } from '@/lib/dominio/diseno-codigos'
 import { loQueReabreLaPrimeraEtapa, type OtsPorCodigo } from '@/lib/dominio/tiempos-entrega'
-import { navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, refrescarSiEsDeLaPestana, useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
+import { deLaFila, navegarSiEsDeLaPestana, pasoTrasLoQueQuedo, refrescarSiEsDeLaPestana, useAccion, useCursorAlRechazo, useEnvio } from '@/lib/envio'
 import { cantidad, fecha } from '@/lib/format'
 import { subirArchivoPrivado } from '@/lib/subida-privada'
 
@@ -53,6 +53,7 @@ import {
 } from './acciones'
 
 type Area = { id: string; codigo: string; nombre: string }
+type AreaDePlano = Area & { por_cronograma: boolean }
 
 /**
  * El aviso del formulario sin ventana. Si la base dice que el envío ya entró la
@@ -147,12 +148,18 @@ export function AbrirCodigo({ codigos, vista }: { codigos: string[]; vista: Vist
 
 // ------------------------------------------------------------------ Planos
 
+/** Por qué el plano de un área que avanza por su cronograma (Acabados) va en 0 %. */
+const vaEnCero = (area: string) => `${area} avanza por su cronograma: su plano va en 0\u00a0%.`
+
 /**
  * Cargar un plano nuevo: número, nombre, área de producción y su PDF. El PDF
  * sube primero a `{plano}/{revisión}.pdf` y después se registra; si el registro
  * falla, el PDF suelto se retira (ver `subirArchivoPrivado`).
+ *
+ * El plano de un área que avanza por su cronograma (Acabados) no lleva
+ * porcentaje de la unidad: el campo queda en 0, trabado, y dice por qué. La base
+ * rechaza cualquier otro número (migración 20261204700000).
  */
-
 export function CargarPlano({
   codigo,
   areas,
@@ -160,7 +167,7 @@ export function CargarPlano({
   repartido,
 }: {
   codigo: string
-  areas: Area[]
+  areas: AreaDePlano[]
   solicitud: { plano: string; revision: string }
   /** Lo que ya suman los planos vigentes del código: entre todos no pasan de 100. */
   repartido: number
@@ -168,6 +175,15 @@ export function CargarPlano({
   const libre = Math.max(0, Math.round((100 - repartido) * 100) / 100)
   const [ids, setIds] = useState(solicitud)
   const [mensaje, setMensaje] = useState<string | null>(null)
+  const [areaId, setAreaId] = useState('')
+  const [peso, setPeso] = useState('')
+  const porCronograma = areas.find((a) => a.id === areaId && a.por_cronograma)
+  // El plano siguiente: otro id, y el área y su % vacíos con el resto del formulario.
+  const elSiguiente = () => {
+    setIds({ plano: crypto.randomUUID(), revision: crypto.randomUUID() })
+    setAreaId('')
+    setPeso('')
+  }
   const { alEnviar, enviando, error } = useEnvio(
     async (_previo, datos) => {
       setMensaje(null)
@@ -183,11 +199,11 @@ export function CargarPlano({
     },
     (r) => {
       setMensaje(r.mensaje ?? 'Plano cargado.')
-      setIds({ plano: crypto.randomUUID(), revision: crypto.randomUUID() })
+      elSiguiente()
     },
     // Tras «ya quedó», el plano siguiente lleva otro id: con el mismo decía «ya quedó» hasta recargar.
     {
-      alYaEntrar: () => setIds({ plano: crypto.randomUUID(), revision: crypto.randomUUID() }),
+      alYaEntrar: elSiguiente,
       siSeVa: { que: 'el plano', enlace: 'Volver al plano' },
     },
   )
@@ -206,7 +222,7 @@ export function CargarPlano({
         <Entrada id="plano-nombre" name="nombre" placeholder="Estructura del cajón" maxLength={200} autoComplete="off" required disabled={enviando} />
       </Campo>
       <Campo etiqueta="Va a" htmlFor="plano-area" requerido>
-        <Seleccion id="plano-area" name="area" required defaultValue="" disabled={enviando}>
+        <Seleccion id="plano-area" name="area" required value={areaId} onChange={(e) => setAreaId(e.target.value)} disabled={enviando}>
           <option value="" disabled>
             Elige el área
           </option>
@@ -221,13 +237,23 @@ export function CargarPlano({
         etiqueta="% de la unidad"
         htmlFor="plano-peso"
         requerido
-        ayuda={libre > 0 ? `Quedan ${cantidad(libre)} % por repartir` : 'Ya se repartió el 100 %: este va en 0 o corrige otro'}
+        ayuda={
+          porCronograma
+            ? vaEnCero(porCronograma.nombre)
+            : libre > 0
+              ? `Quedan ${cantidad(libre)} % por repartir`
+              : 'Ya se repartió el 100 %: este va en 0 o corrige otro'
+        }
       >
         <Entrada
           id="plano-peso"
           name="peso"
           inputMode="decimal"
           placeholder={libre > 0 ? String(Math.min(libre, 25)) : '0'}
+          value={porCronograma ? '0' : peso}
+          onChange={(e) => setPeso(e.target.value)}
+          readOnly={Boolean(porCronograma)}
+          className={porCronograma ? 'bg-superficie-2' : undefined}
           maxLength={6}
           autoComplete="off"
           required
@@ -253,12 +279,29 @@ export function CargarPlano({
   )
 }
 
-/** Corregir el porcentaje de la unidad que representa un plano vigente. */
-export function CambiarPeso({ plano, numero, peso, libre }: { plano: string; numero: string; peso: number | null; libre: number }) {
+/**
+ * Corregir el porcentaje de la unidad que representa un plano vigente. El de un
+ * área que avanza por su cronograma (`porCronograma`, su nombre) solo puede
+ * quedar en 0, y ya en 0 no hay nada que cambiar.
+ */
+export function CambiarPeso({
+  plano,
+  numero,
+  peso,
+  libre,
+  porCronograma,
+}: {
+  plano: string
+  numero: string
+  peso: number | null
+  libre: number
+  porCronograma?: string
+}) {
   const [abierta, setAbierta] = useState(false)
   // Corrige el % que la fila muestra: se cierra con la fila ya al día (`corrige`).
   const { alEnviar, enviando, error } = useEnvio(fijarPesoPlano, () => setAbierta(false), { corrige: true })
   const tope = Math.round((libre + (peso ?? 0)) * 100) / 100
+  if (porCronograma && peso === 0) return null
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" onClick={() => setAbierta(true)} aria-label={`${peso === null ? 'Poner' : 'Cambiar'} el % de la unidad del plano ${numero}`}>
@@ -269,7 +312,7 @@ export function CambiarPeso({ plano, numero, peso, libre }: { plano: string; num
         abierta={abierta}
         alCerrar={() => setAbierta(false)}
         titulo={`% de la unidad del plano ${numero}`}
-        descripcion={`Con los demás planos del código, este puede llegar a ${cantidad(tope)} %.`}
+        descripcion={porCronograma ? vaEnCero(porCronograma) : `Con los demás planos del código, este puede llegar a ${cantidad(tope)} %.`}
         ancho="sm"
       >
         <form onSubmit={alEnviar} className="space-y-4">
@@ -279,7 +322,9 @@ export function CambiarPeso({ plano, numero, peso, libre }: { plano: string; num
               id={`peso-${plano}`}
               name="peso"
               inputMode="decimal"
-              defaultValue={peso === null ? '' : String(peso)}
+              defaultValue={porCronograma ? '0' : peso === null ? '' : String(peso)}
+              readOnly={Boolean(porCronograma)}
+              className={porCronograma ? 'bg-superficie-2' : undefined}
               maxLength={6}
               autoComplete="off"
               required
@@ -536,7 +581,7 @@ export function CorregirMaterial({
 
 export function QuitarMaterial({ id, nombre }: { id: string; nombre: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarMaterial, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarMaterial, () => setAbierta(false), deLaFila(id, `lo de quitar ${nombre} de la lista`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar ${nombre} de la lista`}>
@@ -596,7 +641,7 @@ export function MoverEtapa({ id, nombre, primera, ultima }: { id: string; nombre
 
 export function QuitarEtapa({ id, nombre }: { id: string; nombre: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarEtapa, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarEtapa, () => setAbierta(false), deLaFila(id, `lo de quitar la etapa «${nombre}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar la etapa ${nombre}`}>
@@ -1378,7 +1423,7 @@ export function CargarDxf({ codigo }: { codigo: string }) {
 /** Quitar de una vez todos los archivos de un envío que se subió por error. */
 export function QuitarEnvioDxf({ envio, descripcion, cuantos }: { envio: string; descripcion: string; cuantos: number }) {
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarEnvioDxf, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarEnvioDxf, () => setAbierta(false), deLaFila(envio, `lo de quitar los ${cuantos} DXF de «${descripcion}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="sm" className="shrink-0" onClick={() => setAbierta(true)} aria-label={`Quitar los ${cuantos} de «${descripcion}»`}>
@@ -1404,7 +1449,7 @@ export function QuitarEnvioDxf({ envio, descripcion, cuantos }: { envio: string;
 
 export function QuitarDxf({ id, nombre }: { id: string; nombre: string }) {
   const [abierta, setAbierta] = useState(false)
-  const { ejecutar, enviando, error } = useAccion(quitarDxf, () => setAbierta(false))
+  const { ejecutar, enviando, error } = useAccion(quitarDxf, () => setAbierta(false), deLaFila(id, `lo de quitar el DXF «${nombre}»`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar ${nombre}`}>
@@ -1711,7 +1756,7 @@ export function QuitarFicha({
     window.dispatchEvent(
       new CustomEvent(FICHA_QUITADA, { detail: { ordenId, texto: `Se quitó «${nombre}» de ${deQue}.${unico ? ` A esta OT le faltan ${deQue}.` : ''}` } }),
     )
-  })
+  }, deLaFila(id, `lo de quitar «${nombre}» de ${deQue}`))
   return (
     <>
       <Boton type="button" variante="fantasma" tamano="icono" onClick={() => setAbierta(true)} aria-label={`Quitar «${nombre}» de ${deQue}`}>

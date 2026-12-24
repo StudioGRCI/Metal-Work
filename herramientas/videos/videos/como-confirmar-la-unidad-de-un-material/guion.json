@@ -1,0 +1,115 @@
+{
+  "id": "como-confirmar-la-unidad-de-un-material",
+  "tarea": "Cómo confirmar la unidad de un material",
+  "puesto": "Almacén",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Almacén, Inventario por familia, por confirmar, contarlo y confirmarla, Conteo físico, Guardar conteo, Kardex, Registrar ingreso, Confirmar ingreso, thinner, aceite, manguera, galones, rollos, metros, catálogo.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿Unidad «por confirmar»? **Tú dices en qué se cuenta**",
+      "frases": ["¿Un material dice por confirmar? Tú dices en qué se cuenta."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["No salía al ingresar ni al contar", "Se creaba otra vez, con otro código"],
+      "ahora": { "captura": "03-confirmada", "resalte": "saldo", "puntos": ["Sale siempre, y tú pones la unidad", "Queda para todo el taller"] },
+      "frases": [
+        "Antes, ese material no salía al ingresar ni al contar, y se creaba otra vez.",
+        "Ahora sale siempre. Tú pones la unidad, y queda para todos."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca el que dice «por confirmar»",
+      "tomas": [
+        { "captura": "01-por-confirmar", "resalte": "entrada" },
+        { "captura": "01-por-confirmar", "resalte": "duda", "desdeFrase": 1 },
+        { "captura": "01-por-confirmar", "resalte": "enlace", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Entra a Inventario por familia y busca el material.",
+        "Este thinner dice por confirmar.",
+        "Toca contarlo y confirmarla."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cuéntalo y elige su unidad",
+      "tomas": [
+        { "captura": "02-conteo", "resalte": "unidad" },
+        { "captura": "02-conteo", "resalte": ["cantidad", "motivo"], "desdeFrase": 1 },
+        { "captura": "02-conteo", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Elige la unidad en que se cuenta. El thinner va en galones.",
+        "Escribe cuánto contaste y el motivo.",
+        "Toca Guardar conteo, y la unidad queda confirmada."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "También al registrar un ingreso",
+      "tomas": [
+        { "captura": "04-kardex", "resalte": "registrar" },
+        { "captura": "05-ingreso", "resalte": "unidad", "desdeFrase": 1 },
+        { "captura": "05-ingreso", "resalte": "confirmar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Si el material recién llega, ve al Kardex y toca Registrar ingreso.",
+        "Búscalo y elige su unidad, aquí mismo.",
+        "Pon la cantidad y la guía, y toca Confirmar ingreso."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si solo se contó, cuenta 0 primero",
+      "tomas": [
+        { "captura": "06-con-saldo", "resalte": "choca" },
+        { "captura": "07-cero", "resalte": "cantidad", "desdeFrase": 2 },
+        { "captura": "07-cero", "resalte": "guardar", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Esta manguera ya tiene saldo: tres rollos. Y se usa por metros.",
+        "El sistema te avisa que así no puede pasar. Si ya tuvo ingresos o salidas, su unidad ya no cambia.",
+        "Si solo se contó, como esta, cuenta cero primero y escribe por qué.",
+        "Guarda el conteo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Vuelve a contarlo en la buena",
+      "tomas": [
+        { "captura": "08-en-metros", "resalte": ["unidad", "cantidad"] },
+        { "captura": "09-final", "resalte": "saldo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Ábrelo otra vez, elige metro y pon los trescientos metros.",
+        "Listo: la manguera ya va en metros."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Todos piden y entregan en la misma unidad", "Nadie vuelve a crear el material"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque todos piden y entregan en la misma unidad,",
+        "y nadie vuelve a crear un material que ya existe."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca el que dice «por confirmar»", "Pon su unidad al contarlo o al ingresarlo", "Si solo se contó en otra, cuenta 0 primero"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca el que dice por confirmar.",
+        "Dos: pon su unidad al contarlo o al ingresarlo.",
+        "Tres: si solo se contó en otra unidad, cuenta cero primero."
+      ]
+    }
+  ]
+}

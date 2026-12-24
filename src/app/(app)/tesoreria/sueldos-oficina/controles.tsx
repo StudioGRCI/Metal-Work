@@ -13,7 +13,7 @@ import { Ventana } from '@/components/ui/ventana'
 import type { SueldoDeLaOficina } from '@/lib/datos/sueldos-oficina'
 import type { CuentaParaPagar } from '@/lib/dominio/caja'
 import { cobraEnEfectivo } from '@/lib/dominio/rrhh'
-import { useEnvio, useIdDelEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio, useIdDelEnvio } from '@/lib/envio'
 import { fecha, moneda, sumarDias } from '@/lib/format'
 
 import { AdondeVa } from './a-donde-va'
@@ -108,7 +108,7 @@ function FormularioPago({
       return pagarSueldo(previo, datos)
     },
     (r) => alPagar(r.mensaje ?? null),
-    { alYaEntrar },
+    { alYaEntrar, ...deLaFila(sueldo.id, `el pago del sueldo de ${sueldo.nombre}, del ${fecha(sueldo.desde)} al ${fecha(sueldo.hasta)},`) },
   )
   const prefijo = `pago-sueldo-${id.slice(0, 8)}`
 
@@ -183,7 +183,7 @@ export function AnularPagoSueldo({ pagoId, nombre, deEsosDias, caja }: {
   const { alEnviar, enviando, error } = useEnvio(anularPagoSueldo, (r) => {
     setAbierta(false)
     avisar(r.mensaje ?? null)
-  })
+  }, deLaFila(pagoId, `la anulación del pago del sueldo de ${nombre}, ${deEsosDias},`))
   return (
     <>
       <Boton

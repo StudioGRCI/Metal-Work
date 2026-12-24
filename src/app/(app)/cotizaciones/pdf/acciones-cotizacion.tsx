@@ -249,6 +249,8 @@ export function CorregirCotizacion({
   // Ese verde dura lo que la versión que dejó por revisar: cuando Gerencia la
   // aprueba o la rechaza, ya no la «revisa» (D1 de la trigesimosexta pasada).
   const fuera = useEnvioDeLaVentana(`corregir-cotizacion:${id}`, {
+    que: `la corrección de la cotización ${numero}`,
+    ancla: id,
     alEntrar: { dice: 'quedó guardada: Gerencia revisa esta versión.', mientras: `por-revisar:${version + 1}` },
     ahora: `${rechazada || aprobada ? 'decidida' : 'por-revisar'}:${version}`,
   })
@@ -1015,7 +1017,10 @@ export function CargarCodigoYOt({
   const [enviando, iniciar] = useTransition()
   const enCurso = useRef(false)
   // Cerrada mientras va: el botón que la abre gira y el desenlace se dice a su lado.
-  const fuera = useEnvioDeLaVentana(`codigo-y-ot:${cotizacionId}`)
+  const fuera = useEnvioDeLaVentana(`codigo-y-ot:${cotizacionId}`, {
+    que: `la OT de la ${varias ? `unidad ${cual} de la ` : ''}cotización ${numero}`,
+    ancla: cotizacionId,
+  })
   const [, setCargada] = useEstadoCompartido<OtCargada | null>(OT_CARGADA, null)
   // Cerrada mientras va, o mientras la página se pone al día tras el ok: no se abre otra.
   const ocupado = fuera.sigue || (enviando && !abierto)

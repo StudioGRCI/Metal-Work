@@ -13,7 +13,7 @@ import {
   type ExtrasPorDecidir,
 } from '@/lib/datos/planilla-diaria'
 import { cobranConRecibo } from '@/lib/datos/rrhh'
-import { DECISION_EXTRAS, JORNADA_HORAS, montoExtras, valorHora, type ReglaHorasExtras } from '@/lib/dominio/planilla-diaria'
+import { DECISION_EXTRAS, JORNADA_HORAS, montoExtras, recargosDelDia, valorHora, type ReglaHorasExtras } from '@/lib/dominio/planilla-diaria'
 import { horasCortas } from '@/lib/dominio/rrhh'
 import { fecha, fechaHora, hoyLima, moneda, porcentajeCorto } from '@/lib/format'
 import { editaComoRrhh, exigirPermiso } from '@/lib/sesion'
@@ -23,7 +23,9 @@ import { AnularExtras, DecidirExtras, FormularioReglaExtras, UsarSaldo } from '.
 export const metadata = { title: 'Horas extras' }
 
 /** Una jornada con horas extras por decidir: quién, cuántas, lo que valen y sus botones. */
-function FilaDeExtras({ e, regla, decide }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; decide: boolean }) {
+function FilaDeExtras({ e, regla: deSiempre, decide }: { e: ExtrasPorDecidir; regla: ReglaHorasExtras; decide: boolean }) {
+  // En domingo o feriado, el recargo de ese día si es mayor, como lo paga la planilla; el recibo no lo lleva.
+  const regla = e.cobra_con_recibo ? deSiempre : recargosDelDia(deSiempre, e.recargo_del_dia)
   const pago = e.remuneracion === null ? null : montoExtras(valorHora(e.remuneracion), e.tramo1, e.tramo2, regla)
   // El recargo solo: lo que se paga de más que la hora normal.
   const recargo = e.remuneracion === null || pago === null ? null : Math.round((pago - valorHora(e.remuneracion) * (e.tramo1 + e.tramo2)) * 100) / 100
@@ -102,7 +104,7 @@ export default async function PaginaHorasExtras() {
                 ? `${horasCortas(horasPorDecidir)} en ${porDecidir.length} ${porDecidir.length === 1 ? 'jornada' : 'jornadas'}`
                 : 'Nada por decidir.'
             }
-            ayuda={`Las ${horasCortas(regla.horas_tramo1)} primeras de cada día van con ${porcentajeCorto(regla.recargo_tramo1)} y las siguientes con ${porcentajeCorto(regla.recargo_tramo2)}.`}
+            ayuda={`Las ${horasCortas(regla.horas_tramo1)} primeras de cada día van con ${porcentajeCorto(regla.recargo_tramo1)} y las siguientes con ${porcentajeCorto(regla.recargo_tramo2)}. Las de un domingo o feriado, con el recargo de ese día si es mayor.`}
           />
           <Tabla>
             <TablaCabecera>
@@ -247,7 +249,8 @@ export default async function PaginaHorasExtras() {
                         <AnularExtras
                           tipo="decision"
                           id={d.id}
-                          detalle={`${d.nombre}, ${fecha(d.fecha)}: ${horasCortas(d.horas)} ${d.decision === 'PAGAR' ? 'para pagar' : 'reservadas'}. Vuelven a esperar tu decisión.`}
+                          cuales={`${d.nombre}, ${fecha(d.fecha)}: ${horasCortas(d.horas)} ${d.decision === 'PAGAR' ? 'para pagar' : 'reservadas'}`}
+                          detalle="Vuelven a esperar tu decisión."
                         />
                       )}
                     </div>
@@ -271,7 +274,7 @@ export default async function PaginaHorasExtras() {
                     <p className="text-xs text-texto-suave">{u.anulado_en ? `Anulado: ${u.motivo_anulacion}` : u.motivo}</p>
                   </div>
                   {decide && !u.anulado_en && (
-                    <AnularExtras tipo="uso" id={u.id} detalle={`${u.nombre}, ${fecha(u.fecha)}: ${horasCortas(u.horas)}. Vuelven a su saldo.`} />
+                    <AnularExtras tipo="uso" id={u.id} cuales={`${u.nombre}, ${fecha(u.fecha)}: ${horasCortas(u.horas)}`} detalle="Vuelven a su saldo." />
                   )}
                 </li>
               ))}

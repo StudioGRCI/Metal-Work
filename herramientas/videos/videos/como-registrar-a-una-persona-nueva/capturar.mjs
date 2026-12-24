@@ -5,7 +5,7 @@
  *   BANCO_CLAVE='la-del-banco' node herramientas/videos/videos/como-registrar-a-una-persona-nueva/capturar.mjs horizontal
  *
  * Sobre un banco recién preparado. RR. HH. registra de verdad a una persona inventada: sus datos, su
- * área y su planilla, su horario, dónde se le paga y lo que gana y cuesta. El DNI y la cuenta se
+ * área y su planilla, su horario, cómo se le paga y lo que gana y cuesta. El DNI y la cuenta se
  * escriben, pero salen borrosos en todas las capturas, igual que el DNI, las cuentas y el valor de
  * la hora de las demás personas de la lista. La remuneración y el costo son inventados y se declaran
  * (`montosInventados`). Deja a la persona en el personal: rehacer el banco antes de otra corrida.
@@ -60,12 +60,14 @@ await tomar('03-planilla', { area: campo('area_id'), planilla: campo('planilla')
 // 4. Su horario: con él, la portería sabe si llega tarde.
 await tomar('04-horario', { horario: parte('Su horario'), entrada: campo('hora_entrada'), salida: campo('hora_salida') })
 
-// 5. Dónde se le paga.
+// 5. Cómo se le paga: «Depósito en cuenta» o «Efectivo» (PR 390). Con depósito se piden el banco y la cuenta.
+const forma = (nombre) => ventana.locator('label', { has: pagina.getByRole('radio', { name: nombre, exact: true }) })
+if (!(await pagina.getByRole('radio', { name: 'Depósito en cuenta', exact: true }).isChecked())) throw new Error('El registro ya no abre con «Depósito en cuenta»: revisar el guion.')
 await campo('banco').fill('BCP')
 await campo('tipo_cuenta').selectOption({ label: 'Cuenta sueldo' })
 await campo('numero_cuenta').fill(CUENTA)
 await pagina.evaluate(() => document.activeElement?.blur())
-await tomar('05-pago', { pago: parte('Dónde se le paga'), banco: campo('banco'), cuenta: campo('numero_cuenta') })
+await tomar('05-pago', { pago: parte('Cómo se le paga'), deposito: forma('Depósito en cuenta'), efectivo: forma('Efectivo'), banco: campo('banco'), cuenta: campo('numero_cuenta') })
 
 // 6. Lo que gana y lo que cuesta, y se registra.
 // Con sus decimales: «2400» y «3120», uno al lado del otro, la revisión los lee juntos como un número de ocho cifras.
@@ -81,7 +83,9 @@ await guardar.click()
 await ventana.waitFor({ state: 'detached', timeout: 30000 })
 const fila = pagina.locator('main tr').filter({ hasText: `${APELLIDOS}, ${NOMBRES}` }).first()
 await fila.waitFor({ timeout: 20000 })
-await tomar('07-lista', { fila, nombre: cenido(fila.getByText(`${APELLIDOS}, ${NOMBRES}`)), estado: cenido(fila.getByText('Activo', { exact: true })) }, { arriba: fila })
+// En la lista su sueldo y su costo salen borrosos, como los de los demás: la voz ya no los nombra, y
+// «S/ 2,400.00» en letra chica y con la cámara andando se leía a medias («2.40»).
+await tapando(pagina, tomarEntera)('07-lista', { fila, nombre: cenido(fila.getByText(`${APELLIDOS}, ${NOMBRES}`)), estado: cenido(fila.getByText('Activo', { exact: true })) }, { arriba: fila })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. Persona registrada: ${APELLIDOS}, ${NOMBRES}.`)

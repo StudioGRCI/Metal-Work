@@ -1,0 +1,122 @@
+{
+  "id": "como-corregir-el-precio-anotado-a-mano",
+  "tarea": "Cómo corregir el precio anotado a mano",
+  "puesto": "Logística",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Logística, Valorización del almacén, Almacén, última compra, anotada a mano, Fijar precio, Cambiar, IGV, costeo, escarpines, factura, orden de compra.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿Un precio mal anotado? **Corrígelo, y el costeo lo usa**",
+      "frases": ["¿Un precio mal anotado? Corrígelo, y el costeo usa el tuyo."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Corregías el precio en el sistema", "El costeo seguía con el anotado a mano"],
+      "ahora": { "captura": "04-corregido", "resalte": ["precio", "costeo"], "puntos": ["Vale el que pone Logística", "Desde el día en que lo fijas"] },
+      "frases": [
+        "Antes, tú corregías el precio, y el costeo seguía con el que se anotó a mano.",
+        "Ahora vale el que pone Logística, desde el día en que lo fijas."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Busca el que dice «anotada a mano»",
+      "tomas": [
+        { "captura": "01-a-mano", "resalte": "entrada" },
+        { "captura": "01-a-mano", "resalte": "buscador", "desdeFrase": 1 },
+        { "captura": "01-a-mano", "resalte": "compra", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Entra a Valorización del almacén.",
+        "Busca el material.",
+        "Aquí la última compra dice anotada a mano: entró sin orden de compra."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca «Fijar precio»",
+      "tomas": [
+        { "captura": "01-a-mano", "resalte": "fijar" },
+        { "captura": "02-ventana", "resalte": "precio", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Toca Fijar precio. Si ya tiene uno tuyo, dice Cambiar.",
+        "Se abre con el precio que se anotó, como si fuera sin IGV."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Di si el precio es con IGV",
+      "tomas": [
+        { "captura": "03-con-igv", "resalte": "modo" },
+        { "captura": "03-con-igv", "resalte": "equivale", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Pero en la factura ese precio ya tenía el IGV. Elige Con IGV.",
+        "El sistema saca el que vale: cien soles. Si el número está mal, escribe el correcto."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Revisa la moneda y di de dónde sale",
+      "tomas": [
+        { "captura": "03-con-igv", "resalte": "moneda" },
+        { "captura": "03-con-igv", "resalte": "origen", "desdeFrase": 1 },
+        { "captura": "03-con-igv", "resalte": "guardar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Revisa la moneda.",
+        "Escribe de dónde sale el precio, para que otro lo entienda.",
+        "Toca Fijar precio."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "El costeo ya usa el tuyo",
+      "tomas": [
+        { "captura": "04-corregido", "resalte": "costeo" },
+        { "captura": "04-corregido", "resalte": "valor", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Para el costeo, ahora dice Logística.",
+        "Y el valor del saldo se corrige solo. Lo que ya salió conserva su costo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Si se compró con OC, manda la OC",
+      "tomas": [
+        { "captura": "05-con-oc", "resalte": "compra" },
+        { "captura": "06-manda-la-oc", "resalte": "manda", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Este otro material sí se compró con su orden de compra.",
+        "Ahí manda el precio de la orden, y la ventana te lo avisa."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Cada trabajo sale con su costo real", "El almacén vale lo que de verdad vale"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque un precio mal puesto se va a todos los trabajos,",
+        "y corregirlo a tiempo deja bien el costo de cada uno."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Busca el que dice «anotada a mano»", "Pon el precio, con o sin IGV", "Di de dónde sale y fíjalo"],
+      "frases": [
+        "En resumen.",
+        "Uno: busca el que dice anotada a mano.",
+        "Dos: pon el precio, con o sin IGV.",
+        "Tres: di de dónde sale, y fíjalo."
+      ]
+    }
+  ]
+}

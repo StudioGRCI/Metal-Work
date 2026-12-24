@@ -6,7 +6,7 @@ export type DiaSinCambio = {
   cotizaciones: number
   ordenes: number
   servicios: number
-  /** Lo demás en dólares que suma al costo: salidas del almacén, recibos por honorarios, egresos de caja, gastos de la OT y del mes. */
+  /** Lo demás en dólares que suma al costo: salidas del almacén, recibos por honorarios, compras directas de un área, egresos de caja, gastos de la OT y del mes. */
   gastos: number
 }
 

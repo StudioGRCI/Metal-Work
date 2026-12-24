@@ -8,7 +8,7 @@ import { CampoPorcentaje, CampoTraba } from '@/components/avance/campos-reporte'
 import { Boton } from '@/components/ui/boton'
 import { AreaTexto, Campo, Entrada } from '@/components/ui/campos'
 import { Ventana } from '@/components/ui/ventana'
-import { useEnvio } from '@/lib/envio'
+import { deLaFila, useEnvio } from '@/lib/envio'
 import { fecha as formatearFecha } from '@/lib/format'
 
 /** Lo que se puede corregir de cada reporte, con lo que dice hoy. */
@@ -68,7 +68,10 @@ export function CorregirReporte({
       setAbierto(false)
       setAviso(r.mensaje ?? 'Reporte corregido.')
     },
-    { corrige: true },
+    {
+      corrige: true,
+      ...deLaFila(reporte.id, `la corrección del reporte del ${formatearFecha(reporte.fecha)}, «${reporte.clase === 'hoja' ? reporte.actividad : reporte.descripcion}»`),
+    },
   )
 
   const prefijo = `c-${reporte.id.slice(0, 8)}`

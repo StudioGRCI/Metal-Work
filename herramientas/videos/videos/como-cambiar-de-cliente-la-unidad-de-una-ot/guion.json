@@ -1,0 +1,108 @@
+{
+  "id": "como-cambiar-de-cliente-la-unidad-de-una-ot",
+  "tarea": "Cómo cambiar de cliente la unidad de una OT",
+  "puesto": "Administración",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Administración, OT, Órdenes de trabajo, Resumen, Cliente y unidad, Cambiar de cliente, Pasar a otra venta, cotización aprobada, carrocería, motivo, Cambiar de cliente y avisar, Ver quién se alineó, Enterado, PDF.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "¿La unidad pasa a otro cliente? **Cámbiala, y todos se enteran**",
+      "frases": ["¿La unidad pasa a otro cliente? Cámbiala, y todos se enteran."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Se hacía en «Editar OT», sin aviso", "La venta del primer cliente quedaba cerrada"],
+      "ahora": {
+        "captura": "05-cambiada",
+        "resalte": ["numero", "franja"],
+        "puntos": ["La OT conserva su número y su código", "El aviso llega a cada área"]
+      },
+      "frases": [
+        "Antes, el cambio se hacía en Editar OT, y las áreas no recibían ningún aviso.",
+        "Ahora la OT conserva su número y su código, y el aviso llega a cada área."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre la OT en Órdenes de trabajo",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "fila", "desdeFrase": 1 }
+      ],
+      "frases": ["Entra a Órdenes de trabajo.", "Abre la OT de la unidad que cambia de cliente."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "En el Resumen, toca «Cambiar de cliente»",
+      "tomas": [
+        { "captura": "02-cliente", "resalte": "titulo" },
+        { "captura": "02-cliente", "resalte": "cambiar", "desdeFrase": 1 }
+      ],
+      "frases": ["En el Resumen, busca la tarjeta Cliente y unidad.", "Toca Cambiar de cliente."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Elige la venta del cliente nuevo",
+      "tomas": [
+        { "captura": "03-venta", "resalte": "camino" },
+        { "captura": "03-venta", "resalte": ["camino", "venta"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Deja marcado Pasar a otra venta.",
+        "Elige la cotización aprobada del cliente nuevo. Solo salen las de la misma carrocería."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Pon la fecha y el motivo, y confirma",
+      "tomas": [
+        { "captura": "04-motivo", "resalte": ["fecha", "motivo"] },
+        { "captura": "04-motivo", "resalte": "confirmo", "desdeFrase": 1 },
+        { "captura": "04-motivo", "resalte": "enviar", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Pon la nueva fecha de entrega y el motivo. Cada área lo recibe en su aviso.",
+        "Lee la confirmación y márcala. La venta del primer cliente sigue vigente, y espera otra OT.",
+        "Toca Cambiar de cliente y avisar."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Mira quién ya se enteró",
+      "tomas": [
+        { "captura": "05-cambiada", "resalte": "franja" },
+        { "captura": "05-cambiada", "resalte": "quien", "desdeFrase": 1 },
+        { "captura": "06-quien", "resalte": ["falta", "quinta"], "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Listo. La OT ya es del cliente nuevo, y su PDF sale de nuevo solo.",
+        "Toca Ver quién se alineó.",
+        "Aquí ves qué áreas ya marcaron Enterado, y cuáles faltan."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Todos trabajan para el mismo cliente", "La unidad sale a nombre de quien es"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque así el taller, el almacén y las oficinas trabajan para el mismo cliente.",
+        "Hazlo a tiempo: con la salida liberada, o la unidad facturada, ya no se puede."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Toca «Cambiar de cliente»", "Elige la venta y escribe el motivo", "Mira qué áreas faltan"],
+      "frases": [
+        "En resumen.",
+        "Uno: en la OT, toca Cambiar de cliente.",
+        "Dos: elige la venta nueva y escribe el motivo.",
+        "Tres: mira qué áreas faltan."
+      ]
+    }
+  ]
+}

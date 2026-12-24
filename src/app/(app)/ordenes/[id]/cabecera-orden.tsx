@@ -198,10 +198,13 @@ export function CabeceraDeOrden({ orden, perfil, vista, secciones, contadores, c
       orden.fecha_entrega_comprometida < hoyLima(),
   )
 
+  // Ventas abre la OT desde sus garantías y no la lista: para Ventas la ruta no es un enlace, que la dejaba en «sin permiso».
+  const lista = { titulo: 'Órdenes de trabajo', ...(puede(perfil, 'ordenes.listar') && { ruta: '/ordenes' }) }
+
   return (
     <>
       <EncabezadoPagina
-        migas={[{ titulo: 'Órdenes de trabajo', ruta: '/ordenes' }, { titulo: orden.numero }]}
+        migas={[lista, { titulo: orden.numero }]}
         titulo={
           <span className="flex flex-wrap items-center gap-3">
             {orden.numero}

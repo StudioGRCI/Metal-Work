@@ -3,6 +3,7 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { AvisoEnfocado } from '@/components/ui/aviso-enfocado'
 import { Boton } from '@/components/ui/boton'
 import { Campo, Entrada } from '@/components/ui/campos'
 import { createClient } from '@/lib/supabase/client'
@@ -38,6 +39,7 @@ export function FormularioIngreso({ redirigir }: { redirigir: string }) {
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
   const [verClave, setVerClave] = useState(false)
+  const [sigueAqui, setSigueAqui] = useState(false)
 
   // El número sobre el ícono es de la cuenta que salió: en un celular compartido
   // se quedaba el suyo. Al entrar lo vuelve a poner la campana (`campana.tsx`).
@@ -85,6 +87,26 @@ export function FormularioIngreso({ redirigir }: { redirigir: string }) {
     // escrita, que es lo que el refresh intentaba conseguir. Cuesta una carga
     // completa, una sola vez al entrar.
     window.location.assign(destinoSeguro(redirigir))
+    // Un archivo que se baja no cambia de pantalla: quien pidió un Excel o un PDF
+    // sin sesión se quedaba aquí, ya adentro y con el botón girando para siempre.
+    // El navegador no avisa si lo que abre es un archivo, así que se dice lo que
+    // vale también para una pantalla o un archivo que tardan.
+    setTimeout(() => setSigueAqui(true), 4000)
+  }
+
+  if (sigueAqui) {
+    return (
+      // La marca esconde en la página lo que es solo para quien todavía no ingresa.
+      <div className="space-y-4" data-ya-ingreso>
+        <AvisoEnfocado>
+          Ya ingresaste. Se está abriendo lo que pediste; si es un archivo, espera a que se descargue.
+        </AvisoEnfocado>
+        {/* Como al ingresar: el navegador entero, para que el servidor lea la sesión nueva. */}
+        <Boton type="button" className="w-full justify-center" onClick={() => window.location.assign('/')}>
+          Ir al inicio
+        </Boton>
+      </div>
+    )
   }
 
   return (

@@ -248,12 +248,18 @@ begin
   perform test.afirmar(public.caja_su_documento_suma_al_costeo('PAGO_ORDEN_COMPRA', v_con), 'la OC con código suma');
   perform test.afirmar(not public.caja_su_documento_suma_al_costeo('PAGO_ORDEN_COMPRA', v_sin), 'la OC sin código, no');
   perform test.afirmar(public.caja_su_documento_suma_al_costeo('PAGO_ADQUISICION', v_pago), 'la factura de una OC con código suma por su OC');
-  -- La OC de un área no entra al almacén: su costo lo cuenta solo la caja.
+  -- La OC de un área no entra al almacén: mientras Gerencia no la aprueba, su costo lo cuenta solo la caja.
   set local session_replication_role = replica;
   update public.ordenes_compra_materiales set area_id = (select id from public.areas order by nombre limit 1) where id = v_con;
   set local session_replication_role = origin;
   perform test.afirmar(not public.caja_su_documento_suma_al_costeo('PAGO_ORDEN_COMPRA', v_con)
-      and not public.caja_su_documento_suma_al_costeo('PAGO_ADQUISICION', v_pago), 'lo que compró un área, ni por su OC ni por su factura');
+      and not public.caja_su_documento_suma_al_costeo('PAGO_ADQUISICION', v_pago), 'lo que compró un área sin aprobar, ni por su OC ni por su factura');
+  -- Aprobada, la suma su OC (20270123100000): la caja ya no.
+  set local session_replication_role = replica;
+  update public.ordenes_compra_materiales set aprobacion = 'APROBADA', aprobado_en = now(), aprobado_por = pg_temp.id('conta') where id = v_con;
+  set local session_replication_role = origin;
+  perform test.afirmar(public.caja_su_documento_suma_al_costeo('PAGO_ORDEN_COMPRA', v_con)
+      and public.caja_su_documento_suma_al_costeo('PAGO_ADQUISICION', v_pago), 'aprobada, por su OC y por su factura');
 end $$;
 select test.debe_fallar($$ set local role authenticated; select public.caja_su_documento_suma_al_costeo('PAGO_TRIBUTO', gen_random_uuid()) $$,
   'y no se llama suelta', 'permission denied');

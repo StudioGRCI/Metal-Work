@@ -1,0 +1,132 @@
+{
+  "id": "como-encontrar-los-archivos-de-un-codigo",
+  "tarea": "Cómo encontrar los archivos de un código",
+  "puesto": "Gerencia",
+  "voz": { "nombre": "es-PE-CamilaNeural", "velocidad": "-5%" },
+  "pronunciacion": {},
+  "pista_whisper": "Metal Work. Códigos internos, pestaña Archivos, documentos, planos, orden de trabajo, cotización, facturas, trámites, DXF, fotos, reportes diarios, Ampliar, Siguiente, Cerrar, Gerencia, Administración.",
+  "escenas": [
+    {
+      "tipo": "gancho",
+      "titular": "Todos los archivos de una unidad, **en un solo lugar**",
+      "frases": ["Todos los archivos de una unidad, en un solo lugar."]
+    },
+    { "tipo": "portada" },
+    {
+      "tipo": "antes-despues",
+      "antes": ["Cada archivo estaba en otra pantalla", "Las fotos, en cada reporte"],
+      "ahora": {
+        "captura": "04-documentos",
+        "resalte": "listaYPlano",
+        "puntos": ["Una pestaña los junta", "Se abren sin salir del código"]
+      },
+      "frases": [
+        "Antes, el plano estaba en una pantalla, la orden en otra, y las fotos en cada reporte.",
+        "Ahora la pestaña Archivos los junta, y los abres sin salir del código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Abre el código de la unidad",
+      "tomas": [
+        { "captura": "01-lista", "resalte": "entrada" },
+        { "captura": "01-lista", "resalte": "buscador", "desdeFrase": 1 },
+        { "captura": "01-lista", "resalte": "codigo", "desdeFrase": 2 }
+      ],
+      "frases": [
+        "Entra a Códigos internos.",
+        "Escribe el código en el buscador.",
+        "Y ábrelo."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca la pestaña «Archivos»",
+      "tomas": [
+        { "captura": "02-codigo", "resalte": "pestana" },
+        { "captura": "03-archivos", "resalte": ["documentos", "fotos"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Arriba, toca la pestaña Archivos.",
+        "Ahí dice cuántos documentos, DXF y fotos tiene."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Los documentos van por grupo",
+      "tomas": [
+        { "captura": "04-documentos", "resalte": ["planos", "ot", "cotizacion"] },
+        { "captura": "04-documentos", "resalte": ["factura", "unidad"], "desdeFrase": 1 }
+      ],
+      "frases": [
+        "A la izquierda están los planos, la orden de trabajo y la cotización.",
+        "Más abajo, las facturas, y los documentos y trámites de la unidad."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Toca uno para verlo",
+      "tomas": [
+        { "captura": "04-documentos" },
+        { "captura": "04-documentos", "resalte": "ampliar", "desdeFrase": 1 },
+        { "captura": "05-visor", "resalte": "siguiente", "desdeFrase": 2 },
+        { "captura": "05-visor", "resalte": "cerrar", "desdeFrase": 3 }
+      ],
+      "frases": [
+        "Toca uno, y se ve al lado.",
+        "Con Ampliar lo pones en grande.",
+        "Con Siguiente pasas a otro.",
+        "Toca Cerrar, y sigues en el mismo código."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Los DXF, ya dibujados",
+      "tomas": [{ "captura": "06-dxf", "resalte": ["titulo", "pedido", "techo"] }],
+      "frases": ["Más abajo están los DXF para el corte, ya dibujados."]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Las fotos del trabajo",
+      "tomas": [
+        { "captura": "07-fotos", "resalte": "reporte" },
+        { "captura": "08-foto", "resalte": "titulo", "desdeFrase": 1 }
+      ],
+      "frases": [
+        "Después van las fotos de los reportes diarios, y las del ingreso a la planta.",
+        "Toca una de un reporte, y arriba dice de qué área es y de qué día."
+      ]
+    },
+    {
+      "tipo": "paso",
+      "rotulo": "Cada quien ve lo de su puesto",
+      "tomas": [{ "captura": "03-archivos", "resalte": ["documentos", "fotos"] }],
+      "frases": [
+        "Cada quien ve solo lo que su puesto ya podía abrir.",
+        "Por eso a Administración no le salen los DXF, ni las fotos de los reportes."
+      ]
+    },
+    {
+      "tipo": "porque",
+      "titulo": "Por qué importa",
+      "puntos": ["Decides con el archivo a la vista", "No se lo pides a otra área"],
+      "lema": "El sistema te guía. Tú decides.",
+      "frases": [
+        "Esto importa porque decides con el archivo a la vista.",
+        "Y no tienes que pedírselo a otra área.",
+        "El sistema los junta; tú decides con ellos."
+      ]
+    },
+    {
+      "tipo": "cierre",
+      "titulo": "En resumen",
+      "puntos": ["Abre el código de la unidad", "Toca la pestaña «Archivos»", "Abre el archivo y sigue ahí"],
+      "frases": [
+        "En resumen.",
+        "Uno: abre el código de la unidad.",
+        "Dos: toca la pestaña Archivos.",
+        "Tres: abre el archivo que buscas, y sigue en el mismo código."
+      ]
+    }
+  ]
+}

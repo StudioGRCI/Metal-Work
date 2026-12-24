@@ -39,8 +39,10 @@ export type DiaPorEnviar = {
   horas: number
   tramo1: number
   tramo2: number
-  /** Por qué ese día no hubo taller: si son horas trabajadas, van sin recargo hasta que lo confirme el contador. */
+  /** Por qué ese día no hubo taller, si no lo hubo. */
   sin_taller: SinTaller | null
+  /** El recargo, en %, de las horas trabajadas ese día sin taller, con la regla que rige: 0 si hubo taller. */
+  recargo: number
 }
 
 /** Lo que va a entrar a la próxima planilla, por persona. Sin remuneración, la persona espera. */
@@ -73,7 +75,7 @@ export async function planillaPorEnviar(): Promise<PersonaPorEnviar[]> {
       horas: Number(f.horas),
       tramo1: Number(f.horas_tramo1 ?? 0),
       tramo2: Number(f.horas_tramo2 ?? 0),
-      sin_taller: sinTaller(f.fecha),
+      ...sinTaller(f.fecha),
     })
     porPersona.set(f.trabajador_id, persona)
   }
@@ -147,8 +149,10 @@ export type DetallePlanilla = {
   valor_hora: number
   recargo_tramo1: number
   recargo_tramo2: number
+  /** El recargo, en %, con que se pagaron las horas ordinarias de un domingo o feriado; el de las extras va en sus tramos. */
+  recargo_descanso: number
   monto: number
-  /** Por qué ese día no hubo taller: si son horas trabajadas, van a la hora ordinaria, sin recargo. */
+  /** Por qué ese día no hubo taller, si no lo hubo. */
   sin_taller: SinTaller | null
 }
 
@@ -221,7 +225,7 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
         ' boleta_subida_en, boleta_entregada_en,' +
         ' descuentos:descuentos_del_pago!descuentos_del_pago_planilla_persona_id_fkey(concepto, fecha, horas, monto, detalle),' +
         ' detalle:planilla_diaria_detalle!planilla_diaria_detalle_persona_id_fkey(fecha, concepto, horas, horas_tramo1, horas_tramo2,' +
-        ' valor_hora, recargo_tramo1, recargo_tramo2, monto)),' +
+        ' valor_hora, recargo_tramo1, recargo_tramo2, recargo_descanso, monto)),' +
         ' pagos:planilla_diaria_pagos!planilla_diaria_pagos_planilla_id_fkey(id, fecha_pago, operacion, comprobante_ruta, comprobante_mime,' +
         ' creado_en, anulado_en, motivo_anulacion)',
     )
@@ -299,8 +303,9 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
             valor_hora: Number(d.valor_hora),
             recargo_tramo1: Number(d.recargo_tramo1),
             recargo_tramo2: Number(d.recargo_tramo2),
+            recargo_descanso: Number(d.recargo_descanso),
             monto: Number(d.monto),
-            sin_taller: sinTaller(d.fecha),
+            sin_taller: sinTaller(d.fecha).sin_taller,
           }))
           .sort((a, b) => a.fecha.localeCompare(b.fecha) || b.concepto.localeCompare(a.concepto)),
         cuenta: cuentas?.get(p.id) ?? null,
@@ -309,15 +314,23 @@ export async function planillaDiaria(id: string, conCuentas: boolean): Promise<P
   }
 }
 
-/** Por qué un día de la planilla no hubo taller, o `null` si lo hubo, para decirlo junto a las horas de ese día. */
-async function diasSinTaller(fechas: string[]): Promise<(dia: string) => SinTaller | null> {
-  if (fechas.length === 0) return () => null
+/**
+ * Por qué un día no hubo taller (`null` si lo hubo) y el recargo de las horas
+ * trabajadas ese día con la regla que rige, para decirlo junto a esas horas.
+ */
+async function diasSinTaller(fechas: string[]): Promise<(dia: string) => { sin_taller: SinTaller | null; recargo: number }> {
+  const conTaller = { sin_taller: null, recargo: 0 }
+  if (fechas.length === 0) return () => conTaller
   const enOrden = [...fechas].sort()
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('dias_sin_taller', { p_desde: enOrden[0], p_hasta: enOrden[enOrden.length - 1] })
   if (error) throw new Error(`No se pudieron leer los días sin taller: ${error.message}`)
-  const clases = new Map((data ?? []).flatMap((f) => (f.fecha ? [[f.fecha, porQueSinTaller(f.fecha, f.feriado === true)] as const] : [])))
-  return (dia) => clases.get(dia) ?? null
+  const dias = new Map(
+    (data ?? []).flatMap((f) =>
+      f.fecha ? [[f.fecha, { sin_taller: porQueSinTaller(f.fecha, f.feriado === true), recargo: Number(f.recargo ?? 0) }] as const] : [],
+    ),
+  )
+  return (dia) => dias.get(dia) ?? conTaller
 }
 
 /**
@@ -366,11 +379,14 @@ export type ExtrasPorDecidir = {
   remuneracion: number | null
   /** Cobra con recibo por honorarios: sus extras no se pagan en la planilla (migración 20270107100000). */
   cobra_con_recibo: boolean
+  /** El recargo, en %, de las horas de ese día si fue domingo o feriado: 0 si hubo taller. */
+  recargo_del_dia: number
 }
 
 export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
   const { data, error } = await unaVez('horas_extras_por_decidir')
   if (error) throw new Error(`No se pudieron leer las horas extras: ${error.message}`)
+  const sinTaller = await diasSinTaller((data ?? []).flatMap((f) => (f.fecha ? [f.fecha] : [])))
   return (data ?? []).flatMap((f) =>
     f.trabajador_id && f.fecha
       ? [
@@ -386,6 +402,7 @@ export async function horasExtrasPorDecidir(): Promise<ExtrasPorDecidir[]> {
             tramo2: Number(f.horas_tramo2),
             remuneracion: f.remuneracion_mensual === null ? null : Number(f.remuneracion_mensual),
             cobra_con_recibo: f.cobra_con_recibo === true,
+            recargo_del_dia: sinTaller(f.fecha).recargo,
           },
         ]
       : [],
