@@ -237,6 +237,29 @@ select test.afirmar(
     = array[current_setting('prueba.total')::numeric - 7, current_setting('prueba.total')::numeric],
   'Costos, que consulta Por pagar, lee la misma cifra sin leer las tomas');
 reset role;
+-- Logística dice que 1 de las 3 planchas de la C ya no llega (PR 456): lo que falta pagar baja lo que vale esa
+-- plancha con IGV (120.50 + 21.69 = 142.19), como todas las cuentas de lo que se paga. Partía del total de la
+-- OC y pedía pagar lo que no llegó (migración 20270130110000). Se marca saltando los disparadores: la función
+-- solo mira `no_llega` (cómo se marca y qué exige, en los checks 653 y 656), y después se devuelve.
+set local session_replication_role = replica;
+update public.orden_compra_material_detalles
+   set no_llega = 1, no_llega_en = now(), no_llega_por = pg_temp.id('comprador'), no_llega_motivo = 'El proveedor ya no tiene esa plancha'
+ where orden_compra_id = pg_temp.id('oc');
+set local session_replication_role = origin;
+select pg_temp.como('tesoreria');
+set local role authenticated;
+select test.afirmar(
+  (select f.falta from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc')]) f) = current_setting('prueba.total')::numeric - 142.19
+  and (select f.falta from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc')]) f) = public.lo_que_se_paga_de_la_compra(pg_temp.id('oc')),
+  'con una plancha que ya no llega, a la OC C le falta su total menos esa plancha (142.19), no el total');
+select test.afirmar(
+  (select f.falta from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('od')]) f) = current_setting('prueba.total')::numeric - 7,
+  'y la D, a la que le llega todo, sigue igual');
+reset role;
+set local session_replication_role = replica;
+update public.orden_compra_material_detalles set no_llega = 0, no_llega_en = null, no_llega_por = null, no_llega_motivo = null
+ where orden_compra_id = pg_temp.id('oc');
+set local session_replication_role = origin;
 select pg_temp.como('almacenero');
 set local role authenticated;
 select test.debe_fallar($$ select * from public.lo_que_falta_pagar_de_las_compras(array[pg_temp.id('oc')]) $$, 'Almacén no lee lo que falta pagar de las OC', 'permiso');
