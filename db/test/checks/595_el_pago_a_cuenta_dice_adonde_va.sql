@@ -59,7 +59,7 @@ create or replace function pg_temp.nombre(p_oc text) returns text language sql a
   select public.nombre_de_oc(o.numero, o.referencia) from public.ordenes_compra_materiales o where o.id = pg_temp.id(p_oc);
 $$;
 create or replace function pg_temp.generar(p_oc text, p_item smallint) returns uuid language sql as $$
-  select public.emitir_compra_del_requerimiento(pg_temp.id(p_oc), pg_temp.id('rq'), array[p_item], pg_temp.id('pv'), null,
+  select test.compra_de_un_rq(pg_temp.id(p_oc), pg_temp.id('rq'), array[p_item], pg_temp.id('pv'), null,
     jsonb_build_array(jsonb_build_object('material_id', current_setting('prueba.mat'), 'cantidad', 3, 'precio', 120.50)),
     null, 'CONTADO', 0, 'PEN', true);
 $$;
