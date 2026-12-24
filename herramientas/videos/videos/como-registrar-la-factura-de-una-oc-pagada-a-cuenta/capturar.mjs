@@ -95,7 +95,13 @@ await pagina.waitForTimeout(1500) // el detector termina de intentar leer el PDF
 if ((await pagina.locator('#adq-numero').inputValue()) !== FACTURA) await pagina.locator('#adq-numero').fill(FACTURA)
 if (Number(await pagina.locator('#adq-total').inputValue()) !== total) await pagina.locator('#adq-total').fill(total.toFixed(2))
 const registrar = pagina.getByRole('button', { name: 'Registrar comprobante' })
-await registrar.scrollIntoViewIfNeeded()
+// El aviso del anticipo arriba y entero, bajo la barra: cortado, el OCR leía «S/» como un 5; y las fechas del
+// formulario quedan fuera, que el OCR leía como un teléfono.
+await pagina.locator('[data-anticipo-del-proveedor]').first().evaluate((e) => {
+  e.scrollIntoView({ block: 'start' })
+  window.scrollBy(0, -(document.querySelector('[data-barra-superior]')?.getBoundingClientRect().height ?? 80) - 16)
+})
+await pagina.waitForTimeout(300)
 await tomar('04-registrar', { archivo: cenido(archivo), registrar })
 await registrar.click()
 
@@ -104,7 +110,10 @@ await registrar.click()
 const filaFactura = pagina.locator('main tr:visible', { hasText: FACTURA }).filter({ has: pagina.locator(`[data-anticipo-de="${OC}"]`) }).last()
 await filaFactura.waitFor({ timeout: 30000 })
 const enLista = filaFactura.locator(`[data-anticipo-de="${OC}"]`).first()
-await tomar('05-registrada', { factura: cenido(filaFactura.getByText(FACTURA).first()), anticipo: cenido(enLista) }, { arriba: filaFactura })
+// El recuadro toma el renglón entero: la fecha y el monto del voucher van fuera del texto del anticipo, y el borde
+// del recuadro cortaba «S/ 133.00» (la revisión lo leía como otro monto).
+const renglonDelAnticipo = enLista.locator('xpath=ancestor::li[1]')
+await tomar('05-registrada', { factura: cenido(filaFactura.getByText(FACTURA).first()), anticipo: cenido(renglonDelAnticipo) }, { arriba: filaFactura })
 
 await cerrar()
 console.log(`Capturas de ${formato} listas. ${FACTURA} descontó S/ ${QUEDA.toFixed(2)} a cuenta.`)
