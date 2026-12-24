@@ -242,7 +242,7 @@ const ir = (pagina, ruta) => pagina.goto(`${BASE}${ruta}`, { waitUntil: 'network
 
   const telefono = await entrar(CUENTAS.supervisor, 390)
   // Sin el número del aviso que lleva al lado («1Reporte», «9+Planos»).
-  const tabs = (await pestanas(telefono.pagina)).map((t) => t?.replace(/^\d+\+?/, ''))
+  const tabs = (await pestanas(telefono.pagina)).map((t) => t?.replace(/^(\d+\+?|···)/, ''))
   console.log('    pestañas del teléfono:', tabs.join(' · '))
   // Desde el 2026-10-20 (orden de DKS) las cuatro de abajo son Reporte, Planos,
   // Subcontratos y RQ; el stock queda en «Más», después de sus requerimientos.

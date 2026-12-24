@@ -527,7 +527,7 @@ console.log(`     sembrado: ${COT} con la OT del código ${CODIGO}, ${COT_SIN} s
   const pestanas = (await telefono.pagina.locator('nav[aria-label="Secciones"] li').allTextContents()).map(limpio)
   console.log('     pestañas de Tesorería:', pestanas.join(' · '))
   // Los pagos de servicio van en «Más» (2026-10-17). El globo va delante del nombre, y desde nueve dice «9+».
-  comprobar(['Compras', 'Caja', 'Por cobrar', 'Por pagar'].every((t, i) => pestanas[i]?.replace(/^\d+\+?/, '').startsWith(t)), 'en el teléfono, sus cuatro pestañas en orden')
+  comprobar(['Compras', 'Caja', 'Por cobrar', 'Por pagar'].every((t, i) => pestanas[i]?.replace(/^(\d+\+?|···)/, '').startsWith(t)), 'en el teléfono, sus cuatro pestañas en orden')
   await ir(telefono.pagina, `${BASE}/tesoreria/por-cobrar`)
   const ancho = await telefono.pagina.evaluate(() => document.documentElement.scrollWidth)
   comprobar(ancho <= 390, `Cuentas por cobrar cabe en el teléfono (${ancho}px)`)
