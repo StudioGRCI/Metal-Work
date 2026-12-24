@@ -771,6 +771,55 @@ async function aCuenta(ancho, { entera, porPagar }, adelantado) {
 }
 
 // ------------------------------------------------------------ 8. Se corta la señal y sí entró
+/** Un proveedor solo para un paso: sin facturas ni pagos de otras vueltas que tomen o dejen anticipos. */
+async function proveedorNuevo(nombre) {
+  const [p] = await consulta(
+    `insert into public.proveedores (numero_documento, razon_social, direccion, telefono)
+     select r, $1, 'Av. de prueba 480, Lima', '999 480 001'
+       from (select '206' || lpad((floor(random() * 1e8))::bigint::text, 8, '0') as r from generate_series(1, 500)) x
+      where public.ruc_es_valido(r) and not exists (select 1 from public.proveedores where numero_documento = r) limit 1
+     returning id::text, razon_social, numero_documento as ruc`,
+    [nombre],
+  )
+  if (!p) throw new Error('No se pudo dar de alta el proveedor de prueba: vuelve a correrla.')
+  return p
+}
+
+/**
+ * Otra factura del proveedor se lleva lo pagado a cuenta de la OC (regla 24): la fila no puede decir que lo
+ * que llegó ya está pagado mientras arriba dice que falta pagarlo por su factura (P2 del auditor del PR 480).
+ */
+async function seLoLlevaOtra(ancho) {
+  console.log(`\n— ${ancho} px · Otra factura se lleva lo pagado a cuenta de una OC a la que no le llega todo`)
+  const de = await proveedorNuevo(`PROVEEDOR DE PRUEBA ${ancho} ${String(Date.now()).slice(-5)}`)
+  const oc = await compraParaElAlmacen(5, true, de)
+  await cierraLoUltimo(ancho, oc, 'El proveedor dejó de traer ese material')
+  // Contabilidad registra una factura suya sin OC por S/ 50.00; el pago a cuenta de la OC va a ella.
+  await facturarUnaParte(null, `F480-${ancho}${String(Date.now()).slice(-4)}`, 50, de)
+  await pagarACuenta(oc, 50)
+  const tes = await sesion('tesoreria', ancho)
+  const fila = tes.locator(`#a-cuenta-${oc.id}`)
+  const abrir = async () => {
+    await ir(tes, '/tesoreria/por-pagar')
+    const seccion = tes.locator('#compras-a-cuenta')
+    if ((await seccion.count()) && !(await seccion.evaluate((d) => d.open))) await seccion.locator('summary').first().click()
+  }
+  await abrir()
+  const antes = limpio(await fila.innerText().catch(() => ''))
+  comprobar(/De los S\/ 73\.75 que faltan, S\/ 50\.00 se pagan por la factura de esta OC/.test(antes) && /Por lo que sí llegó falta pagar S\/ 73\.75/.test(antes)
+    && !/falta pagar S\/ 23\.75/.test(antes) && !/ya está pagado/.test(antes),
+    `lo que la otra factura se llevó sigue faltando, en la cabecera y abajo: «${antes.slice(0, 520)}»`)
+  await capturar(tes, `ya-no-llega-${ancho}-25-otra-se-lleva-lo-pagado.png`, fila)
+  // Tesorería paga a cuenta lo que queda del tope: lo de la otra factura se paga por la de esta OC.
+  await pagarACuenta(oc, 23.75)
+  await abrir()
+  const despues = limpio(await fila.innerText().catch(() => ''))
+  comprobar(/Falta por su factura/.test(despues) && /S\/ 50\.00 se pagan por la factura de esta OC/.test(despues) && /Por lo que sí llegó falta pagar S\/ 50\.00/.test(despues) && !/ya está pagado/.test(despues),
+    `pagado el tope, la fila no dice que ya está pagado lo que falta por su factura: «${despues.slice(0, 520)}»`)
+  await capturar(tes, `ya-no-llega-${ancho}-26-falta-por-su-factura.png`, fila)
+  await sinDesborde(tes, 'Cuentas por pagar, con lo que otra factura se llevó')
+}
+
 async function seCortaLaSenal(ancho, oc) {
   console.log(`\n— ${ancho} px · Se corta la señal al cerrar lo que falta de la ${oc.numero}`)
   const log = await sesion('logistica', ancho)
@@ -837,6 +886,7 @@ for (const [vuelta, ancho] of ANCHOS.entries()) {
     mixta: await compraParaElAlmacen(5, true),
   })
   await aCuenta(ancho, { entera: await compraParaElAlmacen(5, true, adelantado), porPagar: await compraParaElAlmacen(5, true, adelantado) }, adelantado)
+  await seLoLlevaOtra(ancho)
   await seCortaLaSenal(ancho, await compraDeRq({ [uno.id]: 10, [dos.id]: 0 }))
   await losDemas(ancho, stock)
   for (const { contexto } of abiertas.values()) await contexto.close()
