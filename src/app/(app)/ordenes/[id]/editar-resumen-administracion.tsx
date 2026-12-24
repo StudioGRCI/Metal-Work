@@ -14,6 +14,7 @@ export function EditarResumenAdministracion({ orden, responsables }: {
 }) {
   const [abierta, setAbierta] = useState(false)
   const [mensaje, setMensaje] = useState('')
+  const [responsable, setResponsable] = useState(orden.responsable_id ?? '')
   // Corrige los datos que la tarjeta muestra: se cierra con ella ya al día (`corrige`).
   const { alEnviar, enviando, error } = useEnvio(
     editarResumenAdministracion,
@@ -24,8 +25,13 @@ export function EditarResumenAdministracion({ orden, responsables }: {
     { corrige: true },
   )
   if (!orden.unidad) return null
+  // El de antes que ya no se ofrece, mientras siga puesto: al elegir a otro, el aviso se va.
+  const elegido = responsables.find((persona) => persona.id === responsable)
+  const avisoDelDeAntes = elegido && !elegido.seElige
+    ? `${elegido.activo ? 'Es operario' : 'Su cuenta está de baja'}: puedes dejarlo, pero si lo cambias ya no podrás volver a elegirlo.`
+    : undefined
   return <>
-    <Boton variante="secundario" tamano="sm" onClick={() => { setMensaje(''); setAbierta(true) }}>
+    <Boton variante="secundario" tamano="sm" onClick={() => { setMensaje(''); setResponsable(orden.responsable_id ?? ''); setAbierta(true) }}>
       Editar vehículo y responsable
     </Boton>
     {mensaje && <p role="status" className="text-xs text-exito">{mensaje}</p>}
@@ -48,11 +54,12 @@ export function EditarResumenAdministracion({ orden, responsables }: {
           <Entrada id="resumen-anio" name="anio" type="number" min={1950} max={2100}
             defaultValue={orden.unidad.anio ?? ''} />
         </Campo>
-        <Campo etiqueta="Responsable de la OT" htmlFor="resumen-responsable">
-          <Seleccion id="resumen-responsable" name="responsable_id" defaultValue={orden.responsable_id ?? ''}>
+        <Campo etiqueta="Responsable de la OT" htmlFor="resumen-responsable"
+          ayuda={avisoDelDeAntes} ayudaEnIcono={false}>
+          <Seleccion id="resumen-responsable" name="responsable_id" value={responsable} onChange={(e) => setResponsable(e.target.value)}>
             <option value="">Sin asignar</option>
             {responsables.map((persona) => <option key={persona.id} value={persona.id}>
-              {[persona.nombres, persona.apellidos].filter(Boolean).join(' ') || persona.cargo || persona.correo || persona.id}
+              {[persona.nombres, persona.apellidos].filter(Boolean).join(' ') || persona.cargo || persona.correo || persona.id}{!persona.seElige && (persona.activo ? ' · operario' : ' · de baja')}
             </option>)}
           </Seleccion>
         </Campo>

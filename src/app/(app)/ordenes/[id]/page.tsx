@@ -296,7 +296,7 @@ export default async function PaginaOrden({ params, searchParams }: PageProps<'/
     : [[], null, [], null]
   const trabaDelCodigo = await pideTrabaDelCodigo
   const responsablesDisponibles = vista === 'resumen' && perfil.rol.codigo === 'ADMINISTRACION'
-    && puedeEditarDatos ? await responsablesDeOrden() : []
+    && puedeEditarDatos ? await responsablesDeOrden(orden.responsable_id) : []
 
   // La lista de Diseño y su catálogo.
   const listaMateriales =
